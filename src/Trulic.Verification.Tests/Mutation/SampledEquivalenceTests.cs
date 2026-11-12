@@ -4,6 +4,7 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Mutation;
+using Trulic.Verification.Smt;
 using System.Text.Json;
 using Xunit;
 
@@ -11,6 +12,92 @@ namespace Trulic.Verification.Tests.Mutation;
 
 public class SampledEquivalenceTests
 {
+    [Fact]
+    public void WitnessStrings_RenderAsTrulicSourceAcrossUnicodeAndEscapes()
+    {
+        Assert.Equal("\"Malmö\"", EquivalenceWitness.Literal("Malmö", "String"));
+        Assert.Equal("\"😀\\n\\\"\\\\\"", EquivalenceWitness.Literal("😀\n\"\\", "String"));
+    }
+
+    [Fact]
+    public void WitnessValueWithoutSourceSyntax_HasANonEmptyDisplayOnlyForm()
+    {
+        var module = TrulicParser.Parse("module Probe.Display pure F(id: Uuid): Uuid { return id; }");
+        var analysis = ModuleAnalysis.Build(module, [module]);
+        var function = Assert.Single(module.Declarations.OfType<FunctionDecl>());
+        var shown = Assert.Single(EquivalenceWitness.NamedValues(function, analysis,
+            new Dictionary<string, object> { ["id"] = Guid.Parse("00000000-0000-0000-0000-000000000001") }));
+
+        Assert.Equal("<Guid: 00000000-0000-0000-0000-000000000001>", shown.Display);
+    }
+
+    [Fact]
+    public void RejectionOutcome_UsesTheDeclaredDecimalFieldSpelling()
+    {
+        var module = TrulicParser.Parse("module Probe.Decimal error RateError { Off(Value: Decimal) } "
+            + "pure F(n: Integer): Integer rejects RateError { return n; }");
+        var analysis = ModuleAnalysis.Build(module, [module]);
+        var function = Assert.Single(module.Declarations.OfType<FunctionDecl>());
+        var kind = Assert.Single(RejectionChannels.Of(function, analysis.RejectionDomains).Kinds);
+        var outcome = new ConjectureSampler.SubjectOutcome(
+            ConjectureSampler.SubjectOutcomeKind.Rejected,
+            new ConjectureSampler.VariantValue(kind.Identity, "Off", [new System.Numerics.BigInteger(2)]));
+
+        Assert.Equal("reject that input with `RateError.Off(2.0)`",
+            EquivalenceWitness.Outcome(outcome, kind, analysis, aliasOwner: null));
+    }
+
+    [Fact]
+    public void RejectionOutcome_DoesNotPresentDisplayOnlyPayloadAsSource()
+    {
+        var module = TrulicParser.Parse("module Probe.Display error E { Bad(Id: Uuid) } "
+            + "pure F(id: Uuid): Uuid rejects E { return id; }");
+        var analysis = ModuleAnalysis.Build(module, [module]);
+        var function = Assert.Single(module.Declarations.OfType<FunctionDecl>());
+        var kind = Assert.Single(RejectionChannels.Of(function, analysis.RejectionDomains).Kinds);
+        var id = Guid.Parse("00000000-0000-0000-0000-000000000001");
+        var outcome = new ConjectureSampler.SubjectOutcome(
+            ConjectureSampler.SubjectOutcomeKind.Rejected,
+            new ConjectureSampler.VariantValue(kind.Identity, "Bad", [id]));
+
+        Assert.Equal(
+            "reject that input with E.Bad(<Guid: 00000000-0000-0000-0000-000000000001>)",
+            EquivalenceWitness.Outcome(outcome, kind, analysis, aliasOwner: null));
+    }
+
+    [Fact]
+    public void ExceptionBeforeTheFirstDraw_RecordsOneLostAttemptThatTheRatchetReads()
+    {
+        var module = TrulicParser.Parse("module Probe.LostSample pure Compute(n: Integer): Integer { return n; }");
+        var analysis = ModuleAnalysis.Build(module, [module]);
+        var function = Assert.Single(module.Declarations.OfType<FunctionDecl>());
+
+        var result = ConjectureSampler.SampleEquivalence(function, function, analysis, analysis, [], 1285, 10,
+            default, () => throw new InvalidOperationException("seeded sampler failure"));
+
+        Assert.Equal((1, 0, 0, 1), (result.Sampling!.Attempted, result.Sampling.Compared,
+            result.Sampling.Excluded, result.Sampling.Lost));
+        var sampling = result.Sampling;
+        var persisted = new Trulic.Compiler.Docs.DocMutationVariant(
+            "Probe.LostSample.Compute", ["Probe.LostSample.Compute"], "ArithmeticSwap", "+ -> -", 1,
+            Trulic.Compiler.Docs.DocMutationVerdict.Indistinguishable,
+            Trulic.Compiler.Docs.DocEquivalenceVerdict.Refused, result.DiagnosticCode, result.Cause,
+            result.Witness, result.Row,
+            new Trulic.Compiler.Docs.DocSamplingEvidence(sampling.Seed, sampling.Requested, sampling.Attempted,
+                sampling.Compared, sampling.Excluded, sampling.Lost, sampling.RequiredBoundaryCases,
+                sampling.BoundariesComplete, sampling.BoundaryInputs!, sampling.InputDigest!, sampling.ParameterDomains!,
+                sampling.Limitation, sampling.ProverDiagnosticCode, sampling.ProverCause), InDenominator: true);
+        var variants = new[] { persisted };
+        var entry = new MutationRatchet.Entry("0000000000000001", "0000000000000002",
+            Trulic.Compiler.Docs.DocMutationCounts.Of(variants), variants);
+        var text = MutationRatchet.Write(new Dictionary<string, MutationRatchet.Entry>
+        {
+            ["Probe.LostSample.Compute"] = entry,
+        });
+
+        Assert.Null(MutationRatchet.Read(text).Problem);
+    }
+
     private static EquivalenceAssessment Check(string source, string original, string replacement,
         IEquivalenceProver? prover = null, CancellationToken cancellationToken = default)
     {
@@ -89,14 +176,40 @@ public class SampledEquivalenceTests
     }
 
     [Fact]
-    public void DifferentSampledValue_ReportsTheInputAndBlankExpectedSide()
+    public void DifferentSampledValue_ReportsTheInputAndOriginalExpectedSide()
     {
         var result = Check(DecimalSource, "return n / 3.0;", "return n / 4.0;", new RefusingProver());
         Assert.Equal(EquivalenceVerdict.Disproved, result.Verdict);
         Assert.NotNull(result.Witness);
-        Assert.EndsWith("== ___", result.Row, StringComparison.Ordinal);
+        Assert.Equal("(1.0) == (1.0 / 3.0)", result.Row);
         Assert.Equal(0, result.Sampling!.Lost);
         Assert.True(result.Sampling.Compared > 0);
+    }
+
+    [Fact]
+    public void RefusedAliasDisproof_OffersACompleteConstructorRow()
+    {
+        const string original = """
+            module Probe.SampledAlias
+            type Ratio: Decimal
+              check value <= 1.0 rejects TooLarge
+              verify "ratio" {
+                (0.0) == 0.0
+                (2.0) rejects TooLarge
+              }
+            """;
+        var module = TrulicParser.Parse(original);
+        var candidate = TrulicParser.Parse(original.Replace("value <= 1.0", "value <= 2.0", StringComparison.Ordinal));
+        foreach (var parsed in new[] { module, candidate })
+            Assert.DoesNotContain(SemanticAnalyzer.Analyze([parsed]).Diagnostics,
+                diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        var variant = new MutationVariant(candidate, module.Name + ".Ratio", MutationOp.RelationalSwap,
+            new SourceLocation(3, 9), null, "<=", ">=", MutationSubjectKind.TypeAlias);
+
+        var result = new EquivalenceChecker(new RefusingProver()).Check(module, [module], variant, default);
+
+        Assert.Equal(EquivalenceVerdict.Disproved, result.Verdict);
+        Assert.Equal("(1.1) rejects TooLarge", result.Row);
     }
 
     [Theory]

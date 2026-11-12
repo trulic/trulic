@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Analysis.Mutation;
@@ -137,8 +138,8 @@ public sealed class MutationRatchetTests
     public void TheCatalogVersion_MovesWithTheOperatorSet()
     {
         Assert.Equal(
-            (6, "ArgumentTransposition ArithmeticSwap ArrowGuardEdit ArrowReorder ArrowTargetSwap "
-                + "BooleanConnectiveSwap CollationCapabilityElision GuardDeletion IntrinsicCallReplacement "
+            (7, "ArgumentTransposition ArithmeticSwap ArrowGuardEdit ArrowReorder ArrowTargetSwap "
+                + "BooleanConnectiveSwap CheckOperandDrop CollationCapabilityElision GuardDeletion IntrinsicCallReplacement "
                 + "MatchArmResultStep NegationRemoval ParameterTransposition RejectionKindSwap RelationalSwap "
                 + "RoundingDigitStep RoundingModeFlip TableCellFlip VariantValueStep"),
             (MutationRatchet.CatalogVersion,
@@ -175,7 +176,8 @@ public sealed class MutationRatchetTests
     [Fact]
     public void IsChanged_ClassifiesTheFullGrid()
     {
-        MutationRatchet.Entry E(string logic, string rows) => new(logic, rows);
+        MutationRatchet.Entry E(string logic, string rows) => new(logic, rows,
+            Trulic.Compiler.Docs.DocMutationCounts.Of([]), []);
         var current = new Dictionary<string, MutationRatchet.Entry>(StringComparer.Ordinal)
         {
             ["M.Unchanged"] = E("0000000000000001", "000000000000000a"),
@@ -198,6 +200,27 @@ public sealed class MutationRatchetTests
             [false, true, true, true, true],
             new[] { "M.Unchanged", "M.LogicChanged", "M.RowsChanged", "M.Unstored", "M.Retired" }
                 .Select(t => MutationRatchet.IsChanged(t, current, stored)));
+    }
+
+    [Fact]
+    public void IsChanged_RemeasuresComparisonEvidenceWithoutTypedOutcomes()
+    {
+        var current = new Dictionary<string, MutationRatchet.Entry>
+        {
+            ["M.F"] = new("0000000000000001", "0000000000000002"),
+        };
+        var old = new Trulic.Compiler.Docs.DocMutationVariant(
+            "M.F", ["M.F"], "CheckOperandDrop", "a && b -> b", 1,
+            Trulic.Compiler.Docs.DocMutationVerdict.Indistinguishable,
+            Trulic.Compiler.Docs.DocEquivalenceVerdict.Disproved, null, null, "a = true", "(true) == true", null,
+            Comparison: Trulic.Compiler.Docs.DocComparisonEvidence.DistinguishedAtInput);
+        var stored = new Dictionary<string, MutationRatchet.Entry>
+        {
+            ["M.F"] = new("0000000000000001", "0000000000000002",
+                Trulic.Compiler.Docs.DocMutationCounts.Of([old]), [old]),
+        };
+
+        Assert.True(MutationRatchet.IsChanged("M.F", current, stored));
     }
 
     private const string JudgedSource = """

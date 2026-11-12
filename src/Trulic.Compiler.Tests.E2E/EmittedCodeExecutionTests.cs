@@ -407,13 +407,18 @@ public class EmittedCodeExecutionTests
             Assert.Equal(("FirstWeight", "InvalidFormat"), (error.Path, error.Code));
         }
         Assert.Equal(false, Get(Parse(0.001m, 1m, 1m), "IsSuccess"));
-        foreach (var (first, second, expected) in new[] { (-1m, 2m, "NegativeWeight"), (1m, -2m, "NegativeWeight"), (0m, 0m, "ZeroWeight") })
+        foreach (var (first, second, expected) in new[]
+        {
+            (-1m, 2m, "NegativeWeight { Message = 1st }"),
+            (1m, -2m, "NegativeWeight { Message = 2nd }"),
+            (0m, 0m, "ZeroWeight { }"),
+        })
         {
             var parsed = Parse(10m, first, second);
             Assert.Equal(true, Get(parsed, "IsSuccess"));
             var result = allocate.Invoke(null, [Get(parsed, "Value")])!;
             Assert.Equal(true, Get(result, "IsError"));
-            Assert.Equal(expected + " { }", Get(result, "Error").ToString());
+            Assert.Equal(expected, Get(result, "Error").ToString());
         }
     }
 

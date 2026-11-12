@@ -82,6 +82,33 @@ candidate.
 - **`Disproved`** — The check found a separating input — the variant is distinguishable in principle, just not by the current rows.
 - **`RefusedCheck`** — Neither mechanism can compare the variant. The runner records the diagnostic code and cause; the variant stays indistinguishable.
 
+### `ComparisonEvidence`
+
+Omitted when the run stored no comparison evidence kind.
+
+- **`DistinguishedAtInput`** — The whole subjects differed at an input from a predicate or sampled disproof.
+- **`SampledEquivalent`** — Sampling compared whole-subject outcomes and found agreement.
+- **`Inconclusive`** — Whole-subject comparison ran but did not decide equivalence.
+- **`OperationalLoss`** — A resource failure stopped comparison, possibly before any input was compared.
+
+### `SurvivorGuidance`
+
+The user action justified by whole-subject comparison evidence.
+
+- **`OfferRowCandidateAccepted`**
+- **`OfferRowCandidateRejected`**
+- **`OfferRowNeutral`**
+- **`AdviseDeletion`**
+- **`ExplainInconclusive`**
+- **`ExplainOperationalLoss`**
+
+### `ObservedOutcome`
+
+- **`Returned`**
+- **`Rejected`**
+- **`Faulted`**
+- **`Unknown`**
+
 ### `MutationLoss`
 
 What a run lost, if anything. A property of the RUN, not of the gate:
@@ -222,6 +249,25 @@ entitled channel.
   - `(MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), true)` == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)
   - `(MutationOutcome.NoIndependentOracle, true)` == MutationOutcome.NoIndependentOracle
   - `(MutationOutcome.Unassessed, true)` == MutationOutcome.Unassessed
+
+### `pure GuidanceForComparison(evidence: ComparisonEvidence, candidate: ObservedOutcome, rowPresent: Boolean): SurvivorGuidance`
+
+Select guidance from typed evidence, never from diagnostic prose.
+
+**Evidence:** 9 outcomes · 9 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 7
+
+**Mutation:** 8 variants · 8 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
+**Verified behaviors:**
+
+- **Comparison guidance** _[verified]_
+  - `(evidence: ComparisonEvidence.DistinguishedAtInput, candidate: ObservedOutcome.Returned, rowPresent: true)` == SurvivorGuidance.OfferRowCandidateAccepted
+  - `(evidence: ComparisonEvidence.DistinguishedAtInput, candidate: ObservedOutcome.Rejected, rowPresent: true)` == SurvivorGuidance.OfferRowCandidateRejected
+  - `(evidence: ComparisonEvidence.DistinguishedAtInput, candidate: ObservedOutcome.Faulted, rowPresent: true)` == SurvivorGuidance.OfferRowNeutral
+  - `(evidence: ComparisonEvidence.DistinguishedAtInput, candidate: ObservedOutcome.Unknown, rowPresent: false)` == SurvivorGuidance.OfferRowNeutral
+  - `(evidence: ComparisonEvidence.SampledEquivalent, candidate: ObservedOutcome.Rejected, rowPresent: true)` == SurvivorGuidance.AdviseDeletion
+  - `(evidence: ComparisonEvidence.Inconclusive, candidate: ObservedOutcome.Returned, rowPresent: false)` == SurvivorGuidance.ExplainInconclusive
+  - `(evidence: ComparisonEvidence.OperationalLoss, candidate: ObservedOutcome.Unknown, rowPresent: false)` == SurvivorGuidance.ExplainOperationalLoss
 
 ### `pure ApplyEquivalence(rowOutcome: MutationOutcome, verdict: EquivalenceVerdict): MutationOutcome`
 
@@ -387,13 +433,13 @@ Reuse requires current producer evidence, matching source and a complete assessm
 
 ## Module evidence
 
-**Evidence:** 52 outcomes · 52 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 40
+**Evidence:** 61 outcomes · 61 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 47
 
-**Mutation:** 40 variants · 36 by rows · 0 by defect · 0 by analysis · 0 by proof · 4 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 48 variants · 44 by rows · 0 by defect · 0 by analysis · 0 by proof · 4 equivalent (Z3) · 0 equivalent (Sampled)
 
 ## Trust
 
-**Totals:** 52 outcomes · 52 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 40; mutation: 40 variants · 36 by rows · 0 by defect · 0 by analysis · 0 by proof · 4 equivalent (Z3) · 0 equivalent (Sampled)
+**Totals:** 61 outcomes · 61 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 47; mutation: 48 variants · 44 by rows · 0 by defect · 0 by analysis · 0 by proof · 4 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

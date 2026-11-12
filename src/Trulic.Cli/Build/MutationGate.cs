@@ -181,7 +181,7 @@ internal static class MutationGate
             // (#1049): locked, and reported whatever the function's visibility.
             var diagnostic = disputed
                 ? new Diagnostic(DiagnosticCodes.ToolchainDisagreement,
-                    $"Mutation equivalence of '{variant.Subject}' (`{site.Original}` -> `{site.Replacement}`): {variant.Cause}. "
+                    $"Mutation equivalence of '{variant.Subject}' ({RenderedEdit(site)}): {variant.Cause}. "
                     + "Z3 and the run disagree, so the toolchain is wrong here. Report it with this variant; trulic.json cannot lower it."
                     // A variant the run tells apart is a survivor whatever Z3
                     // said, so it keeps the row that kills it.
@@ -191,7 +191,7 @@ internal static class MutationGate
                 ? new Diagnostic(variant.DiagnosticCode ?? throw new InvalidOperationException("Sampled equivalence needs a diagnostic code."),
                     $"Sampled mutation equivalence of '{variant.Subject}': {variant.Cause}.", DiagnosticSeverity.Warning, site.Location)
                 : new Diagnostic(DiagnosticCodes.IndistinguishableMutationVariant,
-                    $"Indistinguishable mutation variant of '{variant.Subject}': `{site.Original}` -> `{site.Replacement}` — "
+                    $"Indistinguishable mutation variant of '{variant.Subject}': {RenderedEdit(site)} — "
                     + (variant.ExecutedRows > 0 ? $"{variant.ExecutedRows} oracle row(s) ran and passed."
                         : $"no oracle row reaches the edited site ({variant.OracleRows} row(s) in its oracle).")
                     + Guidance(variant, site), DiagnosticSeverity.Error, site.Location);
@@ -223,33 +223,116 @@ internal static class MutationGate
 
     private static string Guidance(DocMutationVariant variant, MutationVariant site)
     {
+        if (variant.Comparison is { } comparison)
+        {
+            if (variant.OriginalOutcome is null || variant.CandidateOutcome is not { } candidate)
+                return RefusalGuidance(variant, site);
+            var guidance = MutationPolicyAdapter.GuidanceFor(comparison, candidate, variant.Row is not null);
+            var disproof = Disproof(new EquivalenceAssessment(
+                EquivalenceVerdict.Disproved, Witness: variant.Witness, Row: variant.Row, RowNote: variant.RowNote,
+                Sampling: variant.Sampling is null ? null : new EquivalenceSamplingEvidence(
+                    variant.Sampling.Seed, variant.Sampling.Requested, variant.Sampling.Attempted, variant.Sampling.Compared,
+                    variant.Sampling.Excluded, variant.Sampling.Lost, variant.Sampling.RequiredBoundaryCases,
+                    variant.Sampling.BoundariesComplete)), site);
+            return guidance switch
+            {
+                SurvivorGuidance.OfferRowCandidateAccepted or SurvivorGuidance.OfferRowCandidateRejected =>
+                    disproof + Direction(variant, site),
+                SurvivorGuidance.OfferRowNeutral => disproof,
+                SurvivorGuidance.AdviseDeletion => SampledDeletionGuidance(variant, site),
+                SurvivorGuidance.ExplainInconclusive => InconclusiveGuidance(variant, site),
+                SurvivorGuidance.ExplainOperationalLoss => RefusalGuidance(variant, site),
+                _ => throw new InvalidOperationException("Unmapped survivor guidance."),
+            };
+        }
         if (variant.Equivalence == DocEquivalenceVerdict.Disproved)
-            return Disproof(new EquivalenceAssessment(EquivalenceVerdict.Disproved, Witness: variant.Witness,
+        {
+            var guidance = Disproof(new EquivalenceAssessment(EquivalenceVerdict.Disproved, Witness: variant.Witness,
                 Row: variant.Row, RowNote: variant.RowNote, Sampling: variant.Sampling is null ? null : new EquivalenceSamplingEvidence(
                     variant.Sampling.Seed, variant.Sampling.Requested, variant.Sampling.Attempted, variant.Sampling.Compared,
                     variant.Sampling.Excluded, variant.Sampling.Lost, variant.Sampling.RequiredBoundaryCases, variant.Sampling.BoundariesComplete)), site);
-        return (variant.Equivalence == DocEquivalenceVerdict.Refused
-            ? $" The equivalence check refused: {variant.DiagnosticCode} — {variant.Cause}."
-            : " The equivalence check does not decide this kind of declaration.")
-            + " Add a verify row that pins the edited behavior.";
+            return guidance;
+        }
+        return variant.Equivalence == DocEquivalenceVerdict.Refused
+            ? RefusalGuidance(variant, site)
+            : " The equivalence check does not decide this kind of declaration. Add a verify row that pins the edited behavior.";
     }
+
+    private static string RenderedEdit(MutationVariant variant) =>
+        variant.Op == MutationOp.CheckOperandDrop
+            ? $"drop `{variant.RemovedOperand ?? variant.Original}` from its check"
+            : $"`{variant.Original}` -> `{variant.Replacement}`";
+
+    private static string Noun(MutationVariant variant) => variant.RemovedConnective switch
+    {
+        "||" or "or" => "alternative",
+        "&&" or "and" => "operand",
+        _ => "check",
+    };
+
+    private static string Direction(DocMutationVariant evidence, MutationVariant variant) =>
+        variant.Op == MutationOp.CheckOperandDrop && !string.IsNullOrWhiteSpace(evidence.CandidateOutcomeDisplay)
+            ? $" If the rule should {evidence.CandidateOutcomeDisplay}, delete the {Noun(variant)} instead."
+            : "";
+
+    private static string RefusalGuidance(DocMutationVariant variant, MutationVariant site) =>
+        $" The equivalence check refused: {variant.DiagnosticCode} — {CauseFragment(variant.Cause)}."
+        + CandidateInput(variant)
+        + NeutralActions(site);
+
+    private static string InconclusiveGuidance(DocMutationVariant variant, MutationVariant site)
+    {
+        var fact = CauseFragment(variant.Cause, lowerFirst: true);
+        return $" The whole-subject comparison was inconclusive: {fact}."
+            + CandidateInput(variant) + NeutralActions(site);
+    }
+
+    private static string SampledDeletionGuidance(DocMutationVariant variant, MutationVariant site)
+    {
+        var sampled = variant.Sampling is null ? "Whole-subject sampling found no outcome difference."
+            : $"Whole-subject sampling compared {variant.Sampling.Compared} input(s) and found no outcome difference.";
+        return $" {sampled} Delete the {Noun(site)} if the rule does not need it.";
+    }
+
+    private static string CauseFragment(string? cause, bool lowerFirst = false)
+    {
+        var text = string.IsNullOrWhiteSpace(cause)
+            ? "the whole-subject comparison did not decide equivalence"
+            : cause.Trim().TrimEnd('.', '!', '?');
+        if (!lowerFirst || text.Length == 0) return text;
+        return char.ToLowerInvariant(text[0]) + text[1..];
+    }
+
+    private static string CandidateInput(DocMutationVariant variant) => variant.CandidateInput is { Count: > 0 } values
+        ? $" The candidate input was {string.Join(", ", values.Select(value => value.Name + " = " + value.Display))}."
+        : variant.Witness is null ? "" : $" The candidate input was {variant.Witness}.";
+
+    private static string NeutralActions(MutationVariant site) =>
+        " Add a verify row that pins the intended outcome."
+        + (site.Op == MutationOp.CheckOperandDrop ? $" Delete the {Noun(site)} if the rule does not need it." : "");
     private static string Disproof(EquivalenceAssessment assessment, MutationVariant variant)
     {
         var function = variant.TargetFqn[(variant.TargetFqn.LastIndexOf('.') + 1)..];
         if (assessment.Sampling is not null)
             return assessment.Row is null
-                ? $" Sampling found an input that tells it apart ({assessment.Witness}); add a verify row for that input."
-                : $" Sampling found an input that tells it apart ({assessment.Witness}): add the row `{assessment.Row}` to a verify block of `{function}` and fill its expected side from the rule.";
+                ? $" Sampling found an input that tells it apart ({assessment.Witness}), but no row could be written at that input."
+                    + MissingRowAction(variant)
+                : $" Sampling found an input that tells it apart ({assessment.Witness}): add the row `{assessment.Row}` to a verify block of `{function}`. Its expected side is read from the code, so check it against the rule first.";
         return (assessment.Witness, assessment.Row) switch
         {
             (not null, not null) =>
-                $" Z3 found an input that tells it apart ({assessment.Witness}): add the row `{assessment.Row}` to a verify block of `{function}`. Its expected side is read from the code, so check it against the rule first."
+                $" An input tells it apart ({assessment.Witness}): add the row `{assessment.Row}` to a verify block of `{function}`. Its expected side is read from the code, so check it against the rule first."
                 + (assessment.RowNote is null ? "" : $" The row names the member only: {assessment.RowNote}."),
             (not null, null) =>
-                $" Z3 found an input that tells it apart ({assessment.Witness}): add a verify row for that input.",
-            _ => " Z3 found an input that tells it apart; add a verify row that pins the edited behavior.",
+                $" An input tells it apart ({assessment.Witness}), but no row could be written at that input."
+                + MissingRowAction(variant),
+            _ => " An input tells it apart, but no row could be written at that input." + MissingRowAction(variant),
         };
     }
+
+    private static string MissingRowAction(MutationVariant variant) =>
+        " Add a verify row that pins the intended outcome."
+        + (variant.Op == MutationOp.CheckOperandDrop ? $" Delete the {Noun(variant)} if the rule does not need it." : "");
 
     private static string? SourceFileOf(string rootDirectory, MutationBaseline baseline, string targetFqn) =>
         baseline.Locate(targetFqn) is { } site ? Path.GetRelativePath(rootDirectory, site.Path) : null;

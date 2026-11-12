@@ -1,6 +1,6 @@
 {
   "SchemaVersion": "0.4",
-  "Catalog": 6,
+  "Catalog": 7,
   "Declarations": {
     "Commerce.Orders.AmountDue": {
       "Logic": "8fa73dc571b9c063",
@@ -174,8 +174,8 @@
       "Logic": "8720e74d9c9e5518",
       "Rows": "c677ec6179ead924",
       "Verdicts": {
-        "Variants": 2,
-        "ByRow": 0,
+        "Variants": 3,
+        "ByRow": 1,
         "ByDefect": 0,
         "ByAnalysis": 2,
         "ByProof": 0,
@@ -186,6 +186,28 @@
         "Unassessed": 0
       },
       "Variants": [
+        {
+          "Subject": "Commerce.Orders.Money",
+          "Owners": [
+            "check:Commerce.Orders.Money"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "value >= 0.0 -> true",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 3,
+          "DisqualifiedRows": 13,
+          "ExecutedRows": 3,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
         {
           "Subject": "Commerce.Orders.Money",
           "Owners": [
@@ -236,8 +258,8 @@
       "Logic": "3ec2d3dffcfcded5",
       "Rows": "58ce5a2470baf34f",
       "Verdicts": {
-        "Variants": 2,
-        "ByRow": 2,
+        "Variants": 3,
+        "ByRow": 3,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
@@ -255,6 +277,28 @@
           ],
           "Op": "ArrowTargetSwap",
           "Edit": "Draft => Paid -> Draft => Shipped",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 5,
+          "DisqualifiedRows": 6,
+          "ExecutedRows": 5,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Commerce.Orders.Order",
+          "Owners": [
+            "Commerce.Orders.Order.Pay"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "amount == Total -> true",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -332,10 +376,10 @@
       "Logic": "c5b3437bd2afd2c0",
       "Rows": "f463e4464c096e35",
       "Verdicts": {
-        "Variants": 4,
-        "ByRow": 0,
+        "Variants": 6,
+        "ByRow": 1,
         "ByDefect": 1,
-        "ByAnalysis": 3,
+        "ByAnalysis": 4,
         "ByProof": 0,
         "EquivalentZ3": 0,
         "EquivalentSampled": 0,
@@ -351,6 +395,50 @@
           ],
           "Op": "BooleanConnectiveSwap",
           "Edit": "&& -> ||",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByAnalysis",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 5,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 0,
+          "SiteReached": false,
+          "InDenominator": false,
+          "RowNote": null
+        },
+        {
+          "Subject": "Commerce.Orders.Rate",
+          "Owners": [
+            "check:Commerce.Orders.Rate"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "value >= 0.0 && value <= 1.0 -> value <= 1.0",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 5,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 5,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Commerce.Orders.Rate",
+          "Owners": [
+            "check:Commerce.Orders.Rate"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "value >= 0.0 && value <= 1.0 -> value >= 0.0",
           "Occurrence": 1,
           "Verdict": "DistinguishedByAnalysis",
           "Equivalence": null,
@@ -608,8 +696,8 @@
       "Logic": "25df108f48cd76c8",
       "Rows": "fd96aa71ab93268a",
       "Verdicts": {
-        "Variants": 1,
-        "ByRow": 1,
+        "Variants": 2,
+        "ByRow": 2,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
@@ -620,6 +708,28 @@
         "Unassessed": 0
       },
       "Variants": [
+        {
+          "Subject": "Examples.AdvancedPatterns.UserId",
+          "Owners": [
+            "check:Examples.AdvancedPatterns.UserId"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "value.Length > 0 -> true",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 3,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 3,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
         {
           "Subject": "Examples.AdvancedPatterns.UserId",
           "Owners": [
@@ -665,8 +775,8 @@
       "Logic": "0e7e218c73a22890",
       "Rows": "b9b92fb7bcdd06fa",
       "Verdicts": {
-        "Variants": 1,
-        "ByRow": 1,
+        "Variants": 2,
+        "ByRow": 2,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
@@ -677,6 +787,28 @@
         "Unassessed": 0
       },
       "Variants": [
+        {
+          "Subject": "Examples.AliasVerification.RadiusKm",
+          "Owners": [
+            "check:Examples.AliasVerification.RadiusKm"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "value > 0 -> true",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 2,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
         {
           "Subject": "Examples.AliasVerification.RadiusKm",
           "Owners": [
@@ -1029,8 +1161,8 @@
       "Logic": "05e279a2f7d74e0f",
       "Rows": "faff06b6b9445f96",
       "Verdicts": {
-        "Variants": 4,
-        "ByRow": 2,
+        "Variants": 5,
+        "ByRow": 3,
         "ByDefect": 0,
         "ByAnalysis": 2,
         "ByProof": 0,
@@ -1041,6 +1173,28 @@
         "Unassessed": 0
       },
       "Variants": [
+        {
+          "Subject": "Examples.Core.AddItem",
+          "Owners": [
+            "Examples.Core.AddItem"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "order.Items.Length < 10 -> true",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 2,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
         {
           "Subject": "Examples.Core.AddItem",
           "Owners": [
@@ -1265,10 +1419,10 @@
       "Logic": "4bb8ec7d4e40cbd2",
       "Rows": "175b25fe3a00567b",
       "Verdicts": {
-        "Variants": 1,
+        "Variants": 2,
         "ByRow": 0,
         "ByDefect": 0,
-        "ByAnalysis": 1,
+        "ByAnalysis": 2,
         "ByProof": 0,
         "EquivalentZ3": 0,
         "EquivalentSampled": 0,
@@ -1277,6 +1431,28 @@
         "Unassessed": 0
       },
       "Variants": [
+        {
+          "Subject": "Examples.Core.CompletionRatio",
+          "Owners": [
+            "Examples.Core.CompletionRatio"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "planned != 0 -> true",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByAnalysis",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 2,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 0,
+          "SiteReached": false,
+          "InDenominator": false,
+          "RowNote": null
+        },
         {
           "Subject": "Examples.Core.CompletionRatio",
           "Owners": [
@@ -1728,8 +1904,8 @@
       "Logic": "7351ce71624492c9",
       "Rows": "155e60fdf2ee7969",
       "Verdicts": {
-        "Variants": 3,
-        "ByRow": 3,
+        "Variants": 4,
+        "ByRow": 4,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
@@ -1747,6 +1923,28 @@
           ],
           "Op": "ArrowTargetSwap",
           "Edit": "Confirmed => Paid -> Confirmed => Shipped",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 6,
+          "DisqualifiedRows": 3,
+          "ExecutedRows": 6,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Examples.Core.Order",
+          "Owners": [
+            "Examples.Core.Order.Pay"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "amount == Total -> true",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -1846,10 +2044,10 @@
       "Logic": "24dc29685fef4a51",
       "Rows": "b3443c6e77d5dbc7",
       "Verdicts": {
-        "Variants": 4,
+        "Variants": 5,
         "ByRow": 1,
         "ByDefect": 1,
-        "ByAnalysis": 2,
+        "ByAnalysis": 3,
         "ByProof": 0,
         "EquivalentZ3": 0,
         "EquivalentSampled": 0,
@@ -1858,6 +2056,28 @@
         "Unassessed": 0
       },
       "Variants": [
+        {
+          "Subject": "Examples.Core.PageCount",
+          "Owners": [
+            "Examples.Core.PageCount"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "itemsPerPage != 0 -> true",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByAnalysis",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 3,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 0,
+          "SiteReached": false,
+          "InDenominator": false,
+          "RowNote": null
+        },
         {
           "Subject": "Examples.Core.PageCount",
           "Owners": [
@@ -2636,8 +2856,8 @@
       "Logic": "212215fbe172a922",
       "Rows": "f14cb53b906c7621",
       "Verdicts": {
-        "Variants": 1,
-        "ByRow": 0,
+        "Variants": 2,
+        "ByRow": 1,
         "ByDefect": 0,
         "ByAnalysis": 1,
         "ByProof": 0,
@@ -2668,6 +2888,28 @@
           "ExecutedRows": 0,
           "SiteReached": false,
           "InDenominator": false,
+          "RowNote": null
+        },
+        {
+          "Subject": "Examples.EventsAndProjections.PaymentLedger",
+          "Owners": [
+            "Examples.EventsAndProjections.PaymentLedger.handles:OrderEvent"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "Submitted -> true",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 2,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true,
           "RowNote": null
         }
       ]
@@ -2713,11 +2955,11 @@
       ]
     },
     "Examples.FunctionImports.BoundedValue": {
-      "Logic": "4abf341a3eb56175",
+      "Logic": "13ac8c71495c0f1c",
       "Rows": "d675953e599f3bff",
       "Verdicts": {
-        "Variants": 5,
-        "ByRow": 5,
+        "Variants": 4,
+        "ByRow": 4,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
@@ -2757,28 +2999,6 @@
           ],
           "Op": "ParameterTransposition",
           "Edit": "(lo: Integer, hi: Integer) -> (hi: Integer, lo: Integer)",
-          "Occurrence": 1,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 5,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 5,
-          "SiteReached": true,
-          "InDenominator": true,
-          "RowNote": null
-        },
-        {
-          "Subject": "Examples.FunctionImports.BoundedValue",
-          "Owners": [
-            "Examples.FunctionImports.BoundedValue"
-          ],
-          "Op": "RelationalSwap",
-          "Edit": "<= -> <",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -2841,11 +3061,11 @@
       ]
     },
     "Examples.FunctionImports.BoundedValueQualified": {
-      "Logic": "4c68227832a3fd99",
+      "Logic": "0068d6f9fa9062a0",
       "Rows": "43e0e23cfb133508",
       "Verdicts": {
-        "Variants": 5,
-        "ByRow": 5,
+        "Variants": 4,
+        "ByRow": 4,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
@@ -2885,28 +3105,6 @@
           ],
           "Op": "ParameterTransposition",
           "Edit": "(lo: Integer, hi: Integer) -> (hi: Integer, lo: Integer)",
-          "Occurrence": 1,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 4,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 4,
-          "SiteReached": true,
-          "InDenominator": true,
-          "RowNote": null
-        },
-        {
-          "Subject": "Examples.FunctionImports.BoundedValueQualified",
-          "Owners": [
-            "Examples.FunctionImports.BoundedValueQualified"
-          ],
-          "Op": "RelationalSwap",
-          "Edit": "<= -> <",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -3462,8 +3660,8 @@
       "Logic": "0677a97ec5665c54",
       "Rows": "458bb0bb677b2b77",
       "Verdicts": {
-        "Variants": 3,
-        "ByRow": 1,
+        "Variants": 5,
+        "ByRow": 3,
         "ByDefect": 2,
         "ByAnalysis": 0,
         "ByProof": 0,
@@ -3481,6 +3679,50 @@
           ],
           "Op": "BooleanConnectiveSwap",
           "Edit": "&& -> ||",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 5,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 5,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Examples.PropertyVerification.Amount",
+          "Owners": [
+            "check:Examples.PropertyVerification.Amount"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "value >= -1000000.0 && value <= 1000000.0 -> value <= 1000000.0",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 5,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 5,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Examples.PropertyVerification.Amount",
+          "Owners": [
+            "check:Examples.PropertyVerification.Amount"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "value >= -1000000.0 && value <= 1000000.0 -> value >= -1000000.0",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -3704,8 +3946,8 @@
       "Logic": "6e6a88669d3ceb53",
       "Rows": "06e9c144be372e1f",
       "Verdicts": {
-        "Variants": 7,
-        "ByRow": 5,
+        "Variants": 8,
+        "ByRow": 6,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
@@ -3745,6 +3987,28 @@
           ],
           "Op": "ParameterTransposition",
           "Edit": "(min: Integer, max: Integer) -> (max: Integer, min: Integer)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 14,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 14,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Examples.Shared.Clamp",
+          "Owners": [
+            "Examples.Shared.Clamp"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "min <= max -> true",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -3977,8 +4241,8 @@
       "Logic": "1acddcf89160ba69",
       "Rows": "0f86ce2548452e66",
       "Verdicts": {
-        "Variants": 0,
-        "ByRow": 0,
+        "Variants": 1,
+        "ByRow": 1,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
@@ -3988,14 +4252,37 @@
         "NoIndependentOracle": 0,
         "Unassessed": 0
       },
-      "Variants": []
+      "Variants": [
+        {
+          "Subject": "Examples.Shared.Email",
+          "Owners": [
+            "check:Examples.Shared.Email"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "value.contains(\"@\") -> true",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 10,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        }
+      ]
     },
     "Examples.Shared.Money": {
       "Logic": "16913b6ccabc0d90",
       "Rows": "bc1e7e9be06e0cda",
       "Verdicts": {
-        "Variants": 1,
-        "ByRow": 0,
+        "Variants": 2,
+        "ByRow": 1,
         "ByDefect": 0,
         "ByAnalysis": 1,
         "ByProof": 0,
@@ -4006,6 +4293,28 @@
         "Unassessed": 0
       },
       "Variants": [
+        {
+          "Subject": "Examples.Shared.Money",
+          "Owners": [
+            "check:Examples.Shared.Money"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "value >= 0.0 -> true",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 14,
+          "DisqualifiedRows": 16,
+          "ExecutedRows": 14,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
         {
           "Subject": "Examples.Shared.Money",
           "Owners": [
@@ -4034,10 +4343,10 @@
       "Logic": "efc6632a2f3be944",
       "Rows": "fed186d83d618c79",
       "Verdicts": {
-        "Variants": 1,
+        "Variants": 2,
         "ByRow": 0,
         "ByDefect": 0,
-        "ByAnalysis": 1,
+        "ByAnalysis": 2,
         "ByProof": 0,
         "EquivalentZ3": 0,
         "EquivalentSampled": 0,
@@ -4046,6 +4355,28 @@
         "Unassessed": 0
       },
       "Variants": [
+        {
+          "Subject": "Examples.Shared.Quantity",
+          "Owners": [
+            "check:Examples.Shared.Quantity"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "value > 0 -> true",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByAnalysis",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 12,
+          "DisqualifiedRows": 13,
+          "ExecutedRows": 0,
+          "SiteReached": false,
+          "InDenominator": false,
+          "RowNote": null
+        },
         {
           "Subject": "Examples.Shared.Quantity",
           "Owners": [
@@ -4074,10 +4405,10 @@
       "Logic": "2a3b046c009d64d8",
       "Rows": "4b418a6ec8b671ad",
       "Verdicts": {
-        "Variants": 3,
-        "ByRow": 0,
+        "Variants": 5,
+        "ByRow": 1,
         "ByDefect": 2,
-        "ByAnalysis": 1,
+        "ByAnalysis": 2,
         "ByProof": 0,
         "EquivalentZ3": 0,
         "EquivalentSampled": 0,
@@ -4093,6 +4424,50 @@
           ],
           "Op": "BooleanConnectiveSwap",
           "Edit": "&& -> ||",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByAnalysis",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 6,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 0,
+          "SiteReached": false,
+          "InDenominator": false,
+          "RowNote": null
+        },
+        {
+          "Subject": "Examples.Shared.Rate",
+          "Owners": [
+            "check:Examples.Shared.Rate"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "value >= 0.0 && value <= 1.0 -> value <= 1.0",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 6,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 6,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Examples.Shared.Rate",
+          "Owners": [
+            "check:Examples.Shared.Rate"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "value >= 0.0 && value <= 1.0 -> value >= 0.0",
           "Occurrence": 1,
           "Verdict": "DistinguishedByAnalysis",
           "Equivalence": null,
@@ -4158,8 +4533,8 @@
       "Logic": "f358395d880f383b",
       "Rows": "4588072d28989af8",
       "Verdicts": {
-        "Variants": 1,
-        "ByRow": 1,
+        "Variants": 2,
+        "ByRow": 2,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
@@ -4170,6 +4545,28 @@
         "Unassessed": 0
       },
       "Variants": [
+        {
+          "Subject": "Examples.Shared.Sku",
+          "Owners": [
+            "check:Examples.Shared.Sku"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "value.Length > 0 -> true",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 2,
+          "DisqualifiedRows": 9,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
         {
           "Subject": "Examples.Shared.Sku",
           "Owners": [
@@ -4198,8 +4595,8 @@
       "Logic": "626c37824e6ee759",
       "Rows": "7bed8d1ec34e14cc",
       "Verdicts": {
-        "Variants": 1,
-        "ByRow": 0,
+        "Variants": 2,
+        "ByRow": 1,
         "ByDefect": 0,
         "ByAnalysis": 1,
         "ByProof": 0,
@@ -4210,6 +4607,28 @@
         "Unassessed": 0
       },
       "Variants": [
+        {
+          "Subject": "Examples.Shared.ZipCode",
+          "Owners": [
+            "check:Examples.Shared.ZipCode"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "value.Length == 5 -> true",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 7,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 7,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
         {
           "Subject": "Examples.Shared.ZipCode",
           "Owners": [
@@ -4275,11 +4694,11 @@
       ]
     },
     "Examples.WeightedSettlement.Allocate": {
-      "Logic": "0d242f1b7faea2d7",
-      "Rows": "8e127337a0283deb",
+      "Logic": "f513d19f61187ca7",
+      "Rows": "741d535d4f8f1735",
       "Verdicts": {
-        "Variants": 14,
-        "ByRow": 8,
+        "Variants": 11,
+        "ByRow": 5,
         "ByDefect": 0,
         "ByAnalysis": 6,
         "ByProof": 0,
@@ -4317,8 +4736,52 @@
           "Owners": [
             "Examples.WeightedSettlement.Allocate"
           ],
-          "Op": "BooleanConnectiveSwap",
-          "Edit": "&& -> ||",
+          "Op": "CheckOperandDrop",
+          "Edit": "firstWeight >= 0.0 -> true",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 15,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 15,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Examples.WeightedSettlement.Allocate",
+          "Owners": [
+            "Examples.WeightedSettlement.Allocate"
+          ],
+          "Op": "RelationalSwap",
+          "Edit": ">= -> >",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 15,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 15,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Examples.WeightedSettlement.Allocate",
+          "Owners": [
+            "Examples.WeightedSettlement.Allocate"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "secondWeight >= 0.0 -> true",
           "Occurrence": 1,
           "Verdict": "DistinguishedByAnalysis",
           "Equivalence": null,
@@ -4341,73 +4804,7 @@
           ],
           "Op": "RelationalSwap",
           "Edit": ">= -> >",
-          "Occurrence": 1,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 15,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 15,
-          "SiteReached": true,
-          "InDenominator": true,
-          "RowNote": null
-        },
-        {
-          "Subject": "Examples.WeightedSettlement.Allocate",
-          "Owners": [
-            "Examples.WeightedSettlement.Allocate"
-          ],
-          "Op": "RelationalSwap",
-          "Edit": ">= -> >",
           "Occurrence": 2,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 15,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 12,
-          "SiteReached": true,
-          "InDenominator": true,
-          "RowNote": null
-        },
-        {
-          "Subject": "Examples.WeightedSettlement.Allocate",
-          "Owners": [
-            "Examples.WeightedSettlement.Allocate"
-          ],
-          "Op": "RejectionKindSwap",
-          "Edit": "AllocationError.NegativeWeight -> AllocationError.ZeroWeight",
-          "Occurrence": 1,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 15,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 15,
-          "SiteReached": true,
-          "InDenominator": true,
-          "RowNote": null
-        },
-        {
-          "Subject": "Examples.WeightedSettlement.Allocate",
-          "Owners": [
-            "Examples.WeightedSettlement.Allocate"
-          ],
-          "Op": "RelationalSwap",
-          "Edit": "!= -> ==",
-          "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
           "DiagnosticCode": null,
@@ -4430,50 +4827,6 @@
           "Op": "ArithmeticSwap",
           "Edit": "+ -> -",
           "Occurrence": 1,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 15,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 15,
-          "SiteReached": true,
-          "InDenominator": true,
-          "RowNote": null
-        },
-        {
-          "Subject": "Examples.WeightedSettlement.Allocate",
-          "Owners": [
-            "Examples.WeightedSettlement.Allocate"
-          ],
-          "Op": "RejectionKindSwap",
-          "Edit": "AllocationError.ZeroWeight -> AllocationError.NegativeWeight",
-          "Occurrence": 1,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 15,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 15,
-          "SiteReached": true,
-          "InDenominator": true,
-          "RowNote": null
-        },
-        {
-          "Subject": "Examples.WeightedSettlement.Allocate",
-          "Owners": [
-            "Examples.WeightedSettlement.Allocate"
-          ],
-          "Op": "ArithmeticSwap",
-          "Edit": "+ -> -",
-          "Occurrence": 2,
           "Verdict": "DistinguishedByAnalysis",
           "Equivalence": null,
           "DiagnosticCode": null,
@@ -4601,8 +4954,8 @@
       ]
     },
     "Examples.WeightedSettlement.AllocateStored": {
-      "Logic": "5ce1b050f26705a0",
-      "Rows": "311e9dff30e7f8c6",
+      "Logic": "a6d2778e01dcba07",
+      "Rows": "d451bd8e2f800a55",
       "Verdicts": {
         "Variants": 1,
         "ByRow": 1,
@@ -4641,8 +4994,8 @@
       ]
     },
     "Examples.WeightedSettlement.AllocationError": {
-      "Logic": "b6074f958e2b2ed9",
-      "Rows": "35a834d1f2f3fc1d",
+      "Logic": "ea293a51dad5b982",
+      "Rows": "a2553e392b994bee",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -4659,7 +5012,7 @@
     },
     "Examples.WeightedSettlement.AllocationRequest": {
       "Logic": "929bdcd893d5b5d7",
-      "Rows": "311e9dff30e7f8c6",
+      "Rows": "d451bd8e2f800a55",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -4675,15 +5028,15 @@
       "Variants": []
     },
     "Examples.WeightedSettlement.Conserves": {
-      "Logic": "53aac297e45f8c11",
-      "Rows": "0b3994714ed00617",
+      "Logic": "d5786901acc925be",
+      "Rows": "3465cc5b3edcd6d1",
       "Verdicts": {
         "Variants": 4,
-        "ByRow": 2,
+        "ByRow": 4,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
-        "EquivalentZ3": 2,
+        "EquivalentZ3": 0,
         "EquivalentSampled": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
@@ -4698,87 +5051,18 @@
           "Op": "ParameterTransposition",
           "Edit": "(firstWeight: Rational, secondWeight: Rational) -> (secondWeight: Rational, firstWeight: Rational)",
           "Occurrence": 1,
-          "Verdict": "EquivalentProved",
-          "Equivalence": "Proved",
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
           "DiagnosticCode": null,
           "Cause": null,
           "Witness": null,
           "Row": null,
-          "Sampling": {
-            "Seed": 1285,
-            "Requested": 1000,
-            "Attempted": 1000,
-            "Compared": 990,
-            "Excluded": 10,
-            "Lost": 0,
-            "RequiredBoundaryCases": 49,
-            "BoundariesComplete": true,
-            "BoundaryInputs": [
-              "total = 0, firstWeight = 0, secondWeight = 0",
-              "total = 0, firstWeight = 0, secondWeight = 0",
-              "total = 1/3, firstWeight = 0, secondWeight = 0",
-              "total = -1/3, firstWeight = 0, secondWeight = 0",
-              "total = 1/1000003, firstWeight = 0, secondWeight = 0",
-              "total = -1/1000003, firstWeight = 0, secondWeight = 0",
-              "total = 100000000000000000000000000000000000000000000000000, firstWeight = 0, secondWeight = 0",
-              "total = 1000, firstWeight = 0, secondWeight = 0",
-              "total = -1000, firstWeight = 0, secondWeight = 0",
-              "total = -1, firstWeight = 0, secondWeight = 0",
-              "total = 1, firstWeight = 0, secondWeight = 0",
-              "total = -99/100, firstWeight = 0, secondWeight = 0",
-              "total = 1/100, firstWeight = 0, secondWeight = 0",
-              "total = 101/100, firstWeight = 0, secondWeight = 0",
-              "total = -101/100, firstWeight = 0, secondWeight = 0",
-              "total = -1/100, firstWeight = 0, secondWeight = 0",
-              "total = 99/100, firstWeight = 0, secondWeight = 0",
-              "total = 0, firstWeight = 0, secondWeight = 0",
-              "total = 0, firstWeight = 1/3, secondWeight = 0",
-              "total = 0, firstWeight = -1/3, secondWeight = 0",
-              "total = 0, firstWeight = 1/1000003, secondWeight = 0",
-              "total = 0, firstWeight = -1/1000003, secondWeight = 0",
-              "total = 0, firstWeight = 100000000000000000000000000000000000000000000000000, secondWeight = 0",
-              "total = 0, firstWeight = 1000, secondWeight = 0",
-              "total = 0, firstWeight = -1000, secondWeight = 0",
-              "total = 0, firstWeight = -1, secondWeight = 0",
-              "total = 0, firstWeight = 1, secondWeight = 0",
-              "total = 0, firstWeight = -99/100, secondWeight = 0",
-              "total = 0, firstWeight = 1/100, secondWeight = 0",
-              "total = 0, firstWeight = 101/100, secondWeight = 0",
-              "total = 0, firstWeight = -101/100, secondWeight = 0",
-              "total = 0, firstWeight = -1/100, secondWeight = 0",
-              "total = 0, firstWeight = 99/100, secondWeight = 0",
-              "total = 0, firstWeight = 0, secondWeight = 0",
-              "total = 0, firstWeight = 0, secondWeight = 1/3",
-              "total = 0, firstWeight = 0, secondWeight = -1/3",
-              "total = 0, firstWeight = 0, secondWeight = 1/1000003",
-              "total = 0, firstWeight = 0, secondWeight = -1/1000003",
-              "total = 0, firstWeight = 0, secondWeight = 100000000000000000000000000000000000000000000000000",
-              "total = 0, firstWeight = 0, secondWeight = 1000",
-              "total = 0, firstWeight = 0, secondWeight = -1000",
-              "total = 0, firstWeight = 0, secondWeight = -1",
-              "total = 0, firstWeight = 0, secondWeight = 1",
-              "total = 0, firstWeight = 0, secondWeight = -99/100",
-              "total = 0, firstWeight = 0, secondWeight = 1/100",
-              "total = 0, firstWeight = 0, secondWeight = 101/100",
-              "total = 0, firstWeight = 0, secondWeight = -101/100",
-              "total = 0, firstWeight = 0, secondWeight = -1/100",
-              "total = 0, firstWeight = 0, secondWeight = 99/100"
-            ],
-            "InputDigest": "8c1e2b748ae7b2d6ece40f46f5a2377318a360e6daae8cf1c82f3c896712bd86",
-            "ParameterDomains": [
-              "total: Money",
-              "firstWeight: Rational",
-              "secondWeight: Rational"
-            ],
-            "Limitation": null,
-            "ProverDiagnosticCode": null,
-            "ProverCause": null
-          },
+          "Sampling": null,
           "OracleRows": 4,
           "DisqualifiedRows": 0,
           "ExecutedRows": 4,
           "SiteReached": true,
-          "InDenominator": false,
+          "InDenominator": true,
           "RowNote": null
         },
         {
@@ -4789,87 +5073,18 @@
           "Op": "ArgumentTransposition",
           "Edit": "Allocate(total, firstWeight, secondWeight) -> Allocate(total, secondWeight, firstWeight)",
           "Occurrence": 1,
-          "Verdict": "EquivalentProved",
-          "Equivalence": "Proved",
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
           "DiagnosticCode": null,
           "Cause": null,
           "Witness": null,
           "Row": null,
-          "Sampling": {
-            "Seed": 1285,
-            "Requested": 1000,
-            "Attempted": 1000,
-            "Compared": 990,
-            "Excluded": 10,
-            "Lost": 0,
-            "RequiredBoundaryCases": 49,
-            "BoundariesComplete": true,
-            "BoundaryInputs": [
-              "total = 0, firstWeight = 0, secondWeight = 0",
-              "total = 0, firstWeight = 0, secondWeight = 0",
-              "total = 1/3, firstWeight = 0, secondWeight = 0",
-              "total = -1/3, firstWeight = 0, secondWeight = 0",
-              "total = 1/1000003, firstWeight = 0, secondWeight = 0",
-              "total = -1/1000003, firstWeight = 0, secondWeight = 0",
-              "total = 100000000000000000000000000000000000000000000000000, firstWeight = 0, secondWeight = 0",
-              "total = 1000, firstWeight = 0, secondWeight = 0",
-              "total = -1000, firstWeight = 0, secondWeight = 0",
-              "total = -1, firstWeight = 0, secondWeight = 0",
-              "total = 1, firstWeight = 0, secondWeight = 0",
-              "total = -99/100, firstWeight = 0, secondWeight = 0",
-              "total = 1/100, firstWeight = 0, secondWeight = 0",
-              "total = 101/100, firstWeight = 0, secondWeight = 0",
-              "total = -101/100, firstWeight = 0, secondWeight = 0",
-              "total = -1/100, firstWeight = 0, secondWeight = 0",
-              "total = 99/100, firstWeight = 0, secondWeight = 0",
-              "total = 0, firstWeight = 0, secondWeight = 0",
-              "total = 0, firstWeight = 1/3, secondWeight = 0",
-              "total = 0, firstWeight = -1/3, secondWeight = 0",
-              "total = 0, firstWeight = 1/1000003, secondWeight = 0",
-              "total = 0, firstWeight = -1/1000003, secondWeight = 0",
-              "total = 0, firstWeight = 100000000000000000000000000000000000000000000000000, secondWeight = 0",
-              "total = 0, firstWeight = 1000, secondWeight = 0",
-              "total = 0, firstWeight = -1000, secondWeight = 0",
-              "total = 0, firstWeight = -1, secondWeight = 0",
-              "total = 0, firstWeight = 1, secondWeight = 0",
-              "total = 0, firstWeight = -99/100, secondWeight = 0",
-              "total = 0, firstWeight = 1/100, secondWeight = 0",
-              "total = 0, firstWeight = 101/100, secondWeight = 0",
-              "total = 0, firstWeight = -101/100, secondWeight = 0",
-              "total = 0, firstWeight = -1/100, secondWeight = 0",
-              "total = 0, firstWeight = 99/100, secondWeight = 0",
-              "total = 0, firstWeight = 0, secondWeight = 0",
-              "total = 0, firstWeight = 0, secondWeight = 1/3",
-              "total = 0, firstWeight = 0, secondWeight = -1/3",
-              "total = 0, firstWeight = 0, secondWeight = 1/1000003",
-              "total = 0, firstWeight = 0, secondWeight = -1/1000003",
-              "total = 0, firstWeight = 0, secondWeight = 100000000000000000000000000000000000000000000000000",
-              "total = 0, firstWeight = 0, secondWeight = 1000",
-              "total = 0, firstWeight = 0, secondWeight = -1000",
-              "total = 0, firstWeight = 0, secondWeight = -1",
-              "total = 0, firstWeight = 0, secondWeight = 1",
-              "total = 0, firstWeight = 0, secondWeight = -99/100",
-              "total = 0, firstWeight = 0, secondWeight = 1/100",
-              "total = 0, firstWeight = 0, secondWeight = 101/100",
-              "total = 0, firstWeight = 0, secondWeight = -101/100",
-              "total = 0, firstWeight = 0, secondWeight = -1/100",
-              "total = 0, firstWeight = 0, secondWeight = 99/100"
-            ],
-            "InputDigest": "8c1e2b748ae7b2d6ece40f46f5a2377318a360e6daae8cf1c82f3c896712bd86",
-            "ParameterDomains": [
-              "total: Money",
-              "firstWeight: Rational",
-              "secondWeight: Rational"
-            ],
-            "Limitation": null,
-            "ProverDiagnosticCode": null,
-            "ProverCause": null
-          },
+          "Sampling": null,
           "OracleRows": 4,
           "DisqualifiedRows": 0,
           "ExecutedRows": 4,
           "SiteReached": true,
-          "InDenominator": false,
+          "InDenominator": true,
           "RowNote": null
         },
         {
@@ -4919,13 +5134,13 @@
       ]
     },
     "Examples.WeightedSettlement.Entitlement": {
-      "Logic": "e155d1e31b5aca87",
-      "Rows": "35a834d1f2f3fc1d",
+      "Logic": "f28a99e8319613d9",
+      "Rows": "a2553e392b994bee",
       "Verdicts": {
         "Variants": 7,
-        "ByRow": 4,
+        "ByRow": 3,
         "ByDefect": 0,
-        "ByAnalysis": 3,
+        "ByAnalysis": 4,
         "ByProof": 0,
         "EquivalentZ3": 0,
         "EquivalentSampled": 0,
@@ -4961,6 +5176,28 @@
           "Owners": [
             "Examples.WeightedSettlement.Entitlement"
           ],
+          "Op": "CheckOperandDrop",
+          "Edit": "weight >= 0.0 -> true",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 23,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 23,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Examples.WeightedSettlement.Entitlement",
+          "Owners": [
+            "Examples.WeightedSettlement.Entitlement"
+          ],
           "Op": "RelationalSwap",
           "Edit": ">= -> >",
           "Occurrence": 1,
@@ -4983,10 +5220,10 @@
           "Owners": [
             "Examples.WeightedSettlement.Entitlement"
           ],
-          "Op": "RejectionKindSwap",
-          "Edit": "AllocationError.NegativeWeight -> AllocationError.ZeroWeight",
+          "Op": "CheckOperandDrop",
+          "Edit": "totalWeight > 0.0 -> true",
           "Occurrence": 1,
-          "Verdict": "DistinguishedByRowFailure",
+          "Verdict": "DistinguishedByAnalysis",
           "Equivalence": null,
           "DiagnosticCode": null,
           "Cause": null,
@@ -4995,9 +5232,9 @@
           "Sampling": null,
           "OracleRows": 23,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 23,
-          "SiteReached": true,
-          "InDenominator": true,
+          "ExecutedRows": 0,
+          "SiteReached": false,
+          "InDenominator": false,
           "RowNote": null
         },
         {
@@ -5020,28 +5257,6 @@
           "ExecutedRows": 0,
           "SiteReached": false,
           "InDenominator": false,
-          "RowNote": null
-        },
-        {
-          "Subject": "Examples.WeightedSettlement.Entitlement",
-          "Owners": [
-            "Examples.WeightedSettlement.Entitlement"
-          ],
-          "Op": "RejectionKindSwap",
-          "Edit": "AllocationError.ZeroWeight -> AllocationError.NegativeWeight",
-          "Occurrence": 1,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 23,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 23,
-          "SiteReached": true,
-          "InDenominator": true,
           "RowNote": null
         },
         {
@@ -5091,8 +5306,8 @@
       ]
     },
     "Examples.WeightedSettlement.EntitlementConserves": {
-      "Logic": "b1cb9f0bae186872",
-      "Rows": "80048e7ba5718f5f",
+      "Logic": "c13998d44d6cb4fa",
+      "Rows": "2ef742934b9549bb",
       "Verdicts": {
         "Variants": 5,
         "ByRow": 3,
@@ -5220,10 +5435,10 @@
     },
     "Examples.WeightedSettlement.Money": {
       "Logic": "072622f7ae43cad7",
-      "Rows": "3f63c92b4f548fba",
+      "Rows": "8da5f00795fc53e4",
       "Verdicts": {
-        "Variants": 7,
-        "ByRow": 1,
+        "Variants": 10,
+        "ByRow": 4,
         "ByDefect": 1,
         "ByAnalysis": 4,
         "ByProof": 0,
@@ -5241,6 +5456,50 @@
           ],
           "Op": "BooleanConnectiveSwap",
           "Edit": "&& -> ||",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 27,
+          "DisqualifiedRows": 3,
+          "ExecutedRows": 27,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Examples.WeightedSettlement.Money",
+          "Owners": [
+            "check:Examples.WeightedSettlement.Money"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "value >= 0.0 && value <= 1000000.0 -> value <= 1000000.0",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 27,
+          "DisqualifiedRows": 3,
+          "ExecutedRows": 27,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Examples.WeightedSettlement.Money",
+          "Owners": [
+            "check:Examples.WeightedSettlement.Money"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "value >= 0.0 && value <= 1000000.0 -> value >= 0.0",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -5305,6 +5564,28 @@
           "Owners": [
             "check:Examples.WeightedSettlement.Money"
           ],
+          "Op": "CheckOperandDrop",
+          "Edit": "value == value rounded Floor by 0.01 -> true",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 27,
+          "DisqualifiedRows": 3,
+          "ExecutedRows": 27,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Examples.WeightedSettlement.Money",
+          "Owners": [
+            "check:Examples.WeightedSettlement.Money"
+          ],
           "Op": "RelationalSwap",
           "Edit": "== -> !=",
           "Occurrence": 1,
@@ -5336,7 +5617,48 @@
           "Cause": null,
           "Witness": null,
           "Row": null,
-          "Sampling": null,
+          "Sampling": {
+            "Seed": 1285,
+            "Requested": 1000,
+            "Attempted": 1000,
+            "Compared": 1000,
+            "Excluded": 0,
+            "Lost": 0,
+            "RequiredBoundaryCases": 23,
+            "BoundariesComplete": true,
+            "BoundaryInputs": [
+              "value = 0",
+              "value = 0",
+              "value = 1/3",
+              "value = -1/3",
+              "value = 1/1000003",
+              "value = -1/1000003",
+              "value = 100000000000000000000000000000000000000000000000000",
+              "value = 1000",
+              "value = -1000",
+              "value = -1",
+              "value = 1",
+              "value = 999999",
+              "value = 1000000",
+              "value = 1000001",
+              "value = -1000001",
+              "value = -1000000",
+              "value = -999999",
+              "value = -99/100",
+              "value = 1/100",
+              "value = 101/100",
+              "value = -101/100",
+              "value = -1/100",
+              "value = 99/100"
+            ],
+            "InputDigest": "8f2a86d949fe7490b6d0d4581e949f681c75fcb9eca79fcc15c810111e6ebdcf",
+            "ParameterDomains": [
+              "value: Rational"
+            ],
+            "Limitation": null,
+            "ProverDiagnosticCode": null,
+            "ProverCause": null
+          },
           "OracleRows": 27,
           "DisqualifiedRows": 3,
           "ExecutedRows": 27,
@@ -5392,7 +5714,7 @@
     },
     "Examples.WeightedSettlement.Settlement": {
       "Logic": "4d4d6fae287283fb",
-      "Rows": "8e127337a0283deb",
+      "Rows": "741d535d4f8f1735",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -5409,7 +5731,7 @@
     },
     "Examples.WeightedSettlement.StoredSettlement": {
       "Logic": "b678279749182e04",
-      "Rows": "311e9dff30e7f8c6",
+      "Rows": "d451bd8e2f800a55",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -5426,7 +5748,7 @@
     },
     "Examples.WeightedSettlement.ToStorage": {
       "Logic": "f2882d492031b000",
-      "Rows": "f2d6b2b021d4598a",
+      "Rows": "095e9fd70ceedb5f",
       "Verdicts": {
         "Variants": 1,
         "ByRow": 0,
@@ -5468,8 +5790,8 @@
       "Logic": "cdd25d6703f6b2c7",
       "Rows": "b8b14c3310729673",
       "Verdicts": {
-        "Variants": 3,
-        "ByRow": 2,
+        "Variants": 4,
+        "ByRow": 3,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
@@ -5547,6 +5869,28 @@
           "Owners": [
             "Patterns.Money.Add"
           ],
+          "Op": "CheckOperandDrop",
+          "Edit": "a.Currency == b.Currency -> true",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 2,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Patterns.Money.Add",
+          "Owners": [
+            "Patterns.Money.Add"
+          ],
           "Op": "RelationalSwap",
           "Edit": "== -> !=",
           "Occurrence": 1,
@@ -5590,10 +5934,10 @@
     },
     "Patterns.Money.Allocate": {
       "Logic": "7b552f23565d6f02",
-      "Rows": "52a63440c8fb4150",
+      "Rows": "9eb0678a671a56c2",
       "Verdicts": {
-        "Variants": 36,
-        "ByRow": 26,
+        "Variants": 38,
+        "ByRow": 28,
         "ByDefect": 0,
         "ByAnalysis": 9,
         "ByProof": 0,
@@ -5609,6 +5953,28 @@
           "Owners": [
             "Patterns.Money.Allocate"
           ],
+          "Op": "CheckOperandDrop",
+          "Edit": "total.Amount == total.Amount rounded Floor by 0.01 -> true",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 21,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 21,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Patterns.Money.Allocate",
+          "Owners": [
+            "Patterns.Money.Allocate"
+          ],
           "Op": "RelationalSwap",
           "Edit": "== -> !=",
           "Occurrence": 1,
@@ -5619,9 +5985,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 20,
+          "OracleRows": 21,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 20,
+          "ExecutedRows": 21,
           "SiteReached": true,
           "InDenominator": true,
           "RowNote": null
@@ -5659,9 +6025,9 @@
             "ProverDiagnosticCode": null,
             "ProverCause": null
           },
-          "OracleRows": 20,
+          "OracleRows": 21,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 20,
+          "ExecutedRows": 21,
           "SiteReached": true,
           "InDenominator": false,
           "RowNote": null
@@ -5681,9 +6047,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 20,
+          "OracleRows": 21,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 20,
+          "ExecutedRows": 21,
           "SiteReached": true,
           "InDenominator": true,
           "RowNote": null
@@ -5703,9 +6069,31 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 20,
+          "OracleRows": 21,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 20,
+          "ExecutedRows": 21,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Patterns.Money.Allocate",
+          "Owners": [
+            "Patterns.Money.Allocate"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "weights.forall(x => x >= 0.0) -> true",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 21,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 21,
           "SiteReached": true,
           "InDenominator": true,
           "RowNote": null
@@ -5725,9 +6113,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 20,
+          "OracleRows": 21,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 20,
+          "ExecutedRows": 21,
           "SiteReached": true,
           "InDenominator": true,
           "RowNote": null
@@ -5747,9 +6135,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 20,
+          "OracleRows": 21,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 20,
+          "ExecutedRows": 21,
           "SiteReached": true,
           "InDenominator": true,
           "RowNote": null
@@ -5769,7 +6157,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 20,
+          "OracleRows": 21,
           "DisqualifiedRows": 0,
           "ExecutedRows": 0,
           "SiteReached": false,
@@ -5791,7 +6179,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 20,
+          "OracleRows": 21,
           "DisqualifiedRows": 0,
           "ExecutedRows": 0,
           "SiteReached": false,
@@ -5813,7 +6201,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 20,
+          "OracleRows": 21,
           "DisqualifiedRows": 0,
           "ExecutedRows": 0,
           "SiteReached": false,
@@ -5835,7 +6223,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 20,
+          "OracleRows": 21,
           "DisqualifiedRows": 0,
           "ExecutedRows": 12,
           "SiteReached": true,
@@ -5857,7 +6245,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 20,
+          "OracleRows": 21,
           "DisqualifiedRows": 0,
           "ExecutedRows": 12,
           "SiteReached": true,
@@ -5879,7 +6267,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 20,
+          "OracleRows": 21,
           "DisqualifiedRows": 0,
           "ExecutedRows": 12,
           "SiteReached": true,
@@ -5901,7 +6289,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 20,
+          "OracleRows": 21,
           "DisqualifiedRows": 0,
           "ExecutedRows": 0,
           "SiteReached": false,
@@ -5923,7 +6311,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 20,
+          "OracleRows": 21,
           "DisqualifiedRows": 0,
           "ExecutedRows": 12,
           "SiteReached": true,
@@ -5945,7 +6333,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 20,
+          "OracleRows": 21,
           "DisqualifiedRows": 0,
           "ExecutedRows": 12,
           "SiteReached": true,
@@ -5967,7 +6355,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 20,
+          "OracleRows": 21,
           "DisqualifiedRows": 0,
           "ExecutedRows": 0,
           "SiteReached": false,
@@ -5989,7 +6377,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 20,
+          "OracleRows": 21,
           "DisqualifiedRows": 0,
           "ExecutedRows": 12,
           "SiteReached": true,
@@ -6011,7 +6399,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 20,
+          "OracleRows": 21,
           "DisqualifiedRows": 0,
           "ExecutedRows": 12,
           "SiteReached": true,
@@ -6033,7 +6421,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 20,
+          "OracleRows": 21,
           "DisqualifiedRows": 0,
           "ExecutedRows": 12,
           "SiteReached": true,
@@ -6055,7 +6443,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 20,
+          "OracleRows": 21,
           "DisqualifiedRows": 0,
           "ExecutedRows": 12,
           "SiteReached": true,
@@ -6077,7 +6465,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 20,
+          "OracleRows": 21,
           "DisqualifiedRows": 0,
           "ExecutedRows": 12,
           "SiteReached": true,
@@ -6099,7 +6487,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 20,
+          "OracleRows": 21,
           "DisqualifiedRows": 0,
           "ExecutedRows": 12,
           "SiteReached": true,
@@ -6121,7 +6509,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 20,
+          "OracleRows": 21,
           "DisqualifiedRows": 0,
           "ExecutedRows": 0,
           "SiteReached": false,
@@ -6143,7 +6531,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 20,
+          "OracleRows": 21,
           "DisqualifiedRows": 0,
           "ExecutedRows": 12,
           "SiteReached": true,
@@ -6165,7 +6553,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 20,
+          "OracleRows": 21,
           "DisqualifiedRows": 0,
           "ExecutedRows": 12,
           "SiteReached": true,
@@ -6187,7 +6575,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 20,
+          "OracleRows": 21,
           "DisqualifiedRows": 0,
           "ExecutedRows": 0,
           "SiteReached": false,
@@ -6209,7 +6597,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 20,
+          "OracleRows": 21,
           "DisqualifiedRows": 0,
           "ExecutedRows": 12,
           "SiteReached": true,
@@ -6231,7 +6619,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 20,
+          "OracleRows": 21,
           "DisqualifiedRows": 0,
           "ExecutedRows": 12,
           "SiteReached": true,
@@ -6253,7 +6641,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 20,
+          "OracleRows": 21,
           "DisqualifiedRows": 0,
           "ExecutedRows": 12,
           "SiteReached": true,
@@ -6275,7 +6663,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 20,
+          "OracleRows": 21,
           "DisqualifiedRows": 0,
           "ExecutedRows": 12,
           "SiteReached": true,
@@ -6297,7 +6685,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 20,
+          "OracleRows": 21,
           "DisqualifiedRows": 0,
           "ExecutedRows": 0,
           "SiteReached": false,
@@ -6319,7 +6707,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 20,
+          "OracleRows": 21,
           "DisqualifiedRows": 0,
           "ExecutedRows": 12,
           "SiteReached": true,
@@ -6341,7 +6729,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 20,
+          "OracleRows": 21,
           "DisqualifiedRows": 0,
           "ExecutedRows": 12,
           "SiteReached": true,
@@ -6363,7 +6751,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 20,
+          "OracleRows": 21,
           "DisqualifiedRows": 0,
           "ExecutedRows": 0,
           "SiteReached": false,
@@ -6385,7 +6773,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 20,
+          "OracleRows": 21,
           "DisqualifiedRows": 0,
           "ExecutedRows": 12,
           "SiteReached": true,
@@ -6407,7 +6795,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 20,
+          "OracleRows": 21,
           "DisqualifiedRows": 0,
           "ExecutedRows": 12,
           "SiteReached": true,
@@ -6420,8 +6808,8 @@
       "Logic": "4eb4b1af19da020f",
       "Rows": "5f39e8706867dd08",
       "Verdicts": {
-        "Variants": 1,
-        "ByRow": 1,
+        "Variants": 2,
+        "ByRow": 2,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
@@ -6432,6 +6820,28 @@
         "Unassessed": 0
       },
       "Variants": [
+        {
+          "Subject": "Patterns.Money.AllocateEvenly",
+          "Owners": [
+            "Patterns.Money.AllocateEvenly"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "parts > 0 -> true",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 3,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 3,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
         {
           "Subject": "Patterns.Money.AllocateEvenly",
           "Owners": [
@@ -6458,10 +6868,10 @@
     },
     "Patterns.Money.AllocationDrift": {
       "Logic": "90771a1898083314",
-      "Rows": "90403627bb659cb7",
+      "Rows": "238a12e3df8caeea",
       "Verdicts": {
-        "Variants": 3,
-        "ByRow": 3,
+        "Variants": 4,
+        "ByRow": 4,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
@@ -6477,6 +6887,28 @@
           "Owners": [
             "Patterns.Money.AllocationDrift"
           ],
+          "Op": "CheckOperandDrop",
+          "Edit": "weights.forall(x => x >= 0.0) -> true",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 9,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 9,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Patterns.Money.AllocationDrift",
+          "Owners": [
+            "Patterns.Money.AllocationDrift"
+          ],
           "Op": "RelationalSwap",
           "Edit": ">= -> >",
           "Occurrence": 1,
@@ -6487,9 +6919,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 8,
+          "OracleRows": 9,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 8,
+          "ExecutedRows": 9,
           "SiteReached": true,
           "InDenominator": true,
           "RowNote": null
@@ -6509,9 +6941,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 8,
+          "OracleRows": 9,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 8,
+          "ExecutedRows": 9,
           "SiteReached": true,
           "InDenominator": true,
           "RowNote": null
@@ -6531,9 +6963,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 8,
+          "OracleRows": 9,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 8,
+          "ExecutedRows": 9,
           "SiteReached": true,
           "InDenominator": true,
           "RowNote": null
@@ -6542,7 +6974,7 @@
     },
     "Patterns.Money.AllocationError": {
       "Logic": "d2f971c9ee5a07f5",
-      "Rows": "52a63440c8fb4150",
+      "Rows": "9eb0678a671a56c2",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -6559,7 +6991,7 @@
     },
     "Patterns.Money.AllocationShare": {
       "Logic": "d4485eef34398a29",
-      "Rows": "52a63440c8fb4150",
+      "Rows": "9eb0678a671a56c2",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -6578,8 +7010,8 @@
       "Logic": "05a9f2ae102abdad",
       "Rows": "ffd6de011fdf2cbc",
       "Verdicts": {
-        "Variants": 3,
-        "ByRow": 3,
+        "Variants": 4,
+        "ByRow": 4,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
@@ -6597,6 +7029,28 @@
           ],
           "Op": "ParameterTransposition",
           "Edit": "(a: MoneyValue, b: MoneyValue) -> (b: MoneyValue, a: MoneyValue)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 3,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 3,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Patterns.Money.GreaterThan",
+          "Owners": [
+            "Patterns.Money.GreaterThan"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "a.Currency == b.Currency -> true",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -6662,8 +7116,8 @@
       "Logic": "3931c59e6aa6423d",
       "Rows": "6c2a02c9a473b6df",
       "Verdicts": {
-        "Variants": 3,
-        "ByRow": 3,
+        "Variants": 4,
+        "ByRow": 4,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
@@ -6681,6 +7135,28 @@
           ],
           "Op": "ParameterTransposition",
           "Edit": "(a: MoneyValue, b: MoneyValue) -> (b: MoneyValue, a: MoneyValue)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 3,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 3,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Patterns.Money.LessThan",
+          "Owners": [
+            "Patterns.Money.LessThan"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "a.Currency == b.Currency -> true",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -6761,7 +7237,7 @@
     },
     "Patterns.Money.MoneyValue": {
       "Logic": "27570d8402edb6ae",
-      "Rows": "dae38c9dec2a7a55",
+      "Rows": "9b3b922c2b273400",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -6820,8 +7296,8 @@
       "Logic": "025ab33fd769a9f7",
       "Rows": "5b217ac6cb462da8",
       "Verdicts": {
-        "Variants": 3,
-        "ByRow": 3,
+        "Variants": 4,
+        "ByRow": 4,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
@@ -6839,6 +7315,28 @@
           ],
           "Op": "ParameterTransposition",
           "Edit": "(a: MoneyValue, b: MoneyValue) -> (b: MoneyValue, a: MoneyValue)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 2,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Patterns.Money.Subtract",
+          "Owners": [
+            "Patterns.Money.Subtract"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "a.Currency == b.Currency -> true",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -6904,8 +7402,8 @@
       "Logic": "25037c9e2de56657",
       "Rows": "d9d895ed09c34a21",
       "Verdicts": {
-        "Variants": 1,
-        "ByRow": 1,
+        "Variants": 2,
+        "ByRow": 2,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
@@ -6916,6 +7414,28 @@
         "Unassessed": 0
       },
       "Variants": [
+        {
+          "Subject": "Standard.Digests.HmacSha256Tag",
+          "Owners": [
+            "check:Standard.Digests.HmacSha256Tag"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "value.Length == 32 -> true",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 3,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 3,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
         {
           "Subject": "Standard.Digests.HmacSha256Tag",
           "Owners": [
@@ -6944,8 +7464,8 @@
       "Logic": "6ad0a28183623dff",
       "Rows": "58de68658f5797d0",
       "Verdicts": {
-        "Variants": 1,
-        "ByRow": 1,
+        "Variants": 2,
+        "ByRow": 2,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
@@ -6956,6 +7476,28 @@
         "Unassessed": 0
       },
       "Variants": [
+        {
+          "Subject": "Standard.Digests.HmacSha512Tag",
+          "Owners": [
+            "check:Standard.Digests.HmacSha512Tag"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "value.Length == 64 -> true",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 3,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 3,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
         {
           "Subject": "Standard.Digests.HmacSha512Tag",
           "Owners": [
@@ -6984,8 +7526,8 @@
       "Logic": "977e39545229cd9f",
       "Rows": "e9c1f37d8852c728",
       "Verdicts": {
-        "Variants": 1,
-        "ByRow": 1,
+        "Variants": 2,
+        "ByRow": 2,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
@@ -6996,6 +7538,28 @@
         "Unassessed": 0
       },
       "Variants": [
+        {
+          "Subject": "Standard.Digests.Md5Digest",
+          "Owners": [
+            "check:Standard.Digests.Md5Digest"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "value.Length == 16 -> true",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
         {
           "Subject": "Standard.Digests.Md5Digest",
           "Owners": [
@@ -7024,8 +7588,8 @@
       "Logic": "8a70cbf1d1cda208",
       "Rows": "70b750f31589788f",
       "Verdicts": {
-        "Variants": 1,
-        "ByRow": 1,
+        "Variants": 2,
+        "ByRow": 2,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
@@ -7036,6 +7600,28 @@
         "Unassessed": 0
       },
       "Variants": [
+        {
+          "Subject": "Standard.Digests.Sha1Digest",
+          "Owners": [
+            "check:Standard.Digests.Sha1Digest"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "value.Length == 20 -> true",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
         {
           "Subject": "Standard.Digests.Sha1Digest",
           "Owners": [
@@ -7064,8 +7650,8 @@
       "Logic": "e589dc3992ae4c1b",
       "Rows": "65e5514db7287b28",
       "Verdicts": {
-        "Variants": 1,
-        "ByRow": 1,
+        "Variants": 2,
+        "ByRow": 2,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
@@ -7076,6 +7662,28 @@
         "Unassessed": 0
       },
       "Variants": [
+        {
+          "Subject": "Standard.Digests.Sha256Digest",
+          "Owners": [
+            "check:Standard.Digests.Sha256Digest"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "value.Length == 32 -> true",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
         {
           "Subject": "Standard.Digests.Sha256Digest",
           "Owners": [
@@ -7104,8 +7712,8 @@
       "Logic": "88836ed04091401b",
       "Rows": "50f29acbb9958ed3",
       "Verdicts": {
-        "Variants": 1,
-        "ByRow": 1,
+        "Variants": 2,
+        "ByRow": 2,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
@@ -7116,6 +7724,28 @@
         "Unassessed": 0
       },
       "Variants": [
+        {
+          "Subject": "Standard.Digests.Sha512Digest",
+          "Owners": [
+            "check:Standard.Digests.Sha512Digest"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "value.Length == 64 -> true",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
         {
           "Subject": "Standard.Digests.Sha512Digest",
           "Owners": [
@@ -7348,8 +7978,8 @@
       "Logic": "08360addedf339f8",
       "Rows": "1cf56eab20d451c8",
       "Verdicts": {
-        "Variants": 2,
-        "ByRow": 2,
+        "Variants": 4,
+        "ByRow": 4,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
@@ -7365,8 +7995,52 @@
           "Owners": [
             "Standard.Security.Pbkdf2"
           ],
+          "Op": "CheckOperandDrop",
+          "Edit": "salt.Length >= 8 -> true",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Standard.Security.Pbkdf2",
+          "Owners": [
+            "Standard.Security.Pbkdf2"
+          ],
           "Op": "RelationalSwap",
           "Edit": ">= -> >",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Standard.Security.Pbkdf2",
+          "Owners": [
+            "Standard.Security.Pbkdf2"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "iterations >= 100000 -> true",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -7410,8 +8084,8 @@
       "Logic": "133fe5fcf31885dc",
       "Rows": "cf544ba0b98ef589",
       "Verdicts": {
-        "Variants": 2,
-        "ByRow": 2,
+        "Variants": 4,
+        "ByRow": 4,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
@@ -7427,8 +8101,52 @@
           "Owners": [
             "Standard.Security.Pbkdf2Bytes"
           ],
+          "Op": "CheckOperandDrop",
+          "Edit": "salt.Length >= 8 -> true",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Standard.Security.Pbkdf2Bytes",
+          "Owners": [
+            "Standard.Security.Pbkdf2Bytes"
+          ],
           "Op": "RelationalSwap",
           "Edit": ">= -> >",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Standard.Security.Pbkdf2Bytes",
+          "Owners": [
+            "Standard.Security.Pbkdf2Bytes"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "iterations >= 100000 -> true",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -8112,7 +8830,7 @@
           "Sampling": {
             "Seed": 1285,
             "Requested": 1000,
-            "Attempted": 0,
+            "Attempted": 1,
             "Compared": 0,
             "Excluded": 0,
             "Lost": 1,
@@ -19258,6 +19976,23 @@
         }
       ]
     },
+    "Trulic.Verification.MutationPolicy.ComparisonEvidence": {
+      "Logic": "d916da8548959932",
+      "Rows": "84e0d1c40641f35e",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentSampled": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
+    },
     "Trulic.Verification.MutationPolicy.CountsInDenominator": {
       "Logic": "630419da2efc43a7",
       "Rows": "faf1d3c9d5a6aa88",
@@ -19467,6 +20202,200 @@
           "Row": null,
           "Sampling": null,
           "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        }
+      ]
+    },
+    "Trulic.Verification.MutationPolicy.GuidanceForComparison": {
+      "Logic": "4c1f97f234e429a2",
+      "Rows": "84e0d1c40641f35e",
+      "Verdicts": {
+        "Variants": 8,
+        "ByRow": 8,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentSampled": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.Verification.MutationPolicy.GuidanceForComparison",
+          "Owners": [
+            "Trulic.Verification.MutationPolicy.GuidanceForComparison"
+          ],
+          "Op": "NegationRemoval",
+          "Edit": "!rowPresent -> rowPresent",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 7,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Trulic.Verification.MutationPolicy.GuidanceForComparison",
+          "Owners": [
+            "Trulic.Verification.MutationPolicy.GuidanceForComparison"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "SurvivorGuidance.OfferRowNeutral -> SurvivorGuidance.AdviseDeletion",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 7,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Trulic.Verification.MutationPolicy.GuidanceForComparison",
+          "Owners": [
+            "Trulic.Verification.MutationPolicy.GuidanceForComparison"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "SurvivorGuidance.OfferRowCandidateAccepted -> SurvivorGuidance.OfferRowCandidateRejected",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 7,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Trulic.Verification.MutationPolicy.GuidanceForComparison",
+          "Owners": [
+            "Trulic.Verification.MutationPolicy.GuidanceForComparison"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "SurvivorGuidance.OfferRowCandidateRejected -> SurvivorGuidance.OfferRowNeutral",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 7,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Trulic.Verification.MutationPolicy.GuidanceForComparison",
+          "Owners": [
+            "Trulic.Verification.MutationPolicy.GuidanceForComparison"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "SurvivorGuidance.OfferRowNeutral -> SurvivorGuidance.AdviseDeletion",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 7,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Trulic.Verification.MutationPolicy.GuidanceForComparison",
+          "Owners": [
+            "Trulic.Verification.MutationPolicy.GuidanceForComparison"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "SurvivorGuidance.AdviseDeletion -> SurvivorGuidance.ExplainInconclusive",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 7,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Trulic.Verification.MutationPolicy.GuidanceForComparison",
+          "Owners": [
+            "Trulic.Verification.MutationPolicy.GuidanceForComparison"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "SurvivorGuidance.ExplainInconclusive -> SurvivorGuidance.ExplainOperationalLoss",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 7,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Trulic.Verification.MutationPolicy.GuidanceForComparison",
+          "Owners": [
+            "Trulic.Verification.MutationPolicy.GuidanceForComparison"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "SurvivorGuidance.ExplainOperationalLoss -> SurvivorGuidance.OfferRowCandidateAccepted",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 7,
           "DisqualifiedRows": 0,
           "ExecutedRows": 1,
           "SiteReached": true,
@@ -19777,6 +20706,23 @@
     "Trulic.Verification.MutationPolicy.MutationOutcome": {
       "Logic": "8c9a55c5380485e8",
       "Rows": "6f29b4b31a7e2cf7",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentSampled": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
+    },
+    "Trulic.Verification.MutationPolicy.ObservedOutcome": {
+      "Logic": "530255e5f704782d",
+      "Rows": "84e0d1c40641f35e",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -20278,6 +21224,23 @@
           "RowNote": null
         }
       ]
+    },
+    "Trulic.Verification.MutationPolicy.SurvivorGuidance": {
+      "Logic": "b0c0aa272bc31cbd",
+      "Rows": "84e0d1c40641f35e",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentSampled": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
     },
     "Trulic.Verification.NumericEvidencePolicy.AdmitsModel": {
       "Logic": "4f86c78179ed7f17",

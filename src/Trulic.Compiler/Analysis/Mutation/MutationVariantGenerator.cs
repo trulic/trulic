@@ -60,6 +60,8 @@ internal static class MutationVariantGenerator
             foreach (var root in CodeRootEnumerator.Enumerate(module, declaration, allModules))
             {
                 if (inherited.Contains(root.Node)) continue;
+                if (root.Kind == CodeRootKind.CheckCondition)
+                    AddSoleCheckDrop(ctx, root.Node, root.TargetFqn);
                 // A rejection payload's TOP node is the rejection-kind position;
                 // its interior (payload arguments) is ordinary executable code and
                 // falls through to the site walk below.
@@ -80,7 +82,7 @@ internal static class MutationVariantGenerator
 
                 ctx.Claimed = ClaimedValues(sites, root);
                 foreach (var site in sites)
-                    AddSiteVariants(ctx, site, root.TargetFqn);
+                    AddSiteVariants(ctx, site, root);
             }
             if (declaration is FunctionDecl function)
                 AddParameterTranspositions(ctx, function);
@@ -238,17 +240,19 @@ internal static class MutationVariantGenerator
     /// mutation convergence gate: a new operator-bearing node kind must gain a
     /// case here (or an allow-list reason there) before it can ship.
     /// </summary>
-    private static void AddSiteVariants(Context ctx, BoundSite site, string targetFqn)
+    private static void AddSiteVariants(Context ctx, BoundSite site, CodeRoot root)
     {
         switch (site.Node)
         {
             case BinaryExpr bin:
-                AddBinaryOperatorSwap(ctx, bin, site.Scope, targetFqn);
+                AddBinaryOperatorSwap(ctx, bin, site.Scope, root.TargetFqn);
+                if (root.Kind == CodeRootKind.CheckCondition)
+                    AddCheckOperandDrops(ctx, bin, root.TargetFqn);
                 break;
             case UnaryExpr una:
                 if (MutationOperatorSeam.IsNegation(una.Operator))
                 {
-                    Emit(ctx, una, una.Operand, MutationOp.NegationRemoval, targetFqn,
+                    Emit(ctx, una, una.Operand, MutationOp.NegationRemoval, root.TargetFqn,
                         TrulicExpressionFormatter.Format(una),
                         TrulicExpressionFormatter.Format(una.Operand));
                 }
@@ -258,30 +262,30 @@ internal static class MutationVariantGenerator
                     is { } flippedMode)
                 {
                     Emit(ctx, rounded, rounded with { RoundingMode = flippedMode },
-                        MutationOp.RoundingModeFlip, targetFqn, rounded.RoundingMode, flippedMode);
+                        MutationOp.RoundingModeFlip, root.TargetFqn, rounded.RoundingMode, flippedMode);
                 }
-                AddRoundingDigitSteps(ctx, rounded, targetFqn);
+                AddRoundingDigitSteps(ctx, rounded, root.TargetFqn);
                 break;
             case TableExpr table:
-                AddTableCellFlips(ctx, table, site.Scope, targetFqn);
+                AddTableCellFlips(ctx, table, site.Scope, root.TargetFqn);
                 break;
             case MatchExpr match:
-                AddMatchArmResultSteps(ctx, match, site, targetFqn);
-                AddArmGuardDeletions(ctx, match, targetFqn);
+                AddMatchArmResultSteps(ctx, match, site, root.TargetFqn);
+                AddArmGuardDeletions(ctx, match, root.TargetFqn);
                 break;
             case RejectStatement reject:
-                AddRejectionSwaps(ctx, reject.Error, site.Scope, targetFqn);
+                AddRejectionSwaps(ctx, reject.Error, site.Scope, root.TargetFqn);
                 break;
             case Block block:
-                AddIfGuardDeletions(ctx, block, targetFqn);
+                AddIfGuardDeletions(ctx, block, root.TargetFqn);
                 break;
             case MemberAccessExpr or QualifiedIdentifierExpr or CallExpr or IdentifierExpr or ConstructExpr:
                 if (site.Node is not (IdentifierExpr or ConstructExpr))
-                    AddIntrinsicReplacement(ctx, site, targetFqn);
+                    AddIntrinsicReplacement(ctx, site, root.TargetFqn);
                 if (site.Node is CallExpr call)
-                    AddArgumentTranspositions(ctx, call, targetFqn);
+                    AddArgumentTranspositions(ctx, call, root.TargetFqn);
                 if (!ctx.Claimed.Contains(site.Node))
-                    AddVariantStep(ctx, site.Node, site.Scope, targetFqn, MutationOp.VariantValueStep);
+                    AddVariantStep(ctx, site.Node, site.Scope, root.TargetFqn, MutationOp.VariantValueStep);
                 break;
         }
     }
@@ -375,6 +379,40 @@ internal static class MutationVariantGenerator
     }
 
     // ---- Operator swaps -------------------------------------------------------
+
+    private static void AddSoleCheckDrop(Context ctx, AstNode condition, string targetFqn)
+    {
+        if (ContainsBooleanConnective(condition)
+            || condition is LiteralExpr { Kind: LiteralKind.Boolean, RawValue: "true" })
+            return;
+        var original = TrulicExpressionFormatter.Format(condition);
+        Emit(ctx, condition, new LiteralExpr(LiteralKind.Boolean, "true", condition.Location),
+            MutationOp.CheckOperandDrop, targetFqn, original, "true", removedOperand: original);
+    }
+
+    private static bool ContainsBooleanConnective(AstNode node) =>
+        node is BinaryExpr binary && IsBooleanConnective(binary.Operator)
+        || AstWalk.Children(node).Any(ContainsBooleanConnective);
+
+    private static void AddCheckOperandDrops(Context ctx, BinaryExpr binary, string targetFqn)
+    {
+        if (!IsBooleanConnective(binary.Operator)) return;
+        var original = TrulicExpressionFormatter.Format(binary);
+        var left = OperandText(binary.Left);
+        var right = OperandText(binary.Right);
+        Emit(ctx, binary, binary.Right, MutationOp.CheckOperandDrop, targetFqn,
+            original, TrulicExpressionFormatter.Format(binary.Right), removedOperand: $"{left} {binary.Operator}",
+            removedConnective: binary.Operator);
+        Emit(ctx, binary, binary.Left, MutationOp.CheckOperandDrop, targetFqn,
+            original, TrulicExpressionFormatter.Format(binary.Left), removedOperand: $"{binary.Operator} {right}",
+            removedConnective: binary.Operator);
+    }
+
+    private static string OperandText(AstNode operand) => operand is BinaryExpr binary && IsBooleanConnective(binary.Operator)
+        ? $"({TrulicExpressionFormatter.Format(operand)})"
+        : TrulicExpressionFormatter.Format(operand);
+
+    private static bool IsBooleanConnective(string op) => op is "&&" or "||" or "and" or "or";
 
     private static void AddBinaryOperatorSwap(
         Context ctx, BinaryExpr bin, IReadOnlyDictionary<string, string> scope, string targetFqn)
@@ -1289,15 +1327,18 @@ internal static class MutationVariantGenerator
 
     private static void Emit(
         Context ctx, AstNode target, AstNode replacement, MutationOp op, string targetFqn,
-        string original, string replacementText) =>
-        Emit(ctx, target, replacement, op, targetFqn, original, replacementText, target.Location, target.End);
+        string original, string replacementText, string? removedOperand = null,
+        string? removedConnective = null) =>
+        Emit(ctx, target, replacement, op, targetFqn, original, replacementText, target.Location, target.End,
+            removedOperand, removedConnective);
 
     /// <summary>Emit an edit whose span is not the replaced node's own: an
     /// arrow edit replaces the arrow or the entry that holds the edited
     /// part.</summary>
     private static void Emit(
         Context ctx, AstNode target, AstNode replacement, MutationOp op, string targetFqn,
-        string original, string replacementText, SourceLocation location, SourceLocation? end)
+        string original, string replacementText, SourceLocation location, SourceLocation? end,
+        string? removedOperand = null, string? removedConnective = null)
     {
         var rewritten = MutationRewriter.ReplaceInModule(ctx.Module, target, replacement);
         // A decorating block's clause stands on every arrow of its
@@ -1308,7 +1349,7 @@ internal static class MutationVariantGenerator
         if (rewritten is null) return; // not in an executable position — decline
         ctx.Results.Add(new MutationVariant(
             rewritten, targetFqn, op, location, end, original, replacementText,
-            ctx.SubjectKind));
+            ctx.SubjectKind, removedOperand, removedConnective));
     }
 
     internal static MutationSubjectKind SubjectKindOf(AstNode declaration) => declaration switch

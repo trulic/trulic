@@ -27,6 +27,16 @@ internal interface IEquivalenceProver
         CancellationToken cancellationToken);
 }
 
+internal enum EquivalenceOutcomeKind { Returned, Rejected, Faulted, Unknown }
+
+internal sealed record EquivalenceNamedValue(string Name, string Display);
+
+internal sealed record EquivalenceObservation(
+    EquivalenceOutcomeKind Original,
+    EquivalenceOutcomeKind Candidate,
+    IReadOnlyList<EquivalenceNamedValue> Input,
+    string CandidateDisplay);
+
 /// <param name="Witness">On a disproof, the distinguishing input, as the message
 /// names it (<c>n = 10</c>); null when it could not be read.</param>
 /// <param name="Row">On a disproof, the verify row that kills the variant:
@@ -54,7 +64,9 @@ internal sealed record EquivalenceAssessment(
     EquivalenceSamplingEvidence? Sampling = null,
     VerificationFailureReason? Reason = null,
     IReadOnlyDictionary<string, object>? Arguments = null,
-    bool ArgumentsComplete = false)
+    bool ArgumentsComplete = false,
+    EquivalenceEvidenceKind? EvidenceKind = null,
+    EquivalenceObservation? Observation = null)
 {
     public static EquivalenceAssessment Proved() => new(EquivalenceVerdict.Proved);
     public static EquivalenceAssessment Disproved(string? witness = null, string? row = null, string? rowNote = null) =>
@@ -160,7 +172,7 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         if (variant.SubjectKind == MutationSubjectKind.TypeAlias)
             return CheckAlias(originalModule, allModules, variant);
         if (KindName(variant.SubjectKind) is { } kind)
-            return Refused($"the target `{variant.TargetFqn}` is {kind}, and the equivalence check decides functions only");
+            return Refused($"the target `{variant.TargetFqn}` is {kind}, and the equivalence check decides functions and aliases only");
         var targetName = SimpleName(variant.TargetFqn);
         var original = FunctionNamed(originalModule, targetName);
         if (original is null) return Refused($"no function `{targetName}` is declared in the original module");
@@ -318,10 +330,9 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
                 !SameText(left.Condition, right.Condition) || !SameText(left.RejectsExpr, right.RejectsExpr)).Count(changed => changed) != 1)
             return Refused("the alias variant does not edit one existing check");
 
-        const string projectionName = "__TrulicEquivalenceAlias";
         FunctionDecl Project(FunctionDecl owner) => owner with
         {
-            Name = projectionName,
+            Name = EquivalenceChecker.AliasProjectionName,
             IsCheckOwnerProjection = false,
             VerifyBlocks = Array.Empty<VerifyBlock>(),
         };
@@ -336,10 +347,9 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         var assessment = CheckCore(projected, Substitute(allModules, originalModule, projected), variant with
         {
             Module = changed,
-            TargetFqn = originalModule.Name + "." + projectionName,
+            TargetFqn = originalModule.Name + "." + EquivalenceChecker.AliasProjectionName,
             SubjectKind = MutationSubjectKind.Function,
         });
-        // A Boolean predicate row is not a checked-alias constructor row.
         return assessment with { Row = null, RowNote = null };
     }
 

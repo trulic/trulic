@@ -12,6 +12,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Window;
 using OmniSharp.Extensions.LanguageServer.Protocol.Workspace;
 using OmniSharp.Extensions.LanguageServer.Server;
 using Trulic.Compiler.Config;
+using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Formatting;
 using Trulic.Lsp.Handlers;
 using Trulic.Lsp.Refactoring;
@@ -2206,53 +2207,8 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                     ? Trulic.Compiler.Analysis.CheckOwners.CheckTarget(module.Name, name[6..])
                     : $"{module.Name}.{name}") != hash)
                 continue;
-            // By name, as the rule names its function: a name declared twice
-            // is neither one.
-            if (Trulic.Verification.RowSuggestion.PlanOne(source, module, name, [row], _workspace.ProjectConfig?.Formatting)
-                is not var (planned, insertion, formatted))
+            if (PlanSuggestedRowEdit(source, module, name, row, _workspace.ProjectConfig?.Formatting) is not { } textEdit)
                 continue;
-            TextEdit textEdit;
-            if (formatted)
-            {
-                static AstNode Owner(ModuleDecl m, string n) => m.Declarations.Single(declaration => declaration switch {
-                    FunctionDecl function => function.Name == n,
-                    TypeAliasDecl alias => "check:" + alias.Name == n,
-                    _ => false,
-                });
-                static IReadOnlyList<VerifyBlock> Blocks(AstNode owner) => owner switch {
-                    FunctionDecl function => function.VerifyBlocks,
-                    TypeAliasDecl alias => alias.VerifyBlocks,
-                    _ => [],
-                };
-                var originalFunction = Owner(module, name);
-                var originalBlock = Blocks(originalFunction) is { Count: > 0 } blocks ? blocks[0] : null;
-                var updated = Trulic.Verification.RowSuggestion.Apply(planned, insertion);
-                var parsed = Trulic.Compiler.Syntax.TrulicParser.TryParse(updated).Module!;
-                var updatedBlock = Blocks(Owner(parsed, name))[0];
-                var lines = updated.Split('\n').Skip(updatedBlock.Location.Line - 1)
-                    .Take(updatedBlock.End!.Line - updatedBlock.Location.Line + 1).ToArray();
-                lines[^1] = lines[^1][..(updatedBlock.End.Column - 1)];
-                lines[0] = lines[0][(updatedBlock.Location.Column - 1)..];
-                var start = originalBlock?.Location ?? (originalFunction is FunctionDecl f ? f.Body!.Location : ((TypeAliasDecl)originalFunction).Checks[^1].End!);
-                var end = originalBlock?.End ?? start;
-                textEdit = new TextEdit
-                {
-                    Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
-                        start.Line - 1, start.Column - 1, end.Line - 1, end.Column - 1),
-                    NewText = ((originalBlock is null && originalFunction is TypeAliasDecl ? "\n" : "")
-                        + string.Join("\n", lines) + (originalBlock is null ? "\n" : ""))
-                        .ReplaceLineEndings(Formatter.DetectNewline(source)),
-                };
-            }
-            else
-            {
-                var (line, character) = LspPositionConverter.ToLsp(insertion.At.Line, insertion.At.Column);
-                textEdit = new TextEdit
-                {
-                    Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(line, character, line, character),
-                    NewText = insertion.Text.ReplaceLineEndings(Formatter.DetectNewline(source)),
-                };
-            }
             yield return new CommandOrCodeAction(new CodeAction
             {
                 Title = $"Add verify row `{row}` to {Trulic.Compiler.Analysis.CheckOwners.DeclarationTarget(name)}",
@@ -2275,6 +2231,54 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             // One per response (review N23): each is planned on this text.
             yield break;
         }
+    }
+
+    private static TextEdit? PlanSuggestedRowEdit(string source, ModuleDecl module, string name, string row,
+        Trulic.Compiler.Formatting.FormattingOptions? formatting)
+    {
+        if (Trulic.Verification.RowSuggestion.PlanOne(source, module, name, [row], formatting)
+            is not var (planned, insertion, formatted))
+            return null;
+        if (!formatted)
+        {
+            var (line, character) = LspPositionConverter.ToLsp(insertion.At.Line, insertion.At.Column);
+            return new TextEdit
+            {
+                Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(line, character, line, character),
+                NewText = insertion.Text.ReplaceLineEndings(Formatter.DetectNewline(source)),
+            };
+        }
+
+        static AstNode Owner(ModuleDecl m, string n) => m.Declarations.Single(declaration => declaration switch {
+            FunctionDecl function => function.Name == n,
+            TypeAliasDecl alias => "check:" + alias.Name == n,
+            _ => false,
+        });
+        static IReadOnlyList<VerifyBlock> Blocks(AstNode owner) => owner switch {
+            FunctionDecl function => function.VerifyBlocks,
+            TypeAliasDecl alias => alias.VerifyBlocks,
+            _ => [],
+        };
+        var originalOwner = Owner(module, name);
+        var originalBlock = Blocks(originalOwner) is { Count: > 0 } blocks ? blocks[0] : null;
+        var updated = Trulic.Verification.RowSuggestion.Apply(planned, insertion);
+        var parsed = Trulic.Compiler.Syntax.TrulicParser.TryParse(updated).Module!;
+        var updatedBlock = Blocks(Owner(parsed, name))[0];
+        var lines = updated.Split('\n').Skip(updatedBlock.Location.Line - 1)
+            .Take(updatedBlock.End!.Line - updatedBlock.Location.Line + 1).ToArray();
+        lines[^1] = lines[^1][..(updatedBlock.End.Column - 1)];
+        lines[0] = lines[0][(updatedBlock.Location.Column - 1)..];
+        var start = originalBlock?.Location
+            ?? (originalOwner is FunctionDecl function ? function.Body!.Location : ((TypeAliasDecl)originalOwner).Checks[^1].End!);
+        var end = originalBlock?.End ?? start;
+        return new TextEdit
+        {
+            Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
+                start.Line - 1, start.Column - 1, end.Line - 1, end.Column - 1),
+            NewText = ((originalBlock is null && originalOwner is TypeAliasDecl ? "\n" : "")
+                + string.Join("\n", lines) + (originalBlock is null ? "\n" : ""))
+                .ReplaceLineEndings(Formatter.DetectNewline(source)),
+        };
     }
 
     /// <summary>
@@ -2300,14 +2304,39 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 && p.Diagnostic.Location.Column - 1 == diagnostic.Range.Start.Character
                 && string.Equals(p.Diagnostic.Message, diagnostic.Message, StringComparison.Ordinal));
             if (match is null) continue;
-            var function = module.Declarations.OfType<FunctionDecl>()
-                .FirstOrDefault(f => string.Equals(module.Name + "." + f.Name, match.Target, StringComparison.Ordinal));
-            if (function is null) continue;
             var row = match.Survivor.Row!;
-            if (VerifyRowInsertion.For(source, _workspace.GetTokens(uri), function, row) is not { } edit) continue;
+            var function = match.SubjectKind == MutationSubjectKind.Function
+                ? module.Declarations.OfType<FunctionDecl>()
+                    .FirstOrDefault(f => string.Equals(module.Name + "." + f.Name, match.Target, StringComparison.Ordinal))
+                : null;
+            var alias = match.SubjectKind == MutationSubjectKind.TypeAlias
+                ? module.Declarations.OfType<TypeAliasDecl>()
+                    .FirstOrDefault(a => string.Equals(module.Name + "." + a.Name, match.Target, StringComparison.Ordinal))
+                : null;
+            if (function is null && alias is null) continue;
+            TextEdit textEdit;
+            string ownerName;
+            if (function is not null)
+            {
+                if (VerifyRowInsertion.For(source, _workspace.GetTokens(uri), function, row) is not { } edit) continue;
+                textEdit = new TextEdit
+                {
+                    Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
+                        edit.StartLine, edit.StartCharacter, edit.EndLine, edit.EndCharacter),
+                    NewText = edit.Text,
+                };
+                ownerName = function.Name;
+            }
+            else
+            {
+                ownerName = alias!.Name;
+                if (PlanSuggestedRowEdit(source, module, "check:" + ownerName, row,
+                    _workspace.ProjectConfig?.Formatting) is not { } aliasEdit) continue;
+                textEdit = aliasEdit;
+            }
             yield return new CommandOrCodeAction(new CodeAction
             {
-                Title = $"Add verify row `{row}` to {function.Name}",
+                Title = $"Add verify row `{row}` to {ownerName}",
                 Kind = CodeActionKind.QuickFix,
                 Diagnostics = new Container<LspDiagnostic>(diagnostic),
                 Edit = new WorkspaceEdit
@@ -2317,11 +2346,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                         [DocumentUri.From(uri)] =
                         [
                             new TextEdit
-                            {
-                                Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
-                                    edit.StartLine, edit.StartCharacter, edit.EndLine, edit.EndCharacter),
-                                NewText = edit.Text,
-                            },
+                            { Range = textEdit.Range, NewText = textEdit.NewText },
                         ],
                     },
                 },

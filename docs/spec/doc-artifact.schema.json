@@ -1860,6 +1860,37 @@
               "type": "null"
             }
           ]
+        },
+        "comparison": {
+          "description": "Omitted when the run stored no comparison evidence kind.",
+          "oneOf": [
+            { "const": "DistinguishedAtInput", "description": "The whole subjects differed at an input from a predicate or sampled disproof." },
+            { "const": "SampledEquivalent", "description": "Sampling compared whole-subject outcomes and found agreement." },
+            { "const": "Inconclusive", "description": "Whole-subject comparison ran but did not decide equivalence." },
+            { "const": "OperationalLoss", "description": "A resource failure stopped comparison, possibly before any input was compared." }
+          ]
+        },
+        "originalOutcome": {
+          "enum": ["Returned", "Rejected", "Faulted", "Unknown"]
+        },
+        "candidateOutcome": {
+          "enum": ["Returned", "Rejected", "Faulted", "Unknown"]
+        },
+        "candidateInput": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "display"],
+            "properties": {
+              "name": { "type": "string" },
+              "display": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "candidateOutcomeDisplay": {
+          "type": "string",
+          "minLength": 1
         }
       }
     },

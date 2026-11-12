@@ -217,6 +217,63 @@ union EquivalenceVerdict {
   RefusedCheck
 }
 
+/// Omitted when the run stored no comparison evidence kind.
+union ComparisonEvidence {
+  /// The whole subjects differed at an input from a predicate or sampled disproof.
+  DistinguishedAtInput
+  /// Sampling compared whole-subject outcomes and found agreement.
+  SampledEquivalent
+  /// Whole-subject comparison ran but did not decide equivalence.
+  Inconclusive
+  /// A resource failure stopped comparison, possibly before any input was compared.
+  OperationalLoss
+}
+
+/// The user action justified by whole-subject comparison evidence.
+union SurvivorGuidance {
+  OfferRowCandidateAccepted
+  OfferRowCandidateRejected
+  OfferRowNeutral
+  AdviseDeletion
+  ExplainInconclusive
+  ExplainOperationalLoss
+}
+
+union ObservedOutcome {
+  Returned
+  Rejected
+  Faulted
+  Unknown
+}
+
+/// Select guidance from typed evidence, never from diagnostic prose.
+pure GuidanceForComparison(
+  evidence: ComparisonEvidence,
+  candidate: ObservedOutcome,
+  rowPresent: Boolean
+): SurvivorGuidance
+  verify "Comparison guidance" {
+    (evidence: ComparisonEvidence.DistinguishedAtInput, candidate: ObservedOutcome.Returned, rowPresent: true) == SurvivorGuidance.OfferRowCandidateAccepted
+    (evidence: ComparisonEvidence.DistinguishedAtInput, candidate: ObservedOutcome.Rejected, rowPresent: true) == SurvivorGuidance.OfferRowCandidateRejected
+    (evidence: ComparisonEvidence.DistinguishedAtInput, candidate: ObservedOutcome.Faulted, rowPresent: true) == SurvivorGuidance.OfferRowNeutral
+    (evidence: ComparisonEvidence.DistinguishedAtInput, candidate: ObservedOutcome.Unknown, rowPresent: false) == SurvivorGuidance.OfferRowNeutral
+    (evidence: ComparisonEvidence.SampledEquivalent, candidate: ObservedOutcome.Rejected, rowPresent: true) == SurvivorGuidance.AdviseDeletion
+    (evidence: ComparisonEvidence.Inconclusive, candidate: ObservedOutcome.Returned, rowPresent: false) == SurvivorGuidance.ExplainInconclusive
+    (evidence: ComparisonEvidence.OperationalLoss, candidate: ObservedOutcome.Unknown, rowPresent: false) == SurvivorGuidance.ExplainOperationalLoss
+  }
+{
+  return match evidence {
+    DistinguishedAtInput => if (!rowPresent) { SurvivorGuidance.OfferRowNeutral } else { match candidate {
+      Returned => SurvivorGuidance.OfferRowCandidateAccepted
+      Rejected => SurvivorGuidance.OfferRowCandidateRejected
+      _ => SurvivorGuidance.OfferRowNeutral
+    } }
+    SampledEquivalent => SurvivorGuidance.AdviseDeletion
+    Inconclusive => SurvivorGuidance.ExplainInconclusive
+    OperationalLoss => SurvivorGuidance.ExplainOperationalLoss
+  };
+}
+
 /// Fold proof or sampled evidence into an outcome. Only an
 /// Indistinguishable candidate is submitted; disproof and refusal leave it.
 pure ApplyEquivalence(rowOutcome: MutationOutcome, verdict: EquivalenceVerdict): MutationOutcome

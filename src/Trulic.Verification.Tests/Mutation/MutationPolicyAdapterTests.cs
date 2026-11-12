@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Trulic.Compiler.Docs;
 using Trulic.Verification.Internal;
 using Trulic.Verification.Mutation;
 using Xunit;
@@ -19,6 +20,78 @@ namespace Trulic.Verification.Tests.Mutation;
 /// </summary>
 public class MutationPolicyAdapterTests
 {
+    [Fact]
+    public void GuidanceForComparison_CrossesEveryOutcomePair_WithExactCounts()
+    {
+        Assert.Equal(4, Enum.GetValues<DocComparisonEvidence>().Length);
+        Assert.Equal(4, Enum.GetValues<DocMutationOutcomeKind>().Length);
+        var expectedByDecisionInputs = new Dictionary<(DocComparisonEvidence, DocMutationOutcomeKind, bool), SurvivorGuidance>
+        {
+            [(DocComparisonEvidence.DistinguishedAtInput, DocMutationOutcomeKind.Returned, false)] = SurvivorGuidance.OfferRowNeutral,
+            [(DocComparisonEvidence.DistinguishedAtInput, DocMutationOutcomeKind.Rejected, false)] = SurvivorGuidance.OfferRowNeutral,
+            [(DocComparisonEvidence.DistinguishedAtInput, DocMutationOutcomeKind.Faulted, false)] = SurvivorGuidance.OfferRowNeutral,
+            [(DocComparisonEvidence.DistinguishedAtInput, DocMutationOutcomeKind.Unknown, false)] = SurvivorGuidance.OfferRowNeutral,
+            [(DocComparisonEvidence.DistinguishedAtInput, DocMutationOutcomeKind.Returned, true)] = SurvivorGuidance.OfferRowCandidateAccepted,
+            [(DocComparisonEvidence.DistinguishedAtInput, DocMutationOutcomeKind.Rejected, true)] = SurvivorGuidance.OfferRowCandidateRejected,
+            [(DocComparisonEvidence.DistinguishedAtInput, DocMutationOutcomeKind.Faulted, true)] = SurvivorGuidance.OfferRowNeutral,
+            [(DocComparisonEvidence.DistinguishedAtInput, DocMutationOutcomeKind.Unknown, true)] = SurvivorGuidance.OfferRowNeutral,
+            [(DocComparisonEvidence.SampledEquivalent, DocMutationOutcomeKind.Returned, false)] = SurvivorGuidance.AdviseDeletion,
+            [(DocComparisonEvidence.SampledEquivalent, DocMutationOutcomeKind.Rejected, false)] = SurvivorGuidance.AdviseDeletion,
+            [(DocComparisonEvidence.SampledEquivalent, DocMutationOutcomeKind.Faulted, false)] = SurvivorGuidance.AdviseDeletion,
+            [(DocComparisonEvidence.SampledEquivalent, DocMutationOutcomeKind.Unknown, false)] = SurvivorGuidance.AdviseDeletion,
+            [(DocComparisonEvidence.SampledEquivalent, DocMutationOutcomeKind.Returned, true)] = SurvivorGuidance.AdviseDeletion,
+            [(DocComparisonEvidence.SampledEquivalent, DocMutationOutcomeKind.Rejected, true)] = SurvivorGuidance.AdviseDeletion,
+            [(DocComparisonEvidence.SampledEquivalent, DocMutationOutcomeKind.Faulted, true)] = SurvivorGuidance.AdviseDeletion,
+            [(DocComparisonEvidence.SampledEquivalent, DocMutationOutcomeKind.Unknown, true)] = SurvivorGuidance.AdviseDeletion,
+            [(DocComparisonEvidence.Inconclusive, DocMutationOutcomeKind.Returned, false)] = SurvivorGuidance.ExplainInconclusive,
+            [(DocComparisonEvidence.Inconclusive, DocMutationOutcomeKind.Rejected, false)] = SurvivorGuidance.ExplainInconclusive,
+            [(DocComparisonEvidence.Inconclusive, DocMutationOutcomeKind.Faulted, false)] = SurvivorGuidance.ExplainInconclusive,
+            [(DocComparisonEvidence.Inconclusive, DocMutationOutcomeKind.Unknown, false)] = SurvivorGuidance.ExplainInconclusive,
+            [(DocComparisonEvidence.Inconclusive, DocMutationOutcomeKind.Returned, true)] = SurvivorGuidance.ExplainInconclusive,
+            [(DocComparisonEvidence.Inconclusive, DocMutationOutcomeKind.Rejected, true)] = SurvivorGuidance.ExplainInconclusive,
+            [(DocComparisonEvidence.Inconclusive, DocMutationOutcomeKind.Faulted, true)] = SurvivorGuidance.ExplainInconclusive,
+            [(DocComparisonEvidence.Inconclusive, DocMutationOutcomeKind.Unknown, true)] = SurvivorGuidance.ExplainInconclusive,
+            [(DocComparisonEvidence.OperationalLoss, DocMutationOutcomeKind.Returned, false)] = SurvivorGuidance.ExplainOperationalLoss,
+            [(DocComparisonEvidence.OperationalLoss, DocMutationOutcomeKind.Rejected, false)] = SurvivorGuidance.ExplainOperationalLoss,
+            [(DocComparisonEvidence.OperationalLoss, DocMutationOutcomeKind.Faulted, false)] = SurvivorGuidance.ExplainOperationalLoss,
+            [(DocComparisonEvidence.OperationalLoss, DocMutationOutcomeKind.Unknown, false)] = SurvivorGuidance.ExplainOperationalLoss,
+            [(DocComparisonEvidence.OperationalLoss, DocMutationOutcomeKind.Returned, true)] = SurvivorGuidance.ExplainOperationalLoss,
+            [(DocComparisonEvidence.OperationalLoss, DocMutationOutcomeKind.Rejected, true)] = SurvivorGuidance.ExplainOperationalLoss,
+            [(DocComparisonEvidence.OperationalLoss, DocMutationOutcomeKind.Faulted, true)] = SurvivorGuidance.ExplainOperationalLoss,
+            [(DocComparisonEvidence.OperationalLoss, DocMutationOutcomeKind.Unknown, true)] = SurvivorGuidance.ExplainOperationalLoss,
+        };
+        Assert.Equal(32, expectedByDecisionInputs.Count);
+        var expected = (
+            from cell in expectedByDecisionInputs
+            from original in Enum.GetValues<DocMutationOutcomeKind>()
+            select new
+            {
+                Key = (Evidence: cell.Key.Item1, Original: original, Candidate: cell.Key.Item2, RowPresent: cell.Key.Item3),
+                Value = cell.Value,
+            }).ToDictionary(cell => cell.Key, cell => cell.Value);
+        Assert.Equal(128, expected.Count);
+        Assert.Equal(SurvivorGuidance.OfferRowNeutral,
+            expected[(DocComparisonEvidence.DistinguishedAtInput, DocMutationOutcomeKind.Rejected,
+                DocMutationOutcomeKind.Faulted, true)]);
+        Assert.Equal(SurvivorGuidance.OfferRowCandidateAccepted,
+            expected[(DocComparisonEvidence.DistinguishedAtInput, DocMutationOutcomeKind.Returned,
+                DocMutationOutcomeKind.Returned, true)]);
+        var counts = new Dictionary<SurvivorGuidance, int>();
+        foreach (var (inputs, expectedGuidance) in expected)
+        {
+            var guidance = MutationOutcomePolicy.GuidanceFor(inputs.Evidence, inputs.Candidate, inputs.RowPresent);
+            Assert.Equal(expectedGuidance, guidance);
+            counts[guidance] = counts.GetValueOrDefault(guidance) + 1;
+        }
+        Assert.Equal(128, counts.Values.Sum());
+        Assert.Equal(4, counts[SurvivorGuidance.OfferRowCandidateAccepted]);
+        Assert.Equal(4, counts[SurvivorGuidance.OfferRowCandidateRejected]);
+        Assert.Equal(24, counts[SurvivorGuidance.OfferRowNeutral]);
+        Assert.Equal(32, counts[SurvivorGuidance.AdviseDeletion]);
+        Assert.Equal(32, counts[SurvivorGuidance.ExplainInconclusive]);
+        Assert.Equal(32, counts[SurvivorGuidance.ExplainOperationalLoss]);
+    }
+
     [Fact]
     public void ApplyEquivalence_CoversTheWholeOutcomeVerdictGrid_WithExactCounts()
     {

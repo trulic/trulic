@@ -32,7 +32,7 @@ internal static class MutationRatchet
     /// <c>MutationRatchetTests.TheCatalogVersion_MovesWithTheOperatorSet</c>
     /// holds it beside the operator set.
     /// </summary>
-    public const int CatalogVersion = 6;
+    public const int CatalogVersion = 7;
 
     /// <summary>The file, at the root beside the root <c>trulic.json</c>.</summary>
     public const string FileName = "mutation-baseline.json";
@@ -289,7 +289,11 @@ internal static class MutationRatchet
         if (!current.TryGetValue(target, out var now)) return true;
         return !stored.TryGetValue(target, out var then)
             || !string.Equals(then.Logic, now.Logic, StringComparison.Ordinal)
-            || !string.Equals(then.Rows, now.Rows, StringComparison.Ordinal);
+            || !string.Equals(then.Rows, now.Rows, StringComparison.Ordinal)
+            || then.Variants is null
+            || then.Variants.Any(variant => variant.Comparison is not null
+                && (variant.OriginalOutcome is null || variant.CandidateOutcome is null
+                    || variant.CandidateInput is null || string.IsNullOrWhiteSpace(variant.CandidateOutcomeDisplay)));
     }
 
     /// <summary>The edit identity shared by storage and diagnostics.</summary>

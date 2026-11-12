@@ -93,8 +93,79 @@ internal static class EquivalenceWitness
     /// <summary>The witness as the message names it: <c>n = 10, m = 2</c>, in
     /// parameter order.</summary>
     public static string Describe(FunctionDecl function, ModuleAnalysis analysis, IReadOnlyDictionary<string, object> arguments) =>
-        string.Join(", ", function.Params.Select(p =>
-            $"{p.Name} = {Literal(arguments[p.Name], p.Type, analysis)}"));
+        string.Join(", ", NamedValues(function, analysis, arguments).Select(value => $"{value.Name} = {value.Display}"));
+
+    internal static IReadOnlyList<EquivalenceNamedValue> NamedValues(
+        FunctionDecl function, ModuleAnalysis analysis, IReadOnlyDictionary<string, object> arguments) =>
+        function.Params.Select(parameter =>
+        {
+            if (!arguments.TryGetValue(parameter.Name, out var value))
+                return new EquivalenceNamedValue(parameter.Name, "<missing value>");
+            var source = Literal(value, parameter.Type, analysis);
+            return new EquivalenceNamedValue(parameter.Name, source ?? Display(value));
+        }).ToArray();
+
+    internal static string Outcome(
+        ConjectureSampler.SubjectOutcome outcome, RejectionKind? kind, ModuleAnalysis analysis, string? aliasOwner) => outcome.Kind switch
+    {
+        ConjectureSampler.SubjectOutcomeKind.Returned => "accept that input",
+        ConjectureSampler.SubjectOutcomeKind.Rejected when outcome.Value is ConjectureSampler.VariantValue rejected =>
+            RejectionOutcome(rejected, kind, analysis, aliasOwner),
+        ConjectureSampler.SubjectOutcomeKind.Faulted => "stop at that input on " + Display(outcome.Value),
+        _ => "have an unknown outcome at that input (" + Display(outcome.Value) + ")",
+    };
+
+    internal static string Observed(
+        ConjectureSampler.SubjectOutcome outcome, RejectionKind? kind, ModuleAnalysis analysis, string? aliasOwner) => outcome.Kind switch
+    {
+        ConjectureSampler.SubjectOutcomeKind.Returned => "returns " + (Literal(outcome.Value, "") ?? Display(outcome.Value)),
+        ConjectureSampler.SubjectOutcomeKind.Rejected when outcome.Value is ConjectureSampler.VariantValue rejected =>
+            "rejects with " + Rejection(rejected, kind, analysis, aliasOwner).Text,
+        ConjectureSampler.SubjectOutcomeKind.Faulted => "faults with " + Display(outcome.Value),
+        _ => "has an unknown outcome " + Display(outcome.Value),
+    };
+
+    private static string RejectionOutcome(
+        ConjectureSampler.VariantValue rejected, RejectionKind? kind, ModuleAnalysis analysis, string? aliasOwner)
+    {
+        var rendered = Rejection(rejected, kind, analysis, aliasOwner);
+        return rendered.IsSource
+            ? "reject that input with `" + rendered.Text + "`"
+            : "reject that input with " + rendered.Text;
+    }
+
+    internal readonly record struct RenderedRejection(string Text, bool IsSource);
+
+    /// <summary>A rejected outcome in the same owner-legal form as an
+    /// executable verify row. A field without source syntax stays labelled
+    /// display text and makes the complete rejection display-only.</summary>
+    internal static RenderedRejection Rejection(
+        ConjectureSampler.VariantValue rejected, RejectionKind? kind, ModuleAnalysis analysis, string? aliasOwner)
+    {
+        if (kind is null)
+            return new RenderedRejection("<unresolved rejection: " + rejected.Union + ">", false);
+        var member = aliasOwner is not null && string.Equals(kind.Group.Name, aliasOwner, StringComparison.Ordinal)
+            ? kind.Variant.Name
+            : kind.Spelling;
+        if (aliasOwner is not null || kind.Variant.Fields.Count == 0)
+            return new RenderedRejection(member, true);
+        if (rejected.Payload is null || rejected.Payload.Count != kind.Variant.Fields.Count)
+            return new RenderedRejection("<payload for " + member + ": " + Display(rejected.Payload) + ">", false);
+
+        var payload = kind.Variant.Fields.Select((field, index) =>
+        {
+            var source = Literal(rejected.Payload[index], field.Type, analysis);
+            return (field.Name, Text: source ?? Display(rejected.Payload[index]), IsSource: source is not null);
+        }).ToArray();
+        var text = kind.Variant.Fields.Count == 1
+            ? member + "(" + payload[0].Text + ")"
+            : member + " { " + string.Join(", ", payload.Select(field => field.Name + ": " + field.Text)) + " }";
+        return new RenderedRejection(text, payload.All(field => field.IsSource));
+    }
+
+    private static string Display(object? value) => value is null
+        ? "<null value>"
+        : $"<{value.GetType().Name}: {ConjectureSampler.Show(value)}>";
 
     /// <summary>
     /// The row stating what <paramref name="function"/> does on
@@ -277,8 +348,9 @@ internal static class EquivalenceWitness
         if (type is null || analysis.ResolveBaseType(type) is not { } resolved)
             return null;
         if (value is ConjectureSampler.VariantValue { Payload: null or { Count: 0 } } variant
+            && SourceTypeSpelling(resolved.Base, analysis) is { } variantOwner
             && analysis.EffectiveVariantsOf(resolved.Base.Type.Name)?.Any(member => member.Name == variant.Variant) == true)
-            return resolved.Base.Type.Name + "." + variant.Variant;
+            return variantOwner + "." + variant.Variant;
         if (value is IEnumerable<object> list && resolved.Base.TypeArguments.Count == 1
             && resolved.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "List" })
         {
@@ -300,7 +372,30 @@ internal static class EquivalenceWitness
                 return null;
             fields.Add($"{name}: {text}");
         }
-        return $"{record.TypeName} {{ {string.Join(", ", fields)} }}";
+        return SourceTypeSpelling(resolved.Base, analysis) is { } recordType
+            ? $"{recordType} {{ {string.Join(", ", fields)} }}"
+            : null;
+    }
+
+    private static string? SourceTypeSpelling(BoundType type, ModuleAnalysis analysis)
+    {
+        if (type.TypeArguments.Count > 0 || type.Identity is not BoundTypeIdentity.Declared declared)
+            return null;
+
+        IEnumerable<string> Candidates()
+        {
+            yield return declared.Name;
+            foreach (var import in analysis.Module.Imports.Where(import =>
+                         string.Equals(import.ModulePath, declared.ModuleName, StringComparison.Ordinal)))
+            {
+                foreach (var qualifier in ImportBindings.QualifiersOf(import))
+                    yield return qualifier + "." + declared.Name;
+            }
+            yield return declared.ModuleName + "." + declared.Name;
+        }
+
+        return Candidates().Distinct(StringComparer.Ordinal).FirstOrDefault(candidate =>
+            analysis.ConstructType(TypeRef.Simple(candidate))?.Identity == declared);
     }
 
     /// <summary>The literal for a value: a whole number as written, a
@@ -317,10 +412,22 @@ internal static class EquivalenceWitness
                 + rational.Denominator.ToString(CultureInfo.InvariantCulture) + ".0)",
         decimal fraction => DecimalLiteral(fraction),
         bool flag => flag ? "true" : "false",
-        string text when text.All(c => c >= ' ' && c <= '~') =>
-            "\"" + text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"",
+        string text => Quote(text),
         _ => null,
     };
+
+    private static string Quote(string text)
+    {
+        var result = new System.Text.StringBuilder(text.Length + 2).Append('"');
+        foreach (var c in text)
+            result.Append(c switch
+            {
+                '\\' => "\\\\", '"' => "\\\"", '\n' => "\\n", '\t' => "\\t", '\r' => "\\r", '\0' => "\\0",
+                < ' ' => "\\u" + ((int)c).ToString("X4", CultureInfo.InvariantCulture),
+                _ => c.ToString(),
+            });
+        return result.Append('"').ToString();
+    }
 
     /// <summary>
     /// Reads a Z3 string value: an element of the encoder's opaque String

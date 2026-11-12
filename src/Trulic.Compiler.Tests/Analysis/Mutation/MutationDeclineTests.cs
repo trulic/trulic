@@ -309,8 +309,8 @@ public class MutationDeclineTests
     {
         // `Only` has no sibling with an identical payload signature, so the
         // rejection kind cannot be substituted inside the declared closed set.
-        // The `>` comparison still swaps — asserted exactly, so the rejection
-        // decline cannot hide behind the relational variant.
+        // The check still derives its relational swap and operand drop. Their
+        // exact set keeps the rejection decline from hiding behind either edit.
         var variants = Generate("""
             module Probe.LoneRejection
 
@@ -330,8 +330,9 @@ public class MutationDeclineTests
               return n;
             }
             """);
-        var variant = Assert.Single(variants);
-        Assert.Equal(MutationOp.RelationalSwap, variant.Op);
+        Assert.Equal(
+            [MutationOp.RelationalSwap, MutationOp.CheckOperandDrop],
+            variants.Select(variant => variant.Op).Order());
         Assert.Equal(0, variants.Count(v => v.Op == MutationOp.RejectionKindSwap));
     }
 

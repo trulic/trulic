@@ -22,7 +22,7 @@ internal static class MutationStatus
     /// <summary>Where each variant of a module of one analyzed module list
     /// starts now, by its identity within its declaration, generated on first
     /// use per module.</summary>
-    private static readonly ConditionalWeakTable<IReadOnlyList<ModuleDecl>, ConcurrentDictionary<string, IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), SourceLocation>>> Sites = new();
+    private static readonly ConditionalWeakTable<IReadOnlyList<ModuleDecl>, ConcurrentDictionary<string, IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), (SourceLocation Location, MutationSubjectKind SubjectKind)>>> Sites = new();
 
     private sealed record ReadFile(string Path, System.DateTime Written, long Length, IReadOnlyDictionary<string, MutationResults.Declaration> Results);
 
@@ -71,7 +71,7 @@ internal static class MutationStatus
 
     /// <summary>A survivor's TRULIC3017 as the last build reported it, placed
     /// in the document as it is now.</summary>
-    internal sealed record Placed(string Target, MutationResults.Survivor Survivor, Diagnostic Diagnostic);
+    internal sealed record Placed(string Target, MutationSubjectKind SubjectKind, MutationResults.Survivor Survivor, Diagnostic Diagnostic);
 
     /// <summary>
     /// The TRULIC3017 the last build reported for each survivor in the
@@ -105,13 +105,14 @@ internal static class MutationStatus
                 if (survivor.Message is null
                     || !Enum.TryParse<DiagnosticSeverity>(survivor.Severity, out var severity)
                     || !SitesOf(modules, module.Name).TryGetValue(
-                        (target, survivor.Op, survivor.Edit, survivor.Occurrence), out var site))
+                        (target, survivor.Op, survivor.Edit, survivor.Occurrence), out var site)
+                    || site.SubjectKind != MutationVariantGenerator.SubjectKindOf(declaration))
                     continue;
-                placed.Add(new Placed(target, survivor, new Diagnostic(
+                placed.Add(new Placed(target, site.SubjectKind, survivor, new Diagnostic(
                     DiagnosticCodes.IndistinguishableMutationVariant,
                     survivor.Message,
                     severity,
-                    new SourceLocation(site.Line, site.Column))));
+                    new SourceLocation(site.Location.Line, site.Location.Column))));
             }
         }
         return placed;
@@ -119,17 +120,17 @@ internal static class MutationStatus
 
     /// <summary>Where each variant of <paramref name="moduleName"/> starts in
     /// <paramref name="modules"/>, by the identity the build stored it under.</summary>
-    private static IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), SourceLocation> SitesOf(
+    private static IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), (SourceLocation Location, MutationSubjectKind SubjectKind)> SitesOf(
         IReadOnlyList<ModuleDecl> modules, string moduleName) =>
         Sites.GetValue(modules, _ => new(StringComparer.Ordinal)).GetOrAdd(moduleName, name =>
         {
             var module = modules.FirstOrDefault(m => string.Equals(m.Name, name, StringComparison.Ordinal));
-            if (module is null) return new Dictionary<(string, string, string, int), SourceLocation>();
+            if (module is null) return new Dictionary<(string, string, string, int), (SourceLocation, MutationSubjectKind)>();
             var variants = MutationRatchet.InRunOrder(MutationVariantGenerator.Generate(module, modules));
             var identities = MutationRatchet.Identities(variants);
             return variants.ToDictionary(
                 v => (v.TargetFqn, identities[v].Op, identities[v].Edit, identities[v].Occurrence),
-                v => v.Location);
+                v => (v.Location, v.SubjectKind));
         });
 
     /// <summary>The Logic Hash and rows hash the build would store for

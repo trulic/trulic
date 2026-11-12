@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Docs;
 using Trulic.Verification.Internal;
 using Policy = Trulic.Verification.MutationPolicy;
 
@@ -53,6 +54,25 @@ internal enum EquivalenceVerdict
     EquivalentBySampling,
     Disproved,
     Refused,
+}
+
+/// <summary>The whole-subject evidence behind an equivalence assessment.</summary>
+internal enum EquivalenceEvidenceKind
+{
+    DistinguishedAtInput,
+    SampledEquivalent,
+    Inconclusive,
+    OperationalLoss,
+}
+
+internal enum SurvivorGuidance
+{
+    OfferRowCandidateAccepted,
+    OfferRowCandidateRejected,
+    OfferRowNeutral,
+    AdviseDeletion,
+    ExplainInconclusive,
+    ExplainOperationalLoss,
 }
 
 /// <summary>
@@ -195,6 +215,38 @@ internal static class MutationOutcomePolicy
         EquivalenceVerdict.Refused => Policy.EquivalenceVerdict.RefusedCheck,
         _ => throw new ArgumentOutOfRangeException(nameof(verdict), verdict, "unmapped equivalence verdict"),
     };
+
+    public static SurvivorGuidance GuidanceFor(
+        DocComparisonEvidence evidence, DocMutationOutcomeKind candidate, bool rowPresent)
+    {
+        var policyEvidence = evidence switch
+        {
+            DocComparisonEvidence.DistinguishedAtInput => Policy.ComparisonEvidence.DistinguishedAtInput,
+            DocComparisonEvidence.SampledEquivalent => Policy.ComparisonEvidence.SampledEquivalent,
+            DocComparisonEvidence.Inconclusive => Policy.ComparisonEvidence.Inconclusive,
+            DocComparisonEvidence.OperationalLoss => Policy.ComparisonEvidence.OperationalLoss,
+            _ => throw new ArgumentOutOfRangeException(nameof(evidence), evidence, "unmapped comparison evidence"),
+        };
+        Policy.ObservedOutcome Outcome(DocMutationOutcomeKind value) => value switch
+        {
+            DocMutationOutcomeKind.Returned => Policy.ObservedOutcome.Returned,
+            DocMutationOutcomeKind.Rejected => Policy.ObservedOutcome.Rejected,
+            DocMutationOutcomeKind.Faulted => Policy.ObservedOutcome.Faulted,
+            DocMutationOutcomeKind.Unknown => Policy.ObservedOutcome.Unknown,
+            _ => throw new ArgumentOutOfRangeException(nameof(value), value, "unmapped observed outcome"),
+        };
+        return Policy.MutationPolicyFunctions.GuidanceForComparison(
+            policyEvidence, Outcome(candidate), rowPresent) switch
+        {
+            Policy.SurvivorGuidance.Variants.OfferRowCandidateAccepted => SurvivorGuidance.OfferRowCandidateAccepted,
+            Policy.SurvivorGuidance.Variants.OfferRowCandidateRejected => SurvivorGuidance.OfferRowCandidateRejected,
+            Policy.SurvivorGuidance.Variants.OfferRowNeutral => SurvivorGuidance.OfferRowNeutral,
+            Policy.SurvivorGuidance.Variants.AdviseDeletion => SurvivorGuidance.AdviseDeletion,
+            Policy.SurvivorGuidance.Variants.ExplainInconclusive => SurvivorGuidance.ExplainInconclusive,
+            Policy.SurvivorGuidance.Variants.ExplainOperationalLoss => SurvivorGuidance.ExplainOperationalLoss,
+            _ => throw new InvalidOperationException("unmapped survivor guidance"),
+        };
+    }
 
     public static MutationVariantOutcome FromPolicy(Policy.MutationOutcome outcome) => outcome switch
     {
