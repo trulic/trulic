@@ -292,8 +292,10 @@ internal static class MutationRatchet
             || !string.Equals(then.Rows, now.Rows, StringComparison.Ordinal)
             || then.Variants is null
             || then.Variants.Any(variant => variant.Comparison is not null
-                && (variant.OriginalOutcome is null || variant.CandidateOutcome is null
-                    || variant.CandidateInput is null || string.IsNullOrWhiteSpace(variant.CandidateOutcomeDisplay)));
+                && (variant.OriginalOutcome is null || variant.VariantOutcome is null
+                    || variant.ComparedInput is null
+                    || variant.VariantOutcome == DocMutationOutcomeKind.Rejected
+                        && string.IsNullOrWhiteSpace(variant.VariantRejectionDisplay)));
     }
 
     /// <summary>The edit identity shared by storage and diagnostics.</summary>

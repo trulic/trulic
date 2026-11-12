@@ -95,8 +95,7 @@ Omitted when the run stored no comparison evidence kind.
 
 The user action justified by whole-subject comparison evidence.
 
-- **`OfferRowCandidateAccepted`**
-- **`OfferRowCandidateRejected`**
+- **`OfferRowWithDirection`**
 - **`OfferRowNeutral`**
 - **`AdviseDeletion`**
 - **`ExplainInconclusive`**
@@ -261,8 +260,8 @@ Select guidance from typed evidence, never from diagnostic prose.
 **Verified behaviors:**
 
 - **Comparison guidance** _[verified]_
-  - `(evidence: ComparisonEvidence.DistinguishedAtInput, candidate: ObservedOutcome.Returned, rowPresent: true)` == SurvivorGuidance.OfferRowCandidateAccepted
-  - `(evidence: ComparisonEvidence.DistinguishedAtInput, candidate: ObservedOutcome.Rejected, rowPresent: true)` == SurvivorGuidance.OfferRowCandidateRejected
+  - `(evidence: ComparisonEvidence.DistinguishedAtInput, candidate: ObservedOutcome.Returned, rowPresent: true)` == SurvivorGuidance.OfferRowWithDirection
+  - `(evidence: ComparisonEvidence.DistinguishedAtInput, candidate: ObservedOutcome.Rejected, rowPresent: true)` == SurvivorGuidance.OfferRowWithDirection
   - `(evidence: ComparisonEvidence.DistinguishedAtInput, candidate: ObservedOutcome.Faulted, rowPresent: true)` == SurvivorGuidance.OfferRowNeutral
   - `(evidence: ComparisonEvidence.DistinguishedAtInput, candidate: ObservedOutcome.Unknown, rowPresent: false)` == SurvivorGuidance.OfferRowNeutral
   - `(evidence: ComparisonEvidence.SampledEquivalent, candidate: ObservedOutcome.Rejected, rowPresent: true)` == SurvivorGuidance.AdviseDeletion

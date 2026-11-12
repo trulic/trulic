@@ -31,12 +31,12 @@ internal sealed class EquivalenceChecker(
         ArgumentNullException.ThrowIfNull(allModules);
         ArgumentNullException.ThrowIfNull(variant);
         cancellationToken.ThrowIfCancellationRequested();
-        try { return CheckCore(originalModule, allModules, variant, cancellationToken); }
+        try { return NormalizeEvidence(CheckCore(originalModule, allModules, variant, cancellationToken)); }
         catch (EncoderResourceException exception)
         {
-            return new EquivalenceAssessment(EquivalenceVerdict.Refused, DiagnosticCodes.ProofUndischarged,
+            return NormalizeEvidence(new EquivalenceAssessment(EquivalenceVerdict.Refused, DiagnosticCodes.ProofUndischarged,
                 exception.Message, Reason: VerificationFailureReason.OperationalResourceFailure,
-                EvidenceKind: EquivalenceEvidenceKind.OperationalLoss);
+                EvidenceKind: EquivalenceEvidenceKind.OperationalLoss));
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception exception)
@@ -45,6 +45,11 @@ internal sealed class EquivalenceChecker(
                 $"equivalence preparation stopped: {exception.GetType().Name}: {exception.Message}");
         }
     }
+
+    private static EquivalenceAssessment NormalizeEvidence(EquivalenceAssessment assessment) =>
+        assessment.Reason == VerificationFailureReason.OperationalResourceFailure && assessment.Observation is null
+            ? assessment with { EvidenceKind = null }
+            : assessment;
 
     private EquivalenceAssessment CheckCore(ModuleDecl originalModule, IReadOnlyList<ModuleDecl> allModules,
         MutationVariant variant, CancellationToken cancellationToken)
@@ -76,6 +81,12 @@ internal sealed class EquivalenceChecker(
         var (pair, tainted) = Prepare(originalModule, allModules, variant);
         if (tainted) return EquivalenceAssessment.Refused(DiagnosticCodes.ProofTaintedByExtern, "extern-tainted equivalence has only the row oracle");
         if (pair is null) return assessment;
+        return SampleAfterRefusal(assessment, pair, cancellationToken);
+    }
+
+    private EquivalenceAssessment SampleAfterRefusal(
+        EquivalenceAssessment assessment, Pair pair, CancellationToken cancellationToken)
+    {
         var sampled = Sample(pair, cancellationToken);
         if (sampled.Verdict == EquivalenceVerdict.Disproved)
             sampled = ValidateSampledDisproof(sampled, pair);
@@ -121,12 +132,14 @@ internal sealed class EquivalenceChecker(
     private EquivalenceAssessment CrossCheckDisproof(EquivalenceAssessment assessment, ModuleDecl originalModule,
         IReadOnlyList<ModuleDecl> allModules, MutationVariant variant, CancellationToken cancellationToken)
     {
-        if (assessment.Arguments is not { } arguments)
-            return EquivalenceAssessment.Refused(DiagnosticCodes.ProofRefusedNonExactOperation,
-                "Z3's input holds a value the interpreter cannot build") with { Witness = assessment.Witness };
         var (pair, _) = Prepare(originalModule, allModules, variant);
         if (pair is null) return EquivalenceAssessment.Refused(DiagnosticCodes.ProofRefusedNonExactOperation,
             "the interpreter cannot run this subject") with { Witness = assessment.Witness };
+        if (assessment.Arguments is not { } arguments)
+            return SampleAfterRefusal(
+                EquivalenceAssessment.Refused(DiagnosticCodes.ProofRefusedNonExactOperation,
+                    "Z3's input holds a value the interpreter cannot build") with { Witness = assessment.Witness },
+                pair, cancellationToken);
         var edited = SmtEquivalenceProver.EditedCheck(pair.Original, pair.Candidate)?.Index;
         if (edited is { } index)
         {
@@ -143,10 +156,10 @@ internal sealed class EquivalenceChecker(
             if (predicate.Kind == ConjectureSampler.ReplayKind.OutsideDomain && assessment.ArgumentsComplete)
                 return Disputed("that input is outside the function's checks when run");
             if (predicate.Kind != ConjectureSampler.ReplayKind.Falsified)
-                return Refused(assessment, pair.Original.Params.Any(parameter =>
+                return SampleAfterRefusal(Refused(assessment, pair.Original.Params.Any(parameter =>
                         ConjectureSampler.UsesFractional(parameter.Type, pair.OriginalAnalysis))
                     ? $"the full exact Rational witness could not be validated: {predicate.Detail}"
-                    : $"not cross-checked: {predicate.Detail}");
+                    : $"not cross-checked: {predicate.Detail}"), pair, cancellationToken);
         }
 
         var whole = ConjectureSampler.ReplayEquivalence(pair.Original, pair.Candidate, pair.OriginalAnalysis,
@@ -168,10 +181,10 @@ internal sealed class EquivalenceChecker(
                     Witness = assessment.Witness,
                 };
         if (whole.Kind != ConjectureSampler.ReplayKind.Held)
-            return Refused(assessment, edited is null && pair.Original.Params.Any(parameter =>
+            return SampleAfterRefusal(Refused(assessment, edited is null && pair.Original.Params.Any(parameter =>
                     ConjectureSampler.UsesFractional(parameter.Type, pair.OriginalAnalysis))
                 ? $"the full exact Rational witness could not be validated: {whole.Detail}"
-                : $"not cross-checked: {whole.Detail}");
+                : $"not cross-checked: {whole.Detail}"), pair, cancellationToken);
 
         var sampled = Sample(pair, cancellationToken);
         if (sampled.Reason == VerificationFailureReason.OperationalResourceFailure)
@@ -188,11 +201,14 @@ internal sealed class EquivalenceChecker(
             ? variant.Op == MutationOp.CheckOperandDrop
                 ? assessment with
                 {
+                    Verdict = EquivalenceVerdict.Refused,
+                    DiagnosticCode = sampled.DiagnosticCode,
+                    Witness = null,
                     Row = null,
-                    RowNote = null,
                     Sampling = sampled.Sampling,
                     Cause = $"Whole-subject sampling compared {sampled.Sampling?.Compared ?? 0} input(s) and found the same outcome.",
                     EvidenceKind = EquivalenceEvidenceKind.SampledEquivalent,
+                    Observation = assessment.Observation,
                 }
                 : Inconclusive(assessment,
                     "The edited predicates differ, and whole-subject sampling found no distinguishing input.", sampled.Sampling)
@@ -211,7 +227,6 @@ internal sealed class EquivalenceChecker(
             Verdict = EquivalenceVerdict.Refused,
             DiagnosticCode = DiagnosticCodes.ProofUndischarged,
             Row = null,
-            RowNote = null,
             Cause = cause,
             Sampling = sampling ?? assessment.Sampling,
             EvidenceKind = EquivalenceEvidenceKind.Inconclusive,
@@ -223,7 +238,6 @@ internal sealed class EquivalenceChecker(
             Verdict = EquivalenceVerdict.Refused,
             DiagnosticCode = DiagnosticCodes.ProofRefusedNonExactOperation,
             Row = null,
-            RowNote = null,
             Cause = cause,
             EvidenceKind = null,
         };
@@ -247,7 +261,6 @@ internal sealed class EquivalenceChecker(
         {
             Witness = EquivalenceWitness.Describe(pair.Original, pair.OriginalAnalysis, chosen),
             Row = row,
-            RowNote = null,
             Arguments = chosen,
             ArgumentsComplete = true,
             EvidenceKind = EquivalenceEvidenceKind.DistinguishedAtInput,
@@ -266,7 +279,10 @@ internal sealed class EquivalenceChecker(
         return new EquivalenceObservation(
             Outcome(original.Kind), Outcome(candidate.Kind),
             EquivalenceWitness.NamedValues(pair.Original, pair.OriginalAnalysis, arguments),
-            EquivalenceWitness.Outcome(candidate, candidateKind, pair.AliasOwner));
+            candidate is { Kind: ConjectureSampler.SubjectOutcomeKind.Rejected,
+                Value: ConjectureSampler.VariantValue variantRejection }
+                ? EquivalenceWitness.Rejection(variantRejection, candidateKind, pair.AliasOwner)
+                : null);
     }
 
     private static EquivalenceOutcomeKind Outcome(ConjectureSampler.SubjectOutcomeKind kind) => kind switch

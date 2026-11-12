@@ -223,6 +223,26 @@ public sealed class MutationRatchetTests
         Assert.True(MutationRatchet.IsChanged("M.F", current, stored));
     }
 
+    [Fact]
+    public void IsChanged_ReusesAnOperationalLossWithoutAComparedInput()
+    {
+        var loss = new DocMutationVariant(
+            "M.F", ["M.F"], "CheckOperandDrop", "a && b -> b", 1,
+            DocMutationVerdict.Indistinguishable, DocEquivalenceVerdict.Refused,
+            "TRULIC3006", "resource limit", null, null, null, InDenominator: true);
+        var current = new Dictionary<string, MutationRatchet.Entry>
+        {
+            ["M.F"] = new("0000000000000001", "0000000000000002"),
+        };
+        var stored = new Dictionary<string, MutationRatchet.Entry>
+        {
+            ["M.F"] = new("0000000000000001", "0000000000000002",
+                DocMutationCounts.Of([loss]), [loss]),
+        };
+
+        Assert.False(MutationRatchet.IsChanged("M.F", current, stored));
+    }
+
     private const string JudgedSource = """
         module Probe.Judged
 

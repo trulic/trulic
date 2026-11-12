@@ -31,8 +31,8 @@ public class MutationPolicyAdapterTests
             [(DocComparisonEvidence.DistinguishedAtInput, DocMutationOutcomeKind.Rejected, false)] = SurvivorGuidance.OfferRowNeutral,
             [(DocComparisonEvidence.DistinguishedAtInput, DocMutationOutcomeKind.Faulted, false)] = SurvivorGuidance.OfferRowNeutral,
             [(DocComparisonEvidence.DistinguishedAtInput, DocMutationOutcomeKind.Unknown, false)] = SurvivorGuidance.OfferRowNeutral,
-            [(DocComparisonEvidence.DistinguishedAtInput, DocMutationOutcomeKind.Returned, true)] = SurvivorGuidance.OfferRowCandidateAccepted,
-            [(DocComparisonEvidence.DistinguishedAtInput, DocMutationOutcomeKind.Rejected, true)] = SurvivorGuidance.OfferRowCandidateRejected,
+            [(DocComparisonEvidence.DistinguishedAtInput, DocMutationOutcomeKind.Returned, true)] = SurvivorGuidance.OfferRowWithDirection,
+            [(DocComparisonEvidence.DistinguishedAtInput, DocMutationOutcomeKind.Rejected, true)] = SurvivorGuidance.OfferRowWithDirection,
             [(DocComparisonEvidence.DistinguishedAtInput, DocMutationOutcomeKind.Faulted, true)] = SurvivorGuidance.OfferRowNeutral,
             [(DocComparisonEvidence.DistinguishedAtInput, DocMutationOutcomeKind.Unknown, true)] = SurvivorGuidance.OfferRowNeutral,
             [(DocComparisonEvidence.SampledEquivalent, DocMutationOutcomeKind.Returned, false)] = SurvivorGuidance.AdviseDeletion,
@@ -73,7 +73,7 @@ public class MutationPolicyAdapterTests
         Assert.Equal(SurvivorGuidance.OfferRowNeutral,
             expected[(DocComparisonEvidence.DistinguishedAtInput, DocMutationOutcomeKind.Rejected,
                 DocMutationOutcomeKind.Faulted, true)]);
-        Assert.Equal(SurvivorGuidance.OfferRowCandidateAccepted,
+        Assert.Equal(SurvivorGuidance.OfferRowWithDirection,
             expected[(DocComparisonEvidence.DistinguishedAtInput, DocMutationOutcomeKind.Returned,
                 DocMutationOutcomeKind.Returned, true)]);
         var counts = new Dictionary<SurvivorGuidance, int>();
@@ -84,8 +84,7 @@ public class MutationPolicyAdapterTests
             counts[guidance] = counts.GetValueOrDefault(guidance) + 1;
         }
         Assert.Equal(128, counts.Values.Sum());
-        Assert.Equal(4, counts[SurvivorGuidance.OfferRowCandidateAccepted]);
-        Assert.Equal(4, counts[SurvivorGuidance.OfferRowCandidateRejected]);
+        Assert.Equal(8, counts[SurvivorGuidance.OfferRowWithDirection]);
         Assert.Equal(24, counts[SurvivorGuidance.OfferRowNeutral]);
         Assert.Equal(32, counts[SurvivorGuidance.AdviseDeletion]);
         Assert.Equal(32, counts[SurvivorGuidance.ExplainInconclusive]);

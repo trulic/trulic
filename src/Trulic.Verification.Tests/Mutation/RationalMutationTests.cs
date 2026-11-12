@@ -74,7 +74,8 @@ public class RationalMutationTests
         var restored = System.Text.Json.JsonSerializer.Deserialize<WitnessModel>(serialized);
         var arguments = EquivalenceWitness.Values(function.Params.Select(p => (p.Name, p.Type)), analysis, restored).Values;
         Assert.Equal(new Trulic.Runtime.Rational(1, denominator), arguments!["x"]);
-        var row = EquivalenceWitness.Row(function, analysis, arguments);
+        var literal = EquivalenceWitness.Literal(arguments!["x"], function.Params[0].Type, analysis);
+        var row = $"({literal}) == {literal}";
         Assert.Equal($"((1.0 / {denominator}.0)) == (1.0 / {denominator}.0)", row);
         var directory = Path.Combine(Path.GetTempPath(), "rational-serialized-row-" + Guid.NewGuid());
         Directory.CreateDirectory(directory);
@@ -130,7 +131,8 @@ public class RationalMutationTests
         else
         {
             Assert.NotNull(assessment.Witness);
-            Assert.NotNull(assessment.Row);
+            Assert.Null(assessment.Row);
+            Assert.NotNull(pipeline.Row);
         }
     }
     [Fact]

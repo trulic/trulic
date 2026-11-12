@@ -43,8 +43,8 @@ public class SampledEquivalenceTests
             ConjectureSampler.SubjectOutcomeKind.Rejected,
             new ConjectureSampler.VariantValue(kind.Identity, "Off", [new System.Numerics.BigInteger(2)]));
 
-        Assert.Equal("reject that input with RateError.Off(2)",
-            EquivalenceWitness.Outcome(outcome, kind, aliasOwner: null));
+        Assert.Equal("RateError.Off(2)",
+            EquivalenceWitness.Rejection((ConjectureSampler.VariantValue)outcome.Value!, kind, aliasOwner: null));
     }
 
     [Fact]
@@ -61,8 +61,8 @@ public class SampledEquivalenceTests
             new ConjectureSampler.VariantValue(kind.Identity, "Bad", [id]));
 
         Assert.Equal(
-            "reject that input with E.Bad(00000000-0000-0000-0000-000000000001)",
-            EquivalenceWitness.Outcome(outcome, kind, aliasOwner: null));
+            "E.Bad(00000000-0000-0000-0000-000000000001)",
+            EquivalenceWitness.Rejection((ConjectureSampler.VariantValue)outcome.Value!, kind, aliasOwner: null));
     }
 
     [Fact]

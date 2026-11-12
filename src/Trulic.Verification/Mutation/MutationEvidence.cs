@@ -28,7 +28,7 @@ internal static class MutationEvidence
                 null => null,
                 _ => throw new ArgumentOutOfRangeException(nameof(result)),
             }, assessment?.DiagnosticCode, assessment?.Cause, assessment?.Witness, assessment?.Row, sample, result.OracleRowCount, result.DisqualifiedRowCount,
-            result.ExecutedRowCount, result.SiteReached, result.CountsInDenominator, assessment?.RowNote,
+            result.ExecutedRowCount, result.SiteReached, result.CountsInDenominator,
             assessment?.EvidenceKind switch
             {
                 EquivalenceEvidenceKind.DistinguishedAtInput => DocComparisonEvidence.DistinguishedAtInput,
@@ -38,9 +38,9 @@ internal static class MutationEvidence
                 null => null,
                 _ => throw new ArgumentOutOfRangeException(nameof(result)),
             },
-            Outcome(assessment?.Observation?.Original), Outcome(assessment?.Observation?.Candidate),
-            assessment?.Observation?.Input.Select(value => new DocMutationInputValue(value.Name, value.Display)).ToArray(),
-            assessment?.Observation?.CandidateDisplay);
+            Outcome(assessment?.Observation?.Original), Outcome(assessment?.Observation?.Variant),
+            assessment?.Observation?.ComparedInput.Select(value => new DocMutationInputValue(value.Name, value.Display)).ToArray(),
+            assessment?.Observation?.VariantRejectionDisplay);
     }
 
     private static DocMutationOutcomeKind? Outcome(EquivalenceOutcomeKind? outcome) => outcome switch

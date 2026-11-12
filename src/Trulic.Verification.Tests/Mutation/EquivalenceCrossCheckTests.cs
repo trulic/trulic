@@ -21,10 +21,21 @@ public class EquivalenceCrossCheckTests
     {
         public EquivalenceAssessment Check(ModuleDecl module, IReadOnlyList<ModuleDecl> modules,
             MutationVariant variant, CancellationToken cancellationToken) =>
-            EquivalenceAssessment.Disproved(string.Join(", ", arguments.Select(argument => $"{argument.Name} = {argument.Value}")), null) with
+            EquivalenceAssessment.Disproved(string.Join(", ", arguments.Select(argument => $"{argument.Name} = {argument.Value}"))) with
             {
                 Arguments = arguments.ToDictionary(argument => argument.Name, argument => argument.Value, StringComparer.Ordinal),
                 ArgumentsComplete = true,
+            };
+    }
+
+    private sealed class LosingProver : IEquivalenceProver
+    {
+        public EquivalenceAssessment Check(ModuleDecl module, IReadOnlyList<ModuleDecl> modules,
+            MutationVariant variant, CancellationToken cancellationToken) =>
+            EquivalenceAssessment.Refused(DiagnosticCodes.ProofUndischarged, "seeded operational loss") with
+            {
+                Reason = VerificationFailureReason.OperationalResourceFailure,
+                EvidenceKind = EquivalenceEvidenceKind.OperationalLoss,
             };
     }
 
@@ -209,7 +220,8 @@ public class EquivalenceCrossCheckTests
         Assert.Equal(EquivalenceVerdict.Refused, result.Verdict);
         Assert.Equal(DiagnosticCodes.ProofRefusedNonExactOperation, result.DiagnosticCode);
         Assert.Null(result.EvidenceKind);
-        Assert.StartsWith("not cross-checked: ", result.Cause, StringComparison.Ordinal);
+        Assert.StartsWith("equivalence interpreter cannot compare: ", result.Cause, StringComparison.Ordinal);
+        Assert.NotNull(result.Sampling);
         Assert.DoesNotContain("removed check", result.Cause, StringComparison.Ordinal);
         Assert.Null(result.Row);
     }
@@ -231,7 +243,8 @@ public class EquivalenceCrossCheckTests
         Assert.Equal(EquivalenceVerdict.Refused, result.Verdict);
         Assert.Equal(DiagnosticCodes.ProofRefusedNonExactOperation, result.DiagnosticCode);
         Assert.Null(result.EvidenceKind);
-        Assert.StartsWith("not cross-checked: ", result.Cause, StringComparison.Ordinal);
+        Assert.StartsWith("equivalence interpreter cannot compare: ", result.Cause, StringComparison.Ordinal);
+        Assert.NotNull(result.Sampling);
         Assert.DoesNotContain("removed check", result.Cause, StringComparison.Ordinal);
         Assert.Null(result.Row);
     }
@@ -312,6 +325,20 @@ public class EquivalenceCrossCheckTests
         Assert.Equal(VerificationFailureReason.OperationalResourceFailure, result.Reason);
         Assert.Equal(EquivalenceEvidenceKind.OperationalLoss, result.EvidenceKind);
         Assert.Null(result.Row);
+    }
+
+    [Fact]
+    public void AnOperationalLossBeforeAnyObservationStoresNoComparisonKind()
+    {
+        var result = CheckSources(Source.Replace("CHECK", "n >= 0", StringComparison.Ordinal)
+                .Replace("BODY", "return n;", StringComparison.Ordinal),
+            Source.Replace("CHECK", "n >= 0", StringComparison.Ordinal)
+                .Replace("BODY", "return n + 1;", StringComparison.Ordinal),
+            "Compute", "return n;", "return n + 1;", checker: new EquivalenceChecker(new LosingProver()));
+
+        Assert.Equal(VerificationFailureReason.OperationalResourceFailure, result.Reason);
+        Assert.Null(result.Observation);
+        Assert.Null(result.EvidenceKind);
     }
 
     [Fact]

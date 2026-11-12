@@ -225,18 +225,18 @@ internal static class MutationGate
     {
         if (variant.Comparison is { } comparison)
         {
-            if (variant.OriginalOutcome is null || variant.CandidateOutcome is not { } candidate)
+            if (variant.OriginalOutcome is null || variant.VariantOutcome is not { } variantOutcome)
                 return RefusalGuidance(variant, site);
-            var guidance = MutationPolicyAdapter.GuidanceFor(comparison, candidate, variant.Row is not null);
+            var guidance = MutationPolicyAdapter.GuidanceFor(comparison, variantOutcome, variant.Row is not null);
             var disproof = Disproof(new EquivalenceAssessment(
-                EquivalenceVerdict.Disproved, Witness: variant.Witness, Row: variant.Row, RowNote: variant.RowNote,
+                EquivalenceVerdict.Disproved, Witness: variant.Witness, Row: variant.Row,
                 Sampling: variant.Sampling is null ? null : new EquivalenceSamplingEvidence(
                     variant.Sampling.Seed, variant.Sampling.Requested, variant.Sampling.Attempted, variant.Sampling.Compared,
                     variant.Sampling.Excluded, variant.Sampling.Lost, variant.Sampling.RequiredBoundaryCases,
                     variant.Sampling.BoundariesComplete)), site);
             return guidance switch
             {
-                SurvivorGuidance.OfferRowCandidateAccepted or SurvivorGuidance.OfferRowCandidateRejected =>
+                SurvivorGuidance.OfferRowWithDirection =>
                     disproof + Direction(variant, site),
                 SurvivorGuidance.OfferRowNeutral => disproof,
                 SurvivorGuidance.AdviseDeletion => SampledDeletionGuidance(variant, site),
@@ -248,7 +248,7 @@ internal static class MutationGate
         if (variant.Equivalence == DocEquivalenceVerdict.Disproved)
         {
             var guidance = Disproof(new EquivalenceAssessment(EquivalenceVerdict.Disproved, Witness: variant.Witness,
-                Row: variant.Row, RowNote: variant.RowNote, Sampling: variant.Sampling is null ? null : new EquivalenceSamplingEvidence(
+                Row: variant.Row, Sampling: variant.Sampling is null ? null : new EquivalenceSamplingEvidence(
                     variant.Sampling.Seed, variant.Sampling.Requested, variant.Sampling.Attempted, variant.Sampling.Compared,
                     variant.Sampling.Excluded, variant.Sampling.Lost, variant.Sampling.RequiredBoundaryCases, variant.Sampling.BoundariesComplete)), site);
             return guidance;
@@ -271,20 +271,24 @@ internal static class MutationGate
     };
 
     private static string Direction(DocMutationVariant evidence, MutationVariant variant) =>
-        variant.Op == MutationOp.CheckOperandDrop && !string.IsNullOrWhiteSpace(evidence.CandidateOutcomeDisplay)
-            ? $" If the rule should {evidence.CandidateOutcomeDisplay}, delete the {Noun(variant)} instead."
-            : "";
+        variant.Op != MutationOp.CheckOperandDrop ? "" : evidence.VariantOutcome switch
+        {
+            DocMutationOutcomeKind.Returned => $" If the rule should accept that input, delete the {Noun(variant)} instead.",
+            DocMutationOutcomeKind.Rejected when !string.IsNullOrWhiteSpace(evidence.VariantRejectionDisplay) =>
+                $" If the rule should reject that input with {evidence.VariantRejectionDisplay}, delete the {Noun(variant)} instead.",
+            _ => "",
+        };
 
     private static string RefusalGuidance(DocMutationVariant variant, MutationVariant site) =>
         $" The equivalence check refused: {variant.DiagnosticCode} — {CauseFragment(variant.Cause)}."
-        + CandidateInput(variant)
+        + ComparedInput(variant)
         + NeutralActions(site);
 
     private static string InconclusiveGuidance(DocMutationVariant variant, MutationVariant site)
     {
         var fact = CauseFragment(variant.Cause, lowerFirst: true);
         return $" The whole-subject comparison was inconclusive: {fact}."
-            + CandidateInput(variant) + NeutralActions(site);
+            + ComparedInput(variant) + NeutralActions(site);
     }
 
     private static string SampledDeletionGuidance(DocMutationVariant variant, MutationVariant site)
@@ -303,9 +307,9 @@ internal static class MutationGate
         return char.ToLowerInvariant(text[0]) + text[1..];
     }
 
-    private static string CandidateInput(DocMutationVariant variant) => variant.CandidateInput is { Count: > 0 } values
-        ? $" The candidate input was {string.Join(", ", values.Select(value => value.Name + " = " + value.Display))}."
-        : variant.Witness is null ? "" : $" The candidate input was {variant.Witness}.";
+    private static string ComparedInput(DocMutationVariant variant) => variant.ComparedInput is { Count: > 0 } values
+        ? $" The compared input was {string.Join(", ", values.Select(value => value.Name + " = " + value.Display))}."
+        : variant.Witness is null ? "" : $" The compared input was {variant.Witness}.";
 
     private static string NeutralActions(MutationVariant site) =>
         " Add a verify row that pins the intended outcome."
@@ -321,8 +325,7 @@ internal static class MutationGate
         return (assessment.Witness, assessment.Row) switch
         {
             (not null, not null) =>
-                $" An input tells it apart ({assessment.Witness}): add the row `{assessment.Row}` to a verify block of `{function}`. Its expected side is read from the code, so check it against the rule first."
-                + (assessment.RowNote is null ? "" : $" The row names the member only: {assessment.RowNote}."),
+                $" An input tells it apart ({assessment.Witness}): add the row `{assessment.Row}` to a verify block of `{function}`. Its expected side is read from the code, so check it against the rule first.",
             (not null, null) =>
                 $" An input tells it apart ({assessment.Witness}), but no row could be written at that input."
                 + MissingRowAction(variant),

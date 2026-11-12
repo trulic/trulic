@@ -113,7 +113,8 @@ the four-state verification model. This ADR records the native re-derivation.
 > their base and parent domains during equivalence. A disproved alias edit
 > supplies only a candidate input. The interpreter confirms that the predicates
 > differ there, then compares the complete subjects by result or rejection
-> identity before it proposes a constructor row with the original outcome.
+> identity before it proposes a constructor row with the original outcome. The
+> only generated source is that row; the edit quotes the author's own code.
 
 > **Source identity (#1280).** Logic, specified and rows hashes follow binder
 > identities in the declaration's source scope. Field labels, literal text and

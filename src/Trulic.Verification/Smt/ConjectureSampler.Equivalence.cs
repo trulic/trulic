@@ -272,7 +272,7 @@ public sealed partial class ConjectureSampler
                     EquivalenceWitness.Literal(arguments[parameter.Name], parameter.Type, originalAnalysis)).ToArray();
                 var witness = inputs.Any(input => input is null) ? FormatAssignment(arguments)
                     : EquivalenceWitness.Describe(original, originalAnalysis, arguments);
-                return EquivalenceAssessment.Disproved(witness, row: null) with
+                return EquivalenceAssessment.Disproved(witness) with
                 {
                     Sampling = Evidence(),
                     Arguments = arguments,
@@ -398,10 +398,11 @@ public sealed partial class ConjectureSampler
         if (compared.Original is not { } originalOutcome
             || RenderEquivalenceRow(original, originalAnalysis, arguments, originalOutcome, aliasOwner) is not { } row
             || ParseEquivalenceRow(row) is not { } assertion
-            || !SemanticallyValidEquivalenceRow(assertion, original, originalAnalysis, aliasOwner))
+            || AnalyzeEquivalenceRow(assertion, original, originalAnalysis, aliasOwner) is not { } originalRow
+            || AnalyzeEquivalenceRow(assertion, candidate, candidateAnalysis, aliasOwner) is not { } candidateRow)
             return null;
-        return EvaluateEquivalenceRow(assertion, original, originalAnalysis, aliasOwner) == true
-            && EvaluateEquivalenceRow(assertion, candidate, candidateAnalysis, aliasOwner) == false
+        return EvaluateEquivalenceRow(originalRow.Assertion, originalRow.Function, originalRow.Analysis, aliasOwner) == true
+            && EvaluateEquivalenceRow(candidateRow.Assertion, candidateRow.Function, candidateRow.Analysis, aliasOwner) == false
                 ? row
                 : null;
     }
@@ -486,14 +487,17 @@ public sealed partial class ConjectureSampler
             : null;
     }
 
-    private static bool SemanticallyValidEquivalenceRow(
+    private sealed record AnalyzedEquivalenceRow(
+        VerifyAssertion Assertion, FunctionDecl Function, ModuleAnalysis Analysis);
+
+    private static AnalyzedEquivalenceRow? AnalyzeEquivalenceRow(
         VerifyAssertion assertion, FunctionDecl function, ModuleAnalysis analysis, string? aliasOwner)
     {
         var module = analysis.Module;
         AstNode? owner = aliasOwner is null
             ? module.Declarations.OfType<FunctionDecl>().SingleOrDefault(candidate => ReferenceEquals(candidate, function))
             : module.Declarations.OfType<TypeAliasDecl>().SingleOrDefault(alias => alias.Name == aliasOwner);
-        if (owner is null) return false;
+        if (owner is null) return null;
         var baseModule = module with
         {
             Declarations = module.Declarations
@@ -510,9 +514,38 @@ public sealed partial class ConjectureSampler
         var checkedScope = baseScope.Select(visible => visible.Name == module.Name ? checkedModule : visible).ToArray();
         var existingErrors = SemanticAnalyzer.Analyze(baseScope).Diagnostics
             .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ToArray();
-        var candidateErrors = SemanticAnalyzer.Analyze(checkedScope).Diagnostics
+        var result = SemanticAnalyzer.Analyze(checkedScope);
+        var candidateErrors = result.Diagnostics
             .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ToArray();
-        return !IntroducesDiagnostic(existingErrors, candidateErrors);
+        if (IntroducesDiagnostic(existingErrors, candidateErrors)) return null;
+
+        var checkedResultModule = result.Modules.Single(visible => visible.Name == module.Name);
+        AstNode checkedOwner = aliasOwner is null
+            ? checkedResultModule.Declarations.OfType<FunctionDecl>().Single(candidate => candidate.Name == function.Name)
+            : checkedResultModule.Declarations.OfType<TypeAliasDecl>().Single(alias => alias.Name == aliasOwner);
+        var checkedAssertion = checkedOwner switch
+        {
+            FunctionDecl declaration => declaration.VerifyBlocks.Single(block => block.Name == candidateBlock.Name).Assertions.Single(),
+            TypeAliasDecl declaration => declaration.VerifyBlocks.Single(block => block.Name == candidateBlock.Name).Assertions.Single(),
+            _ => throw new InvalidOperationException(),
+        };
+        var evaluationModules = result.Modules.ToArray();
+        FunctionDecl checkedFunction;
+        if (aliasOwner is null)
+        {
+            checkedFunction = (FunctionDecl)checkedOwner;
+        }
+        else
+        {
+            checkedFunction = function;
+            var evaluationModule = checkedResultModule with
+            {
+                Declarations = checkedResultModule.Declarations.Concat([function]).ToArray(),
+            };
+            evaluationModules = evaluationModules.Select(visible => visible.Name == module.Name ? evaluationModule : visible).ToArray();
+            checkedResultModule = evaluationModule;
+        }
+        return new(checkedAssertion, checkedFunction, ModuleAnalysis.Build(checkedResultModule, evaluationModules));
     }
 
     private static VerifyBlock NoncollidingEquivalenceBlock(

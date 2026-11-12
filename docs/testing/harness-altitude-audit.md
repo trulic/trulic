@@ -105,7 +105,7 @@ remediation guidance below is where it is named.
 | `CrossModuleAliasDischargeTests` | 2 | none | medium | Cross-module resolution is analysis work |
 | `ExternTaintDischargeTests` | 1 | none | medium | Same, over extern taint |
 | `MutationRunnerTests` | 2 | named | medium | Asserts distinguishability outcomes and the analysis-rejection gate's counter over baselines built from an ungated fixture. The second parse builds the open-match variant of the raised-warning tests (#1276) and runs `SemanticAnalyzer.Analyze` on it first,, so the variant is one the shipped analysis accepts |
-| `MutationProofAndEquivalenceTests` | 12 | named | medium | Baseline fixtures run through `MutationBaseline.Run`, and the internal-error fixture is analysis-clean; the direct extern-taint fixture isolates a component state the gate prevents because an extern caller must reject `ExternFault` while the prover fragment excludes rejecting functions |
+| `MutationProofAndEquivalenceTests` | 15 | named | medium | Baseline fixtures run through `MutationBaseline.Run`, and the internal-error fixture is analysis-clean; the direct extern-taint fixture isolates a component state the gate prevents because an extern caller must reject `ExternFault` while the prover fragment excludes rejecting functions |
 | `ProofConjectureDispatcherCancellationTests` | 1 | none | medium | Asserts that a non-cancelled run discharges every claim, on a fixture gated for parse errors only |
 | `ProofConjectureDispatcherParallelTests` | 1 | named | high | Gates its fixture with `SemanticAnalyzer`, then asserts degree 4 matches degree 1 on claim order, verdicts, and cache write-back |
 | `ProjectionDomainAxiomTests` | 3 | named | low | Pure-component contracts over the parsed shape |

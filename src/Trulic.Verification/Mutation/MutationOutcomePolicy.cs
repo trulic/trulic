@@ -67,8 +67,7 @@ internal enum EquivalenceEvidenceKind
 
 internal enum SurvivorGuidance
 {
-    OfferRowCandidateAccepted,
-    OfferRowCandidateRejected,
+    OfferRowWithDirection,
     OfferRowNeutral,
     AdviseDeletion,
     ExplainInconclusive,
@@ -217,7 +216,7 @@ internal static class MutationOutcomePolicy
     };
 
     public static SurvivorGuidance GuidanceFor(
-        DocComparisonEvidence evidence, DocMutationOutcomeKind candidate, bool rowPresent)
+        DocComparisonEvidence evidence, DocMutationOutcomeKind variant, bool rowPresent)
     {
         var policyEvidence = evidence switch
         {
@@ -236,10 +235,9 @@ internal static class MutationOutcomePolicy
             _ => throw new ArgumentOutOfRangeException(nameof(value), value, "unmapped observed outcome"),
         };
         return Policy.MutationPolicyFunctions.GuidanceForComparison(
-            policyEvidence, Outcome(candidate), rowPresent) switch
+            policyEvidence, Outcome(variant), rowPresent) switch
         {
-            Policy.SurvivorGuidance.Variants.OfferRowCandidateAccepted => SurvivorGuidance.OfferRowCandidateAccepted,
-            Policy.SurvivorGuidance.Variants.OfferRowCandidateRejected => SurvivorGuidance.OfferRowCandidateRejected,
+            Policy.SurvivorGuidance.Variants.OfferRowWithDirection => SurvivorGuidance.OfferRowWithDirection,
             Policy.SurvivorGuidance.Variants.OfferRowNeutral => SurvivorGuidance.OfferRowNeutral,
             Policy.SurvivorGuidance.Variants.AdviseDeletion => SurvivorGuidance.AdviseDeletion,
             Policy.SurvivorGuidance.Variants.ExplainInconclusive => SurvivorGuidance.ExplainInconclusive,

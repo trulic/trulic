@@ -868,12 +868,9 @@ public sealed class MutationGateTests : IDisposable
             .Single(variant => (string?)variant!["Op"] == "CheckOperandDrop" && (string?)variant["Verdict"] == "Indistinguishable")!;
         survivor["Comparison"] = "DistinguishedAtInput";
         survivor["OriginalOutcome"] = "Rejected";
-        survivor["CandidateOutcome"] = candidateOutcome;
-        survivor["CandidateInput"] = new System.Text.Json.Nodes.JsonArray(
+        survivor["VariantOutcome"] = candidateOutcome;
+        survivor["ComparedInput"] = new System.Text.Json.Nodes.JsonArray(
             new System.Text.Json.Nodes.JsonObject { ["Name"] = "n", ["Display"] = "101" });
-        survivor["CandidateOutcomeDisplay"] = candidateOutcome == "Faulted"
-            ? "stop at that input on <DivideByZeroException: seeded>"
-            : "have an unknown outcome at that input (<String: seeded>)";
         File.WriteAllText(measuredPath, measured.ToJsonString());
 
         var (exit, output) = Compile();
@@ -918,10 +915,9 @@ public sealed class MutationGateTests : IDisposable
         survivor["Cause"] = "seeded operational loss";
         survivor["Comparison"] = "OperationalLoss";
         survivor["OriginalOutcome"] = "Rejected";
-        survivor["CandidateOutcome"] = "Unknown";
-        survivor["CandidateInput"] = new System.Text.Json.Nodes.JsonArray(
+        survivor["VariantOutcome"] = "Unknown";
+        survivor["ComparedInput"] = new System.Text.Json.Nodes.JsonArray(
             new System.Text.Json.Nodes.JsonObject { ["Name"] = "n", ["Display"] = "101" });
-        survivor["CandidateOutcomeDisplay"] = "have an unknown outcome at that input (<String: seeded>)";
         File.WriteAllText(measuredPath, measured.ToJsonString());
 
         var (exit, output) = Compile();
@@ -930,7 +926,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(
             "ERR TRULIC3017 Cap.trulic(11,9): Indistinguishable mutation variant of 'Probe.Cap.Outer': "
             + "drop `n <= 100` from its check — 2 oracle row(s) ran and passed. The equivalence check refused: TRULIC3006 — seeded operational loss. "
-            + "The candidate input was n = 101. Add a verify row that pins the intended outcome. Delete the check if the rule does not need it.",
+            + "The compared input was n = 101. Add a verify row that pins the intended outcome. Delete the check if the rule does not need it.",
             SurvivorDiagnostic(output, "Probe.Cap.Outer", "drop `n <= 100`"));
     }
 
@@ -965,7 +961,7 @@ public sealed class MutationGateTests : IDisposable
     }
 
     [Fact]
-    public void AStringParameterCheckEdit_KeepsARefusalAndConcreteAction()
+    public void AStringParameterCheckEdit_SamplesAnUnreadableSolverInput()
     {
         Write("StringCheck.trulic", """
             module Probe.StringCheck
@@ -988,22 +984,19 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(1, exit);
         Assert.Equal(
             "ERR TRULIC3017 StringCheck.trulic(7,9): Indistinguishable mutation variant of 'Probe.StringCheck.Use': "
-            + "drop `&& name.Length < 5` from its check — 2 oracle row(s) ran and passed. The equivalence check refused: "
-            + "TRULIC3006 — Z3's input holds a value the interpreter cannot build. Add a verify row that pins the intended outcome. "
-            + "Delete the operand if the rule does not need it.",
+            + "drop `&& name.Length < 5` from its check — 2 oracle row(s) ran and passed. Sampling found an input that tells it apart "
+            + "(name = __trulic_unseen): add the row `(\"__trulic_unseen\") rejects NameError.Invalid` to a verify block of `Use`. "
+            + "Its expected side is read from the code, so check it against the rule first. If the rule should accept that input, "
+            + "delete the operand instead.",
             SurvivorDiagnostic(output, "Probe.StringCheck.Use", "drop `&& name.Length < 5`"));
         using var evidence = System.Text.Json.JsonDocument.Parse(
             File.ReadAllText(Path.Combine(_dir, ".trulic", "mutation-results.json")));
-        var persisted = evidence.RootElement.GetProperty("Declarations").GetProperty("Probe.StringCheck.Use")
-            .GetProperty("Details").EnumerateArray().Where(variant =>
-                variant.GetProperty("Op").GetString() == "CheckOperandDrop"
-                && variant.GetProperty("DiagnosticCode").GetString() == "TRULIC3006").ToArray();
-        Assert.NotEmpty(persisted);
-        Assert.All(persisted, variant =>
-        {
-            Assert.Equal("Refused", variant.GetProperty("Equivalence").GetString());
-            Assert.False(variant.TryGetProperty("Comparison", out _));
-        });
+        var persisted = Assert.Single(evidence.RootElement.GetProperty("Declarations").GetProperty("Probe.StringCheck.Use")
+            .GetProperty("Details").EnumerateArray(), variant =>
+                variant.TryGetProperty("Row", out var row)
+                && row.GetString() == "(\"__trulic_unseen\") rejects NameError.Invalid");
+        Assert.Equal("Disproved", persisted.GetProperty("Equivalence").GetString());
+        Assert.Equal("DistinguishedAtInput", persisted.GetProperty("Comparison").GetString());
     }
 
     [Theory]
@@ -1061,7 +1054,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(
             "ERR TRULIC3017 Inconclusive.trulic(4,23): Indistinguishable mutation variant of 'Probe.Inconclusive.Code': "
             + "`==` -> `!=` — 1 oracle row(s) ran and passed. The whole-subject comparison was inconclusive: the edited "
-            + "predicates differ, and whole-subject sampling found no distinguishing input. The candidate input was value = 4611686018427387904. "
+            + "predicates differ, and whole-subject sampling found no distinguishing input. The compared input was value = 4611686018427387904. "
             + "Add a verify row that pins the intended outcome.",
             SurvivorDiagnostic(output, "Probe.Inconclusive.Code", "`==` -> `!=`"));
     }

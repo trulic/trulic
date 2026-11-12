@@ -1747,8 +1747,7 @@
         "disqualifiedRows",
         "executedRows",
         "siteReached",
-        "inDenominator",
-        "rowNote"
+        "inDenominator"
       ],
       "additionalProperties": false,
       "properties": {
@@ -1868,16 +1867,6 @@
         "inDenominator": {
           "type": "boolean"
         },
-        "rowNote": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "comparison": {
           "oneOf": [
             {
@@ -1905,25 +1894,29 @@
             "Rejected",
             "Faulted",
             "Unknown"
-          ]
+          ],
+          "description": "The outcome kind observed from the original subject at the compared input."
         },
-        "candidateOutcome": {
+        "variantOutcome": {
           "enum": [
             "Returned",
             "Rejected",
             "Faulted",
             "Unknown"
-          ]
+          ],
+          "description": "The outcome kind observed from the variant at the compared input."
         },
-        "candidateInput": {
+        "comparedInput": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/mutationInputValue"
-          }
+          },
+          "description": "The input values used for the stored whole-subject comparison."
         },
-        "candidateOutcomeDisplay": {
+        "variantRejectionDisplay": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "description": "Display text for the variant rejection; omitted for another outcome kind."
         }
       }
     },

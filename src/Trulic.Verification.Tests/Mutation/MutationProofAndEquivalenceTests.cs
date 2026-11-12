@@ -512,13 +512,13 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
                 "n >= 0 -> true: DistinguishedByRowFailure ",
                 // The check edit: `n > 0` rejects 0, which the original admits.
                 ">= -> >: Indistinguishable EquivalenceAssessment { Verdict = Disproved, DiagnosticCode = , Cause = , "
-                    + "Witness = n = 0, Row = (0) == 1, RowNote = , Sampling = , Reason = , Arguments = , ArgumentsComplete = False, "
+                    + "Witness = n = 0, Row = (0) == 1, Sampling = , Reason = , Arguments = , ArgumentsComplete = False, "
                     + "EvidenceKind = DistinguishedAtInput, Observation =  }",
                 // Without the guard every n returns 0, which the rows see.
                 "if (n > -1) { … } -> (removed): DistinguishedByRowFailure ",
                 // The body edit differs only at n == -1, which the check excludes.
                 "> -> >=: EquivalentProved EquivalenceAssessment { Verdict = Proved, DiagnosticCode = , Cause = , "
-                    + "Witness = , Row = , RowNote = , Sampling = , Reason = , Arguments = , ArgumentsComplete = False, EvidenceKind = , Observation =  }",
+                    + "Witness = , Row = , Sampling = , Reason = , Arguments = , ArgumentsComplete = False, EvidenceKind = , Observation =  }",
             ],
             verdicts);
         // The proof carries its cross-check (#1049): samples that agree.
@@ -724,9 +724,9 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
                 EvidenceKind: EquivalenceEvidenceKind.DistinguishedAtInput),
             assessment! with { Observation = null });
         Assert.Equal(EquivalenceOutcomeKind.Rejected, assessment.Observation!.Original);
-        Assert.Equal(EquivalenceOutcomeKind.Rejected, assessment.Observation.Candidate);
-        Assert.Equal("reject that input with GateError.Closed(True)", assessment.Observation.CandidateDisplay);
-        Assert.Equal([new EquivalenceNamedValue("a", "50")], assessment.Observation.Input);
+        Assert.Equal(EquivalenceOutcomeKind.Rejected, assessment.Observation.Variant);
+        Assert.Equal("GateError.Closed(True)", assessment.Observation.VariantRejectionDisplay);
+        Assert.Equal([new EquivalenceNamedValue("a", "50")], assessment.Observation.ComparedInput);
     }
 
     [Fact]
@@ -772,7 +772,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         Assert.NotNull(assessment);
         Assert.Equal(EquivalenceVerdict.Disproved, assessment.Verdict);
         Assert.EndsWith(" rejects CapError.TooBig(100)", assessment.Row, StringComparison.Ordinal);
-        Assert.Equal("reject that input with CapError.TooBig(200)", assessment.Observation!.CandidateDisplay);
+        Assert.Equal("CapError.TooBig(200)", assessment.Observation!.VariantRejectionDisplay);
         AssertSuggestedRowKills(source, "verify \"outer\" {", assessment.Row!, result =>
             result.Variant.TargetFqn == "Probe.MutationNestedPayload.Outer"
             && result.Variant.Op == MutationOp.CheckOperandDrop
@@ -1795,8 +1795,47 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             RemovedOperand: "name.Length == 1");
         var assessment = new EquivalenceChecker().Check(module, [module], variant, default);
 
-        Assert.NotEqual(EquivalenceVerdict.Disproved, assessment.Verdict);
-        Assert.Null(assessment.Row);
+        Assert.Equal(EquivalenceVerdict.Disproved, assessment.Verdict);
+        Assert.Equal("(\"\") rejects NameError.Invalid", assessment.Row);
+    }
+
+    [Theory]
+    [InlineData("import Probe.Lib as Lib { E }", "", "Lib.Point")]
+    [InlineData("import Probe.Lib { E, Point }", "", "Point")]
+    [InlineData("import Probe.Lib as Lib { E }", "shape Point { X: Integer }", "Lib.Point")]
+    public void CheckOperandDrop_ValidatesAndRunsAPayloadRowInItsOwnerScope(
+        string import, string localShape, string pointSpelling)
+    {
+        var library = TrulicParser.Parse("""
+            module Probe.Lib
+            shape Point { X: Integer }
+            error E { Bad(Place: Point) }
+            """);
+        var source = $$"""
+            module Probe.Use
+            {{import}}
+            {{localShape}}
+            pure F(n: Integer): Integer
+              rejects E
+              check n >= 0 && n <= 100 rejects E.Bad({{pointSpelling}} { X: 200 })
+              verify "f" {
+                (-1) rejects E.Bad({{pointSpelling}} { X: 200 })
+                (0) == 0
+                (100) == 100
+              }
+            { return n; }
+            """;
+        var module = TrulicParser.Parse(source);
+        var candidate = TrulicParser.Parse(source.Replace(
+            "check n >= 0 && n <= 100", "check n >= 0", StringComparison.Ordinal));
+        var variant = new MutationVariant(candidate, "Probe.Use.F", MutationOp.CheckOperandDrop,
+            new SourceLocation(6, 9), null, "n >= 0 && n <= 100", "n >= 0", MutationSubjectKind.Function,
+            RemovedOperand: "n <= 100", RemovedConnective: "&&");
+
+        var assessment = new EquivalenceChecker().Check(module, [library, module], variant, default);
+
+        Assert.Equal(EquivalenceVerdict.Disproved, assessment.Verdict);
+        Assert.Equal($"(4611686018427387952) rejects E.Bad({pointSpelling} {{ X: 200 }})", assessment.Row);
     }
 
     private void AssertSuggestedRowKills(

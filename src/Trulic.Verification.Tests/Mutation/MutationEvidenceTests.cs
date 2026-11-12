@@ -34,21 +34,20 @@ public class MutationEvidenceTests
         Assert.Equal(4, projected.Select(value => value.Equivalence).Distinct().Count());
         var refused = MutationEvidence.Of(new MutationVariantResult(variant,
             MutationVariantOutcome.Indistinguishable, 5, 1, 4, true, true,
-            new EquivalenceAssessment(EquivalenceVerdict.Refused, "code", "cause", "witness", "row", "payload omitted", sample,
+            new EquivalenceAssessment(EquivalenceVerdict.Refused, "code", "cause", "witness", "row", sample,
                 EvidenceKind: EquivalenceEvidenceKind.OperationalLoss,
                 Observation: new EquivalenceObservation(EquivalenceOutcomeKind.Rejected, EquivalenceOutcomeKind.Rejected,
-                    [new EquivalenceNamedValue("n", "1")], "reject that input with E.Bad(2)"))),
+                    [new EquivalenceNamedValue("n", "1")], "E.Bad(2)"))),
             ("ArithmeticSwap", "+ -> -", 1), module);
         Assert.Equal("code", refused.DiagnosticCode);
         Assert.Equal("cause", refused.Cause);
         Assert.Equal("witness", refused.Witness);
         Assert.Equal("row", refused.Row);
-        Assert.Equal("payload omitted", refused.RowNote);
         Assert.Equal(DocComparisonEvidence.OperationalLoss, refused.Comparison);
         Assert.Equal(DocMutationOutcomeKind.Rejected, refused.OriginalOutcome);
-        Assert.Equal(DocMutationOutcomeKind.Rejected, refused.CandidateOutcome);
-        Assert.Equal([new DocMutationInputValue("n", "1")], refused.CandidateInput);
-        Assert.Equal("reject that input with E.Bad(2)", refused.CandidateOutcomeDisplay);
+        Assert.Equal(DocMutationOutcomeKind.Rejected, refused.VariantOutcome);
+        Assert.Equal([new DocMutationInputValue("n", "1")], refused.ComparedInput);
+        Assert.Equal("E.Bad(2)", refused.VariantRejectionDisplay);
         Assert.Equal((5, 1, 4, true, true), (refused.OracleRows, refused.DisqualifiedRows, refused.ExecutedRows, refused.SiteReached, refused.InDenominator));
         Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(
             System.Text.Json.JsonSerializer.SerializeToNode(sample), System.Text.Json.JsonSerializer.SerializeToNode(refused.Sampling)));

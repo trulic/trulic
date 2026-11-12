@@ -231,8 +231,7 @@ union ComparisonEvidence {
 
 /// The user action justified by whole-subject comparison evidence.
 union SurvivorGuidance {
-  OfferRowCandidateAccepted
-  OfferRowCandidateRejected
+  OfferRowWithDirection
   OfferRowNeutral
   AdviseDeletion
   ExplainInconclusive
@@ -253,8 +252,8 @@ pure GuidanceForComparison(
   rowPresent: Boolean
 ): SurvivorGuidance
   verify "Comparison guidance" {
-    (evidence: ComparisonEvidence.DistinguishedAtInput, candidate: ObservedOutcome.Returned, rowPresent: true) == SurvivorGuidance.OfferRowCandidateAccepted
-    (evidence: ComparisonEvidence.DistinguishedAtInput, candidate: ObservedOutcome.Rejected, rowPresent: true) == SurvivorGuidance.OfferRowCandidateRejected
+    (evidence: ComparisonEvidence.DistinguishedAtInput, candidate: ObservedOutcome.Returned, rowPresent: true) == SurvivorGuidance.OfferRowWithDirection
+    (evidence: ComparisonEvidence.DistinguishedAtInput, candidate: ObservedOutcome.Rejected, rowPresent: true) == SurvivorGuidance.OfferRowWithDirection
     (evidence: ComparisonEvidence.DistinguishedAtInput, candidate: ObservedOutcome.Faulted, rowPresent: true) == SurvivorGuidance.OfferRowNeutral
     (evidence: ComparisonEvidence.DistinguishedAtInput, candidate: ObservedOutcome.Unknown, rowPresent: false) == SurvivorGuidance.OfferRowNeutral
     (evidence: ComparisonEvidence.SampledEquivalent, candidate: ObservedOutcome.Rejected, rowPresent: true) == SurvivorGuidance.AdviseDeletion
@@ -264,8 +263,8 @@ pure GuidanceForComparison(
 {
   return match evidence {
     DistinguishedAtInput => if (!rowPresent) { SurvivorGuidance.OfferRowNeutral } else { match candidate {
-      Returned => SurvivorGuidance.OfferRowCandidateAccepted
-      Rejected => SurvivorGuidance.OfferRowCandidateRejected
+      Returned => SurvivorGuidance.OfferRowWithDirection
+      Rejected => SurvivorGuidance.OfferRowWithDirection
       _ => SurvivorGuidance.OfferRowNeutral
     } }
     SampledEquivalent => SurvivorGuidance.AdviseDeletion

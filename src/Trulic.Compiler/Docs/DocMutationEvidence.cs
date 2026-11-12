@@ -50,19 +50,22 @@ public sealed record DocMutationVariant(
     DocEquivalenceVerdict? Equivalence, string? DiagnosticCode, string? Cause,
     string? Witness, string? Row, DocSamplingEvidence? Sampling,
     int OracleRows = 0, int DisqualifiedRows = 0, int ExecutedRows = 0, bool SiteReached = false, bool InDenominator = false,
-    string? RowNote = null,
     [property: Description("Omitted when the run stored no comparison evidence kind.")]
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     DocComparisonEvidence? Comparison = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    [property: Description("The outcome kind observed from the original subject at the compared input.")]
     DocMutationOutcomeKind? OriginalOutcome = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    DocMutationOutcomeKind? CandidateOutcome = null,
+    [property: Description("The outcome kind observed from the variant at the compared input.")]
+    DocMutationOutcomeKind? VariantOutcome = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<DocMutationInputValue>? CandidateInput = null,
+    [property: Description("The input values used for the stored whole-subject comparison.")]
+    IReadOnlyList<DocMutationInputValue>? ComparedInput = null,
     [property: DocNonEmptyText]
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    string? CandidateOutcomeDisplay = null);
+    [property: Description("Display text for the variant rejection; omitted for another outcome kind.")]
+    string? VariantRejectionDisplay = null);
 
 public sealed record DocMutationCounts(
     int Variants, int ByRow, int ByDefect, int ByAnalysis, int ByProof, int EquivalentZ3,

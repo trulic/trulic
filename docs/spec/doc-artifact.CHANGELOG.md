@@ -21,8 +21,9 @@ When the shape changes:
 ## 0.37 — Typed mutation comparison evidence
 
 Mutation variants can carry the comparison kind, both observed outcome kinds,
-the compared input display, and the variant outcome display. These fields let
-tools reproduce mutation guidance without parsing author-facing text.
+the compared input, and the variant rejection display. These typed fields let
+tools reproduce mutation guidance without parsing author-facing text. The only
+generated source is an offered row; the edit quotes the author's own code.
 
 ## 0.36 — Explicit claim results, values and expectations (#1392)
 
