@@ -33,6 +33,16 @@ evidence for them. `RationalTests` checks the requested runtime identity, and
 `NumericPlatformConversionTests` rejects affected conversion routes in emitted
 code. Hand-written host conversions retain a separate supplied-value audit.
 
+A project path does not choose the SDK that builds it; `dotnet` reads
+`global.json` from its working directory. A CI telemetry test ran the summary
+script from a temporary directory, so the runner's newer SDK built the
+telemetry tool and failed. `.github/ci/test-summary.ps1` now runs the actual
+`summarize.sh` beneath a malformed caller `global.json` that real
+`dotnet --version` must reject. Either command leaving the repository then
+fails the whole-output check, even on a host with one SDK. `test-summary-cap.sh`
+checks the fallback with a `dotnet` that fails. Neither shows that another SDK
+builds the tool; only the CI runner supplies that evidence.
+
 ### Pins nothing
 
 A successful read does not certify a later generation-bound read. `CallerRowGatingTests.PartialCallbacks_FinalSnapshotsRetryGenerationRejection` gates both final reads across both close states; `CallerRowGatingTests.PartialCallbacks_FinalCalleeWaitRejectsMissingOrChangedPopulation` keeps missing and incorrect whole populations red under the existing deadline.

@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.35",
+      "const": "0.36",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -76,9 +76,9 @@
         "inputs": {
           "type": "array",
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/rowInput"
           },
-          "description": "Inputs as written, in source order. A value bound to a redacting parameter or field reads `[redacted]`."
+          "description": "Inputs as written, in source order."
         },
         "from": {
           "type": "string",
@@ -184,6 +184,138 @@
           "description": "The `because \"…\"` rationale."
         }
       }
+    },
+    "claimResult": {
+      "description": "The result of a claim. Every claim has one, so a page prints a badge for each.",
+      "oneOf": [
+        {
+          "type": "object",
+          "description": "The build ran no claims.",
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "notRun"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "The build ran its claims, and no row answered this one.",
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "noResult"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "Every row of a verify block held.",
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "verified"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "Z3 proved a forall claim.",
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "proven"
+            },
+            "assumptions": {
+              "type": "string",
+              "description": "The assumption evidence of the proof, when the build collected it and it reports something."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "Z3 refused a forall claim and the sampler found no counterexample. Evidence, not proof.",
+          "required": [
+            "kind",
+            "cases"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "sampled"
+            },
+            "cases": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "The cases the sampler ran."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "The solver or the runner declined the claim.",
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "refused"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "The claim ran and was not established: a timeout, a defect in a row, or a forall claim no route can discharge.",
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "unverified"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "A row or the claim did not hold.",
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "failed"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "The forall claim did not run, because a verify row of the same function failed.",
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "skipped"
+            }
+          }
+        }
+      ]
     },
     "command": {
       "type": "object",
@@ -661,14 +793,15 @@
           "items": {
             "$ref": "#/$defs/exampleAssignment"
           },
-          "description": "Field assignments. A value at a field that carries `@Secret` or another `blocks [...]` tag is left out and the entry is `redacted`."
+          "description": "Field assignments, in source order."
         }
       }
     },
     "exampleAssignment": {
       "type": "object",
       "required": [
-        "path"
+        "path",
+        "value"
       ],
       "additionalProperties": false,
       "properties": {
@@ -676,139 +809,217 @@
           "type": "string",
           "description": "Dot-separated field path."
         },
-        "redacted": {
-          "type": "boolean",
-          "description": "True when the field carries a redacting tag; the value is then absent."
-        },
         "value": {
-          "type": "string",
-          "description": "Rendered source-like expression."
-        },
-        "valueType": {
-          "type": "string",
-          "minLength": 1,
-          "description": "The type the typing pass gives the value."
+          "$ref": "#/$defs/value",
+          "description": "The value written at the path. At a field that carries `@Secret` or another `blocks [...]` tag it is `redacted`."
         },
         "inferredType": {
           "type": "string",
-          "description": "The value's type when its text does not name it, which the page shows beside it."
+          "description": "The value's type when its text does not name it, which the page shows beside it. Absent for a redacted value."
         }
       },
       "allOf": [
         {
           "if": {
-            "required": [
-              "redacted"
-            ]
+            "properties": {
+              "value": {
+                "allOf": [
+                  {
+                    "required": [
+                      "kind"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "enum": [
+                          "redacted"
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            }
           },
           "then": {
-            "allOf": [
-              {
-                "required": [
-                  "redacted"
-                ],
-                "properties": {
-                  "redacted": {
-                    "const": true
-                  }
-                }
-              },
-              {
-                "not": {
-                  "anyOf": [
-                    {
-                      "required": [
-                        "value"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "valueType"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "inferredType"
-                      ]
-                    }
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "inferredType"
                   ]
                 }
-              }
-            ]
-          },
-          "else": {
-            "required": [
-              "value"
-            ]
+              ]
+            }
           }
         }
       ]
     },
     "expected": {
-      "type": "object",
-      "required": [
-        "kind"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "kind": {
-          "enum": [
-            "equality",
-            "pattern",
-            "rejects",
-            "unknown"
+      "description": "The expected outcome of a row.",
+      "oneOf": [
+        {
+          "type": "object",
+          "description": "The result compares with a value: `== value`, `is value`, `is not value`, or an ordering operator of a forall row.",
+          "required": [
+            "kind",
+            "op",
+            "value"
           ],
-          "description": "Primary expectation form. Compound forms like `== value emits [...]` carry `emits`/`taggedWith` sidecars alongside the primary kind. Forall rows with an ordering operator still set `kind: \"equality\"` and surface the operator via `comparisonOp`."
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "compares"
+            },
+            "op": {
+              "enum": [
+                "==",
+                "!=",
+                "<",
+                "<=",
+                ">",
+                ">="
+              ]
+            },
+            "value": {
+              "$ref": "#/$defs/value"
+            },
+            "spelledIs": {
+              "type": "boolean",
+              "description": "True when the row is written with `is` or `is not`."
+            },
+            "emits": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The events of `== value emits [...]`, rendered as source."
+            },
+            "tagged": {
+              "$ref": "#/$defs/tagExpectation",
+              "description": "The tags of `is value tagged [...]` or `is value not tagged [...]`."
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "required": [
+                  "spelledIs"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "op": {
+                    "enum": [
+                      "==",
+                      "!="
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "emits"
+                ]
+              },
+              "then": {
+                "allOf": [
+                  {
+                    "required": [
+                      "op"
+                    ],
+                    "properties": {
+                      "op": {
+                        "const": "=="
+                      }
+                    }
+                  },
+                  {
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "spelledIs"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "tagged"
+                ]
+              },
+              "then": {
+                "allOf": [
+                  {
+                    "required": [
+                      "op"
+                    ],
+                    "properties": {
+                      "op": {
+                        "const": "=="
+                      }
+                    }
+                  },
+                  {
+                    "required": [
+                      "spelledIs"
+                    ],
+                    "properties": {
+                      "spelledIs": {
+                        "const": true
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ]
         },
-        "value": {
-          "type": "string",
-          "description": "Rendered expression for `equality` and `rejects` kinds."
-        },
-        "valueType": {
-          "type": "string",
-          "minLength": 1,
-          "description": "The type the typing pass gives `value`, as a program writes it (#1241, D5). Omitted when the analysis gives it none."
-        },
-        "comparisonOp": {
-          "enum": [
-            "!=",
-            "<",
-            "<=",
-            ">",
-            ">="
+        {
+          "type": "object",
+          "description": "The result matches an `is { … }` pattern.",
+          "required": [
+            "kind",
+            "items"
           ],
-          "description": "Comparison operator for `equality`-kind assertions in `verify … forall` blocks. Omitted when the assertion uses the verify-row default `==`."
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "matches"
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/patternItem"
+              }
+            }
+          }
         },
-        "spelledIs": {
-          "type": "boolean",
-          "description": "True when the row is written with `is` or `is not`."
-        },
-        "fields": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/patternItem"
-          },
-          "description": "The items of an `is { … }` pattern."
-        },
-        "emits": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "Optional sidecar — rendered event expressions for `== x emits [...]`."
-        },
-        "taggedWith": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "Optional sidecar — full `@Tag(arg)` applications for `is x tagged [@T]` and `is x not tagged [@T]`."
-        },
-        "notTagged": {
-          "type": "boolean",
-          "description": "Present (true) when the tag expectation is negated: `is x not tagged [@T]` asserts the absence of the listed tags. Omitted for the positive form."
+        {
+          "type": "object",
+          "description": "The row rejects with a value: `rejects value`.",
+          "required": [
+            "kind",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "rejects"
+            },
+            "value": {
+              "$ref": "#/$defs/value"
+            }
+          }
         }
-      }
+      ]
     },
     "fact": {
       "type": "object",
@@ -939,9 +1150,10 @@
     },
     "forallClaim": {
       "type": "object",
-      "description": "A `verify … forall` block. It binds a list of `forall` quantifiers, optionally restricts the domain via `where`, and carries one or more assertions whose `expected.comparisonOp` may be `==`, `!=`, `<`, `<=`, `>`, or `>=`.",
+      "description": "A `verify … forall` block. It binds a list of `forall` quantifiers, optionally restricts the domain via `where`, and carries one or more assertions whose `compares` expectation may use `==`, `!=`, `<`, `<=`, `>`, or `>=`.",
       "required": [
         "name",
+        "result",
         "bindings",
         "assertions"
       ],
@@ -951,26 +1163,9 @@
           "type": "string",
           "description": "Label string written after the `verify` keyword."
         },
-        "status": {
-          "enum": [
-            "verified",
-            "proven",
-            "sampled",
-            "refused",
-            "unverified",
-            "failed",
-            "skipped"
-          ],
-          "description": "Outcome of a `verify … forall` claim (#922). `proven`: Z3 proved it. `sampled`: Z3 refused it and the sampler found no counterexample in `sampleCount` cases, which is not a proof. `failed`, `refused` and `unverified` mean what they mean for a verify block's `status`. `skipped`: the run did not discharge the claim because a verify row of the same function failed or did not run."
-        },
-        "sampleCount": {
-          "type": "integer",
-          "minimum": 0,
-          "description": "Cases the sampler ran. Present only when `status` is `sampled`."
-        },
-        "assumptionEvidence": {
-          "type": "string",
-          "description": "Assumption evidence for a claim Z3 proved, when collected."
+        "result": {
+          "$ref": "#/$defs/claimResult",
+          "description": "The claim's result (#922)."
         },
         "bindings": {
           "type": "array",
@@ -988,7 +1183,7 @@
           "items": {
             "$ref": "#/$defs/assertion"
           },
-          "description": "Assertions Z3 proves for every input in the bindings' domain, or the sampler checks for randomized samples within it when Z3 refuses. Reuses the verify-assertion shape; ordering operators are surfaced via `expected.comparisonOp`."
+          "description": "Assertions Z3 proves for every input in the bindings' domain, or the sampler checks for randomized samples within it when Z3 refuses. Reuses the verify-assertion shape."
         },
         "fulfills": {
           "type": "array",
@@ -1000,41 +1195,26 @@
       "allOf": [
         {
           "properties": {
-            "status": {
-              "enum": [
-                "proven",
-                "sampled",
-                "refused",
-                "unverified",
-                "failed",
-                "skipped"
-              ]
-            }
-          }
-        },
-        {
-          "if": {
-            "required": [
-              "status"
-            ],
-            "properties": {
-              "status": {
-                "const": "sampled"
-              }
-            }
-          },
-          "then": {
-            "required": [
-              "sampleCount"
-            ]
-          },
-          "else": {
-            "not": {
-              "anyOf": [
+            "result": {
+              "allOf": [
                 {
                   "required": [
-                    "sampleCount"
-                  ]
+                    "kind"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "enum": [
+                        "notRun",
+                        "noResult",
+                        "proven",
+                        "sampled",
+                        "refused",
+                        "unverified",
+                        "failed",
+                        "skipped"
+                      ]
+                    }
+                  }
                 }
               ]
             }
@@ -1976,51 +2156,46 @@
       }
     },
     "patternItem": {
-      "type": "object",
-      "required": [],
-      "additionalProperties": false,
-      "properties": {
-        "path": {
-          "type": "string",
-          "description": "Dot-separated field path for a `Path: Value` equality item."
-        },
-        "value": {
-          "type": "string",
-          "description": "Rendered source-like expression for a `Path: Value` equality item."
-        },
-        "predicate": {
-          "type": "string",
-          "description": "Rendered Boolean predicate expression (e.g. `Total > 50.00`, `Items.contains(x)`) for a predicate item."
-        }
-      },
-      "allOf": [
+      "description": "One item of an `is { … }` pattern.",
+      "oneOf": [
         {
-          "if": {
-            "required": [
-              "predicate"
-            ]
-          },
-          "then": {
-            "not": {
-              "anyOf": [
-                {
-                  "required": [
-                    "path"
-                  ]
-                },
-                {
-                  "required": [
-                    "value"
-                  ]
-                }
-              ]
+          "type": "object",
+          "description": "A `Path: Value` item.",
+          "required": [
+            "kind",
+            "path",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "field"
+            },
+            "path": {
+              "type": "string",
+              "description": "Dot-separated field path."
+            },
+            "value": {
+              "$ref": "#/$defs/value"
             }
-          },
-          "else": {
-            "required": [
-              "path",
-              "value"
-            ]
+          }
+        },
+        {
+          "type": "object",
+          "description": "A Boolean predicate item (`Total > 50.00`, `Items.contains(x)`).",
+          "required": [
+            "kind",
+            "condition"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "predicate"
+            },
+            "condition": {
+              "$ref": "#/$defs/value",
+              "description": "The predicate, rendered as source; redacted when the function's return carries a redacting tag."
+            }
           }
         }
       ]
@@ -2112,17 +2287,55 @@
           "type": "string",
           "description": "Transition label in the form `<transition-name>: <source> -> <target>`. Present only when `kind` is `transition`."
         },
-        "status": {
-          "enum": [
-            "verified",
-            "proven",
-            "sampled",
-            "refused",
-            "unverified",
-            "failed",
-            "skipped"
-          ],
-          "description": "The outcome of the verify block, as its own `status` reads. Present only when `kind` is `verification` and the build ran its claims."
+        "result": {
+          "$ref": "#/$defs/claimResult",
+          "description": "The result of the verify block, as its own `result` reads. Present exactly when `kind` is `verification`."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "const": "verification"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "result"
+            ]
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "result"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "rowInput": {
+      "type": "object",
+      "required": [
+        "value"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "The dotted name a named input writes before its value (`secret: …`)."
+        },
+        "value": {
+          "$ref": "#/$defs/value"
         }
       }
     },
@@ -2412,6 +2625,26 @@
             "type": "string"
           },
           "description": "Capabilities this tag forbids at call sites. Sorted ordinally."
+        }
+      }
+    },
+    "tagExpectation": {
+      "type": "object",
+      "required": [
+        "tags"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Full `@Tag(arg)` applications."
+        },
+        "not": {
+          "type": "boolean",
+          "description": "True for `not tagged [...]`: the value carries none of the tags."
         }
       }
     },
@@ -3044,6 +3277,47 @@
         }
       ]
     },
+    "value": {
+      "description": "A value as the source writes it, or a value the docs leave out.",
+      "oneOf": [
+        {
+          "type": "object",
+          "description": "A value the page shows. Inside it, a value at a field that carries a redacting tag reads `[redacted]` without quotes, which no source can write.",
+          "required": [
+            "kind",
+            "text"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "shown"
+            },
+            "text": {
+              "type": "string",
+              "description": "The value, rendered as source."
+            },
+            "type": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The type the typing pass gives the value, as a program writes it (#1241, D5). Absent when the analysis gives it none."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "A value the docs leave out: one bound to a parameter or a field that carries `@Secret` or another `blocks [...]` tag, or the result of a function whose return carries one.",
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "redacted"
+            }
+          }
+        }
+      ]
+    },
     "variant": {
       "type": "object",
       "required": [
@@ -3073,6 +3347,7 @@
       "type": "object",
       "required": [
         "name",
+        "result",
         "assertions"
       ],
       "additionalProperties": false,
@@ -3084,17 +3359,9 @@
           "type": "string",
           "description": "Documentation from a `///` comment on the verify block."
         },
-        "status": {
-          "enum": [
-            "verified",
-            "proven",
-            "sampled",
-            "refused",
-            "unverified",
-            "failed",
-            "skipped"
-          ],
-          "description": "The block's outcome: the worst across its rows. Present when the build ran its claims."
+        "result": {
+          "$ref": "#/$defs/claimResult",
+          "description": "The block's result: the worst across its rows."
         },
         "assertions": {
           "type": "array",
@@ -3112,12 +3379,25 @@
       "allOf": [
         {
           "properties": {
-            "status": {
-              "enum": [
-                "verified",
-                "refused",
-                "unverified",
-                "failed"
+            "result": {
+              "allOf": [
+                {
+                  "required": [
+                    "kind"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "enum": [
+                        "notRun",
+                        "noResult",
+                        "verified",
+                        "refused",
+                        "unverified",
+                        "failed"
+                      ]
+                    }
+                  }
+                }
               ]
             }
           }

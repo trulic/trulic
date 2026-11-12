@@ -10,11 +10,11 @@ namespace Trulic.Compiler.Docs;
 /// <summary>What a build measured for the docs. Each part is null when the build did not measure it.</summary>
 public sealed record DocRunFacts
 {
-    /// <summary>The claim badges, keyed by <see cref="DocVerificationStatus.KeyFor"/>.</summary>
-    public IReadOnlyDictionary<string, string>? VerificationStatus { get; init; }
+    /// <summary>What the build's run answered for each claim; null when the build ran no claims.</summary>
+    public DocClaimRun? Claims { get; init; }
 
-    /// <summary>The module rollup: module name to badge, null for a module whose claims no result answered.</summary>
-    public IReadOnlyDictionary<string, string?>? ModuleStatus { get; init; }
+    /// <summary>The module rollup: the badge of each module that declares a claim (#407, #787).</summary>
+    public IReadOnlyDictionary<string, DocModuleBadge>? ModuleBadges { get; init; }
 
     /// <summary>The trust entries only a build knows.</summary>
     public IReadOnlyList<ModuleTrustEntry>? BuildTrust { get; init; }
@@ -28,6 +28,17 @@ public sealed record DocRunFacts
     /// <summary>The measured coverage and mutation evidence.</summary>
     public DocEvidenceReport? Evidence { get; init; }
 }
+
+/// <summary>
+/// What a run answered for the claims of a system, keyed by
+/// <see cref="DocVerificationStatus.KeyFor"/>. A claim the run declares and
+/// <see cref="Results"/> does not hold got no result.
+/// </summary>
+/// <param name="Results">The result of each answered claim under its <see cref="DocVerificationStatus.Verify"/> or <see cref="DocVerificationStatus.Forall"/> key.</param>
+/// <param name="UncertifiedArrows">The arrows whose chain the solver could not state (#744), each under its <see cref="DocVerificationStatus.Arrow"/> key.</param>
+public sealed record DocClaimRun(
+    IReadOnlyDictionary<string, ClaimResult> Results,
+    IReadOnlyCollection<string> UncertifiedArrows);
 
 /// <summary>A diagnostic the docs found in a module's source.</summary>
 public sealed record DocDiagnostic(string Module, Diagnostic Diagnostic);
@@ -179,7 +190,9 @@ public static partial class DocSystemBuilder
             [.. declarations.OfType<FunctionDecl>().Select(function => Function(
                 scope, function, obligations.TryGetValue(function.Name, out var owed) ? owed : null))],
             TrustReport.For(module, context.Modules, context.ExternTaint, run.BuildTrust),
-            run.ModuleStatus is null ? null : Badge(run.ModuleStatus, module.Name));
+            // #407: a module the rollup leaves out declares no claim.
+            run.ModuleBadges is null ? null
+                : run.ModuleBadges.TryGetValue(module.Name, out var badge) ? badge : DocModuleBadge.NoClaims);
 
         // The diagnostics in the order the module's page shows its
         // declarations: the public ones kind by kind, then the private ones.
@@ -217,31 +230,6 @@ public static partial class DocSystemBuilder
         "transition" => DocOutcomeOwnerKind.Transition,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "not an outcome owner kind"),
     };
-
-    /// <summary>
-    /// The index badge of <paramref name="module"/> (#407): a module absent
-    /// from the rollup declares no claim, one mapped to null declares claims
-    /// verification never answered, and any other carries its outcome.
-    /// </summary>
-    private static DocModuleBadge Badge(IReadOnlyDictionary<string, string?> rollup, string module) =>
-        !rollup.TryGetValue(module, out var status) ? DocModuleBadge.NoClaims
-        : status is null ? DocModuleBadge.NoResult
-        : ParseStatus(status) switch
-        {
-            (DocClaimStatus.Verified, _) => DocModuleBadge.Verified,
-            (DocClaimStatus.Refused, _) => DocModuleBadge.Refused,
-            (DocClaimStatus.Unverified, _) => DocModuleBadge.Unverified,
-            (DocClaimStatus.Failed, _) => DocModuleBadge.Failed,
-            var other => throw new InvalidOperationException($"'{other.Status}' is not a module badge"),
-        };
-
-    /// <summary>A badge of the status map as the model types it: the badge
-    /// is the status's <c>docs.json</c> name, and a sampled forall claim's
-    /// badge carries its case count (<c>sampled(N)</c>).</summary>
-    private static (DocClaimStatus Status, int? Cases) ParseStatus(string status) =>
-        DocVerificationStatus.SampledCases(status) is { } cases ? (DocClaimStatus.Sampled, cases)
-        : System.Enum.TryParse<DocClaimStatus>(status, ignoreCase: true, out var named) && DocJson.NameOf(named) == status ? (named, null)
-        : throw new InvalidOperationException($"'{status}' is not a claim badge");
 
     private static DocVisibility VisibilityOf(Visibility visibility) => visibility switch
     {
@@ -287,7 +275,7 @@ public static partial class DocSystemBuilder
             Docs(alias.Doc),
             alias.BaseType.Format(),
             Checks(alias.Checks, "/types/" + alias.Name, alias.Name),
-            [.. alias.VerifyBlocks.Select(block => Verification(scope, block, target, redactedFor: null, notAllowed: null))]);
+            [.. alias.VerifyBlocks.Select(block => Verification(scope, block, target, redaction: null, notAllowed: null))]);
     }
 
     private static DocVariant Variant(UnionVariant variant, bool injected) =>
@@ -401,11 +389,11 @@ public static partial class DocSystemBuilder
             var field = assignment.Path.Count > 0 ? fields.FirstOrDefault(f => f.Name == assignment.Path[0]) : null;
             var path = string.Join(".", assignment.Path);
             return field is not null && DocRedaction.ShouldRedact(field.Tags, redacting)
-                ? new DocExampleAssignment(path, true, null, null, null)
-                : new DocExampleAssignment(
-                    path, false,
-                    TrulicExpressionFormatter.Format(assignment.Value),
-                    scope.TypeOf(assignment.Value),
+                ? new DocExampleAssignment(path, new DocValue.Redacted(), null)
+                // A record the value builds reads its own tagged fields as
+                // the placeholder (review N20), as a row's literal does.
+                : new DocExampleAssignment(path,
+                    Value(scope, DocTaggedFields.Current?.Redact(assignment.Value) ?? assignment.Value),
                     scope.InferredOf(assignment.Value));
         }).ToList();
         return new DocExample(example.Name, example.Type?.Format(), Docs(example.Doc), assignments);
@@ -416,8 +404,9 @@ public static partial class DocSystemBuilder
         var target = scope.TargetOf(function.Name);
         var diagnostics = scope.DiagnosticsOf(function);
         var run = scope.Context.Run;
-        IReadOnlyCollection<int>? RedactedFor(VerifyAssertion assertion) =>
-            RedactedInputIndexes(function.Params, scope.Context.RedactingTagNames, assertion, scope.Analysis.Typed.RowSlotOf);
+        var redaction = new RowRedaction(
+            assertion => DocRowDisclosure.RedactedInputs(function, scope.Context.RedactingTagNames, assertion, scope.Analysis.Typed.RowSlotOf),
+            DocRowDisclosure.RedactsResult(function, scope.Context.RedactingTagNames));
 
         // #751: `rejects A | B` is a set of channels. An extern's effective
         // clause holds the one channel it injects too.
@@ -438,12 +427,12 @@ public static partial class DocSystemBuilder
         var verifications = function.VerifyBlocks.Select(block =>
         {
             CheckTrackers(scope.Context, block.Fulfills, block.Location, diagnostics);
-            return Verification(scope, block, target, RedactedFor, notAllowed: null);
+            return Verification(scope, block, target, redaction, notAllowed: null);
         }).ToList();
         var foralls = function.ForallBlocks.Select(block =>
         {
             CheckTrackers(scope.Context, block.Fulfills, block.Location, diagnostics);
-            return Forall(scope, block, target, RedactedFor);
+            return Forall(scope, block, target, redaction);
         }).ToList();
 
         var credit = run.CallerCredit is not null && run.CallerCredit.TryGetValue(target, out var measured) ? measured : null;
@@ -494,28 +483,28 @@ public static partial class DocSystemBuilder
             anchor.Shape,
             anchor.TypeAlias,
             anchor.Transition,
-            AnchorStatus(anchor, built)))]);
+            AnchorResult(anchor, built)))]);
 
-    /// <summary>The outcome of the verify block a verification anchor names,
+    /// <summary>The result of the verify block a verification anchor names,
     /// read from the block the module already built; null for any other
-    /// anchor, or when the build ran no claims.</summary>
-    private static DocClaimStatus? AnchorStatus(GovernanceViews.Anchor anchor, IReadOnlyList<DocModule> built)
+    /// anchor.</summary>
+    private static ClaimResult? AnchorResult(GovernanceViews.Anchor anchor, IReadOnlyList<DocModule> built)
     {
         if (anchor.Verification is not { } block)
             return null;
         var module = built.First(m => m.Name == anchor.Module);
-        IEnumerable<(string Name, DocClaimStatus? Status)> blocks =
+        IEnumerable<(string Name, ClaimResult Result)> blocks =
             anchor.Function.Length > 0
                 ? module.Functions.Where(f => f.Name == anchor.Function).SelectMany(f =>
-                    f.Verifications.Select(v => (v.Name, v.Status)).Concat(f.ForallClaims.Select(c => (c.Name, c.Status))))
+                    f.Verifications.Select(v => (v.Name, v.Result)).Concat(f.ForallClaims.Select(c => (c.Name, c.Result))))
             : anchor.TypeAlias is { } alias
-                ? module.Types.Where(t => t.Name == alias).SelectMany(t => t.Verifications.Select(v => (v.Name, v.Status)))
+                ? module.Types.Where(t => t.Name == alias).SelectMany(t => t.Verifications.Select(v => (v.Name, v.Result)))
             : module.Shapes.Where(s => s.Name == anchor.Shape).Select(s => s.TransitionGraph)
                 .Concat(module.Entities.Where(e => e.Name == anchor.Shape).Select(e => e.TransitionGraph))
                 .Concat(module.Unions.Where(u => u.Name == anchor.Shape).Select(u => u.TransitionGraph))
                 .OfType<DocTransitionGraph>().SelectMany(g =>
-                    g.Verifications.Select(v => (v.Name, v.Status)).Concat(g.ForallClaims.Select(c => (c.Name, c.Status))));
-        return blocks.FirstOrDefault(b => b.Name == block).Status;
+                    g.Verifications.Select(v => (v.Name, v.Result)).Concat(g.ForallClaims.Select(c => (c.Name, c.Result))));
+        return blocks.First(b => b.Name == block).Result;
     }
 
     private static DocTagGovernance TagGovernance(GovernanceViews.TagEntry entry) =>

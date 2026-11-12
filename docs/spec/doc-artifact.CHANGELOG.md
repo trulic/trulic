@@ -18,6 +18,40 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.36 — Explicit claim results, values and expectations (#1392)
+
+Each closed set of the model is now one object with a `kind`
+discriminator, and the schema states it as `oneOf`.
+
+- A claim always has a `result`. It replaces `status`, `sampleCount` and
+  `assumptionEvidence` on `verifications[]` and `forallClaims[]`, and
+  `status` on a `verification` anchor of `requirements[]`. The kinds are
+  `notRun` (the build ran no claims), `noResult` (the build ran its claims
+  and no row answered this one), `verified`, `proven` (with optional
+  `assumptions`), `sampled` (with `cases`), `refused`, `unverified`,
+  `failed` and `skipped`. A verify block is never `proven`, `sampled` or
+  `skipped`; a forall claim is never `verified`. A `verification` anchor
+  has a `result` exactly when its `kind` is `verification`.
+- A value is `{ "kind": "shown", "text", "type"? }` or
+  `{ "kind": "redacted" }`. A row's `inputs[]` are
+  `{ "path"?, "value" }`: `path` is the name a named input writes. A value
+  at a redacting parameter or field is `redacted` and no longer the text
+  `[redacted]`; an authored string `"[redacted]"` is `shown`. A row of a
+  function whose return carries a redacting tag now redacts its expected
+  result (the compared value, each pattern item); before, it showed it.
+  A rejection's payload is no returned value and stays shown. An example
+  assignment's `value` is a value; `redacted` and `valueType` are removed.
+  Inside a shown value, a value at a tagged field still reads `[redacted]`
+  without quotes.
+- `expected` is one of `compares` (`op`, `value`, `spelledIs`, `emits`,
+  `tagged: { tags, not }`), `matches` (`items`) and `rejects` (`value`).
+  `op` now names `==` too. `emits` follows `==` only, and `tagged` follows
+  `is` only, so a tagged row now writes `spelledIs`. The `equality`,
+  `pattern` and `unknown` kinds and `comparisonOp`, `valueType`,
+  `fields`, `taggedWith` and `notTagged` are removed.
+- A pattern item is `{ "kind": "field", "path", "value" }` or
+  `{ "kind": "predicate", "condition" }`, where `condition` is a value.
+
 ## 0.35 — Type alias requirement links and outcomes
 
 - A type alias's `verify` block may now declare `fulfills`. Its link shows

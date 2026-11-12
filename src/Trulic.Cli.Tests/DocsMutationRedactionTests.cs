@@ -1,0 +1,330 @@
+using System.Text.Json.Nodes;
+using Trulic.Cli.Commands;
+using Xunit;
+
+namespace Trulic.Cli.Tests;
+
+/// <summary>
+/// The mutation evidence a build writes into its docs holds text the run
+/// made: a variant's edit, Z3's witness, the row it names, and the cause.
+/// A value bound to a field or a parameter that carries <c>@Secret</c> or
+/// another <c>blocks</c> tag never reaches a doc page (ADR-0017), so the
+/// docs show such text as the placeholder, while the mutation baseline
+/// keeps each variant's identity as the run measured it (#1392). A
+/// <c>@PII</c> value, which no <c>blocks</c> clause guards, stays shown.
+/// </summary>
+[Collection("CliConsole")]
+public sealed class DocsMutationRedactionTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "trulic-mutation-redaction-" + Guid.NewGuid().ToString("N"));
+
+    // Each tagged value is a number no other text of the page holds.
+    private const string Source = """
+        module Probe.MutationText
+
+        tag Secret propagates blocks [Logging]
+        tag Vault propagates blocks [Docs]
+        tag PII propagates
+
+        union Grant {
+          Open(@Secret S: Integer, @Vault V: Integer, @PII P: Integer)
+          Shut(@Secret S: Integer, @Vault V: Integer, @PII P: Integer)
+        }
+
+        pure Issue(n: Integer): Grant
+          verify "issues" { (1) == Grant.Open { S: 987654, V: 555111, P: 777333 } }
+        {
+          return Grant.Open { S: 987654, V: 555111, P: 777333 };
+        }
+
+        pure Gate(pin: @Secret Integer): Boolean
+          verify "gate" {
+            (5) == false
+            (2000001) == true
+          }
+        {
+          return pin > 1000001;
+        }
+
+        pure Locked(code: @Vault Integer): Boolean
+          verify "locked" {
+            (5) == false
+            (4000002) == true
+          }
+        {
+          return code > 2000002;
+        }
+
+        pure Mailed(mail: @PII Integer): Boolean
+          verify "mailed" {
+            (5) == false
+            (6000003) == true
+          }
+        {
+          return mail > 3000003;
+        }
+        """;
+
+    public DocsMutationRedactionTests()
+    {
+        CliCommandHarness.MakeRoot(_root);
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{ "docs": { "formats": ["markdown", "json", "html"] } }""");
+        File.WriteAllText(Path.Combine(_root, "Probe.trulic"), Source);
+    }
+
+    public void Dispose() => Directory.Delete(_root, recursive: true);
+
+    [Fact]
+    public void MutationText_ShowsNoValueAtARedactingFieldOrParameter()
+    {
+        var (_, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile", "--update-baseline");
+        var generated = Path.Combine(_root, "docs", "generated");
+        Assert.True(File.Exists(Path.Combine(generated, "docs.json")), output);
+
+        // The run made each text: the variant of the returned value, and a
+        // witness Z3 found for each surviving `>=` at the boundary.
+        var baseline = File.ReadAllText(Path.Combine(_root, "mutation-baseline.json"));
+        foreach (var measured in new[] { "987654", "555111", "777333", "1000001", "2000002", "3000003" })
+            Assert.Contains(measured, baseline, StringComparison.Ordinal);
+
+        var pages = Directory.GetFiles(generated).ToDictionary(path => Path.GetFileName(path), File.ReadAllText);
+        foreach (var (name, text) in pages)
+            foreach (var secret in new[] { "987654", "555111", "1000001", "2000002" })
+                Assert.False(text.Contains(secret, StringComparison.Ordinal), $"{name} shows {secret}");
+
+        var variants = JsonNode.Parse(pages["docs.json"])!["modules"]![0]!["evidence"]!["variants"]!.AsArray()
+            .Select(v => v!).ToList();
+        string Text(JsonNode variant) => variant.ToJsonString();
+        // The control: a PII witness is shown.
+        Assert.Contains(variants, v => v["subject"]!.GetValue<string>() == "Probe.MutationText.Mailed"
+            && Text(v).Contains("mail = 3000003", StringComparison.Ordinal));
+        // The redacted texts are the placeholder, not dropped.
+        Assert.Contains(variants, v => v["subject"]!.GetValue<string>() == "Probe.MutationText.Gate"
+            && v["witness"]?.GetValue<string>() == "[redacted]");
+        Assert.Contains(variants, v => v["subject"]!.GetValue<string>() == "Probe.MutationText.Issue"
+            && v["edit"]!.GetValue<string>() == "[redacted]");
+    }
+
+    // A tagged return's value appears only in the functions' own source.
+    private const string EditSource = """
+        module Probe.Edits
+
+        tag Secret propagates blocks [Logging]
+        tag Vault propagates blocks [Docs]
+        tag PII propagates
+
+        union Grant {
+          Open(Code: Integer)
+          Shut(Code: Integer)
+        }
+
+        error GateError {
+          TooBig(Code: Integer)
+          TooSmall(Code: Integer)
+        }
+
+        pure Issue(n: Integer): @Secret Grant
+          verify "issues" {
+            (1) == Grant.Open(987654)
+          }
+        {
+          return Grant.Open(987654);
+        }
+
+        pure Stash(n: Integer): @Vault Grant
+          verify "stashes" {
+            (1) == Grant.Open(555111)
+          }
+        {
+          return Grant.Open(555111);
+        }
+
+        pure Mail(n: Integer): @PII Grant
+          verify "mails" {
+            (1) == Grant.Open(777333)
+          }
+        {
+          return Grant.Open(777333);
+        }
+
+        pure Plain(n: Integer): Grant
+          verify "plain" {
+            (1) == Grant.Open(333222)
+          }
+        {
+          return Grant.Open(333222);
+        }
+
+        pure Above(n: Integer): @Secret Boolean
+          rejects GateError
+          verify "above" {
+            (5) == false
+            (40) == false
+            (41) == true
+            (9000) == true
+            (-9000) == false
+            (9001) rejects GateError.TooBig(4242)
+            (-9001) rejects GateError.TooSmall(4243)
+          }
+        {
+          if (n > 9000) {
+            reject GateError.TooBig(4242);
+          }
+          if (n < -9000) {
+            reject GateError.TooSmall(4243);
+          }
+          return n > 40;
+        }
+
+        pure Diff(a: Integer, b: Integer): @Secret Integer
+          verify "diff" {
+            (a: 5, b: 1) == 4
+          }
+        {
+          return a - b;
+        }
+
+        pure Third(n: Decimal): @Secret Rational
+          verify "third" {
+            (0.075) == 0.03
+            (0.3) == 0.10
+          }
+        {
+          return n / 3.0 rounded HalfUp to 2;
+        }
+
+        pure Nickel(n: Decimal): @Secret Rational
+          verify "nickel" {
+            (1.02) == 1.00
+            (1.27) == 1.25
+            (1.025) == 1.05
+          }
+        {
+          return n rounded HalfUp by 0.05;
+        }
+
+        pure Spread(a: Integer, b: Integer): Integer
+          verify "spread" {
+            (a: 3, b: 1) == 2
+            (a: 1, b: 3) == 2
+          }
+        {
+          if (a > b) {
+            return a - b;
+          }
+          return b - a;
+        }
+
+        pure Blend(op: String): @Secret Integer
+          verify "blend" {
+            ("+") == 432543
+            ("/") == 7
+          }
+        {
+          return match op {
+            "+" => Spread(987654, 555111)
+            _ => 7
+          };
+        }
+        """;
+
+    /// <summary>Every variant of <see cref="EditSource"/> in run order and
+    /// the edit the docs show. Hidden: an expression in a value position of
+    /// a function whose return redacts (a variant value, a `by` increment,
+    /// a call's arguments). Shown: an operator, a mode, a `to` precision,
+    /// parameter names, a guard, a rejection, and any edit of a function
+    /// whose return does not redact.</summary>
+    private static readonly (string Subject, string Op, int Occurrence, string Edit)[] ShownEdits =
+    [
+        ("Above", "GuardDeletion", 1, "if (n > 9000) { … } -> (removed)"),
+        ("Above", "RelationalSwap", 1, "> -> >="),
+        ("Above", "RejectionKindSwap", 1, "GateError.TooBig(4242) -> GateError.TooSmall(4242)"),
+        ("Above", "GuardDeletion", 1, "if (n < -9000) { … } -> (removed)"),
+        ("Above", "RelationalSwap", 1, "< -> <="),
+        ("Above", "RejectionKindSwap", 1, "GateError.TooSmall(4243) -> GateError.TooBig(4243)"),
+        ("Above", "RelationalSwap", 2, "> -> >="),
+        ("Blend", "ArgumentTransposition", 1, "[redacted]"),
+        ("Diff", "ParameterTransposition", 1, "(a: Integer, b: Integer) -> (b: Integer, a: Integer)"),
+        ("Diff", "ArithmeticSwap", 1, "- -> +"),
+        ("Issue", "VariantValueStep", 1, "[redacted]"),
+        ("Mail", "VariantValueStep", 1, "Grant.Open(777333) -> Grant.Shut(777333)"),
+        ("Nickel", "RoundingModeFlip", 1, "HalfUp -> HalfDown"),
+        ("Nickel", "RoundingDigitStep", 1, "[redacted]"),
+        ("Nickel", "RoundingDigitStep", 1, "[redacted]"),
+        ("Plain", "VariantValueStep", 1, "Grant.Open(333222) -> Grant.Shut(333222)"),
+        ("Spread", "ParameterTransposition", 1, "(a: Integer, b: Integer) -> (b: Integer, a: Integer)"),
+        ("Spread", "GuardDeletion", 1, "if (a > b) { … } -> (removed)"),
+        ("Spread", "RelationalSwap", 1, "> -> >="),
+        ("Spread", "ArithmeticSwap", 1, "- -> +"),
+        ("Spread", "ArithmeticSwap", 2, "- -> +"),
+        ("Stash", "VariantValueStep", 1, "[redacted]"),
+        ("Third", "RoundingModeFlip", 1, "HalfUp -> HalfDown"),
+        ("Third", "RoundingDigitStep", 1, "to 2 -> to 1"),
+        ("Third", "RoundingDigitStep", 1, "to 2 -> to 3"),
+        ("Third", "ArithmeticSwap", 1, "/ -> *"),
+    ];
+
+    [Fact]
+    public void AnEdit_ShowsNoValueATaggedReturnStates_FreshOrReused()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "trulic-edit-redaction-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            CliCommandHarness.MakeRoot(root);
+            File.WriteAllText(Path.Combine(root, "trulic.json"), """{ "docs": { "formats": ["markdown", "json", "html"] } }""");
+            File.WriteAllText(Path.Combine(root, "Probe.trulic"), EditSource);
+            var generated = Path.Combine(root, "docs", "generated");
+            Dictionary<string, string> Pages() =>
+                Directory.GetFiles(generated).ToDictionary(path => Path.GetFileName(path), File.ReadAllText);
+
+            var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile", "--update-baseline");
+            Assert.True(exit == 0, output);
+            Assert.Contains("Mutation: 26 variant(s) from 10 changed declaration(s)", output, StringComparison.Ordinal);
+            var fresh = Pages();
+
+            // The docs.json lists the variants three times: the system's, the
+            // module's and each owner's evidence.
+            var json = JsonNode.Parse(fresh["docs.json"])!;
+            var module = json["modules"]![0]!;
+            static IEnumerable<string> Edits(IEnumerable<JsonNode?> variants) => variants
+                .Select(v => $"{v!["subject"]!.GetValue<string>()} {v["op"]!.GetValue<string>()} #{v["occurrence"]!.GetValue<int>()}: {v["edit"]!.GetValue<string>()}")
+                .Order(StringComparer.Ordinal);
+            var expected = ShownEdits.Select(e => $"Probe.Edits.{e.Subject} {e.Op} #{e.Occurrence}: {e.Edit}").Order(StringComparer.Ordinal).ToList();
+            Assert.Equal(expected, Edits(json["evidence"]!["variants"]!.AsArray()));
+            Assert.Equal(expected, Edits(module["evidence"]!["variants"]!.AsArray()));
+            // A function owns the variants of its own body, each once; two hidden edits can read alike.
+            var owners = module["outcomeOwners"]!.AsArray().ToDictionary(owner => owner!["target"]!.GetValue<string>(),
+                owner => Edits(owner!["evidence"]?["variants"]?.AsArray() ?? []).ToList());
+            Assert.Equal(ShownEdits.Select(e => $"Probe.Edits.{e.Subject}").Distinct().Order(StringComparer.Ordinal), owners.Keys.Order(StringComparer.Ordinal));
+            foreach (var (target, shown) in owners)
+                Assert.Equal(expected.Where(edit => edit.StartsWith(target + " ", StringComparison.Ordinal)), shown);
+            Assert.Equal(5, ShownEdits.Count(e => e.Edit == "[redacted]"));
+
+            // The sampled equivalence's Trust row, on the page and in the HTML.
+            const string trust = "| sampled equivalence | `Blend` | `ArgumentTransposition [redacted] #1` | [redacted]; seed 1285;";
+            Assert.Equal(1, fresh["Probe.Edits.md"].Split('\n').Count(line => line.StartsWith(trust, StringComparison.Ordinal)));
+            Assert.Contains("<code>ArgumentTransposition [redacted] #1</code>", fresh["index.html"], StringComparison.Ordinal);
+            foreach (var (name, text) in fresh)
+                foreach (var secret in new[] { "987654", "555111", "432543", "by 0.05" })
+                    Assert.False(text.Contains(secret, StringComparison.Ordinal), $"{name} shows {secret}");
+
+            // The baseline keeps every edit as the run measured it.
+            var baseline = File.ReadAllText(Path.Combine(root, "mutation-baseline.json"));
+            foreach (var raw in new[] { "Grant.Open(987654) -> Grant.Shut(987654)", "Grant.Open(555111) -> Grant.Shut(555111)",
+                         "by 0.05 -> by 0.005", "by 0.05 -> by 0.5", "Spread(987654, 555111) -> Spread(555111, 987654)" })
+                Assert.Contains(raw, baseline, StringComparison.Ordinal);
+            Assert.DoesNotContain("[redacted]", baseline, StringComparison.Ordinal);
+
+            // A second build reuses every variant from the baseline and writes the same docs.
+            (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile", "--update-baseline");
+            Assert.True(exit == 0, output);
+            Assert.Contains("Mutation: 0 variant(s) from 0 changed declaration(s)", output, StringComparison.Ordinal);
+            Assert.Equal(fresh, Pages());
+            Assert.Equal(baseline, File.ReadAllText(Path.Combine(root, "mutation-baseline.json")));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+}

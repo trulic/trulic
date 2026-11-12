@@ -23,7 +23,9 @@ namespace Trulic.Compiler.Tests.Docs;
 /// <see cref="DocNonEmptyTextAttribute"/> and <see cref="DocPatternAttribute"/>
 /// state the other bounds. Each
 /// record is one <c>$defs</c> entry, named after the record without its
-/// <c>Doc</c> prefix, and admits no other property. <see cref="RulesOf"/>
+/// <c>Doc</c> prefix, and admits no other property; a closed set of records
+/// is one entry whose <c>oneOf</c> branches its <c>kind</c> tells apart
+/// (#1392). <see cref="RulesOf"/>
 /// adds what one property's type cannot state: which values a property
 /// takes on one record, and which properties go together.
 /// </summary>
@@ -67,13 +69,49 @@ internal static class DocSchema
         var info = DocJson.Options.GetTypeInfo(type);
         if (info.Kind != JsonTypeInfoKind.Object)
             throw new InvalidOperationException($"{type.Name} is not an object of the model.");
+        if (info.PolymorphismOptions is { } closed)
+            return ClosedSetSchema(type, closed, definitions);
+        return RecordSchema(type, info, discriminator: null, definitions);
+    }
 
+    /// <summary>
+    /// A closed set of records (#1392): one <c>oneOf</c> branch for each
+    /// case, told apart by its <c>kind</c>. The base type is abstract and
+    /// only its nested cases derive from it, so the set is complete.
+    /// </summary>
+    private static Dictionary<string, object> ClosedSetSchema(
+        Type type, JsonPolymorphismOptions closed, SortedDictionary<string, Type> definitions)
+    {
+        if (!type.IsAbstract || closed.TypeDiscriminatorPropertyName != "kind")
+            throw new InvalidOperationException($"{type.Name} is a closed set: an abstract record told apart by `kind`.");
+        var cases = type.GetNestedTypes().Where(nested => nested.IsSubclassOf(type)).ToList();
+        if (cases.Count != closed.DerivedTypes.Count || cases.Any(c => closed.DerivedTypes.All(d => d.DerivedType != c)))
+            throw new InvalidOperationException($"{type.Name} lists {closed.DerivedTypes.Count} kinds for {cases.Count} nested cases.");
+
+        var schema = new Dictionary<string, object>();
+        if (type.GetCustomAttribute<DescriptionAttribute>() is { } description)
+            schema["description"] = description.Description;
+        schema["oneOf"] = closed.DerivedTypes
+            .Select(derived => RecordSchema(derived.DerivedType, DocJson.Options.GetTypeInfo(derived.DerivedType),
+                (string)derived.TypeDiscriminator!, definitions))
+            .ToList();
+        return schema;
+    }
+
+    private static Dictionary<string, object> RecordSchema(
+        Type type, JsonTypeInfo info, string? discriminator, SortedDictionary<string, Type> definitions)
+    {
         var schema = new Dictionary<string, object> { ["type"] = "object" };
         if (type.GetCustomAttribute<DescriptionAttribute>() is { } description)
             schema["description"] = description.Description;
 
         var required = new List<string>();
         var properties = new Dictionary<string, object>();
+        if (discriminator is not null)
+        {
+            required.Add("kind");
+            properties["kind"] = new Dictionary<string, object> { ["const"] = discriminator };
+        }
         foreach (var property in info.Properties)
         {
             var member = (PropertyInfo)property.AttributeProvider!;
@@ -129,15 +167,32 @@ internal static class DocSchema
                     otherwise: Inside(nameof(DocFunction.Obligations), Is(nameof(DocObligations.RequiredHappyPaths), 1))),
             ];
         if (type == typeof(DocVerification))
-            return [OneOf(nameof(DocVerification.Status), DocClaimStatus.Verified, DocClaimStatus.Refused, DocClaimStatus.Unverified, DocClaimStatus.Failed)];
+            // A verify block of rows is never proven, sampled or skipped.
+            return [Inside(nameof(DocVerification.Result), KindIn<ClaimResult>(
+                typeof(ClaimResult.NotRun), typeof(ClaimResult.NoResult), typeof(ClaimResult.Verified),
+                typeof(ClaimResult.Refused), typeof(ClaimResult.Unverified), typeof(ClaimResult.Failed)))];
         if (type == typeof(DocForallClaim))
+            // A forall claim Z3 or the sampler answered is proven or sampled, never verified.
+            return [Inside(nameof(DocForallClaim.Result), KindIn<ClaimResult>(
+                typeof(ClaimResult.NotRun), typeof(ClaimResult.NoResult), typeof(ClaimResult.Proven), typeof(ClaimResult.Sampled),
+                typeof(ClaimResult.Refused), typeof(ClaimResult.Unverified), typeof(ClaimResult.Failed), typeof(ClaimResult.Skipped)))];
+        if (type == typeof(DocRequirementAnchor))
             return
             [
-                OneOf(nameof(DocForallClaim.Status), DocClaimStatus.Proven, DocClaimStatus.Sampled, DocClaimStatus.Refused,
-                    DocClaimStatus.Unverified, DocClaimStatus.Failed, DocClaimStatus.Skipped),
-                When(Is(nameof(DocForallClaim.Status), DocClaimStatus.Sampled),
-                    then: Present(nameof(DocForallClaim.SampleCount)),
-                    otherwise: Absent(nameof(DocForallClaim.SampleCount))),
+                When(Is(nameof(DocRequirementAnchor.Kind), DocRequirementKind.Verification),
+                    then: Present(nameof(DocRequirementAnchor.Result)),
+                    otherwise: Absent(nameof(DocRequirementAnchor.Result))),
+            ];
+        if (type == typeof(DocExpected.Compares))
+            // `is`/`is not` spell `==`/`!=`; `emits` follows `==`; `tagged` follows `is`.
+            return
+            [
+                When(Present(nameof(DocExpected.Compares.SpelledIs)),
+                    then: OneOf(nameof(DocExpected.Compares.Op), DocComparison.Equal, DocComparison.NotEqual)),
+                When(Present(nameof(DocExpected.Compares.Emits)),
+                    then: Both(Is(nameof(DocExpected.Compares.Op), DocComparison.Equal), Absent(nameof(DocExpected.Compares.SpelledIs)))),
+                When(Present(nameof(DocExpected.Compares.Tagged)),
+                    then: Both(Is(nameof(DocExpected.Compares.Op), DocComparison.Equal), Is(nameof(DocExpected.Compares.SpelledIs), true))),
             ];
         if (type == typeof(DocUnionCase))
             // #1241, D8: a type case holds its type and no fields; an inline case names no type.
@@ -148,28 +203,40 @@ internal static class DocSchema
                     otherwise: Absent(nameof(DocUnionCase.Type))),
             ];
         if (type == typeof(DocExampleAssignment))
-            // A redacted assignment carries no value (ADR-0017, #406).
+            // A redacted value has no type to show (ADR-0017, #406).
             return
             [
-                When(Present(nameof(DocExampleAssignment.Redacted)),
-                    then: Both(Is(nameof(DocExampleAssignment.Redacted), true),
-                        Absent(nameof(DocExampleAssignment.Value), nameof(DocExampleAssignment.ValueType), nameof(DocExampleAssignment.InferredType))),
-                    otherwise: Present(nameof(DocExampleAssignment.Value))),
-            ];
-        if (type == typeof(DocPatternItem))
-            return
-            [
-                When(Present(nameof(DocPatternItem.Predicate)),
-                    then: Absent(nameof(DocPatternItem.Path), nameof(DocPatternItem.Value)),
-                    otherwise: Present(nameof(DocPatternItem.Path), nameof(DocPatternItem.Value))),
+                When(Inside(nameof(DocExampleAssignment.Value), KindIn<DocValue>(typeof(DocValue.Redacted))),
+                    then: Absent(nameof(DocExampleAssignment.InferredType))),
             ];
         return [];
     }
 
+    /// <summary>The object's <c>kind</c> is one of <paramref name="cases"/> of the closed set <typeparamref name="TSet"/>.</summary>
+    private static Dictionary<string, object> KindIn<TSet>(params Type[] cases)
+    {
+        var kinds = typeof(TSet).GetCustomAttributes<JsonDerivedTypeAttribute>()
+            .ToDictionary(attribute => attribute.DerivedType, attribute => (string)attribute.TypeDiscriminator!);
+        return new()
+        {
+            ["required"] = new[] { "kind" },
+            ["properties"] = new Dictionary<string, object>
+            {
+                ["kind"] = new Dictionary<string, object> { ["enum"] = cases.Select(c => kinds[c]).ToList() },
+            },
+        };
+    }
+
     private static string Json(string property) => JsonNamingPolicy.CamelCase.ConvertName(property);
 
-    private static Dictionary<string, object> When(Dictionary<string, object> condition, Dictionary<string, object> then, Dictionary<string, object> otherwise) =>
-        new() { ["if"] = condition, ["then"] = then, ["else"] = otherwise };
+    private static Dictionary<string, object> When(
+        Dictionary<string, object> condition, Dictionary<string, object> then, Dictionary<string, object>? otherwise = null)
+    {
+        var rule = new Dictionary<string, object> { ["if"] = condition, ["then"] = then };
+        if (otherwise is not null)
+            rule["else"] = otherwise;
+        return rule;
+    }
 
     private static Dictionary<string, object> Both(Dictionary<string, object> first, Dictionary<string, object> second) =>
         new() { ["allOf"] = new[] { first, second } };

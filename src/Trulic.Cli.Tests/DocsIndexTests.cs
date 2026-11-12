@@ -299,7 +299,7 @@ public sealed class DocsIndexTests : IDisposable
             .GetProperty("shapes")[0]
             .GetProperty("transitionGraph")
             .GetProperty("verifications")[0];
-        Assert.Equal("failed", verification.GetProperty("status").GetString());
+        Assert.Equal("failed", verification.GetProperty("result").GetProperty("kind").GetString());
     }
 
     [Fact]

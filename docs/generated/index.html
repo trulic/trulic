@@ -74,6 +74,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#m-Trulic.Lsp.LspPolicy">Trulic.Lsp.LspPolicy</a></li>
 <li><a href="#m-Trulic.Verification.VerificationPolicy">Trulic.Verification.VerificationPolicy</a></li>
 <li><a href="#m-Trulic.Verification.CoveragePolicy">Trulic.Verification.CoveragePolicy</a></li>
+<li><a href="#m-Trulic.Verification.MutationDisclosurePolicy">Trulic.Verification.MutationDisclosurePolicy</a></li>
 <li><a href="#m-Trulic.Verification.MutationPolicy">Trulic.Verification.MutationPolicy</a></li>
 <li><a href="#m-Trulic.Verification.NumericEvidencePolicy">Trulic.Verification.NumericEvidencePolicy</a></li>
 <li><a href="#m-Trulic.Verification.SmtEncodingPolicy">Trulic.Verification.SmtEncodingPolicy</a></li>
@@ -147,6 +148,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <h3><code>Trulic.Verification</code></h3>
 <ul>
 <li><a href="#m-Trulic.Verification.CoveragePolicy"><code>CoveragePolicy</code></a> <em>[verified]</em> — Single source of truth for which evidence source coverage credits a decision outcome or a line with (#1276), and what each kind is worth: of what reaches it, the strongest kind wins, in the order by example, by proof only, sampled only, unverified only, dead, unestablished.</li>
+<li><a href="#m-Trulic.Verification.MutationDisclosurePolicy"><code>MutationDisclosurePolicy</code></a> <em>[verified]</em> — Which mutation variant edits a generated doc page shows (ADR-0017, #406, #1392).</li>
 <li><a href="#m-Trulic.Verification.MutationPolicy"><code>MutationPolicy</code></a> <em>[verified]</em> — Single source of truth for how a mutation variant's run is classified (ADR-0019): fold the (state, reason) evidence of the variant's executed oracle rows into a native outcome — distinguished (by row failure, by defect, by analysis, by a forall claim), indistinguishable, no independent oracle, unassessed, or equivalent by proof or sampling.</li>
 <li><a href="#m-Trulic.Verification.NumericEvidencePolicy"><code>NumericEvidencePolicy</code></a> <em>[verified]</em> — <em>no rationale</em></li>
 <li><a href="#m-Trulic.Verification.SmtEncodingPolicy"><code>SmtEncodingPolicy</code></a> <em>[verified]</em> — The #268 proof-encoding contract: which SMT sort family each Trulic type name is discharged under.</li>
@@ -158,7 +160,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#governance">Tag Governance</a></li>
 </ul>
 <h2>System evidence</h2>
-<p><strong>Evidence:</strong> 784 outcomes · 781 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 787; mutation: 758 variants · 675 by rows · 7 by defect · 46 by analysis · 0 by proof · 19 equivalent (Z3) · 11 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 794 outcomes · 791 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 797; mutation: 774 variants · 691 by rows · 7 by defect · 46 by analysis · 0 by proof · 19 equivalent (Z3) · 11 equivalent (Sampled)</p>
 </section>
 <section id="m-Examples.AdvancedPatterns" class="page module">
 <h1>Module: Examples.AdvancedPatterns</h1>
@@ -5860,6 +5862,18 @@ symbolic one, and a syntactically-dead variant from a UNSAT-dead one.</p>
 <li><strong><code>RefusedUnknown</code></strong></li>
 </ul>
 </div>
+<div class="decl" id="d-Trulic.Verification.VerificationPolicy.ClaimBadge" data-name="claimbadge">
+<h3><code>ClaimBadge</code></h3>
+<p>The badge a claim's outcome renders as in the docs (#407, #922, #1392).</p>
+<ul>
+<li><strong><code>Verified</code></strong></li>
+<li><strong><code>Proven</code></strong></li>
+<li><strong><code>Sampled</code></strong></li>
+<li><strong><code>Refused</code></strong></li>
+<li><strong><code>Unverified</code></strong></li>
+<li><strong><code>Failed</code></strong></li>
+</ul>
+</div>
 <h2>Functions</h2>
 <div class="decl" id="d-Trulic.Verification.VerificationPolicy.RefusalOutcome" data-name="refusaloutcome">
 <h3><code>pure RefusalOutcome(kind: RefusalKind): ProofEngineOutcome</code></h3>
@@ -5999,41 +6013,41 @@ JUnit skipped).</p>
 </ul>
 </div>
 <div class="decl" id="d-Trulic.Verification.VerificationPolicy.DocBadge" data-name="docbadge">
-<h3><code>pure DocBadge(state: VerificationState): String</code></h3>
-<p>Documentation badge rendered for a claim status (#407).</p>
+<h3><code>pure DocBadge(state: VerificationState): ClaimBadge</code></h3>
+<p>The badge of a verify block's outcome in the docs (#407).</p>
 <p><strong>Evidence:</strong> 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4</p>
-<p><strong>Mutation:</strong> no variants</p>
+<p><strong>Mutation:</strong> 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Doc badge per state</strong> <em>[verified]</em>
 <ul>
-<li><code>VerificationState.Verified</code> == "verified"</li>
-<li><code>VerificationState.Failed</code> == "failed"</li>
-<li><code>VerificationState.Unverified</code> == "unverified"</li>
-<li><code>VerificationState.Refused</code> == "refused"</li>
+<li><code>VerificationState.Verified</code> == ClaimBadge.Verified</li>
+<li><code>VerificationState.Failed</code> == ClaimBadge.Failed</li>
+<li><code>VerificationState.Unverified</code> == ClaimBadge.Unverified</li>
+<li><code>VerificationState.Refused</code> == ClaimBadge.Refused</li>
 </ul>
 </li>
 </ul>
 </div>
 <div class="decl" id="d-Trulic.Verification.VerificationPolicy.ForallDocBadge" data-name="foralldocbadge">
-<h3><code>pure ForallDocBadge(state: VerificationState, sampled: Boolean): String</code></h3>
-<p>Documentation badge rendered for a forall claim. A Verified claim is
-"proven" when Z3 proved it and "sampled" when Z3 refused and the sampler
-held; the renderer appends the case count to "sampled".</p>
+<h3><code>pure ForallDocBadge(state: VerificationState, sampled: Boolean): ClaimBadge</code></h3>
+<p>The badge of a forall claim's outcome in the docs. A Verified claim is
+Proven when Z3 proved it and Sampled when Z3 refused and the sampler
+held; the doc model carries the case count beside Sampled.</p>
 <p><strong>Evidence:</strong> 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3</p>
-<p><strong>Mutation:</strong> no variants</p>
+<p><strong>Mutation:</strong> 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Forall badge per state</strong> <em>[verified]</em>
 <ul>
-<li><code>(VerificationState.Verified, false)</code> == "proven"</li>
-<li><code>(VerificationState.Verified, true)</code> == "sampled"</li>
-<li><code>(VerificationState.Failed, false)</code> == "failed"</li>
-<li><code>(VerificationState.Failed, true)</code> == "failed"</li>
-<li><code>(VerificationState.Unverified, false)</code> == "unverified"</li>
-<li><code>(VerificationState.Unverified, true)</code> == "unverified"</li>
-<li><code>(VerificationState.Refused, false)</code> == "refused"</li>
-<li><code>(VerificationState.Refused, true)</code> == "refused"</li>
+<li><code>(VerificationState.Verified, false)</code> == ClaimBadge.Proven</li>
+<li><code>(VerificationState.Verified, true)</code> == ClaimBadge.Sampled</li>
+<li><code>(VerificationState.Failed, false)</code> == ClaimBadge.Failed</li>
+<li><code>(VerificationState.Failed, true)</code> == ClaimBadge.Failed</li>
+<li><code>(VerificationState.Unverified, false)</code> == ClaimBadge.Unverified</li>
+<li><code>(VerificationState.Unverified, true)</code> == ClaimBadge.Unverified</li>
+<li><code>(VerificationState.Refused, false)</code> == ClaimBadge.Refused</li>
+<li><code>(VerificationState.Refused, true)</code> == ClaimBadge.Refused</li>
 </ul>
 </li>
 </ul>
@@ -6288,9 +6302,9 @@ by the <code>verify.failOn</code> policy occurred.</p>
 </div>
 <h2>Module evidence</h2>
 <p><strong>Evidence:</strong> 84 outcomes · 84 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 81</p>
-<p><strong>Mutation:</strong> 63 variants · 61 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p><strong>Mutation:</strong> 69 variants · 67 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <h2>Trust</h2>
-<p><strong>Totals:</strong> 84 outcomes · 84 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 81; mutation: 63 variants · 61 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p><strong>Totals:</strong> 84 outcomes · 84 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 81; mutation: 69 variants · 67 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p>No trust entries.</p>
 </section>
 <section id="m-Trulic.Verification.CoveragePolicy" class="page module">
@@ -6419,6 +6433,126 @@ row meets none: a crash is no evidence of the outcome's result.</p>
 <p><strong>Mutation:</strong> 10 variants · 10 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <h2>Trust</h2>
 <p><strong>Totals:</strong> 17 outcomes · 17 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 13; mutation: 10 variants · 10 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p>No trust entries.</p>
+</section>
+<section id="m-Trulic.Verification.MutationDisclosurePolicy" class="page module">
+<h1>Module: Trulic.Verification.MutationDisclosurePolicy</h1>
+<p><em>Numeric model: <code>exact-rational-v1</code> (language reference §4.8).</em></p>
+<h2>Rationale</h2>
+<blockquote>
+<p>Which mutation variant edits a generated doc page shows (ADR-0017, #406,
+#1392). An edit prints source: an operator, a rounding mode, a precision
+or parameter names; an expression with the values it writes; or a
+guard's condition. An expression in a value position of a function whose
+return carries a redacting tag can state the returned value, so the page
+shows the placeholder. A condition and a rejection state no returned
+value. The C# adapter finds the edited node and its position in the
+declaration; this module decides. The mutation baseline keeps every edit
+as the run measured it.</p>
+</blockquote>
+<h2>Unions</h2>
+<div class="decl" id="d-Trulic.Verification.MutationDisclosurePolicy.EditOperator" data-name="editoperator">
+<h3><code>EditOperator</code></h3>
+<p>The operator of a mutation variant, as the variant generator names it.</p>
+<ul>
+<li><strong><code>RelationalSwap</code></strong></li>
+<li><strong><code>ArithmeticSwap</code></strong></li>
+<li><strong><code>BooleanConnectiveSwap</code></strong></li>
+<li><strong><code>NegationRemoval</code></strong></li>
+<li><strong><code>RoundingModeFlip</code></strong></li>
+<li><strong><code>RejectionKindSwap</code></strong></li>
+<li><strong><code>TableCellFlip</code></strong></li>
+<li><strong><code>MatchArmResultStep</code></strong></li>
+<li><strong><code>IntrinsicCallReplacement</code></strong></li>
+<li><strong><code>CollationCapabilityElision</code></strong></li>
+<li><strong><code>ArrowTargetSwap</code></strong></li>
+<li><strong><code>ArrowGuardEdit</code></strong></li>
+<li><strong><code>ArrowReorder</code></strong></li>
+<li><strong><code>ArgumentTransposition</code></strong></li>
+<li><strong><code>ParameterTransposition</code></strong></li>
+<li><strong><code>RoundingDigitStep</code></strong></li>
+<li><strong><code>VariantValueStep</code></strong></li>
+<li><strong><code>GuardDeletion</code></strong></li>
+</ul>
+</div>
+<div class="decl" id="d-Trulic.Verification.MutationDisclosurePolicy.EditText" data-name="edittext">
+<h3><code>EditText</code></h3>
+<p>What an edit's text prints.</p>
+<ul>
+<li><strong><code>Operator</code></strong> — An operator, a rounding mode, a precision or parameter names: no value.</li>
+<li><strong><code>Expression</code></strong> — Source with the values it writes.</li>
+<li><strong><code>Guard</code></strong> — A guard's condition.</li>
+</ul>
+</div>
+<div class="decl" id="d-Trulic.Verification.MutationDisclosurePolicy.EditPosition" data-name="editposition">
+<h3><code>EditPosition</code></h3>
+<p>Where the edited source stands in its declaration.</p>
+<ul>
+<li><strong><code>Value</code></strong> — A position whose value can reach the declaration's result.</li>
+<li><strong><code>Condition</code></strong> — An <code>if</code> or <code>check</code> condition, an arm's pattern or guard, a table key.</li>
+<li><strong><code>Rejection</code></strong> — A rejection and its payload: no returned value.</li>
+</ul>
+</div>
+<h2>Functions</h2>
+<div class="decl" id="d-Trulic.Verification.MutationDisclosurePolicy.TextOf" data-name="textof">
+<h3><code>pure TextOf(op: EditOperator, byIncrement: Boolean): EditText</code></h3>
+<p>What an edit of <code>op</code> prints. A rounding step prints its precision, or the
+increment literal of a rounding <code>by</code> one.</p>
+<p><strong>Evidence:</strong> 8 outcomes · 8 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 8</p>
+<p><strong>Mutation:</strong> 8 variants · 8 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>Text per operator</strong> <em>[verified]</em>
+<ul>
+<li><code>(EditOperator.RelationalSwap, false)</code> == EditText.Operator</li>
+<li><code>(EditOperator.ArithmeticSwap, false)</code> == EditText.Operator</li>
+<li><code>(EditOperator.BooleanConnectiveSwap, false)</code> == EditText.Operator</li>
+<li><code>(EditOperator.NegationRemoval, false)</code> == EditText.Expression</li>
+<li><code>(EditOperator.RoundingModeFlip, false)</code> == EditText.Operator</li>
+<li><code>(EditOperator.RejectionKindSwap, false)</code> == EditText.Expression</li>
+<li><code>(EditOperator.TableCellFlip, false)</code> == EditText.Expression</li>
+<li><code>(EditOperator.MatchArmResultStep, false)</code> == EditText.Expression</li>
+<li><code>(EditOperator.IntrinsicCallReplacement, false)</code> == EditText.Expression</li>
+<li><code>(EditOperator.CollationCapabilityElision, false)</code> == EditText.Expression</li>
+<li><code>(EditOperator.ArrowTargetSwap, false)</code> == EditText.Expression</li>
+<li><code>(EditOperator.ArrowGuardEdit, false)</code> == EditText.Expression</li>
+<li><code>(EditOperator.ArrowReorder, false)</code> == EditText.Expression</li>
+<li><code>(EditOperator.ArgumentTransposition, false)</code> == EditText.Expression</li>
+<li><code>(EditOperator.ParameterTransposition, false)</code> == EditText.Operator</li>
+<li><code>(EditOperator.RoundingDigitStep, false)</code> == EditText.Operator</li>
+<li><code>(EditOperator.RoundingDigitStep, true)</code> == EditText.Expression</li>
+<li><code>(EditOperator.VariantValueStep, false)</code> == EditText.Expression</li>
+<li><code>(EditOperator.GuardDeletion, false)</code> == EditText.Guard</li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="decl" id="d-Trulic.Verification.MutationDisclosurePolicy.ShowsEdit" data-name="showsedit">
+<h3><code>pure ShowsEdit(text: EditText, position: EditPosition, returnRedacts: Boolean): Boolean</code></h3>
+<p>Whether a page shows an edit's text: an expression in a value position
+of a function whose return carries a redacting tag reads as the
+placeholder; a value at a tagged field is masked apart from this.</p>
+<p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</p>
+<p><strong>Mutation:</strong> 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>Shown unless it can state a protected result</strong> <em>[verified]</em>
+<ul>
+<li><code>(EditText.Expression, EditPosition.Value, true)</code> == false</li>
+<li><code>(EditText.Expression, EditPosition.Value, false)</code> == true</li>
+<li><code>(EditText.Expression, EditPosition.Condition, true)</code> == true</li>
+<li><code>(EditText.Expression, EditPosition.Rejection, true)</code> == true</li>
+<li><code>(EditText.Operator, EditPosition.Value, true)</code> == true</li>
+<li><code>(EditText.Guard, EditPosition.Value, true)</code> == true</li>
+</ul>
+</li>
+</ul>
+</div>
+<h2>Module evidence</h2>
+<p><strong>Evidence:</strong> 10 outcomes · 10 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 10</p>
+<p><strong>Mutation:</strong> 10 variants · 10 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<h2>Trust</h2>
+<p><strong>Totals:</strong> 10 outcomes · 10 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 10; mutation: 10 variants · 10 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p>No trust entries.</p>
 </section>
 <section id="m-Trulic.Verification.MutationPolicy" class="page module">
@@ -7918,11 +8052,12 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><td>Trulic.Compiler.Config.ConfigSeverityPolicy</td><td>25 outcomes · 25 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 25</td><td>22 variants · 22 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Lsp.LspPolicy</td><td>18 outcomes · 18 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 18</td><td>18 variants · 18 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Verification.CoveragePolicy</td><td>17 outcomes · 17 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 13</td><td>10 variants · 10 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
+<tr><td>Trulic.Verification.MutationDisclosurePolicy</td><td>10 outcomes · 10 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 10</td><td>10 variants · 10 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Verification.MutationPolicy</td><td>52 outcomes · 52 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 40</td><td>40 variants · 36 by rows · 0 by defect · 0 by analysis · 0 by proof · 4 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Verification.NumericEvidencePolicy</td><td>0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3</td><td>9 variants · 7 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Verification.SmtEncodingPolicy</td><td>50 outcomes · 50 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 52</td><td>56 variants · 56 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
-<tr><td>Trulic.Verification.VerificationPolicy</td><td>84 outcomes · 84 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 81</td><td>63 variants · 61 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
-<tr><td>Total</td><td>784 outcomes · 781 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 787</td><td>758 variants · 675 by rows · 7 by defect · 46 by analysis · 0 by proof · 19 equivalent (Z3) · 11 equivalent (Sampled)</td></tr>
+<tr><td>Trulic.Verification.VerificationPolicy</td><td>84 outcomes · 84 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 81</td><td>69 variants · 67 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
+<tr><td>Total</td><td>794 outcomes · 791 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 797</td><td>774 variants · 691 by rows · 7 by defect · 46 by analysis · 0 by proof · 19 equivalent (Z3) · 11 equivalent (Sampled)</td></tr>
 </tbody></table>
 <table>
 <thead>

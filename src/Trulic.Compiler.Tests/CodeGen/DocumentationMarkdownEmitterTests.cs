@@ -1,6 +1,7 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
@@ -48,7 +49,7 @@ public class DocumentationMarkdownEmitterTests
         var domain = modules[0];
 
         var withFullSet = DocRender.Markdown(
-            domain, config: null, out _, verificationStatus: null, allModules: modules);
+            domain, config: null, out _, claims: null, allModules: modules);
         Assert.Contains("**`Unexpected", withFullSet);
         Assert.Contains("_(injected)_", withFullSet);
 
@@ -58,9 +59,11 @@ public class DocumentationMarkdownEmitterTests
     }
 
     [Fact]
-    public void VerificationStatus_RendersBadge_OnForallClaimAndOmitsWhenAbsent()
+    public void AForallClaim_PrintsItsBadge_InEachStateOfTheRun()
     {
-        // #407: a refused claim must render distinctly from a proven one.
+        // #407, #1392: a claim prints a badge in each state, so a page of a
+        // build that ran no claims, a claim the run answered nothing, and a
+        // refused claim never read as a proven one.
         var src = """
             module Test.Doc
             pure Id(n: Integer): Integer
@@ -71,49 +74,22 @@ public class DocumentationMarkdownEmitterTests
         var proof = module.Declarations.OfType<FunctionDecl>().Single().ForallBlocks.Single();
         var key = DocVerificationStatus.KeyFor("Test.Doc.Id", DocVerificationStatus.Forall,
             proof.Location.Line, proof.Location.Column);
-        var evidenceKey = DocVerificationStatus.EvidenceKeyFor(
-            "Test.Doc.Id", DocVerificationStatus.Forall, proof.Location.Line, proof.Location.Column);
 
-        // Without a status map the badge is absent (AST-only docs unchanged).
-        var plain = DocRender.Markdown(module, config: null, out _);
-        Assert.DoesNotContain("_[", plain);
-        Assert.DoesNotContain("Assumption evidence:", plain);
+        string Claim(DocClaimRun? claims) => Assert.Single(
+            DocRender.Markdown(module, config: null, out _, claims).Split('\n'), line => line.StartsWith("- **identity**", StringComparison.Ordinal));
+        DocClaimRun Run(ClaimResult result) => DocRender.Claims(new Dictionary<string, ClaimResult> { [key] = result });
 
-        // With a status map the claim carries its outcome.
-        var withStatus = DocRender.Markdown(
-            module, config: null, out _,
-            new Dictionary<string, string>
-            {
-                [key] = DocVerificationStatus.Proven,
-                [evidenceKey] = "obligation at line 3: bounded input at line 2",
-            });
-        Assert.Contains("_[proven]_", withStatus);
-        Assert.DoesNotContain("_[verified]_", withStatus);
+        Assert.StartsWith("- **identity** _[not run]_ — ", Claim(null), StringComparison.Ordinal);
+        Assert.StartsWith("- **identity** _[no result]_ — ", Claim(DocRender.Claims(new Dictionary<string, ClaimResult>())), StringComparison.Ordinal);
+        Assert.StartsWith("- **identity** _[sampled(200)]_ — ", Claim(Run(new ClaimResult.Sampled(200))), StringComparison.Ordinal);
+        Assert.StartsWith("- **identity** _[refused]_ — ", Claim(Run(new ClaimResult.Refused())), StringComparison.Ordinal);
+
+        var proven = DocRender.Markdown(module, config: null, out _, Run(new ClaimResult.Proven("obligation at line 3: bounded input at line 2")));
+        Assert.Contains("- **identity** _[proven]_ — ", proven, StringComparison.Ordinal);
         Assert.Equal(
             "  - Assumption evidence: obligation at line 3: bounded input at line 2",
-            Assert.Single(withStatus.Split('\n'), line => line.Contains("Assumption evidence:")));
-    }
-
-    [Fact]
-    public void ASampledForallClaim_RendersItsCaseCount_NotProven()
-    {
-        // #922: a claim Z3 refused and the sampler held reads sampled(N).
-        var module = TrulicParser.Parse("""
-            module Test.Doc
-            pure Id(n: Integer): Integer
-              verify "identity" forall (n) { (n) == n }
-            { return n; }
-            """);
-        var block = module.Declarations.OfType<FunctionDecl>().Single().ForallBlocks.Single();
-        var key = DocVerificationStatus.KeyFor("Test.Doc.Id", DocVerificationStatus.Forall,
-            block.Location.Line, block.Location.Column);
-
-        var md = DocRender.Markdown(
-            module, config: null, out _,
-            new Dictionary<string, string> { [key] = DocVerificationStatus.Sampled(200) });
-
-        Assert.Contains("**identity** _[sampled(200)]_", md);
-        Assert.DoesNotContain("_[proven]_", md);
+            Assert.Single(proven.Split('\n'), line => line.Contains("Assumption evidence:")));
+        Assert.DoesNotContain("Assumption evidence:", DocRender.Markdown(module, config: null, out _, Run(new ClaimResult.Proven(null))));
     }
 
     [Fact]
@@ -313,7 +289,7 @@ public class DocumentationMarkdownEmitterTests
             }
             """);
         var md = DocRender.Markdown(
-            modules[1], TrulicProjectConfig.Empty, out _, verificationStatus: null, allModules: modules);
+            modules[1], TrulicProjectConfig.Empty, out _, claims: null, allModules: modules);
 
         Assert.Contains("**Starts as:** `Draft`\n\n**Final states:** `Shipped`\n\n", md);
     }
@@ -409,7 +385,7 @@ public class DocumentationMarkdownEmitterTests
             + "\n"
             + "**Verified transitions:**\n"
             + "\n"
-            + "- **publishing**\n"
+            + "- **publishing** _[not run]_\n"
             + "  - `Publish(Draft)` == Post.Published\n"
             + "  - `Publish` is not allowed while `Archived`\n"
             + "  - `Archive` is not allowed while `Archived`\n"
@@ -454,7 +430,7 @@ public class DocumentationMarkdownEmitterTests
         Assert.Equal(
             "**Verified transitions:**\n"
             + "\n"
-            + "- **refusal**\n"
+            + "- **refusal** _[not run]_\n"
             + "  - `Reopen` is not allowed on `Doc.Fresh`\n"
             + "\n",
             next < 0 ? section : section[..(next + 1)]);
@@ -663,7 +639,7 @@ public class DocumentationMarkdownEmitterTests
                 "",
                 "**Verified behaviors:**",
                 "",
-                "- **both**",
+                "- **both** _[not run]_",
                 "  - `(4, 2)` == 2",
                 "  - `(4, 0)` rejects MathError.DivideByZero",
                 "  - `(-4, 2)` rejects WireId.OutOfRange"),
@@ -1024,10 +1000,10 @@ public class DocumentationMarkdownEmitterTests
             """
             ## REQ-7
 
-            - **Demo.V** — verification on `Order` / verify `activates`
-            - **Demo.V** — verification on type `Positive` / verify `bounds`
-            - **Demo.V** — verification on `Count` / verify `counts`
-            - **Demo.V** — verification `Double` / verify `Basic`
+            - **Demo.V** — verification on `Order` / verify `activates` — not run
+            - **Demo.V** — verification on type `Positive` / verify `bounds` — not run
+            - **Demo.V** — verification on `Count` / verify `counts` — not run
+            - **Demo.V** — verification `Double` / verify `Basic` — not run
 
 
             """.Replace("\r\n", "\n", StringComparison.Ordinal),
@@ -1086,16 +1062,15 @@ public class DocumentationMarkdownEmitterTests
         var door = module.Declarations.OfType<UnionDecl>().Single().Transitions!;
         string Key(string target, string kind, AstNode block) =>
             DocVerificationStatus.KeyFor(target, kind, block.Location.Line, block.Location.Column);
-        var statuses = new Dictionary<string, string>
+        var statuses = new Dictionary<string, ClaimResult>
         {
-            [Key("Demo.S.Double", DocVerificationStatus.Verify, function.VerifyBlocks[0])] = "verified",
-            [Key("Demo.S.Double", DocVerificationStatus.Forall, function.ForallBlocks[0])] = "proven",
-            [Key(CheckOwners.CheckTarget("Demo.S", "Positive"), DocVerificationStatus.Verify, alias.VerifyBlocks[0])] = "failed",
-            [Key("Demo.S.Door", DocVerificationStatus.Verify, door.VerifyBlocks[0])] = "verified",
-            [Key("Demo.S.Door", DocVerificationStatus.Forall, door.ForallBlocks[0])] = DocVerificationStatus.Sampled(200),
+            [Key("Demo.S.Double", DocVerificationStatus.Verify, function.VerifyBlocks[0])] = new ClaimResult.Verified(),
+            [Key("Demo.S.Double", DocVerificationStatus.Forall, function.ForallBlocks[0])] = new ClaimResult.Proven(null),
+            [Key(CheckOwners.CheckTarget("Demo.S", "Positive"), DocVerificationStatus.Verify, alias.VerifyBlocks[0])] = new ClaimResult.Failed(),
+            [Key("Demo.S.Door", DocVerificationStatus.Forall, door.ForallBlocks[0])] = new ClaimResult.Sampled(200),
         };
 
-        var md = DocRender.Requirements([module], verificationStatus: statuses);
+        var md = DocRender.Requirements([module], claims: DocRender.Claims(statuses));
 
         Assert.NotNull(md);
         var section = md[md.IndexOf("## REQ-7", StringComparison.Ordinal)..];
@@ -1104,9 +1079,9 @@ public class DocumentationMarkdownEmitterTests
             ## REQ-7
 
             - **Demo.S** — function `Double`
-            - **Demo.S** — verification on `Door` / verify `always opens` — sampled
+            - **Demo.S** — verification on `Door` / verify `always opens` — sampled(200)
             - **Demo.S** — verification on type `Positive` / verify `bounds` — failed
-            - **Demo.S** — verification on `Door` / verify `opens` — verified
+            - **Demo.S** — verification on `Door` / verify `opens` — no result
             - **Demo.S** — verification `Double` / verify `Basic` — verified
             - **Demo.S** — verification `Double` / verify `adds` — proven
 
@@ -1169,9 +1144,9 @@ public class DocumentationMarkdownEmitterTests
               }
             }
             """);
-        Assert.Contains("- **Basic** — fulfills `SPEC-104-B`, `GH-123`\n", md);
-        Assert.Contains("- **activates** — fulfills `JIRA-42`\n", md);
-        Assert.Contains("- **counts** — fulfills `REQ-9`\n", md);
+        Assert.Contains("- **Basic** _[not run]_ — fulfills `SPEC-104-B`, `GH-123`\n", md);
+        Assert.Contains("- **activates** _[not run]_ — fulfills `JIRA-42`\n", md);
+        Assert.Contains("- **counts** _[not run]_ — fulfills `REQ-9`\n", md);
     }
 
     private const string VerifyFulfillsOnEverySite = """
@@ -1244,10 +1219,10 @@ public class DocumentationMarkdownEmitterTests
 
         var md = DocRender.Markdown(TrulicParser.Parse(VerifyFulfillsOnEverySite), config, out var diagnostics);
 
-        Assert.Contains("- **activates** — fulfills [REQ-1](https://example.com/req/1)\n", md);
-        Assert.Contains("- **Basic** — fulfills [REQ-2](https://example.com/req/2)\n", md);
-        Assert.Contains("- **counts** — fulfills [REQ-3](https://example.com/req/3)\n", md);
-        Assert.Contains("- **positive** — fulfills [REQ-4](https://example.com/req/4)\n", md);
+        Assert.Contains("- **activates** _[not run]_ — fulfills [REQ-1](https://example.com/req/1)\n", md);
+        Assert.Contains("- **Basic** _[not run]_ — fulfills [REQ-2](https://example.com/req/2)\n", md);
+        Assert.Contains("- **counts** _[not run]_ — fulfills [REQ-3](https://example.com/req/3)\n", md);
+        Assert.Contains("- **positive** _[not run]_ — fulfills [REQ-4](https://example.com/req/4)\n", md);
         Assert.Empty(diagnostics);
     }
 
@@ -1260,10 +1235,10 @@ public class DocumentationMarkdownEmitterTests
 
         var md = DocRender.Markdown(TrulicParser.Parse(VerifyFulfillsOnEverySite), config, out var diagnostics);
 
-        Assert.Contains("- **activates** — fulfills `REQ-1`\n", md);
-        Assert.Contains("- **Basic** — fulfills `REQ-2`\n", md);
-        Assert.Contains("- **counts** — fulfills `REQ-3`\n", md);
-        Assert.Contains("- **positive** — fulfills `REQ-4`\n", md);
+        Assert.Contains("- **activates** _[not run]_ — fulfills `REQ-1`\n", md);
+        Assert.Contains("- **Basic** _[not run]_ — fulfills `REQ-2`\n", md);
+        Assert.Contains("- **counts** _[not run]_ — fulfills `REQ-3`\n", md);
+        Assert.Contains("- **positive** _[not run]_ — fulfills `REQ-4`\n", md);
         // One warning per rendered reference: the four verify lines, plus
         // the function's aggregate `**Fulfills:**` line, which lists its
         // verify references again (as it does for a proof's).
@@ -1965,7 +1940,7 @@ public class DocumentationMarkdownEmitterTests
         };
         var md = DocRender.Index(
             ParseModules("module Tracker.Underscore\n\nrationale {\n  Closes ISSUE-407 today. Dropped.\n}"),
-            false, false, moduleStatus: null, config: config);
+            false, false, moduleBadges: null, config: config);
 
         var row = Assert.Single(md.Split('\n'), l => l.StartsWith("- [`", StringComparison.Ordinal));
         Assert.Equal(
@@ -2033,7 +2008,7 @@ public class DocumentationMarkdownEmitterTests
         };
         var md = DocRender.Index(
             ParseModules("module Tracker.Index\n\nrationale {\n  Closes ISSUE-407 for the index.\n}"),
-            false, false, moduleStatus: null, config: config);
+            false, false, moduleBadges: null, config: config);
 
         var row = Assert.Single(md.Split('\n'), l => l.StartsWith("- [`", StringComparison.Ordinal));
         Assert.Equal(
@@ -2148,12 +2123,12 @@ public class DocumentationMarkdownEmitterTests
     public void EmitIndex_ModuleWithAClaimAndNoOutcome_IsNotReportedAsClaimingNothing()
     {
         // Absent from the map means the module declares no claim. Mapped to
-        // null means it declares one and verification never answered — an
+        // NoResult means it declares one and verification never answered — an
         // emit failure, say. Rendering the second as `_no claims_` states
         // something false about the source, which is #407 one altitude up.
         var md = DocRender.Index(
             ParseModules(IndexAlpha, IndexMid), false, false,
-            new Dictionary<string, string?> { ["Mid.Second"] = null });
+            new Dictionary<string, DocModuleBadge> { ["Mid.Second"] = DocModuleBadge.NoResult });
 
         Assert.Contains("- [`Mid.Second`](Mid.Second.md) _[no result]_ — The second module.\n", md, StringComparison.Ordinal);
         Assert.Contains("- [`Alpha.First`](Alpha.First.md) _[no claims]_ — _no rationale_\n", md, StringComparison.Ordinal);
@@ -2164,7 +2139,7 @@ public class DocumentationMarkdownEmitterTests
     {
         // #407 at the index altitude: a build that runs no claims has no
         // status to report, so no entry carries a badge.
-        var md = DocRender.Index(ParseModules(IndexMid), false, false, moduleStatus: null);
+        var md = DocRender.Index(ParseModules(IndexMid), false, false, moduleBadges: null);
 
         Assert.DoesNotContain("_[", md, StringComparison.Ordinal);
         Assert.Contains("- [`Mid.Second`](Mid.Second.md) — The second module.\n", md, StringComparison.Ordinal);
@@ -2173,7 +2148,7 @@ public class DocumentationMarkdownEmitterTests
     [Fact]
     public void EmitIndex_WithStatusMap_RendersTheBadgeAndMarksModulesWithNoClaims()
     {
-        var status = new Dictionary<string, string?> { ["Mid.Second"] = "refused" };
+        var status = new Dictionary<string, DocModuleBadge> { ["Mid.Second"] = DocModuleBadge.Refused };
         var md = DocRender.Index(
             ParseModules(IndexAlpha, IndexMid), false, false, status);
 
@@ -2210,10 +2185,10 @@ public class DocumentationMarkdownEmitterTests
             ParseModules(IndexAlpha, IndexMid, IndexZed, IndexLowercase),
             hasRequirements: true,
             hasGovernance: true,
-            moduleStatus: new Dictionary<string, string?>
+            moduleBadges: new Dictionary<string, DocModuleBadge>
             {
-                ["Mid.Second"] = "verified",
-                ["Zed.Third"] = "refused",
+                ["Mid.Second"] = DocModuleBadge.Verified,
+                ["Zed.Third"] = DocModuleBadge.Refused,
             });
 
         GoldenFile.AssertMatches(

@@ -50,8 +50,8 @@ public class TransitionCoverageStatusTests
         var map = DocClaimStatusMap.Build([module], [ArrowRow(arrow, VerificationState.Refused)]);
 
         var key = DocVerificationStatus.KeyFor("T.Door.Shut", DocVerificationStatus.Arrow, arrow.Location.Line, arrow.Location.Column);
-        Assert.Equal(DocVerificationStatus.Uncertified, map[key]);
-        Assert.Single(map);
+        Assert.Equal(key, Assert.Single(map.UncertifiedArrows));
+        Assert.Empty(map.Results);
     }
 
     [Theory]
@@ -61,7 +61,9 @@ public class TransitionCoverageStatusTests
     {
         var (module, arrow) = Machine();
 
-        Assert.Empty(DocClaimStatusMap.Build([module], [ArrowRow(arrow, state)]));
+        var map = DocClaimStatusMap.Build([module], [ArrowRow(arrow, state)]);
+        Assert.Empty(map.UncertifiedArrows);
+        Assert.Empty(map.Results);
     }
 
     [Fact]

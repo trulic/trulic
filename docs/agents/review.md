@@ -22,6 +22,7 @@ Rank findings by these consequences, the worst first:
 - Check changed source text as strict UTF-8 when generated punctuation differs across platforms.
 - When verification fixtures add or remove parser entry-point references, run `HarnessAltitudeAuditTests` and refresh its audited counts.
 - When a red run needs a test seam, run the negative control for the removed mechanism again against the seam as it ships. A red run with other wiring does not show that the final test can fail.
+- A change that hides a value in generated output must hide it in every producer of text that can carry it, not only the one it edits. Search for each place that formats the same source, such as a row projection, a caller quote, or a mutation edit, and try a fixture through each.
 - A change that rewrites or synthesizes a name, such as a pattern head or a qualified case, can lose the declaring module. Try it with a selective import that hides the declaration, a local declaration of the same name, and the name nested one level deeper.
 
 ## Skip

@@ -17,8 +17,8 @@ namespace Trulic.Compiler.CodeGen;
 /// an arrow an earlier unguarded arrow already takes, then the
 /// <c>otherwise rejects</c> the chain falls through to. A cell with no arrow is
 /// "not allowed". A cell is uncertified when the solver refused a
-/// reachability row of an arrow in the chain, read from the status map under
-/// <see cref="DocVerificationStatus.Arrow"/> by the arrow's owner: the
+/// reachability row of an arrow in the chain, read from the run's uncertified
+/// arrows under <see cref="DocVerificationStatus.Arrow"/> by the arrow's owner: the
 /// transition's <see cref="TransitionChains.ChainOwner"/>, or for a
 /// decorating block's arrow the union transition it was lent from, whose
 /// block files the row.
@@ -69,7 +69,7 @@ internal static class TransitionCoverage
         string state,
         string command,
         string target,
-        IReadOnlyDictionary<string, string>? verificationStatus,
+        IReadOnlyCollection<string>? uncertifiedArrows,
         (UnionDecl Decl, string Target)? union = null, DocEvidenceReport? evidence = null)
     {
         var fromInit = string.Equals(state, TransitionGraph.Entry, StringComparison.Ordinal);
@@ -102,12 +102,9 @@ internal static class TransitionCoverage
                 {
                     References = evidence?.At(owner, arrow.Location.Line, arrow.Location.Column) ?? [],
                 });
-                uncertified |= verificationStatus is not null
-                    && verificationStatus.TryGetValue(
-                        DocVerificationStatus.KeyFor(
-                            owner, DocVerificationStatus.Arrow, arrow.Location.Line, arrow.Location.Column),
-                        out var status)
-                    && status == DocVerificationStatus.Uncertified;
+                uncertified |= uncertifiedArrows is not null
+                    && uncertifiedArrows.Contains(DocVerificationStatus.KeyFor(
+                            owner, DocVerificationStatus.Arrow, arrow.Location.Line, arrow.Location.Column));
             }
             if (otherwise is null && chain.Count > 0 && chain.All(arrow => arrow.Guard is not null)
                 && entry.OtherwiseRejects is { } rejects)
@@ -132,12 +129,12 @@ internal static class TransitionCoverage
         TransitionsBlock block,
         IReadOnlyList<string> states,
         string target,
-        IReadOnlyDictionary<string, string>? verificationStatus,
+        IReadOnlyCollection<string>? uncertifiedArrows,
         (UnionDecl Decl, string Target)? union = null, DocEvidenceReport? evidence = null)
     {
         foreach (var state in Rows(block, states))
             foreach (var command in Commands(block))
-                if (CellOf(block, state, command, target, verificationStatus, union, evidence) is { } cell)
+                if (CellOf(block, state, command, target, uncertifiedArrows, union, evidence) is { } cell)
                     yield return cell;
     }
 

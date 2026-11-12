@@ -117,6 +117,17 @@ symbolic one, and a syntactically-dead variant from a UNSAT-dead one.
 - **`DeadUnsat`**
 - **`RefusedUnknown`**
 
+### `ClaimBadge`
+
+The badge a claim's outcome renders as in the docs (#407, #922, #1392).
+
+- **`Verified`**
+- **`Proven`**
+- **`Sampled`**
+- **`Refused`**
+- **`Unverified`**
+- **`Failed`**
+
 ## Functions
 
 ### `pure RefusalOutcome(kind: RefusalKind): ProofEngineOutcome`
@@ -249,43 +260,43 @@ JUnit skipped).
   - `VerificationState.Unverified` == false
   - `VerificationState.Refused` == true
 
-### `pure DocBadge(state: VerificationState): String`
+### `pure DocBadge(state: VerificationState): ClaimBadge`
 
-Documentation badge rendered for a claim status (#407).
+The badge of a verify block's outcome in the docs (#407).
 
 **Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4
 
-**Mutation:** no variants
+**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
 - **Doc badge per state** _[verified]_
-  - `VerificationState.Verified` == "verified"
-  - `VerificationState.Failed` == "failed"
-  - `VerificationState.Unverified` == "unverified"
-  - `VerificationState.Refused` == "refused"
+  - `VerificationState.Verified` == ClaimBadge.Verified
+  - `VerificationState.Failed` == ClaimBadge.Failed
+  - `VerificationState.Unverified` == ClaimBadge.Unverified
+  - `VerificationState.Refused` == ClaimBadge.Refused
 
-### `pure ForallDocBadge(state: VerificationState, sampled: Boolean): String`
+### `pure ForallDocBadge(state: VerificationState, sampled: Boolean): ClaimBadge`
 
-Documentation badge rendered for a forall claim. A Verified claim is
-"proven" when Z3 proved it and "sampled" when Z3 refused and the sampler
-held; the renderer appends the case count to "sampled".
+The badge of a forall claim's outcome in the docs. A Verified claim is
+Proven when Z3 proved it and Sampled when Z3 refused and the sampler
+held; the doc model carries the case count beside Sampled.
 
 **Evidence:** 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
 
-**Mutation:** no variants
+**Mutation:** 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
 - **Forall badge per state** _[verified]_
-  - `(VerificationState.Verified, false)` == "proven"
-  - `(VerificationState.Verified, true)` == "sampled"
-  - `(VerificationState.Failed, false)` == "failed"
-  - `(VerificationState.Failed, true)` == "failed"
-  - `(VerificationState.Unverified, false)` == "unverified"
-  - `(VerificationState.Unverified, true)` == "unverified"
-  - `(VerificationState.Refused, false)` == "refused"
-  - `(VerificationState.Refused, true)` == "refused"
+  - `(VerificationState.Verified, false)` == ClaimBadge.Proven
+  - `(VerificationState.Verified, true)` == ClaimBadge.Sampled
+  - `(VerificationState.Failed, false)` == ClaimBadge.Failed
+  - `(VerificationState.Failed, true)` == ClaimBadge.Failed
+  - `(VerificationState.Unverified, false)` == ClaimBadge.Unverified
+  - `(VerificationState.Unverified, true)` == ClaimBadge.Unverified
+  - `(VerificationState.Refused, false)` == ClaimBadge.Refused
+  - `(VerificationState.Refused, true)` == ClaimBadge.Refused
 
 ### `pure SeverityRank(state: VerificationState): Integer`
 
@@ -528,11 +539,11 @@ by the `verify.failOn` policy occurred.
 
 **Evidence:** 84 outcomes · 84 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 81
 
-**Mutation:** 63 variants · 61 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 69 variants · 67 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)
 
 ## Trust
 
-**Totals:** 84 outcomes · 84 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 81; mutation: 63 variants · 61 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)
+**Totals:** 84 outcomes · 84 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 81; mutation: 69 variants · 67 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

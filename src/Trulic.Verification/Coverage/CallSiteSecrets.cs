@@ -55,6 +55,9 @@ internal sealed class CallSiteSecrets
     /// (<see cref="DocTaggedFields"/>).</summary>
     public DocTaggedFields TaggedFields => _taggedFields;
 
+    /// <summary>The tags whose values never reach a page.</summary>
+    public IReadOnlyCollection<string> RedactingTagNames => _redacting;
+
     /// <summary>For each of <paramref name="row"/>'s calls, in its order,
     /// the positions of its arguments that hold a redacting value; null when
     /// every position does.</summary>
@@ -95,27 +98,6 @@ internal sealed class CallSiteSecrets
         for (var i = 0; i < decl.Params.Count; i++)
             if (DocRedaction.ShouldRedact(decl.Params[i].Tags, _redacting))
                 positions.Add(i);
-        return positions;
-    }
-
-    /// <summary>The written input positions that the typed row binds to
-    /// redacting parameters.</summary>
-    public HashSet<int> Declared(
-        FunctionDecl? decl, VerifyAssertion row, TypedModule? typed)
-    {
-        if (decl is null || typed is null)
-            return Declared(decl);
-        var names = decl.Params
-            .Where(parameter => DocRedaction.ShouldRedact(parameter.Tags, _redacting))
-            .Select(parameter => parameter.Name)
-            .ToHashSet(StringComparer.Ordinal);
-        var positions = new HashSet<int>();
-        for (var i = 0; i < row.Inputs.Count; i++)
-        {
-            if (typed.RowSlotOf(row.Inputs[i]) is { Kind: RowSlotKind.Parameter } slot
-                && names.Contains(slot.Name))
-                positions.Add(i);
-        }
         return positions;
     }
 

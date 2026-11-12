@@ -61,12 +61,12 @@ public class InferredTypeDocsTests
         var module = doc.RootElement.GetProperty("modules")[0];
         var rows = module.GetProperty("functions")[0].GetProperty("verifications")[0].GetProperty("assertions");
         Assert.Equal(["List<Money>", "Status", "Money"], Strings(rows[0].GetProperty("inputTypes")));
-        Assert.Equal("Integer", rows[0].GetProperty("expected").GetProperty("valueType").GetString());
+        Assert.Equal("Integer", rows[0].GetProperty("expected").GetProperty("value").GetProperty("type").GetString());
         Assert.Equal(["List<Money>", "Status", "Money"], Strings(rows[1].GetProperty("inputTypes")));
         var cart = module.GetProperty("shapes").EnumerateArray().Single(s => s.GetProperty("name").GetString() == "Cart");
         var assignments = cart.GetProperty("examples")[0].GetProperty("assignments");
         Assert.Equal(["List<Money>", "Option<String>"],
-            assignments.EnumerateArray().Select(a => a.GetProperty("valueType").GetString()!).ToList());
+            assignments.EnumerateArray().Select(a => a.GetProperty("value").GetProperty("type").GetString()!).ToList());
     }
 
     [Fact]
@@ -130,17 +130,19 @@ public class InferredTypeDocsTests
                 rows++;
                 if (!node.TryGetProperty("inputTypes", out var types) || types.GetArrayLength() != inputs.GetArrayLength())
                     gaps.Add("row " + inputs.GetRawText());
-                if (expected.GetProperty("kind").GetString() is "equality" or "rejects" && !expected.TryGetProperty("valueType", out _))
+                if (expected.GetProperty("kind").GetString() is "compares" or "rejects"
+                    && expected.GetProperty("value") is var value
+                    && value.GetProperty("kind").GetString() == "shown" && !value.TryGetProperty("type", out _))
                     gaps.Add("expected " + expected.GetRawText());
             }
             if (node.TryGetProperty("examples", out var examples) && examples.ValueKind == JsonValueKind.Array)
                 foreach (var assignment in examples.EnumerateArray()
                              .Where(example => example.TryGetProperty("assignments", out _))
                              .SelectMany(example => example.GetProperty("assignments").EnumerateArray())
-                             .Where(assignment => assignment.TryGetProperty("value", out _)))
+                             .Where(assignment => assignment.GetProperty("value").GetProperty("kind").GetString() == "shown"))
                 {
                     values++;
-                    if (!assignment.TryGetProperty("valueType", out _))
+                    if (!assignment.GetProperty("value").TryGetProperty("type", out _))
                         gaps.Add("value " + assignment.GetRawText());
                 }
         }

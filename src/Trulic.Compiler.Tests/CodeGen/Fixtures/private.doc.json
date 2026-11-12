@@ -1,5 +1,5 @@
 {
-  "version": "0.35",
+  "version": "0.36",
   "numericModel": "exact-rational-v1",
   "modules": [
     {
@@ -56,18 +56,31 @@
           "verifications": [
             {
               "name": "host vector",
+              "result": {
+                "kind": "notRun"
+              },
               "assertions": [
                 {
                   "inputs": [
-                    "1"
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "1",
+                        "type": "Integer"
+                      }
+                    }
                   ],
                   "inputTypes": [
                     "Integer"
                   ],
                   "expected": {
-                    "kind": "equality",
-                    "value": "1",
-                    "valueType": "Integer"
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "1",
+                      "type": "Integer"
+                    }
                   }
                 }
               ]

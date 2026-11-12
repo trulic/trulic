@@ -22,7 +22,7 @@ _(internal — not host-callable)_
 
 **Verified behaviors:**
 
-- **host vector**
+- **host vector** _[not run]_
   - `1` == 1
 
 ## Trust

@@ -2,6 +2,7 @@ using System.Text.Json;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
@@ -43,11 +44,11 @@ public class TransitionCoverageDocsTests
         }
         """;
 
-    private static string Markdown(string source, IReadOnlyDictionary<string, string>? status = null)
+    private static string Markdown(string source, DocClaimRun? status = null)
     {
         var module = TrulicParser.Parse(source);
         return DocRender.Markdown(
-            module, config: null, out _, verificationStatus: status);
+            module, config: null, out _, claims: status);
     }
 
     private static string Matrix(string markdown)
@@ -299,13 +300,10 @@ public class TransitionCoverageDocsTests
         var order = module.Declarations.OfType<UnionDecl>().Single();
         var pay = order.Transitions!.Entries.Single(e => e.Name == "Pay");
         var arrow = pay.Arrows.Single();
-        var status = new Dictionary<string, string>
-        {
-            [DocVerificationStatus.KeyFor("Test.Cov.Order.Pay", DocVerificationStatus.Arrow, arrow.Location.Line, arrow.Location.Column)] =
-                DocVerificationStatus.Uncertified,
-        };
+        var status = DocRender.Uncertified(
+            DocVerificationStatus.KeyFor("Test.Cov.Order.Pay", DocVerificationStatus.Arrow, arrow.Location.Line, arrow.Location.Column));
 
-        var md = DocRender.Markdown(module, config: null, out _, verificationStatus: status);
+        var md = DocRender.Markdown(module, config: null, out _, claims: status);
 
         Assert.Contains(
             "| `Draft` | — | → `Paid` when `amount >= 10`; otherwise rejects `PayError.Short` (uncertified) | → `Cancelled` (plain arrow; no row owed) | not allowed |",
@@ -326,16 +324,16 @@ public class TransitionCoverageDocsTests
     // JSON
     // =========================================================================
 
-    private static JsonElement Coverage(string source, string kind, IReadOnlyDictionary<string, string>? status = null)
+    private static JsonElement Coverage(string source, string kind, DocClaimRun? status = null)
     {
         var module = TrulicParser.Parse(source);
         var result = SemanticAnalyzer.Analyze([module]);
-        var json = DocRender.Json([module], result, verificationStatus: status);
+        var json = DocRender.Json([module], result, claims: status);
         using var doc = JsonDocument.Parse(json);
         return doc.RootElement.GetProperty("modules")[0].GetProperty(kind)[0].GetProperty("transitionCoverage").Clone();
     }
 
-    private static JsonElement Cells(string source, string kind, IReadOnlyDictionary<string, string>? status = null) =>
+    private static JsonElement Cells(string source, string kind, DocClaimRun? status = null) =>
         Coverage(source, kind, status).GetProperty("cells");
 
     [Fact]
@@ -368,11 +366,8 @@ public class TransitionCoverageDocsTests
     {
         var module = TrulicParser.Parse(Lifecycle);
         var arrow = module.Declarations.OfType<UnionDecl>().Single().Transitions!.Entries.Single(e => e.Name == "Pay").Arrows.Single();
-        var status = new Dictionary<string, string>
-        {
-            [DocVerificationStatus.KeyFor("Test.Cov.Order.Pay", DocVerificationStatus.Arrow, arrow.Location.Line, arrow.Location.Column)] =
-                DocVerificationStatus.Uncertified,
-        };
+        var status = DocRender.Uncertified(
+            DocVerificationStatus.KeyFor("Test.Cov.Order.Pay", DocVerificationStatus.Arrow, arrow.Location.Line, arrow.Location.Column));
 
         var cell = Cells(Lifecycle, "unions", status).EnumerateArray()
             .Single(c => c.GetProperty("state").GetString() == "Draft" && c.GetProperty("command").GetString() == "Pay");

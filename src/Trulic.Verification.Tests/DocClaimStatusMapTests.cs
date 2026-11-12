@@ -5,6 +5,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification;
 using Xunit;
@@ -12,8 +13,8 @@ using Xunit;
 namespace Trulic.Verification.Tests;
 
 /// <summary>
-/// Unit coverage for <see cref="DocClaimStatusMap"/> (#407): the claim→status
-/// map the doc emitters consume. Verifies block-location keying for proofs,
+/// Unit coverage for <see cref="DocClaimStatusMap"/> (#407, #1392): the typed
+/// claim→result map the doc model reads. Verifies block-location keying for proofs,
 /// per-assertion folding for verify blocks, and exclusion of module-VC rows.
 /// </summary>
 public class DocClaimStatusMapTests
@@ -80,7 +81,7 @@ public class DocClaimStatusMapTests
 
         var key = DocVerificationStatus.KeyFor("T.F", DocVerificationStatus.Forall,
             proof.Location.Line, proof.Location.Column);
-        Assert.Equal("refused", map[key]);
+        Assert.Equal(new ClaimResult.Refused(), map.Results[key]);
     }
 
     /// <summary>
@@ -90,8 +91,8 @@ public class DocClaimStatusMapTests
     /// </summary>
     [Theory]
     [InlineData(VerificationState.Verified, null, "proven")]
-    [InlineData(VerificationState.Verified, 37, "sampled(37)")]
-    [InlineData(VerificationState.Verified, 0, "sampled(0)")]
+    [InlineData(VerificationState.Verified, 37, "sampled 37")]
+    [InlineData(VerificationState.Verified, 0, "sampled 0")]
     [InlineData(VerificationState.Failed, 12, "failed")]
     [InlineData(VerificationState.Refused, 200, "refused")]
     [InlineData(VerificationState.Unverified, 5, "unverified")]
@@ -114,7 +115,18 @@ public class DocClaimStatusMapTests
 
         var key = DocVerificationStatus.KeyFor("T.F", DocVerificationStatus.Forall,
             claim.Location.Line, claim.Location.Column);
-        Assert.Equal(expected, map[key]);
+        ClaimResult want = expected switch
+        {
+            "proven" => new ClaimResult.Proven(null),
+            "sampled 37" => new ClaimResult.Sampled(37),
+            "sampled 0" => new ClaimResult.Sampled(0),
+            "failed" => new ClaimResult.Failed(),
+            "refused" => new ClaimResult.Refused(),
+            "unverified" => new ClaimResult.Unverified(),
+            _ => throw new ArgumentOutOfRangeException(nameof(expected)),
+        };
+        Assert.Equal(want, map.Results[key]);
+        Assert.Single(map.Results);
     }
 
     [Fact]
@@ -138,8 +150,8 @@ public class DocClaimStatusMapTests
 
         var key = DocVerificationStatus.KeyFor("T.F", DocVerificationStatus.Forall,
             claim.Location.Line, claim.Location.Column);
-        Assert.Equal(DocVerificationStatus.Skipped, map[key]);
-        Assert.Single(map);
+        Assert.Equal(new ClaimResult.Skipped(), map.Results[key]);
+        Assert.Single(map.Results);
     }
 
     [Fact]
@@ -161,7 +173,8 @@ public class DocClaimStatusMapTests
 
         var map = DocClaimStatusMap.Build(new[] { module }, new[] { row });
 
-        Assert.Empty(map);
+        Assert.Empty(map.Results);
+        Assert.Empty(map.UncertifiedArrows);
     }
 
     [Fact]
@@ -193,7 +206,7 @@ public class DocClaimStatusMapTests
 
         var key = DocVerificationStatus.KeyFor("T.F", DocVerificationStatus.Verify,
             block.Location.Line, block.Location.Column);
-        Assert.Equal("failed", map[key]);
+        Assert.Equal(new ClaimResult.Failed(), map.Results[key]);
     }
 
     [Fact]
@@ -220,7 +233,7 @@ public class DocClaimStatusMapTests
 
         var key = DocVerificationStatus.KeyFor("check:T.Pick", DocVerificationStatus.Verify,
             block.Location.Line, block.Location.Column);
-        Assert.Equal("verified", map[key]);
+        Assert.Equal(new ClaimResult.Verified(), map.Results[key]);
     }
 
     // =========================================================================
@@ -264,7 +277,7 @@ public class DocClaimStatusMapTests
 
         var rollup = DocClaimStatusMap.BuildModuleRollup(new[] { module }, rows);
 
-        Assert.Equal("refused", rollup["T"]);
+        Assert.Equal(DocModuleBadge.Refused, rollup["T"]);
     }
 
     [Theory]
@@ -302,7 +315,7 @@ public class DocClaimStatusMapTests
 
         var rollup = DocClaimStatusMap.BuildModuleRollup(new[] { module }, rows);
 
-        Assert.Equal("failed", rollup["T"]);
+        Assert.Equal(DocModuleBadge.Failed, rollup["T"]);
     }
 
     [Theory]
@@ -363,7 +376,7 @@ public class DocClaimStatusMapTests
 
         var rollup = DocClaimStatusMap.BuildModuleRollup(new[] { module }, rows);
 
-        Assert.Equal("failed", rollup["T"]);
+        Assert.Equal(DocModuleBadge.Failed, rollup["T"]);
     }
 
     [Fact]
@@ -404,7 +417,7 @@ public class DocClaimStatusMapTests
 
         var rollup = DocClaimStatusMap.BuildModuleRollup(new[] { module }, new[] { row });
 
-        Assert.Equal("failed", rollup["T"]);
+        Assert.Equal(DocModuleBadge.Failed, rollup["T"]);
     }
 
     [Fact]
@@ -426,14 +439,14 @@ public class DocClaimStatusMapTests
     }
 
     [Theory]
-    [InlineData(VerificationState.Verified, "unverified")]
-    [InlineData(VerificationState.Failed, "failed")]
+    [InlineData(VerificationState.Verified, DocModuleBadge.Unverified)]
+    [InlineData(VerificationState.Failed, DocModuleBadge.Failed)]
     // Refused separates the total fold from a special case over Verified
     // alone: that hack reads `refused` here, asserting a deliberate decline
     // as the module's whole story while a claim went unanswered.
-    [InlineData(VerificationState.Refused, "unverified")]
+    [InlineData(VerificationState.Refused, DocModuleBadge.Unverified)]
     public void Rollup_AnUnansweredClaimBesideAnAnsweredOne_KeepsTheBadgeOffVerified(
-        VerificationState answeredState, string expected)
+        VerificationState answeredState, DocModuleBadge expected)
     {
         // The fold is total over declared claims. A claim with no outcome is
         // an obligation that exists and was not established, so it takes part
@@ -476,8 +489,7 @@ public class DocClaimStatusMapTests
 
         var rollup = DocClaimStatusMap.BuildModuleRollup(new[] { module }, []);
 
-        Assert.True(rollup.ContainsKey("T"));
-        Assert.Null(rollup["T"]);
+        Assert.Equal(DocModuleBadge.NoResult, Assert.Single(rollup, e => e.Key == "T").Value);
     }
 
     [Fact]
@@ -614,6 +626,6 @@ public class DocClaimStatusMapTests
 
         var rollup = DocClaimStatusMap.BuildModuleRollup(new[] { module }, rows);
 
-        Assert.Equal("verified", rollup["T"]);
+        Assert.Equal(DocModuleBadge.Verified, rollup["T"]);
     }
 }

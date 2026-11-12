@@ -614,16 +614,16 @@ public class TrulicCoverageTests : IDisposable
                 var aliasBlock = module.Declarations.OfType<Compiler.Ast.TypeAliasDecl>().Single().VerifyBlocks.Single();
                 var functionBlock = module.Declarations.OfType<Compiler.Ast.FunctionDecl>().Single().VerifyBlocks.Single();
                 var measured = DocClaimStatusMap.Build(run.Modules, run.Results);
-                Assert.Equal("verified", measured[Compiler.CodeGen.DocVerificationStatus.KeyFor(checkedOwner.Target, "verify", aliasBlock.Location.Line, aliasBlock.Location.Column)]);
-                var statuses = new Dictionary<string, string> {
-                    [Compiler.CodeGen.DocVerificationStatus.KeyFor(checkedOwner.Target, "verify", aliasBlock.Location.Line, aliasBlock.Location.Column)] = "verified",
-                    [Compiler.CodeGen.DocVerificationStatus.KeyFor(functionOwner.Target, "verify", functionBlock.Location.Line, functionBlock.Location.Column)] = "failed",
-                };
-                using var document = System.Text.Json.JsonDocument.Parse(DocRender.Json(run.Modules, run.Analysis!, verificationStatus: statuses));
+                Assert.Equal(new Compiler.Docs.ClaimResult.Verified(), measured.Results[Compiler.CodeGen.DocVerificationStatus.KeyFor(checkedOwner.Target, "verify", aliasBlock.Location.Line, aliasBlock.Location.Column)]);
+                var statuses = DocRender.Claims(new Dictionary<string, Compiler.Docs.ClaimResult> {
+                    [Compiler.CodeGen.DocVerificationStatus.KeyFor(checkedOwner.Target, "verify", aliasBlock.Location.Line, aliasBlock.Location.Column)] = new Compiler.Docs.ClaimResult.Verified(),
+                    [Compiler.CodeGen.DocVerificationStatus.KeyFor(functionOwner.Target, "verify", functionBlock.Location.Line, functionBlock.Location.Column)] = new Compiler.Docs.ClaimResult.Failed(),
+                });
+                using var document = System.Text.Json.JsonDocument.Parse(DocRender.Json(run.Modules, run.Analysis!, claims: statuses));
                 var jsonModule = document.RootElement.GetProperty("modules")[0];
-                Assert.Equal("verified", jsonModule.GetProperty("types")[0].GetProperty("verifications")[0].GetProperty("status").GetString());
-                Assert.Equal("failed", jsonModule.GetProperty("functions")[0].GetProperty("verifications")[0].GetProperty("status").GetString());
-                var markdown = DocRender.Markdown(module, null, out _, verificationStatus: statuses, allModules: run.Modules);
+                Assert.Equal("verified", jsonModule.GetProperty("types")[0].GetProperty("verifications")[0].GetProperty("result").GetProperty("kind").GetString());
+                Assert.Equal("failed", jsonModule.GetProperty("functions")[0].GetProperty("verifications")[0].GetProperty("result").GetProperty("kind").GetString());
+                var markdown = DocRender.Markdown(module, null, out _, claims: statuses, allModules: run.Modules);
                 Assert.Equal(new[] { "- **type rows** _[verified]_", "- **function rows** _[failed]_" },
                     markdown.Split('\n').Where(line => line.Contains(" _[", StringComparison.Ordinal)));
             }
