@@ -91,7 +91,7 @@ internal sealed class SubjectMemberBindings
     /// entry's path, and a colon-less comparison (<c>Length &gt;= 2</c>) has
     /// the same form.
     /// </summary>
-    internal static IEnumerable<AstNode> ComparedPaths(AstNode predicate) => predicate switch
+    private static IEnumerable<AstNode> ComparedPaths(AstNode predicate) => predicate switch
     {
         BinaryExpr chain when ComparisonPatterns.IsChainOperator(chain.Operator) =>
             ComparedPaths(chain.Left).Concat(ComparedPaths(chain.Right)),
@@ -144,10 +144,8 @@ internal sealed class SubjectMemberBindings
     /// <summary>
     /// The names under <paramref name="root"/> that read a member of the
     /// subject: a name headed by one of <paramref name="subjectFields"/> or
-    /// <paramref name="pathMembers"/> (<see cref="PathMembers"/>). A name an
-    /// inner binder takes is the binder's, and a built-in member's qualified
-    /// form that the binder reads as a case or a value of the type it spells
-    /// (<c>DayOfWeek.Tuesday</c> beside <c>DayOfWeek: == …</c>) is that case.
+    /// <paramref name="pathMembers"/> (<see cref="PathMembers"/>), unless an
+    /// inner binder takes it.
     /// </summary>
     public static SubjectMemberBindings Collect(
         AstNode root,

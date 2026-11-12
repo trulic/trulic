@@ -2007,17 +2007,19 @@ public static class ManifestEmitter
         ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
     {
         var subjectTypeName = subjectType.Name;
-        var subjectFields = SubjectFieldNames(module, importedModules, subjectType);
         // Same-module functions are emitted into a separate static class, so a
         // bare call inside a predicate (`IsPositive(...)`) must be qualified to
         // resolve in the manifest. Imported-function calls are already qualified
         // upstream by UfcsRewriter, so only the declaring module's names apply.
         var localFunctions = new HashSet<string>(
             module.Declarations.OfType<FunctionDecl>().Select(f => f.Name), StringComparer.Ordinal);
+        // The function's own module comes first, so it owns a type name
+        // that an imported module also declares.
         var analysisModules = importedModules.Any(candidate => ReferenceEquals(candidate, module))
             ? importedModules
             : [module, .. importedModules];
         var analysis = ModuleAnalysis.Build(module, analysisModules);
+        var subjectFields = Analysis.Binding.SubjectMemberBindings.FieldNames(subjectType, analysis);
         sb.AppendLine("                    string? __mismatch = null;");
         for (var itemIndex = 0; itemIndex < items.Count; itemIndex++)
         {
@@ -2102,25 +2104,6 @@ public static class ManifestEmitter
         }
         sb.AppendLine("                    if (__mismatch is null) ctx.Pass();");
         sb.AppendLine("                    else ctx.Fail($\"mismatch at {__mismatch}\", \"<pattern>\");");
-    }
-
-    /// <summary>
-    /// Top-level field names of a shape/entity subject type, resolved against
-    /// the declaring module first and then its imports. Used to root bare
-    /// identifiers in verify <c>is { … }</c> predicates at the subject
-    /// variable; an unknown type yields an empty set, leaving the predicate's
-    /// identifiers untouched. The module-first order matters when a name
-    /// collides across modules (e.g. two examples each declaring an
-    /// <c>Order</c>): the function's own module owns the resolution.
-    /// </summary>
-    private static HashSet<string> SubjectFieldNames(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules, TypeRef type)
-    {
-        var modules = importedModules.Any(candidate => ReferenceEquals(candidate, module))
-            ? importedModules
-            : [module, .. importedModules];
-        return new HashSet<string>(Analysis.Binding.SubjectMemberBindings.FieldNames(
-            type, ModuleAnalysis.Build(module, modules)), StringComparer.Ordinal);
     }
 
     /// <summary>
