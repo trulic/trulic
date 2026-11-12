@@ -18,6 +18,12 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.37 — Typed mutation comparison evidence
+
+Mutation variants can carry the comparison kind, both observed outcome kinds,
+the compared input display, and the variant outcome display. These fields let
+tools reproduce mutation guidance without parsing author-facing text.
+
 ## 0.36 — Explicit claim results, values and expectations (#1392)
 
 Each closed set of the model is now one object with a `kind`

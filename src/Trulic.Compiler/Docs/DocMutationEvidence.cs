@@ -14,18 +14,22 @@ public enum DocEquivalenceVerdict { Proved, EquivalentBySampling, Disproved, Ref
 public enum DocComparisonEvidence
 {
     /// <summary>The whole subjects differed at an input from a predicate or sampled disproof.</summary>
+    [Description("The whole subjects differed at an input from a predicate or sampled disproof.")]
     DistinguishedAtInput,
     /// <summary>Sampling compared whole-subject outcomes and found agreement.</summary>
+    [Description("Sampling compared whole-subject outcomes and found agreement.")]
     SampledEquivalent,
     /// <summary>Whole-subject comparison ran but did not decide equivalence.</summary>
+    [Description("Whole-subject comparison ran but did not decide equivalence.")]
     Inconclusive,
     /// <summary>A resource failure stopped comparison, possibly before any input was compared.</summary>
+    [Description("A resource failure stopped comparison, possibly before any input was compared.")]
     OperationalLoss,
 }
 
 public enum DocMutationOutcomeKind { Returned, Rejected, Faulted, Unknown }
 
-public sealed record DocMutationInputValue(string Name, string Display);
+public sealed record DocMutationInputValue(string Name, [property: DocNonEmptyText] string Display);
 
 public sealed record DocSamplingEvidence(
     ulong Seed, int Requested, int Attempted, int Compared, int Excluded, int Lost,
@@ -47,6 +51,7 @@ public sealed record DocMutationVariant(
     string? Witness, string? Row, DocSamplingEvidence? Sampling,
     int OracleRows = 0, int DisqualifiedRows = 0, int ExecutedRows = 0, bool SiteReached = false, bool InDenominator = false,
     string? RowNote = null,
+    [property: Description("Omitted when the run stored no comparison evidence kind.")]
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     DocComparisonEvidence? Comparison = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -55,6 +60,7 @@ public sealed record DocMutationVariant(
     DocMutationOutcomeKind? CandidateOutcome = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<DocMutationInputValue>? CandidateInput = null,
+    [property: DocNonEmptyText]
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     string? CandidateOutcomeDisplay = null);
 
