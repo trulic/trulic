@@ -19,7 +19,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class FieldNameGridTests
 {
-    private const string Clean = """
+    // LF on every checkout: a position's text and separator are written with `\n`.
+    private static readonly string Clean = """
         module Test.Fields
 
         tag Level {
@@ -162,7 +163,7 @@ public class FieldNameGridTests
           }
           return n;
         }
-        """;
+        """.ReplaceLineEndings("\n");
 
     /// <summary>
     /// One position: the text it writes in <see cref="Clean"/>, the name
