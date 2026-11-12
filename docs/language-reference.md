@@ -7286,13 +7286,15 @@ item's path does: its fields, the members its value carries with no argument
 (`Length >= 1 && Distinct.Length == Length`). So over `type Name: String`, both
 `() is { Length: 2 }` and `() is { Length: >= 2 }` read the length of the name
 in code points. A declared field wins over a built-in member of the same name
-(§3.12). A built-in member comes in only as the left side of a comparison:
-`!(Length >= 2)` and `2 <= Length` are `TRULIC2002`. When it comes in, the name
-reads the member in the whole item, as a field does, except a qualified name
-that names a case of the type the member is spelled like
-(`DayOfWeek: == DayOfWeek.Tuesday` over a `Date`). A name that no comparison
-compares keeps its own meaning, so in `Kind: == Text` the name `Text` is a
-variant of `Kind`'s enum.
+(§3.12). A name reads a built-in member only when it is the left side of a
+comparison: `!(Length >= 2)` and `2 <= Length` are `TRULIC2002`. Then the name
+reads the member in the whole item, as a field does. The one exception is a
+qualified name that names a case or a static value of the type the member is
+spelled like (`DayOfWeek: == DayOfWeek.Tuesday` over a `Date`). A name that no
+comparison compares keeps its own meaning, so in `Kind: == Text` the name
+`Text` is a variant of `Kind`'s enum. But in `Text != "" && Kind == Text`, the
+first comparison compares `Text`, so the second `Text` is the rendering too,
+and comparing it with `Kind` is a type error.
 
 ## 6.4 Table of Tuples
 

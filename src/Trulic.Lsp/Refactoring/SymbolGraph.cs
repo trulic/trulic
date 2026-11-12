@@ -489,10 +489,12 @@ internal sealed class DocumentSymbolWalker
 
             // The predicate subject's whole type, with its arguments, so a
             // compared built-in member is typed as the compiler types it.
+            // An extern's subject is its success type, as the compiler reads it.
+            var subjectType = Trulic.Compiler.Analysis.ExternContracts.GetSuccessType(function);
             var previousSubjectType = _predicateSubjectTypeRef;
-            _predicateSubjectTypeRef = function.ReturnType;
+            _predicateSubjectTypeRef = subjectType;
             foreach (var verify in function.VerifyBlocks)
-                WalkVerify(verify, function.ReturnType.Name);
+                WalkVerify(verify, subjectType.Name);
 
             foreach (var forall in function.ForallBlocks)
             {
@@ -507,7 +509,7 @@ internal sealed class DocumentSymbolWalker
                     _references.Add(new SymbolReference(key, span, UsageKind.InVerify));
                 }
                 WalkForall(forall.Bindings, forall.Where, forall.Assertions, forall.Fulfills,
-                    forall.Location, function.ReturnType.Name,
+                    forall.Location, subjectType.Name,
                     binding => ForallBindingTypes.Resolved(binding, _analysis.Typed));
             }
             _predicateSubjectTypeRef = previousSubjectType;

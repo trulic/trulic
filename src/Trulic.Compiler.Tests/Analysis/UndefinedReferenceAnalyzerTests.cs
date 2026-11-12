@@ -351,6 +351,35 @@ public class UndefinedReferenceAnalyzerTests
         Assert.Contains($"'{name}'", error.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A compared built-in member reads that member in the whole item, as a
+    /// field does: after <c>Text != ""</c>, the <c>Text</c> beside
+    /// <c>Kind</c> is the rendering and not the enum's variant.
+    /// </summary>
+    [Theory]
+    [InlineData("Kind: == Text", false)]
+    [InlineData("Text != \"\" && Kind == Text", true)]
+    public void FunctionClaim_AComparedMemberReadsTheMemberInTheWholeItem(string item, bool refused)
+    {
+        var source = $$"""
+            module Test.BuiltInSubject
+            enum Markup {
+              Text
+              Html
+            }
+            shape Doc { Kind: Markup }
+            pure Keep(d: Doc): Doc
+              verify "member" forall (d) { (d) is { {{item}} } }
+            { return d; }
+            """;
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
+
+        // `Markup == String` has no equality: the second `Text` is the member.
+        Assert.Equal(refused, diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error
+            && d.Code != DiagnosticCodes.MissingHappyPathVerification
+            && d.Message.Contains("`Markup == String`", StringComparison.Ordinal)));
+    }
+
     [Theory]
     [InlineData("forall (h, amount)", 0)]
     [InlineData("forall (h)", 1)]
