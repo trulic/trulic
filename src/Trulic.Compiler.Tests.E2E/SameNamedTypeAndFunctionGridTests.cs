@@ -439,7 +439,7 @@ public sealed class SameNamedTypeAndFunctionGridTests : IDisposable
         if (use == "rejection" && kind is "shape" or "entity" || kind == "alias" && use is "rejection" or "match")
             parts.Add(Make(kind));
         parts.Add(Uses[(kind, use)].Source);
-        return string.Join("\n\n", parts) + "\n";
+        return (string.Join("\n\n", parts) + "\n").ReplaceLineEndings("\n");
     }
 
     [Theory]
