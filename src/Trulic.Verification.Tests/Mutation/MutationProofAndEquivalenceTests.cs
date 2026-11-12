@@ -760,6 +760,88 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             assessment);
     }
 
+    /// <summary>
+    /// Inner's two checks reject alike, so swapping Outer's arguments or
+    /// parameters changes which check fails and nothing a caller sees: the run
+    /// compares the member and the payload, and so must Z3. Paired by check,
+    /// Z3 called the two apart and the run said equal: a locked TRULIC3024
+    /// on legal source.
+    /// </summary>
+    [Theory]
+    [InlineData("Neg", "E.Neg", "E.Neg", "E.Neg")]
+    [InlineData("Neg(At: Integer)", "E.Neg(0)", "E.Neg { At: 0 }", "E.Neg(0)")]
+    public void Equivalence_TransposingOverTwoCalleeChecksThatRejectAlike_IsProved(
+        string member, string first, string second, string row)
+    {
+        var transpositions = CalleeCheckTranspositions(member, first, second, row);
+
+        Assert.Equal(2, transpositions.Count);
+        Assert.All(transpositions, assessment =>
+        {
+            Assert.Equal(EquivalenceVerdict.Proved, assessment.Verdict);
+            Assert.Null(assessment.DiagnosticCode);
+            Assert.Null(assessment.Cause);
+        });
+    }
+
+    /// <summary>
+    /// The same transposition where the two checks reject with another member,
+    /// or with the same member and another payload: a caller sees the
+    /// difference, so the variant is disproved and the run confirms the row.
+    /// </summary>
+    [Theory]
+    [InlineData("NegA\n  NegB", "E.NegA", "E.NegB", "E.NegA")]
+    [InlineData("Neg(At: Integer)", "E.Neg(1)", "E.Neg { At: 2 }", "E.Neg(1)")]
+    public void Equivalence_TransposingOverTwoCalleeChecksThatRejectApart_IsDisproved(
+        string member, string first, string second, string row)
+    {
+        var transpositions = CalleeCheckTranspositions(member, first, second, row);
+
+        Assert.Equal(2, transpositions.Count);
+        Assert.All(transpositions, assessment =>
+        {
+            Assert.Equal(EquivalenceVerdict.Disproved, assessment.Verdict);
+            Assert.Null(assessment.DiagnosticCode);
+            Assert.Null(assessment.Cause);
+            Assert.Matches(@"\) rejects E\.Neg(A|B|\([12]\))$", assessment.Row);
+        });
+    }
+
+    private List<EquivalenceAssessment> CalleeCheckTranspositions(
+        string member, string first, string second, string row)
+    {
+        using var runner = new MutationRunner();
+        return runner.Run(Baseline($$"""
+                module Probe.CalleeChecksAlike
+                error E {
+                  {{member}}
+                }
+                pure Inner(a: Rational, b: Rational): Rational
+                  rejects E
+                  check a >= 0.0 rejects {{first}}
+                  check b >= 0.0 rejects {{second}}
+                  verify "inner" {
+                    (1.0, 2.0) == 4.0
+                    (0.0, 0.0) == 0.0
+                    (-1.0, 0.0) rejects {{first}}
+                    (0.0, -1.0) rejects {{second}}
+                  }
+                { return a * 2.0 + b; }
+                pure Outer(a: Rational, b: Rational): Boolean
+                  rejects E
+                  verify "outer" {
+                    (1.0, 2.0) == true
+                    (0.0, 0.0) == true
+                    (-1.0, -1.0) rejects {{row}}
+                  }
+                { return Inner(a, b) >= 0.0; }
+                """)).Variants
+            .Where(v => v.Variant.TargetFqn == "Probe.CalleeChecksAlike.Outer"
+                && v.Variant.Op is MutationOp.ParameterTransposition or MutationOp.ArgumentTransposition)
+            .Select(v => v.EquivalenceAssessment!)
+            .ToList();
+    }
+
     [Fact]
     public void Equivalence_ANegativeWitness_IsReadIntoTheRow()
     {

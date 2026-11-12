@@ -1901,17 +1901,19 @@ internal sealed partial class SmtEncoder : IDisposable
 
     /// <summary>
     /// The goal of a row that compares two calls (<see cref="CompareCalleeRejections"/>):
-    /// under the function's own checks, the two sides reject at the same
-    /// inlined check (the first that fails, in the order they run), with the
-    /// same payload, and where neither rejects the two values are equal. A
-    /// counter-example is then an input where one side rejects and the other
-    /// returns, where they reject through different checks or with different
-    /// payloads, or where both return different values. The left side is the
-    /// function itself, under its own checks; the right side calls the
-    /// candidate, whose own checks must then pass. The bodies make the same
-    /// calls, since a variant edits one operator, so their checks pair up by
-    /// source position; when they do not, or a payload does not encode on its
-    /// own, the comparison is refused.
+    /// under the function's own checks, the first inlined check that fails
+    /// (in the order they run) rejects with the same member and the same
+    /// payload on both sides, and where neither rejects the two values are
+    /// equal. A caller sees the rejection, not the check that made it, so two
+    /// checks that reject alike are one outcome: the run compares the member
+    /// and the payload, and so does this goal. A counter-example is then an
+    /// input where one side rejects and the other returns, where they reject
+    /// with different members or payloads, or where both return different
+    /// values. The left side is the function itself, under its own checks;
+    /// the right side calls the candidate, whose own checks must then pass.
+    /// The bodies make the same calls, since a variant edits one operator, so
+    /// their checks pair up by source position; when they do not, or a
+    /// payload does not encode on its own, the comparison is refused.
     /// </summary>
     private RowEncoding CompareCalls(
         VerifyAssertion assertion,
@@ -1929,6 +1931,7 @@ internal sealed partial class SmtEncoder : IDisposable
         var leftSources = _calleeCheckSources.GetRange(calleeMark, bodyCalleeEnd - calleeMark);
         var rightSources = _calleeCheckSources.GetRange(bodyCalleeEnd, end - bodyCalleeEnd);
         var rightFloors = _calleeCheckFloors.GetRange(bodyCalleeEnd, end - bodyCalleeEnd);
+        var leftOwners = _calleeCheckOwners.GetRange(calleeMark, bodyCalleeEnd - calleeMark);
         var rightGated = Enumerable.Range(bodyCalleeEnd, end - bodyCalleeEnd)
             .Select(i => new GatedCheck(_calleeCheckFloors[i], _calleeCheckAssumptions[i]))
             .ToList();
@@ -1959,15 +1962,27 @@ internal sealed partial class SmtEncoder : IDisposable
         BoolExpr rightPassed = Conjoin(rightChecks.GetRange(0, own));
         var conjuncts = new List<BoolExpr> { rightPassed };
         BoolExpr leftPassed = _ctx.MkTrue();
+        var leftFirst = new BoolExpr[leftChecks.Count];
+        var rightFirst = new BoolExpr[leftChecks.Count];
         for (var k = 0; k < leftChecks.Count; k++)
         {
-            var leftRejects = _ctx.MkAnd(leftPassed, _ctx.MkNot(leftChecks[k]));
-            var rightRejects = _ctx.MkAnd(rightPassed, _ctx.MkNot(rightChecks[own + k]));
-            conjuncts.Add(_ctx.MkIff(leftRejects, rightRejects));
-            if (SamePayload(leftSources[k].Clause, leftSources[k].Frame, rightSources[own + k].Frame) is { } samePayload)
-                conjuncts.Add(_ctx.MkImplies(_ctx.MkAnd(leftRejects, rightRejects), samePayload));
+            leftFirst[k] = _ctx.MkAnd(leftPassed, _ctx.MkNot(leftChecks[k]));
+            rightFirst[k] = _ctx.MkAnd(rightPassed, _ctx.MkNot(rightChecks[own + k]));
             leftPassed = _ctx.MkAnd(leftPassed, leftChecks[k]);
             rightPassed = _ctx.MkAnd(rightPassed, rightChecks[own + k]);
+        }
+        // The checks that reject with one member are one outcome: the left
+        // side's first failure is among them exactly when the right side's
+        // is, and wherever both fail first, at whichever two of them, the
+        // payloads agree field by field.
+        var rejections = leftSources.Select((source, k) => CalleeRejection(source.Clause, leftOwners[k], k)).ToList();
+        foreach (var group in Enumerable.Range(0, leftChecks.Count).GroupBy(k => rejections[k].Key, StringComparer.Ordinal))
+        {
+            conjuncts.Add(_ctx.MkIff(Disjoin(group.Select(k => leftFirst[k])), Disjoin(group.Select(k => rightFirst[k]))));
+            foreach (var j in group)
+                foreach (var k in group)
+                    if (SamePayload(rejections[j].Payload, leftSources[j].Frame, rejections[k].Payload, rightSources[own + k].Frame) is { } samePayload)
+                        conjuncts.Add(_ctx.MkImplies(_ctx.MkAnd(leftFirst[j], rightFirst[k]), samePayload));
         }
         conjuncts.Add(_ctx.MkImplies(_ctx.MkAnd(leftPassed, rightPassed), comparison));
         var agree = Conjoin(conjuncts);
@@ -2009,22 +2024,51 @@ internal sealed partial class SmtEncoder : IDisposable
     }
 
     /// <summary>
-    /// That the payload <paramref name="check"/> rejects with is the same in
-    /// the two callee frames, or null when it writes none. A payload whose
-    /// encoding would add an obligation or a callee check of its own is
+    /// The outcome a caller sees when <paramref name="check"/>, a check of the
+    /// callee <paramref name="owner"/>, rejects: the identity of the member
+    /// and the payload in the member's field order, as the run reads them. A
+    /// rejection the callee's clause does not resolve keeps a key of its own,
+    /// so it is compared only with itself, at its position.
+    /// </summary>
+    private (string Key, IReadOnlyList<AstNode> Payload) CalleeRejection(CheckClause check, string owner, int position)
+    {
+        if (RejectionForms.Resolve(check.RejectsExpr) is not { } form)
+            return ($"#{position}", []);
+        var kind = _functionsByName.TryGetValue(owner, out var callee)
+            ? KindIn(RejectionChannels.Of(callee, _analysis.RejectionDomains), form)
+            : null;
+        if (kind is null)
+            return ($"#{position}", form.PositionalPayload ?? form.NamedPayload?.Select(a => a.Value).ToList() ?? []);
+        if (form.NamedPayload is not { } named)
+            return (kind.Identity, form.PositionalPayload ?? []);
+        var payload = new List<AstNode>();
+        foreach (var field in kind.Variant.Fields)
+            payload.Add(named.FirstOrDefault(a => a.Path.Count == 1 && a.Path[0] == field.Name)?.Value
+                ?? throw new EncoderUnknownException($"a callee's rejection payload does not name `{field.Name}`"));
+        return (kind.Identity, payload);
+    }
+
+    /// <summary>
+    /// That two callee rejection payloads, <paramref name="leftValues"/> read
+    /// in the left frame and <paramref name="rightValues"/> in the right one,
+    /// are equal field by field, or null when neither writes one. A payload
+    /// whose encoding would add an obligation or a callee check of its own is
     /// refused: neither has a place in the comparison.
     /// </summary>
-    private BoolExpr? SamePayload(CheckClause check, Environment leftFrame, Environment rightFrame)
+    private BoolExpr? SamePayload(
+        IReadOnlyList<AstNode> leftValues, Environment leftFrame,
+        IReadOnlyList<AstNode> rightValues, Environment rightFrame)
     {
-        if (RejectionForms.Resolve(check.RejectsExpr) is not { HasPayload: true } form) return null;
-        var values = form.PositionalPayload ?? form.NamedPayload!.Select(a => a.Value).ToList();
+        if (leftValues.Count == 0 && rightValues.Count == 0) return null;
+        if (leftValues.Count != rightValues.Count)
+            throw new EncoderUnknownException("two callee rejections of one member write different payloads");
         var obligations = _exprEncoder.OverflowObligations.Count;
         var checks = _calleeCheckAssumptions.Count;
         var equalities = new List<BoolExpr>();
-        foreach (var value in values)
+        for (var i = 0; i < leftValues.Count; i++)
         {
-            var left = Encode(value, leftFrame);
-            var right = Encode(value, rightFrame);
+            var left = Encode(leftValues[i], leftFrame);
+            var right = Encode(rightValues[i], rightFrame);
             if (!left.Sort.Equals(right.Sort))
                 throw new EncoderUnknownException("a callee's rejection payload did not encode");
             equalities.Add(_ctx.MkEq(left, right));
@@ -2219,16 +2263,22 @@ internal sealed partial class SmtEncoder : IDisposable
     {
         if (_channelFrames.Count == 0 || RejectionForms.Resolve(written) is not { } form)
             return null;
-        var channels = _channelFrames[^1];
+        return KindIn(_channelFrames[^1], form)?.Identity;
+    }
+
+    /// <summary>The kind <paramref name="form"/> names among
+    /// <paramref name="channels"/>, as <see cref="KindIdentity"/> reads it.</summary>
+    private static RejectionKind? KindIn(ChannelSet channels, RejectionForm form)
+    {
         if (form.Owner is null)
         {
             var named = channels.KindsNamed(form.Variant);
-            return named.Count == 1 ? named[0].Identity : null;
+            return named.Count == 1 ? named[0] : null;
         }
         var owner = RejectionForms.LastSegment(form.Owner);
         return channels.Kinds.FirstOrDefault(k =>
             string.Equals(k.Group.Name, owner, StringComparison.Ordinal)
-            && string.Equals(k.Variant.Name, form.Variant, StringComparison.Ordinal))?.Identity;
+            && string.Equals(k.Variant.Name, form.Variant, StringComparison.Ordinal));
     }
 
     /// <summary>
