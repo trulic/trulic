@@ -927,6 +927,67 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         Assert.All(transpositions, AssertDisprovedWithARejectsRow);
     }
 
+    /// <summary>
+    /// A record payload is compared by the record's declared equality, field
+    /// by field, as the run compares it. Compared as one solver value, two
+    /// records with equal fields could differ, and Z3 told apart a variant
+    /// whose rejections the run found equal: a locked TRULIC3024.
+    /// </summary>
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void Equivalence_ACalleeRecordPayload_IsComparedByItsFields(bool twoChecks, bool sameInputs)
+    {
+        var transpositions = OuterTranspositions(RecordPayloadModule(twoChecks ? "E.Neg(y)" : null, sameInputs));
+
+        Assert.Equal(2, transpositions.Count);
+        Assert.All(transpositions, AssertProved);
+    }
+
+    /// <summary>
+    /// Both checks reject with Inner's first argument, so the transposed call
+    /// rejects with the other record, whose Flag differs: a caller sees it.
+    /// </summary>
+    [Fact]
+    public void Equivalence_ACalleeRecordPayloadWithAnotherField_IsDisproved()
+    {
+        var transpositions = OuterTranspositions(RecordPayloadModule("E.Neg(x)", sameInputs: false));
+
+        Assert.Equal(2, transpositions.Count);
+        Assert.All(transpositions, AssertDisprovedWithARejectsRow);
+    }
+
+    private static string RecordPayloadModule(string? second, bool sameInputs) => $$"""
+        module Probe.CalleeChecks
+        shape R {
+          Flag: Boolean
+        }
+        error E {
+          Neg(Item: R)
+          Diff
+        }
+        pure Inner(x: R, y: R): Integer
+          rejects E
+          check x.Flag rejects E.Neg(x)
+          {{(second is null ? "" : $"check y.Flag rejects {second}")}}
+          verify "inner" {
+            (R { Flag: true }, R { Flag: true }) == 1
+            (R { Flag: false }, R { Flag: true }) rejects E.Neg
+            {{(second is null ? "" : "(R { Flag: true }, R { Flag: false }) rejects E.Neg")}}
+          }
+        { return 1; }
+        pure Outer(p: R, q: R): Boolean
+          rejects E
+          {{(sameInputs ? "check p == q rejects E.Diff" : "")}}
+          verify "outer" {
+            (R { Flag: true }, R { Flag: true }) == true
+            (R { Flag: false }, R { Flag: false }) rejects E.Neg
+            {{(sameInputs ? "(R { Flag: true }, R { Flag: false }) rejects E.Diff" : "")}}
+          }
+        { return Inner(p, q) >= 0; }
+        """;
+
     private static void AssertProved(EquivalenceAssessment assessment)
     {
         Assert.Equal(EquivalenceVerdict.Proved, assessment.Verdict);
