@@ -488,7 +488,7 @@ internal sealed class DocumentSymbolWalker
                 WalkCheck(check);
 
             // The predicate subject's whole type, with its arguments, so a
-            // compared built-in member is typed as the compiler types it.
+            // built-in member is typed as the compiler types it.
             // An extern's subject is its success type, as the compiler reads it.
             var subjectType = Trulic.Compiler.Analysis.ExternContracts.GetSuccessType(function);
             var previousSubjectType = _predicateSubjectTypeRef;
@@ -2170,14 +2170,13 @@ internal sealed class DocumentSymbolWalker
     /// plus any field of a tag or an error the binder does not bind.</summary>
     private Dictionary<string, TypeRef> PredicateMembers(string? typeName, SourceLocation location)
     {
-        var members = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
         if (typeName is null)
-            return members;
+            return new Dictionary<string, TypeRef>(StringComparer.Ordinal);
         var subject = _predicateSubjectTypeRef is { } whole && whole.Name == typeName
             ? whole
             : TypeRef.Simple(typeName, location);
-        foreach (var (name, type) in SubjectMemberBindings.FieldTypes(subject, _analysis))
-            members[name] = type;
+        var members = new Dictionary<string, TypeRef>(
+            SubjectMemberBindings.FieldTypes(subject, _analysis), StringComparer.Ordinal);
         var fields = _table.ResolveType(typeName, includeErrorTypes: true)?.Declaration switch
         {
             ShapeDecl shape => shape.Fields,

@@ -24,25 +24,30 @@ internal sealed class SubjectMemberBindings
     public static IReadOnlyDictionary<string, TypeRef> FieldTypes(TypeRef? subject, ModuleAnalysis analysis)
     {
         var bound = subject is null ? null : analysis.BindType(subject);
-        var members = DeclaredFields(bound, analysis);
+        var fields = RecordFields(bound, analysis);
+        var members = DeclaredFields(fields, bound, analysis);
         if (bound is not null)
-            foreach (var name in BuiltInMemberNames(bound, analysis))
+            foreach (var name in BuiltInMemberNames(bound, fields is not null, analysis))
                 if (!members.ContainsKey(name)
                     && ScalarMemberPatterns.MemberTypeOf(bound, name, bound.Type.Location, analysis) is { } type)
                     members[name] = type.Type;
         return members;
     }
 
-    private static Dictionary<string, TypeRef> DeclaredFields(BoundType? bound, ModuleAnalysis analysis)
-    {
-        var fields = RecordOf(bound, analysis) switch
+    /// <summary>The fields of the record, or trait, a value of
+    /// <paramref name="bound"/> is through its aliases, or null.</summary>
+    private static IReadOnlyList<FieldDecl>? RecordFields(BoundType? bound, ModuleAnalysis analysis) =>
+        bound is null ? null : analysis.ResolvedDeclarationOf(bound)?.Declaration switch
         {
             ShapeDecl shape => shape.Fields,
             EntityDecl entity => entity.Fields,
             TraitDecl trait => trait.Fields,
             _ => null,
         };
-        return (fields ?? Enumerable.Empty<FieldDecl>())
+
+    private static Dictionary<string, TypeRef> DeclaredFields(
+        IReadOnlyList<FieldDecl>? fields, BoundType? bound, ModuleAnalysis analysis) =>
+        (fields ?? [])
             .GroupBy(field => field.Name, StringComparer.Ordinal)
             .Where(group => group.Count() == 1)
             .ToDictionary(
@@ -51,18 +56,6 @@ internal sealed class SubjectMemberBindings
                     ? analysis.MemberTypeOf(bound, group.Key)?.Type ?? group.Single().Type
                     : group.Single().Type,
                 StringComparer.Ordinal);
-    }
-
-    /// <summary>The record, or trait, a value of <paramref name="bound"/> is
-    /// through its aliases, or null.</summary>
-    private static AstNode? RecordOf(BoundType? bound, ModuleAnalysis analysis) =>
-        bound is null ? null : analysis.ResolvedDeclarationOf(bound)?.Declaration switch
-        {
-            ShapeDecl shape => shape,
-            EntityDecl entity => entity,
-            TraitDecl trait => trait,
-            _ => null,
-        };
 
     /// <summary>
     /// The built-in members a value of <paramref name="subject"/> may read
@@ -70,14 +63,14 @@ internal sealed class SubjectMemberBindings
     /// is never what a verify row means, and a renamed field <c>Text</c> would
     /// read it silently.
     /// </summary>
-    private static IEnumerable<string> BuiltInMemberNames(BoundType subject, ModuleAnalysis analysis)
+    private static IEnumerable<string> BuiltInMemberNames(BoundType subject, bool isRecord, ModuleAnalysis analysis)
     {
         var resolved = analysis.ResolveBaseType(subject);
         var kind = resolved?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: var name } } builtIn
             && analysis.DeclarationOf(builtIn) is null
                 ? name
                 : null;
-        return (RecordOf(subject, analysis) is null ? IntrinsicMemberCalls.UniversalProjectionNames : [])
+        return (isRecord ? [] : IntrinsicMemberCalls.UniversalProjectionNames)
             .Concat(resolved is { AliasHops: > 0 } ? ["Value"] : [])
             .Concat(kind is null ? [] : IntrinsicReceivers.MembersOf(kind).Where(member => TakesNoArgument(kind, member)))
             .Distinct(StringComparer.Ordinal);

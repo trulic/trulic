@@ -1289,8 +1289,7 @@ internal sealed partial class Typer
                 _ => null,
             };
             return parts is [var head, ..]
-                && typer._subjectMembers?.ContainsKey(head) == true
-                && env.TryGetValue(head, out var bound) && bound is Symbol.Field
+                && typer.ReadsSubjectMember(head, env)
                 && _typed.SymbolOf(operand) is Symbol.Field or Symbol.Member
                     ? string.Join(".", parts)
                     : null;
@@ -4248,9 +4247,13 @@ internal sealed partial class Typer
     /// <summary>Whether <paramref name="name"/> reads a subject member that
     /// a visible variant also spells, so its slot decides which it is.</summary>
     private bool SubjectMemberSpelledLikeAVariant(string name, ImmutableDictionary<string, Symbol> env) =>
+        ReadsSubjectMember(name, env) && VisibleVariantOwners(name).Count > 0;
+
+    /// <summary>Whether <paramref name="name"/> reads a member of the current
+    /// predicate's subject, with no inner binder taking the name.</summary>
+    private bool ReadsSubjectMember(string name, ImmutableDictionary<string, Symbol> env) =>
         _subjectMembers?.ContainsKey(name) == true
-        && env.TryGetValue(name, out var bound) && bound is Symbol.Field
-        && VisibleVariantOwners(name).Count > 0;
+        && env.TryGetValue(name, out var bound) && bound is Symbol.Field;
 
     /// <summary>The variant a bare name denotes: the one the slot's union
     /// declares, else the one visible union that declares it inline. A type
