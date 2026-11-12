@@ -6771,8 +6771,9 @@ record is the base's type in a `with`, the shape or the entity a construction
 names, the result (or the record a transition row runs on) in a value item of
 an `is { … }` (a chain item's name is read as a value: `TRULIC2002`, §6.3.1),
 and the record the block governs in an arrow's `with`. An `is { … }` reads its
-path, so a member of a value that is not a record (`Items.Length`) and the
-`Text` every value has are not field names; a member the value does not have
+path, so a member of a value that is not a record (`Items.Length`, and its
+`Text`) is not a field name, and a shape or an entity has no implicit `Text`
+(§6.3.1); a member the value does not have
 (`Items.Lenght`) is `TRULIC2010` with the members it does have. A whole union,
 error or enum value has no member but `Text`: a case's field is not a member
 of every value of its union, so `is { Who: "ab" }` over a `Pick` with a case
@@ -7278,23 +7279,33 @@ colon-less comparison to the item just before it when both compare one field
 (`Total: 35.0`) on a name the subject does not declare is `TRULIC2010`, at
 each segment of a dotted item, with a "did you mean" (§5.6); a chain item
 (`Totl: > 30.00`) reads its name as a value, so there it is `TRULIC2002`.
-The path that a comparison compares reads the subject's members as a value
-item's path does: its fields, the members its value carries with no argument
-(`Length` of a `String`, `Distinct` of a `List`, `Year` of a `Date`, an alias's
-`Value`), and the `Text` every value has. This applies to a chain item
-(`Length: >= 2`) and to each comparison of a bare expression
-(`Length >= 1 && Distinct.Length == Length`). So over `type Name: String`, both
-`() is { Length: 2 }` and `() is { Length: >= 2 }` read the length of the name
-in code points. A declared field wins over a built-in member of the same name
-(§3.12). A name reads a built-in member only when it is the left side of a
-comparison: `!(Length >= 2)` and `2 <= Length` are `TRULIC2002`. Then the name
-reads the member in the whole item, as a field does. The one exception is a
-qualified name that names a case or a static value of the type the member is
-spelled like (`DayOfWeek: == DayOfWeek.Tuesday` over a `Date`). A name that no
-comparison compares keeps its own meaning, so in `Kind: == Text` the name
-`Text` is a variant of `Kind`'s enum. But in `Text != "" && Kind == Text`, the
-first comparison compares `Text`, so the second `Text` is the rendering too,
-and comparing it with `Kind` is a type error.
+An item reads the subject's members as a record's fields, everywhere in the
+item: on either side of a comparison, under `!`, and as a call's receiver
+(#1353). A bare name resolves in this order: a name an inner binder takes (a
+lambda parameter, a match arm's binding); a field the subject declares
+(§3.12); a member its value carries with no argument (`Length` of a `String`,
+`Distinct` of a `List`, `Year` of a `Date`, `Keys` of a `Map`, an alias's
+`Value`); then a name in module scope. So over `type Name: String`,
+`() is { Length: 2 }`, `() is { Length: >= 2 }`, `!(Length >= 3)` and
+`2 <= Length` each read the length of the name in code points. A call such as
+`Year(1000)` still calls the function of that name. A qualified name that
+names a case or a static value of the type the member is spelled like keeps
+that reading (`DayOfWeek: == DayOfWeek.Tuesday` over a `Date`).
+
+A value that is not a record also has the member `Text`, its rendering. A
+shape, an entity or a trait has no implicit `Text`: over a record, `Text` is a
+field the record declares, or `TRULIC2010` (§5.6).
+
+When a bare name is both a member and a case of the union its slot asks for,
+the slot decides, as for any bare case (§3.5.1). Over a record with the fields
+`Kind: Markup` and `Text: String`, the slot of `Kind: == Text` asks for a
+`Markup`, so that `Text` is the case `Markup.Text`; in `Text != ""` it is the
+field. When the member fills the slot too (a field `Text: Markup`), the name
+has two readings: `TRULIC2187`. Write `Markup.Text` for the case.
+
+A comparison that reads the same member on both sides (`Text: == Text`,
+`Length < Length`) gives the same answer for every result, so the row proves
+nothing: `TRULIC2188`.
 
 ## 6.4 Table of Tuples
 

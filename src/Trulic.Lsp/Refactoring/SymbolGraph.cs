@@ -934,14 +934,7 @@ internal sealed class DocumentSymbolWalker
                 if (item.Predicate is not null)
                 {
                     _predicateSubjectBindings = SubjectMemberBindings.Collect(
-                        item.Predicate, SubjectFieldNames(subjectTypeName), _analysis,
-                        subjectTypeName is null
-                            ? null
-                            : SubjectMemberBindings.PathMembers(
-                                _predicateSubjectTypeRef is { } whole && whole.Name == subjectTypeName
-                                    ? whole
-                                    : TypeRef.Simple(subjectTypeName, expected.Location),
-                                item.Predicate, _analysis));
+                        item.Predicate, PredicateMembers(subjectTypeName, expected.Location), _analysis, _analysis.Typed);
                     WalkExpr(item.Predicate);
                 }
             _predicateSubjectType = previousSubject;
@@ -1239,14 +1232,13 @@ internal sealed class DocumentSymbolWalker
         // declaration parameters supply row inputs, but are not lexical names
         // in the emitted predicate. Predicate-local binders remain excluded by
         // the shared binding decision.
+        // A built-in member (`Text`, `Length`) has no key, and is no
+        // reference to a function or parameter that shares its name.
         if (_predicateSubjectType is not null && _predicateSubjectBindings?.Contains(id) == true)
         {
-            var fieldKey = FieldKeyOf(_predicateSubjectType, id.Name);
-            if (fieldKey is not null)
-            {
+            if (FieldKeyOf(_predicateSubjectType, id.Name) is { } fieldKey)
                 AddRefAt(fieldKey, id.Location, id.Name, Effective(UsageKind.InVerify));
-                return;
-            }
+            return;
         }
 
         // A bare read of a field of the record a transition runs on (#744):
@@ -2147,8 +2139,11 @@ internal sealed class DocumentSymbolWalker
 
     /// <summary>A field's type, bound in the module that declares the
     /// field's owner; an alias reaches the shape it names.</summary>
+    /// <summary>The type a field, or an alias's <c>Value</c>, reads off
+    /// <paramref name="owner"/>: <c>Value.Price</c> over an alias of a record
+    /// reaches the record's field.</summary>
     private BoundType? FieldTypeOf(BoundType owner, string fieldName) =>
-        _analysis.MemberTypeOf(owner, fieldName);
+        _analysis.MemberTypeOf(owner, fieldName) ?? ExpressionTypes.AliasValue(owner, fieldName, _analysis);
 
     /// <summary>A construction's type as the binder types it, or null when a
     /// local takes the qualifier's name.</summary>
@@ -2169,10 +2164,19 @@ internal sealed class DocumentSymbolWalker
 
     private VariantDomains.InjectionScope? _injectionScope;
 
-    private HashSet<string> SubjectFieldNames(string? typeName)
+    /// <summary>The members a predicate over the subject reads, as the
+    /// compiler reads them (<see cref="SubjectMemberBindings.FieldTypes"/>),
+    /// plus any field of a tag or an error the binder does not bind.</summary>
+    private Dictionary<string, TypeRef> PredicateMembers(string? typeName, SourceLocation location)
     {
+        var members = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
         if (typeName is null)
-            return new HashSet<string>(StringComparer.Ordinal);
+            return members;
+        var subject = _predicateSubjectTypeRef is { } whole && whole.Name == typeName
+            ? whole
+            : TypeRef.Simple(typeName, location);
+        foreach (var (name, type) in SubjectMemberBindings.FieldTypes(subject, _analysis))
+            members[name] = type;
         var fields = _table.ResolveType(typeName, includeErrorTypes: true)?.Declaration switch
         {
             ShapeDecl shape => shape.Fields,
@@ -2181,9 +2185,10 @@ internal sealed class DocumentSymbolWalker
             TagDecl tag => tag.Fields,
             _ => null,
         };
-        return fields is null
-            ? new HashSet<string>(StringComparer.Ordinal)
-            : new HashSet<string>(fields.Select(field => field.Name), StringComparer.Ordinal);
+        foreach (var field in fields ?? [])
+            if (!members.ContainsKey(field.Name))
+                members[field.Name] = field.Type;
+        return members;
     }
 
     /// <summary>A variant's payload fields in the union a bound type

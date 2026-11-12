@@ -2019,7 +2019,7 @@ public static class ManifestEmitter
             ? importedModules
             : [module, .. importedModules];
         var analysis = ModuleAnalysis.Build(module, analysisModules);
-        var subjectFields = Analysis.Binding.SubjectMemberBindings.FieldNames(subjectType, analysis);
+        var subjectMembers = Analysis.Binding.SubjectMemberBindings.FieldTypes(subjectType, analysis);
         sb.AppendLine("                    string? __mismatch = null;");
         for (var itemIndex = 0; itemIndex < items.Count; itemIndex++)
         {
@@ -2067,8 +2067,7 @@ public static class ManifestEmitter
             else
             {
                 var subjectBindings = Analysis.Binding.SubjectMemberBindings.Collect(
-                    item.Predicate!, subjectFields, analysis,
-                    Analysis.Binding.SubjectMemberBindings.PathMembers(subjectType, item.Predicate!, analysis));
+                    item.Predicate!, subjectMembers, analysis, analysis.Typed);
                 var rewrite = new PredicateRewrite(
                     subjectVar,
                     localFunctions,

@@ -295,21 +295,23 @@ public class UndefinedReferenceAnalyzerTests
     }
 
     /// <summary>
-    /// A comparison over a built-in value reads the member that a value
-    /// expectation reads (#1353): <c>Length: &gt;= 2</c> as <c>Length: 2</c>.
-    /// A record reads its declared field first, and a name the value does
-    /// not carry stays undefined.
+    /// An <c>is { … }</c> item over a value reads its built-in members as a
+    /// record's fields, everywhere in the item (#1353): <c>Length: &gt;= 2</c>
+    /// as <c>Length: 2</c>, and <c>2 &lt;= Length</c> too. A record reads its
+    /// declared fields only, and has no implicit <c>Text</c>.
     /// </summary>
     [Theory]
     [InlineData("Name", "Length: >= 2")]
     [InlineData("Name", "Value.Length: >= 2")]
     [InlineData("String", "Length >= 2")]
+    [InlineData("String", "!(Length >= 2)")]
+    [InlineData("String", "2 <= Length")]
     [InlineData("List<Integer>", "Distinct.Length: >= 1")]
     [InlineData("List<Integer>", "Distinct: { Length: >= 1 }")]
+    [InlineData("List<Integer>", "Length >= Distinct.Length")]
     [InlineData("Bytes", "Reverse.Length: >= 1")]
     [InlineData("Date", "Year: >= 2026 && < 2100")]
     [InlineData("DayOfWeek", "Text: != \"\"")]
-    [InlineData("Holder", "Text: != \"\"")]
     [InlineData("Holder", "V: >= 0")]
     public void FunctionClaim_PredicateOverABuiltInValue_ReadsItsMembers(string type, string item)
     {
@@ -331,11 +333,7 @@ public class UndefinedReferenceAnalyzerTests
     [InlineData("Name", "Lenght: >= 2", "Lenght")]
     [InlineData("String", "Head: >= \"a\"", "Head")]
     [InlineData("Holder", "Length: >= 0", "Length")]
-    // Only a compared path brings in a built-in member: a name no comparison
-    // compares on its left stays a value.
     [InlineData("String", "Text != \"\" && Length > 0 && Year", "Year")]
-    [InlineData("String", "!(Length >= 2)", "Length")]
-    [InlineData("String", "2 <= Length", "Length")]
     public void FunctionClaim_PredicateOverAValue_StillRefusesAMemberItLacks(string type, string item, string name)
     {
         var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
@@ -352,14 +350,40 @@ public class UndefinedReferenceAnalyzerTests
     }
 
     /// <summary>
-    /// A compared built-in member reads that member in the whole item, as a
-    /// field does: after <c>Text != ""</c>, the <c>Text</c> beside
-    /// <c>Kind</c> is the rendering and not the enum's variant.
+    /// A record has no implicit <c>Text</c> (#1353): its rendering is never
+    /// what a row means, so <c>Text</c> is a field it declares or nothing.
     /// </summary>
     [Theory]
-    [InlineData("Kind: == Text", false)]
-    [InlineData("Text != \"\" && Kind == Text", true)]
-    public void FunctionClaim_AComparedMemberReadsTheMemberInTheWholeItem(string item, bool refused)
+    [InlineData("Text: != \"\"")]
+    [InlineData("Text != \"\"")]
+    public void FunctionClaim_ARecordHasNoImplicitText(string item)
+    {
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
+            module Test.BuiltInSubject
+            shape Holder { V: Integer }
+            pure Keep(v: Holder): Holder
+              verify "member" forall (v) { (v) is { {{item}} } }
+            { return v; }
+            """)]).Diagnostics;
+
+        Assert.Contains(diagnostics, d => d.Severity == DiagnosticSeverity.Error
+            && d.Message.Contains("Text", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A member spelled like a case of the union its slot asks for (#1353):
+    /// the slot decides, as for any bare case (§3.5.1). The member is read
+    /// where the slot takes no such case, the case where only the case fits,
+    /// and two readings that both fit are refused (TRULIC2187).
+    /// </summary>
+    [Theory]
+    [InlineData("Doc", "Kind: == Text", null)]
+    [InlineData("Titled", "Kind: == Text", null)]
+    [InlineData("Titled", "Text != \"\" && Kind == Text", null)]
+    [InlineData("Titled", "Text: != \"\"", null)]
+    [InlineData("Tagged", "Kind: == Text", DiagnosticCodes.SubjectMemberOrVariant)]
+    [InlineData("Tagged", "Kind: == Markup.Text", null)]
+    public void FunctionClaim_AMemberSpelledLikeACaseTakesItsSlotsReading(string type, string item, string? code)
     {
         var source = $$"""
             module Test.BuiltInSubject
@@ -368,7 +392,9 @@ public class UndefinedReferenceAnalyzerTests
               Html
             }
             shape Doc { Kind: Markup }
-            pure Keep(d: Doc): Doc
+            shape Titled { Kind: Markup, Text: String }
+            shape Tagged { Kind: Markup, Text: Markup }
+            pure Keep(d: {{type}}): {{type}}
               verify "member" forall (d) { (d) is { {{item}} } }
             { return d; }
             """;
@@ -376,11 +402,41 @@ public class UndefinedReferenceAnalyzerTests
 
         var errors = diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error
             && d.Code != DiagnosticCodes.MissingHappyPathVerification).ToList();
-        if (refused)
-            // `Markup == String` has no equality: the second `Text` is the member.
-            Assert.Contains(errors, d => d.Message.Contains("`Markup == String`", StringComparison.Ordinal));
-        else
+        if (code is null)
             Assert.Empty(errors);
+        else
+            Assert.Contains(errors, d => d.Code == code && d.Message.Contains("`Markup.Text`", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A comparison that reads the same member of the result on both sides
+    /// proves nothing, so it is refused (#1353, TRULIC2188).
+    /// </summary>
+    [Theory]
+    [InlineData("String", "Length == Length", true)]
+    [InlineData("String", "Length: < Length", true)]
+    [InlineData("Name", "Value.Length: >= Value.Length", true)]
+    [InlineData("Titled", "Text: == Text", true)]
+    [InlineData("Titled", "Text == Text.Trim", false)]
+    [InlineData("String", "[1].all(Length => Length == Length)", false)]
+    [InlineData("Titled", "Kind: == Text", false)]
+    public void FunctionClaim_ASelfComparisonIsRefused(string type, string item, bool refused)
+    {
+        var source = $$"""
+            module Test.BuiltInSubject
+            type Name: String
+            enum Markup {
+              Text
+              Html
+            }
+            shape Titled { Kind: Markup, Text: String }
+            pure Keep(d: {{type}}): {{type}}
+              verify "member" forall (d) { (d) is { {{item}} } }
+            { return d; }
+            """;
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
+
+        Assert.Equal(refused, diagnostics.Any(d => d.Code == DiagnosticCodes.SelfComparison));
     }
 
     [Theory]
@@ -1809,7 +1865,7 @@ public class UndefinedReferenceAnalyzerTests
         var root = Assert.Single(
             Trulic.Compiler.Analysis.Binding.ExpressionRootEnumerator.EmittedNonExecutableValueRoots(rewritten),
             candidate => candidate.PredicateSubject is not null);
-        var fields = Trulic.Compiler.Analysis.Binding.SubjectMemberBindings.FieldNames(
+        var fields = Trulic.Compiler.Analysis.Binding.SubjectMemberBindings.FieldTypes(
             root.PredicateSubject, analysis);
         var bindings = Trulic.Compiler.Analysis.Binding.SubjectMemberBindings.Collect(
             root.Node, fields, analysis);
@@ -1847,7 +1903,7 @@ public class UndefinedReferenceAnalyzerTests
         var root = Assert.Single(
             Trulic.Compiler.Analysis.Binding.ExpressionRootEnumerator.EmittedNonExecutableValueRoots(rewritten),
             candidate => candidate.PredicateSubject is not null);
-        var fields = Trulic.Compiler.Analysis.Binding.SubjectMemberBindings.FieldNames(
+        var fields = Trulic.Compiler.Analysis.Binding.SubjectMemberBindings.FieldTypes(
             root.PredicateSubject, analysis);
         var bindings = Trulic.Compiler.Analysis.Binding.SubjectMemberBindings.Collect(
             root.Node, fields, analysis);

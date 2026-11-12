@@ -928,6 +928,12 @@ internal static class UfcsRewriter
         if (subjectType is not null && typeFieldsByName.TryGetValue(subjectType.Name, out var fields))
             foreach (var f in fields)
                 scope[f.Name] = f.Type;
+        // The predicate reads the subject's built-in members as fields too
+        // (#1353), so `Length.Above(1)` lowers with `Length` typed.
+        if (_moduleAnalysis is { } analysis)
+            foreach (var member in Binding.SubjectMemberBindings.FieldTypes(subjectType, analysis))
+                if (!scope.ContainsKey(member.Key))
+                    scope[member.Key] = member.Value;
         return scope;
     }
 

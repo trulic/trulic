@@ -2112,10 +2112,15 @@ public sealed partial class Parser
     /// verify subject through the emitter/verification predicate rewrite.</summary>
     /// <param name="spans">Where each name of <paramref name="path"/> is
     /// written, an outer block's names included.</param>
-    private static AstNode FieldPathExpr(IReadOnlyList<string> path, SourceLocation loc, IReadOnlyList<NameSpan> spans) =>
-        path.Count == 1
-            ? new IdentifierExpr(path[0], loc)
-            : new QualifiedIdentifierExpr(path, loc) { PartSpans = spans.Count == path.Count ? spans : null };
+    /// <remarks>The path sits where its first name is written, so a rename
+    /// of the field edits the name and not the operator.</remarks>
+    private static AstNode FieldPathExpr(IReadOnlyList<string> path, SourceLocation loc, IReadOnlyList<NameSpan> spans)
+    {
+        var at = spans.Count == path.Count ? spans[0].Start : loc;
+        return path.Count == 1
+            ? new IdentifierExpr(path[0], at)
+            : new QualifiedIdentifierExpr(path, at) { PartSpans = spans.Count == path.Count ? spans : null };
+    }
 
     /// <summary>
     /// Parses a field expectation comparison chain (`&gt; 30.00 &amp;&amp; &lt; 100.00`): each

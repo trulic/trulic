@@ -586,14 +586,9 @@ public sealed partial class TypeChecker
         {
             if (subjectType is null)
                 return;
-            var declared = ResolveTypeEntry(subjectType.Name)?.Declaration switch
-            {
-                ShapeDecl shape => shape.Fields,
-                EntityDecl entity => entity.Fields,
-                TraitDecl trait => trait.Fields,
-                _ => null,
-            };
-            var fields = new HashSet<string>((declared ?? []).Select(f => f.Name), StringComparer.Ordinal);
+            var members = SubjectMemberBindings.FieldTypes(subjectType, analysis);
+            if (members.Count == 0)
+                return;
             foreach (var block in blocks)
                 foreach (var assertion in block.Assertions)
                 {
@@ -603,8 +598,7 @@ public sealed partial class TypeChecker
                     {
                         if (item.Predicate is not { } predicate)
                             continue;
-                        var bindings = SubjectMemberBindings.Collect(predicate, fields, analysis,
-                            SubjectMemberBindings.PathMembers(subjectType, predicate, analysis));
+                        var bindings = SubjectMemberBindings.Collect(predicate, members, analysis, analysis.Typed);
                         AddMembers(predicate, bindings);
                     }
                 }

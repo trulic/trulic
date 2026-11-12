@@ -387,9 +387,11 @@ internal static class FieldNameAnalyzer
             }
             if (!fields.Contains(segment.Name, StringComparer.Ordinal))
             {
-                // An `is { … }` reads its path, and every value reads `Text`
-                // (#1249): no record declares it, and no rule of fields owns it.
-                if (reads && IntrinsicMemberCalls.UniversalProjection(segment.Name))
+                // An `is { … }` reads `Text` on a case's payload or a tag's
+                // fields (#1249). A shape or entity has no implicit `Text`
+                // (#1353): its rendering is never what a row means.
+                var record = (i > 0 || owner.Fields is null) && type is not null && analysis.UnionOfCase(type) is null;
+                if (reads && !record && IntrinsicMemberCalls.UniversalProjection(segment.Name))
                     return null;
                 var closest = Suggestions.ClosestKeyword(segment.Name, fields);
                 var list = fields.Count == 0 ? "no fields" : string.Join(", ", fields.Select(f => $"`{f}`"));

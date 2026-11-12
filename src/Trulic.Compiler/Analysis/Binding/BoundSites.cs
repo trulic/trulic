@@ -178,7 +178,7 @@ internal static class BoundSites
     public static IReadOnlyList<BoundSite> Collect(
         ExpressionRoot root, ModuleAnalysis analysis, Func<AstNode, bool> select)
     {
-        var fields = SubjectMemberBindings.FieldTypes(root.PredicateSubject, analysis, root.Node);
+        var fields = SubjectMemberBindings.FieldTypes(root.PredicateSubject, analysis);
         if (fields.Count == 0)
             return Collect(root.Node, root.Scope, analysis, Array.Empty<PathGuard>(), select, null, root.Types);
         var scope = CopyMap(root.Scope);

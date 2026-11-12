@@ -5,8 +5,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// value's members (#1353): <c>Length</c> of an alias over <c>String</c>,
 /// <c>Text</c> of a <c>DayOfWeek</c>, <c>Distinct.Length</c> of a list, and a
 /// byte string's <c>Reverse</c>. A record whose fields are spelled like those
-/// members still reads its fields. A comparison (<c>Length: &gt;= 2</c>) reads
-/// the same member as a value does (<c>Length: 2</c>). Analysis accepts each
+/// members still reads its fields. A member reads as a field does, anywhere
+/// in the item: compared (<c>Length: &gt;= 2</c>), on the right
+/// (<c>2 &lt;= Length</c>), negated, or as a call's receiver. Analysis accepts each
 /// one, so the emitted manifest must compile, and each row must decide on the
 /// value it reads: the holding row passes and the falsified row fails.
 /// </summary>
@@ -50,6 +51,23 @@ public class PatternOverBuiltInResultE2ETests
 
         shape Doc {
           Kind: Markup
+        }
+
+        shape Titled {
+          Kind: Markup
+          Text: String
+        }
+
+        pure Above(n: Integer, floor: Integer): Boolean
+          verify "above its floor" { (n: 3, floor: @Above ) == true }
+        {
+          return n > floor;
+        }
+
+        pure Year(n: Integer): Integer
+          verify "doubled" { (n: 3) == @Year }
+        {
+          return n * 2;
         }
 
         pure Short(): Name
@@ -213,6 +231,44 @@ public class PatternOverBuiltInResultE2ETests
         {
           return Doc { Kind: Text };
         }
+
+        pure Captioned(): Titled
+          verify "a member, then a case its slot asks for" { () is { Text != "" && Kind == @Captioned } }
+        {
+          return Titled { Kind: Text, Text: "x" };
+        }
+
+        pure Flipped(s: String): String
+          verify "a member on the right" { ("ab") is { @Flipped <= Length } }
+        {
+          return s;
+        }
+
+        pure Negated(s: String): String
+          verify "a member under a negation" { ("ab") is { !(Length >= @Negated ) } }
+        {
+          return s;
+        }
+
+        pure Lowered(s: String): String
+          verify "a member as a call's receiver" { ("ab") is { Length: >= 1 && Length.Above(@Lowered ) } }
+        {
+          return s;
+        }
+
+        pure Spelled(d: Date): Date
+          verify "a case's member beside the member it is spelled like" {
+            ("2026-11-10") is { DayOfWeek.Text: == @Spelled }
+          }
+        {
+          return d;
+        }
+
+        pure Dated(d: Date): Date
+          verify "a member beside a function of its name" { ("2026-11-10") is { Year: >= Year(@Dated ) } }
+        {
+          return d;
+        }
         """;
 
     /// <summary>Each function's holding expectation, and a wrong one.</summary>
@@ -251,6 +307,17 @@ public class PatternOverBuiltInResultE2ETests
         ["Written"] = ("Text", "Html"),
         // A compared member read again on the right of another comparison.
         ["Repeats"] = ("[1, 2]", "[1, 1]"),
+        ["Above"] = ("2", "3"),
+        // The first `Text` is the field, the second the case its slot asks for.
+        ["Captioned"] = ("Text", "Html"),
+        ["Flipped"] = ("2", "3"),
+        ["Negated"] = ("3", "2"),
+        ["Lowered"] = ("1", "2"),
+        // `DayOfWeek.Tuesday.Text` names the case, though `DayOfWeek` is a member.
+        ["Spelled"] = ("DayOfWeek.Tuesday.Text", "DayOfWeek.Monday.Text"),
+        ["Year"] = ("6", "7"),
+        // `Year(…)` calls the function; the bare `Year` is the member.
+        ["Dated"] = ("1000", "1014"),
     };
 
     private static string Fixture(string? wrong = null) =>

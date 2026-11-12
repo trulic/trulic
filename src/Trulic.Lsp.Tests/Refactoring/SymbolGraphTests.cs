@@ -674,8 +674,69 @@ public class SymbolGraphTests
 
         Assert.Single(fieldReferences);
         Assert.Equal(9, fieldReferences[0].Span.Line);
+        Assert.Equal(21, fieldReferences[0].Span.Column);
         var inputReference = Assert.Single(parameterReferences);
         Assert.Equal(6, inputReference.Span.Column);
+    }
+
+    // An alias's `Value` over a record reaches the record's fields (#1353).
+    [Fact]
+    public void References_Field_InVerifyPredicate_ThroughAnAliasValue()
+    {
+        var graph = BuildGraph(("file:///alias-value.trulic", """
+            module Refs.AliasValue
+
+            shape Box {
+              Price: Integer
+            }
+
+            type Wrapped: Box
+
+            pure Make(): Wrapped
+              verify "through the alias" {
+                () is { Value.Price: > 0 }
+              }
+            {
+              return Box { Price: 1 };
+            }
+            """));
+
+        var priceInVerify = graph
+            .GetReferences(new SymbolKey(SymbolKind.Field, "Refs.AliasValue", "Box", "Price"))
+            .Where(reference => reference.Usage == UsageKind.InVerify)
+            .ToList();
+
+        var reference = Assert.Single(priceInVerify);
+        Assert.Equal(11, reference.Span.Line);
+    }
+
+    // A built-in member (`Text`) is no reference to a function or a
+    // parameter that shares its name (#1353).
+    [Fact]
+    public void References_VerifyPredicate_ABuiltInMemberIsNoReferenceToItsNamesake()
+    {
+        var graph = BuildGraph(("file:///member-namesake.trulic", """
+            module Refs.MemberNamesake
+
+            pure Text(n: Integer): String {
+              return "x";
+            }
+
+            pure Keep(Length: String): String
+              verify "members" {
+                ("ab") is { Text: == "ab" && Length: >= 2 }
+              }
+            {
+              return Length;
+            }
+            """));
+
+        Assert.DoesNotContain(
+            graph.GetReferences(new SymbolKey(SymbolKind.Function, "Refs.MemberNamesake", "", "Text")),
+            reference => reference.Span.Line == 9);
+        Assert.DoesNotContain(
+            graph.GetReferences(new SymbolKey(SymbolKind.Local, "Refs.MemberNamesake", "Keep", "Length")),
+            reference => reference.Span.Line == 9);
     }
 
     [Fact]

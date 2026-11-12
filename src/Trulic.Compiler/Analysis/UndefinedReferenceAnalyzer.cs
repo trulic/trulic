@@ -122,7 +122,7 @@ public static class UndefinedReferenceAnalyzer
         foreach (var root in Binding.ExpressionRootEnumerator.EmittedNonExecutableValueRoots(module))
         {
             var scope = Scope(root.Scope.Keys);
-            scope.UnionWith(Binding.SubjectMemberBindings.FieldNames(root.PredicateSubject, analysis, root.Node));
+            scope.UnionWith(Binding.SubjectMemberBindings.FieldNames(root.PredicateSubject, analysis));
             Walk(root.Node, scope, context);
         }
         context.PreciseValueScope = false;
@@ -142,7 +142,7 @@ public static class UndefinedReferenceAnalyzer
                 foreach (var root in Binding.ExpressionRootEnumerator.FunctionClaimValueRoots(block, fn))
                 {
                     var scope = Scope(root.Scope.Keys);
-                    scope.UnionWith(Binding.SubjectMemberBindings.FieldNames(root.PredicateSubject, analysis, root.Node));
+                    scope.UnionWith(Binding.SubjectMemberBindings.FieldNames(root.PredicateSubject, analysis));
                     Walk(root.Node, scope, context);
                 }
             }
