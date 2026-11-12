@@ -649,7 +649,7 @@ public class DocSurfacingAndRedactionTests
         Assert.Equal(["  - `20` " + rowText], EmitMarkdown(source).ReplaceLineEndings("\n").Split('\n').Where(l => l.StartsWith("  - `", StringComparison.Ordinal)).ToArray());
         var expectedPayload = tagged
             ? "{\"kind\":\"compares\",\"op\":\"==\",\"value\":{\"kind\":\"shown\",\"text\":\"20\",\"type\":\"Integer\"},\"spelledIs\":true,\"tagged\":{\"tags\":[\"@Mark(N: " + redacted + ")\"]}}"
-            : "{\"kind\":\"matches\",\"items\":[{\"kind\":\"predicate\",\"text\":\"" + redacted + " == 20\"}]}";
+            : "{\"kind\":\"matches\",\"items\":[{\"kind\":\"predicate\",\"condition\":{\"kind\":\"shown\",\"text\":\"" + redacted + " == 20\",\"type\":\"Boolean\"}}]}";
         using var expected = JsonDocument.Parse("{\"inputs\":[{\"value\":{\"kind\":\"shown\",\"text\":\"20\",\"type\":\"Integer\"}}],\"inputTypes\":[\"Integer\"],\"expected\":" + expectedPayload + "}");
         using var actual = JsonDocument.Parse(EmitJson(source));
         var row = actual.RootElement.GetProperty("modules")[0].GetProperty("functions")[0].GetProperty("verifications")[0].GetProperty("assertions")[0];
@@ -770,6 +770,113 @@ public class DocSurfacingAndRedactionTests
         var md = EmitMarkdown(source);
         Assert.Contains("Email: \"bob@example.com\"", md);
         Assert.DoesNotContain("[redacted]", md, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A function whose return carries <c>@Secret</c> or another
+    /// <c>blocks</c> tag returns a value the docs never show (ADR-0017,
+    /// #406): each row's expected result is redacted, in a comparison of any
+    /// operator, a forall claim and a pattern, with the operator, the
+    /// <c>is</c> spelling and the inferred types of its other values kept.
+    /// A rejection is not a returned value, so its payload stays shown, and
+    /// an <c>@PII</c> or untagged return stays shown.
+    /// </summary>
+    [Fact]
+    public void ATaggedReturn_RedactsEachRowsExpectedResult_InEveryFormat()
+    {
+        const string source = """
+            module Test.Returns
+            tag Secret propagates blocks [Logging]
+            tag Vault propagates blocks [Docs]
+            tag PII propagates
+            error E { Bad(Code: Integer) }
+            shape Card {
+              N: Integer
+              M: Integer
+            }
+            pure Token(n: Integer): @Secret Integer
+              rejects E
+              verify "token" {
+                (1) == 7919
+                (2) is 15838
+                (3) is not 4
+                (0) rejects E.Bad(31337)
+              }
+              verify "bound" forall (n) where n > 0 && n < 100 {
+                (n) >= 7919
+              }
+            {
+              if (n == 0) { reject E.Bad(31337); }
+              return n * 7919;
+            }
+            pure Sealed(n: Integer): @Vault Card
+              verify "sealed" { (1) is { N: 4111, M: > 4000 } }
+            {
+              return Card { N: 4111, M: 4500 };
+            }
+            pure Codes(n: Integer): @Secret List<Integer>
+              verify "codes" { (0) == [] }
+            {
+              return [];
+            }
+            pure Mailed(n: Integer): @PII Integer
+              verify "mailed" { (1) == 6007 }
+            {
+              return 6007;
+            }
+            pure Plain(n: Integer): Integer
+              verify "plain" { (1) == 5003 }
+            {
+              return 5003;
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var markdown = DocRender.Markdown(module, config: null, out _, inferred: DocInferredTypes.From(analysis)).ReplaceLineEndings("\n");
+        var json = DocRender.Json([module], analysis);
+        var html = DocRender.Html([module], [new HtmlDocPage("m-Test.Returns", "Test.Returns", markdown, "Test.Returns")], null, "");
+
+        foreach (var (name, text) in new[] { ("markdown", markdown), ("json", json), ("html", html) })
+            foreach (var secret in new[] { "7919", "15838", "4111", "4000" })
+                Assert.False(text.Contains(secret, StringComparison.Ordinal), $"{name} shows {secret}");
+
+        Assert.Equal(
+            [
+                "  - `1` == [redacted]",
+                "  - `2` is [redacted]",
+                "  - `3` is not [redacted]",
+                "  - `0` rejects E.Bad(31337)",
+                "  - `n` >= [redacted] — inferred: `n: Integer`",
+                "  - `1` is { N: [redacted], [redacted] }",
+                "  - `0` == [redacted]",
+                "  - `1` == 6007",
+                "  - `1` == 5003",
+            ],
+            markdown.Split('\n').Where(l => l.StartsWith("  - `", StringComparison.Ordinal)).ToArray());
+        Assert.Contains("<li><code>1</code> == [redacted]</li>", html, StringComparison.Ordinal);
+        Assert.Contains("<li><code>1</code> == 6007</li>", html, StringComparison.Ordinal);
+
+        using var doc = JsonDocument.Parse(json);
+        string Rows(string function) => string.Join("\n", doc.RootElement.GetProperty("modules")[0].GetProperty("functions").EnumerateArray()
+            .Single(f => f.GetProperty("name").GetString() == function)
+            .EnumerateObject().Where(p => p.Name is "verifications" or "forallClaims")
+            .SelectMany(p => p.Value.EnumerateArray()).SelectMany(v => v.GetProperty("assertions").EnumerateArray())
+            .Select(row => JsonSerializer.Serialize(new { expected = row.GetProperty("expected"), inferred = row.TryGetProperty("inferred", out var i) ? i : default(JsonElement?) }, Relaxed)));
+        const string redacted = """{"kind":"redacted"}""";
+        Assert.Equal(string.Join("\n",
+            $$"""{"expected":{"kind":"compares","op":"==","value":{{redacted}}},"inferred":null}""",
+            $$"""{"expected":{"kind":"compares","op":"==","value":{{redacted}},"spelledIs":true},"inferred":null}""",
+            $$"""{"expected":{"kind":"compares","op":"!=","value":{{redacted}},"spelledIs":true},"inferred":null}""",
+            """{"expected":{"kind":"rejects","value":{"kind":"shown","text":"E.Bad(31337)","type":"E"}},"inferred":null}""",
+            $$"""{"expected":{"kind":"compares","op":">=","value":{{redacted}}},"inferred":[{"value":"n","type":"Integer"}]}"""), Rows("Token"));
+        Assert.Equal(
+            $$"""{"expected":{"kind":"matches","items":[{"kind":"field","path":"N","value":{{redacted}}},{"kind":"predicate","condition":{{redacted}}}]},"inferred":null}""",
+            Rows("Sealed"));
+        Assert.Equal($$"""{"expected":{"kind":"compares","op":"==","value":{{redacted}}},"inferred":null}""", Rows("Codes"));
+        Assert.Equal("""{"expected":{"kind":"compares","op":"==","value":{"kind":"shown","text":"6007","type":"Integer"}},"inferred":null}""", Rows("Mailed"));
+        Assert.Equal("""{"expected":{"kind":"compares","op":"==","value":{"kind":"shown","text":"5003","type":"Integer"}},"inferred":null}""", Rows("Plain"));
+        DocArtifactSchemaTests.AssertConformsToSchema(json);
     }
 
     /// <summary>

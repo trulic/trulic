@@ -1862,7 +1862,7 @@ public class DocumentationJsonEmitterTests
             .GetProperty("items");
         Assert.Equal(2, fields.GetArrayLength());
         Assert.Equal("predicate", fields[0].GetProperty("kind").GetString());
-        Assert.Equal("Count >= 0", fields[0].GetProperty("text").GetString());
+        Assert.Equal("Count >= 0", fields[0].GetProperty("condition").GetProperty("text").GetString());
         Assert.False(fields[0].TryGetProperty("path", out _));
         Assert.Equal("Count", fields[1].GetProperty("path").GetString());
     }

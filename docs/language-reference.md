@@ -8769,7 +8769,9 @@ non-configurable policy:
 - **`@Secret`** (and any tag carrying a `blocks [...]` clause): sample values and
   verify literals are **always redacted**. A page shows `[redacted]`; `docs.json`
   holds the value as `{ "kind": "redacted" }`, and inside a shown value a tagged
-  field reads `[redacted]` without quotes. The mutation evidence of a page reads
+  field reads `[redacted]` without quotes. A row of a function whose return
+  carries such a tag shows its expected result as `[redacted]`, with its
+  operator kept; a rejection's payload is no returned value. The mutation evidence of a page reads
   as `[redacted]` where its text could show such a value. This is
   non-configurable and pinned by emitter tests, so a credential in an `example`
   block never reaches published docs. The redaction follows the whole module

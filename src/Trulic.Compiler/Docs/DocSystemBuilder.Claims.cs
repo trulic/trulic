@@ -40,31 +40,39 @@ public static partial class DocSystemBuilder
         return built;
     }
 
+    /// <summary>
+    /// What a function's rows hold that the docs never show (#406,
+    /// ADR-0017): <see cref="Inputs"/> names the inputs of a row bound to a
+    /// redacting parameter, and <see cref="Result"/> is true when the
+    /// function's return carries a redacting tag, so each row's expected
+    /// result is redacted. A rejection is not a returned value.
+    /// </summary>
+    private sealed record RowRedaction(Func<VerifyAssertion, IReadOnlyCollection<int>?> Inputs, bool Result);
+
     /// <summary>A verify block, with the outcome the build filed under
-    /// <paramref name="target"/>. <paramref name="redactedFor"/> names the
-    /// inputs of a row that hold a redacting parameter's value;
-    /// <paramref name="notAllowed"/> reads a transitions block's row that
-    /// expects the block's own refusal.</summary>
+    /// <paramref name="target"/>. <paramref name="redaction"/> is a
+    /// function's; <paramref name="notAllowed"/> reads a transitions block's
+    /// row that expects the block's own refusal.</summary>
     private static DocVerification Verification(
         ModuleScope scope,
         VerifyBlock block,
         string target,
-        Func<VerifyAssertion, IReadOnlyCollection<int>?>? redactedFor,
+        RowRedaction? redaction,
         Func<VerifyAssertion, DocNotAllowed?>? notAllowed) =>
         new(block.Name,
             Docs(block.Doc),
             ResultOf(scope, target, DocVerificationStatus.Verify, block.Location),
-            [.. block.Assertions.Select(assertion => Assertion(scope, assertion, redactedFor?.Invoke(assertion), notAllowed))],
+            [.. block.Assertions.Select(assertion => Assertion(scope, assertion, redaction, notAllowed))],
             block.Fulfills.ToList());
 
     /// <summary>A <c>verify … forall</c> claim.</summary>
     private static DocForallClaim Forall(
-        ModuleScope scope, ForallBlock block, string target, Func<VerifyAssertion, IReadOnlyCollection<int>?>? redactedFor) =>
+        ModuleScope scope, ForallBlock block, string target, RowRedaction? redaction) =>
         new(block.Name,
             ResultOf(scope, target, DocVerificationStatus.Forall, block.Location),
             [.. block.Bindings.Select(binding => new DocBinding(binding.Name, binding.Type?.Format()))],
             block.Where is null ? null : TrulicExpressionFormatter.Format(block.Where),
-            [.. block.Assertions.Select(assertion => Assertion(scope, assertion, redactedFor?.Invoke(assertion), notAllowed: null))],
+            [.. block.Assertions.Select(assertion => Assertion(scope, assertion, redaction, notAllowed: null))],
             block.Fulfills.ToList());
 
     /// <summary>The result the build's run gave a claim (#407, #1392): not
@@ -79,13 +87,14 @@ public static partial class DocSystemBuilder
     /// <summary>
     /// One row: its inputs as written, the state a row of facts folds from,
     /// the type of each input, and its expected outcome. A value written at
-    /// a tagged field reads as the placeholder (ADR-0017, review N20), and an
-    /// input at <paramref name="redacted"/> holds a redacting parameter's
-    /// value, which never reaches the model (#406).
+    /// a tagged field reads as the placeholder (ADR-0017, review N20), and a
+    /// value <paramref name="redaction"/> names never reaches the model (#406).
     /// </summary>
     private static DocAssertion Assertion(
-        ModuleScope scope, VerifyAssertion assertion, IReadOnlyCollection<int>? redacted, Func<VerifyAssertion, DocNotAllowed?>? notAllowed)
+        ModuleScope scope, VerifyAssertion assertion, RowRedaction? redaction, Func<VerifyAssertion, DocNotAllowed?>? notAllowed)
     {
+        var redacted = redaction?.Inputs(assertion);
+        var redactsResult = redaction?.Result == true;
         if (DocTaggedFields.Current is { } tagged)
             assertion = tagged.Redact(assertion);
 
@@ -114,7 +123,7 @@ public static partial class DocSystemBuilder
         var expected = assertion.Expected;
         var inferred = assertion.Inputs
             .Where((_, i) => !IsRedacted(i))
-            .Append(expected.EqualityValue)
+            .Append(redactsResult ? null : expected.EqualityValue)
             .Append(expected.RejectsValue)
             .Where(value => value is not null)
             .Select(value => value is FieldAssignment named ? named.Value : value!)
@@ -129,7 +138,7 @@ public static partial class DocSystemBuilder
             written,
             from is null ? null : TrulicExpressionFormatter.Format(from),
             inputTypes.All(type => type is not null) ? inputTypes.Select(type => type!).ToList() : null,
-            Expected(scope, expected),
+            Expected(scope, expected, redactsResult),
             inferred,
             // Read from the redacted row: its subject can hold a tagged field's value.
             notAllowed?.Invoke(assertion));
@@ -150,10 +159,16 @@ public static partial class DocSystemBuilder
     /// <summary>
     /// The expected outcome of a row: a comparison, which alone carries the
     /// <c>emits</c> and <c>tagged</c> forms; a pattern; or a rejection. A
-    /// form the parser does not produce stops the build.
+    /// form the parser does not produce stops the build. When
+    /// <paramref name="redactsResult"/>, each value a comparison or a pattern
+    /// states of the returned value is redacted; the operator, the spelling,
+    /// the events and the tags stay, and a rejection's payload is no
+    /// returned value.
     /// </summary>
-    private static DocExpected Expected(ModuleScope scope, VerifyExpectation expected)
+    private static DocExpected Expected(ModuleScope scope, VerifyExpectation expected, bool redactsResult)
     {
+        DocValue Result(AstNode value) => redactsResult ? new DocValue.Redacted() : Value(scope, value);
+
         if (expected.EqualityValue is { } equality)
         {
             // The shared tag formatter keeps a parameterized tag's arguments
@@ -163,7 +178,7 @@ public static partial class DocSystemBuilder
                 : null;
             return new DocExpected.Compares(
                 Comparison(expected.ComparisonOp),
-                Value(scope, equality),
+                Result(equality),
                 // `is value tagged [...]` is written with `is`.
                 expected.SpelledIs || tagged is not null,
                 expected.EmitsValues?.Select(TrulicExpressionFormatter.Format).ToList(),
@@ -174,8 +189,8 @@ public static partial class DocSystemBuilder
         if (expected.PatternItems is { } items)
             return new DocExpected.Matches([.. items.Select(item => item switch
             {
-                { Field: { } field } => (DocPatternItem)new DocPatternItem.Field(string.Join(".", field.Path), Value(scope, field.Value)),
-                { Predicate: { } predicate } => new DocPatternItem.Predicate(TrulicExpressionFormatter.Format(predicate)),
+                { Field: { } field } => (DocPatternItem)new DocPatternItem.Field(string.Join(".", field.Path), Result(field.Value)),
+                { Predicate: { } predicate } => new DocPatternItem.Predicate(Result(predicate)),
                 _ => throw new InvalidOperationException("a pattern item is a field or a predicate"),
             })]);
         if (expected.RejectsValue is { } rejects)

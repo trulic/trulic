@@ -41727,11 +41727,19 @@
                       },
                       {
                         "kind": "predicate",
-                        "text": "Total > 30.00"
+                        "condition": {
+                          "kind": "shown",
+                          "text": "Total > 30.00",
+                          "type": "Boolean"
+                        }
                       },
                       {
                         "kind": "predicate",
-                        "text": "Items.contains(LineItem.Standard)"
+                        "condition": {
+                          "kind": "shown",
+                          "text": "Items.contains(LineItem.Standard)",
+                          "type": "Boolean"
+                        }
                       }
                     ]
                   }

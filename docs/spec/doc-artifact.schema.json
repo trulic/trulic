@@ -2185,16 +2185,16 @@
           "description": "A Boolean predicate item (`Total > 50.00`, `Items.contains(x)`).",
           "required": [
             "kind",
-            "text"
+            "condition"
           ],
           "additionalProperties": false,
           "properties": {
             "kind": {
               "const": "predicate"
             },
-            "text": {
-              "type": "string",
-              "description": "The predicate, rendered as source."
+            "condition": {
+              "$ref": "#/$defs/value",
+              "description": "The predicate, rendered as source; redacted when the function's return carries a redacting tag."
             }
           }
         }
@@ -3305,7 +3305,7 @@
         },
         {
           "type": "object",
-          "description": "A value bound to a parameter or a field that carries `@Secret` or another `blocks [...]` tag. The docs leave it out.",
+          "description": "A value the docs leave out: one bound to a parameter or a field that carries `@Secret` or another `blocks [...]` tag, or the result of a function whose return carries one.",
           "required": [
             "kind"
           ],

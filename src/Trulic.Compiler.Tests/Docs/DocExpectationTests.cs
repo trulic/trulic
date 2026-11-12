@@ -91,7 +91,7 @@ public class DocExpectationTests
                 $$$"""{"kind":"compares","op":"<=","value":{{{V("n")}}}}""",
                 $$$"""{"kind":"compares","op":">","value":{{{V("0")}}}}""",
                 $$$"""{"kind":"compares","op":">=","value":{{{V("1")}}}}""",
-                $$$"""{"kind":"matches","items":[{"kind":"field","path":"N","value":{{{V("1")}}}},{"kind":"predicate","text":"M > 0"}]}""",
+                $$$"""{"kind":"matches","items":[{"kind":"field","path":"N","value":{{{V("1")}}}},{"kind":"predicate","condition":{"kind":"shown","text":"M > 0","type":"Boolean"}}]}""",
                 $$$"""{"kind":"compares","op":"==","value":{{{V("5")}}},"emits":["Evt.Ticked(5)"]}""",
             ],
             rows);

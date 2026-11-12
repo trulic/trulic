@@ -337,9 +337,9 @@ public class DocArtifactSchemaTests
 
         Assert.True(item.Evaluate(JsonNode.Parse("""{"kind":"field","path":"Total","value":{"kind":"shown","text":"60.00"}}""")).IsValid);
         Assert.True(item.Evaluate(JsonNode.Parse("""{"kind":"field","path":"Pin","value":{"kind":"redacted"}}""")).IsValid);
-        Assert.True(item.Evaluate(JsonNode.Parse("""{"kind":"predicate","text":"Total > 50.00"}""")).IsValid);
+        Assert.True(item.Evaluate(JsonNode.Parse("""{"kind":"predicate","condition":{"kind":"shown","text":"Total > 50.00","type":"Boolean"}}""")).IsValid);
 
-        Assert.False(item.Evaluate(JsonNode.Parse("""{"kind":"predicate","text":"Total > 50.00","value":{"kind":"redacted"}}""")).IsValid);
+        Assert.False(item.Evaluate(JsonNode.Parse("""{"kind":"predicate","condition":{"kind":"redacted"},"value":{"kind":"redacted"}}""")).IsValid);
         Assert.False(item.Evaluate(JsonNode.Parse("""{"kind":"field","path":"Total"}""")).IsValid);
         Assert.False(item.Evaluate(JsonNode.Parse("""{"kind":"field","path":"Total","value":"60.00"}""")).IsValid);
         Assert.False(item.Evaluate(JsonNode.Parse("""{"path":"Total","value":{"kind":"shown","text":"60.00"}}""")).IsValid);
@@ -387,7 +387,7 @@ public class DocArtifactSchemaTests
                      $$$"""{"kind":"compares","op":"==","value":{{{value}}},"spelledIs":true,"tagged":{"tags":["@T"]}}""",
                      $$$"""{"kind":"compares","op":"==","value":{{{value}}},"spelledIs":true,"tagged":{"tags":["@T"],"not":true}}""",
                      """{"kind":"compares","op":"==","value":{"kind":"redacted"}}""",
-                     """{"kind":"matches","items":[{"kind":"predicate","text":"Total > 1"}]}""",
+                     """{"kind":"matches","items":[{"kind":"predicate","condition":{"kind":"redacted"}}]}""",
                      $$$"""{"kind":"rejects","value":{{{value}}}}""",
                  })
             Assert.True(expected.Evaluate(JsonNode.Parse(valid)).IsValid, valid);

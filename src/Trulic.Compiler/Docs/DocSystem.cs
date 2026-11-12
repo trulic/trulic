@@ -565,8 +565,8 @@ public abstract record DocValue
         [property: Description("The type the typing pass gives the value, as a program writes it (#1241, D5). Absent when the analysis gives it none.")]
         string? Type) : DocValue;
 
-    /// <summary>A value bound to a parameter or a field that carries a redacting tag.</summary>
-    [Description("A value bound to a parameter or a field that carries `@Secret` or another `blocks [...]` tag. The docs leave it out.")]
+    /// <summary>A value bound to a parameter, a field or a return that carries a redacting tag.</summary>
+    [Description("A value the docs leave out: one bound to a parameter or a field that carries `@Secret` or another `blocks [...]` tag, or the result of a function whose return carries one.")]
     public sealed record Redacted : DocValue
     {
         internal Redacted() { }
@@ -736,8 +736,8 @@ public abstract record DocPatternItem
     /// <summary>A Boolean predicate item.</summary>
     [Description("A Boolean predicate item (`Total > 50.00`, `Items.contains(x)`).")]
     public sealed record Predicate(
-        [property: Description("The predicate, rendered as source.")]
-        string Text) : DocPatternItem;
+        [property: Description("The predicate, rendered as source; redacted when the function's return carries a redacting tag.")]
+        DocValue Condition) : DocPatternItem;
 }
 
 /// <summary>A value of a row and the type its text does not name.</summary>

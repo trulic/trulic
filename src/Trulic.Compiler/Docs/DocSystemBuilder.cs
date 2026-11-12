@@ -275,7 +275,7 @@ public static partial class DocSystemBuilder
             Docs(alias.Doc),
             alias.BaseType.Format(),
             Checks(alias.Checks, "/types/" + alias.Name, alias.Name),
-            [.. alias.VerifyBlocks.Select(block => Verification(scope, block, target, redactedFor: null, notAllowed: null))]);
+            [.. alias.VerifyBlocks.Select(block => Verification(scope, block, target, redaction: null, notAllowed: null))]);
     }
 
     private static DocVariant Variant(UnionVariant variant, bool injected) =>
@@ -404,8 +404,9 @@ public static partial class DocSystemBuilder
         var target = scope.TargetOf(function.Name);
         var diagnostics = scope.DiagnosticsOf(function);
         var run = scope.Context.Run;
-        IReadOnlyCollection<int>? RedactedFor(VerifyAssertion assertion) =>
-            RedactedInputIndexes(function.Params, scope.Context.RedactingTagNames, assertion, scope.Analysis.Typed.RowSlotOf);
+        var redaction = new RowRedaction(
+            assertion => RedactedInputIndexes(function.Params, scope.Context.RedactingTagNames, assertion, scope.Analysis.Typed.RowSlotOf),
+            DocRedaction.ShouldRedact(function.ReturnTags, scope.Context.RedactingTagNames));
 
         // #751: `rejects A | B` is a set of channels. An extern's effective
         // clause holds the one channel it injects too.
@@ -426,12 +427,12 @@ public static partial class DocSystemBuilder
         var verifications = function.VerifyBlocks.Select(block =>
         {
             CheckTrackers(scope.Context, block.Fulfills, block.Location, diagnostics);
-            return Verification(scope, block, target, RedactedFor, notAllowed: null);
+            return Verification(scope, block, target, redaction, notAllowed: null);
         }).ToList();
         var foralls = function.ForallBlocks.Select(block =>
         {
             CheckTrackers(scope.Context, block.Fulfills, block.Location, diagnostics);
-            return Forall(scope, block, target, RedactedFor);
+            return Forall(scope, block, target, redaction);
         }).ToList();
 
         var credit = run.CallerCredit is not null && run.CallerCredit.TryGetValue(target, out var measured) ? measured : null;

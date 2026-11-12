@@ -49,12 +49,12 @@ public static partial class DocSystemBuilder
         var verifications = transitions.VerifyBlocks.Select(block =>
         {
             CheckTrackers(scope.Context, block.Fulfills, block.Location, diagnostics);
-            return Verification(scope, block, target, redactedFor: null, assertion => NotAllowed(assertion, stateUnion));
+            return Verification(scope, block, target, redaction: null, assertion => NotAllowed(assertion, stateUnion));
         }).ToList();
         var foralls = transitions.ForallBlocks.Select(block =>
         {
             CheckTrackers(scope.Context, block.Fulfills, block.Location, diagnostics);
-            return Forall(scope, block, target, redactedFor: null);
+            return Forall(scope, block, target, redaction: null);
         }).ToList();
 
         IReadOnlyList<string>? factStates = transitions.WholeRecord ? null : states;

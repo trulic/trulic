@@ -1192,7 +1192,7 @@ public static class DocumentationMarkdownEmitter
         DocExpected.Matches matches => "is { " + string.Join(", ", matches.Items.Select(item => item switch
         {
             DocPatternItem.Field field => $"{field.Path}: {ValueText(field.Value)}",
-            DocPatternItem.Predicate predicate => predicate.Text,
+            DocPatternItem.Predicate predicate => ValueText(predicate.Condition),
             _ => throw new ArgumentOutOfRangeException(nameof(expected), item, "not a pattern item"),
         })) + " }",
         DocExpected.Rejects rejects => "rejects " + ValueText(rejects.Value),

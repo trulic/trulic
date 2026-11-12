@@ -36,7 +36,10 @@ discriminator, and the schema states it as `oneOf`.
   `{ "kind": "redacted" }`. A row's `inputs[]` are
   `{ "path"?, "value" }`: `path` is the name a named input writes. A value
   at a redacting parameter or field is `redacted` and no longer the text
-  `[redacted]`; an authored string `"[redacted]"` is `shown`. An example
+  `[redacted]`; an authored string `"[redacted]"` is `shown`. A row of a
+  function whose return carries a redacting tag now redacts its expected
+  result (the compared value, each pattern item); before, it showed it.
+  A rejection's payload is no returned value and stays shown. An example
   assignment's `value` is a value; `redacted` and `valueType` are removed.
   Inside a shown value, a value at a tagged field still reads `[redacted]`
   without quotes.
@@ -47,7 +50,7 @@ discriminator, and the schema states it as `oneOf`.
   `pattern` and `unknown` kinds and `comparisonOp`, `valueType`,
   `fields`, `taggedWith` and `notTagged` are removed.
 - A pattern item is `{ "kind": "field", "path", "value" }` or
-  `{ "kind": "predicate", "text" }`.
+  `{ "kind": "predicate", "condition" }`, where `condition` is a value.
 
 ## 0.35 — Type alias requirement links and outcomes
 
