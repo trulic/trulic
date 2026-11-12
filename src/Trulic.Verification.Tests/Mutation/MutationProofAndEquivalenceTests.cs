@@ -760,6 +760,288 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             assessment);
     }
 
+    /// <summary>
+    /// Checks for one member are one outcome even when a transposition changes
+    /// the first failure. Payloads can widen an Integer to a Rational exactly.
+    /// </summary>
+    [Theory]
+    [InlineData("Neg", "E.Neg", "E.Neg", "E.Neg", "E.Neg", "E.Neg")]
+    [InlineData("Neg(At: Integer)", "E.Neg(0)", "E.Neg { At: 0 }", "E.Neg(0)", "E.Neg(0)", "E.Neg(0)")]
+    [InlineData("Neg(At: Rational)", "E.Neg(n)", "E.Neg(n * 1.0)", "E.Neg(1.0)", "E.Neg(1.0)", "E.Neg(1.0)")]
+    [InlineData("Neg(At: Rational)", "E.Neg(a + b)", "E.Neg { At: a + b }", "E.Neg(-1.0)", "E.Neg(-1.0)", "E.Neg(-2.0)")]
+    public void Equivalence_TransposingOverTwoCalleeChecksThatRejectAlike_IsProved(
+        string member, string first, string second, string firstRow, string secondRow, string outerRow)
+    {
+        var transpositions = CalleeCheckTranspositions(member, first, second, firstRow, secondRow, outerRow);
+
+        Assert.Equal(2, transpositions.Count);
+        Assert.All(transpositions, AssertProved);
+    }
+
+    [Theory]
+    [InlineData("NegA\n  NegB", "E.NegA", "E.NegB", "E.NegA", "E.NegB", "E.NegA")]
+    [InlineData("Neg(At: Integer)", "E.Neg(1)", "E.Neg { At: 2 }", "E.Neg(1)", "E.Neg(2)", "E.Neg(1)")]
+    [InlineData("Neg(At: Rational)", "E.Neg(n)", "E.Neg(a - a + 1.0)", "E.Neg(1.0)", "E.Neg(1.0)", "E.Neg(1.0)")]
+    [InlineData("Neg(At: Rational)", "E.Neg(a - b)", "E.Neg { At: a - b }", "E.Neg(-1.0)", "E.Neg(1.0)", "E.Neg(0.0)")]
+    public void Equivalence_TransposingOverTwoCalleeChecksThatRejectApart_IsDisproved(
+        string member, string first, string second, string firstRow, string secondRow, string outerRow)
+    {
+        var transpositions = CalleeCheckTranspositions(member, first, second, firstRow, secondRow, outerRow);
+
+        Assert.Equal(2, transpositions.Count);
+        Assert.All(transpositions, AssertDisprovedWithARejectsRow);
+    }
+
+    /// <summary>A message on a fieldless alias rejection is not payload because
+    /// the emitted value drops it.</summary>
+    [Fact]
+    public void Equivalence_TwoCalleeChecksThatNameOneAliasRejectionWithMessages_AreOneOutcome()
+    {
+        var transpositions = OuterTranspositions("""
+            module Probe.CalleeChecks
+            type WireId: Integer
+              check value >= 0 rejects OutOfRange("a wire id is non-negative")
+              verify "wire" {
+                (0) == 0
+                (-1) rejects OutOfRange
+              }
+            pure Inner(a: Integer, b: Integer): Integer
+              rejects WireId.OutOfRange
+              check a >= 0 rejects WireId.OutOfRange("first")
+              check b >= 0 rejects WireId.OutOfRange("second")
+              verify "inner" {
+                (1, 2) == 3
+                (0, 0) == 0
+                (-1, 0) rejects WireId.OutOfRange
+                (0, -1) rejects WireId.OutOfRange
+              }
+            { return a + b; }
+            pure Outer(a: Integer, b: Integer): Boolean
+              rejects WireId.OutOfRange
+              verify "outer" {
+                (1, 2) == true
+                (0, 0) == true
+                (-1, -1) rejects WireId.OutOfRange
+              }
+            { return Inner(a, b) >= 0; }
+            """);
+
+        Assert.Equal(2, transpositions.Count);
+        Assert.All(transpositions, AssertProved);
+    }
+
+    [Theory]
+    [InlineData("""
+            pure Inner(a: Rational, b: Rational): Rational
+              rejects E
+              check a >= 0.0 rejects E.Neg
+              check b >= 0.0 rejects E.Neg
+              verify "inner" {
+                (1.0, 2.0) == 4.0
+                (-1.0, 0.0) rejects E.Neg
+                (0.0, -1.0) rejects E.Neg
+              }
+            { return a * 2.0 + b; }
+            pure Mid(a: Rational, b: Rational): Rational
+              rejects E
+              verify "mid" {
+                (1.0, 2.0) == 5.0
+                (-1.0, -1.0) rejects E.Neg
+              }
+            { return Inner(a, b) + 1.0; }
+            pure Outer(a: Rational, b: Rational): Boolean
+              rejects E
+              verify "outer" {
+                (1.0, 2.0) == true
+                (-1.0, -1.0) rejects E.Neg
+              }
+            { return Mid(a, b) >= 0.0; }
+            """, 2)]
+    [InlineData("""
+            pure First(x: Rational): Rational
+              rejects E
+              check x >= 0.0 rejects E.Neg
+              verify "first" {
+                (1.0) == 1.0
+                (-1.0) rejects E.Neg
+              }
+            { return x; }
+            pure Second(y: Rational): Rational
+              rejects E
+              check y >= 0.0 rejects E.Neg
+              verify "second" {
+                (1.0) == 1.0
+                (-1.0) rejects E.Neg
+              }
+            { return y; }
+            pure Outer(a: Rational, b: Rational): Boolean
+              rejects E
+              verify "outer" {
+                (1.0, 2.0) == true
+                (-1.0, -1.0) rejects E.Neg
+              }
+            { return First(a) + Second(b) >= 0.0; }
+            """, 1)]
+    public void Equivalence_CalleeChecksOfOneMember_AreOneOutcomeAcrossCallees(string declarations, int count)
+    {
+        var transpositions = OuterTranspositions("module Probe.CalleeChecks\nerror E {\n  Neg\n}\n" + declarations);
+
+        Assert.Equal(count, transpositions.Count);
+        Assert.All(transpositions, AssertProved);
+    }
+
+    [Fact]
+    public void Equivalence_TheFirstFailureAcrossInterleavedMembers_IsCompared()
+    {
+        var transpositions = OuterTranspositions("""
+            module Probe.CalleeChecks
+            error E {
+              Neg
+              Big
+            }
+            pure Inner(a: Rational, b: Rational): Rational
+              rejects E
+              check a >= 0.0 rejects E.Neg
+              check b <= 10.0 rejects E.Big
+              check b >= 0.0 rejects E.Neg
+              verify "inner" {
+                (1.0, 2.0) == 4.0
+                (0.0, 0.0) == 0.0
+                (-1.0, 0.0) rejects E.Neg
+                (0.0, 11.0) rejects E.Big
+                (0.0, -1.0) rejects E.Neg
+              }
+            { return a * 2.0 + b; }
+            pure Outer(a: Rational, b: Rational): Boolean
+              rejects E
+              verify "outer" {
+                (1.0, 2.0) == true
+                (0.0, 0.0) == true
+                (-1.0, -1.0) rejects E.Neg
+                (11.0, 11.0) rejects E.Big
+              }
+            { return Inner(a, b) >= 0.0; }
+            """);
+
+        Assert.Equal(2, transpositions.Count);
+        Assert.All(transpositions, AssertDisprovedWithARejectsRow);
+    }
+
+    /// <summary>
+    /// A record payload is compared by the record's declared equality, field
+    /// by field, as the run compares it. Compared as one solver value, two
+    /// records with equal fields could differ, and Z3 told apart a variant
+    /// whose rejections the run found equal: a locked TRULIC3024.
+    /// </summary>
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void Equivalence_ACalleeRecordPayload_IsComparedByItsFields(bool twoChecks, bool sameInputs)
+    {
+        var transpositions = OuterTranspositions(RecordPayloadModule(twoChecks ? "E.Neg(y)" : null, sameInputs));
+
+        Assert.Equal(2, transpositions.Count);
+        Assert.All(transpositions, AssertProved);
+    }
+
+    /// <summary>
+    /// Both checks reject with Inner's first argument, so the transposed call
+    /// rejects with the other record, whose Flag differs: a caller sees it.
+    /// </summary>
+    [Fact]
+    public void Equivalence_ACalleeRecordPayloadWithAnotherField_IsDisproved()
+    {
+        var transpositions = OuterTranspositions(RecordPayloadModule("E.Neg(x)", sameInputs: false));
+
+        Assert.Equal(2, transpositions.Count);
+        Assert.All(transpositions, AssertDisprovedWithARejectsRow);
+    }
+
+    private static string RecordPayloadModule(string? second, bool sameInputs) => $$"""
+        module Probe.CalleeChecks
+        shape R {
+          Flag: Boolean
+        }
+        error E {
+          Neg(Item: R)
+          Diff
+        }
+        pure Inner(x: R, y: R): Integer
+          rejects E
+          check x.Flag rejects E.Neg(x)
+          {{(second is null ? "" : $"check y.Flag rejects {second}")}}
+          verify "inner" {
+            (R { Flag: true }, R { Flag: true }) == 1
+            (R { Flag: false }, R { Flag: true }) rejects E.Neg
+            {{(second is null ? "" : "(R { Flag: true }, R { Flag: false }) rejects E.Neg")}}
+          }
+        { return 1; }
+        pure Outer(p: R, q: R): Boolean
+          rejects E
+          {{(sameInputs ? "check p == q rejects E.Diff" : "")}}
+          verify "outer" {
+            (R { Flag: true }, R { Flag: true }) == true
+            (R { Flag: false }, R { Flag: false }) rejects E.Neg
+            {{(sameInputs ? "(R { Flag: true }, R { Flag: false }) rejects E.Diff" : "")}}
+          }
+        { return Inner(p, q) >= 0; }
+        """;
+
+    private static void AssertProved(EquivalenceAssessment assessment)
+    {
+        Assert.Equal(EquivalenceVerdict.Proved, assessment.Verdict);
+        Assert.Null(assessment.DiagnosticCode);
+        Assert.Null(assessment.Cause);
+    }
+
+    private static void AssertDisprovedWithARejectsRow(EquivalenceAssessment assessment)
+    {
+        Assert.Equal(EquivalenceVerdict.Disproved, assessment.Verdict);
+        Assert.Null(assessment.DiagnosticCode);
+        Assert.Null(assessment.Cause);
+        Assert.Null(assessment.Sampling);
+        Assert.Matches(@"\) rejects E\.\w+(\(.+\))?$", assessment.Row);
+    }
+
+    private List<EquivalenceAssessment> CalleeCheckTranspositions(
+        string member, string first, string second, string firstRow, string secondRow, string outerRow) =>
+        OuterTranspositions($$"""
+            module Probe.CalleeChecks
+            error E {
+              {{member}}
+            }
+            pure Inner(a: Rational, b: Rational, n: Integer): Rational
+              rejects E
+              check a >= 0.0 rejects {{first}}
+              check b >= 0.0 rejects {{second}}
+              verify "inner" {
+                (1.0, 2.0, 1) == 4.0
+                (0.0, 0.0, 1) == 0.0
+                (-1.0, 0.0, 1) rejects {{firstRow}}
+                (0.0, -1.0, 1) rejects {{secondRow}}
+              }
+            { return a * 2.0 + b; }
+            pure Outer(a: Rational, b: Rational, n: Integer): Boolean
+              rejects E
+              verify "outer" {
+                (1.0, 2.0, 1) == true
+                (0.0, 0.0, 1) == true
+                (-1.0, -1.0, 1) rejects {{outerRow}}
+              }
+            { return Inner(a, b, n) >= 0.0; }
+            """);
+
+    private List<EquivalenceAssessment> OuterTranspositions(string source)
+    {
+        using var runner = new MutationRunner();
+        return runner.Run(Baseline(source)).Variants
+            .Where(v => v.Variant.TargetFqn == "Probe.CalleeChecks.Outer"
+                && v.Variant.Op is MutationOp.ParameterTransposition or MutationOp.ArgumentTransposition)
+            .Select(v => v.EquivalenceAssessment!)
+            .ToList();
+    }
+
     [Fact]
     public void Equivalence_ANegativeWitness_IsReadIntoTheRow()
     {

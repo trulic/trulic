@@ -402,8 +402,8 @@ public sealed partial class ConjectureSampler
                 var kinds = RejectionChannels.Of(rejected.Owner, scope.Domains).Kinds
                     .Where(kind => kind.Variant.Name == form.Variant && (form.Owner is null || written is not null && kind.Group.SameAs(written))).ToArray();
                 if (kinds.Length != 1) return new(ObservationKind.Unknown, "ambiguous rejection identity");
-                var payload = form.PositionalPayload ?? (form.NamedPayload is { } named
-                    ? kinds[0].Variant.Fields.Select(field => named.Single(value => value.Path.Count == 1 && value.Path[0] == field.Name).Value).ToArray() : []);
+                var payload = RejectionForms.PayloadOf(form, kinds[0]);
+                if (payload is null) return new(ObservationKind.Unknown, "unreadable rejection payload");
                 var payloadInterpreter = calls.InterpreterFor(rejected.Owner);
                 return new(ObservationKind.Rejected, new VariantValue(
                     kinds[0].Identity, form.Variant,
