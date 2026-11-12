@@ -5417,6 +5417,14 @@ channel is a whole declared error (`MathError`), one member of a declared error
 than one owner, the generated C# error type is one union for each function,
 `<Function>Rejection`, with one variant for each owner.
 
+**A rejection names its member with its type.** A function's or an extern's
+`check`, a `reject` statement, and a transition's `check` and `otherwise
+rejects` write a member of a declared error with its type:
+`check d != 0 rejects MathError.DivideByZero`. A bare member names no error
+type, so it is **`TRULIC2095`**, as for a fact (§3.6.1). The bare name of an
+alias's rejection names that rejection (§3.3). A `rejects` row may name a
+member bare (§6.1.3).
+
 **The rejection channel is a declaration, not a name.** A caller may propagate a
 callee's rejection only when each rejection the callee's clause carries is also
 in the caller's clause (set inclusion), and two rejections are the same only

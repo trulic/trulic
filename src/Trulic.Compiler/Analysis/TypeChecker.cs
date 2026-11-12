@@ -92,13 +92,16 @@ public sealed partial class TypeChecker
                 case ShapeDecl s:
                     CheckShape(s);
                     CheckInlineRejectionNames(s);
+                    CheckBareMembers(s.Transitions);
                     break;
                 case EntityDecl en:
                     CheckEntity(en);
                     CheckInlineRejectionNames(en);
+                    CheckBareMembers(en.Transitions);
                     break;
                 case UnionDecl u:
                     CheckUnion(u);
+                    CheckBareMembers(u.Transitions);
                     break;
                 case EnumDecl en:
                     CheckEnum(en);
@@ -121,6 +124,8 @@ public sealed partial class TypeChecker
                     break;
                 case FunctionDecl f:
                     CheckFunction(f);
+                    CheckBareMembers($"function '{f.Name}'", f.Checks.Select(c => c.RejectsExpr)
+                        .Concat(f.Body is null ? [] : RejectionSites.FindRejectStatements(f.Body).Select(r => r.Error)));
                     break;
                 case TagDecl t:
                     CheckTag(t);
@@ -1574,6 +1579,54 @@ public sealed partial class TypeChecker
                 Help = member is not null
                     ? $"Name the declared member, `rejects {member.Name}.{form.Variant}`, or rename the {lowered}'s rejection."
                     : $"Rename the {lowered}'s rejection.",
+            });
+        }
+    }
+
+    /// <summary>The commands' checks and <c>otherwise</c> of a transitions
+    /// block. A fact's check is <see cref="TransitionFacts"/>'s, with the
+    /// same code.</summary>
+    private void CheckBareMembers(TransitionsBlock? transitions)
+    {
+        if (transitions is null)
+            return;
+        foreach (var entry in transitions.Entries)
+            CheckBareMembers($"transition '{entry.Name}'", entry.Arrows
+                .SelectMany(arrow => arrow.Checks.Select(check => check.RejectsExpr))
+                .Concat(entry.OtherwiseRejects is { } otherwise ? [otherwise] : []));
+    }
+
+    /// <summary>
+    /// A position that builds a rejection names a member of a declared error
+    /// with its type (language reference §6.1.4). Written bare, it names no
+    /// error type (TRULIC2095), and the host found no such name. A bare name
+    /// a constrained alias declares names that rejection, and stays legal;
+    /// an alias's or a record's own check declares its bare names, which
+    /// <see cref="CheckInlineRejectionNames(string, string, IReadOnlyList{CheckClause}, HashSet{string}, List{string}, string)"/>
+    /// judges.
+    /// </summary>
+    private void CheckBareMembers(string subject, IEnumerable<AstNode> forms)
+    {
+        if (_checkedModule is null)
+            return;
+        List<VariantDomain>? errors = null;
+        foreach (var form in forms)
+        {
+            if (RejectionForms.Resolve(form) is not { Owner: null } bare)
+                continue;
+            errors ??= ChannelIndex().Domains.Where(d => d.IsError)
+                .Concat(VariantDomains.BuiltInErrorDomains)
+                .ToList();
+            if (errors.FirstOrDefault(e => e.Declares(bare.Variant)) is not { } member)
+                continue;
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ProjectionRejectionWithoutContract,
+                $"{subject} rejects '{bare.Variant}', which names no error type; "
+                    + "a member of a declared error is written with its type",
+                DiagnosticSeverity.Error,
+                form.Location)
+            {
+                Help = $"write `{member.Name}.{bare.Variant}`",
             });
         }
     }

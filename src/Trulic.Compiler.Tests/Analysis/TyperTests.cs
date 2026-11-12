@@ -436,135 +436,8 @@ public class TyperTests
             && d.Message.Contains("`St.Cancelled` carries a payload", StringComparison.Ordinal)));
     }
 
-    /// <summary>Every position that writes a rejection, with <c>{{m}}</c>
-    /// where the member goes. Each one builds the rejection the caller
-    /// receives, so a member with fields owes its payload there as it does
-    /// in a body.</summary>
-    private static string RejectionPosition(string position, string member) => position switch
-    {
-        "function check" => $$"""
-            pure F(a: Integer): Integer
-              rejects E
-              check a >= 0 rejects {{member}}
-              verify "f" {
-                (1) == 1
-                (2) == 2
-                (-1) rejects Neg
-              }
-            { return a; }
-            """,
-        "reject statement" => $$"""
-            pure F(a: Integer): Integer
-              rejects E
-              verify "f" {
-                (1) == 1
-                (2) == 2
-                (-1) rejects Neg
-              }
-            {
-              if (a < 0) {
-                reject {{member}};
-              }
-              return a;
-            }
-            """,
-        "alias check" => $$"""
-            type Count: Integer
-              check value >= 0 rejects {{member}}
-            """,
-        "shape check" => $$"""
-            shape Item {
-              Count: Integer
-              check Count >= 0 rejects {{member}}
-            }
-            """,
-        "arrow check" => $$"""
-            union Status {
-              Open
-              Paid
-
-              transitions {
-                init Open
-                Go(n: Integer): Open => Paid
-                  check n > 0 rejects {{member}}
-              }
-            }
-            """,
-        "otherwise" => $$"""
-            union Status {
-              Open
-              Paid
-
-              transitions {
-                init Open
-                Go(n: Integer) {
-                  Open => Paid when n > 0
-                  otherwise rejects {{member}}
-                }
-              }
-            }
-            """,
-        "fact check" => $$"""
-            union Ev {
-              Surge
-              Restored
-            }
-
-            union Lamp {
-              Off
-              On
-
-              transitions {
-                init Off
-                Ev {
-                  Surge: _ => On
-                    check false rejects {{member}}
-                  Restored: _ => unchanged
-                }
-              }
-            }
-            """,
-        "decorating check" => $$"""
-            union Status {
-              Open
-              Paid
-
-              transitions {
-                init Open
-                Go(n: Integer): Open => Paid
-              }
-            }
-
-            shape Item {
-              State: Status
-
-              transitions on State {
-                Go
-                  check n > 0 rejects {{member}}
-              }
-            }
-            """,
-        _ => throw new ArgumentOutOfRangeException(nameof(position)),
-    };
-
-    public static TheoryData<string> RejectionPositions() =>
-    [
-        "function check", "reject statement", "alias check", "shape check",
-        "arrow check", "otherwise", "fact check", "decorating check",
-    ];
-
     private static List<Diagnostic> PayloadHoles(string position, string member) =>
-        Errors($"""
-            module Test.Rejection
-
-            error E {"{"}
-              Neg(At: Integer)
-              Range(Lo: Integer, Hi: Integer)
-              Zero
-            {"}"}
-
-            {RejectionPosition(position, member)}
-            """)
+        Errors(RejectionPositions.Module(position, member))
             .Where(d => d.Code == DiagnosticCodes.TypeNotInferred)
             .ToList();
 
@@ -573,7 +446,7 @@ public class TyperTests
     /// itself where its payload goes, which the host refused. The rule a body
     /// already holds (above) holds at every position that writes one.</summary>
     [Theory]
-    [MemberData(nameof(RejectionPositions))]
+    [MemberData(nameof(RejectionPositions.All), MemberType = typeof(RejectionPositions))]
     public void ARejectionThatNamesAMemberWithFields_OwesItsPayload(string position)
     {
         foreach (var (member, help) in new[]
@@ -582,21 +455,16 @@ public class TyperTests
                      ("E.Range", "write `E.Range { Lo: …, Hi: … }`"),
                  })
         {
-            var source = RejectionPosition(position, member);
-            var at = source.IndexOf(member, StringComparison.Ordinal);
             var hole = Assert.Single(PayloadHoles(position, member));
             Assert.Equal($"`{member}` carries a payload, so it is no value on its own: {help}", hole.Message);
-            // The source is placed after an eight-line preamble.
-            var line = source[..at].Count(c => c == '\n') + 9;
-            var column = at - source.LastIndexOf('\n', at);
-            Assert.Equal((line, column), (hole.Location.Line, hole.Location.Column));
+            Assert.Equal(RejectionPositions.LocationOf(position, member), (hole.Location.Line, hole.Location.Column));
         }
     }
 
     /// <summary>A member with no fields is the whole value, and a member
     /// written with its payload is built, at every position.</summary>
     [Theory]
-    [MemberData(nameof(RejectionPositions))]
+    [MemberData(nameof(RejectionPositions.All), MemberType = typeof(RejectionPositions))]
     public void ARejectionThatIsAValue_IsNoHole(string position)
     {
         foreach (var member in new[] { "E.Zero", "E.Neg(0)", "E.Range { Lo: 0, Hi: 1 }" })
