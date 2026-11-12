@@ -6769,7 +6769,7 @@ declare is **`TRULIC2010`** at the name, at each segment of a path, and the
 help lists the declared fields with a "did you mean" when one is close. The
 record is the base's type in a `with`, the shape or the entity a construction
 names, the result (or the record a transition row runs on) in a value item of
-an `is { … }` (a chain item's name is read as a value: `TRULIC2002`),
+an `is { … }` (a chain item's name is read as a value: `TRULIC2002`, §6.3.1),
 and the record the block governs in an arrow's `with`. An `is { … }` reads its
 path, so a member of a value that is not a record (`Items.Length`) and the
 `Text` every value has are not field names; a member the value does not have
@@ -7278,6 +7278,13 @@ colon-less comparison to the item just before it when both compare one field
 (`Total: 35.0`) on a name the subject does not declare is `TRULIC2010`, at
 each segment of a dotted item, with a "did you mean" (§5.6); a chain item
 (`Totl: > 30.00`) reads its name as a value, so there it is `TRULIC2002`.
+A chain item and a bare expression read the subject's members as a value item
+does: its fields, the members its value carries with no argument (`Length` of
+a `String`, `Distinct` of a `List`, `Year` of a `Date`, an alias's `Value`),
+and the `Text` every value has. A declared field wins over a built-in member
+of the same name (§3.12), so over `type Name: String` both
+`() is { Length: 2 }` and `() is { Length: >= 2 }` read the name's length in
+code points (#1353).
 
 ## 6.4 Table of Tuples
 

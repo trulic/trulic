@@ -294,6 +294,56 @@ public class UndefinedReferenceAnalyzerTests
             d => d.Code is DiagnosticCodes.ForallParameterNotBound or DiagnosticCodes.UndefinedSymbol);
     }
 
+    /// <summary>
+    /// A comparison over a built-in value reads the member that a value
+    /// expectation reads (#1353): <c>Length: &gt;= 2</c> as <c>Length: 2</c>.
+    /// A record reads its declared field first, and a name the value does
+    /// not carry stays undefined.
+    /// </summary>
+    [Theory]
+    [InlineData("Name", "Length: >= 2")]
+    [InlineData("Name", "Value.Length: >= 2")]
+    [InlineData("String", "Length >= 2")]
+    [InlineData("List<Integer>", "Distinct.Length: >= 1")]
+    [InlineData("List<Integer>", "Distinct: { Length: >= 1 }")]
+    [InlineData("Bytes", "Reverse.Length: >= 1")]
+    [InlineData("Date", "Year: >= 2026 && < 2100")]
+    [InlineData("DayOfWeek", "Text: != \"\"")]
+    [InlineData("Holder", "Text: != \"\"")]
+    [InlineData("Holder", "V: >= 0")]
+    public void FunctionClaim_PredicateOverABuiltInValue_ReadsItsMembers(string type, string item)
+    {
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
+            module Test.BuiltInSubject
+            type Name: String
+            shape Holder { V: Integer }
+            pure Keep(v: {{type}}): {{type}}
+              verify "member" forall (v) { (v) is { {{item}} } }
+            { return v; }
+            """)]).Diagnostics;
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    [Theory]
+    [InlineData("Name", "Lenght: >= 2", "Lenght")]
+    [InlineData("String", "Head: >= \"a\"", "Head")]
+    [InlineData("Holder", "Length: >= 0", "Length")]
+    public void FunctionClaim_PredicateOverAValue_StillRefusesAMemberItLacks(string type, string item, string name)
+    {
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
+            module Test.BuiltInSubject
+            type Name: String
+            shape Holder { V: Integer }
+            pure Keep(v: {{type}}): {{type}}
+              verify "member" forall (v) { (v) is { {{item}} } }
+            { return v; }
+            """)]).Diagnostics;
+
+        var error = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Contains($"'{name}'", error.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("forall (h, amount)", 0)]
     [InlineData("forall (h)", 1)]

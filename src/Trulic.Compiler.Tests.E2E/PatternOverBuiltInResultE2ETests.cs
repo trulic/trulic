@@ -5,9 +5,10 @@ namespace Trulic.Compiler.Tests.E2E;
 /// value's members (#1353): <c>Length</c> of an alias over <c>String</c>,
 /// <c>Text</c> of a <c>DayOfWeek</c>, <c>Distinct.Length</c> of a list, and a
 /// byte string's <c>Reverse</c>. A record whose fields are spelled like those
-/// members still reads its fields. Analysis accepts each one, so the emitted
-/// manifest must compile, and each row must decide on the value it reads:
-/// the holding row passes and the falsified row fails.
+/// members still reads its fields. A comparison (<c>Length: &gt;= 2</c>) reads
+/// the same member as a value does (<c>Length: 2</c>). Analysis accepts each
+/// one, so the emitted manifest must compile, and each row must decide on the
+/// value it reads: the holding row passes and the falsified row fails.
 /// </summary>
 public class PatternOverBuiltInResultE2ETests
 {
@@ -105,6 +106,66 @@ public class PatternOverBuiltInResultE2ETests
         {
           return Tagged { Text: "x", Length: 7 };
         }
+
+        pure AtLeast(): Name
+          verify "a name of at least two" { () is { Length: >= @AtLeast } }
+        {
+          return "ab";
+        }
+
+        pure Codes(s: String): String
+          verify "at most two code points" { ("a😀") is { Length: <= @Codes } }
+        {
+          return s;
+        }
+
+        pure Spread(xs: List<Integer>): List<Integer>
+          verify "more than one distinct item" { ([1, 1, 2]) is { Distinct.Length: > @Spread } }
+        {
+          return xs;
+        }
+
+        pure Nested(xs: List<Integer>): List<Integer>
+          verify "a nested block" { ([1, 1]) is { Distinct: { Length: >= @Nested } } }
+        {
+          return xs;
+        }
+
+        pure Between(xs: Lines): Lines
+          verify "one to two lines" { ([4, 5]) is { Length: >= 1 && <= @Between } }
+        {
+          return xs;
+        }
+
+        pure Backwards(): Bytes
+          verify "at least two bytes reversed" { () is { Reverse.Length: >= @Backwards } }
+        {
+          return Bytes.FromHex("0102");
+        }
+
+        pure Later(d: Date): Date
+          verify "this year or later" { ("2026-11-10") is { Year: >= @Later } }
+        {
+          return d;
+        }
+
+        pure DayName(d: Date): DayOfWeek
+          verify "a Tuesday by comparison" { ("2026-11-10") is { Text: == @DayName } }
+        {
+          return d.DayOfWeek;
+        }
+
+        pure Unwrapped(): Name
+          verify "an unwrapped name of two" { () is { Value.Length: >= @Unwrapped } }
+        {
+          return "ab";
+        }
+
+        pure Counted(): Tagged
+          verify "its own field by comparison" { () is { Length: >= @Counted } }
+        {
+          return Tagged { Text: "x", Length: 7 };
+        }
         """;
 
     /// <summary>Each function's holding expectation, and a wrong one.</summary>
@@ -122,6 +183,18 @@ public class PatternOverBuiltInResultE2ETests
         ["Labelled"] = ("7", "8"),
         ["Chief"] = ("7", "8"),
         ["Toned"] = ("\"Light\"", "\"Dark\""),
+        ["AtLeast"] = ("2", "3"),
+        // Two code points; C#'s three UTF-16 units would fail `<= 2`.
+        ["Codes"] = ("2", "1"),
+        ["Spread"] = ("1", "2"),
+        ["Nested"] = ("1", "2"),
+        ["Between"] = ("2", "1"),
+        ["Backwards"] = ("2", "3"),
+        ["Later"] = ("2026", "2027"),
+        ["DayName"] = ("\"Tuesday\"", "\"Monday\""),
+        ["Unwrapped"] = ("2", "3"),
+        // The declared field (7), not the length of its rendering.
+        ["Counted"] = ("7", "8"),
     };
 
     private static string Fixture(string? wrong = null) =>

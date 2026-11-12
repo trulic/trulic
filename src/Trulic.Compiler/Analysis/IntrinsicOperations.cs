@@ -66,22 +66,34 @@ internal static class IntrinsicOperations
     {
         var found = new Dictionary<Site, Found>();
         foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
-        {
-            foreach (var site in BoundSites.CollectMemberOperations(root, analysis, IsCandidate))
-            {
-                var attempt = Resolve(site, analysis);
-                if (attempt is not { IsKnown: true }) continue;
-                found[new Site(site.Node.Location, site.Node.End)] = new Found(
-                    attempt.Signature,
-                    attempt.CollectionContract,
-                    attempt.ResolvedReceiver,
-                    attempt.ResolvedCollectionReceiver,
-                    attempt.ArgumentSlots,
-                    attempt.Conversions,
-                    attempt.IsAccepted);
-            }
-        }
+            Record(root, analysis, found);
         return found;
+    }
+
+    /// <summary>The operations of one root the emitter builds, such as a
+    /// verify predicate rooted at its subject (<c>__value.Distinct</c>).</summary>
+    public static IReadOnlyDictionary<Site, Found> Collect(ExpressionRoot root, ModuleAnalysis analysis)
+    {
+        var found = new Dictionary<Site, Found>();
+        Record(root, analysis, found);
+        return found;
+    }
+
+    private static void Record(ExpressionRoot root, ModuleAnalysis analysis, Dictionary<Site, Found> found)
+    {
+        foreach (var site in BoundSites.CollectMemberOperations(root, analysis, IsCandidate))
+        {
+            var attempt = Resolve(site, analysis);
+            if (attempt is not { IsKnown: true }) continue;
+            found[new Site(site.Node.Location, site.Node.End)] = new Found(
+                attempt.Signature,
+                attempt.CollectionContract,
+                attempt.ResolvedReceiver,
+                attempt.ResolvedCollectionReceiver,
+                attempt.ArgumentSlots,
+                attempt.Conversions,
+                attempt.IsAccepted);
+        }
     }
 
     public static IReadOnlyDictionary<Site, Found> ForEmission(
