@@ -643,6 +643,39 @@ public static class TransitionEmitter
     /// re-checks what a host hands it.</summary>
     private static string BodyName(string entry) => entry + "__Body";
 
+    /// <summary>The members a block declares whatever its entries are named:
+    /// <c>Apply</c> becomes the public check over <c>Apply__Body</c> when the
+    /// block re-checks a record.</summary>
+    private static readonly string[] BlockMemberNames =
+        ["Initial", "Apply", "Apply__Body", "Replay", "IsTerminal", "__VerifyCommand", CommandUnion];
+
+    /// <summary>The member names emitted for the entries handed to emission.
+    /// <see cref="CodeGenPipeline"/> and the standalone <see cref="CSharpEmitter.Emit"/>
+    /// overload expand governed blocks first.</summary>
+    internal static IEnumerable<string> EmittedMemberNames(ModuleDecl module)
+    {
+        foreach (var declaration in module.Declarations)
+        {
+            var block = declaration switch
+            {
+                UnionDecl union => union.Transitions,
+                ShapeDecl shape => shape.Transitions,
+                EntityDecl entity => entity.Transitions,
+                _ => null,
+            };
+            if (block is null)
+                continue;
+            foreach (var member in BlockMemberNames)
+                yield return member;
+            foreach (var entry in block.Entries)
+            {
+                yield return entry.Name;
+                yield return CanName(entry.Name);
+                yield return BodyName(entry.Name);
+            }
+        }
+    }
+
     private const string CommandUnion = TransitionOwnership.CommandUnion;
 
     /// <summary>

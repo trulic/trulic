@@ -2426,6 +2426,17 @@ is `TRULIC2036`, as in every list of field names (§5.6), because the run pairs
 each written field with one declared field — a condition it cannot pair would
 be dropped in silence while the row still reported a verdict.
 
+**A type and a function or an entry of one name.** A `type`, `shape`,
+`entity`, `union`, `error` or `enum` may share its name with a function or a
+transition entry of its module: types and callables are two namespaces. A name
+written as a type, a case, an example, a record, a pattern or a rejection
+(`X.Spare`, `X.One`, `X.B(1)`, `X { N: 1 }`, `X x =>`) is the type. A call
+`X(a)` is the function, so beside `pure X` an alias `X` is reached by
+assignment or annotation (`let v: X = a`), not by its call form. A transition
+row's head is its entry. A transition named after a union is `TRULIC2003`,
+because that name heads the union's facts (§3.6.1).
+(`SameNamedTypeAndFunctionGridTests`)
+
 ### 3.5.2 Enums (Closed Constant Sets)
 
 An `enum` is a closed set of named constants. It is the union whose variants

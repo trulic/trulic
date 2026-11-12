@@ -18,6 +18,9 @@ public static class CommonEmitter
     private static bool _qualifyCurrentModuleTypes;
 
     [ThreadStatic]
+    private static IReadOnlyCollection<string>? _memberNames;
+
+    [ThreadStatic]
     private static IReadOnlyDictionary<string, string>? _tagTypeNames;
 
     [ThreadStatic]
@@ -47,15 +50,19 @@ public static class CommonEmitter
     internal static void SetTagTypeNames(IReadOnlyDictionary<string, string>? names) =>
         _tagTypeNames = names;
 
-    /// <summary>Sets the binding owner for type references emitted in the current module.</summary>
+    /// <summary>Sets the binding owner for type references emitted in the
+    /// current module. A type whose emitted name is in <paramref name="memberNames"/>
+    /// is spelled from <c>global::</c> so the generated member cannot hide it.</summary>
     internal static void SetTypeAnalysis(
         Analysis.ModuleAnalysis? analysis,
         IReadOnlyDictionary<string, string>? typeNamespaces = null,
-        bool qualifyCurrentModuleTypes = false)
+        bool qualifyCurrentModuleTypes = false,
+        IReadOnlyCollection<string>? memberNames = null)
     {
         _typeAnalysis = analysis;
         _typeNamespaces = typeNamespaces;
         _qualifyCurrentModuleTypes = qualifyCurrentModuleTypes;
+        _memberNames = memberNames;
     }
 
     internal static void ClearEmissionContext()
@@ -63,6 +70,7 @@ public static class CommonEmitter
         _typeAnalysis = null;
         _typeNamespaces = null;
         _qualifyCurrentModuleTypes = false;
+        _memberNames = null;
         _tagTypeNames = null;
         _namesOwnedInCSharp = null;
     }
@@ -71,6 +79,7 @@ public static class CommonEmitter
         _typeAnalysis is null &&
         _typeNamespaces is null &&
         !_qualifyCurrentModuleTypes &&
+        _memberNames is null &&
         _tagTypeNames is null &&
         _namesOwnedInCSharp is null;
 
@@ -589,7 +598,7 @@ public static class CommonEmitter
                 : declared.Name;
         var isCurrentModule = string.Equals(
             declared.ModuleName, _typeAnalysis?.Module.Name, StringComparison.Ordinal);
-        if (!qualifyCurrentModule && isCurrentModule)
+        if (!qualifyCurrentModule && isCurrentModule && _memberNames?.Contains(emittedName) != true)
             return (qualifyUserHead?.Invoke(declared.Name) ?? emittedName) + arguments;
 
         var targetNamespace = declaringNamespace(declared.ModuleName) ?? declared.ModuleName;

@@ -19,11 +19,15 @@ internal static class RejectionUnionEmitter
     /// <summary>
     /// The union <paramref name="name"/>, nested at <paramref name="indent"/>.
     /// It converts implicitly from each owner's type, and <c>From</c> takes any
-    /// rejection a callee hands on, a union of another call included.
+    /// rejection a callee hands on, a union of another call included. A
+    /// variant named like the union hides it inside <c>Variants</c>, so there
+    /// each variant derives from <paramref name="qualifiedName"/>.
     /// </summary>
     public static string Emit(
-        string name, IReadOnlyList<Group> groups, string summary, string indent, string accessibility = "public")
+        string name, IReadOnlyList<Group> groups, string summary, string indent, string accessibility = "public",
+        string? qualifiedName = null)
     {
+        var baseName = qualifiedName is not null && groups.Any(group => group.Variant == name) ? qualifiedName : name;
         var sb = new StringBuilder();
         var i1 = indent + "    ";
         var i2 = i1 + "    ";
@@ -41,7 +45,7 @@ internal static class RejectionUnionEmitter
         sb.AppendLine($"{i1}{{");
         foreach (var group in groups)
         {
-            sb.AppendLine($"{i2}public sealed record {group.Variant}({group.Type} Value) : {name}");
+            sb.AppendLine($"{i2}public sealed record {group.Variant}({group.Type} Value) : {baseName}");
             sb.AppendLine($"{i2}{{");
             sb.AppendLine($"{i3}public override object Kind => Value;");
             sb.AppendLine($"{i2}}}");

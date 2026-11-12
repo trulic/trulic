@@ -59,7 +59,7 @@ public static class FunctionEmitter
         {
             var access = entryChecked.Count > 0 ? "internal" : decl.Visibility.CSharpAccessibility();
             var implReturnType = CommonEmitter.ResolveType(decl.ReturnType, context);
-            var implName = $"{decl.Name}__Impl";
+            var implName = ImplName(decl);
             sb.AppendLine($"    private static partial {implReturnType} {implName}({paramStr});");
             sb.AppendLine();
             sb.AppendLine($"    {access} static {returnType} {bodyName}({bodyParamStr})");
@@ -214,6 +214,24 @@ public static class FunctionEmitter
     /// <summary>The union a function whose channels name several owners
     /// rejects with, nested in its module's functions class.</summary>
     internal static string RejectionUnionName(FunctionDecl decl) => decl.Name + "Rejection";
+
+    /// <summary>The partial method an extern's host implementation fills.</summary>
+    private static string ImplName(FunctionDecl decl) => decl.Name + "__Impl";
+
+    /// <summary>
+    /// The member names <paramref name="decl"/> may emit into its module's
+    /// functions class: the function, the body its entry check calls, an
+    /// extern's implementation and the union of a clause with several owners.
+    /// Inside that class a type of the same bare name means the member.
+    /// </summary>
+    internal static IEnumerable<string> EmittedMemberNames(FunctionDecl decl)
+    {
+        yield return decl.Name;
+        yield return ExpressionEmitter.EntryBodyName(decl.Name);
+        if (decl.Kind == FunctionKind.Extern)
+            yield return ImplName(decl);
+        yield return RejectionUnionName(decl);
+    }
 
     /// <summary>The resolved channels of <paramref name="decl"/>, or null
     /// where they do not resolve to one or more owners (an extern's fault
