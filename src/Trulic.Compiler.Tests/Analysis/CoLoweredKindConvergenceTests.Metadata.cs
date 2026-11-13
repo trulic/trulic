@@ -15,6 +15,9 @@ public partial class CoLoweredKindConvergenceTests
     /// Every other node use, unresolved body and recursive wrapper stays a candidate.</summary>
     private static bool UsesOnlyLocation(MethodBase method, HashSet<(Module, int)> visiting)
     {
+        if (method.GetParameters().Any(p => p.ParameterType.IsByRef
+                && typeof(AstNode).IsAssignableFrom(p.ParameterType.GetElementType())))
+            return false;
         var key = (method.Module, method.MetadataToken);
         if (!visiting.Add(key)) return false;
         try
@@ -87,6 +90,14 @@ public partial class CoLoweredKindConvergenceTests
     [InlineData(nameof(ReplaceNode), true)]
     [InlineData(nameof(AddressNode), true)]
     [InlineData(nameof(UnclassifiedWrapper), true)]
+    [InlineData(nameof(LocationAndRefPayload), true)]
+    [InlineData(nameof(LocationAndInPayload), true)]
+    [InlineData(nameof(LocationAndOutPayload), true)]
+    [InlineData(nameof(RefSubtypeAndLocation), true)]
+    [InlineData(nameof(LocationAndInSubtype), true)]
+    [InlineData(nameof(OutSubtypeAndLocation), true)]
+    [InlineData(nameof(LocationAndRefGeneric), true)]
+    [InlineData(nameof(LocationAndRefLocation), true)]
     public void Witnesses_ExcludeOnlyProvenLocationUse(string name, bool witness)
     {
         var method = typeof(CoLoweredKindConvergenceTests).GetMethod(name,
@@ -144,6 +155,52 @@ public partial class CoLoweredKindConvergenceTests
     private static SourceLocation AddressNode(AstNode node) => RefLocation(ref node);
     private static SourceLocation RefLocation(ref AstNode node) => node.Location;
     private static string UnclassifiedWrapper(AstNode node) => LocationWithCaption(node, "caption");
+
+    private static string? LocationAndRefPayload(AstNode at, ref AstNode payload)
+    {
+        _ = at.Location;
+        return payload.ToString();
+    }
+
+    private static string? LocationAndInPayload(AstNode at, in AstNode payload)
+    {
+        _ = at.Location;
+        return payload.ToString();
+    }
+
+    private static string? LocationAndOutPayload(AstNode at, out AstNode payload)
+    {
+        _ = at.Location;
+        payload = _storedWitnessNode!;
+        return payload.ToString();
+    }
+
+    private static string RefSubtypeAndLocation(ref IdentifierExpr payload, AstNode at)
+    {
+        _ = at.Location;
+        return payload.Name;
+    }
+
+    private static string LocationAndInSubtype(AstNode at, in IdentifierExpr payload)
+    {
+        _ = at.Location;
+        return payload.Name;
+    }
+
+    private static string OutSubtypeAndLocation(out IdentifierExpr payload, AstNode at)
+    {
+        _ = at.Location;
+        payload = (IdentifierExpr)_storedWitnessNode!;
+        return payload.Name;
+    }
+
+    private static string? LocationAndRefGeneric<T>(AstNode at, ref T payload) where T : AstNode
+    {
+        _ = at.Location;
+        return payload.ToString();
+    }
+
+    private static int LocationAndRefLocation(AstNode at, ref AstNode other) => at.Location.Line + other.Location.Line;
 
     private abstract class OpaqueWitness
     {
