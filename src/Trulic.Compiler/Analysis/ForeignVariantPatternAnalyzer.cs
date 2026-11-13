@@ -353,7 +353,7 @@ public static class ForeignVariantPatternAnalyzer
                                 arm.Pattern, noVariants,
                                 $"the payload of match subject '{TransitionAnalyzer.DescribeSubject(match.Subject)}'",
                                 symbols, analysis, injectionScope, Site.MatchArm, diagnostics, site.Binders,
-                                nested: false);
+                                nested: false, cause);
                         }
                     return;
                 }
@@ -547,7 +547,7 @@ public static class ForeignVariantPatternAnalyzer
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.QualifiedPatternOverNonUnion,
                 $"Pattern '{text}' is not a variant of {position}, {subjectType} has no variants. "
-                + (atTopLevel && cause is not null
+                + (cause is not null
                     ? cause
                     : $"A pattern over {over} is {remedy}; compare with a value in an `if` instead."),
                 DiagnosticSeverity.Error,
@@ -1108,7 +1108,7 @@ public static class ForeignVariantPatternAnalyzer
                 || analysis.PatternQualifierNames(pattern, subjectUnion.Name, subjectUnion.DeclaringModule);
             if (namesSubjectUnion && subjectUnion.PayloadOf(variant) is { } payload)
                 CheckSubPatterns(
-                    pattern, variant, payload, symbols, analysis, injectionScope, site, diagnostics, binders);
+                    pattern, variant, payload, symbols, analysis, injectionScope, site, diagnostics, binders, cause);
             return;
         }
 
@@ -1192,14 +1192,15 @@ public static class ForeignVariantPatternAnalyzer
         VariantDomains.InjectionScope injectionScope,
         Site site,
         List<Diagnostic> diagnostics,
-        ISet<string> binders)
+        ISet<string> binders,
+        string? cause = null)
     {
         void Check(AstNode subPattern, FieldDecl? field)
         {
             if (field is not null && analysis.BindType(field.Type) is { } fieldType)
                 CheckSubPattern(
                     subPattern, fieldType, $"payload field '{field.Name}' of '{variant}'",
-                    symbols, analysis, injectionScope, site, diagnostics, binders);
+                    symbols, analysis, injectionScope, site, diagnostics, binders, cause: cause);
         }
 
         switch (pattern)
@@ -1227,7 +1228,8 @@ public static class ForeignVariantPatternAnalyzer
         Site site,
         List<Diagnostic> diagnostics,
         ISet<string> binders,
-        bool nested = true)
+        bool nested = true,
+        string? cause = null)
     {
         subPattern = ExpressionTypes.CaseOf(subPattern);
         switch (subPattern)
@@ -1241,12 +1243,13 @@ public static class ForeignVariantPatternAnalyzer
                 when nested && !ExpressionTypes.IsValueName(name.Name)
                      && analysis.VariantDomainOf(fieldType, injectionScope) is { } nameUnion:
                 CheckPattern(
-                    name, nameUnion, fieldText, symbols, analysis, injectionScope, site, diagnostics, binders);
+                    name, nameUnion, fieldText, symbols, analysis, injectionScope, site, diagnostics, binders, cause);
                 break;
             case IdentifierExpr or CallExpr { Target: IdentifierExpr } or SomeExpr or NoneExpr
                 when nested && analysis.VariantDomainOf(fieldType, injectionScope) is null
                      && !(subPattern is SomeExpr && IsOption(fieldType, analysis)):
-                CheckBareName(subPattern, fieldType, "payload field", fieldText, site, analysis, symbols, diagnostics);
+                CheckBareName(
+                    subPattern, fieldType, "payload field", fieldText, site, analysis, symbols, diagnostics, cause);
                 break;
             case SomeExpr some
                 when analysis.ResolveBaseType(fieldType)?.Base is
@@ -1256,17 +1259,18 @@ public static class ForeignVariantPatternAnalyzer
                 } option:
                 CheckSubPattern(
                     some.Value, option.TypeArguments[0], fieldText,
-                    symbols, analysis, injectionScope, site, diagnostics, binders);
+                    symbols, analysis, injectionScope, site, diagnostics, binders, cause: cause);
                 break;
             case ConstructExpr or CallExpr or QualifiedIdentifierExpr
                 when analysis.VariantDomainOf(fieldType, injectionScope) is { } union:
                 CheckPattern(
-                    subPattern, union, fieldText, symbols, analysis, injectionScope, site, diagnostics, binders);
+                    subPattern, union, fieldText, symbols, analysis, injectionScope, site, diagnostics, binders, cause);
                 break;
             case ConstructExpr braceCase
                 when nested && BraceCaseHead(braceCase, analysis, symbols)
                      && analysis.VariantDomainOf(fieldType, injectionScope) is null:
-                CheckBareName(braceCase, fieldType, "payload field", fieldText, site, analysis, symbols, diagnostics);
+                CheckBareName(
+                    braceCase, fieldType, "payload field", fieldText, site, analysis, symbols, diagnostics, cause);
                 break;
             // A shape or entity destructure: each field answers to its declared
             // type, as a variant payload field does (#1130). The shared walk
@@ -1284,7 +1288,7 @@ public static class ForeignVariantPatternAnalyzer
                     var dot = describes.LastIndexOf('.');
                     CheckSubPattern(
                         position.Node, memberType, $"field '{describes[(dot + 1)..]}' of '{describes[..dot]}'",
-                        symbols, analysis, injectionScope, site, diagnostics, binders);
+                        symbols, analysis, injectionScope, site, diagnostics, binders, cause: cause);
                 }
                 break;
         }

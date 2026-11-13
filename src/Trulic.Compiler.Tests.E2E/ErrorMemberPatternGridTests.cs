@@ -22,9 +22,10 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <para>
 /// The SUBJECT axis holds the calls that are no handling form (§4.2): a callee
 /// whose clause names several owners, called bare, from this module, through
-/// an import alias and as a receiver, one of a union, and a callee that also
-/// emits. Their rejection propagates, so the arms see the success value, and
-/// the message says so. Beside them stand a plain number, a record, another
+/// an import alias and as a receiver, one of a union, a callee that also
+/// emits, and a position nested in the success value of a several-owner call
+/// (an <c>Option</c> payload, a record field). Their rejection propagates, so
+/// the arms see the success value, and the message says so. Beside them stand a plain number, a record, another
 /// union, a table column, and the positions nested in a record field, a
 /// variant payload and an <c>Option</c> payload. Three controls hold the
 /// member: an error value, the handling form of a one-owner callee, and a
@@ -72,6 +73,10 @@ public class ErrorMemberPatternGridTests
             Callee: "TwoColor"),
         new("emitting-call", "Both(n)", "{0}", "\n  rejects E", "    (2) == 0 emits [Ping.Pinged { N: 2 }]",
             Callee: "Both"),
+        new("option-payload-of-a-several-owner-call", "TwoMaybe(n)", "Some({0})", Propagates, "    (2) == 0",
+            Callee: "TwoMaybe"),
+        new("record-field-of-a-several-owner-call", "TwoR(n)", "R {{ N: {0} }}", Propagates, "    (2) == 0",
+            Callee: "TwoR"),
         new("integer", "n", "{0}", "", "    (2) == 0"),
         new("table-column", "n", "{0}", "", "    (2) == 0", Form: "table"),
         new("record", "Box(n)", "{0}", "", "    (2) == 0"),
@@ -456,7 +461,7 @@ public class ErrorMemberPatternGridTests
             .GroupBy(outcome => outcome)
             .ToDictionary(group => group.Key, group => group.Count());
         Assert.Equal(
-            new Dictionary<string, int> { ["clean"] = 45, ["TRULIC2098"] = 63, ["TRULIC2131"] = 132 },
+            new Dictionary<string, int> { ["clean"] = 45, ["TRULIC2098"] = 69, ["TRULIC2131"] = 156 },
             outcomes);
     }
 
@@ -478,6 +483,14 @@ public class ErrorMemberPatternGridTests
         "Pattern 'Zero' is a variant of 'E', not of 'Color' — the declared union of match subject 'TwoColor(n)'. "
         + "The arm can never match. A match does not handle a call whose rejects clause names more than one owner, so "
         + "the rejection of 'TwoColor' propagates and the arms see its success value; remove the arm.")]
+    [InlineData("option-payload-of-a-several-owner-call", "qualified",
+        "Pattern 'E.Zero' is not a variant of the pattern position 'Some(…)', whose type 'Integer' has no variants. "
+        + "A match does not handle a call whose rejects clause names more than one owner, so the rejection of "
+        + "'TwoMaybe' propagates and the arms see its success value; remove the arm.")]
+    [InlineData("record-field-of-a-several-owner-call", "bare",
+        "Pattern 'Zero' is a variant of 'E', and field 'N' of 'R' has type 'Integer', which declares no variants. "
+        + "The arm can never match. A match does not handle a call whose rejects clause names more than one owner, "
+        + "so the rejection of 'TwoR' propagates and the arms see its success value; remove the arm.")]
     [InlineData("emitting-call", "qualified-payload",
         "Pattern 'E.Bad' is not a variant of the match subject 'Both(n)', whose type 'Integer' has no variants. "
         + "A match does not handle a call that also emits, so the rejection of 'Both' propagates and the arms see its "

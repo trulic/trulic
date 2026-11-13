@@ -3405,9 +3405,9 @@ internal sealed partial class Typer
                      && typer.FunctionNamed(declaration.Module, declaration.Name) is { } callee
                      && ExternContracts.ReturnsResult(callee)
                      && _analysis.DomainsOfModule(declaration.Module) is { } calleeScope
-                     && RejectionSites.WhyNoHandlingForm(callee, _analysis.CallEmits(subjectCall.Target), calleeScope) is null
-                     && ExternContracts.GetEffectiveRejects(callee) is { } rejected
-                     && _analysis.BindTypeIn(rejected, declaration.Module) is { } calleeErrors)
+                     && RejectionSites.HandlingFormOf(
+                         callee, _analysis.CallEmits(subjectCall.Target), calleeScope, out _) is { } unmarked
+                     && _analysis.BindTypeIn(unmarked.Errors, unmarked.ErrorsModule) is { } calleeErrors)
                 _typed.RecordType(match.Subject, _analysis.BuiltInType("Result", [subject, calleeErrors], match.Subject.Location));
             var holeSlot = expected;
             var untyped = new List<(AstNode, ImmutableDictionary<string, Symbol>, int, int)>();
