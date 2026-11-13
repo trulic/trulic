@@ -285,15 +285,20 @@ internal static class MutationVariantGenerator
 
         void AddConditionLiterals(AstNode node)
         {
-            var conditions = node switch
+            switch (node)
             {
-                IfStatement statement => [statement.Condition],
-                IfExpr expression => [expression.Condition],
-                MatchExpr match => match.Arms.Select(arm => arm.Guard),
-                _ => Enumerable.Empty<AstNode?>(),
-            };
-            foreach (var condition in conditions)
-                if (condition is LiteralExpr { Kind: LiteralKind.Boolean }) claimed.Add(condition);
+                case IfStatement { Condition: LiteralExpr { Kind: LiteralKind.Boolean } statementCondition }:
+                    claimed.Add(statementCondition);
+                    break;
+                case IfExpr { Condition: LiteralExpr { Kind: LiteralKind.Boolean } expressionCondition }:
+                    claimed.Add(expressionCondition);
+                    break;
+                case MatchExpr match:
+                    foreach (var arm in match.Arms)
+                        if (arm.Guard is LiteralExpr { Kind: LiteralKind.Boolean } guard)
+                            claimed.Add(guard);
+                    break;
+            }
             foreach (var child in AstWalk.Children(node)) AddConditionLiterals(child);
         }
 
@@ -320,7 +325,7 @@ internal static class MutationVariantGenerator
             case UnaryExpr una:
                 // A negative numeric literal is a literal, and no literal is edited.
                 if (MutationOperatorSeam.IsNegation(una.Operator)
-                    || MutationOperatorSeam.IsArithmeticNegation(una.Operator) && una.Operand is not LiteralExpr)
+                    || una.Operator == "-" && una.Operand is not LiteralExpr)
                 {
                     Emit(ctx, una, una.Operand, MutationOp.NegationRemoval, root.TargetFqn,
                         TrulicExpressionFormatter.Format(una),
@@ -357,7 +362,8 @@ internal static class MutationVariantGenerator
                 break;
             case LiteralExpr literal:
                 if (!ctx.Claimed.Contains(literal))
-                    AddBooleanFlip(ctx, literal, MutationOp.VariantValueStep, root.TargetFqn);
+                    AddEnumerableValueStep(
+                        ctx, literal, site.Scope, root.TargetFqn, MutationOp.VariantValueStep);
                 break;
             case MemberAccessExpr or QualifiedIdentifierExpr or CallExpr or IdentifierExpr or ConstructExpr:
                 if (site.Node is not (IdentifierExpr or ConstructExpr))
@@ -596,17 +602,7 @@ internal static class MutationVariantGenerator
         Context ctx, TableExpr table, IReadOnlyDictionary<string, string> scope, string targetFqn)
     {
         foreach (var row in table.Rows)
-        {
-            switch (row.Result)
-            {
-                case LiteralExpr { Kind: LiteralKind.Boolean } lit:
-                    AddBooleanFlip(ctx, lit, MutationOp.TableCellFlip, targetFqn);
-                    break;
-                case QualifiedIdentifierExpr or IdentifierExpr or CallExpr or ConstructExpr:
-                    AddVariantStep(ctx, row.Result, scope, targetFqn, MutationOp.TableCellFlip);
-                    break;
-            }
-        }
+            AddEnumerableValueStep(ctx, row.Result, scope, targetFqn, MutationOp.TableCellFlip);
     }
 
     // ---- Match-arm result steps ------------------------------------------------
@@ -614,9 +610,9 @@ internal static class MutationVariantGenerator
     /// <summary>
     /// Step each <c>match</c> arm's RESULT the same way
     /// <see cref="AddTableCellFlips"/> steps a decision-table output cell: a
-    /// union variant moves to the next declared variant whose payload has the
-    /// same shape, cyclically. An arm is a one-column row, so the cell mechanism
-    /// is reused whole and only the operator name differs.
+    /// Boolean literal flips, and a union variant moves to the next declared
+    /// variant whose payload has the same shape, cyclically. An arm is a
+    /// one-column row, so only the operator name differs.
     /// <para>
     /// The arm's own scope — the outer scope extended with the pattern's
     /// payload bindings — is what a result resolves against, so the scopes come
@@ -624,8 +620,8 @@ internal static class MutationVariantGenerator
     /// enclosing site: an arm that BINDS a name spelled like a variant
     /// (<c>Some(Normal) =&gt; Normal</c>) must decline, and only the arm scope
     /// says so. A body whose type cannot be positively determined — a variant
-    /// with no same-shaped sibling, a call, a literal, a computed expression —
-    /// is declined by the cell mechanism itself.
+    /// with no same-shaped sibling, a call, a non-Boolean literal, a computed
+    /// expression — is declined by the cell mechanism itself.
     /// </para>
     /// </summary>
     private static void AddMatchArmResultSteps(
@@ -639,31 +635,28 @@ internal static class MutationVariantGenerator
             // operator reads: a variant its statements return is a value, and
             // VariantValueStep steps it (MutationMatchArmTests.BlockBodiedArm_DeclinesTheStep).
             var result = branch.Node is ExprStatement wrapped ? wrapped.Expression : branch.Node;
-            if (result is LiteralExpr { Kind: LiteralKind.Boolean } literal)
-            {
-                AddBooleanFlip(ctx, literal, MutationOp.MatchArmResultStep, targetFqn);
-                continue;
-            }
-            if (result is not (QualifiedIdentifierExpr or IdentifierExpr or CallExpr or ConstructExpr)) continue;
-            AddVariantStep(
+            AddEnumerableValueStep(
                 ctx, result, branch.Scope, targetFqn, MutationOp.MatchArmResultStep);
         }
     }
 
     /// <summary>
-    /// Flip a Boolean literal: the step of a value in a type with two values,
-    /// taken alike in a table cell, a match arm result and any other value.
+    /// Step an enumerable value: flip a Boolean literal, or step a written
+    /// variant to its next same-shaped sibling.
     /// </summary>
-    private static void AddBooleanFlip(Context ctx, LiteralExpr literal, MutationOp op, string targetFqn)
+    private static void AddEnumerableValueStep(
+        Context ctx, AstNode value, IReadOnlyDictionary<string, string> scope,
+        string targetFqn, MutationOp op)
     {
-        var flipped = literal.RawValue switch
+        if (value is not LiteralExpr { Kind: LiteralKind.Boolean } literal)
         {
-            "true" => "false",
-            "false" => "true",
-            _ => null,
-        };
-        if (flipped is null) return;
-        Emit(ctx, literal, literal with { RawValue = flipped }, op, targetFqn, literal.RawValue, flipped);
+            if (value is QualifiedIdentifierExpr or IdentifierExpr or CallExpr or ConstructExpr)
+                AddVariantStep(ctx, value, scope, targetFqn, op);
+            return;
+        }
+        var flipped = literal.RawValue == "true" ? "false" : "true";
+        Emit(ctx, literal, literal with { RawValue = flipped }, op, targetFqn,
+            literal.RawValue, flipped);
     }
 
     /// <summary>

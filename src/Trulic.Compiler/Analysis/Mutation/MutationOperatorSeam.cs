@@ -85,7 +85,4 @@ internal static class MutationOperatorSeam
     /// <summary>Whether <paramref name="op"/> spells a boolean negation, in
     /// either of its dual spellings.</summary>
     public static bool IsNegation(string op) => op is "!" or "not";
-
-    /// <summary>Whether <paramref name="op"/> spells an arithmetic negation.</summary>
-    public static bool IsArithmeticNegation(string op) => op == "-";
 }
