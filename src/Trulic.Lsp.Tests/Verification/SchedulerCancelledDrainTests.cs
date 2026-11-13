@@ -44,9 +44,39 @@ public sealed class SchedulerCancelledDrainTests
         from operation in Enum.GetValues<WaitingOperation>()
         select new object[] { route, shared, operation };
 
-    [Theory]
-    [MemberData(nameof(Cells))]
-    public async Task PriorCancellation_KeepsAllResourceUsersDrainable(CancellationRoute route, bool shared, WaitingOperation operation)
+    // Each cell waits five seconds. xUnit v2 runs the rows of one class in
+    // sequence, so the cells run in one class per route and the waits overlap.
+    public static IEnumerable<object[]> CellsOf(CancellationRoute route) =>
+        Cells.Where(cell => (CancellationRoute)cell[0] == route);
+
+    public static IEnumerable<object[]> CellsOfOtherRoutes() =>
+        Cells.Where(cell => (CancellationRoute)cell[0] is not (CancellationRoute.File or CancellationRoute.Target));
+
+    public sealed class FileRoute
+    {
+        [Theory]
+        [MemberData(nameof(CellsOf), CancellationRoute.File, MemberType = typeof(SchedulerCancelledDrainTests))]
+        public Task PriorCancellation_KeepsAllResourceUsersDrainable(CancellationRoute route, bool shared, WaitingOperation operation) =>
+            PriorCancellationKeepsAllResourceUsersDrainableAsync(route, shared, operation);
+    }
+
+    public sealed class TargetRoute
+    {
+        [Theory]
+        [MemberData(nameof(CellsOf), CancellationRoute.Target, MemberType = typeof(SchedulerCancelledDrainTests))]
+        public Task PriorCancellation_KeepsAllResourceUsersDrainable(CancellationRoute route, bool shared, WaitingOperation operation) =>
+            PriorCancellationKeepsAllResourceUsersDrainableAsync(route, shared, operation);
+    }
+
+    public sealed class OtherRoutes
+    {
+        [Theory]
+        [MemberData(nameof(CellsOfOtherRoutes), MemberType = typeof(SchedulerCancelledDrainTests))]
+        public Task PriorCancellation_KeepsAllResourceUsersDrainable(CancellationRoute route, bool shared, WaitingOperation operation) =>
+            PriorCancellationKeepsAllResourceUsersDrainableAsync(route, shared, operation);
+    }
+
+    private static async Task PriorCancellationKeepsAllResourceUsersDrainableAsync(CancellationRoute route, bool shared, WaitingOperation operation)
     {
         Assert.Equal(18, Cells.Count());
         Assert.Equal(new[] { "File", "Target", "All" }, Enum.GetNames<CancellationRoute>());

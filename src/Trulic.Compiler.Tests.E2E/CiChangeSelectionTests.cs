@@ -66,11 +66,34 @@ public class CiChangeSelectionTests
         var steps = Assert.IsType<YamlSequenceNode>(WorkflowYaml.Child(WorkflowYaml.Child(jobs, "e2e"), "steps"));
         var cli = Assert.Single(steps.Children, step =>
             WorkflowYaml.Scalar(step, "run")?.Contains("dotnet test src/Trulic.Cli.Tests/", StringComparison.Ordinal) == true);
-        Assert.Equal("steps.changes.outputs.run != 'true' && steps.changes.outputs.docs == 'true'",
-            WorkflowYaml.Scalar(cli, "if"));
+        Assert.Equal(DocumentationOnlyCondition, WorkflowYaml.Scalar(cli, "if"));
         var command = WorkflowYaml.Scalar(cli, "run")!;
         Assert.Contains("--filter 'FullyQualifiedName~Trulic.Cli.Tests.ProofArtifactCommandTests.ProofCheckResultSchema_MatchesTheCompleteSerializedShape'", command);
         Assert.Contains("RunConfiguration.TreatNoTestsAsError=true", command);
+    }
+
+    private const string DocumentationOnlyShard = "rest";
+
+    private const string DocumentationOnlyCondition =
+        "steps.changes.outputs.run != 'true' && steps.changes.outputs.docs == 'true' && matrix.name == '" + DocumentationOnlyShard + "'";
+
+    /// <summary>
+    /// One `e2e` shard runs the documentation-only checks. A shard name the
+    /// matrix does not hold would skip them on every shard.
+    /// </summary>
+    [Fact]
+    public void DocumentationSelection_RunsOnAShardTheMatrixHolds()
+    {
+        var e2e = WorkflowYaml.Child(WorkflowYaml.Child(WorkflowYaml.Root(".github/workflows/dotnet-tests.yml"), "jobs"), "e2e");
+        var shards = Assert.IsType<YamlSequenceNode>(WorkflowYaml.Child(WorkflowYaml.Child(WorkflowYaml.Child(e2e, "strategy"), "matrix"), "include"))
+            .Children.Select(row => WorkflowYaml.Scalar(row, "name"));
+        Assert.Contains(DocumentationOnlyShard, shards);
+        var steps = Assert.IsType<YamlSequenceNode>(WorkflowYaml.Child(e2e, "steps")).Children;
+        var documentationOnly = steps.Where(step => WorkflowYaml.Scalar(step, "if")?.Contains("steps.changes.outputs.run != 'true'", StringComparison.Ordinal) == true)
+            .Select(step => WorkflowYaml.Scalar(step, "name")).ToArray();
+        Assert.Equal(new[] { "Documentation checks", "Reference documentation checks", "CLI documentation checks" }, documentationOnly);
+        foreach (var step in steps.Where(step => documentationOnly.Contains(WorkflowYaml.Scalar(step, "name"))))
+            Assert.Equal(DocumentationOnlyCondition, WorkflowYaml.Scalar(step, "if"));
     }
 
     [Theory]

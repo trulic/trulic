@@ -30,8 +30,14 @@ public class SymbolGraphWalkerCoverageTests
     // Examples corpus: every module, every declaration
     // -------------------------------------------------------------------------
 
-    [Fact]
-    public void ExamplesCorpus_EveryModuleAndTopLevelDeclarationHasADefinition()
+    public sealed class Definitions
+    {
+        [Fact]
+        public void ExamplesCorpus_EveryModuleAndTopLevelDeclarationHasADefinition() =>
+            AssertExamplesCorpus_EveryModuleAndTopLevelDeclarationHasADefinition();
+    }
+
+    private static void AssertExamplesCorpus_EveryModuleAndTopLevelDeclarationHasADefinition()
     {
         var workspace = LoadDirectory(ExamplesDir);
         var graph = workspace.GetSymbolGraph();
@@ -66,8 +72,14 @@ public class SymbolGraphWalkerCoverageTests
         }
     }
 
-    [Fact]
-    public void ExamplesCorpus_CrossModuleImportsResolveToDefiningModule()
+    public sealed class CrossModuleImports
+    {
+        [Fact]
+        public void ExamplesCorpus_CrossModuleImportsResolveToDefiningModule() =>
+            AssertExamplesCorpus_CrossModuleImportsResolveToDefiningModule();
+    }
+
+    private static void AssertExamplesCorpus_CrossModuleImportsResolveToDefiningModule()
     {
         var workspace = LoadDirectory(ExamplesDir);
         var graph = workspace.GetSymbolGraph();
@@ -265,8 +277,14 @@ public class SymbolGraphWalkerCoverageTests
     // Stdlib corpus: extern modules
     // -------------------------------------------------------------------------
 
-    [Fact]
-    public void StdlibCorpus_ExternModulesAndFunctionsAreWalked()
+    public sealed class Externs
+    {
+        [Fact]
+        public void StdlibCorpus_ExternModulesAndFunctionsAreWalked() =>
+            AssertStdlibCorpus_ExternModulesAndFunctionsAreWalked();
+    }
+
+    private static void AssertStdlibCorpus_ExternModulesAndFunctionsAreWalked()
     {
         var workspace = LoadDirectory(StdlibDir);
         var graph = workspace.GetSymbolGraph();
