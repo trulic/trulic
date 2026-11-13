@@ -56,10 +56,11 @@ internal static class DocRowDisclosure
     /// <summary>
     /// The arguments of <paramref name="call"/> bound to a parameter of the
     /// function it calls that carries a redacting tag, read from the
-    /// declaration the binder resolves the call to: by position, or by name
+    /// declaration the binder resolves the call to, even when caller typing
+    /// declines its type: by position, or by name
     /// for a named argument. A receiver written first fills the first
     /// parameter, so the written arguments sit one slot over
-    /// (<see cref="ModuleAnalysis.ReceiverCallParameterSlots"/>), and a tagged
+    /// (<see cref="ModuleAnalysis.DeclaredReceiverCallParameters"/>), and a tagged
     /// first parameter hides the receiver (<see cref="Receiver"/>). Null when
     /// the call names no function, or its arguments do not fill its slots.
     /// </summary>
@@ -67,8 +68,8 @@ internal static class DocRowDisclosure
     {
         var offset = call.Target is MemberAccessExpr ? 1 : 0;
         var slots = call.Target is MemberAccessExpr member
-            ? analysis.ReceiverCallParameterSlots(member) is { } withReceiver && withReceiver.Count == call.Arguments.Count + 1 ? withReceiver : null
-            : analysis.CallParameterSlots(call.Target);
+            ? analysis.DeclaredReceiverCallParameters(member) is { } withReceiver && withReceiver.Count == call.Arguments.Count + 1 ? withReceiver : null
+            : analysis.DeclaredCallParameters(call.Target);
         if (slots is null)
             return null;
         bool Hides(ParamDecl? parameter) => parameter is not null && DocRedaction.ShouldRedact(parameter.Tags, redactingTagNames);

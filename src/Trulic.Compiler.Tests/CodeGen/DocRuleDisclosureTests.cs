@@ -508,4 +508,274 @@ public class DocRuleDisclosureTests
         foreach (var page in new[] { json, markdown, html })
             Assert.Equal(shows, page.Contains(Sentinel, StringComparison.Ordinal));
     }
+    public enum ParameterScope { LocalBuiltin, AliasVisible, AliasOmitted, AliasShadowed }
+    public enum ParameterRoute { Bare, Qualified, ImportAlias, Receiver, LaterArgument }
+    public enum ParameterProtection { Secret, Blocking, Pii, Plain }
+
+    public static TheoryData<ParameterScope, ParameterRoute, ParameterProtection, Form> DeclaredCells()
+    {
+        var cells = new TheoryData<ParameterScope, ParameterRoute, ParameterProtection, Form>();
+        foreach (var scope in Enum.GetValues<ParameterScope>())
+        foreach (var route in Enum.GetValues<ParameterRoute>())
+        foreach (var protection in Enum.GetValues<ParameterProtection>())
+        foreach (var form in Enum.GetValues<Form>())
+            if (scope != ParameterScope.LocalBuiltin || route != ParameterRoute.ImportAlias)
+                cells.Add(scope, route, protection, form);
+        return cells;
+    }
+
+    [Fact]
+    public void DeclaredCells_CrossEveryLegalScopeRouteProtectionAndForm()
+    {
+        Assert.Equal(304, DeclaredCells().Count);
+        Assert.Equal(64, DeclaredCells().Count(cell => (ParameterScope)cell[0] == ParameterScope.LocalBuiltin));
+        foreach (var scope in new[] { ParameterScope.AliasVisible, ParameterScope.AliasOmitted, ParameterScope.AliasShadowed })
+            Assert.Equal(80, DeclaredCells().Count(cell => (ParameterScope)cell[0] == scope));
+        foreach (var protection in Enum.GetValues<ParameterProtection>())
+            Assert.Equal(76, DeclaredCells().Count(cell => (ParameterProtection)cell[2] == protection));
+        foreach (var form in Enum.GetValues<Form>())
+            Assert.Equal(76, DeclaredCells().Count(cell => (Form)cell[3] == form));
+        foreach (var route in Enum.GetValues<ParameterRoute>())
+            Assert.Equal(route == ParameterRoute.ImportAlias ? 48 : 64, DeclaredCells().Count(cell => (ParameterRoute)cell[1] == route));
+    }
+
+    [Theory]
+    [MemberData(nameof(DeclaredCells))]
+    public void DeclaredProtection_DoesNotDependOnCallerTyping(
+        ParameterScope scope, ParameterRoute route, ParameterProtection protection, Form form)
+    {
+        var local = scope == ParameterScope.LocalBuiltin;
+        var owner = local ? "Scope.Caller" : "Scope.Library";
+        var type = local ? "Integer" : "Count";
+        var tag = protection switch
+        {
+            ParameterProtection.Secret => "@Secret ",
+            ParameterProtection.Blocking => "@Credential ",
+            ParameterProtection.Pii => "@PII ",
+            _ => "",
+        };
+        var declarations = $$"""
+            tag Secret propagates blocks [Logging]
+            tag Credential propagates blocks [Docs]
+            tag PII propagates
+            {{(local ? "" : "type Count: Integer")}}
+            pure Make(n: Integer): {{type}}
+              verify "own" { (1) == 1 }
+            { return n; }
+            pure Check(pin: {{tag}}{{type}}): Integer
+              verify "own" { (2) == 1 }
+            { return 1; }
+            pure Later(n: Integer, pin: {{tag}}{{type}}): Integer
+              verify "own" { (n: 1, pin: 2) == 1 }
+            { return 1; }
+            """;
+        var prefix = route switch
+        {
+            ParameterRoute.Qualified => owner + ".",
+            ParameterRoute.ImportAlias => "Lib.",
+            _ => "",
+        };
+        string Call(string value) => "Identity(" + (route switch
+        {
+            ParameterRoute.Receiver => local ? $"(Identity({value})).Check()" : $"Make(Identity({value})).Check()",
+            ParameterRoute.LaterArgument => $"x.Later(Identity({value}))",
+            _ => $"{prefix}Check(Identity({value}))",
+        }) + ")";
+        var hides = protection is ParameterProtection.Secret or ParameterProtection.Blocking;
+        string Disclosed(string value) => "Identity(" + (route switch
+        {
+            ParameterRoute.Receiver => hides ? "[redacted].Check()" : local ? $"Identity({value}).Check()" : $"Make(Identity({value})).Check()",
+            ParameterRoute.LaterArgument => hides ? "x.Later([redacted])" : $"x.Later(Identity({value}))",
+            _ => prefix + (hides ? "Check([redacted])" : $"Check(Identity({value}))"),
+        }) + ")";
+        var call = Call("9137");
+        var shown = Disclosed("9137");
+        var body = form switch
+        {
+            Form.Formula => $"return {call};",
+            Form.Table => $"return table (x) {{\n  (1) => {call}\n  (_) => 0\n}};",
+            Form.Cases => $"return match x {{\n  1 => {call}\n  _ => 0\n}};",
+            _ => $"let v = {call}; return v;",
+        };
+        var import = local ? "" : "import Scope.Library" + (route == ParameterRoute.ImportAlias ? " as Lib" : "") + " { Check, Later, Make" + (scope == ParameterScope.AliasVisible ? ", Count" : "") + " }";
+        var caller = $$"""
+            module Scope.Caller
+            {{import}}
+            {{(scope == ParameterScope.AliasShadowed ? "type Count: Decimal" : "")}}
+            {{(local ? declarations : "")}}
+            pure Identity(n: Integer): Integer
+              verify "own" { (1) == 1 }
+            { return n; }
+            pure Rule(x: Integer): Integer
+              verify "row" { (x: {{Call("9139").Replace("x.Later", "(1).Later", StringComparison.Ordinal)}}) == {{Call("9140").Replace("x.Later", "(1).Later", StringComparison.Ordinal)}} }
+            { {{body}} }
+            """;
+        var modules = local ? new[] { TrulicParser.Parse(caller) }
+            : new[] { TrulicParser.Parse("module Scope.Library\n" + declarations), TrulicParser.Parse(caller) };
+        var analysis = SemanticAnalyzer.Analyze(modules);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var system = DocSystemBuilder.Build(modules, analysis).System;
+        var function = system.Modules[^1].Functions.Single(f => f.Name == "Rule");
+        var json = DocumentationJsonEmitter.Emit(system);
+        using var parsed = JsonDocument.Parse(json);
+        var actual = parsed.RootElement.GetProperty("modules")[system.Modules.Count - 1].GetProperty("functions").EnumerateArray()
+            .Single(f => f.GetProperty("name").GetString() == "Rule").GetProperty("rule");
+        var site = form == Form.Table ? "table (x)" : "match x";
+        var index = caller.IndexOf(site, StringComparison.Ordinal);
+        var line = index < 0 ? 0 : caller[..index].Count(c => c == '\n') + 1;
+        var column = index < 0 ? 0 : index - caller.LastIndexOf('\n', index);
+        string Outcome(int ordinal) => $"{{\"owner\":\"Scope.Caller.Rule\",\"line\":{line},\"column\":{column},\"kind\":\"{(form == Form.Table ? "Table" : "Match")}\",\"ordinal\":{ordinal}}}";
+        var expected = form switch
+        {
+            Form.Formula => $"{{\"kind\":\"formula\",\"text\":{Shown(shown)}}}",
+            Form.Table => $"{{\"kind\":\"table\",\"columns\":[{Shown("x")}],\"rows\":[{{\"cells\":[{Shown("1")}],\"result\":{Shown(shown)},\"outcome\":{Outcome(0)}}},{{\"cells\":[{Shown("_")}],\"result\":{Shown("0")},\"outcome\":{Outcome(1)}}}]}}",
+            Form.Cases => $"{{\"kind\":\"cases\",\"subject\":{Shown("x")},\"arms\":[{{\"pattern\":{Shown("1")},\"result\":{Shown(shown)},\"outcome\":{Outcome(0)}}},{{\"pattern\":{Shown("_")},\"result\":{Shown("0")},\"outcome\":{Outcome(1)}}}]}}",
+            _ => $"{{\"kind\":\"source\",\"body\":{Shown("{\n    let v = " + shown + ";\n    return v;\n}")}}}",
+        };
+        Assert.Equal(expected, JsonSerializer.Serialize(actual, Relaxed));
+        var row = function.Verifications.Single().Assertions.Single();
+        Assert.Equal("x", row.Inputs.Single().Path);
+        Assert.Equal(Disclosed("9139").Replace("x.Later", "1.Later", StringComparison.Ordinal), Assert.IsType<DocValue.Shown>(row.Inputs.Single().Value).Text);
+        Assert.Equal(Disclosed("9140").Replace("x.Later", "1.Later", StringComparison.Ordinal), Assert.IsType<DocValue.Shown>(Assert.IsType<DocExpected.Compares>(row.Expected).Value).Text);
+        var md = DocumentationMarkdownEmitter.Emit(system, system.Modules[^1]);
+        var html = DocumentationHtmlEmitter.Emit(system, [new HtmlDocPage("caller", "Caller", md, "Caller")], "");
+        foreach (var output in new[] { json, md, html })
+        foreach (var value in new[] { "9137", "9139", "9140" })
+            Assert.Equal(!hides, output.Contains(value, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void DeclaredProtection_PreservesFunctionConstructorIntrinsicAndAliasedFieldOwners()
+    {
+        var module = TrulicParser.Parse("""
+            module Scope.Owners
+            tag Secret propagates blocks [Logging]
+            type Check: Integer
+            type Base: Integer
+            type Count: Base
+            union Payload { Held(Value: Integer) }
+            shape Account {
+              @Secret
+              Pin: Integer
+              N: Integer
+            }
+            type AccountView: Account
+            pure Check(pin: @Secret Integer): Integer
+              verify "own" { (2) == 1 }
+            { return 1; }
+            pure Trim(pin: @Secret String): String
+              verify "own" { ("x") == "x" }
+            { return "x"; }
+            pure Rule(x: Integer): Integer
+              verify "own" { (1) == 1 }
+            { return Check(9137); }
+            pure Alias(x: Integer): Count
+              verify "own" { (1) == Count(9138) }
+            { return Count(9138); }
+            pure Variant(x: Integer): Payload
+              verify "own" { (1) == Held(9139) }
+            { return Held(9139); }
+            pure Intrinsic(x: Integer): String
+              verify "own" { (1) == "9140" }
+            { return "9140".Trim; }
+            pure Field(a: AccountView): Integer
+              verify "own" { (Account { Pin: 9150, N: 1 }) == 1 }
+            { return a.N; }
+            """);
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var system = DocSystemBuilder.Build([module], analysis).System;
+        var expected = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["Rule"] = "Check([redacted])",
+            ["Alias"] = "Count(9138)",
+            ["Variant"] = "Held(9139)",
+            ["Intrinsic"] = "\"9140\".Trim",
+        };
+        foreach (var (name, text) in expected)
+            Assert.Equal(new DocValue.Shown(text, null), Assert.IsType<DocRule.Formula>(system.Modules[0].Functions.Single(f => f.Name == name).Rule).Text);
+        var field = system.Modules[0].Functions.Single(f => f.Name == "Field").Verifications.Single().Assertions.Single().Inputs.Single();
+        Assert.Equal("Account { Pin: [redacted], N: 1 }", Assert.IsType<DocValue.Shown>(field.Value).Text);
+        var json = DocumentationJsonEmitter.Emit(system);
+        var md = DocumentationMarkdownEmitter.Emit(system, system.Modules[0]);
+        var html = DocumentationHtmlEmitter.Emit(system, [new HtmlDocPage("owners", "Owners", md, "Owners")], "");
+        foreach (var output in new[] { json, md, html })
+        {
+            Assert.DoesNotContain("9137", output, StringComparison.Ordinal);
+            Assert.DoesNotContain("9150", output, StringComparison.Ordinal);
+            foreach (var value in new[] { "9138", "9139", "9140" })
+                Assert.Contains(value, output, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DifferentParameterTags_DoNotMakeAmbiguousImportsLegal(bool reverse)
+    {
+        var first = TrulicParser.Parse("""
+            module Scope.First
+            tag Secret propagates blocks [Logging]
+            pure Check(pin: @Secret Integer): Integer
+              verify "own" { (1) == 1 }
+            { return 1; }
+            """);
+        var second = TrulicParser.Parse("""
+            module Scope.Second
+            pure Check(value: Integer): Integer
+              verify "own" { (1) == 1 }
+            { return 1; }
+            """);
+        var imports = reverse ? "import Scope.Second\nimport Scope.First" : "import Scope.First\nimport Scope.Second";
+        var caller = TrulicParser.Parse("module Scope.Caller\n" + imports + "\npure Rule(x: Integer): Integer verify \"own\" { (1) == 1 } { return Check(9137); }");
+        var errors = SemanticAnalyzer.Analyze([first, second, caller]).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
+        Assert.Equal(new[] { "TRULIC2082", "TRULIC2157" }, errors.Select(e => e.Code));
+        Assert.All(errors, error =>
+        {
+            Assert.Contains("Check", error.Message, StringComparison.Ordinal);
+            Assert.True(error.Location.Line > 0 && error.Location.Column > 0);
+        });
+    }
+
+    [Fact]
+    public void ExcludedFunction_DoesNotSupplyProtectionToALocalFunction()
+    {
+        var library = TrulicParser.Parse("""
+            module Scope.Library
+            tag Secret propagates blocks [Logging]
+            pure Check(pin: @Secret Integer): Integer verify "own" { (1) == 1 } { return 1; }
+            pure Other(n: Integer): Integer verify "own" { (1) == 1 } { return 1; }
+            """);
+        var caller = TrulicParser.Parse("""
+            module Scope.Caller
+            import Scope.Library { Other }
+            pure Check(n: Integer): Integer verify "own" { (1) == 1 } { return 1; }
+            pure Rule(x: Integer): Integer verify "own" { (1) == 1 } { return Check(9137); }
+            """);
+        var analysis = SemanticAnalyzer.Analyze([library, caller]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var system = DocSystemBuilder.Build([library, caller], analysis).System;
+        Assert.Equal(new DocValue.Shown("Check(9137)", null), Assert.IsType<DocRule.Formula>(system.Modules[1].Functions.Single(f => f.Name == "Rule").Rule).Text);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PrimitiveReceiver_KeepsItsUnavailableAliasTypingRefusal(bool shadow)
+    {
+        var library = TrulicParser.Parse("""
+            module Scope.Library
+            tag Secret propagates blocks [Logging]
+            type Count: Integer
+            pure Check(pin: @Secret Count): Integer verify "own" { (2) == 1 } { return 1; }
+            """);
+        var caller = TrulicParser.Parse("module Scope.Caller\nimport Scope.Library { Check }\n"
+            + (shadow ? "type Count: Decimal\n" : "")
+            + "pure Rule(x: Integer): Integer verify \"own\" { (1) == 1 } { return (9137).Check(); }");
+        var error = Assert.Single(SemanticAnalyzer.Analyze([library, caller]).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal("TRULIC2123", error.Code);
+        Assert.Contains("Check", error.Message, StringComparison.Ordinal);
+        Assert.True(error.Location.Line > 0 && error.Location.Column > 0);
+    }
+
 }

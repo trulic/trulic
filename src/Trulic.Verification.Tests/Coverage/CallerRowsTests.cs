@@ -459,6 +459,90 @@ public sealed class CallerRowsTests : IDisposable
         Assert.Equal(expected, CallerRows.DocCredit(run)[helper.Target].Quotes);
     }
 
+
+    /// <summary>Quoted source uses the row host's imports, even when the credited helper belongs to another module.</summary>
+    public static TheoryData<bool, bool, string, bool> ForeignParameterQuotes()
+    {
+        var cells = new TheoryData<bool, bool, string, bool>();
+        foreach (var transition in new[] { false, true })
+        foreach (var shadow in new[] { false, true })
+        foreach (var (tag, hides) in new[] { ("@Secret ", true), ("@Credential ", true), ("@PII ", false), ("", false) })
+            cells.Add(transition, shadow, tag, hides);
+        return cells;
+    }
+
+    [Theory]
+    [MemberData(nameof(ForeignParameterQuotes))]
+    public void TheQuotes_KeepForeignParameterProtectionWhenItsAliasIsNotImported(bool transition, bool shadow, string tag, bool hides)
+    {
+        File.WriteAllText(Path.Combine(_dir, "Library.trulic"), $$"""
+            module Test.Library
+            tag Secret propagates blocks [Logging]
+            tag Credential propagates blocks [Docs]
+            tag PII propagates
+            type Base: Integer
+            type Count: Base
+            pure Check(pin: {{tag}}Count): Integer
+              verify "own" { (2) == 1 }
+            { return 1; }
+            pure Make(n: Integer): Count
+              verify "own" { (1) == Count(1) }
+            { return Count(n); }
+            pure Pin(n: Integer, pin: {{tag}}Count): Integer
+              verify "own" { (n: 1, pin: 2) == 1 }
+            { return 1; }
+            """);
+        File.WriteAllText(Path.Combine(_dir, "Credited.trulic"), """
+            module Test.Credited
+            pure Helper(n: Integer): Integer
+              verify "own" { (0) == 0 }
+            { return if (n > 0) { n } else { 0 }; }
+            """);
+        var head = $$"""
+            module Test.ForeignQuote
+            import Test.Library { Check, Pin, Make }
+            import Test.Credited { Helper }
+            {{(shadow ? "type Count: Decimal" : "")}}
+            """;
+        var source = head + "\n" + (transition ? """
+            union Gate {
+              Open
+              Shut
+              transitions {
+                init Open
+                Close(n: Integer) {
+                  Open => Shut when Helper(n) > 0
+                  Open => Open
+                }
+                verify "row" {
+                  Close(Open, Check(9150)) == Shut
+                  Close(Open, Make(9151).Check()) == Shut
+                  Close(Open, (1).Pin(9152)) == Shut
+                  Close(Open, 0) == Open
+                }
+              }
+            }
+            """ : """
+            pure Caller(x: Integer): Integer
+              verify "row" {
+                (Check(9150)) == 1
+                (Make(9151).Check()) == 1
+                ((1).Pin(9152)) == 1
+              }
+            { return Helper(x); }
+            """);
+        var run = Run(source);
+        Assert.Empty(Errors(run));
+        var helper = TrulicCoverage.Compute(run).Single(function => function.Target == "Test.Credited.Helper");
+        string Value(string value) => hides ? "[redacted]" : value;
+        var calls = new[] { $"Check({Value("9150")})", hides ? "[redacted].Check()" : "Make(9151).Check()", $"1.Pin({Value("9152")})" };
+        var expected = calls.Select(call => transition
+            ? $"Helper(1) → 1 (via Gate \"row\": Close(Open, {call}) == Shut)"
+            : $"Helper(1) → 1 (via Caller \"row\": ({call}) == 1)").ToArray();
+        Assert.Equal(expected, CallerRows.Quotes(helper, run.Modules));
+        Assert.Equal(expected, CallerRows.DocCredit(run)[helper.Target].Quotes);
+    }
+
     [Fact]
     public void TheQuotes_PreserveReorderedNamedBindings_WhenARowInputIsRedacted()
     {
