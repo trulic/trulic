@@ -1,5 +1,6 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Xunit;
@@ -192,43 +193,43 @@ public class VerifyRowEffectfulCallGridTests
 
     /// <summary>
     /// Each position: the host declaration with <c>CALL</c> for the callee,
-    /// the host and clause the refusal names, and whether the call is the
+    /// the owner and position the refusal names, and whether the call is the
     /// subject of a <c>match</c>. Every quiet cell answers 6 for <c>CALL(3)</c>,
     /// so its rows pass.
     /// </summary>
-    private static readonly Dictionary<string, (string Host, string Owner, string Clause, bool MatchSubject)> Positions =
+    private static readonly Dictionary<string, (string Host, string Owner, string Position, bool MatchSubject)> Positions =
         new(StringComparer.Ordinal)
         {
             ["input"] = (FunctionHost("Integer", "(2) == 2", "(CALL(3)) == 6"),
-                "Function 'Host'", "a `verify` row", false),
+                "A `verify` row of 'Host'", "a row", false),
             ["expected"] = (FunctionHost("Integer", "(2) == 2", "(6) == CALL(3)"),
-                "Function 'Host'", "a `verify` row", false),
+                "A `verify` row of 'Host'", "a row", false),
             ["expected-operand"] = (FunctionHost("Integer", "(2) == 2", "(3) == CALL(3) - 3"),
-                "Function 'Host'", "a `verify` row", false),
+                "A `verify` row of 'Host'", "a row", false),
             ["expected-argument"] = (FunctionHost("Integer", "(2) == 2", "(6) == Same(CALL(3))"),
-                "Function 'Host'", "a `verify` row", false),
+                "A `verify` row of 'Host'", "a row", false),
             ["expected-ordering"] = (FunctionHost("Integer", "(2) == 2", "(6) <= CALL(3)"),
-                "Function 'Host'", "a `verify` row", false),
+                "A `verify` row of 'Host'", "a row", false),
             ["expected-if-branch"] = (FunctionHost("Integer", "(2) == 2", "(6) == if (true) { CALL(3) } else { 0 }"),
-                "Function 'Host'", "a `verify` row", false),
+                "A `verify` row of 'Host'", "a row", false),
             ["expected-record-field"] = (FunctionHost("R", "(2) == R { N: 2 }", "(6) == R { N: CALL(3) }", "return R { N: n };"),
-                "Function 'Host'", "a `verify` row", false),
+                "A `verify` row of 'Host'", "a row", false),
             ["expected-option"] = (FunctionHost("Option<Integer>", "(2) == Some(2)", "(6) == Some(CALL(3))", "return Some(n);"),
-                "Function 'Host'", "a `verify` row", false),
+                "A `verify` row of 'Host'", "a row", false),
             ["expected-list"] = (FunctionHost("List<Integer>", "(2) == [2]", "(6) == [CALL(3)]", "return [n];"),
-                "Function 'Host'", "a `verify` row", false),
+                "A `verify` row of 'Host'", "a row", false),
             ["expected-lambda"] = (FunctionHost("List<Integer>", "(2) == [2]", "(3) == [3].map(x => CALL(x) - x)", "return [n];"),
-                "Function 'Host'", "a `verify` row", false),
+                "A `verify` row of 'Host'", "a row", false),
             ["expected-match-subject"] = (FunctionHost("Integer", "(2) == 2", "(6) == match CALL(3) { v => v }"),
-                "Function 'Host'", "a `verify` row", true),
+                "A `verify` row of 'Host'", "a row", true),
             ["is-field"] = (FunctionHost("R", "(2) == R { N: 2 }", "(6) is { N: CALL(3) }", "return R { N: n };"),
-                "Function 'Host'", "a `verify` row", false),
+                "A `verify` row of 'Host'", "a row", false),
             ["emits-value"] = (FunctionHost("Integer", "(2) == 2 emits [Ping.Pinged { N: 2 }]",
                     "(3) == 3 emits [Ping.Pinged { N: CALL(3) - 3 }]", "emit Ping.Pinged { N: n };\n  return n;"),
-                "Function 'Host'", "a `verify` row", false),
+                "A `verify` row of 'Host'", "a row", false),
             ["rejects-payload"] = (FunctionHost("Integer\n  rejects F\n  check n <= 10 rejects F.Big(3)", "(2) == 2",
                     "(11) rejects F.Big(CALL(3) - 3)"),
-                "Function 'Host'", "a `verify` row", false),
+                "A `verify` row of 'Host'", "a row", false),
             ["alias-row-input"] = ($$"""
                 {{HostMarker}}
                 type Small: Integer
@@ -237,11 +238,11 @@ public class VerifyRowEffectfulCallGridTests
                     (100) rejects TooBig
                     (CALL(3)) == 6
                   }
-                """, "Alias 'Small'", "a `verify` row", false),
+                """, "A `verify` row of 'Small'", "a row", false),
             ["transition-row-argument"] = (TransitionHost("Dim(Off, CALL(3)) == On(6)"),
-                "Union 'Light'", "a `verify` row", false),
+                "A `verify` row of 'Light'", "a row", false),
             ["transition-row-expected"] = (TransitionHost("Dim(Off, 6) == On(CALL(3))"),
-                "Union 'Light'", "a `verify` row", false),
+                "A `verify` row of 'Light'", "a row", false),
             ["example-value"] = ($$"""
                 {{HostMarker}}
                 shape Box {
@@ -251,7 +252,7 @@ public class VerifyRowEffectfulCallGridTests
                     N: CALL(3)
                   }
                 }
-                """, "Shape 'Box'", "an `example` value", false),
+                """, "An `example` value of 'Box'", "an example value", false),
         };
 
     public static TheoryData<string, string> Cells()
@@ -277,7 +278,7 @@ public class VerifyRowEffectfulCallGridTests
             AssertCleanAndEveryRowPasses(source);
             return;
         }
-        AssertRefusedAtTheCall(source, $"{callee.Name}(", position.Owner, $"'{callee.Name}' {callee.Effect}", position.Clause);
+        AssertRefusedAtTheCall(source, $"{callee.Name}(", position.Owner, $"'{callee.Name}' {callee.Effect}", position.Position);
     }
 
     /// <summary>The cell counts, by outcome, so a cell that moves bucket fails here as well as in its own row.</summary>
@@ -295,10 +296,14 @@ public class VerifyRowEffectfulCallGridTests
     }
 
     /// <summary>
-    /// The subject keyword applied in a row (<c>it(3)</c>) calls the function
-    /// under test. Over a function that rejects on one owner it is the
-    /// handling form as a <c>match</c> subject and refused elsewhere; over one
-    /// that rejects on two owners it is refused everywhere.
+    /// The subject keyword applied in a row (<c>it(3)</c>, or a bare <c>it</c>
+    /// over a function that takes no arguments) calls the function under test.
+    /// Over a function that rejects on one owner it is the handling form as a
+    /// <c>match</c> subject and refused elsewhere; over one that rejects on two
+    /// owners, or emits, it is refused everywhere. A refusal of a rejecting
+    /// subject adds the <c>rejects</c> row as the way to test the rejection.
+    /// A zero-argument function's row takes no input, so a bare <c>it</c> has
+    /// no input cell (<c>(it) == 3</c> is TRULIC2183).
     /// </summary>
     [Theory]
     [InlineData("one-owner", "(3) == it(3)", false)]
@@ -310,19 +315,227 @@ public class VerifyRowEffectfulCallGridTests
     [InlineData("two-owners", "(3) == it(3) - 0", false)]
     [InlineData("two-owners", "(it(3)) == 3", false)]
     [InlineData("two-owners", "(3) == match it(3) { v => v }", false)]
+    [InlineData("zero-arguments-rejects", "() == it - 0", false)]
+    [InlineData("zero-arguments-rejects", "() == it", false)]
+    [InlineData("zero-arguments-rejects", "() == it() - 0", false)]
+    [InlineData("zero-arguments-rejects", "() == match it { v => v }", true)]
+    [InlineData("zero-arguments-rejects", "() == match it {\n      E.Zero => 0\n      v => v\n    }", true)]
+    [InlineData("zero-arguments-emits", "() == it emits [Ping.Pinged { N: 3 }]", false)]
+    [InlineData("zero-arguments-emits", "() == it - 0 emits [Ping.Pinged { N: 3 }]", false)]
+    [InlineData("zero-arguments-emits", "() == match it { v => v } emits [Ping.Pinged { N: 3 }]", false)]
     public void TheSubjectApplied_IsJudgedAsItsCall(string subject, string row, bool clean)
     {
-        var (clause, effect, rows) = subject == "one-owner"
-            ? ("rejects E\n  check n != 0 rejects E.Zero", "(which rejects 'E')", "(2) == 2\n    (0) rejects E.Zero")
-            : ("rejects E | Late\n  check n != 0 rejects E.Zero\n  check n < 100 rejects Late.Slow",
-                "(which rejects 'E | Late')", "(2) == 2\n    (0) rejects E.Zero\n    (100) rejects Late.Slow");
-        var source = Program(FunctionHost("Integer\n  " + clause, rows, row));
+        var source = Program(subject switch
+        {
+            "one-owner" => FunctionHost("Integer\n  rejects E\n  check n != 0 rejects E.Zero",
+                "(2) == 2\n    (0) rejects E.Zero", row),
+            "two-owners" => FunctionHost("Integer\n  rejects E | Late\n  check n != 0 rejects E.Zero\n  check n < 100 rejects Late.Slow",
+                "(2) == 2\n    (0) rejects E.Zero\n    (100) rejects Late.Slow", row),
+            "zero-arguments-rejects" => ZeroArgumentHost(
+                "rejects E", "() == 3", row, "return 3;"),
+            _ => ZeroArgumentHost("", "() == 3 emits [Ping.Pinged { N: 3 }]", row, "emit Ping.Pinged { N: 3 };\n  return 3;"),
+        });
         if (clean)
         {
             AssertCleanAndEveryRowPasses(source);
             return;
         }
-        AssertRefusedAtTheCall(source, "it(", "Function 'Host'", $"'it' {effect}", "a `verify` row");
+        var effect = subject switch
+        {
+            "two-owners" => "(which rejects 'E | Late')",
+            "zero-arguments-emits" => "(which emits)",
+            _ => "(which rejects 'E')",
+        };
+        var refusal = Assert.Single(Errors(source));
+        Assert.Equal(DiagnosticCodes.EffectfulCallInCheckClause, refusal.Code);
+        Assert.Equal(
+            $"A `verify` row of 'Host' calls 'it' {effect}; a row {NoChannel}"
+            + (subject.Contains("emits", StringComparison.Ordinal) ? "" : RejectsRowAdvice),
+            refusal.Message);
+        var rowStart = LocationOf(source, row);
+        Assert.Equal(
+            rowStart with { Column = rowStart.Column + System.Text.RegularExpressions.Regex.Match(row, @"\bit\b").Index },
+            refusal.Location);
+    }
+
+    private static string ZeroArgumentHost(string clause, string firstRow, string row, string body) => $$"""
+        {{HostMarker}}
+        pure Host(): Integer
+          {{clause}}
+          verify "rows" {
+            {{firstRow}}
+            {{row}}
+          }
+        {
+          {{body}}
+        }
+        """;
+
+    /// <summary>
+    /// A union case and a rejecting function of one name (<c>On</c>): a row's
+    /// bare <c>On(3)</c> calls the function, as the emitter reads it, so it is
+    /// refused in a function's, an alias's and a transition's row. It reached
+    /// the host before (<c>Result&lt;Light, E&gt;</c> where a <c>Light</c>
+    /// belongs). The qualified case <c>Light.On(3)</c> builds the case and is
+    /// clean and passes in each.
+    /// </summary>
+    [Theory]
+    [InlineData("function", "On(3)", "A `verify` row of 'Host'")]
+    [InlineData("function", "Light.On(3)", null)]
+    [InlineData("alias", "On(3)", "A `verify` row of 'Lit'")]
+    [InlineData("alias", "Light.On(3)", null)]
+    [InlineData("transition", "On(3)", "A `verify` row of 'Light'")]
+    [InlineData("transition", "Light.On(3)", null)]
+    public void ACaseNamedLikeARejectingFunction_IsTheFunctionOnlyBare(string host, string expected, string? owner)
+    {
+        var transitions = host == "transition"
+            ? $$"""
+
+                  transitions {
+                    init Off
+                    Switch(n: Integer): Off => On(n)
+
+                    verify "switch" {
+                      Switch(Off, 3) == {{expected}}
+                    }
+                  }
+                """
+            : "";
+        var rows = host switch
+        {
+            "function" => $$"""
+                {{HostMarker}}
+                pure Host(l: Light): Light
+                  verify "rows" {
+                    (Off) == {{expected}}
+                  }
+                {
+                  return Light.On(3);
+                }
+                """,
+            "alias" => $$"""
+                {{HostMarker}}
+                type Lit: Light
+                  check value != Light.Off rejects Dark("dark")
+                  verify "lit" {
+                    (Light.On(3)) == {{expected}}
+                    (Light.Off) rejects Dark
+                  }
+                """,
+            _ => "",
+        };
+        var source = $$"""
+            module Rows.Named
+
+            /// A failure.
+            error E {
+              Zero
+            }
+
+            {{(host == "transition" ? HostMarker : "/// A light.")}}
+            union Light {
+              Off
+              On(N: Integer)
+            {{transitions}}
+            }
+
+            /// Turns a light on.
+            pure On(n: Integer): Light
+              rejects E
+              check n != 0 rejects E.Zero
+              verify "on" {
+                (3) == Light.On(3)
+                (0) rejects E.Zero
+              }
+            {
+              return Light.On(n);
+            }
+
+            {{rows}}
+            """;
+        if (owner is null)
+        {
+            AssertCleanAndEveryRowPasses(source);
+            return;
+        }
+        var refusal = Assert.Single(Errors(source));
+        Assert.Equal(DiagnosticCodes.EffectfulCallInCheckClause, refusal.Code);
+        Assert.Equal($"{owner} calls 'On' (which rejects 'E'); a row {NoChannel}", refusal.Message);
+        var at = LocationOf(source, $"== {expected}");
+        Assert.Equal(at with { Column = at.Column + 3 }, refusal.Location);
+    }
+
+    /// <summary>
+    /// A row in one module calling a rejecting function of another through
+    /// its import qualifier: refused, naming the qualified call; as the
+    /// subject of a <c>match</c> it is the handling form, clean, and passes.
+    /// </summary>
+    [Fact]
+    public void AnImportedRejectingCall_IsJudgedInARow()
+    {
+        const string lib = """
+            module Rows.Lib
+
+            /// A failure.
+            error E {
+              Zero
+            }
+
+            /// Doubles a number, refusing zero.
+            pure One(a: Integer): Integer
+              rejects E
+              check a != 0 rejects E.Zero
+              verify "doubles" {
+                (3) == 6
+                (0) rejects E.Zero
+              }
+            {
+              return a * 2;
+            }
+            """;
+        string App(string row) => $$"""
+            module Rows.Use
+
+            import Rows.Lib as Lib
+
+            {{HostMarker}}
+            pure Host(n: Integer): Integer
+              verify "rows" {
+                (2) == 2
+                {{row}}
+              }
+            {
+              return n;
+            }
+            """;
+        var refused = App("(6) == Lib.One(3)");
+        var refusal = Assert.Single(
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(lib), TrulicParser.Parse(refused)]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.EffectfulCallInCheckClause, refusal.Code);
+        Assert.Equal($"A `verify` row of 'Host' calls 'Lib.One' (which rejects 'E'); a row {NoChannel}", refusal.Message);
+        Assert.Equal(LocationOf(refused, "Lib.One("), refusal.Location);
+
+        var analysis = SemanticAnalyzer.Analyze(
+            [TrulicParser.Parse(lib), TrulicParser.Parse(App("(6) == match Lib.One(3) { v => v }"))]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var emitted = CodeGenPipeline.EmitProject(analysis.Modules, ["Lib.trulic", "Use.trulic"], config: null).ToList();
+        var compilation = Microsoft.CodeAnalysis.CSharp.CSharpCompilation.Create(
+            "RowImportedCall_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        using var pe = new System.IO.MemoryStream();
+        var result = compilation.Emit(pe);
+        Assert.True(result.Success, string.Join(Environment.NewLine, result.Diagnostics));
+        var entries = EmittedManifest.EntriesIn(System.Reflection.Assembly.Load(pe.ToArray()));
+        Assert.NotEmpty(entries);
+        foreach (var entry in entries)
+        {
+            var context = new RecordingRunContext();
+            entry.Run(context);
+            Assert.True(context.Outcome == VerifyOutcome.Pass, $"{entry.Name}: {context.Outcome}");
+        }
     }
 
     /// <summary>
@@ -363,8 +576,8 @@ public class VerifyRowEffectfulCallGridTests
         var refusal = Assert.Single(Errors(source));
         Assert.Equal(DiagnosticCodes.EffectfulCallInCheckClause, refusal.Code);
         Assert.Equal(
-            "Function 'Next' calls `.plus(CalendarDuration)` on a `Date` (which rejects 'CalendarShiftFault') in a `verify` row, "
-            + SpecificationWhy,
+            "A `verify` row of 'Next' calls `.plus(CalendarDuration)` on a `Date` (which rejects 'CalendarShiftFault'); "
+            + "a row " + NoChannel,
             refusal.Message);
         var plus = row.IndexOf(".plus(", StringComparison.Ordinal);
         var receiver = row.LastIndexOf("Date(", plus, StringComparison.Ordinal);
@@ -378,15 +591,17 @@ public class VerifyRowEffectfulCallGridTests
         var source = Program(FunctionHost("Integer", "(2) == 2", "(3) == One(3) - 3"));
         var refusal = Assert.Single(Errors(source));
         Assert.Equal(
-            "Function 'Host' calls 'One' (which rejects 'E') in a `verify` row, "
-            + "which is lowered as a value with no `rejects` clause and no intents to carry "
-            + "the call's effect; write the value the call returns",
+            "A `verify` row of 'Host' calls 'One' (which rejects 'E'); a row has no channel for a "
+            + "rejection or an intent; write the value the call returns, or a `match` over it (§4.2) "
+            + "when it rejects on one owner and does not emit",
             refusal.Message);
     }
 
-    private const string SpecificationWhy =
-        "which is lowered as a value with no `rejects` clause and no intents to carry "
-        + "the call's effect; write the value the call returns";
+    private const string NoChannel =
+        "has no channel for a rejection or an intent; write the value the call returns, "
+        + "or a `match` over it (§4.2) when it rejects on one owner and does not emit";
+
+    private const string RejectsRowAdvice = "; to test that it rejects, write a `rejects` row";
 
     private static string Program(string host) => $"module Rows.App\n\n{Declarations}\n\n{host}\n";
 
@@ -402,11 +617,12 @@ public class VerifyRowEffectfulCallGridTests
         return new SourceLocation(1 + source.Take(index).Count(c => c == '\n'), index - source.LastIndexOf('\n', index));
     }
 
-    private static void AssertRefusedAtTheCall(string source, string call, string owner, string effect, string clause)
+    private static void AssertRefusedAtTheCall(
+        string source, string call, string owner, string effect, string position, string advice = "")
     {
         var refusal = Assert.Single(Errors(source));
         Assert.Equal(DiagnosticCodes.EffectfulCallInCheckClause, refusal.Code);
-        Assert.Equal($"{owner} calls {effect} in {clause}, {SpecificationWhy}", refusal.Message);
+        Assert.Equal($"{owner} calls {effect}; {position} {NoChannel}{advice}", refusal.Message);
         Assert.Equal(LocationOf(source, call), refusal.Location);
     }
 

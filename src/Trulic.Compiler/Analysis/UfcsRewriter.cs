@@ -2691,10 +2691,7 @@ internal static class UfcsRewriter
         errors = null;
         // The subject keyword applies the function under test: `it(args)`, or a
         // bare `it` for one that takes no arguments (ADR-0012).
-        var subjectApplication = _subjectFunction is { } underTest
-            && (subject is CallExpr { Target: ItExpr } || subject is ItExpr && underTest.Params.Count == 0)
-                ? underTest
-                : null;
+        var subjectApplication = SubjectApplicationLowerer.AppliedFunction(subject, _subjectFunction);
         if (subjectApplication is null && subject is not CallExpr)
             return null;
         if ((subjectApplication ?? CalledFunction((CallExpr)subject, scope, functionsByName)) is { } callee)

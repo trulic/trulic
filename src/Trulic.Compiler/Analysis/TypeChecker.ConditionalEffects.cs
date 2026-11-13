@@ -64,28 +64,58 @@ public sealed partial class TypeChecker
     /// A <c>verify</c> row and an <c>example</c> value are lowered as values,
     /// with no channel and no intents, so a rejecting or emitting call there is
     /// refused at the call, outside the handling form. In a function's rows the
-    /// subject keyword applied (<c>it(3)</c>) is a call to the function.
+    /// subject keyword applied is a call to the function
+    /// (<see cref="SubjectApplicationLowerer.AppliedFunction"/>).
     /// </summary>
     private void RefuseEffectfulCallsInSpecification(
         AstNode decl, ModuleDecl module, Dictionary<string, FunctionDecl> functionsByName)
     {
-        var host = decl switch
+        var name = decl switch
         {
-            FunctionDecl function => $"Function '{function.Name}'",
-            TypeAliasDecl alias => $"Alias '{alias.Name}'",
-            ShapeDecl shape => $"Shape '{shape.Name}'",
-            EntityDecl entity => $"Entity '{entity.Name}'",
-            UnionDecl union => $"Union '{union.Name}'",
+            FunctionDecl function => function.Name,
+            TypeAliasDecl alias => alias.Name,
+            ShapeDecl shape => shape.Name,
+            EntityDecl entity => entity.Name,
+            UnionDecl union => union.Name,
             _ => null,
         };
-        if (host is null) return;
+        if (name is null) return;
         foreach (var root in Binding.ExpressionRootEnumerator.EmittedSpecificationRoots(decl))
             foreach (var value in root.PayloadOnly ? AstWalk.EvaluatedChildren(root.Node) : [root.Node])
-                RefuseEffectfulCallsInCheck(value, null, anyRejection: true, host, module, functionsByName,
-                    matchSubject: false, clause: "a `verify` row", why: SpecificationWhy, subject: decl as FunctionDecl);
+                RefuseEffectfulCallsInValue(value, $"A `verify` row of '{name}'", "a row",
+                    decl as FunctionDecl, module, functionsByName, matchSubject: false);
         foreach (var root in Binding.ExpressionRootEnumerator.ExampleValueRoots(decl))
-            RefuseEffectfulCallsInCheck(root.Node, null, anyRejection: true, host, module, functionsByName,
-                matchSubject: false, clause: "an `example` value", why: SpecificationWhy);
+            RefuseEffectfulCallsInValue(root.Node, $"An `example` value of '{name}'", "an example value",
+                null, module, functionsByName, matchSubject: false);
+    }
+
+    private void RefuseEffectfulCallsInValue(
+        AstNode node, string host, string position, FunctionDecl? underTest, ModuleDecl module,
+        Dictionary<string, FunctionDecl> functionsByName, bool matchSubject)
+    {
+        var applied = SubjectApplicationLowerer.AppliedFunction(node, underTest);
+        if ((node is CallExpr || applied is not null)
+            && EffectOf(node, null, module, functionsByName, matchSubject, anyRejection: true, applied) is { } effect)
+        {
+            var rejectsRow = applied is not null && ExternContracts.GetEffectiveRejects(applied) is not null
+                ? "; to test that it rejects, write a `rejects` row"
+                : "";
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.EffectfulCallInCheckClause,
+                $"{host} calls {effect}; {position} has no channel for a rejection or an intent; "
+                + "write the value the call returns, or a `match` over it (§4.2) when it rejects on one "
+                + "owner and does not emit" + rejectsRow,
+                DiagnosticSeverity.Error,
+                node.Location));
+        }
+        foreach (var child in AstWalk.EvaluatedChildren(node))
+        {
+            // `it(args)` is judged whole: its target is not a bare `it`.
+            if (node is CallExpr { Target: ItExpr } application && ReferenceEquals(child, application.Target))
+                continue;
+            RefuseEffectfulCallsInValue(child, host, position, underTest, module, functionsByName,
+                matchSubject: node is MatchExpr { Handling: not null } match && ReferenceEquals(child, match.Subject));
+        }
     }
 
     private void RefuseEffectfulCallsInTransitionChecks(
@@ -155,10 +185,6 @@ public sealed partial class TypeChecker
     private const string ValueWhy =
         "which is lowered as a value and cannot carry the call's effect; call a function that neither rejects nor emits";
 
-    private const string SpecificationWhy =
-        "which is lowered as a value with no `rejects` clause and no intents to carry the call's effect; "
-        + "write the value the call returns";
-
     private void RefuseEffectfulCallsInChecks(
         IReadOnlyList<CheckClause> checks, TypeRef? callerRejects, string host, ModuleDecl module,
         Dictionary<string, FunctionDecl> functionsByName)
@@ -184,10 +210,10 @@ public sealed partial class TypeChecker
     private void RefuseEffectfulCallsInCheck(
         AstNode node, TypeRef? callerRejects, bool anyRejection, string host, ModuleDecl module,
         Dictionary<string, FunctionDecl> functionsByName, bool matchSubject,
-        string clause = "a `check` clause", string why = PreconditionWhy, FunctionDecl? subject = null)
+        string clause = "a `check` clause", string why = PreconditionWhy)
     {
         if (node is CallExpr call
-            && EffectOf(call, callerRejects, module, functionsByName, matchSubject, anyRejection, subject) is { } effect)
+            && EffectOf(call, callerRejects, module, functionsByName, matchSubject, anyRejection) is { } effect)
         {
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.EffectfulCallInCheckClause,
@@ -199,7 +225,7 @@ public sealed partial class TypeChecker
         {
             RefuseEffectfulCallsInCheck(child, callerRejects, anyRejection, host, module, functionsByName,
                 matchSubject: node is MatchExpr { Handling: not null } match && ReferenceEquals(child, match.Subject),
-                clause, why, subject);
+                clause, why);
         }
     }
 
@@ -312,18 +338,18 @@ public sealed partial class TypeChecker
     /// How the lowering would describe the call it propagates, or null when it
     /// would not propagate this call at all. With <paramref name="anyRejection"/>
     /// a callee rejecting on any channel counts, for a host that carries none.
-    /// <paramref name="subject"/> is the function a row's <c>it</c> calls.
+    /// <paramref name="applied"/> is the function a row's <c>it</c> applies.
     /// </summary>
     private string? EffectOf(
-        CallExpr call, TypeRef? callerRejects, ModuleDecl module,
+        AstNode node, TypeRef? callerRejects, ModuleDecl module,
         Dictionary<string, FunctionDecl> functionsByName, bool matchSubject, bool anyRejection = false,
-        FunctionDecl? subject = null)
+        FunctionDecl? applied = null)
     {
         // A civil conversion the caller's channel carries (#797), or, with
         // `anyRejection`, any rejecting conversion where the position carries
         // no channel: a `with` value or a declaration's `check` lowers it as a
         // plain value, which the host refused (TRULIC0001).
-        if (_conversions is not null && _conversions.TryGetValue(call, out var member))
+        if (node is CallExpr conversion && _conversions is not null && _conversions.TryGetValue(conversion, out var member))
         {
             return !matchSubject
                    && (anyRejection
@@ -337,12 +363,13 @@ public sealed partial class TypeChecker
         string? declaringModule;
         string written;
         AstNode spelling;
-        if (call.Target is ItExpr && subject is not null)
+        if (applied is not null)
         {
-            (callee, declaringModule, written) = (subject, module.Name, "it");
-            spelling = new IdentifierExpr(subject.Name, call.Location);
+            (callee, declaringModule, written) = (applied, module.Name, "it");
+            // CallEmits matches a spelling by name, so the function's own name answers for it.
+            spelling = new IdentifierExpr(applied.Name, node.Location);
         }
-        else if (CalleeSpelling(call) is { } site)
+        else if (node is CallExpr call && CalleeSpelling(call) is { } site)
         {
             callee = ResolveCallee(site.Qualifier, site.Name, functionsByName, out declaringModule);
             written = site.Qualifier is null ? site.Name : site.Qualifier + "." + site.Name;
