@@ -6862,13 +6862,11 @@ its elements, `Lines: …, Lines[0]: …`) is set twice too; two
 paths that share only a prefix (`In.A: 1, In.B: 2`) set two fields, as above,
 and so do two indexes the rule reads as different values (`Lines[0].A`,
 `Lines[1].A`). In an `is { … }` two conditions on one field are one condition
-joined with `&&` (`Qty: > 0 && < 5`, §6.3.1). A construction (a variant's
-or an error's payload too), an `example`, an `init { … }` and a tag's
-arguments build a record from nothing, so no value holds the other fields a
-path would keep: a path there (`H.P: 1`) whose head is a field is
-**`TRULIC2010`** at the path, whatever its tail names. A bare case two unions
-declare is the case of the union its slot asks for, here as elsewhere
-(§3.5.1). Set the field whole, with the short form
+joined with `&&` (`Qty: > 0 && < 5`, §6.3.1). A shape's or an entity's
+construction, an `example`, an `init { … }` and a tag's arguments build a
+record from nothing, so no value holds the other fields a path would keep: a
+path there (`H.P: 1`) whose head is a field is **`TRULIC2010`** at the path,
+whatever its tail names. Set the field whole, with the short form
 `H: { P: 1 }` (§3.15.11). A head the record does not declare is the unknown
 name below. A path into a list or a map (`Items[0]: 1`) is no field name there
 and does not parse. A name the record does not

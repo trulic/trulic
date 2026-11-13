@@ -25,9 +25,8 @@ namespace Trulic.Compiler.Analysis;
 /// <see cref="DiagnosticCodes.InvalidVariantConstructionField"/>'s, a
 /// pattern's is the pattern rules', and an <c>example</c> and an <c>init</c>
 /// check their names where they check the missing ones. A path in a list that
-/// builds its record is <see cref="DiagnosticCodes.InvalidFieldAccess"/> too,
-/// at the path, where its head names a field (<see cref="FieldList.Builds"/>);
-/// a payload's is <see cref="VariantConstructionAnalyzer"/>'s, in these words.
+/// builds a record is <see cref="DiagnosticCodes.InvalidFieldAccess"/> too, at
+/// the path, where its head names a field (<see cref="FieldList.Builds"/>).
 /// </para>
 /// </summary>
 internal static class FieldNameAnalyzer
@@ -56,9 +55,10 @@ internal static class FieldNameAnalyzer
     /// sets whole, and whether it reads its names (an <c>is { … }</c>)
     /// rather than setting them.</summary>
     /// <param name="Builds">Whether the list builds its record from its
-    /// names, so each name sets one field whole: a value construction, an
-    /// <c>example</c>, an <c>init { … }</c> and a tag's arguments. Only a
-    /// <c>with</c> has a base a path can rebuild.</param>
+    /// names, so each name sets one field whole: a shape's or an entity's
+    /// construction, an <c>example</c>, an <c>init { … }</c> and a tag's
+    /// arguments. Only a <c>with</c> has a base a path can rebuild. A variant's
+    /// or an error's payload is not judged here.</param>
     /// <param name="Heads">The fields of the record an <c>example</c> or an
     /// <c>init</c> builds, whose names this rule does not judge
     /// (<see cref="Written.Owner"/> is null there).</param>
@@ -103,7 +103,7 @@ internal static class FieldNameAnalyzer
                         expected ? "this expectation" : "this construction",
                         [.. construct.Assignments.Where(a => !a.IsMapEntry)
                             .Select(a => Name(a, record is null ? null : new Owner(record)))],
-                        Paths: true, Reads: expected, Builds: !inPattern && !expected);
+                        Paths: true, Reads: expected, Builds: record is not null && !expected);
                     break;
                 case WithExpr with:
                     var copied = typed.TypeOf(with.Base) is { } baseType ? new Owner(baseType) : null;
@@ -367,39 +367,29 @@ internal static class FieldNameAnalyzer
     /// <summary>
     /// A path in a list that builds its record (<see cref="FieldList.Builds"/>):
     /// nothing holds the other fields of the record the path runs through. It
-    /// is judged only where its head names a field of that record; a head the
-    /// record does not declare is the unknown name, which this rule names where
-    /// it knows the record and the list's own rule names elsewhere. A variant's
-    /// or an error's payload is <see cref="VariantConstructionAnalyzer"/>'s,
-    /// which resolves the case and reads this wording.
+    /// is judged only where its head names a field of that record, whatever the
+    /// tail names; a head the record does not declare is the unknown name, which
+    /// this rule names where it knows the record and the list's own rule names
+    /// elsewhere. The help writes the short form that sets the head whole
+    /// (§3.15.11), or, for a tag, the one field the argument names.
     /// </summary>
     private static Diagnostic? PathInBuild(FieldList list, Written name, ModuleAnalysis analysis)
     {
+        if (name.Owner is { } owner && Unknown(name, owner, reads: false, analysis, headOnly: true) is { } unknown)
+            return unknown;
         var path = name.Path.Select(segment => segment.Name).ToList();
-        // Only the head is judged: setting it whole is the remedy, whatever the tail names.
-        if (name.Owner is { } owner)
-            return Unknown(name, owner, reads: false, analysis, headOnly: true)
-                ?? PathInBuild(list.Where, path, name.Node.Location, tag: owner.Fields is not null);
-        return list.Heads?.Contains(path[0], StringComparer.Ordinal) == true
-            ? PathInBuild(list.Where, path, name.Node.Location, tag: false)
-            : null;
-    }
-
-    /// <summary>The words of a path in a list that builds: the help writes the
-    /// short form that sets the head whole (§3.15.11), or, for a tag, the one
-    /// field the argument names.</summary>
-    internal static Diagnostic PathInBuild(string where, IReadOnlyList<string> path, SourceLocation location, bool tag)
-    {
+        if (name.Owner is null && list.Heads?.Contains(path[0], StringComparer.Ordinal) != true)
+            return null;
         var shortForm = "…";
         for (var i = path.Count - 1; i > 0; i--)
             shortForm = $"{{ {path[i]}: {shortForm} }}";
         return new Diagnostic(
             DiagnosticCodes.InvalidFieldAccess,
-            $"{Capitalized(where)} sets '{string.Join(".", path)}', a path; it builds the record, so it sets each field whole.",
+            $"{Capitalized(list.Where)} sets '{string.Join(".", path)}', a path; it builds the record, so it sets each field whole.",
             DiagnosticSeverity.Error,
-            location)
+            name.Node.Location)
         {
-            Help = tag
+            Help = name.Owner?.Fields is not null
                 ? $"a tag argument names one of the tag's fields; write '{path[0]}: …'"
                 : $"write '{path[0]}: {shortForm}' (the short form sets '{path[0]}' whole); only a `with` sets a field through a path",
         };

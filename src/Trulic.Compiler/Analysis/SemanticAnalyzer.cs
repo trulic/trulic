@@ -577,8 +577,7 @@ public sealed class SemanticAnalyzer
                 .ToList();
             var rewrittenAnalysis = analyses.For(RewrittenOf(module));
             AddModuleDiagnostics(module.Name, VariantConstructionAnalyzer.Analyze(
-                module, imported, target => VariantConstructionAnalyzer.NamesAVariant(target, rewrittenAnalysis),
-                written => VariantConstructionAnalyzer.SlotOwner(written, rewrittenAnalysis)));
+                module, imported, target => VariantConstructionAnalyzer.NamesAVariant(target, rewrittenAnalysis)));
             // The PROJECT set, for the reason `RejectionRowAnalyzer.Analyze`
             // states; probes/989-injected-member-named-in-its-declaring-module
             // holds it.
