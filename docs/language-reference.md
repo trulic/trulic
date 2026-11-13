@@ -5635,13 +5635,13 @@ transition arrow's target payload and `with` values, every position of a fact,
 a block's `init { … }` record (`probes/694-a-fact-calls-an-emitting-function`),
 a `verify` row and an `example` value (`VerifyRowEffectfulCallGridTests`). A
 civil conversion that rejects (`at.at(zone)`, §3.1) is such a call in each of
-these positions. The remedy depends on the position: in a `check` or a `with`,
-bind the call in a function body and test its value there; in a row or an
-example value, write the value the call returns, or a `match` over a call that
+these positions. The remedy depends on the position: in a `check`, a `with`,
+a target payload, a fact or an `init` record, bind the call in a function body
+and test its value there; in a row or an example value, write the value the call returns, or a `match` over a call that
 has a handling form, with an arm for each kind:
 `(6) == match One(3) { E.Zero => 0  E.Bad(w) => 0  v => v }`.
 In a row the refusal covers each input, the `==` or ordering value, an
-`is { … }` field, an `emits` value and a `rejects` payload, in the rows of a
+`is { … }` field or predicate, an `emits` value and a `rejects` payload, in the rows of a
 function, an alias and a `transitions` block; the subject keyword applied,
 `it(3)` or a bare `it` over a function that takes no arguments, is judged as
 the call to the function under test; and a `verify … forall` row is not
