@@ -506,6 +506,59 @@ public class ErrorMemberPatternGridTests
     }
 
     /// <summary>
+    /// A refused pattern under a call that is no handling form says the
+    /// rejection propagates only when it names a member of one of the callee's
+    /// rejection owners. A pattern that names a variant of another union keeps
+    /// the advice for the position's type, at the top and nested.
+    /// </summary>
+    [Theory]
+    [InlineData("Two(n)", "Color.Blue",
+        "Pattern 'Color.Blue' is not a variant of the match subject 'Two(n)', whose type 'Integer' has no variants. "
+        + "A pattern over a value of type 'Integer' is a literal, a comparison or `_`; compare with a value in an "
+        + "`if` instead.")]
+    [InlineData("Two(n)", "Blue",
+        "Pattern 'Blue' is a variant of 'Color', and match subject 'Two(n)' has type 'Integer', which declares no "
+        + "variants. The arm can never match; write `_`, a literal, a comparison, or a lowercase name such as "
+        + "`blue` to bind the value.")]
+    [InlineData("TwoMaybe(n)", "Some(Color.Blue)",
+        "Pattern 'Color.Blue' is not a variant of the pattern position 'Some(…)', whose type 'Integer' has no "
+        + "variants. A pattern over a value of type 'Integer' is a name that binds it, a literal, a comparison or "
+        + "`_`; compare with a value in an `if` instead.")]
+    [InlineData("TwoMaybe(n)", "Some(Blue)",
+        "Pattern 'Blue' is a variant of 'Color', and the payload of match subject 'TwoMaybe(n)' has type "
+        + "'Integer', which declares no variants. The arm can never match; write `_`, a literal, a comparison, or "
+        + "a lowercase name such as `blue` to bind the value.")]
+    [InlineData("TwoColor(n)", "Ping.Pinged(p)",
+        "Pattern 'Pinged' is a variant of 'Ping', not of 'Color' — the declared union of match subject "
+        + "'TwoColor(n)'. The arm can never match; name a variant of 'Color' or remove it.")]
+    public void ARefusalOfAPatternThatNamesNoRejection_KeepsTheTypeAdvice(
+        string subject, string pattern, string message)
+    {
+        var app = $$"""
+            module G.App
+
+            import G.Lib
+
+            /// The host.
+            pure Host(n: Integer): Integer
+              rejects E | Late
+              verify "answers" {
+                (2) == 1
+              }
+            {
+              return match {{subject}} {
+                {{pattern}} => 0
+                _ => 1
+              };
+            }
+            """;
+        var modules = new[] { TrulicParser.Parse(LibrarySource), TrulicParser.Parse(app) };
+        var error = Assert.Single(SemanticAnalyzer.Analyze(modules).Diagnostics,
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        Assert.Equal(message, error.Message);
+    }
+
+    /// <summary>
     /// A success-value arm over a call that is no handling form is legal: the
     /// call is typed by its success type, read in the callee's module, so a
     /// caller's own union of the success union's name does not answer it.
