@@ -1,0 +1,17 @@
+module G.App
+error E { Zero }
+error Late { Slow }
+pure Two(a: Integer): Integer
+  rejects E | Late
+  check a != 0 rejects E.Zero
+  check a < 100 rejects Late.Slow
+  verify "doubles" {
+    (2) == 4
+    (0) rejects E.Zero
+    (100) rejects Late.Slow
+    (2) == match it(2) {
+      E.Zero => 0
+      v => v * 2
+    }
+  }
+{ return a * 2; }

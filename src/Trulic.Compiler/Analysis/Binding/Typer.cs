@@ -1739,6 +1739,8 @@ internal sealed partial class Typer
             try
             {
                 var named = true;
+                if (node is ItExpr && rowOwner is { Params.Count: 0 })
+                    _typed.RecordSymbol(node, new Symbol.Declaration(typer._module.Name, rowOwner.Name));
                 if (node is IdentifierExpr or QualifiedIdentifierExpr)
                 {
                     if (typer.Resolve(node, env, _current, expected) is { } symbol)
@@ -3400,13 +3402,15 @@ internal sealed partial class Typer
             if (form is not null && subject is not null && errors is not null)
                 _typed.RecordType(match.Subject, _analysis.BuiltInType("Result", [subject, errors], match.Subject.Location));
             else if (form is null && typer.Unmarked && subject is not null
-                     && match.Subject is CallExpr subjectCall
-                     && _typed.SymbolOf(subjectCall.Target) is Symbol.Declaration declaration
+                     && match.Subject is CallExpr or ItExpr
+                     && _typed.SymbolOf(match.Subject is CallExpr subjectCall ? subjectCall.Target : match.Subject)
+                         is Symbol.Declaration declaration
                      && typer.FunctionNamed(declaration.Module, declaration.Name) is { } callee
                      && ExternContracts.ReturnsResult(callee)
                      && _analysis.DomainsOfModule(declaration.Module) is { } calleeScope
                      && RejectionSites.HandlingFormOf(
-                         callee, _analysis.CallEmits(subjectCall.Target), calleeScope, out _) is { } unmarked
+                         callee, _analysis.CallEmits(match.Subject is CallExpr { Target: not ItExpr } called
+                             ? called.Target : new IdentifierExpr(callee.Name, match.Subject.Location)), calleeScope, out _) is { } unmarked
                      && _analysis.BindTypeIn(unmarked.Errors, unmarked.ErrorsModule) is { } calleeErrors)
                 _typed.RecordType(match.Subject, _analysis.BuiltInType("Result", [subject, calleeErrors], match.Subject.Location));
             var holeSlot = expected;

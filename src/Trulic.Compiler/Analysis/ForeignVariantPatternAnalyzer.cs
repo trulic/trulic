@@ -853,15 +853,15 @@ public static class ForeignVariantPatternAnalyzer
         IReadOnlyDictionary<string, FunctionDecl> functions,
         IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions)
     {
-        if (subject is not CallExpr call)
+        if (subject is not (CallExpr or ItExpr))
             return false;
-        if (IsMemberCall(call, site.Scope))
+        if (subject is CallExpr call && IsMemberCall(call, site.Scope))
             return conversions.ContainsKey(call);
-        var (qualifier, name) = CalleeNameOf(call);
+        var (qualifier, name) = CalleeNameOf(subject, analysis);
         return name is null
             || RejectionSites.ResolveCallee(qualifier, name, symbols, functions) is not { } callee
             || ExternContracts.GetEffectiveRejects(callee) is not null
-               && !(ExpressionTypes.Read(call, site.Scope, site.Types, site.BoundTypes, analysis) is { } read
+               && !(ExpressionTypes.Read(subject, site.Scope, site.Types, site.BoundTypes, analysis) is { } read
                     && analysis.ResolveBaseType(read)?.Base.Identity is not BoundTypeIdentity.BuiltIn { Name: "Result" });
     }
 
@@ -883,14 +883,15 @@ public static class ForeignVariantPatternAnalyzer
             IReadOnlyDictionary<string, FunctionDecl> functions,
             ModuleAnalysis analysis)
         {
-            if (subject is not CallExpr call || IsMemberCall(call, scope))
+            if (subject is not (CallExpr or ItExpr) || IsMemberCall(subject, scope))
                 return null;
-            var (qualifier, name) = CalleeNameOf(call);
+            var (qualifier, name) = CalleeNameOf(subject, analysis);
             if (name is null
                 || RejectionSites.ResolveCallee(qualifier, name, symbols, functions, out var declaring) is not { } callee
                 || declaring is null || analysis.DomainsOfModule(declaring) is not { } calleeScope
                 || RejectionSites.Describe(RejectionSites.WhyNoHandlingForm(
-                    callee, analysis.CallEmits(call.Target), calleeScope)) is not { } reason)
+                    callee, analysis.CallEmits(subject is CallExpr { Target: not ItExpr } called
+                        ? called.Target : new IdentifierExpr(name, subject.Location)), calleeScope)) is not { } reason)
                 return null;
             var written = qualifier is null ? name : qualifier + "." + name;
             return new CallCause(
@@ -935,8 +936,10 @@ public static class ForeignVariantPatternAnalyzer
         }
     }
 
-    private static (string? Qualifier, string? Name) CalleeNameOf(CallExpr call) => call.Target switch
+    private static (string? Qualifier, string? Name) CalleeNameOf(AstNode subject, ModuleAnalysis analysis) =>
+        (subject is CallExpr call ? call.Target : subject) switch
     {
+        ItExpr it when analysis.Typed.SymbolOf(it) is Symbol.Declaration declaration => (null, declaration.Name),
         IdentifierExpr id => (null, id.Name),
         QualifiedIdentifierExpr { Parts.Count: >= 2 } path =>
             (string.Join(".", path.Parts.Take(path.Parts.Count - 1)), path.Parts[path.Parts.Count - 1]),

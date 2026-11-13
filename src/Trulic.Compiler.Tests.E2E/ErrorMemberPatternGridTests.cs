@@ -22,7 +22,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <para>
 /// The SUBJECT axis holds the calls that are no handling form (§4.2): a callee
 /// whose clause names several owners, called bare, from this module, through
-/// an import alias and as a receiver, one of a union, a callee that also
+/// an import alias and as a receiver, through <c>it(args)</c> and bare <c>it</c>
+/// in a verify row, one of a union, a callee that also
 /// emits, and a position nested in the success value of a several-owner call
 /// (an <c>Option</c> payload, a record field). Their rejection propagates, so
 /// the arms see the success value, and the message says so. Beside them stand a plain number, a record, another
@@ -77,6 +78,8 @@ public class ErrorMemberPatternGridTests
             Callee: "TwoMaybe"),
         new("record-field-of-a-several-owner-call", "TwoR(n)", "R {{ N: {0} }}", Propagates, "    (2) == 0",
             Callee: "TwoR"),
+        new("several-owner-it-call", "it(2)", "{0}", Propagates, "", Callee: "Host", Form: "verify"),
+        new("several-owner-bare-it", "it", "{0}", Propagates, "", Callee: "Host", Form: "verify"),
         new("integer", "n", "{0}", "", "    (2) == 0"),
         new("table-column", "n", "{0}", "", "    (2) == 0", Form: "table"),
         new("record", "Box(n)", "{0}", "", "    (2) == 0"),
@@ -368,6 +371,8 @@ public class ErrorMemberPatternGridTests
 
     private static string AppSource(Subject subject, Spelling spelling)
     {
+        if (subject.Form == "verify")
+            return ItSource(subject, Pattern(subject, spelling) + " => 1\n    _ => 0", spelling.Import);
         var rows = subject.Answers is { } answers
             ? string.Join("\n", answers(spelling.NamesZero, !spelling.NamesZero)
                 .Zip(["0", "-1", "2"], (answer, input) => $"    ({input}) == {answer}"))
@@ -392,6 +397,24 @@ public class ErrorMemberPatternGridTests
             {{(subject.Expression.StartsWith("LocalTwo", StringComparison.Ordinal) ? LocalCallee : "")}}
             """;
     }
+
+    private static string ItSource(Subject subject, string arms, string import = "import G.Lib") => $$"""
+        module G.App
+
+        {{import}}
+
+        /// The function under test.
+        pure Host({{(subject.Expression == "it" ? "" : "n: Integer")}}): Integer
+          rejects E | Late
+          verify "answers" {
+            ({{(subject.Expression == "it" ? "" : "2")}}) == match {{subject.Expression}} {
+              {{arms}}
+            }
+          }
+        {
+          return 4;
+        }
+        """;
 
     /// <summary>The clause a refusal over a call that is no handling form
     /// ends with.</summary>
@@ -461,7 +484,7 @@ public class ErrorMemberPatternGridTests
             .GroupBy(outcome => outcome)
             .ToDictionary(group => group.Key, group => group.Count());
         Assert.Equal(
-            new Dictionary<string, int> { ["clean"] = 45, ["TRULIC2098"] = 69, ["TRULIC2131"] = 156 },
+            new Dictionary<string, int> { ["clean"] = 45, ["TRULIC2098"] = 75, ["TRULIC2131"] = 180 },
             outcomes);
     }
 
@@ -503,6 +526,42 @@ public class ErrorMemberPatternGridTests
         var error = Assert.Single(SemanticAnalyzer.Analyze(modules).Diagnostics,
             d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
         Assert.Equal(message, error.Message);
+    }
+
+    [Theory]
+    [InlineData("several-owner-it-call", "it(2)")]
+    [InlineData("several-owner-bare-it", "it")]
+    public void ARefusalOverIt_SaysWhy(string subjectId, string text)
+    {
+        var subject = Subjects.Single(s => s.Id == subjectId);
+        var modules = new[] { TrulicParser.Parse(LibrarySource), TrulicParser.Parse(AppSource(subject, Spellings[1])) };
+        var error = Assert.Single(SemanticAnalyzer.Analyze(modules).Diagnostics,
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        Assert.Equal("TRULIC2131", error.Code);
+        Assert.Equal($"Pattern 'E.Zero' is not a variant of the match subject '{text}', whose type 'Integer' has no variants. "
+            + "A match does not handle a call whose rejects clause names more than one owner, so the rejection of 'Host' "
+            + "propagates and the arms see its success value; remove the arm.", error.Message);
+    }
+
+    [Fact]
+    public void AConditionalCall_NamesEveryRejectionOwner()
+    {
+        const string app = """
+            module G.App
+            import G.Lib
+            pure Host(xs: List<Integer>): List<Integer>
+              rejects E | Late
+              verify "maps" { ([2]) == [4] }
+            {
+              return xs.map(x => match Two(x) { v => v });
+            }
+            """;
+        var modules = new[] { TrulicParser.Parse(LibrarySource), TrulicParser.Parse(app) };
+        var error = Assert.Single(SemanticAnalyzer.Analyze(modules).Diagnostics,
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        Assert.Equal("TRULIC2139", error.Code);
+        Assert.Equal("Function 'Host' calls 'Two' (which rejects 'E | Late') in a lambda body, which runs only on some paths; "
+            + "write the `if` or `match` as a statement, or bind the call with `let` before the expression, which runs it on every path", error.Message);
     }
 
     /// <summary>

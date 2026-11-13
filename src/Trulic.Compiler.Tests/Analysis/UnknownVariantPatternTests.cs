@@ -503,6 +503,30 @@ public class UnknownVariantPatternTests
             10, 5);
     }
 
+    [Theory]
+    [InlineData(true, "Zero")]
+    [InlineData(true, "E.Zero")]
+    [InlineData(false, "Zero")]
+    [InlineData(false, "E.Zero")]
+    public void AOneOwnerItSubject_KeepsItsHandlingForm(bool zeroParameters, string pattern)
+    {
+        var source = $$"""
+            module Q
+            error E { Zero }
+            pure F({{(zeroParameters ? "" : "n: Integer")}}): Integer
+              rejects E
+              verify "handles" {
+                ({{(zeroParameters ? "" : "2")}}) == match {{(zeroParameters ? "it" : "it(2)")}} {
+                  {{pattern}} => 0
+                  v => v
+                }
+              }
+            { return 2; }
+            """;
+        Assert.Empty(Analyze(source));
+        Assert.Empty(ViaSemanticAnalyzer(source));
+    }
+
     /// <summary>
     /// A subject that may REJECT is not refused by this rule. A call to a
     /// function that rejects and a member call that rejects are the handling

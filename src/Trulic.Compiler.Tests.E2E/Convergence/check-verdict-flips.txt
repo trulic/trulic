@@ -264,3 +264,4 @@
 - probe:989-emits-payload-names-a-field-twice	Error TRULIC2070 9:52 # a field named twice is the one field-name rule's in every list (#1353)
 + probe:989-emits-payload-names-a-field-twice	Error TRULIC2036 9:52 # the same field named twice, now TRULIC2036 at the second name (#1353)
 + probe:989-payload-value-from-a-rejecting-call	Error TRULIC2141 28:26 # a rejecting call in a rejects payload is refused at the call, because a row carries no rejects clause (§4.3); the probe flips from invariant-violation CS0029
++ probe:1405-error-member-over-it	Error TRULIC2131 13:7 # the pattern rules resolve it(args) to the function under test and refuse an error member over its several-owner success value (#1405)
