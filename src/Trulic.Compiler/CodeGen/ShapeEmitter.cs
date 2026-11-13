@@ -39,7 +39,7 @@ public static class ShapeEmitter
     /// <paramref name="reserved"/> table, its examples, what its checks
     /// generate, and each field whose property hides a type of its name. A
     /// field typed by the type it is named after does not: C# reads
-    /// <c>Kind.Lo</c> through either (§12.8.7.2 of the C# specification).
+    /// <c>Kind.Lo</c> through either, as a value or as the type.
     /// </summary>
     internal static IEnumerable<string> RecordMemberNames(
         IReadOnlyCollection<string> reserved,

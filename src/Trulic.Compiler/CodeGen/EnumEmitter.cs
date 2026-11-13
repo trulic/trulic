@@ -33,6 +33,12 @@ public static class EnumEmitter
     internal static readonly IReadOnlyCollection<string> EmittedMemberNames =
         ["Format", "TryParse", "Parse", "ParseDraft", "ParseAt"];
 
+    /// <summary>The enum as its <c>Boundary</c> companion names it: from
+    /// <c>global::</c> where a member of the companion has its name. A member
+    /// it inherits from <c>object</c> stays in <see cref="ReservedNames"/>.</summary>
+    internal static string SelfInBoundary(EnumDecl decl) =>
+        EmittedMemberNames.Contains(decl.Name) ? ExpressionEmitter.QualifiedInEmittingModule(decl.Name) : decl.Name;
+
     public static string Emit(
         EnumDecl decl,
         ParserEmitter.Registry? parserRegistry = null,
@@ -80,7 +86,7 @@ public static class EnumEmitter
 
     private static void EmitFormat(StringBuilder sb, EnumDecl decl)
     {
-        var self = CommonEmitter.ResolveTypeName(decl.Name);
+        var self = SelfInBoundary(decl);
         sb.AppendLine("    /// <summary>The wire string of <paramref name=\"value\"/>: its declared alias, else its member name.</summary>");
         sb.AppendLine($"    public static string Format({self} value) => value switch");
         sb.AppendLine("    {");
@@ -96,7 +102,7 @@ public static class EnumEmitter
 
     private static void EmitTryParse(StringBuilder sb, EnumDecl decl)
     {
-        var self = CommonEmitter.ResolveTypeName(decl.Name);
+        var self = SelfInBoundary(decl);
         sb.AppendLine("    /// <summary>The member whose name or alias is <paramref name=\"text\"/>, or <c>None</c>.</summary>");
         sb.AppendLine($"    public static {EmittedTypeNames.Option}<{self}> TryParse(string text) => text switch");
         sb.AppendLine("    {");
