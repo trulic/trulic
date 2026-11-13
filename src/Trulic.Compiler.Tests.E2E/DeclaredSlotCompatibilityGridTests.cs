@@ -85,14 +85,28 @@ public sealed class DeclaredSlotCompatibilityGridTests : IDisposable
         {
           return p.X;
         }
+
+        shape Pair {
+          P: Point
+          Q: Integer
+        }
+
+        pure Two(a: Integer, p: Point): Integer
+          verify "two" { (2, Point.Ex) == 3 }
+        {
+          return a + p.X;
+        }
         """;
 
     private const string Head = """
         module Probe.Use
 
-        import Probe.Lib { Holder, Outer, Payment, Mark, E, Take }
+        import Probe.Lib { Holder, Outer, Payment, Mark, E, Take, Pair, Two }
 
-        shape Point { X: Integer }
+        shape Point {
+          X: Integer
+          example Ex { X: 1 }
+        }
 
 
         """;
@@ -369,15 +383,118 @@ public sealed class DeclaredSlotCompatibilityGridTests : IDisposable
               }
             }
             """),
+        // A stored container is judged by its arguments: a map on either
+        // side, and a map inside an option.
+        (["ReturnStatement.Value"], "a stored map's value", Local, """
+            pure F(): Map<String, Point>
+              verify "v" { () == Map<String, Point> { "k": Point { X: 1 } } }
+            {
+              let m = Map { "k": {v} };
+              return {at}m;
+            }
+            """),
+        // A map literal's key is a literal unless the map is spelled with its
+        // types, so the key side reads a stored library map (Substitutions).
+        (["ReturnStatement.Value"], "a stored map's key", Local, """
+            pure F(o: Outer): Map<Point, Integer>
+              verify "v" { (Outer.Ex) == Map<Point, Integer> { Point.Ex: 1 } }
+            {
+              return {v};
+            }
+            """),
+        (["SomeExpr.Value"], "a stored map inside an option", Local, """
+            pure F(): Option<Map<String, Point>>
+              verify "v" { () == Some(Map<String, Point> { "k": Point { X: 1 } }) }
+            {
+              let m = Map { "k": {v} };
+              return Some({at}m);
+            }
+            """),
+        (["FieldAssignment.Value"], "a nested path in a transition's `with`", Library, """
+            shape Box {
+              H: Holder
+
+              transitions {
+                init { H: Holder { P: Lib.Point { X: 0 } } }
+                Move: _ => with { H.P: {v} }
+
+                verify "v" {
+                  Move(Box { H: Holder { P: Lib.Point { X: 0 } } }) is { H: Holder { P: Lib.Point { X: 1 } } }
+                }
+              }
+            }
+            """),
+        (["CallExpr.Arguments"], "a transition target's payload", Local, """
+            union Spot {
+              Open
+              Placed(P: Point)
+
+              transitions {
+                init Open
+                Go: Open => Placed({v})
+
+                verify "v" {
+                  Go(Open) == Placed(Point { X: 1 })
+                }
+              }
+            }
+            """),
+        (["FieldAssignment.Value"], "a function row's `is { … }` field", Library, """
+            pure F(): Holder
+              verify "v" { () is { P: {v} } }
+            {
+              return Holder { P: Lib.Point { X: 1 } };
+            }
+            """),
     ];
 
-    /// <summary>The cells whose slot is the union a value enters, not the
-    /// value's own type: the refusal names the value's type and the union,
-    /// which differ, so neither is qualified.</summary>
-    private static readonly Dictionary<string, (string Value, string Slot)> UnionSlots = new(StringComparer.Ordinal)
+    /// <summary>What each cell's refusal names: the slot's source after
+    /// "required here", and the value and slot types where they are not the
+    /// two <c>Point</c>s themselves.</summary>
+    private static readonly Dictionary<string, (string By, string? Value, string? Slot)> Refusals = new(StringComparer.Ordinal)
     {
-        ["a target that enters a type case"] = ("Point", "Seat"),
-        ["a transition row's expected value"] = ("Point", "Seat"),
+        ["a body's trailing value"] = ("", null, null),
+        ["a function's parameter"] = ("parameter 'p' of function 'Take'", null, null),
+        ["a variant's payload"] = ("payload 1 of variant 'Mark.Dot'", null, null),
+        ["a type case"] = ("payload 1 of variant 'Payment.Point'", null, null),
+        ["a rejection's payload"] = ("payload 1 of variant 'E.Bad'", null, null),
+        ["a map literal's key"] = ("", null, null),
+        ["a construction's field"] = ("field 'P' of 'Holder'", null, null),
+        ["a variant's braced payload"] = ("field 'P' of 'Mark'", null, null),
+        ["a `with` field"] = ("field 'P' of 'Holder'", null, null),
+        ["a nested `with` path"] = ("field 'H.P' of 'Outer'", null, null),
+        ["an example's field"] = ("field 'P' of 'Box'", null, null),
+        ["a record's seed and a transition's `with` field"] = ("field 'P' of 'Box'", null, null),
+        ["the `else` result"] = ("", null, null),
+        ["the `then` result"] = ("", null, null),
+        ["a list element in a `with` path"] = ("field 'Items[…]' of 'Outer'", null, null),
+        ["a map entry in a `with` path"] = ("field 'ByName[…]' of 'Outer'", null, null),
+        ["a field after a list element in a `with` path"] = ("field 'Hs[…].P' of 'Outer'", null, null),
+        ["a `map` callback's result"] = ("", null, null),
+        ["a `fold` step's result"] = ("the seed of 'fold'", null, null),
+        ["an annotated `let`"] = ("", null, null),
+        ["a list literal's element"] = ("", null, null),
+        ["an arm's result"] = ("", null, null),
+        ["a map key in a `with` path"] = ("", null, null),
+        ["a `return`"] = ("", null, null),
+        ["a `Some` payload"] = ("", null, null),
+        ["a `table` row's result"] = ("", null, null),
+        ["a target that enters a type case"] = ("", null, "Seat"),
+        ["a verify row's input"] = ("parameter 'p' of function 'F'", null, null),
+        ["a transition row's expected value"] = ("the expected value of a verify row on 'Seat'", null, "Seat"),
+        ["a stored map's value"] = ("", "Map<String, Probe.Lib.Point>", "Map<String, Probe.Use.Point>"),
+        ["a stored map's key"] = ("", "Map<Probe.Lib.Point, Integer>", "Map<Probe.Use.Point, Integer>"),
+        ["a stored map inside an option"] = ("", "Map<String, Probe.Lib.Point>", "Map<String, Probe.Use.Point>"),
+        ["a nested path in a transition's `with`"] = ("field 'H.P' of 'Box'", null, null),
+        ["a transition target's payload"] = ("payload 1 of variant 'Placed'", null, null),
+        ["a function row's `is { … }` field"] = ("field 'P' of 'Holder'", null, null),
+    };
+
+    /// <summary>The cells whose foreign and matching values are not the two
+    /// <c>Point</c> constructions.</summary>
+    private static readonly Dictionary<string, (string Foreign, string Matching)> Substitutions = new(StringComparer.Ordinal)
+    {
+        ["a stored map's key"] = ("o.ByPoint", "Map<Point, Integer> { Point.Ex: 1 }"),
     };
 
     private const bool Local = true;
@@ -385,18 +502,13 @@ public sealed class DeclaredSlotCompatibilityGridTests : IDisposable
 
     /// <summary>The value positions this grid writes no cell for, each with
     /// why no module can put a value there.</summary>
-    internal static readonly IReadOnlyDictionary<string, string> Declined = new Dictionary<string, string>(StringComparer.Ordinal)
+    private static readonly Dictionary<string, string> Declined = new(StringComparer.Ordinal)
     {
         ["FieldDecl.Default"] = "no parser production fills a field default (ValueSlotTypingE2ETests lists it as "
             + "typed by the analysis alone for the same reason)",
         ["VerifyBlock.Assertions"] = "the rows themselves: a row's values stand at VerifyAssertion.Inputs and "
             + "VerifyExpectation.EqualityValue, which have cells",
     };
-
-    /// <summary>The value positions the cells write a value at, which
-    /// GateProvenanceAudit crosses against the inventory.</summary>
-    internal static IReadOnlyList<string> CrossedPositions =>
-        [.. Cells.SelectMany(cell => cell.Positions).Distinct(StringComparer.Ordinal)];
 
     public static TheoryData<string, bool> GridCells()
     {
@@ -432,12 +544,90 @@ public sealed class DeclaredSlotCompatibilityGridTests : IDisposable
     [Fact]
     public void TheGrid_HasItsDeclaredSize()
     {
-        Assert.Equal(29, Cells.Length);
+        Assert.Equal(35, Cells.Length);
         Assert.Equal(2 * Cells.Length, GridCells().Count);
         Assert.Equal(Cells.Length, Cells.Select(cell => cell.Context).Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(19, Cells.SelectMany(cell => cell.Positions).Distinct(StringComparer.Ordinal).Count());
-        Assert.Equal(17, Cells.Count(cell => cell.LocalSlot));
-        Assert.All(UnionSlots.Keys, context => Assert.Contains(Cells, cell => cell.Context == context));
+        Assert.Equal(21, Cells.Count(cell => cell.LocalSlot));
+        Assert.Equal(
+            Cells.Select(cell => cell.Context).OrderBy(c => c, StringComparer.Ordinal),
+            Refusals.Keys.OrderBy(c => c, StringComparer.Ordinal));
+        Assert.Equal(6, EqualityForms().Count);
+        Assert.Equal(2, SiblingForms().Count);
+    }
+
+    /// <summary>A function row compares its expected value by <c>==</c> or
+    /// <c>!=</c>, and the forms its expectation takes. The second string is
+    /// the code a foreign expectation gets once: the equality rule's where
+    /// the expectation as a whole has a type, the slot's where its branches
+    /// share none.</summary>
+    public static TheoryData<string, string> EqualityForms() => new()
+    {
+        { "pure F(): Option<Point>\n  verify \"v\" { () == Some({v}) }\n{\n  return Some(Point { X: 1 });\n}\n", "equality" },
+        { "pure F(): List<Point>\n  verify \"v\" { () == [{v}] }\n{\n  return [Point { X: 1 }];\n}\n", "equality" },
+        { "pure F(): List<Point>\n  verify \"v\" { () == List.Repeat({v}, 1) }\n{\n  return [Point { X: 1 }];\n}\n", "equality" },
+        { "pure F(): Option<Point>\n  verify \"v\" { () != Some({v}) }\n{\n  return Some(Point { X: 2 });\n}\n", "equality" },
+        { "pure F(b: Boolean): Point\n  verify \"v\" { (true) == if (true) { {v} } else { {v} } }\n{\n  return Point { X: 1 };\n}\n", "equality" },
+        { "pure F(b: Boolean): Point\n  verify \"v\" { (true) == if (true) { {v} } else { Point { X: 1 } } }\n{\n  return Point { X: 1 };\n}\n", "slot" },
+    };
+
+    /// <summary>
+    /// A foreign expectation in each form is one <c>TRULIC2147</c>: the
+    /// equality rule's when the expectation as a whole has a type, and the
+    /// slot's at the foreign result when its branches share none (base: the
+    /// host refused it). The same expectation of the slot's own <c>Point</c>
+    /// runs.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(EqualityForms))]
+    public void AnEqualityExpectation_IsRefusedOnce(string function, string owner)
+    {
+        var foreign = Head + function.Replace("{v}", "Lib.Point { X: 1 }", StringComparison.Ordinal);
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(Lib), TrulicParser.Parse(foreign)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+        var error = Assert.Single(errors);
+        Assert.Equal(DiagnosticCodes.DeclaredTypeMismatch, error.Code);
+        if (owner == "equality")
+            Assert.Contains("is not an equality this language defines", error.Message, StringComparison.Ordinal);
+        else
+            Assert.StartsWith("A value of type `Probe.Lib.Point` cannot fill the `Probe.Use.Point` slot required here",
+                error.Message, StringComparison.Ordinal);
+
+        File.WriteAllText(Path.Combine(_root, "Lib.trulic"), Lib);
+        File.WriteAllText(Path.Combine(_root, "Use.trulic"),
+            Head + function.Replace("{v}", "Point { X: 1 }", StringComparison.Ordinal));
+        var run = VerifyRunner.Run(_root);
+        Assert.Empty(run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code} {d.Message}"));
+        Assert.Contains(run.Results, r => r.SourceFile.EndsWith("Use.trulic", StringComparison.Ordinal));
+        Assert.Empty(run.Results.Where(r => r.State != VerificationState.Verified)
+            .Select(r => $"{r.State} {r.EntryName}: {r.Message}"));
+    }
+
+    /// <summary>A foreign value beside an unrelated error in the same
+    /// statement.</summary>
+    public static TheoryData<string> SiblingForms() => new()
+    {
+        "pure F(): Integer\n  verify \"v\" { () == 1 }\n{\n  return Two(\"x\", Point { X: 1 });\n}\n",
+        "pure F(): Pair\n  verify \"v\" { () == Pair { P: Lib.Point { X: 1 }, Q: 1 } }\n{\n  return Pair { P: Point { X: 1 }, Q: \"s\" };\n}\n",
+    };
+
+    /// <summary>
+    /// An error elsewhere in the statement does not hide the refusal of a
+    /// foreign value: each is reported, the slot's at the value.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(SiblingForms))]
+    public void ASiblingError_DoesNotHideTheRefusal(string function)
+    {
+        var use = Head + function;
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(Lib), TrulicParser.Parse(use)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => d.Code)
+            .OrderBy(c => c, StringComparer.Ordinal)
+            .ToList();
+        Assert.Equal([DiagnosticCodes.ScalarSlotTypeMismatch, DiagnosticCodes.DeclaredTypeMismatch], errors);
     }
 
     /// <summary>
@@ -460,7 +650,10 @@ public sealed class DeclaredSlotCompatibilityGridTests : IDisposable
         Assert.True(placeholder >= 0 && template.IndexOf("{v}", placeholder + 1, StringComparison.Ordinal) < 0,
             "a cell writes its value once");
         var (local, library) = ("Point { X: 1 }", "Lib.Point { X: 1 }");
-        var use = template.Replace("{v}", foreign == cell.LocalSlot ? library : local, StringComparison.Ordinal);
+        var use = template.Replace("{v}",
+            Substitutions.TryGetValue(context, out var substitution) ? (foreign ? substitution.Foreign : substitution.Matching)
+            : foreign == cell.LocalSlot ? library : local,
+            StringComparison.Ordinal);
 
         if (foreign)
         {
@@ -470,13 +663,18 @@ public sealed class DeclaredSlotCompatibilityGridTests : IDisposable
                 .ToList();
             var line = marked[..refusedAt].Count(c => c == '\n') + 1;
             var column = refusedAt - marked.LastIndexOf('\n', refusedAt);
-            var (value, slot) = UnionSlots.TryGetValue(context, out var names) ? names
-                : cell.LocalSlot ? ("Probe.Lib.Point", "Probe.Use.Point")
-                : ("Probe.Use.Point", "Probe.Lib.Point");
             var error = Assert.Single(errors);
-            Assert.StartsWith($"{DiagnosticCodes.DeclaredTypeMismatch} ({line},{column}) "
-                + $"A value of type `{value}` cannot fill the `{slot}` slot required here",
-                error, StringComparison.Ordinal);
+            Assert.True(Refusals.TryGetValue(context, out var refusal), "no refusal pinned: " + error);
+            var (inner, outer) = cell.LocalSlot ? ("Probe.Lib.Point", "Probe.Use.Point") : ("Probe.Use.Point", "Probe.Lib.Point");
+            if (refusal.Value is null && refusal.Slot is not null)
+                (inner, outer) = ("Point", refusal.Slot);
+            var (value, slot) = (refusal.Value ?? inner, refusal.Slot ?? outer);
+            var by = refusal.By.Length == 0 ? "" : " by " + refusal.By;
+            Assert.Equal($"{DiagnosticCodes.DeclaredTypeMismatch} ({line},{column}) "
+                + $"A value of type `{value}` cannot fill the `{slot}` slot required here{by}: "
+                + $"`{inner}` and `{outer}` are different declarations, and a declared type converts to no other. "
+                + $"Pass a value of type `{slot}`, or declare the slot as `{value}`.",
+                error);
             return;
         }
 
@@ -488,5 +686,56 @@ public sealed class DeclaredSlotCompatibilityGridTests : IDisposable
         Assert.Contains(run.Results, r => r.SourceFile.EndsWith("Use.trulic", StringComparison.Ordinal));
         Assert.Empty(run.Results.Where(r => r.State != VerificationState.Verified)
             .Select(r => $"{r.State} {r.EntryName}: {r.Message}"));
+    }
+
+    /// <summary>
+    /// An <c>init</c> record sets fields, never a path: a path there is
+    /// TRULIC2010, with TRULIC2153 for the field it leaves unset, and no slot
+    /// is read through it.
+    /// </summary>
+    [Fact]
+    public void AnInitPath_IsOnlyTheInitRefusal()
+    {
+        var use = Head + """
+            shape Box {
+              H: Holder
+
+              transitions {
+                init { H.P: Point { X: 0 } }
+                Keep: _ => unchanged
+              }
+            }
+
+            """;
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(Lib), TrulicParser.Parse(use)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code} ({d.Location.Line},{d.Location.Column})")
+            .ToList();
+        Assert.Equal(["TRULIC2010 (14,12)", "TRULIC2153 (14,5)"], errors);
+    }
+
+    /// <summary>
+    /// An item <c>add</c> refuses (TRULIC2132) names its element and its type
+    /// by module when both are a <c>Point</c>.
+    /// </summary>
+    [Fact]
+    public void AnAddedItemOfTheOtherPoint_IsNamedByModule()
+    {
+        var use = Head + """
+            pure F(): Integer
+              verify "v" { () == 1 }
+            {
+              let xs = [Point { X: 1 }].add(Lib.Point { X: 2 });
+              return 1;
+            }
+
+            """;
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(Lib), TrulicParser.Parse(use)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code} {d.Message}")
+            .ToList();
+        var error = Assert.Single(errors);
+        Assert.Equal("TRULIC2132 `add` on a value of type `List` takes an element of type `Probe.Use.Point`, and "
+            + "`Lib.Point { X: 2 }` has type `Probe.Lib.Point`.", error);
     }
 }

@@ -136,13 +136,21 @@ internal static class MapEntry
     /// <summary>What a diagnostic says a value of <paramref name="type"/>
     /// is: "has type `T`", or "is an entry of a `Map&lt;K, V&gt;`" for a type
     /// that holds an entry.</summary>
-    public static string TypeClause(BoundType type, char quote = '`') =>
-        Describe(type, quote) is { } entry ? $"is {entry}" : $"has type {quote}{type.Type.Format()}{quote}";
+    public static string TypeClause(BoundType type, char quote = '`') => TypeClause(type, type.Type.Format(), quote);
+
+    /// <summary><see cref="TypeClause(BoundType, char)"/> with the type
+    /// named as <paramref name="name"/> (<see cref="TypeProse.Spellings"/>).</summary>
+    public static string TypeClause(BoundType type, string name, char quote = '`') =>
+        Describe(type, quote) is { } entry ? $"is {entry}" : $"has type {quote}{name}{quote}";
 
     /// <summary>The type a slot takes: "of type `T`", or "that is an entry
     /// of a `Map&lt;K, V&gt;`".</summary>
-    public static string SlotClause(BoundType type) =>
-        Describe(type) is { } entry ? $"that is {entry}" : $"of type `{type.Type.Format()}`";
+    public static string SlotClause(BoundType type) => SlotClause(type, type.Type.Format());
+
+    /// <summary><see cref="SlotClause(BoundType)"/> with the type named as
+    /// <paramref name="name"/>.</summary>
+    public static string SlotClause(BoundType type, string name) =>
+        Describe(type) is { } entry ? $"that is {entry}" : $"of type `{name}`";
 
     private static string? Describe<T>(
         T type, Func<T, bool> isEntry, Func<T, string> name, Func<T, IReadOnlyList<T>> arguments,

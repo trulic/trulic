@@ -488,15 +488,17 @@ public static class IntrinsicCallAnalyzer
                         continue;
                     }
                     var resultEnd = resultNode.End;
+                    var (resultName, resultSlotName) = TypeProse.Spellings(resultType, resultSlot);
+                    var outerSlotName = ReferenceEquals(resultSlot, result.Slot) ? resultSlotName : result.Slot.Type.Format();
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.IntrinsicArgumentType,
                         $"`{member.MemberName}` on {TypeProse.Describe(kind)} takes "
                             + (expected[i].Kind == IntrinsicArgumentKind.Element
-                                ? $"an element of type `{result.Slot.Type.Format()}`"
-                                : $"a `{result.Slot.Type.Format()}` argument")
-                            + (ReferenceEquals(resultSlot, result.Slot) ? "" : $" (a `{resultSlot.Type.Format()}` inside its `Some`)")
+                                ? $"an element of type `{outerSlotName}`"
+                                : $"a `{outerSlotName}` argument")
+                            + (ReferenceEquals(resultSlot, result.Slot) ? "" : $" (a `{resultSlotName}` inside its `Some`)")
                             + $", and the result `{TrulicExpressionFormatter.Format(resultNode)}` of its argument "
-                            + $"{MapEntry.TypeClause(resultType)}.",
+                            + $"{MapEntry.TypeClause(resultType, resultName)}.",
                         DiagnosticSeverity.Error,
                         resultNode.Location)
                     {
@@ -511,13 +513,15 @@ public static class IntrinsicCallAnalyzer
             if (IntrinsicCallSignatures.ConstantSpellsSlot(call.Arguments[i], slot, analysis)) continue;
 
             var position = expected.Count > 1 ? $" at position {i + 1}" : string.Empty;
+            // Two declarations that spell alike are named by module.
+            var (argumentName, slotName) = TypeProse.Spellings(argument, slot);
             var requirement = expected[i].Kind switch
             {
-                IntrinsicArgumentKind.MapKey => $"a key {MapEntry.SlotClause(slot)}{position}",
-                IntrinsicArgumentKind.MapValue => $"a value {MapEntry.SlotClause(slot)}{position}",
+                IntrinsicArgumentKind.MapKey => $"a key {MapEntry.SlotClause(slot, slotName)}{position}",
+                IntrinsicArgumentKind.MapValue => $"a value {MapEntry.SlotClause(slot, slotName)}{position}",
                 IntrinsicArgumentKind.Element => MapEntry.Describe(slot) is { } entry
                     ? entry + position
-                    : $"an element of type `{slot.Type.Format()}`{position}",
+                    : $"an element of type `{slotName}`{position}",
                 _ => $"{TypeProse.Describe(slot.Type.Name)} argument{position}",
             };
             var written = call.Arguments[i] is IfExpr or MatchExpr or TableExpr
@@ -533,7 +537,7 @@ public static class IntrinsicCallAnalyzer
                 DiagnosticCodes.IntrinsicArgumentType,
                 $"`{member.MemberName}` on {TypeProse.Describe(kind)} takes {requirement}"
                     + (refusal is null
-                        ? $", and `{written}` {MapEntry.TypeClause(argument)}."
+                        ? $", and `{written}` {MapEntry.TypeClause(argument, argumentName)}."
                         : ". " + refusal.Message),
                 DiagnosticSeverity.Error,
                 start)

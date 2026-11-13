@@ -151,7 +151,8 @@ public partial class ValueSlotTypingE2ETests
         ["VerifyExpectation.PatternItems"] = Pattern,
         ["VerifyExpectation.RejectsValue"] = "the error a row expects: compared against what the call rejects with, not against a declared slot",
         ["VerifyExpectation.TaggedWith"] = "the tags a row expects: names, not values",
-        ["VerifyPatternItem.Field"] = Pattern,
+        ["VerifyPatternItem.Field"] = "an `is { … }` item's field: an assignment, whose value stands at FieldAssignment.Value, "
+            + "where the typing pass judges it against the field's declared type (DeclaredSlotCompatibilityGridTests)",
         ["VerifyPatternItem.Predicate"] = Pattern,
         ["WhenHandler.Body"] = Statements,
         ["WithExpr.Assignments"] = Rows,

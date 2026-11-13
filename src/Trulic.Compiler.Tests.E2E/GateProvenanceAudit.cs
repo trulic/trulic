@@ -1171,15 +1171,12 @@ internal static class GateProvenanceAudit
                 + "a join at the union, asserted running; the tagged wire form round-tripped through "
                 + "Parse and the converter; an overlap, a bare type parameter and a two-case use refused"),
             ["DeclaredSlotCompatibilityGridTests"] = new(
-                Closed, "EveryValuePosition_HasACellOrADecline",
-                "the cells are hand-written, and this test crosses the positions they write against "
-                + "ValueSlotTypingE2ETests.ValuePositions, every node-carrying AST property not declined "
-                + "there, read by reflection; a position without a cell is declined by name with a reason. "
-                + "The contexts within one position are hand-kept, which the class states",
-                Owner.Crossing(
-                    "Trulic.Compiler.Tests.E2E.ValueSlotTypingE2ETests", "ValuePositions",
-                    typeof(DeclaredSlotCompatibilityGridTests), "CrossedPositions",
-                    DeclaredSlotCompatibilityGridTests.Declined)),
+                StatedUnowned, "TheGrid_HasItsDeclaredSize",
+                "EveryValuePosition_HasACellOrADecline crosses the positions against "
+                + "ValueSlotTypingE2ETests.ValuePositions, every node-carrying AST property not declined there, "
+                + "read by reflection; the contexts within one position (the binder's slot sites: a call's "
+                + "parameter, a variant's payload, a transition update) are hand-kept, which the class states, "
+                + "so a context the binder adds needs a cell written by hand"),
             ["DeclaredTypeSlotE2ETests"] = new(
                 NoClaim, "",
                 "named cells for #1198, #1200, #1205 and #1206: a value of another declaration at a "

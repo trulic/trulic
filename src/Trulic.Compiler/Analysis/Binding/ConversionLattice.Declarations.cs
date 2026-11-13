@@ -87,6 +87,13 @@ internal static partial class ConversionLattice
         {
             return Judge(valueArgument, slotArgument, analysis, seen);
         }
+        // A map converts to no map of other keys or values: each side is
+        // judged, the key first.
+        if (valueBase is { Identity: BoundTypeIdentity.BuiltIn { Name: "Map" }, TypeArguments: [var valueKey, var valueValue] }
+            && slotBase is { Identity: BoundTypeIdentity.BuiltIn { Name: "Map" }, TypeArguments: [var slotKey, var slotValue] })
+        {
+            return Judge(valueKey, slotKey, analysis, seen) ?? Judge(valueValue, slotValue, analysis, seen);
+        }
         if (analysis.DeclarationOf(valueBase) is not { Declaration: ShapeDecl or EntityDecl or UnionDecl or EnumDecl or ErrorDecl or TraitDecl } valueDeclaration
             || analysis.DeclarationOf(slotBase) is not { Declaration: ShapeDecl or EntityDecl or UnionDecl or EnumDecl or ErrorDecl } slotDeclaration)
         {
