@@ -928,6 +928,280 @@ public sealed class GeneratedMemberNameGridTests
         return new CellSource("F0", "", "Test.FieldHead", [("F0.trulic", source.ReplaceLineEndings("\n"))]);
     }
 
+    // The record sub-cube crosses both owners, intrinsic/alias routes, forms,
+    // field/static binding and independent value/error member existence. Import
+    // identity and composed paths are separate sub-cubes below; transitions are D32's.
+    public static TheoryData<string, string, string, bool, bool, bool> RecordRouteCells()
+    {
+        var data = new TheoryData<string, string, string, bool, bool, bool>();
+        foreach (var owner in new[] { "shape", "entity" })
+        foreach (var route in new[] { "String", "Code" })
+        foreach (var form in new[] { "path", "call", "construction" })
+        foreach (var fieldMember in new[] { true, false })
+        foreach (var errorMember in new[] { true, false })
+        foreach (var collision in new[] { true, false })
+            data.Add(owner, route, form, fieldMember, errorMember, collision);
+        return data;
+    }
+
+    [Fact]
+    public void RecordRoutePopulation_IsComplete()
+    {
+        Assert.Equal(96, RecordRouteCells().Count);
+        var outcomes = RecordRouteCells().GroupBy(row => RecordRouteOutcome(
+            (string)row[0], (string)row[2], (bool)row[3], (bool)row[4], (bool)row[5],
+            (bool)row[3] ? (string)row[1] == "String" ? "Length" : "Value" : "Missing")?.Code is { } code ? code + ((string)row[1] == "Code" && (string)row[2] == "call" && !(bool)row[3] && (bool)row[5] ? "+TRULIC2123" : "") : "clean")
+            .ToDictionary(g => g.Key, g => g.Count());
+        Assert.Equal(new Dictionary<string, int>
+        {
+            ["clean"] = 32, ["TRULIC3004"] = 32, ["TRULIC2002"] = 8, ["TRULIC2002+TRULIC2123"] = 4, ["TRULIC2175"] = 4, ["TRULIC2123"] = 16,
+        }.OrderBy(p => p.Key), outcomes.OrderBy(p => p.Key));
+    }
+
+    private sealed record RecordRefusal(string Code, string Message, bool AtMember = false, bool MissingAliasCall = false);
+
+    private static RecordRefusal? RecordRouteOutcome(
+        string owner, string form, bool fieldMember, bool errorMember, bool collision,
+        string member = "", string written = "") => form == "construction" || !collision
+        ? errorMember ? null : new("TRULIC3004", $"Rejection '{member}' is not a variant of 'Kind' in {owner} 'Box'.")
+        : form == "call" && member == "Length" ? new("TRULIC2175", "`Length` is a value, not a call: write `.Length` without parentheses. It takes no argument.", true)
+        : form == "call" ? new("TRULIC2002", $"Member call '{member}' is not a Trulic intrinsic or a known function" + (member == "Value" ? "; did you mean 'Values'?" : ""))
+        : fieldMember
+            ? new("TRULIC2123", $"Rejection '{written}' in {owner} 'Box' reads its field 'Kind', a value; a check rejects with a rejection.")
+            : new("TRULIC2123", $"Member '{member}' is not declared for this value", true);
+
+    [Theory]
+    [MemberData(nameof(RecordRouteCells))]
+    public void ARecordFieldHead_UsesTheCompleteBinderType(
+        string owner, string route, string form, bool fieldMember, bool errorMember, bool collision)
+    {
+        var member = fieldMember ? route == "String" ? "Length" : "Value" : "Missing";
+        var written = "Kind." + member + (form == "path" ? "" : form == "call" ? "(29)" : " { X: 29 }");
+        var expected = RecordRouteOutcome(owner, form, fieldMember, errorMember, collision, member, written);
+        if (expected is not null && route == "Code" && form == "call" && !fieldMember && collision)
+            expected = expected with { MissingAliasCall = true };
+        var field = collision ? "Kind" : "Text";
+        var payload = form == "path" ? "" : "(X: Integer)";
+        var source = $"module Test.RecordRoute\n\nerror Kind {{ {(errorMember ? member + payload : "Other" + payload)} }}\ntype Code: Integer\n\n"
+            + $"{owner} Box {{\n{(owner == "entity" ? "  Id: Integer\n" : "")}  {field}: {route}\n  N: Integer\n  check N > 0 rejects {written}\n}}\n";
+        if (expected is null)
+            source += $"\npure Make(n: Integer): Integer\n  rejects Kind\n  verify \"make\" {{\n    (1) == 1\n    (0) rejects Kind.{member}{(form == "path" ? "" : "(29)")}\n  }}\n{{\n  let b = Box {{ {(owner == "entity" ? "Id: 1, " : "")}{field}: {(route == "String" ? "\"abcdefg\"" : "7")}, N: n }};\n  return b.N;\n}}\n";
+        var cell = new CellSource("R0", "record routes", "Test.RecordRoute", [("R0.trulic", source)]);
+        var parsed = Modules(cell);
+        var result = SemanticAnalyzer.Analyze(parsed);
+        var analyses = Assert.IsType<ModuleAnalysisSet>(result.Analyses);
+        var module = analyses.Modules.Single();
+        AssertRecordPayload(analyses.For(module), route, form, fieldMember, collision);
+        AssertRecordDiagnostics(result.Diagnostics, expected, source, written, member);
+        var directAnalysis = ModuleAnalysis.Build(parsed[0], parsed);
+        AssertRecordPayload(directAnalysis, route, form, fieldMember, collision);
+        var symbols = new SymbolTable(parsed[0].Name);
+        symbols.Register(parsed[0]);
+        var direct = new TypeChecker(symbols, parsed).Check(parsed[0]);
+        AssertRecordDiagnostics(direct, expected is { Code: "TRULIC2002" } or { AtMember: true } ? null : expected,
+            source, written, member);
+        if (expected is not null) return;
+        var run = CompileAndRun([cell]);
+        Assert.Empty(run.Errors);
+        Assert.Equal(2, run.Rows[cell.Id].Count);
+        Assert.All(run.Rows[cell.Id], row => Assert.Equal(VerificationState.Verified, row));
+    }
+
+    private static Ast.AstNode RecordPayload(ModuleAnalysis analysis) =>
+        analysis.Module.Declarations.SelectMany(d => d switch
+        {
+            Ast.ShapeDecl s => s.Checks,
+            Ast.EntityDecl e => e.Checks,
+            _ => (IReadOnlyList<Ast.CheckClause>)[],
+        }).Single().RejectsExpr;
+
+    private static void AssertRecordPayload(ModuleAnalysis analysis, string route, string form, bool member, bool collision)
+    {
+        var head = RecordPayload(analysis);
+        Assert.True(analysis.Typed.TryGetType(head, out var type), "The complete record payload must have a table entry.");
+        if (collision && form != "construction")
+        {
+            if (form == "call" || !member) Assert.Null(type);
+            else Assert.Equal(new BoundTypeIdentity.BuiltIn("Integer"), Assert.IsType<BoundType>(type).Identity);
+        }
+        else Assert.Equal(new BoundTypeIdentity.BuiltIn("ValidationError"), Assert.IsType<BoundType>(type).Identity);
+        var absent = new Ast.IdentifierExpr("absent", new Ast.SourceLocation(999, 999));
+        Assert.False(analysis.Typed.TryGetType(absent, out _));
+    }
+
+    private static void AssertRecordDiagnostics(
+        IReadOnlyList<Diagnostics.Diagnostic> diagnostics, RecordRefusal? expected, string source, string written, string member)
+    {
+        var line = source.Split('\n').Select((text, index) => (text, index)).Single(p => p.text.Contains("check N > 0 rejects", StringComparison.Ordinal));
+        var column = line.text.IndexOf(written, StringComparison.Ordinal) + 1;
+        if (expected?.AtMember == true) column += "Kind.".Length;
+        var actual = diagnostics.Select(d => (d.Code, d.Message, d.Severity, d.Location.Line, d.Location.Column)).ToList();
+        var wanted = expected is null ? [] : new List<(string, string, Diagnostics.DiagnosticSeverity, int, int)> { (expected.Code, expected.Message, Diagnostics.DiagnosticSeverity.Error, line.index + 1, column) };
+        if (expected?.MissingAliasCall == true)
+            wanted.Add(("TRULIC2123", "Member 'Missing' is not declared for this value", Diagnostics.DiagnosticSeverity.Error, line.index + 1, column + 5));
+        Assert.True(wanted.SequenceEqual(actual), "Expected: " + string.Join(" | ", wanted) + "\nActual: " + string.Join(" | ", actual));
+    }
+
+    // Identity sub-cube: path-only, both record owners, local/imported holders
+    // and imported holders beside local homonyms; result identity varies
+    // independently of the written error. Calls/constructions use the core grid.
+    public static TheoryData<string, string, string, bool, bool, bool> RecordIdentityCells()
+    {
+        var data = new TheoryData<string, string, string, bool, bool, bool>();
+        foreach (var owner in new[] { "shape", "entity" })
+        foreach (var scope in new[] { "local", "imported", "homonym" })
+        foreach (var result in new[] { "Fault", "Code" })
+        foreach (var fieldMember in new[] { true, false })
+        foreach (var errorMember in new[] { true, false })
+        foreach (var collision in new[] { true, false })
+            data.Add(owner, scope, result, fieldMember, errorMember, collision);
+        return data;
+    }
+
+    [Fact]
+    public void RecordIdentityPopulation_IsComplete()
+    {
+        Assert.Equal(96, RecordIdentityCells().Count);
+        var counts = RecordIdentityCells().GroupBy(r => RecordRouteOutcome(
+            (string)r[0], "path", (bool)r[3], (bool)r[4], (bool)r[5])?.Code ?? "clean")
+            .ToDictionary(g => g.Key, g => g.Count());
+        Assert.Equal(new Dictionary<string, int> { ["clean"] = 24, ["TRULIC3004"] = 24, ["TRULIC2123"] = 48 }
+            .OrderBy(p => p.Key), counts.OrderBy(p => p.Key));
+    }
+
+    [Theory]
+    [MemberData(nameof(RecordIdentityCells))]
+    public void ARecordFieldHead_PreservesTheHeldDeclarationIdentity(
+        string owner, string scope, string resultType, bool fieldMember, bool errorMember, bool collision)
+    {
+        var member = fieldMember ? "Bad" : "Missing";
+        var written = "Kind." + member;
+        var expected = RecordRouteOutcome(owner, "path", fieldMember, errorMember, collision, member, written);
+        var declarations = $"error Fault {{ Held }}\ntype Code: Integer\nshape Holder {{\n  Bad: {resultType}\n  example One: Holder {{ Bad: {(resultType == "Code" ? "7" : "Fault.Held")} }}\n}}\n";
+        var imported = scope != "local";
+        var source = "module Test.RecordIdentity\n\n"
+            + (imported ? "import Test.RecordLibrary as Lib { Holder }\n" : "")
+            + (scope == "homonym" ? "error Fault { Local }\ntype Code: String\n" : "")
+            + (imported ? "" : declarations)
+            + $"error Kind {{ {(errorMember ? member : "Other")} }}\n{owner} Box {{\n"
+            + (owner == "entity" ? "  Id: Integer\n" : "")
+            + $"  {(collision ? "Kind" : "Text")}: Holder\n  N: Integer\n  check N > 0 rejects {written}\n}}\n";
+        if (expected is null)
+            source += $"\npure Make(n: Integer): Integer\n  rejects Kind\n  verify \"make\" {{\n    (1) == 1\n    (0) rejects Kind.{member}\n  }}\n{{\n"
+                + $"  let b = Box {{ {(owner == "entity" ? "Id: 1, " : "")}Text: Holder.One, N: n }};\n  return b.N;\n}}\n";
+        var files = new List<(string File, string Text)> { ("I0.trulic", source) };
+        if (imported) files.Add(("I0.Lib.trulic", "module Test.RecordLibrary\n\n" + declarations));
+        var cell = new CellSource("I0", "record identity", "Test.RecordIdentity", files);
+        var modules = Modules(cell);
+        var analysisResult = SemanticAnalyzer.Analyze(modules);
+        var set = Assert.IsType<ModuleAnalysisSet>(analysisResult.Analyses);
+        var analysis = set.For(set.Modules.Single(m => m.Name == "Test.RecordIdentity"));
+        foreach (var a in new[] { analysis, ModuleAnalysis.Build(modules[0], modules) })
+        {
+            var head = RecordPayload(a);
+            Assert.True(a.Typed.TryGetType(head, out var type));
+            if (!collision) Assert.Equal(new BoundTypeIdentity.BuiltIn("ValidationError"), Assert.IsType<BoundType>(type).Identity);
+            else if (!fieldMember) Assert.Null(type);
+            else
+            {
+                var identity = new BoundTypeIdentity.Declared(imported ? "Test.RecordLibrary" : "Test.RecordIdentity", resultType);
+                Assert.Equal(identity, Assert.IsType<BoundType>(type).Identity);
+                var declaration = a.BuiltOver.Single(m => m.Name == identity.ModuleName).Declarations
+                    .Single(d => d is Ast.ErrorDecl e && e.Name == resultType || d is Ast.TypeAliasDecl t && t.Name == resultType);
+                Assert.Same(declaration, a.DeclarationOf(type!)!.Declaration);
+            }
+        }
+        AssertRecordDiagnostics(analysisResult.Diagnostics, expected, source, written, member);
+        var direct = new TypeChecker(analysisResult.SymbolTable, modules).Check(modules[0]);
+        AssertRecordDiagnostics(direct, expected is { AtMember: true } ? null : expected, source, written, member);
+        if (expected is not null) return;
+        var run = CompileAndRun([cell]);
+        Assert.Empty(run.Errors);
+        Assert.Equal(2, run.Rows[cell.Id].Count);
+        Assert.All(run.Rows[cell.Id], r => Assert.Equal(VerificationState.Verified, r));
+    }
+
+    // Composed path sub-cube: local holder -> built-in or alias member, with
+    // and without an imported error owner at the intermediate name. This
+    // isolates the classifier boundary; only actual/declared final members are
+    // crossed here. Missing members and forms use RecordRouteCells. Imported
+    // holders require the visible import owner; new transitions stay PR O.
+    public static TheoryData<string, string, bool, bool> ComposedRecordCells()
+    {
+        var data = new TheoryData<string, string, bool, bool>();
+        foreach (var owner in new[] { "shape", "entity" })
+        foreach (var route in new[] { "String", "Code" })
+        foreach (var visibleOwner in new[] { true, false })
+        foreach (var imported in new[] { true, false })
+            if (visibleOwner || !imported)
+                data.Add(owner, route, visibleOwner, imported);
+        return data;
+    }
+
+    [Fact]
+    public void ComposedRecordPopulation_IsComplete()
+    {
+        Assert.Equal(12, ComposedRecordCells().Count);
+        Assert.Equal(8, ComposedRecordCells().Count(r => (bool)r[2]));
+        Assert.Equal(4, ComposedRecordCells().Count(r => !(bool)r[2]));
+    }
+
+    [Theory]
+    [MemberData(nameof(ComposedRecordCells))]
+    public void AComposedRecordPath_HasAnExplicitClassifierBoundary(string owner, string route, bool visibleOwner, bool importedHolder)
+    {
+        var member = route == "String" ? "Length" : "Value";
+        var source = "module Test.Composed\n\n"
+            + (visibleOwner ? $"import Test.ComposedLibrary as Kind {{ {(importedHolder ? "Bad, Holder" : "Bad")} }}\n" : "error Kind { Bad }\n")
+            + (importedHolder ? "type Code: String\n" : $"type Code: Integer\nshape Holder {{ Bad: {route} }}\n")
+            + $"{owner} Box {{\n"
+            + (owner == "entity" ? "  Id: Integer\n" : "")
+            + $"  Kind: Holder\n  N: Integer\n  check N > 0 rejects Kind.Bad.{member}\n}}\n";
+        var modules = new List<Ast.ModuleDecl> { TrulicParser.Parse(source) };
+        if (visibleOwner) modules.Add(TrulicParser.Parse($"module Test.ComposedLibrary\n\nerror Bad {{ {member} }}\ntype Code: Integer\nshape Holder {{ Bad: {route} }}\n"));
+        var result = SemanticAnalyzer.Analyze(modules);
+        var set = Assert.IsType<ModuleAnalysisSet>(result.Analyses);
+        var a = set.For(set.Modules[0]);
+        var head = RecordPayload(a);
+        Assert.Equal(visibleOwner, RejectionForms.FieldHeaded(head, n => n == "Kind", _ => Ast.TypeRef.Simple("Holder"), a));
+        Assert.True(a.Typed.TryGetType(head, out var type));
+        Assert.Equal(new BoundTypeIdentity.BuiltIn(visibleOwner ? "Integer" : "ValidationError"), Assert.IsType<BoundType>(type).Identity);
+        if (visibleOwner)
+        {
+            var symbol = Assert.IsType<Analysis.Binding.Symbol.Member>(a.Typed.SymbolOf(head));
+            Assert.Equal(route == "String" ? (BoundTypeIdentity)new BoundTypeIdentity.BuiltIn("String")
+                : new BoundTypeIdentity.Declared(importedHolder ? "Test.ComposedLibrary" : "Test.Composed", "Code"),
+                Assert.IsType<BoundType>(symbol.Owner).Identity);
+        }
+        var written = $"Kind.Bad.{member}";
+        AssertRecordDiagnostics(result.Diagnostics, visibleOwner
+            ? new("TRULIC2123", $"Rejection '{written}' in {owner} 'Box' reads its field 'Kind', a value; a check rejects with a rejection.")
+            : new("TRULIC2001", $"Rejection '{written}' in {owner} 'Box' names 'Kind.Bad', which is not a declared error type."), source, written, member);
+    }
+
+    [Theory]
+    [InlineData("shape")]
+    [InlineData("entity")]
+    public void ABareRecordRejection_KeepsItsInlineIdentity(string owner)
+    {
+        var source = $"module Test.BareRecord\n\n{owner} Box {{\n"
+            + (owner == "entity" ? "  Id: Integer\n" : "")
+            + "  Kind: String\n  N: Integer\n  check N > 0 rejects Low\n}\n"
+            + "pure Make(n: Integer): Integer\n  rejects Box.Low\n  verify \"make\" {\n    (1) == 1\n    (0) rejects Box.Low\n  }\n{\n"
+            + $"  let b = Box {{ {(owner == "entity" ? "Id: 1, " : "")}Kind: \"abcdefg\", N: n }};\n  return b.N;\n}}\n";
+        var cell = new CellSource("B0", "bare record", "Test.BareRecord", [("B0.trulic", source)]);
+        var result = SemanticAnalyzer.Analyze(Modules(cell));
+        Assert.Empty(result.Diagnostics);
+        var set = Assert.IsType<ModuleAnalysisSet>(result.Analyses);
+        var a = set.For(set.Modules[0]);
+        Assert.True(a.Typed.TryGetType(RecordPayload(a), out var type));
+        Assert.Equal(new BoundTypeIdentity.BuiltIn("ValidationError"), Assert.IsType<BoundType>(type).Identity);
+        var run = CompileAndRun([cell]);
+        Assert.Empty(run.Errors);
+        Assert.Equal(2, run.Rows[cell.Id].Count);
+        Assert.All(run.Rows[cell.Id], r => Assert.Equal(VerificationState.Verified, r));
+    }
+
     /// <summary>The C# classes a host's members belong to, by name in the
     /// control module.</summary>
     private static string[] HostClasses(string host, string use) => host switch
