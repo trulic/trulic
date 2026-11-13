@@ -349,23 +349,21 @@ pure F(n: Integer): Integer
     // ----------------------------------------------------------------------
 
     [Fact]
-    public void UnboundedDecimalProduct_IsRefused_ForReachableOverflow()
+    public void UnboundedDecimalProduct_ReportsTheConversionDefect()
     {
-        var r = Discharge(@"
+        const string source = @"
 module T
 
 pure Double(a: Decimal): Decimal
+  verify ""zero"" { (0.0) == 0.0 }
   verify ""a double is never negative"" forall (a) where a >= 0.0 {
     (a) >= 0.0
   }
 {
   return (a * 2).toDecimalExact();
 }
-");
-        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
-        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
-        Assert.Contains("Decimal", r.Detail, StringComparison.Ordinal);
-        Assert.Contains("where", r.Detail, StringComparison.Ordinal);
+";
+        DecimalConversionProof.AssertResult(Discharge(source), source);
     }
 
     [Fact]
@@ -433,22 +431,21 @@ pure StepDown(a: Decimal): Decimal
     {
         // The obligation is keyed on the encoded sort, so an alias that
         // collapses to `Decimal` carries the same bound as the primitive.
-        var r = Discharge(@"
+        const string source = @"
 module T
 
 type Money: Decimal
 
 pure Total(m: Money): Money
+  verify ""zero"" { (0.0) == 0.0 }
   verify ""a total is never negative"" forall (m) where m >= 0.0 {
     (m) >= 0.0
   }
 {
   return (m * 2).toDecimalExact();
 }
-");
-        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
-        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
-        Assert.Contains("Decimal", r.Detail, StringComparison.Ordinal);
+";
+        DecimalConversionProof.AssertResult(Discharge(source), source);
     }
 
     [Fact]

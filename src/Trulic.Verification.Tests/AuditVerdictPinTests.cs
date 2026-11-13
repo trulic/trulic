@@ -275,11 +275,11 @@ public class AuditVerdictPinTests : IDisposable
         Assert.Contains("Decimal range", conjecture.Message, StringComparison.Ordinal);
     }
 
-    /// <summary>The proof refuses an unbounded representation conversion; the sampler observes its defect.</summary>
+    /// <summary>The proof or sampler reports the conversion defect; unknown-definedness retains its exact refusal.</summary>
     [Fact]
-    public void Z3OverDecimal_ThatOverflowsAtRunTime_RefusesForTheUnprovenDecimalBound_AndTheSamplerFails()
+    public void Z3OverDecimal_ThatOverflowsAtRunTime_ReportsTheConversionDefect()
     {
-        WriteSource("overflow-proof.trulic", $$"""
+        var source = $$"""
             module Audit.DecimalOverflowProof
 
             pure Pow(a: Decimal): Decimal
@@ -293,24 +293,20 @@ public class AuditVerdictPinTests : IDisposable
             pure ExactScale(a: Decimal): Rational
               verify "the original unit input remains exact" { (1.0) == 1000000000000000000000000000000000000.0 }
             { return a * 1000000000000 * 1000000000000 * 1000000000000; }
-            """);
+            """;
+        WriteSource("overflow-proof.trulic", source);
 
         var run = VerifyRunner.Run(_tempDir);
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var claim = Assert.Single(run.Results, r => r.EntryName == "forall_Pow_nonneg");
-        Assert.Equal(VerificationState.Failed, claim.State);
-        Assert.NotNull(claim.SampledCases);
-        Assert.Contains("non-representable conversion", claim.Message, StringComparison.Ordinal);
+        Smt.DecimalConversionProof.AssertDispatcher(claim, source);
 
-        // Z3's own half: it refuses, naming the unproven bound and the remedy.
         var module = Trulic.Compiler.Syntax.TrulicParser.Parse(
             File.ReadAllText(Path.Combine(_tempDir, "overflow-proof.trulic")));
         var fn = module.Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>().Single(function => function.Name == "Pow");
         var z3 = Trulic.Verification.Smt.ProofDischargeEngine.Discharge(fn.ForallBlocks[0], fn, module);
-        Assert.Equal(Trulic.Verification.Smt.ProofDischargeEngine.Outcome.Refused, z3.Outcome);
-        Assert.Contains("Decimal range", z3.Detail, StringComparison.Ordinal);
-        Assert.Contains("where", z3.Detail, StringComparison.Ordinal);
+        Smt.DecimalConversionProof.AssertResult(z3, source);
     }
 
     /// <summary>
