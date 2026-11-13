@@ -304,7 +304,7 @@ incomplete.
 The native catalog is a closed union, and these are its members:
 
 <!-- derived:mutation-op begin -->
-`ArgumentTransposition` · `ArithmeticSwap` · `ArrowGuardEdit` · `ArrowReorder` · `ArrowTargetSwap` · `BooleanConnectiveSwap` · `CollationCapabilityElision` · `CheckOperandDrop` · `GuardDeletion` · `IntrinsicCallReplacement` · `MatchArmResultStep` · `NegationRemoval` · `ParameterTransposition` · `RejectionKindSwap` · `RelationalSwap` · `RoundingDigitStep` · `RoundingModeFlip` · `TableCellFlip` · `VariantValueStep`
+`ArgumentTransposition` · `ArithmeticSwap` · `ArrowGuardEdit` · `ArrowReorder` · `ArrowTargetSwap` · `BooleanConnectiveSwap` · `CollationCapabilityElision` · `CheckOperandDrop` · `ConditionNegation` · `GuardDeletion` · `IntrinsicCallReplacement` · `MatchArmResultStep` · `NegationRemoval` · `ParameterTransposition` · `RejectionKindSwap` · `RelationalSwap` · `RoundingDigitStep` · `RoundingModeFlip` · `TableCellFlip` · `VariantValueStep`
 <!-- derived:mutation-op end -->
 
 What each one edits is stated once, on the member itself in

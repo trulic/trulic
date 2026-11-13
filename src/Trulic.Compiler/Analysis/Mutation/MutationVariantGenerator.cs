@@ -76,17 +76,9 @@ internal static class MutationVariantGenerator
                     && !DefinesAliasRejection(declaration, root.Node))
                     AddRejectionSwaps(ctx, root.Node, root.Scope, root.TargetFqn);
 
-                var sites = BoundSites.CollectMemberOperations(root, ctx.Analysis, node => IsCandidate(ctx, node));
+                var sites = WrittenSites(
+                    BoundSites.CollectMemberOperations(root, ctx.Analysis, node => IsCandidate(ctx, node)), root.Node);
                 if (sites.Count == 0)
-                {
-                    AddCheckOperandDrops(ctx, checkOperandDropSites, root.TargetFqn);
-                    continue;
-                }
-                // BoundSites RECONSTRUCTS the tree for a root that mentions `self`
-                // (SelfFieldNormalizer) — its sites then live in a parallel graph
-                // that identity-based module rewriting can never find. Decline the
-                // whole root rather than mutate a stale copy.
-                if (!ReferenceEquals(sites[0].Root, root.Node))
                 {
                     AddCheckOperandDrops(ctx, checkOperandDropSites, root.TargetFqn);
                     continue;
@@ -202,9 +194,31 @@ internal static class MutationVariantGenerator
         public int GetHashCode(AstNode obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
     }
 
+    /// <summary>
+    /// The sites of <paramref name="root"/>, each on the node the author wrote.
+    /// BoundSites rebuilds a root that mentions <c>self</c>
+    /// (<c>SelfFieldNormalizer</c>), and module rewriting finds a node by
+    /// identity, so a site of the rebuilt tree moves to its written
+    /// counterpart. The rebuild changes only a <c>self.X</c> read, which is
+    /// no site.
+    /// </summary>
+    private static IReadOnlyList<BoundSite> WrittenSites(IReadOnlyList<BoundSite> sites, AstNode root)
+    {
+        if (sites.Count == 0 || ReferenceEquals(sites[0].Root, root)) return sites;
+        var written = new Dictionary<AstNode, AstNode>(ByReference.Instance);
+        foreach (var (node, rebuilt) in AstClone.Correspondence(root, sites[0].Root))
+            if (node.GetType() == rebuilt.GetType())
+                written[rebuilt] = node;
+        return sites
+            .Where(site => written.ContainsKey(site.Node))
+            .Select(site => site with { Node = written[site.Node], Root = root })
+            .ToList();
+    }
+
     private static bool IsCandidate(Context ctx, AstNode node) =>
         node is BinaryExpr or UnaryExpr or RoundedExpr or TableExpr or MatchExpr
-            or RejectStatement or Block or ConstructExpr
+            or RejectStatement or Block or ConstructExpr or IfExpr or IfStatement { ElseBlock: not null }
+            or LiteralExpr { Kind: LiteralKind.Boolean }
             or MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: >= 2 }
             or CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: >= 2 } or IdentifierExpr }
             || node is IdentifierExpr id && ctx.VariantNames.Contains(id.Name);
@@ -240,6 +254,15 @@ internal static class MutationVariantGenerator
                 case CallExpr call:
                     claimed.Add(call.Target);
                     break;
+                // A Boolean literal operand is the operator's to edit:
+                // `x == true` to `x == false` is the swap to `!=`.
+                case BinaryExpr binary:
+                    if (binary.Left is LiteralExpr { Kind: LiteralKind.Boolean }) claimed.Add(binary.Left);
+                    if (binary.Right is LiteralExpr { Kind: LiteralKind.Boolean }) claimed.Add(binary.Right);
+                    break;
+                case UnaryExpr { Operand: LiteralExpr { Kind: LiteralKind.Boolean } } unary:
+                    claimed.Add(unary.Operand);
+                    break;
             }
         }
         return claimed;
@@ -265,7 +288,9 @@ internal static class MutationVariantGenerator
                 AddBinaryOperatorSwap(ctx, bin, site.Scope, root.TargetFqn);
                 break;
             case UnaryExpr una:
-                if (MutationOperatorSeam.IsNegation(una.Operator))
+                // A negative numeric literal is a literal, and no literal is edited.
+                if (MutationOperatorSeam.IsNegation(una.Operator)
+                    || MutationOperatorSeam.IsArithmeticNegation(una.Operator) && una.Operand is not LiteralExpr)
                 {
                     Emit(ctx, una, una.Operand, MutationOp.NegationRemoval, root.TargetFqn,
                         TrulicExpressionFormatter.Format(una),
@@ -293,6 +318,16 @@ internal static class MutationVariantGenerator
                 break;
             case Block block:
                 AddIfGuardDeletions(ctx, block, root.TargetFqn);
+                break;
+            case IfStatement branch:
+                AddConditionNegation(ctx, branch.Condition, root.TargetFqn);
+                break;
+            case IfExpr branch:
+                AddConditionNegation(ctx, branch.Condition, root.TargetFqn);
+                break;
+            case LiteralExpr literal:
+                if (!ctx.Claimed.Contains(literal))
+                    AddBooleanFlip(ctx, literal, MutationOp.VariantValueStep, root.TargetFqn);
                 break;
             case MemberAccessExpr or QualifiedIdentifierExpr or CallExpr or IdentifierExpr or ConstructExpr:
                 if (site.Node is not (IdentifierExpr or ConstructExpr))
@@ -467,7 +502,13 @@ internal static class MutationVariantGenerator
         {
             var leftBase = ExpressionTypes.BaseTypeOf(bin.Left, scope, ctx.Analysis);
             var rightBase = ExpressionTypes.BaseTypeOf(bin.Right, scope, ctx.Analysis);
-            if (!SwapKeepsTheType(bin.Operator, replacement, leftBase, rightBase)) return;
+            if (!SwapKeepsTheType(bin.Operator, replacement, leftBase, rightBase))
+            {
+                if (MutationOperatorSeam.TypeKeepingFallback(op.Value, bin.Operator) is not { } fallback
+                    || !SwapKeepsTheType(bin.Operator, fallback, leftBase, rightBase))
+                    return;
+                replacement = fallback;
+            }
         }
 
         Emit(ctx, bin, bin with { Operator = replacement }, op.Value, targetFqn,
@@ -529,18 +570,8 @@ internal static class MutationVariantGenerator
             switch (row.Result)
             {
                 case LiteralExpr { Kind: LiteralKind.Boolean } lit:
-                {
-                    var flipped = lit.RawValue switch
-                    {
-                        "true" => "false",
-                        "false" => "true",
-                        _ => null,
-                    };
-                    if (flipped is null) break;
-                    Emit(ctx, lit, lit with { RawValue = flipped }, MutationOp.TableCellFlip,
-                        targetFqn, lit.RawValue, flipped);
+                    AddBooleanFlip(ctx, lit, MutationOp.TableCellFlip, targetFqn);
                     break;
-                }
                 case QualifiedIdentifierExpr or IdentifierExpr or CallExpr or ConstructExpr:
                     AddVariantStep(ctx, row.Result, scope, targetFqn, MutationOp.TableCellFlip);
                     break;
@@ -578,10 +609,31 @@ internal static class MutationVariantGenerator
             // operator reads: a variant its statements return is a value, and
             // VariantValueStep steps it (MutationMatchArmTests.BlockBodiedArm_DeclinesTheStep).
             var result = branch.Node is ExprStatement wrapped ? wrapped.Expression : branch.Node;
+            if (result is LiteralExpr { Kind: LiteralKind.Boolean } literal)
+            {
+                AddBooleanFlip(ctx, literal, MutationOp.MatchArmResultStep, targetFqn);
+                continue;
+            }
             if (result is not (QualifiedIdentifierExpr or IdentifierExpr or CallExpr or ConstructExpr)) continue;
             AddVariantStep(
                 ctx, result, branch.Scope, targetFqn, MutationOp.MatchArmResultStep);
         }
+    }
+
+    /// <summary>
+    /// Flip a Boolean literal: the step of a value in a type with two values,
+    /// taken alike in a table cell, a match arm result and any other value.
+    /// </summary>
+    private static void AddBooleanFlip(Context ctx, LiteralExpr literal, MutationOp op, string targetFqn)
+    {
+        var flipped = literal.RawValue switch
+        {
+            "true" => "false",
+            "false" => "true",
+            _ => null,
+        };
+        if (flipped is null) return;
+        Emit(ctx, literal, literal with { RawValue = flipped }, op, targetFqn, literal.RawValue, flipped);
     }
 
     /// <summary>
@@ -670,6 +722,24 @@ internal static class MutationVariantGenerator
                 guard.Location, guard.End);
         }
     }
+
+    /// <summary>Negate the condition of an <c>if</c> with an <c>else</c> when
+    /// no other edit reaches the branch choice: a comparison, a connective and
+    /// a negation each have their own.</summary>
+    private static void AddConditionNegation(Context ctx, AstNode condition, string targetFqn)
+    {
+        if (HoldsAConditionEdit(condition)) return;
+        var negated = new UnaryExpr("!", condition, condition.Location);
+        Emit(ctx, condition, negated, MutationOp.ConditionNegation, targetFqn,
+            $"if ({TrulicExpressionFormatter.Format(condition)})",
+            $"if ({TrulicExpressionFormatter.Format(negated)})");
+    }
+
+    private static bool HoldsAConditionEdit(AstNode node) =>
+        node is BinaryExpr binary
+            && ClassifyBinaryOperator(binary.Operator) is MutationOp.RelationalSwap or MutationOp.BooleanConnectiveSwap
+        || node is UnaryExpr unary && MutationOperatorSeam.IsNegation(unary.Operator)
+        || AstWalk.Children(node).Any(HoldsAConditionEdit);
 
     /// <summary>Drop each match arm's <c>when</c> guard, so the arm takes every
     /// input its pattern matches. The variant's span is the whole match: a row

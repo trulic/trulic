@@ -180,6 +180,7 @@ internal sealed class DocMutationRedaction
         MutationOp.VariantValueStep => Policy.EditOperator.VariantValueStep,
         MutationOp.GuardDeletion => Policy.EditOperator.GuardDeletion,
         MutationOp.CheckOperandDrop => Policy.EditOperator.CheckOperandDrop,
+        MutationOp.ConditionNegation => Policy.EditOperator.ConditionNegation,
         _ => throw new ArgumentOutOfRangeException(nameof(op), op, "unmapped mutation operator"),
     };
 }

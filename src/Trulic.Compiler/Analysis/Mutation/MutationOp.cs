@@ -112,4 +112,12 @@ internal enum MutationOp
     /// <c>else</c> is removed with its body, and a match arm's <c>when</c>
     /// guard is dropped so the arm takes every input of its pattern.</summary>
     GuardDeletion,
+
+    /// <summary>Negate the condition of an <c>if</c> with an <c>else</c>,
+    /// statement or expression (#1371): <c>if (loyal)</c> becomes
+    /// <c>if (!loyal)</c>, so each branch takes the inputs the other took. Only
+    /// a condition that holds no comparison, connective or negation is
+    /// negated: an edit of one of those already changes the branch the
+    /// condition picks.</summary>
+    ConditionNegation,
 }
