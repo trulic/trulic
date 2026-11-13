@@ -270,6 +270,129 @@ public sealed class MutationRunnerTests : IDisposable
         Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, covered.Outcome);
     }
 
+    /// <summary>
+    /// The four body edits of #1374, each over its issue's module: with the
+    /// issue's second row the edit is distinguished. With the one row, a sign
+    /// and a product survive; the negated condition sends the row to the other
+    /// branch, so the one row already shows it; and the flip of a result no
+    /// row takes is not measured, because the outcome obligation (TRULIC3005)
+    /// owns an outcome with no row. The variant is named by its edit, so a
+    /// different edit at the same site cannot stand in for it.
+    /// </summary>
+    [Theory]
+    [InlineData( // #1371
+        """
+        module Probe.BareCondition
+
+        pure Rate(loyal: Boolean): Integer
+          verify "rate" {
+            (true) == 10
+          }
+        {
+          if (loyal) {
+            return 10;
+          } else {
+            return 0;
+          }
+        }
+        """,
+        "    (true) == 10", "    (false) == 0", nameof(MutationOp.ConditionNegation), "if (!loyal)",
+        nameof(MutationVariantOutcome.DistinguishedByRowFailure))]
+    [InlineData( // #1039
+        """
+        module Probe.BooleanReturn
+
+        pure Eligible(age: Integer): Boolean
+          verify "eligible" {
+            (20) == true
+          }
+        {
+          if (age > 17) {
+            return true;
+          }
+          return false;
+        }
+        """,
+        "    (20) == true", "    (10) == false", nameof(MutationOp.VariantValueStep), "true", "")]
+    [InlineData( // #1372
+        """
+        module Probe.Negation
+
+        pure Refund(amount: Integer): Integer
+          verify "refund" {
+            (0) == 0
+          }
+        {
+          return -amount;
+        }
+        """,
+        "    (0) == 0", "    (5) == -5", nameof(MutationOp.NegationRemoval), "amount",
+        nameof(MutationVariantOutcome.Indistinguishable))]
+    [InlineData( // #1373
+        """
+        module Probe.IntegerTimes
+
+        pure Total(quantity: Integer, packs: Integer): Integer
+          verify "total" {
+            (2, 2) == 4
+          }
+        {
+          return quantity * packs;
+        }
+        """,
+        "    (2, 2) == 4", "    (2, 3) == 6", nameof(MutationOp.ArithmeticSwap), "+",
+        nameof(MutationVariantOutcome.Indistinguishable))]
+    public void BodyEdit_TheIssuesSecondRowDistinguishesIt(
+        string source, string row, string secondRow, string op, string replacement, string oneRowOutcome)
+    {
+        source = source.ReplaceLineEndings("\n");
+        var strong = source.Replace(row, row + "\n" + secondRow, StringComparison.Ordinal);
+        Assert.NotEqual(source, strong);
+        using var runner = new MutationRunner();
+
+        bool Edit(MutationVariantResult variant) =>
+            variant.Variant.Op == Enum.Parse<MutationOp>(op) && variant.Variant.Replacement == replacement;
+        var weak = runner.Run(Baseline(source)).Variants.Where(Edit).Select(variant => variant.Outcome.ToString());
+        var covered = Assert.Single(runner.Run(Baseline(strong)).Variants, Edit);
+
+        Assert.Equal(oneRowOutcome == "" ? [] : [oneRowOutcome], weak);
+        Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, covered.Outcome);
+    }
+
+    /// <summary>
+    /// A negated condition survives when both branches give the same result
+    /// for every row, and a row on the other branch tells it apart (#1371).
+    /// </summary>
+    [Fact]
+    public void ConditionNegation_SurvivesRowsOnWhichBothBranchesAgree()
+    {
+        const string weak = """
+            module Probe.AgreeingBranches
+
+            pure Rate(loyal: Boolean, base: Integer): Integer
+              verify "rate" {
+                (true, 10) == 10
+              }
+            {
+              if (loyal) {
+                return base;
+              } else {
+                return 10;
+              }
+            }
+            """;
+        using var runner = new MutationRunner();
+
+        var survivor = Assert.Single(runner.Run(Baseline(weak)).Variants,
+            variant => variant.Variant.Op == MutationOp.ConditionNegation);
+        var covered = Assert.Single(runner.Run(Baseline(weak.Replace(
+                "    (true, 10) == 10", "    (true, 10) == 10\n    (false, 0) == 10", StringComparison.Ordinal))).Variants,
+            variant => variant.Variant.Op == MutationOp.ConditionNegation);
+
+        Assert.Equal(MutationVariantOutcome.Indistinguishable, survivor.Outcome);
+        Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, covered.Outcome);
+    }
+
     [Fact]
     public void CheckOperandDrop_RequiresRowsForASoleConditionAndEachAlternative()
     {

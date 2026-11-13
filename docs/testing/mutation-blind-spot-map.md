@@ -344,17 +344,20 @@ are, and the rest is in `dotnet-tests.yml`.
 Judgement again. #755 measured one brownfield adoption where every edit that
 fired was a binary-operator or a rounding-mode swap, and added argument and
 parameter transposition, rounding precision steps, variant steps in value
-positions and guard deletion. What follows is what the catalog still leaves
-alone, each by decision (ADR-0019, amendment 2026-10-30).
+positions and guard deletion. #1374 made an edit follow the role the code
+plays: an operand dropped from a `check`, a negated branch condition, a
+flipped Boolean result, a removed sign and an `Integer` product turned into a
+sum. What follows is what the catalog still leaves alone, each by decision
+(ADR-0019, amendments 2026-10-30 and 2026-11-13).
 
 **Numeric literals.** No numeric literal is edited, so a domain constant
 embedded in an expression (`* 100.0`, `- 100.0`) is unperturbed. A literal edit
 is killed by almost any row and says little; a relational swap already probes
 the boundary a literal draws.
 
-**`Integer` multiplication.** `*` swaps to `/` only over two `Decimal`
-operands, because `/` yields a `Decimal` and the edit would change an `Integer`
-expression's type. An `Integer` `*` derives no variant.
+**String literals.** No string literal is edited. A row with a concrete
+input or result kills such an edit, as it kills a numeric literal edit, so the
+edit says little about the rows.
 
 **A transposition that is not adjacent, or crosses a type.** Only two adjacent
 arguments or parameters of one declared type swap. `F(a, b, c)` never swaps `a`
@@ -379,13 +382,12 @@ variant with the same payload shape, not each sibling, so a ten-variant union
 derives one edit at each site. A row that pins the site kills that edit; a row
 that pins only some of the wrong answers is not told apart.
 
-**An `if` with an `else`, and a guard forced true.** Guard deletion removes an
-`if` without `else` and drops a match arm's `when`. An `if` with an `else` is
-left to the operator swaps inside its condition, and no edit keeps a guard's
-body while removing its condition, because a row on the happy path almost
-always kills that edit. A guard the compiler requires (TRULIC2053, an unguarded
-divisor) is rejected by analysis when deleted, which is the compiler defending
-it.
+**A guard forced true.** Guard deletion removes an `if` without `else` and
+drops a match arm's `when`, and a condition negation edits the condition of an
+`if` with an `else`. No edit keeps a guard's body while removing its
+condition, because a row on the happy path almost always kills that edit. A
+guard the compiler requires (TRULIC2053, an unguarded divisor) is rejected by
+analysis when deleted, which is the compiler defending it.
 
 ## What holds this map, and what does not
 
