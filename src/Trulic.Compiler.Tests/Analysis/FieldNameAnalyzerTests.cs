@@ -126,13 +126,10 @@ public class FieldNameAnalyzerTests
 
     /// <summary>A path whose head names no field is the unknown name it is,
     /// once: the list's own rule names it, with its "did you mean", and no
-    /// path error stands beside it. A tail the record does not declare is
-    /// the unknown name too. `self.` keeps its own help.</summary>
+    /// path error stands beside it. `self.` keeps its own help.</summary>
     [Theory]
     [InlineData("pure G(): Item {\n  return Item { Qty: 1, In: Inner { A: 1, B: 2 }, Lines: [], Inn.A: 3 };\n}",
         "TRULIC2010 (14,62) Field 'Inn' does not exist on 'Item'.")]
-    [InlineData("pure G(): Item {\n  return Item { Qty: 1, In.Z: 3, Lines: [] };\n}",
-        "TRULIC2010 (14,25) Field 'Z' does not exist on 'Inner'.")]
     [InlineData("shape Box {\n  N: Integer\n\n  example Ex {\n    N: 1\n    Zz.A: 1\n  }\n}",
         "TRULIC2010 (18,5) Example 'Ex' assigns unknown field 'Zz' on shape 'Box'")]
     [InlineData("shape Box {\n  N: Integer\n\n  transitions {\n    init { N: 0, Zz.A: 1 }\n  }\n}",
@@ -187,6 +184,32 @@ public class FieldNameAnalyzerTests
         const string payloads = "union Status {\n  Held(H: Inner)\n  Pair(H: Inner, N: Integer)\n  Done\n}\n"
             + "error E {\n  Bad(In: Inner, Code: Integer)\n}\n";
         Assert.Equal(errors, Errors(payloads + declarations));
+    }
+
+    /// <summary>A known head with a tail the field does not declare is the
+    /// path's error in every list that builds: the remedy is to set the head
+    /// whole, whatever the tail names.</summary>
+    [Theory]
+    [InlineData("pure G(): Item {\n  return Item { Qty: 1, In.Zz: 1, Lines: [] };\n}",
+        "TRULIC2010 (14,25) This construction sets 'In.Zz', a path; it builds the record, so it sets each field whole.")]
+    [InlineData("shape Box {\n  I: Item\n\n  example Ex {\n    I.Zz: 1\n  }\n}",
+        "TRULIC2010 (17,5) Example 'Ex' sets 'I.Zz', a path; it builds the record, so it sets each field whole.")]
+    [InlineData("union Status {\n  Held(H: Inner)\n  Done\n}\npure Make(): Status {\n  return Status.Held { H.Zz: 1 };\n}",
+        "TRULIC2010 (18,24) This construction sets 'H.Zz', a path; it builds the record, so it sets each field whole.")]
+    public void AKnownHeadWithAnUnknownTail_IsThePathError(string declarations, string error)
+    {
+        Assert.Equal([error], Errors(declarations));
+    }
+
+    /// <summary>A payload nested inside a pattern is a pattern too, so it
+    /// keeps the payload's own words, not the words of a build.</summary>
+    [Fact]
+    public void APayloadNestedInAPattern_IsNoBuild()
+    {
+        Assert.Equal(
+            ["TRULIC2070 (22,15) Variant 'Status.Held' construction is missing field 'H'."],
+            Errors("union Status {\n  Held(H: Inner)\n  Done\n}\nshape Wrap {\n  S: Status\n}\n"
+                + "pure One(w: Wrap): Boolean {\n  return match w {\n    Wrap { S: Status.Held { H.A: 1 } } => true\n    _ => false\n  };\n}"));
     }
 
     /// <summary>One path written twice is the path's error at each, not a

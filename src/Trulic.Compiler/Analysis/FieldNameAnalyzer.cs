@@ -376,8 +376,9 @@ internal static class FieldNameAnalyzer
     private static Diagnostic? PathInBuild(FieldList list, Written name, ModuleAnalysis analysis)
     {
         var path = name.Path.Select(segment => segment.Name).ToList();
+        // Only the head is judged: setting it whole is the remedy, whatever the tail names.
         if (name.Owner is { } owner)
-            return Unknown(name, owner, reads: false, analysis)
+            return Unknown(name, owner, reads: false, analysis, headOnly: true)
                 ?? PathInBuild(list.Where, path, name.Node.Location, tag: owner.Fields is not null);
         return list.Heads?.Contains(path[0], StringComparer.Ordinal) == true
             ? PathInBuild(list.Where, path, name.Node.Location, tag: false)
@@ -417,11 +418,13 @@ internal static class FieldNameAnalyzer
     /// paths (<paramref name="reads"/>, an <c>is { … }</c>) reads a member the
     /// binder types there (<c>Lines.Length</c>), and a list that sets its paths
     /// sets nothing there. A step over a type parameter stops the walk quietly.
+    /// <paramref name="headOnly"/> judges the first segment alone, for a path
+    /// in a list that builds (<see cref="PathInBuild(FieldList, Written, ModuleAnalysis)"/>).
     /// </summary>
-    private static Diagnostic? Unknown(Written name, Owner owner, bool reads, ModuleAnalysis analysis)
+    private static Diagnostic? Unknown(Written name, Owner owner, bool reads, ModuleAnalysis analysis, bool headOnly = false)
     {
         var type = owner.Type;
-        for (var i = 0; i < name.Path.Count; i++)
+        for (var i = 0; i < (headOnly ? 1 : name.Path.Count); i++)
         {
             var segment = name.Path[i];
             var (ownerName, fields) = i == 0 && owner.Fields is { } tagFields

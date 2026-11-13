@@ -329,7 +329,7 @@ public class GateProvenanceAuditTests
 
         var expected = new SortedDictionary<GateProvenance, int>
         {
-            [GateProvenance.NoClaim] = 121,
+            [GateProvenance.NoClaim] = 122,
             [GateProvenance.Derived] = 49,
             [GateProvenance.Closed] = 26,
             [GateProvenance.StatedUnowned] = 52,

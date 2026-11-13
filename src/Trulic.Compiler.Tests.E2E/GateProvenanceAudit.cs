@@ -1572,6 +1572,10 @@ internal static class GateProvenanceAudit
             ["SameNamedUnionIdentityE2ETests"] = new(
                 NoClaim, "",
                 "one module shape in which two same-named unions are reachable"),
+            ["SharedCasePayloadTests"] = new(
+                NoClaim, "",
+                "three payload mistakes in two slot positions, each on its own module, and the whole "
+                + "payload as the executed control"),
             ["ScalarAliasHeadPatternGridTests"] = new(
                 StatedUnowned, "AliasWrittenScalarHeads_AgreeAcrossEveryGridDimension",
                 "the six local axes state why no external enum owns their members; the test "

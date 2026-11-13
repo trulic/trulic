@@ -28,8 +28,13 @@ public static class VariantConstructionAnalyzer
     /// (#733, D15): false for a target it resolves to anything but a variant,
     /// which then constructs none, whatever variant its last two segments
     /// spell; null where it records no symbol.</param>
+    /// <param name="slotOwner">The union or error the typing pass gives a
+    /// construction's slot (its declaration's name), which names the case of a
+    /// bare name two declarations share (<c>Held</c> of <c>S</c> and of
+    /// <c>T</c>), as <c>Typer.Construct</c> reads it; null where it gives none.</param>
     public static IEnumerable<Diagnostic> Analyze(
-        ModuleDecl module, IReadOnlyList<ModuleDecl>? importedModules = null, Func<AstNode, bool?>? named = null)
+        ModuleDecl module, IReadOnlyList<ModuleDecl>? importedModules = null, Func<AstNode, bool?>? named = null,
+        Func<TypeRef, string?>? slotOwner = null)
     {
         var (expectationHeads, rejectionHeads) = ExpectationHeads(module);
         foreach (var site in CollectSites(module, importedModules, named))
@@ -87,17 +92,19 @@ public static class VariantConstructionAnalyzer
         // Named-record variant construction must name exactly the variant's
         // declared fields — an unknown/misspelled field would be dropped by
         // codegen, a missing one misaligned (ADR-0013).
+        // Every node under a pattern is in the pattern, as FieldNameAnalyzer reads it.
         var patterns = new HashSet<AstNode>(RejectionSites.ReferenceComparer<AstNode>.Instance);
         foreach (var root in RootNodes(module))
             foreach (var node in Descendants(root))
                 foreach (var pattern in AstWalk.PatternChildren(node))
-                    patterns.Add(pattern);
+                    foreach (var inside in Descendants(pattern))
+                        patterns.Add(inside);
         foreach (var root in RootNodes(module))
             foreach (var node in Descendants(root))
             {
                 if (node is not ConstructExpr ctor
                     || rejectionHeads.Contains(ctor)
-                    || Resolve(ctor.Type.Name, variants) is not { } vr)
+                    || (Resolve(ctor.Type.Name, variants) ?? SlotCase(ctor.Type, variants, slotOwner)) is not { } vr)
                     continue;
                 // A bare name shared with a shape/entity/type builds that type,
                 // not the variant (same disambiguation as codegen) — don't
@@ -231,6 +238,15 @@ public static class VariantConstructionAnalyzer
         return index.ByName.TryGetValue(typeName, out var list) && list.Count == 1 ? list[0] : (VariantRef?)null;
     }
 
+    /// <summary>The case of a bare name that more than one declaration shares,
+    /// read off the declaration the construction's slot names.</summary>
+    private static VariantRef? SlotCase(TypeRef written, VariantIndex index, Func<TypeRef, string?>? slotOwner) =>
+        !written.Name.Contains('.')
+        && slotOwner?.Invoke(written) is { } owner
+        && index.ByQualified.TryGetValue($"{owner}.{written.Name}", out var found)
+            ? found
+            : null;
+
     /// <summary>
     /// Collects every positional construction / destructure of a variant with
     /// two or more payload fields, in declaration order over the module. Shared
@@ -356,6 +372,19 @@ public static class VariantConstructionAnalyzer
     /// null where it records no symbol for it.</summary>
     internal static bool? NamesAVariant(AstNode target, ModuleAnalysis analysis) =>
         analysis.Typed.SymbolOf(target) is { } symbol ? symbol is Binding.Symbol.Variant : null;
+
+    /// <summary>The name of the union or error the typing pass gives a
+    /// construction's type (its slot), through aliases; null for any other type.</summary>
+    internal static string? SlotOwner(TypeRef written, ModuleAnalysis analysis) =>
+        analysis.Typed.TypeOf(written) is { } type
+        && analysis.ResolveBaseType(type) is { } resolved
+            ? analysis.DeclarationOf(resolved.Base)?.Declaration switch
+            {
+                UnionDecl union => union.Name,
+                ErrorDecl error => error.Name,
+                _ => null,
+            }
+            : null;
 
     private static VariantRef? Resolve(
         AstNode target, VariantIndex index, HashSet<string> shadowing, Func<AstNode, bool?>? named = null)
