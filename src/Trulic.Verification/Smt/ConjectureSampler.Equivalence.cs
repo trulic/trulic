@@ -612,7 +612,15 @@ public sealed partial class ConjectureSampler
     {
         var declaring = DeclaringModuleOf(function, analysis);
         var scope = RejectionScope.For(declaring, analysis.VisibleModules.ToList());
-        if (aliasOwner is null) return RejectionForms.IdentityOf(rejection, scope);
+        // A function's row names a member of the function's clause: the head
+        // is judged by the one owner of that judgment, so a bare row resolves
+        // in the clause's channels and a qualified one by its owner pair.
+        if (aliasOwner is null)
+            return RejectionForms.Resolve(rejection) is { } form
+                && RejectionHeads.Judge(form, RejectionChannels.Of(function, scope.Domains), scope)
+                    is { Verdict: HeadVerdict.Resolved, Kind: { } kind }
+                ? kind.Identity
+                : null;
         if (declaring.Declarations.OfType<TypeAliasDecl>().SingleOrDefault(alias => alias.Name == aliasOwner) is not { } owner)
             return null;
         return AliasRejectionKinds.RowIdentity(rejection, AliasRejectionKinds.ChainOf(owner, declaring, analysis), scope);
