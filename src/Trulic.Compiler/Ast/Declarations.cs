@@ -496,14 +496,6 @@ public record TransitionsBlock(
     public string? LentErrorUnion { get; init; }
 
     /// <summary>
-    /// On a shape's or an entity's block: the error each rejection that reads
-    /// a field of the record contributes to the block's channel, by the
-    /// rejection's location — the error type of the value it reads, or null
-    /// where it reads no error. Set by <c>TransitionDecoration.Expand</c>.
-    /// </summary>
-    internal IReadOnlyDictionary<SourceLocation, string?>? FieldValueErrors { get; init; }
-
-    /// <summary>
     /// The entry a verify row's head names, or <see langword="null"/> when the
     /// name does not identify exactly one. Two entries in a block may share a
     /// name, and the row binds to whichever the host's overload resolution

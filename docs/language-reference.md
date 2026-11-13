@@ -204,9 +204,10 @@ entity's check as in a transition: beside a field `Kind: Integer` and an
 `error Kind`, `rejects Kind.Bad` is the field's member `Bad`, which is
 `TRULIC2123`. Where the field's type has a member `Bad`, the path is a value,
 and a record's check rejects with a rejection, not a value, so it is
-`TRULIC2123` too. A transition may reject with that value: the block's error
-is then the value's error type, not the owner written. An alias whose checks
-name rejections of its own counts as
+`TRULIC2123` too. A transition may still reject with that value, but
+its block's error channel is not yet taken from the value's type: a known
+limitation that can fail in the host. An alias whose checks name rejections
+of its own counts as
 an error here. An owner that a field names and that is neither an error nor
 such an alias is an unknown owner, `TRULIC2001`, as any undeclared owner is
 (§4.2). A named construction (`rejects Kind.Bad { X: 1 }`) always names its

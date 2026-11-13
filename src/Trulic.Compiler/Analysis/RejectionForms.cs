@@ -432,8 +432,8 @@ internal static class RejectionForms
     /// The head is then the field (language reference, "Qualified names"),
     /// except where the field holds the type of its own name and the path
     /// names one of that type's variants (Color Color). A named construction
-    /// (<c>E.M { … }</c>) always names its owner. The typer, the written-owner
-    /// rule and a transitions block's error read this one answer.
+    /// (<c>E.M { … }</c>) always names its owner. The typer and the
+    /// written-owner rule read this one answer.
     /// </summary>
     internal static bool FieldHeaded(
         AstNode form, Func<string, bool> isField, Func<string, TypeRef?> fieldType, ModuleAnalysis analysis) =>

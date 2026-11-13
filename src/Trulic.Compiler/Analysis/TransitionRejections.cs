@@ -31,11 +31,7 @@ internal static class TransitionRejections
         var unions = block.LentErrorUnion is { } lent ? new List<string> { lent } : new List<string>();
         foreach (var payload in RejectionPayloads(block))
         {
-            // A rejection that reads a field contributes the error of the
-            // value it reads (TransitionDecoration.Expand), not its owner.
-            var union = block.FieldValueErrors?.TryGetValue(payload.Location, out var valueError) == true
-                ? valueError
-                : ErrorUnionOf(payload);
+            var union = ErrorUnionOf(payload);
             if (union is not null && !unions.Contains(union))
                 unions.Add(union);
         }

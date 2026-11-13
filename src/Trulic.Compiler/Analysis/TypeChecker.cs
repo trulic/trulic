@@ -1631,7 +1631,7 @@ public sealed partial class TypeChecker
     /// <paramref name="fields"/> are the record's whose check or block writes
     /// the heads: a head one of them names is that field ("Qualified names"),
     /// not an owner, and the member rule judges the path (TRULIC2123). A
-    /// transition rejects with a value of its error type, so
+    /// transition may reject with the value a field holds, so
     /// <paramref name="valueRejects"/> is set there; a record's check rejects
     /// with a rejection only (<see cref="FieldHeadedRejection"/>).
     /// </summary>
