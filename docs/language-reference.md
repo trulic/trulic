@@ -5639,7 +5639,7 @@ these positions. The remedy depends on the position: in a `check`, a `with`,
 a target payload, a fact or an `init` record, bind the call in a function body
 and test its value there; in a row or an example value, write the value the call returns, or a `match` over a call that
 has a handling form, with an arm for each kind:
-`(6) == match One(3) { E.Zero => 0  E.Bad(w) => 0  v => v }`.
+`(6) == match One(3) { E.Zero => 0, E.Bad(w) => 0, v => v }`.
 In a row the refusal covers each input, the `==` or ordering value, an
 `is { … }` field or predicate, an `emits` value and a `rejects` payload, in the rows of a
 function, an alias and a `transitions` block; the subject keyword applied,
@@ -7069,8 +7069,9 @@ domain names. Neither replaces explicit labels at the call-shaped row.
 Verify inputs and expected values do not bind the enclosing function's parameters.
 This includes fields of a constructed expectation. A row's input is a value,
 and a call in a row that rejects or emits is refused outside the handling form
-(§4.3): to test with a value a rejecting function builds, write that value, or
-test the composition in a function of its own. A whole-subject `is { … }`
+(§4.3): write the value the call returns, or a `match` over a call that has a
+handling form (§4.2); to test with a value a rejecting function builds, test
+the composition in a function of its own. A whole-subject `is { … }`
 predicate reads fields of its result; its local binders take precedence.
 `UndefinedReferenceAnalyzerTests.ClosedRoots_DoNotInheritUnrelatedValueBindings`
 and `VerifyPredicateEmitGridTests` pin these scopes.

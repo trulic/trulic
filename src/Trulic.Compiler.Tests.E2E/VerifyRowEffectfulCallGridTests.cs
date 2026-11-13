@@ -584,6 +584,41 @@ public class VerifyRowEffectfulCallGridTests
         Assert.Equal(LocationOf(source, row[receiver..plus] + ".plus("), refusal.Location);
     }
 
+    /// <summary>
+    /// The row remedy §4.3 gives, read from the reference as written: it parses,
+    /// compiles and passes, and the CHANGELOG gives the same text.
+    /// </summary>
+    [Fact]
+    public void TheDocumentedRemedy_ParsesCompilesAndPasses()
+    {
+        var reference = File.ReadAllText(Path.Combine(GoldenFile.RepoRoot(), "docs", "language-reference.md"));
+        var lead = reference.IndexOf("with an arm for each kind:", StringComparison.Ordinal);
+        Assert.True(lead >= 0, "§4.3 no longer introduces the row remedy");
+        var start = reference.IndexOf('`', lead) + 1;
+        var remedy = reference[start..reference.IndexOf('`', start)];
+
+        AssertCleanAndEveryRowPasses(Program(FunctionHost("Integer", "(2) == 2", remedy)));
+        Assert.Contains($"`{remedy}`",
+            File.ReadAllText(Path.Combine(GoldenFile.RepoRoot(), "CHANGELOG.md")), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A row that calls the function under test by its own name is the same
+    /// call as <c>it(6)</c>, so its refusal names the <c>rejects</c> row too.
+    /// </summary>
+    [Fact]
+    public void TheSubjectCalledByItsName_GetsTheRejectsRowAdvice()
+    {
+        var source = Program(FunctionHost("Integer\n  rejects E\n  check n != 0 rejects E.Zero",
+            "(2) == 2\n    (0) rejects E.Zero", "(6) == Host(6)"));
+        var refusal = Assert.Single(Errors(source));
+        Assert.Equal(DiagnosticCodes.EffectfulCallInCheckClause, refusal.Code);
+        Assert.Equal(
+            $"A `verify` row of 'Host' calls 'Host' (which rejects 'E'); a row {NoChannel}{RejectsRowAdvice}",
+            refusal.Message);
+        Assert.Equal(LocationOf(source, "Host(6)"), refusal.Location);
+    }
+
     /// <summary>The whole message one refused cell carries.</summary>
     [Fact]
     public void TheRefusal_ReadsWhole()

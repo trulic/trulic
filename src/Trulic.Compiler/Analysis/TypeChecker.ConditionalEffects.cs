@@ -96,7 +96,8 @@ public sealed partial class TypeChecker
         var applied = SubjectApplicationLowerer.AppliedFunction(node, underTest);
         if (EffectOf(node, null, module, functionsByName, matchSubject, anyRejection: true, applied) is { } effect)
         {
-            var rejectsRow = applied is not null && ExternContracts.GetEffectiveRejects(applied) is not null
+            var rejectsRow = CallsTheFunctionUnderTest(node, applied, underTest, module, functionsByName)
+                             && ExternContracts.GetEffectiveRejects(underTest!) is not null
                 ? "; to test that it rejects, write a `rejects` row"
                 : "";
             _diagnostics.Add(new Diagnostic(
@@ -114,6 +115,16 @@ public sealed partial class TypeChecker
             RefuseEffectfulCallsInValue(child, host, position, underTest, module, functionsByName,
                 matchSubject: node is MatchExpr { Handling: not null } match && ReferenceEquals(child, match.Subject));
     }
+
+    /// <summary>The row calls the function it tests, spelled <c>it</c> or by that function's name.</summary>
+    private bool CallsTheFunctionUnderTest(
+        AstNode node, FunctionDecl? applied, FunctionDecl? underTest, ModuleDecl module,
+        Dictionary<string, FunctionDecl> functionsByName) =>
+        applied is not null
+        || (underTest is not null && node is CallExpr call && CalleeSpelling(call) is { } site
+            && ResolveCallee(site.Qualifier, site.Name, functionsByName, out var declaringModule) is { } callee
+            && string.Equals(callee.Name, underTest.Name, StringComparison.Ordinal)
+            && string.Equals(declaringModule, module.Name, StringComparison.Ordinal));
 
     private void RefuseEffectfulCallsInTransitionChecks(
         TransitionsBlock? transitions, string owner, ModuleDecl module,
