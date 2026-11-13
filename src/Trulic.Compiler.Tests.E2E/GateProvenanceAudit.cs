@@ -1478,6 +1478,11 @@ internal static class GateProvenanceAudit
             ["RecursiveValueLayoutE2ETests"] = new(
                 NoClaim, "",
                 "the reference-backed List and Map controls plus the #1076 refusal probe"),
+            ["ErrorMemberPatternGridTests"] = new(
+                StatedUnowned, "EveryCell_HasItsExactOutcome",
+                "the subject and spelling axes are hand-kept, and the class says so beside the "
+                + "grid: nothing enumerates the positions a pattern holds or the spellings of an "
+                + "error member, so a missing one is a cell no test runs"),
             ["RejectingCallHandlingFormE2ETests"] = new(
                 StatedUnowned, "EveryCell_IsCleanCompilesAndAnswers",
                 "the subject, arm-shape, host and refusal axes are hand-kept, and the class says "

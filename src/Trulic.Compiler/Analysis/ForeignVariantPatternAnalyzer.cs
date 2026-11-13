@@ -325,15 +325,16 @@ public static class ForeignVariantPatternAnalyzer
             }
             case MatchExpr match:
             {
+                var propagated = PropagatedSuccessOf(match.Subject, site.Scope, symbols, functions, analysis, moduleLookup);
                 var matchSubject = ValuePathSubjectOf(
-                    match.Subject, site, analysis, symbols, functions, conversions, injectionScope);
+                    match.Subject, site, analysis, symbols, functions, conversions, injectionScope, propagated);
                 foreach (var arm in match.Arms)
                     CheckValuePaths(
                         arm.Pattern, match.Subject, matchSubject, site.Binders, analysis, symbols, moduleLookup,
                         consumingModule, injectionScope, Site.MatchArm, diagnostics);
                 var (union, noVariants) = SubjectTypingOf(
                     match.Subject, site.Scope, site.Types, site.BoundTypes,
-                    analysis, symbols, moduleLookup, consumingModule, injectionScope);
+                    analysis, symbols, moduleLookup, consumingModule, injectionScope, propagated);
                 if (union is null)
                 {
                     // The subject types to no union. Where it is a CALLBACK
@@ -341,7 +342,8 @@ public static class ForeignVariantPatternAnalyzer
                     // not a gap, so a variant arm over it is refused rather than
                     // lowered verbatim (TRULIC2124).
                     CheckUntypedCallback(match, site, diagnostics);
-                    if (noVariants is not null && !MayReject(match.Subject, site.Scope, symbols, functions, conversions))
+                    if (noVariants is not null
+                        && (propagated is not null || !MayReject(match.Subject, site.Scope, symbols, functions, conversions)))
                         foreach (var arm in match.Arms)
                         {
                             CheckBareName(arm.Pattern, noVariants, match.Subject, Site.MatchArm, analysis, symbols, diagnostics);
@@ -426,10 +428,11 @@ public static class ForeignVariantPatternAnalyzer
         SymbolTable symbols,
         IReadOnlyDictionary<string, FunctionDecl> functions,
         IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions,
-        VariantDomains.InjectionScope injectionScope) =>
-        !MayReject(subjectExpr, site.Scope, symbols, functions, conversions)
-        && ExpressionTypes.Read(
-            subjectExpr, site.Scope, site.Types, site.BoundTypes, analysis) is { } bound
+        VariantDomains.InjectionScope injectionScope,
+        BoundType? propagated = null) =>
+        (propagated is not null || !MayReject(subjectExpr, site.Scope, symbols, functions, conversions))
+        && (propagated ?? ExpressionTypes.Read(
+            subjectExpr, site.Scope, site.Types, site.BoundTypes, analysis)) is { } bound
             ? DeclaredTypeSubjects.ResolveBound(bound, analysis, injectionScope)
             : null;
 
@@ -460,11 +463,27 @@ public static class ForeignVariantPatternAnalyzer
             return;
         pattern = ExpressionTypes.CaseOf(pattern);
         var positions = new List<PatternPosition>();
-        PatternPositions.Collect(
-            pattern, subject.Bound, describes: null, analysis,
-            static node => node is QualifiedIdentifierExpr or MemberAccessExpr or BinaryExpr or LiteralExpr
-                or IdentifierExpr,
-            positions);
+        if (QualifiedCaseHead(pattern, analysis, symbols) is not null)
+            positions.Add(new PatternPosition(pattern, subject.Bound, null));
+        Gather(pattern, subject.Bound, null);
+
+        // A qualified case with a payload is a position of its own, and the
+        // walk still descends below it where its head agrees with the slot.
+        void Gather(AstNode node, BoundType? slot, string? describes)
+        {
+            var found = new List<PatternPosition>();
+            PatternPositions.Collect(
+                node, slot, describes, analysis,
+                n => n is QualifiedIdentifierExpr or MemberAccessExpr or BinaryExpr or LiteralExpr or IdentifierExpr
+                    || !ReferenceEquals(n, node) && QualifiedCaseHead(n, analysis, symbols) is not null,
+                found);
+            foreach (var at in found)
+            {
+                positions.Add(at);
+                if (QualifiedCaseHead(at.Node, analysis, symbols) is not null)
+                    Gather(at.Node, at.Slot, at.Describes);
+            }
+        }
 
         foreach (var at in positions)
         {
@@ -489,6 +508,7 @@ public static class ForeignVariantPatternAnalyzer
                     string.Join(".", qualified.Parts),
                     IsValuePath(qualified, binders, analysis, injectionScope)),
                 MemberAccessExpr member when MemberPathText(member, binders) is { } memberText => (memberText, true),
+                CallExpr or ConstructExpr => (QualifiedCaseHead(slot.Node, analysis, symbols), false),
                 _ => ((string?)null, false),
             };
             if (text is null) continue;
@@ -764,7 +784,9 @@ public static class ForeignVariantPatternAnalyzer
     /// built-in that is no variant domain, or at a declared shape or entity. A
     /// type parameter, a trait, or a type the binder cannot follow is neither,
     /// so both halves are null. A <c>Result</c> is neither too: its arms may
-    /// name the rejection kinds of its error union.
+    /// name the rejection kinds of its error union. <paramref name="propagated"/>,
+    /// when given, is the subject's type in place of the binder's
+    /// (<see cref="PropagatedSuccessOf"/>).
     /// </summary>
     private static (VariantDomain? Union, BoundType? NoVariants) SubjectTypingOf(
         AstNode subject,
@@ -775,9 +797,10 @@ public static class ForeignVariantPatternAnalyzer
         SymbolTable symbols,
         IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
         string consumingModule,
-        VariantDomains.InjectionScope injectionScope)
+        VariantDomains.InjectionScope injectionScope,
+        BoundType? propagated = null)
     {
-        var bound = ExpressionTypes.Read(
+        var bound = propagated ?? ExpressionTypes.Read(
             subject, scope, types, boundTypes, analysis);
         if (bound is not null)
         {
@@ -821,7 +844,8 @@ public static class ForeignVariantPatternAnalyzer
     /// <see cref="TemporalRejectionSites"/> for a member call, so an intrinsic or
     /// temporal member that does not reject is judged and <c>day.plus(span)</c> is
     /// not. A call that names no function and no member, such as an alias
-    /// construction, declines.
+    /// construction, declines. A call that is no handling form is judged
+    /// all the same (<see cref="PropagatedSuccessOf"/>).
     /// </summary>
     internal static bool MayReject(
         AstNode subject,
@@ -834,16 +858,90 @@ public static class ForeignVariantPatternAnalyzer
             return false;
         if (IsMemberCall(call, scope))
             return conversions.ContainsKey(call);
-        var (qualifier, name) = call.Target switch
-        {
-            IdentifierExpr id => (null, id.Name),
-            QualifiedIdentifierExpr { Parts.Count: >= 2 } path =>
-                (string.Join(".", path.Parts.Take(path.Parts.Count - 1)), path.Parts[path.Parts.Count - 1]),
-            _ => ((string?)null, (string?)null),
-        };
+        var (qualifier, name) = CalleeNameOf(call);
         return name is null
             || RejectionSites.ResolveCallee(qualifier, name, symbols, functions) is not { } callee
             || ExternContracts.GetEffectiveRejects(callee) is not null;
+    }
+
+    /// <summary>
+    /// The type of a <c>match</c> subject that calls a rejecting function and
+    /// is no handling form (language reference §4.2): the callee's clause
+    /// names more than one owner, or the callee also emits. The rejection
+    /// propagates, so the arms see the success value, and the subject is the
+    /// callee's success type. The binder types no such call
+    /// (<see cref="ModuleAnalysis"/> poisons a rejecting callee's return type,
+    /// as its value differs at a handling <c>match</c>), so the position
+    /// answers here. Null for any other subject, and for a bare name that a
+    /// local binding shadows.
+    /// </summary>
+    private static BoundType? PropagatedSuccessOf(
+        AstNode subject,
+        IReadOnlyDictionary<string, string> scope,
+        SymbolTable symbols,
+        IReadOnlyDictionary<string, FunctionDecl> functions,
+        ModuleAnalysis analysis,
+        IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+    {
+        if (subject is not CallExpr call || IsMemberCall(call, scope))
+            return null;
+        var (qualifier, name) = CalleeNameOf(call);
+        if (name is null
+            || qualifier is null && scope.ContainsKey(name)
+            || RejectionSites.ResolveCallee(qualifier, name, symbols, functions, out var declaring) is not { } callee
+            || ExternContracts.GetEffectiveRejects(callee) is null)
+            return null;
+        var severalOwners = declaring is not null && moduleLookup.TryGetValue(declaring, out var owner)
+            && RejectionChannels.Of(callee, VariantDomains.BuildIndex(owner, null, moduleLookup)).Groups.Count > 1;
+        return severalOwners || analysis.CallEmits(call.Target)
+            ? analysis.BindType(ExternContracts.GetSuccessType(callee))
+            : null;
+    }
+
+    private static (string? Qualifier, string? Name) CalleeNameOf(CallExpr call) => call.Target switch
+    {
+        IdentifierExpr id => (null, id.Name),
+        QualifiedIdentifierExpr { Parts.Count: >= 2 } path =>
+            (string.Join(".", path.Parts.Take(path.Parts.Count - 1)), path.Parts[path.Parts.Count - 1]),
+        _ => (null, null),
+    };
+
+    /// <summary>
+    /// The qualified head of a case written with a payload, <c>E.Bad(w)</c>
+    /// or <c>E.Bad { Why: w }</c>, as written; null for any other node. A
+    /// call head counts when the typing pass resolved it to a variant. A brace
+    /// head counts when it names no type and a visible union named like its
+    /// qualifier declares its last segment, so neither a shape destructure nor
+    /// a head that names nothing (<c>TRULIC2001</c>'s) is one.
+    /// </summary>
+    private static string? QualifiedCaseHead(AstNode node, ModuleAnalysis analysis, SymbolTable symbols) => node switch
+    {
+        CallExpr { Target: QualifiedIdentifierExpr target }
+            when analysis.Typed.SymbolOf(target) is Symbol.Variant => string.Join(".", target.Parts),
+        ConstructExpr { Bare: false } construct
+            when construct.Type.Name.Split('.') is { Length: >= 2 } parts
+                 && analysis.ConstructType(construct.Type) is null
+                 && UnionsDeclaring(parts[^1], symbols).Contains(parts[^2]) =>
+            construct.Type.Name,
+        _ => null,
+    };
+
+    /// <summary>Whether a brace pattern's bare head names no type and some
+    /// visible union declares it, so it is a case (<c>Bad { Why: w }</c>) and
+    /// neither a destructure nor an undefined type.</summary>
+    private static bool BraceCaseHead(ConstructExpr construct, ModuleAnalysis analysis, SymbolTable symbols) =>
+        !construct.Bare && construct.Type.Name.Length > 0 && !construct.Type.Name.Contains('.')
+        && analysis.ConstructType(construct.Type) is null
+        && UnionsDeclaring(construct.Type.Name, symbols).Count > 0;
+
+    /// <summary>The visible unions that declare <paramref name="member"/>, by name.</summary>
+    private static SortedSet<string> UnionsDeclaring(string member, SymbolTable symbols)
+    {
+        var owners = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var entry in symbols.AllTypes)
+            if (VariantDomains.DomainOf(entry, symbols) is { } owner && owner.Declares(member))
+                owners.Add(owner.Name);
+        return owners;
     }
 
     /// <summary>
@@ -900,8 +998,15 @@ public static class ForeignVariantPatternAnalyzer
             return;
         }
 
-        // A case with a payload names its case by its head.
-        var head = matched is CallExpr { Target: IdentifierExpr target } ? target : matched;
+        // A case with a payload names its case by its head; a brace head
+        // that names no type is a case too.
+        var head = matched switch
+        {
+            CallExpr { Target: IdentifierExpr target } => target,
+            ConstructExpr construct when BraceCaseHead(construct, analysis, symbols) =>
+                new IdentifierExpr(construct.Type.Name, construct.Type.Location),
+            _ => matched,
+        };
         if (head is not IdentifierExpr { Name: not "_" } name
             || ExpressionTypes.IsValueName(name.Name))
             return;
@@ -911,10 +1016,7 @@ public static class ForeignVariantPatternAnalyzer
             BoundTypeIdentity.BuiltIn builtIn => builtIn.Name,
             _ => null,
         };
-        var owners = new SortedSet<string>(StringComparer.Ordinal);
-        foreach (var entry in symbols.AllTypes)
-            if (VariantDomains.DomainOf(entry, symbols) is { } owner && owner.Declares(name.Name))
-                owners.Add(owner.Name);
+        var owners = UnionsDeclaring(name.Name, symbols);
         // A call of a function or of a built-in type's constructor is a value
         // the pattern would compare with, and the typing pass refuses it as
         // no constant (TRULIC2158), which says more than "no case".
@@ -1151,6 +1253,11 @@ public static class ForeignVariantPatternAnalyzer
                 when analysis.VariantDomainOf(fieldType, injectionScope) is { } union:
                 CheckPattern(
                     subPattern, union, fieldText, symbols, analysis, injectionScope, site, diagnostics, binders);
+                break;
+            case ConstructExpr braceCase
+                when nested && BraceCaseHead(braceCase, analysis, symbols)
+                     && analysis.VariantDomainOf(fieldType, injectionScope) is null:
+                CheckBareName(braceCase, fieldType, "payload field", fieldText, site, analysis, symbols, diagnostics);
                 break;
             // A shape or entity destructure: each field answers to its declared
             // type, as a variant payload field does (#1130). The shared walk
