@@ -2606,17 +2606,20 @@ internal sealed partial class Typer
         }
 
         /// <summary>
-        /// Whether a record check's rejection <paramref name="form"/> is a path
-        /// whose head is a field of the record and whose owner names a declared
-        /// error. The head is then the field (language reference, "Qualified
-        /// names"), as in a transition's rejection, and the path is typed as a
-        /// member path, which the member rules judge.
+        /// Whether a record check's rejection <paramref name="form"/> reads a
+        /// field (<see cref="RejectionForms.FieldHeaded"/>). It is then typed
+        /// as a member path, as in a transition's rejection, which the member
+        /// rules judge.
         /// </summary>
-        private bool ReadsAField(AstNode form, ImmutableDictionary<string, Symbol> env) =>
-            (form is CallExpr call ? call.Target : form) is QualifiedIdentifierExpr { Parts.Count: >= 2 } path
-            && env.TryGetValue(path.Parts[0], out var head) && head is not Symbol.Capability
-            && RejectionForms.Resolve(form) is { OwnerType: { } owner }
-            && RejectionForms.ErrorDomainFor(owner, _analysis.RejectionDomains) is not null;
+        private bool ReadsAField(AstNode form, ImmutableDictionary<string, Symbol> env)
+        {
+            var site = sites.Find(form) ?? _current;
+            return RejectionForms.FieldHeaded(
+                form,
+                name => env.TryGetValue(name, out var head) && head is not Symbol.Capability,
+                name => site is { } bound ? ValueHeadedQualifiedNames.HeadType(bound, name) : null,
+                _analysis);
+        }
 
         /// <summary>An opaque rejection identity: its kind name resolves to a
         /// kind of <c>ValidationError</c>, and its payload is typed as written.</summary>

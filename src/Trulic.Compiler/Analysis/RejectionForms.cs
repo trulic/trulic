@@ -424,6 +424,37 @@ internal static class RejectionForms
     internal static VariantDomain? ErrorDomainFor(string name, VariantDomainIndex index) =>
         DeclaredErrorDomainFor(name, index) ?? index.AliasRejectionsOf(name);
 
+    /// <summary>
+    /// Whether the rejection <paramref name="form"/> reads a field of the
+    /// record its check or block belongs to, rather than naming a rejection:
+    /// a path, or the head of a payload call, whose first segment is a field
+    /// and whose written owner names an error or an alias's own rejections.
+    /// The head is then the field (language reference, "Qualified names"),
+    /// except where the field holds the type of its own name and the path
+    /// names one of that type's variants (Color Color). A named construction
+    /// (<c>E.M { … }</c>) always names its owner. The typer, the written-owner
+    /// rule and a transitions block's error read this one answer.
+    /// </summary>
+    internal static bool FieldHeaded(
+        AstNode form, Func<string, bool> isField, Func<string, TypeRef?> fieldType, ModuleAnalysis analysis) =>
+        (form is CallExpr call ? call.Target : form) is QualifiedIdentifierExpr { Parts.Count: >= 2 } path
+        && isField(path.Parts[0])
+        && Resolve(form) is { OwnerType: { } owner }
+        && ErrorDomainFor(owner, analysis.RejectionDomains) is not null
+        && !Binding.ValueHeadedQualifiedNames.KeepsTheStaticReading(path.Parts, fieldType(path.Parts[0]), analysis);
+
+    /// <summary>The type of the value a <see cref="FieldHeaded"/> path
+    /// <paramref name="form"/> reads from a field of <paramref name="fieldType"/>,
+    /// or null where a segment names no member of the type before it.</summary>
+    internal static BoundType? FieldValueType(AstNode form, TypeRef fieldType, ModuleAnalysis analysis)
+    {
+        var parts = ((QualifiedIdentifierExpr)(form is CallExpr call ? call.Target : form)).Parts;
+        var type = analysis.BindType(fieldType);
+        for (var i = 1; i < parts.Count && type is not null; i++)
+            type = analysis.MemberTypeOf(type, parts[i]);
+        return type;
+    }
+
     /// <summary>The domain <paramref name="name"/> denotes as a whole ERROR
     /// TYPE: a declared error or a built-in error union, never an alias. A
     /// <c>rejects</c> clause may name a whole error type, and an alias only

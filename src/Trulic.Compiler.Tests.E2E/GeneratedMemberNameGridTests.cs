@@ -694,6 +694,247 @@ public sealed class GeneratedMemberNameGridTests
         Assert.Equal(code is null ? [] : [$"{code} {message}"], errors);
     }
 
+    public static TheoryData<string, string, string, bool> FieldHeadCells()
+    {
+        var data = new TheoryData<string, string, string, bool>();
+        foreach (var position in new[] { "record", "transition" })
+            foreach (var form in new[] { "path", "call", "construction" })
+                foreach (var field in new[] { "scalar", "holder", "Color Color" })
+                    foreach (var known in new[] { true, false })
+                        data.Add(position, form, field, known);
+        return data;
+    }
+
+    /// <summary>
+    /// A rejection whose head names a field of the record and whose owner
+    /// names an error, crossed over the rejection's form (a path, a payload
+    /// call, a named construction), its position (a record's check, a
+    /// transition) and the field's type (a scalar, a holder whose member has
+    /// the error's type, the error itself). A path or a call reads the field
+    /// (<c>RejectionForms.FieldHeaded</c>), except over the error itself,
+    /// where a path to one of its members names that member (Color Color); a
+    /// named construction always names its owner, so an unknown member is
+    /// the owner's refusal (TRULIC3004) and a known one builds. A legal cell
+    /// compiles and runs its rows.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(FieldHeadCells))]
+    public void AFieldHeadedRejection_IsReadByItsForm(string position, string form, string field, bool known)
+    {
+        var expected = FieldHeadOutcome(position, form, field, known);
+        var cell = FieldHeadCell(position, form, field, known, legal: expected is null);
+        var errors = SemanticAnalyzer.Analyze(Modules(cell)).Diagnostics
+            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code} {d.Message}").ToList();
+        if (expected is not null)
+        {
+            Assert.Equal([expected], errors);
+            return;
+        }
+        Assert.True(errors.Count == 0, string.Join(" | ", errors));
+        var run = CompileAndRun([cell]);
+        Assert.True(run.Errors.Count == 0, string.Join("\n", run.Errors.SelectMany(e => e.Value)));
+        Assert.NotEmpty(run.Rows[cell.Id]);
+        Assert.All(run.Rows[cell.Id], row => Assert.Equal(VerificationState.Verified, row));
+    }
+
+    /// <summary>
+    /// The one error a cell has, or null for a legal cell. A construction
+    /// names its owner: an unknown member is the owner's TRULIC3004. A call
+    /// reads the field and calls its member, which no function answers
+    /// (TRULIC2002), except over the error itself with a known member. A
+    /// path reads the field (TRULIC2123 where the member is missing), except
+    /// over the error itself with a known member; over a holder it reads a
+    /// value, which a transition may reject with and a record's check may not.
+    /// </summary>
+    private static string? FieldHeadOutcome(string position, string form, string field, bool known)
+    {
+        var (member, written) = FieldHeadForm(form, known);
+        var subject = position == "record" ? "shape 'Box'" : "transition 'Go'";
+        return form switch
+        {
+            "construction" => known ? null : $"TRULIC3004 Rejection '{member}' is not a variant of 'Kind' in {subject}.",
+            "call" => known && field == "Color Color"
+                ? null
+                : $"TRULIC2002 Member call '{member}' is not a Trulic intrinsic or a known function",
+            _ when known && field == "Color Color" => null,
+            _ when known && field == "holder" => position == "transition"
+                ? null
+                : $"TRULIC2123 Rejection '{written}' in shape 'Box' reads its field 'Kind', a value; a check rejects with a rejection.",
+            _ => $"TRULIC2123 Member '{member}' is not declared for this value",
+        };
+    }
+
+    /// <summary>
+    /// A transition may reject with the value a field holds, and the block's
+    /// error is then that value's error type, as every reader of the block's
+    /// channel takes it (<c>TransitionsBlock.FieldValueErrors</c>). The value
+    /// alone (it used to give the block no error, and the host refused the
+    /// rejection), a value of another error beside a check of that error (it
+    /// used to be TRULIC2056 naming the owner written), and a value of an
+    /// imported error beside a check that names it through its import
+    /// qualifier (which built before) all compile and run.
+    /// </summary>
+    [Theory]
+    [InlineData("value alone")]
+    [InlineData("value of another error")]
+    [InlineData("value of an imported error")]
+    public void ATransitionRejectingWithAFieldValue_TakesItsError(string shape)
+    {
+        string Box(string holderType, string init, string check, string rows) => $$"""
+            shape Holder {
+              Bad: {{holderType}}
+            }
+
+            shape Box {
+              Kind: Holder
+              N: Integer
+
+              transitions {
+                init { Kind: Holder { Bad: {{init}} }, N: 0 }
+
+                Go(n: Integer) {
+                  _ => with { N: n } when n != 7
+            {{check}}
+                  otherwise rejects Kind.Bad
+                }
+
+                verify "box" {
+                  Go(Box { Kind: Holder { Bad: {{init}} }, N: 0 }, 1) is { N: 1 }
+            {{rows}}
+                }
+              }
+            }
+            """;
+        string Row(string init, int n, string rejection) =>
+            $"      Go(Box {{ Kind: Holder {{ Bad: {init} }}, N: 0 }}, {n}) rejects {rejection}";
+        (string File, string Text)[] files = shape switch
+        {
+            "value alone" => [("F0.trulic", "module Test.FieldValue\n\nerror Kind {\n  Bad\n}\n\n"
+                + Box("Kind", "Kind.Bad", "", Row("Kind.Bad", 7, "Kind.Bad")))],
+            "value of another error" => [("F0.trulic", "module Test.FieldValue\n\nerror Kind {\n  Bad\n}\n\nerror Fault {\n  Bad\n  Worse\n}\n\n"
+                + Box("Fault", "Fault.Bad", "        check n != 8 rejects Fault.Worse",
+                    Row("Fault.Bad", 8, "Fault.Worse") + "\n" + Row("Fault.Bad", 7, "Fault.Bad")))],
+            _ => [("F0.Lib.trulic", "module Test.FieldValueLib\n\nerror Kind {\n  Bad\n  Worse\n}\n"),
+                ("F0.trulic", "module Test.FieldValue\n\nimport Test.FieldValueLib as Lib { Kind }\n\n"
+                    + Box("Kind", "Lib.Kind.Bad", "        check n != 8 rejects Lib.Kind.Worse",
+                        Row("Lib.Kind.Bad", 8, "Lib.Kind.Worse") + "\n" + Row("Lib.Kind.Bad", 7, "Lib.Kind.Bad")))],
+        };
+        var cell = new CellSource("F0", shape, "Test.FieldValue",
+            files.Select(f => (f.File, f.Text.ReplaceLineEndings("\n"))).ToList());
+        var errors = SemanticAnalyzer.Analyze(Modules(cell)).Diagnostics
+            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code} {d.Message}").ToList();
+        Assert.True(errors.Count == 0, string.Join(" | ", errors));
+        var run = CompileAndRun([cell]);
+        Assert.True(run.Errors.Count == 0, string.Join("\n", run.Errors.SelectMany(e => e.Value)));
+        Assert.Equal(shape == "value alone" ? 2 : 3, run.Rows[cell.Id].Count);
+        Assert.All(run.Rows[cell.Id], row => Assert.Equal(VerificationState.Verified, row));
+    }
+
+    /// <summary>An alias whose checks name rejections of its own is an owner
+    /// as an error is, so a field of its name reads the field (TRULIC2123),
+    /// not an unknown owner.</summary>
+    [Fact]
+    public void AFieldNamedLikeAnAliasWithRejections_ReadsTheField() =>
+        Assert.Equal(
+            ["TRULIC2123 Member 'Low' is not declared for this value"],
+            SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+                module Test.AliasOwner
+
+                type Code: Integer
+                  check value > 0 rejects Low("a code is positive")
+
+                shape Box {
+                  Code: Integer
+                  N: Integer
+                  check N > 0 rejects Code.Low
+                }
+                """.ReplaceLineEndings("\n"))]).Diagnostics
+                .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+                .Select(d => $"{d.Code} {d.Message}"));
+
+    /// <summary>The member each form writes: a member without fields for a
+    /// path, one with a field for a call and a construction.</summary>
+    private static (string Member, string Written) FieldHeadForm(string form, bool known) => form switch
+    {
+        "path" => (known ? "Plain" : "Missing", $"Kind.{(known ? "Plain" : "Missing")}"),
+        "call" => (known ? "Bad" : "Missing", $"Kind.{(known ? "Bad" : "Missing")}(1)"),
+        _ => (known ? "Bad" : "Missing", $"Kind.{(known ? "Bad" : "Missing")} {{ X: 1 }}"),
+    };
+
+    private static CellSource FieldHeadCell(string position, string form, string field, bool known, bool legal)
+    {
+        var (member, written) = FieldHeadForm(form, known);
+        var (fieldType, value) = field switch
+        {
+            "scalar" => ("Integer", "0"),
+            "holder" => ("Holder", "Holder { Plain: Kind.Plain, Bad: Kind.Bad(2) }"),
+            _ => ("Kind", "Kind.Plain"),
+        };
+        var row = $"Kind.{member}";
+        // A refused cell carries no row: a row would repeat its error, or
+        // name a channel the refused rejection does not give.
+        var make = $$"""
+            pure Make(a: Integer): Integer
+              rejects Kind
+              verify "make" {
+                (1) == 1
+                (0) rejects {{row}}
+              }
+            {
+              let b = Box { Kind: {{value}}, N: a };
+              return b.N;
+            }
+            """;
+        var record = position == "record"
+            ? $$"""
+                shape Box {
+                  Kind: {{fieldType}}
+                  N: Integer
+                  check N > 0 rejects {{written}}
+                }
+
+                {{(legal ? make : "")}}
+                """
+            : $$"""
+                shape Box {
+                  Kind: {{fieldType}}
+                  N: Integer
+
+                  transitions {
+                    init { Kind: {{value}}, N: 0 }
+
+                    Go(n: Integer) {
+                      _ => with { N: n } when n != 7
+                      otherwise rejects {{written}}
+                    }
+
+                    verify "box" {
+                      Go(Box { Kind: {{value}}, N: 0 }, 1) is { N: 1 }
+                      {{(legal ? $"Go(Box {{ Kind: {value}, N: 0 }}, 7) rejects {row}" : "")}}
+                    }
+                  }
+                }
+                """;
+        var source = $$"""
+            module Test.FieldHead
+
+            error Kind {
+              Plain
+              Bad(X: Integer)
+            }
+
+            shape Holder {
+              Plain: Kind
+              Bad: Kind
+            }
+
+            {{record}}
+            """;
+        return new CellSource("F0", "", "Test.FieldHead", [("F0.trulic", source.ReplaceLineEndings("\n"))]);
+    }
+
     /// <summary>The C# classes a host's members belong to, by name in the
     /// control module.</summary>
     private static string[] HostClasses(string host, string use) => host switch

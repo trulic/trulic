@@ -1645,10 +1645,18 @@ public sealed partial class TypeChecker
         {
             if (RejectionForms.Resolve(head) is not { Owner: not null } form)
                 continue;
-            if (fields?.FirstOrDefault(f => form.OwnerPrefix is null && f.Name == form.OwnerType) is { } field
-                && RejectionForms.ErrorDomainFor(field.Name, ChannelIndex()) is not null)
+            var analysis = _activeAnalysis ?? _analysis;
+            if (fields is not null && analysis is not null
+                && RejectionForms.FieldHeaded(
+                    head,
+                    name => fields.Any(f => f.Name == name),
+                    name => fields.FirstOrDefault(f => f.Name == name)?.Type,
+                    analysis))
             {
-                if (!valueRejects && FieldHeadedRejection(form, field, subject, head) is { } refused
+                var headName = ((QualifiedIdentifierExpr)(head is CallExpr call ? call.Target : head)).Parts[0];
+                var field = fields.First(f => f.Name == headName);
+                // A call on the value is the member-call rule's (TRULIC2002).
+                if (!valueRejects && head is not CallExpr && FieldHeadedRejection(form, field, subject, head, analysis) is { } refused
                     && (_ownerReported ??= []).Add(head.Location))
                     _diagnostics.Add(refused);
                 continue;
@@ -1678,15 +1686,16 @@ public sealed partial class TypeChecker
     private HashSet<SourceLocation>? _ownerReported;
 
     /// <summary>
-    /// A record check's <c>rejects Kind.Bad</c>, where <c>Kind</c> is a field
-    /// of the record and an error, reads the field. Where the field's type
-    /// lacks <c>Bad</c>, the member rule refuses it (TRULIC2123), as in a
-    /// transition, and this answers null. Where it has one, the path is a
-    /// value, and a record's check rejects with a rejection, not a value: the
-    /// same code, at the head.
+    /// A record check's rejection that reads a field
+    /// (<see cref="RejectionForms.FieldHeaded"/>). Where a segment of the path
+    /// names no member, the member rule refuses it (TRULIC2123), as in a
+    /// transition, and this answers null. Where the whole path reads a value,
+    /// a record's check rejects with a rejection, not a value: the same code,
+    /// at the head.
     /// </summary>
-    private Diagnostic? FieldHeadedRejection(RejectionForm form, FieldDecl field, string subject, AstNode head) =>
-        _analysis?.BindType(field.Type) is { } fieldType && _analysis.MemberTypeOf(fieldType, form.Variant) is not null
+    private static Diagnostic? FieldHeadedRejection(
+        RejectionForm form, FieldDecl field, string subject, AstNode head, ModuleAnalysis analysis) =>
+        RejectionForms.FieldValueType(head, field.Type, analysis) is not null
             ? new Diagnostic(
                 DiagnosticCodes.UndeclaredMember,
                 $"Rejection '{form.Spelling}' in {subject} reads its field '{field.Name}', a value; a check rejects with a rejection.",
