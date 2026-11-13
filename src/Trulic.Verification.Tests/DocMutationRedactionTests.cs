@@ -101,10 +101,11 @@ public class DocMutationRedactionTests
             [("VariantValueStep", false)] = "Expression",
             [("GuardDeletion", false)] = "Guard",
             [("CheckOperandDrop", false)] = "Expression",
+            [("ConditionNegation", false)] = "Guard",
         };
         var operators = Enum.GetValues<Trulic.Compiler.Analysis.Mutation.MutationOp>();
-        Assert.Equal(19, operators.Length);
-        Assert.Equal(19, operators.Select(DocMutationRedaction.OperatorOf).Distinct().Count());
+        Assert.Equal(20, operators.Length);
+        Assert.Equal(20, operators.Select(DocMutationRedaction.OperatorOf).Distinct().Count());
         // A rounding step has two forms: `to N` and `by` an increment.
         var actual = new Dictionary<(string Op, bool ByIncrement), string>();
         foreach (var op in operators)
@@ -112,7 +113,7 @@ public class DocMutationRedactionTests
                 actual[(op.ToString(), byIncrement)] = MutationDisclosurePolicy.MutationDisclosurePolicyFunctions
                     .TextOf(DocMutationRedaction.OperatorOf(op), byIncrement).GetType().Name;
         Assert.Equal(expected.OrderBy(e => e.Key.ToString(), StringComparer.Ordinal), actual.OrderBy(e => e.Key.ToString(), StringComparer.Ordinal));
-        Assert.Equal([("Expression", 13), ("Guard", 1), ("Operator", 6)],
+        Assert.Equal([("Expression", 13), ("Guard", 2), ("Operator", 6)],
             actual.GroupBy(e => e.Value).Select(g => (g.Key, g.Count())).OrderBy(g => g.Key, StringComparer.Ordinal));
     }
 

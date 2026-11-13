@@ -264,7 +264,7 @@ from the RESULT's sort without asking here (#910).
 
 **Evidence:** 5 outcomes · 5 by rows · CC 5
 
-**Mutation:** no variants
+**Mutation:** 4 variants · 4 by rows
 
 ### `pure RefusalOwnershipOf(cause: RefusalCause): RefusalOwnership`
 
@@ -338,7 +338,7 @@ Supplied host collections and text expose a signed 32-bit length.
 
 **Evidence:** 50 outcomes · 50 by rows · CC 52
 
-**Mutation:** 56 variants · 56 by rows
+**Mutation:** 60 variants · 60 by rows
 
 ## Trust
 

@@ -205,7 +205,7 @@ Indistinguishable.
 
 **Evidence:** 7 outcomes · 7 by rows · CC 5
 
-**Mutation:** 5 variants · 5 by rows
+**Mutation:** 7 variants · 7 by rows
 
 ### `pure ProofFlipDistinguishes(variantOutcome: RowState): Boolean`
 
@@ -225,7 +225,7 @@ Verified is no flip at all.
 
 **Evidence:** 3 outcomes · 3 by rows · CC 3
 
-**Mutation:** no variants
+**Mutation:** 3 variants · 3 by rows
 
 ### `pure ApplyProofTier(rowOutcome: MutationOutcome, proofDistinguishes: Boolean): MutationOutcome`
 
@@ -245,7 +245,7 @@ entitled channel.
 
 **Evidence:** 4 outcomes · 4 by rows · CC 3
 
-**Mutation:** 2 variants · 2 by rows
+**Mutation:** 3 variants · 3 by rows
 
 ### `pure GuidanceForComparison(evidence: ComparisonEvidence, variant: ObservedOutcome, rowPresent: Boolean): SurvivorGuidance`
 
@@ -301,7 +301,7 @@ the rows, so it is reported separately and excluded (ADR-0019).
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** no variants
+**Mutation:** 2 variants · 2 by rows
 
 ### `pure MutateMeasurementLoss(unassessed: Integer, noIndependentOracle: Integer, denominator: Integer, derived: Integer): MutationLoss`
 
@@ -358,7 +358,7 @@ and proved-equivalent variants carry no under-constraint claim.
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** 1 variants · 1 by rows
+**Mutation:** 2 variants · 2 by rows
 
 ### `pure CountsInDenominator(outcome: MutationOutcome): Boolean`
 
@@ -382,7 +382,7 @@ nothing either way.
 
 **Evidence:** 3 outcomes · 3 by rows · CC 3
 
-**Mutation:** no variants
+**Mutation:** 2 variants · 2 by rows
 
 ### `pure ExecutedRowReason(noOutcome: Boolean, operationalFailure: Boolean): RowReason`
 
@@ -432,7 +432,7 @@ Reuse requires current producer evidence, matching source and a complete assessm
 
 **Evidence:** 61 outcomes · 61 by rows · CC 47
 
-**Mutation:** 48 variants · 44 by rows · 4 equivalent (Z3)
+**Mutation:** 59 variants · 55 by rows · 4 equivalent (Z3)
 
 ## Trust
 

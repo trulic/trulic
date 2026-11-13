@@ -33,6 +33,7 @@ union EditOperator {
   VariantValueStep
   GuardDeletion
   CheckOperandDrop
+  ConditionNegation
 }
 
 /// What an edit's text prints.
@@ -79,6 +80,7 @@ pure TextOf(op: EditOperator, byIncrement: Boolean): EditText
     (EditOperator.VariantValueStep, false) == EditText.Expression
     (EditOperator.GuardDeletion, false) == EditText.Guard
     (EditOperator.CheckOperandDrop, false) == EditText.Expression
+    (EditOperator.ConditionNegation, false) == EditText.Guard
   }
 {
   return table (op, byIncrement) {
@@ -89,6 +91,7 @@ pure TextOf(op: EditOperator, byIncrement: Boolean): EditText
     (ParameterTransposition, _) => EditText.Operator
     (RoundingDigitStep, false) => EditText.Operator
     (GuardDeletion, _) => EditText.Guard
+    (ConditionNegation, _) => EditText.Guard
     (_, _) => EditText.Expression
   };
 }

@@ -73,6 +73,15 @@ internal static class MutationOperatorSeam
         }
     }
 
+    /// <summary>
+    /// The second rewrite of <paramref name="original"/> under
+    /// <paramref name="op"/>, for an expression whose <see cref="Rewrite"/>
+    /// changes its type: an <c>Integer</c> product has no <c>Integer</c>
+    /// quotient, and its sum keeps the type (#1373). Null when there is none.
+    /// </summary>
+    public static string? TypeKeepingFallback(MutationOp op, string original) =>
+        op == MutationOp.ArithmeticSwap && original == "*" ? "+" : null;
+
     /// <summary>Whether <paramref name="op"/> spells a boolean negation, in
     /// either of its dual spellings.</summary>
     public static bool IsNegation(string op) => op is "!" or "not";

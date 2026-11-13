@@ -17,8 +17,10 @@ internal enum MutationOp
     RelationalSwap,
 
     /// <summary>Swap an arithmetic operator: <c>+</c> ↔ <c>-</c>,
-    /// <c>*</c> ↔ <c>/</c>. Generated only when both operands positively
-    /// resolve to a scalar numeric base type.</summary>
+    /// <c>*</c> ↔ <c>/</c>, and <c>*</c> → <c>+</c> where <c>/</c> would change
+    /// the type, as over two <c>Integer</c> operands (#1373). Generated only
+    /// when both operands positively resolve to a scalar numeric base type and
+    /// the swap keeps the expression's type.</summary>
     ArithmeticSwap,
 
     /// <summary>Swap a boolean connective, preserving the source spelling
@@ -29,7 +31,9 @@ internal enum MutationOp
     /// <c>check</c>, or replace a check with no connective by <c>true</c>.</summary>
     CheckOperandDrop,
 
-    /// <summary>Remove a boolean negation: <c>!expr</c> becomes <c>expr</c>.</summary>
+    /// <summary>Remove a negation: <c>!expr</c> becomes <c>expr</c>, and an
+    /// arithmetic <c>-expr</c> becomes <c>expr</c> (#1372). A negative numeric
+    /// literal is a literal, and no literal is edited.</summary>
     NegationRemoval,
 
     /// <summary>Flip a rounded division's rounding mode to its natural
@@ -46,13 +50,16 @@ internal enum MutationOp
     /// <summary>Flip a decision-table output cell to the adjacent value within
     /// the cell's resolved type, where that type is enumerable: a Boolean
     /// literal flips, a union variant steps to the next declared variant whose
-    /// payload has the same shape.</summary>
+    /// payload has the same shape. <see cref="MatchArmResultStep"/> and
+    /// <see cref="VariantValueStep"/> make the same step at the other
+    /// positions (#1039).</summary>
     TableCellFlip,
 
     /// <summary>Step a <c>match</c> arm's RESULT to the adjacent value within
-    /// the result's resolved type, where that type is enumerable: a union
-    /// variant steps to the next declared variant whose payload has the same
-    /// shape. The same step <see cref="TableCellFlip"/> makes in a
+    /// the result's resolved type, where that type is enumerable: a Boolean
+    /// literal flips (#1039), a union variant steps to the next declared
+    /// variant whose payload has the same shape. The same step
+    /// <see cref="TableCellFlip"/> makes in a
     /// decision-table output cell, at the other construct that writes one
     /// result per branch — named apart because a reader of a report must know
     /// which construct the edit landed in.</summary>
@@ -103,13 +110,25 @@ internal enum MutationOp
     /// result's type is judged by analysis.</summary>
     RoundingDigitStep,
 
-    /// <summary>Step a union variant written as a value outside a table cell,
-    /// a match arm result and a rejection (#755): the next declared variant
-    /// whose payload has the same shape, cyclically.</summary>
+    /// <summary>Step a value written outside a table cell, a match arm result
+    /// and a rejection: a union variant to the next declared variant whose
+    /// payload has the same shape, cyclically (#755), and a Boolean literal to
+    /// the other value (#1039). A Boolean literal that is an operand, an
+    /// <c>if</c> condition, a <c>when</c> guard or a whole <c>check</c>
+    /// condition is left to that operator's, condition's, guard's or check's
+    /// own edit.</summary>
     VariantValueStep,
 
     /// <summary>Delete a guard (#755): an <c>if</c> statement without
     /// <c>else</c> is removed with its body, and a match arm's <c>when</c>
     /// guard is dropped so the arm takes every input of its pattern.</summary>
     GuardDeletion,
+
+    /// <summary>Negate the condition of an <c>if</c> with an <c>else</c>,
+    /// statement or expression (#1371): <c>if (loyal)</c> becomes
+    /// <c>if (!loyal)</c>, so each branch takes the inputs the other took. Only
+    /// a condition that holds no comparison, connective or negation is
+    /// negated: whenever the negation would survive, both branches agree on
+    /// every row, so an edit inside the condition survives too.</summary>
+    ConditionNegation,
 }

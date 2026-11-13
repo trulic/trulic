@@ -230,7 +230,7 @@ ValueMatchExhaustivenessE2ETests.OpaqueSubject_ReachesTheSynthesisedThrow.
 
 **Evidence:** 6 outcomes · 6 by rows · CC 6
 
-**Mutation:** no variants
+**Mutation:** 6 variants · 6 by rows
 
 ### `pure RemediesFor(subject: ScalarClass): LiteralRemedy`
 
@@ -258,7 +258,7 @@ TRULIC2101, for every built-in subject in each covered class.
 
 **Evidence:** 41 outcomes · 41 by rows · CC 41
 
-**Mutation:** 36 variants · 36 by rows
+**Mutation:** 42 variants · 42 by rows
 
 ## Trust
 

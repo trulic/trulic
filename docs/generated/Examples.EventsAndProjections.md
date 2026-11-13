@@ -119,7 +119,7 @@ Total: 120.00
 
 **Evidence:**
 
-- `OrderEvent` facts: 5 outcomes · 4 by rows · 1 without evidence (1 plain; no row owed) · CC 2; mutation: 2 variants · 1 by rows · 1 by analysis
+- `OrderEvent` facts: 5 outcomes · 4 by rows · 1 without evidence (1 plain; no row owed) · CC 2; mutation: 3 variants · 2 by rows · 1 by analysis
 
 ## Functions
 
@@ -158,7 +158,7 @@ Examples.Core), so Core's ApplyDiscount accepts it as-is.
 
 **Evidence:** 10 outcomes · 8 by rows · 2 without evidence (2 plain; no row owed) · CC 6
 
-**Mutation:** 5 variants · 3 by rows · 2 by analysis
+**Mutation:** 7 variants · 5 by rows · 2 by analysis
 
 ## Trust
 
