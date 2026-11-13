@@ -113,8 +113,9 @@ internal enum MutationOp
     /// <summary>Step a value written outside a table cell, a match arm result
     /// and a rejection: a union variant to the next declared variant whose
     /// payload has the same shape, cyclically (#755), and a Boolean literal to
-    /// the other value (#1039). A Boolean literal operand of an operator is
-    /// left to that operator's edit.</summary>
+    /// the other value (#1039). A Boolean literal that is an operand, an
+    /// <c>if</c> condition or a <c>when</c> guard is left to that operator's,
+    /// condition's or guard's own edit.</summary>
     VariantValueStep,
 
     /// <summary>Delete a guard (#755): an <c>if</c> statement without
@@ -126,7 +127,7 @@ internal enum MutationOp
     /// statement or expression (#1371): <c>if (loyal)</c> becomes
     /// <c>if (!loyal)</c>, so each branch takes the inputs the other took. Only
     /// a condition that holds no comparison, connective or negation is
-    /// negated: an edit of one of those already changes the branch the
-    /// condition picks.</summary>
+    /// negated: whenever the negation would survive, both branches agree on
+    /// every row, so an edit inside the condition survives too.</summary>
     ConditionNegation,
 }

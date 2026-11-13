@@ -344,20 +344,32 @@ are, and the rest is in `dotnet-tests.yml`.
 Judgement again. #755 measured one brownfield adoption where every edit that
 fired was a binary-operator or a rounding-mode swap, and added argument and
 parameter transposition, rounding precision steps, variant steps in value
-positions and guard deletion. #1374 made an edit follow the role the code
-plays: an operand dropped from a `check`, a negated branch condition, a
-flipped Boolean result, a removed sign and an `Integer` product turned into a
-sum. What follows is what the catalog still leaves alone, each by decision
-(ADR-0019, amendments 2026-10-30 and 2026-11-13).
+positions and guard deletion. #1374 added an operand dropped from a `check`,
+a negated branch condition, a flipped `true` or `false` written as a result, a
+removed sign and an `Integer` product turned into a sum. What follows is what
+the catalog still leaves alone, each by decision (ADR-0019, amendments
+2026-10-30 and 2026-11-13).
 
 **Numeric literals.** No numeric literal is edited, so a domain constant
-embedded in an expression (`* 100.0`, `- 100.0`) is unperturbed. A literal edit
-is killed by almost any row and says little; a relational swap already probes
-the boundary a literal draws.
+embedded in an expression (`* 100.0`, `- 100.0`) is unperturbed. A negative
+literal such as `-5` is a unary `-` over a literal, and its sign is not removed
+either. A literal edit is killed by almost any row and says little; a
+relational swap already probes the boundary a literal draws.
 
-**String literals.** No string literal is edited. A row with a concrete
-input or result kills such an edit, as it kills a numeric literal edit, so the
-edit says little about the rows.
+**String literals.** No string literal is edited. A returned literal is
+killed by any row that reaches it, and a compared literal (`code == "VIP"`) is
+probed by the swap of its `==` or `!=`, which any row that reaches it kills.
+
+**A Boolean or union value read from a name, a field or a call.** Only a
+written `true` or `false` flips, and only a written variant steps.
+`return customer.Active`, `Notify(c, flag)` and `let vip = IsVip(c)` derive no
+edit of the value they pass on; the edits inside the callee or the expression
+that computes it are what a row must show.
+
+**A `Decimal` product whose divisor is not proven non-zero.** Its only edit,
+`*` to `/`, is refused by analysis (TRULIC2053), so the variant leaves the
+denominator and no row is asked for. An `Integer` product swaps to `+`
+instead, because its `/` would change its type.
 
 **A transposition that is not adjacent, or crosses a type.** Only two adjacent
 arguments or parameters of one declared type swap. `F(a, b, c)` never swaps `a`
@@ -382,12 +394,24 @@ variant with the same payload shape, not each sibling, so a ten-variant union
 derives one edit at each site. A row that pins the site kills that edit; a row
 that pins only some of the wrong answers is not told apart.
 
-**A guard forced true.** Guard deletion removes an `if` without `else` and
-drops a match arm's `when`, and a condition negation edits the condition of an
-`if` with an `else`. No edit keeps a guard's body while removing its
-condition, because a row on the happy path almost always kills that edit. A
-guard the compiler requires (TRULIC2053, an unguarded divisor) is rejected by
-analysis when deleted, which is the compiler defending it.
+**An `if` forced to one branch.** No `if` is forced true. Each condition
+construct takes its own edits:
+
+| Construct | Edits |
+| --- | --- |
+| `if` without `else` | removed with its body (forced false) |
+| `if` with `else`, statement or expression | negated, when its condition holds no comparison, connective or negation |
+| match arm `when g` | dropped (forced true) |
+| transition arrow `when g` | dropped (forced true) and negated, whatever `g` holds |
+
+A negated condition is told apart by one row on which the two branches give
+different results. That is a one-sided guarantee: no edit forces each branch,
+so a row on each side is not required, and a branch that no row takes is the
+outcome obligation's finding (TRULIC3005). Keeping an `if`'s body while
+removing its condition is not derived, because a row on the happy path almost
+always kills that edit. A guard the compiler requires (TRULIC2053, an
+unguarded divisor) is rejected by analysis when deleted, which is the compiler
+defending it.
 
 ## What holds this map, and what does not
 
