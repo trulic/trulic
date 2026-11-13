@@ -3395,7 +3395,8 @@ internal sealed partial class Typer
             // At the handling form the call is not unwrapped: the subject is
             // its Result, whose arms are the success value and each kind. A
             // tree the rewrite has not marked reads a match over a call that
-            // returns a Result as that Result.
+            // has a handling form as that Result; any other call is its
+            // success value.
             if (form is not null && subject is not null && errors is not null)
                 _typed.RecordType(match.Subject, _analysis.BuiltInType("Result", [subject, errors], match.Subject.Location));
             else if (form is null && typer.Unmarked && subject is not null
@@ -3403,6 +3404,8 @@ internal sealed partial class Typer
                      && _typed.SymbolOf(subjectCall.Target) is Symbol.Declaration declaration
                      && typer.FunctionNamed(declaration.Module, declaration.Name) is { } callee
                      && ExternContracts.ReturnsResult(callee)
+                     && _analysis.DomainsOfModule(declaration.Module) is { } calleeScope
+                     && RejectionSites.WhyNoHandlingForm(callee, _analysis.CallEmits(subjectCall.Target), calleeScope) is null
                      && ExternContracts.GetEffectiveRejects(callee) is { } rejected
                      && _analysis.BindTypeIn(rejected, declaration.Module) is { } calleeErrors)
                 _typed.RecordType(match.Subject, _analysis.BuiltInType("Result", [subject, calleeErrors], match.Subject.Location));

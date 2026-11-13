@@ -2677,7 +2677,7 @@ internal static class UfcsRewriter
 
     /// <summary>
     /// The handling form a lowered <c>match</c> subject is, decided by
-    /// <see cref="RejectionSites.HandlingFormOf(FunctionDecl, bool, VariantDomain?)"/>
+    /// <see cref="RejectionSites.HandlingFormOf(FunctionDecl, bool, VariantDomainIndex, out VariantDomain?)"/>
     /// for a called function and by <see cref="TemporalRejectionSites.RejectingMember"/>
     /// for a civil conversion, with the error union's domain the arms are
     /// qualified against. A callee whose emits answer is missing declines.
@@ -2699,10 +2699,10 @@ internal static class UfcsRewriter
                 || _calleeEmits is null || !_calleeEmits.TryGetValue((owner, callee.Name), out var emits)
                 || _handlingScope is null || !_handlingScope.TryGetValue(owner, out var ownerModule))
                 return null;
-            var declared = RejectionSites.HandledErrors(
-                callee, VariantDomains.BuildIndex(ownerModule, null, _handlingScope));
+            var form = RejectionSites.HandlingFormOf(
+                callee, emits, VariantDomains.BuildIndex(ownerModule, null, _handlingScope), out var declared);
             errors = SubjectDomainOf(declared) is { } calleeErrors ? calleeErrors with { Handling = true } : null;
-            return RejectionSites.HandlingFormOf(callee, emits, declared);
+            return form;
         }
         if (_moduleAnalysis is null || subject is not CallExpr call)
             return null;

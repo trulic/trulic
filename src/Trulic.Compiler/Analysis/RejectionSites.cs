@@ -11,6 +11,23 @@ namespace Trulic.Compiler.Analysis;
 /// callee name.</summary>
 internal readonly record struct RejectionCallSite(CallExpr Call, string? Qualifier, string Name);
 
+/// <summary>Why a <c>match</c> on a call is not the handling form
+/// (<see cref="RejectionSites.WhyNoHandlingForm"/>).</summary>
+public enum NoHandlingForm
+{
+    /// <summary>The callee declares no rejection.</summary>
+    NoRejection,
+
+    /// <summary>The callee's clause names more than one owner.</summary>
+    SeveralOwners,
+
+    /// <summary>The callee also emits.</summary>
+    Emits,
+
+    /// <summary>The callee's error domain does not resolve.</summary>
+    UnresolvedErrors,
+}
+
 /// <summary>The rejecting sites under a body that no <c>match</c> handles
 /// (<see cref="RejectionSites.Unhandled"/>).</summary>
 internal readonly record struct UnhandledSites(
@@ -119,23 +136,60 @@ internal static class RejectionSites
     /// <summary>
     /// The handling form (language reference §4.2) of a call to
     /// <paramref name="callee"/> as a <c>match</c> subject: the callee's
-    /// success type and its effective error union, whose kinds the arms name.
-    /// Null when the callee does not reject, when it also emits (its call is
-    /// <c>Result&lt;DomainOutcome&lt;T&gt;, E&gt;</c>, which has no handling
-    /// form: <c>probes/860-b-a-match-over-a-rejecting-and-emitting-call</c>),
-    /// or when <paramref name="errors"/>, the error union's domain, did not
-    /// resolve: an unknown kind list would read every bare name as a binding.
+    /// success type and its effective error union (<paramref name="errors"/>,
+    /// <see cref="HandledErrors"/>), whose kinds the arms name. Null where
+    /// <see cref="WhyNoHandlingForm"/> gives a reason, which reads the clause
+    /// in <paramref name="calleeScope"/>, the scope of the callee's module.
     /// </summary>
-    public static RejectionHandling? HandlingFormOf(FunctionDecl callee, bool emits, VariantDomain? errors) =>
-        !emits && errors is not null && ExternContracts.GetEffectiveRejects(callee) is { } rejects
-            ? new RejectionHandling(
-                ExternContracts.GetSuccessType(callee),
-                string.Equals(rejects.Name, errors.Name, StringComparison.Ordinal)
-                    ? rejects
-                    : new TypeRef(errors.Name, [], rejects.Location),
-                errors.DeclaringModule,
-                errors.EffectiveVariants.Select(v => v.Name).ToList())
-            : null;
+    public static RejectionHandling? HandlingFormOf(
+        FunctionDecl callee, bool emits, VariantDomainIndex calleeScope, out VariantDomain? errors)
+    {
+        errors = null;
+        if (WhyNoHandlingForm(callee, emits, calleeScope) is not null
+            || HandledErrors(callee, calleeScope) is not { } handled
+            || ExternContracts.GetEffectiveRejects(callee) is not { } rejects)
+            return null;
+        errors = handled;
+        return new RejectionHandling(
+            ExternContracts.GetSuccessType(callee),
+            string.Equals(rejects.Name, handled.Name, StringComparison.Ordinal)
+                ? rejects
+                : new TypeRef(handled.Name, [], rejects.Location),
+            handled.DeclaringModule,
+            handled.EffectiveVariants.Select(v => v.Name).ToList());
+    }
+
+    /// <summary>
+    /// The one decision whether a <c>match</c> on a call to
+    /// <paramref name="callee"/> is the handling form (language reference
+    /// §4.2), and if not, why; null when it is. The rewriter marks the form by
+    /// it, the typing pass reads an unmarked tree by it, and TRULIC2028 words
+    /// its remedy by it. <paramref name="calleeScope"/> is the scope of the
+    /// module that declares the callee. A call of a callee that also emits is
+    /// <c>Result&lt;DomainOutcome&lt;T&gt;, E&gt;</c>, whose emitted value no arm
+    /// can name (<c>probes/860-b-a-match-over-a-rejecting-and-emitting-call</c>).
+    /// An error domain that does not resolve gives no kind list, which would
+    /// read every bare name as a binding.
+    /// </summary>
+    public static NoHandlingForm? WhyNoHandlingForm(FunctionDecl callee, bool emits, VariantDomainIndex calleeScope)
+    {
+        if (ExternContracts.GetEffectiveRejects(callee) is null)
+            return NoHandlingForm.NoRejection;
+        if (RejectionChannels.Of(callee, calleeScope).Groups.Count > 1)
+            return NoHandlingForm.SeveralOwners;
+        if (emits)
+            return NoHandlingForm.Emits;
+        return HandledErrors(callee, calleeScope) is null ? NoHandlingForm.UnresolvedErrors : null;
+    }
+
+    /// <summary>The words a diagnostic states <paramref name="reason"/> in,
+    /// for a call that rejects; null for any other reason.</summary>
+    public static string? Describe(NoHandlingForm? reason) => reason switch
+    {
+        NoHandlingForm.SeveralOwners => "a match does not handle a call whose rejects clause names more than one owner",
+        NoHandlingForm.Emits => "a match does not handle a call that also emits",
+        _ => null,
+    };
 
     /// <summary>
     /// The error domain a <c>match</c> over a call to <paramref name="callee"/>

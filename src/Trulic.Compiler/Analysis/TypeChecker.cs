@@ -1783,17 +1783,15 @@ public sealed partial class TypeChecker
                     // A call that is no handling form (language reference
                     // §4.2) propagates even as a match subject, so the
                     // remedy is the caller's clause alone.
-                    var noHandlingForm = calleeChannels.Groups.Count > 1
-                        ? "a match does not handle a call whose rejects clause names more than one owner"
-                        : _activeAnalysis?.CallEmits(site.Call.Target) == true
-                            ? "a match does not handle a call that also emits"
-                            : null;
+                    var noHandlingForm = RejectionSites.Describe(RejectionSites.WhyNoHandlingForm(
+                        callee, _activeAnalysis?.CallEmits(site.Call.Target) == true,
+                        DomainsOf(calleeModule) ?? ChannelIndex()));
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.IncompatibleRejection,
                         $"Function '{func.Name}' rejects '{channels.Caller}' but calls '{written}' which rejects '{channels.Callee}'; "
                         + (noHandlingForm is null
                             ? "use match to handle the rejection"
-                            : $"{noHandlingForm}, so '{func.Name}' must declare each rejection the call can raise"),
+                            : $"{noHandlingForm}, so '{func.Name}' must declare each rejection of '{written}'"),
                         DiagnosticSeverity.Error,
                         func.Location)
                     {

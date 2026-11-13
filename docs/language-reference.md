@@ -5490,15 +5490,9 @@ does not emit matches the call's outcome, not only its success value. The call
 is a function that declares `rejects` and does not emit, an `extern` function
 (its rejection channel is the declared one, or `ExternFault`), or a civil
 conversion that rejects, such as
-`local.at(zone)` or `day.plus(span)`. A call to a function whose clause names
-more than one owner (`rejects E | F`) has no handling form yet: its rejection
-is handed on, so the caller's own clause must carry it (**`TRULIC2028`**
-otherwise), and the arms of a `match` on the call see the success value
-only. An arm there that names a member of `E` or `F` can never match and is
-refused at the pattern, as over any value of the success type (§4.7.6):
-`E.Zero` and `E.Bad(why)` are **`TRULIC2131`** over an `Integer` success
-value, and a bare `Zero` is **`TRULIC2098`**. A decision on handling such a
-call is prepared. Each arm is one of four kinds:
+`local.at(zone)` or `day.plus(span)`. Some calls that reject are not the
+handling form; they are listed after the arm kinds below. Each arm is one of
+four kinds:
 
 - A **kind** of the callee's error union, bare (`DivideByZero`), qualified
   (`MathError.DivideByZero`, `WireId.OutOfRange`), with a payload (`Bad(why)`,
@@ -5590,15 +5584,26 @@ names a member of an owner the checks never reject with, such as
 `MathError.DivideByZero` where the checks name only `MathError.Overflow`, is
 **`TRULIC2100`**, as it is over any rejecting call.
 
-Two subjects are not the handling form. A callee that both rejects and emits
-has an outcome no arm can name, so a `match` over its call handles no
-rejection: the call propagates like any other, under the caller's `rejects`
-contract or as **`TRULIC2027`** without one, and the arms read the success value
-(`probes/860-b-a-match-over-a-rejecting-and-emitting-call`), so an arm that
-names a member of its error is refused as above
-(`ErrorMemberPatternGridTests`). A `let` bound from
-a rejecting call propagates at the `let` (§4.3), so a `match` over the name sees
-the success value only.
+Three subjects that reject are not the handling form:
+
+- a call to a function whose clause names more than one owner
+  (`rejects E | F`), which has no handling form yet (a decision on handling
+  such a call is prepared);
+- a call to a callee that both rejects and emits, whose outcome no arm can
+  name (`probes/860-b-a-match-over-a-rejecting-and-emitting-call`);
+- a name bound by a `let` from a rejecting call, which propagates at the
+  `let` (§4.3).
+
+A `match` over such a subject handles no rejection. The call propagates like
+any other, under the caller's `rejects` clause (**`TRULIC2028`** when the
+clause does not carry each rejection, **`TRULIC2027`** without a clause), and
+the arms see the success value only. An arm that names a member of the
+error the success type does not hold can never match, and is refused at the
+pattern as over any value of the success type (§4.7.6). Over a success value
+with no variants, such as an `Integer`, a qualified head (`E.Zero`,
+`E.Bad(why)`) is **`TRULIC2131`** and a bare one (`Zero`) is **`TRULIC2098`**.
+Over a success value of another union, both are **`TRULIC2098`**. The message
+says why the call is not the handling form (`ErrorMemberPatternGridTests`).
 
 The subject keyword in a `verify`, `verify … forall` row calls the
 function under test: `it(args)`, or a bare `it` when that function takes no

@@ -20,15 +20,18 @@ namespace Trulic.Compiler.Tests.E2E;
 /// position with no variants, <c>TRULIC2098</c> for a bare head there and for
 /// any head over another union.
 /// <para>
-/// The SUBJECT axis holds the two calls that are no handling form (§4.2): a
-/// callee whose clause names several owners and a callee that also emits.
-/// Their rejection propagates, so the arms see the success value. Beside them
-/// stand a plain number, a record, another union, and the positions nested in
-/// a record field and an <c>Option</c> payload. Three controls hold the member:
-/// an error value, the handling form of a one-owner callee, and a record field
-/// of the error's type. The SPELLING axis is every way a pattern names a
-/// member. A control cell analyses clean, compiles and answers; every other
-/// cell is refused with one error at the pattern.
+/// The SUBJECT axis holds the calls that are no handling form (§4.2): a callee
+/// whose clause names several owners, called bare, from this module, through
+/// an import alias and as a receiver, one of a union, and a callee that also
+/// emits. Their rejection propagates, so the arms see the success value, and
+/// the message says so. Beside them stand a plain number, a record, another
+/// union, a table column, and the positions nested in a record field, a
+/// variant payload and an <c>Option</c> payload. Three controls hold the
+/// member: an error value, the handling form of a one-owner callee, and a
+/// record field of the error's type. The SPELLING axis is every way a pattern
+/// names a member, a type alias of the error included. A control cell analyses
+/// clean, compiles and answers; every other cell is refused with one error at
+/// the pattern.
 /// </para>
 /// <para>
 /// Both axes are hand-kept and nothing crosses them: no owner enumerates the
@@ -38,11 +41,12 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class ErrorMemberPatternGridTests
 {
-    /// <summary>A match subject. <c>Wrap</c> places the spelling at its
-    /// position, <c>Clause</c> is the host's own rejects clause, and
-    /// <c>Union</c> says whether the position is a union without the member
-    /// (else it has no variants). A control's answers are for the inputs 0, -1
-    /// and 2, as (names Zero, names Bad) pairs.</summary>
+    /// <summary>A subject. <c>Wrap</c> places the spelling at its position,
+    /// <c>Clause</c> is the host's own rejects clause, and <c>Union</c> says
+    /// whether the position is a union without the member (else it has no
+    /// variants). <c>Callee</c> names a call that is no handling form, whose
+    /// refusal says why. A control's answers are for the inputs 0, -1 and 2,
+    /// as (names Zero, names Bad) pairs.</summary>
     public sealed record Subject(
         string Id,
         string Expression,
@@ -50,17 +54,30 @@ public class ErrorMemberPatternGridTests
         string Clause,
         string Rows,
         bool Union = false,
-        Func<bool, bool, int[]>? Answers = null);
+        Func<bool, bool, int[]>? Answers = null,
+        string? Callee = null,
+        string Form = "match",
+        bool AliasImport = false);
+
+    private const string Propagates = "\n  rejects E | Late";
 
     private static readonly Subject[] Subjects =
     [
-        new("several-owner-call", "Two(n)", "{0}", "\n  rejects E | Late", "    (2) == 0"),
-        new("several-owner-call-of-a-union", "TwoColor(n)", "{0}", "\n  rejects E | Late", "    (2) == 0", Union: true),
-        new("emitting-call", "Both(n)", "{0}", "\n  rejects E", "    (2) == 0 emits [Ping.Pinged { N: 2 }]"),
+        new("several-owner-call", "Two(n)", "{0}", Propagates, "    (2) == 0", Callee: "Two"),
+        new("several-owner-call-in-this-module", "LocalTwo(n)", "{0}", Propagates, "    (2) == 0", Callee: "LocalTwo"),
+        new("several-owner-call-through-an-alias", "L.Two(n)", "{0}", Propagates, "    (2) == 0",
+            Callee: "L.Two", AliasImport: true),
+        new("several-owner-call-on-a-receiver", "n.Two()", "{0}", Propagates, "    (2) == 0", Callee: "Two"),
+        new("several-owner-call-of-a-union", "TwoColor(n)", "{0}", Propagates, "    (2) == 0", Union: true,
+            Callee: "TwoColor"),
+        new("emitting-call", "Both(n)", "{0}", "\n  rejects E", "    (2) == 0 emits [Ping.Pinged { N: 2 }]",
+            Callee: "Both"),
         new("integer", "n", "{0}", "", "    (2) == 0"),
+        new("table-column", "n", "{0}", "", "    (2) == 0", Form: "table"),
         new("record", "Box(n)", "{0}", "", "    (2) == 0"),
         new("union-without-the-member", "Paint(n)", "{0}", "", "    (2) == 0", Union: true),
         new("record-field", "Box(n)", "R {{ N: {0} }}", "", "    (2) == 0"),
+        new("variant-payload", "Pg(n)", "Ping.Pinged({0})", "", "    (2) == 0"),
         new("option-payload", "Maybe(n)", "Some({0})", "", "    (2) == 0"),
         new("error-value", "Pick(n)", "{0}", "", "",
             Answers: (zero, bad) => [zero ? 1 : 0, bad ? 1 : 0, bad ? 1 : 0]),
@@ -86,11 +103,16 @@ public class ErrorMemberPatternGridTests
         new("qualified", "import G.Lib", "E.Zero", NamesZero: true),
         new("module-qualified", "import G.Lib", "G.Lib.E.Zero", NamesZero: true),
         new("aliased", "import G.Lib as L", "L.E.Zero", NamesZero: true),
+        new("type-alias", "import G.Lib", "Alias.Zero", NamesZero: true),
         new("qualified-and-bound", "import G.Lib", "E.Zero z", NamesZero: true),
         new("bare-payload", "import G.Lib", "Bad(w)", NamesZero: false),
         new("qualified-payload", "import G.Lib", "E.Bad(w)", NamesZero: false),
         new("aliased-payload", "import G.Lib as L", "L.E.Bad(w)", NamesZero: false),
+        new("type-alias-payload", "import G.Lib", "Alias.Bad(w)", NamesZero: false),
         new("qualified-named-payload", "import G.Lib", "E.Bad { Why: w }", NamesZero: false),
+        new("module-qualified-named-payload", "import G.Lib", "G.Lib.E.Bad { Why: w }", NamesZero: false),
+        new("aliased-named-payload", "import G.Lib as L", "L.E.Bad { Why: w }", NamesZero: false),
+        new("type-alias-named-payload", "import G.Lib", "Alias.Bad { Why: w }", NamesZero: false),
         new("bare-named-payload", "import G.Lib", "Bad { Why: w }", NamesZero: false),
     ];
 
@@ -107,6 +129,9 @@ public class ErrorMemberPatternGridTests
         error Late {
           Slow
         }
+
+        /// Another name for a failure.
+        type Alias: E
 
         /// A colour.
         union Color {
@@ -153,12 +178,52 @@ public class ErrorMemberPatternGridTests
           check a < 100 rejects Late.Slow
           verify "paints" {
             (2) == Color.Red
+            (60) == Color.Blue
             (0) rejects E.Zero
             (-1) rejects E.Bad
             (100) rejects Late.Slow
           }
         {
+          if (a > 50) {
+            return Color.Blue;
+          }
           return Color.Red;
+        }
+
+        /// Boxes a doubled number, on two owners.
+        pure TwoR(a: Integer): R
+          rejects E | Late
+          check a != 0 rejects E.Zero
+          check a >= 0 rejects E.Bad("negative")
+          check a < 100 rejects Late.Slow
+          verify "boxes" {
+            (2) == R { N: 4 }
+            (0) rejects E.Zero
+            (-1) rejects E.Bad
+            (100) rejects Late.Slow
+          }
+        {
+          return R { N: a * 2 };
+        }
+
+        /// A number above one, on two owners.
+        pure TwoMaybe(a: Integer): Option<Integer>
+          rejects E | Late
+          check a != 0 rejects E.Zero
+          check a >= 0 rejects E.Bad("negative")
+          check a < 100 rejects Late.Slow
+          verify "keeps a number above one" {
+            (3) == Some(3)
+            (1) == None
+            (0) rejects E.Zero
+            (-1) rejects E.Bad
+            (100) rejects Late.Slow
+          }
+        {
+          if (a > 1) {
+            return Some(a);
+          }
+          return None;
         }
 
         /// Pings and doubles a number.
@@ -221,6 +286,15 @@ public class ErrorMemberPatternGridTests
           return R { N: a };
         }
 
+        /// Pings a number.
+        pure Pg(a: Integer): Ping
+          verify "pings" {
+            (1) == Ping.Pinged { N: 1 }
+          }
+        {
+          return Ping.Pinged { N: a };
+        }
+
         /// Paints a number.
         pure Paint(a: Integer): Color
           verify "paints" {
@@ -245,6 +319,26 @@ public class ErrorMemberPatternGridTests
             return Some(a);
           }
           return None;
+        }
+        """;
+
+    /// <summary>A several-owner callee the host module declares itself.</summary>
+    private const string LocalCallee = """
+
+        /// Doubles a number, on two owners, in this module.
+        pure LocalTwo(a: Integer): Integer
+          rejects E | Late
+          check a != 0 rejects E.Zero
+          check a >= 0 rejects E.Bad("negative")
+          check a < 100 rejects Late.Slow
+          verify "doubles" {
+            (2) == 4
+            (0) rejects E.Zero
+            (-1) rejects E.Bad
+            (100) rejects Late.Slow
+          }
+        {
+          return a * 2;
         }
         """;
 
@@ -273,10 +367,14 @@ public class ErrorMemberPatternGridTests
             ? string.Join("\n", answers(spelling.NamesZero, !spelling.NamesZero)
                 .Zip(["0", "-1", "2"], (answer, input) => $"    ({input}) == {answer}"))
             : subject.Rows;
+        var import = subject.AliasImport ? "import G.Lib as L" : spelling.Import;
+        var decision = subject.Form == "table"
+            ? $"table ({subject.Expression}) {{\n    ({Pattern(subject, spelling)}) => 1\n    (_) => 0\n  }}"
+            : $"match {subject.Expression} {{\n    {Pattern(subject, spelling)} => 1\n    _ => 0\n  }}";
         return $$"""
             module G.App
 
-            {{spelling.Import}}
+            {{import}}
 
             /// The host.
             pure Host(n: Integer): Integer{{subject.Clause}}
@@ -284,13 +382,19 @@ public class ErrorMemberPatternGridTests
             {{rows}}
               }
             {
-              return match {{subject.Expression}} {
-                {{Pattern(subject, spelling)}} => 1
-                _ => 0
-              };
+              return {{decision}};
             }
+            {{(subject.Expression.StartsWith("LocalTwo", StringComparison.Ordinal) ? LocalCallee : "")}}
             """;
     }
+
+    /// <summary>The clause a refusal over a call that is no handling form
+    /// ends with.</summary>
+    private static string CauseOf(Subject subject) =>
+        (subject.Callee == "Both"
+            ? "A match does not handle a call that also emits"
+            : "A match does not handle a call whose rejects clause names more than one owner")
+        + $", so the rejection of '{subject.Callee}' propagates and the arms see its success value; remove the arm.";
 
     [Theory]
     [MemberData(nameof(Cells))]
@@ -318,16 +422,24 @@ public class ErrorMemberPatternGridTests
             return;
         }
 
-        var error = Assert.Single(errors);
+        Assert.True(errors.Count == 1, $"{what}: expected one error, got:\n" + string.Join(
+            Environment.NewLine, errors.Select(d => $"  {d.Code} {d.Location}: {d.Message}")));
+        var error = errors[0];
         Assert.True(error.Code == expected, $"{what}: {error.Code} {error.Location}: {error.Message}");
         var lines = app.Split('\n');
-        var line = Array.FindIndex(lines, l => l.Contains(Pattern(subject, spelling) + " => 1", StringComparison.Ordinal));
+        var line = Array.FindIndex(lines, l => l.Contains(Pattern(subject, spelling) + ")", StringComparison.Ordinal)
+            || l.Contains(Pattern(subject, spelling) + " => 1", StringComparison.Ordinal));
         Assert.Equal(
             new SourceLocationText(line + 1, lines[line].IndexOf(spelling.Text, StringComparison.Ordinal) + 1),
             new SourceLocationText(error.Location!.Line, error.Location.Column));
         Assert.Contains(
             expected == "TRULIC2131" ? $"Pattern '{spelling.Head}' is not a variant of " : $"Pattern '{spelling.Member}' is a variant of 'E'",
             error.Message, StringComparison.Ordinal);
+        if (subject.Callee is not null)
+        {
+            Assert.EndsWith(CauseOf(subject), error.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("`if`", error.Message, StringComparison.Ordinal);
+        }
     }
 
     private readonly record struct SourceLocationText(int Line, int Column);
@@ -344,8 +456,147 @@ public class ErrorMemberPatternGridTests
             .GroupBy(outcome => outcome)
             .ToDictionary(group => group.Key, group => group.Count());
         Assert.Equal(
-            new Dictionary<string, int> { ["clean"] = 30, ["TRULIC2098"] = 38, ["TRULIC2131"] = 42 },
+            new Dictionary<string, int> { ["clean"] = 45, ["TRULIC2098"] = 63, ["TRULIC2131"] = 132 },
             outcomes);
+    }
+
+    /// <summary>
+    /// The whole message of a refusal over a call that is no handling form,
+    /// one cell of each code and cause: it says why the arm sees the success
+    /// value, and gives no remedy that cannot handle the rejection.
+    /// </summary>
+    [Theory]
+    [InlineData("several-owner-call", "qualified",
+        "Pattern 'E.Zero' is not a variant of the match subject 'Two(n)', whose type 'Integer' has no variants. "
+        + "A match does not handle a call whose rejects clause names more than one owner, so the rejection of 'Two' "
+        + "propagates and the arms see its success value; remove the arm.")]
+    [InlineData("several-owner-call", "bare",
+        "Pattern 'Zero' is a variant of 'E', and match subject 'Two(n)' has type 'Integer', which declares no variants. "
+        + "The arm can never match. A match does not handle a call whose rejects clause names more than one owner, so "
+        + "the rejection of 'Two' propagates and the arms see its success value; remove the arm.")]
+    [InlineData("several-owner-call-of-a-union", "qualified",
+        "Pattern 'Zero' is a variant of 'E', not of 'Color' — the declared union of match subject 'TwoColor(n)'. "
+        + "The arm can never match. A match does not handle a call whose rejects clause names more than one owner, so "
+        + "the rejection of 'TwoColor' propagates and the arms see its success value; remove the arm.")]
+    [InlineData("emitting-call", "qualified-payload",
+        "Pattern 'E.Bad' is not a variant of the match subject 'Both(n)', whose type 'Integer' has no variants. "
+        + "A match does not handle a call that also emits, so the rejection of 'Both' propagates and the arms see its "
+        + "success value; remove the arm.")]
+    public void ARefusalOverACallWithNoHandlingForm_SaysWhy(string subjectId, string spellingId, string message)
+    {
+        var subject = Subjects.Single(s => s.Id == subjectId);
+        var spelling = Spellings.Single(s => s.Id == spellingId);
+        var modules = new[] { TrulicParser.Parse(LibrarySource), TrulicParser.Parse(AppSource(subject, spelling)) };
+        var error = Assert.Single(SemanticAnalyzer.Analyze(modules).Diagnostics,
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        Assert.Equal(message, error.Message);
+    }
+
+    /// <summary>
+    /// A success-value arm over a call that is no handling form is legal: the
+    /// call is typed by its success type, read in the callee's module, so a
+    /// caller's own union of the success union's name does not answer it.
+    /// Each program analyses clean, compiles and answers.
+    /// </summary>
+    [Theory]
+    [InlineData("literal", "import G.Lib", "", "Two(n)", "4 => 1", 2, 3)]
+    [InlineData("bare-case-of-the-success-union", "import G.Lib", "", "TwoColor(n)", "Blue => 1", 60, 2)]
+    [InlineData("qualified-case-of-the-success-union", "import G.Lib", "", "TwoColor(n)", "Color.Blue => 1", 60, 2)]
+    [InlineData("destructure-of-the-success-shape", "import G.Lib", "", "TwoR(n)", "R { N: 4 } => 1", 2, 3)]
+    [InlineData("option-case", "import G.Lib", "", "TwoMaybe(n)", "Some(3) => 1", 3, 2)]
+    [InlineData("a-local-union-named-like-the-success-union", "import G.Lib { TwoColor, E, Late }",
+        "\n/// A colour of this module.\nunion Color {\n  Red\n  Green\n}\n", "TwoColor(n)", "Blue => 1", 60, 2)]
+    public void ASuccessValueArm_OverACallWithNoHandlingForm_IsCleanAndAnswers(
+        string id, string import, string declarations, string subject, string arm, long matched, long other)
+    {
+        var app = $$"""
+            module G.App
+
+            {{import}}
+            {{declarations}}
+            /// The host.
+            pure Host(n: Integer): Integer
+              rejects E | Late
+              verify "answers" {
+                ({{matched}}) == 1
+                ({{other}}) == 0
+              }
+            {
+              return match {{subject}} {
+                {{arm}}
+                _ => 0
+              };
+            }
+            """;
+        var modules = new[] { TrulicParser.Parse(LibrarySource), TrulicParser.Parse(app) };
+        var errors = SemanticAnalyzer.Analyze(modules).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(errors.Count == 0, $"{id}: semantic analysis reported errors:\n" + string.Join(
+            Environment.NewLine, errors.Select(d => $"  {d.Code} {d.Location}: {d.Message}")));
+        var host = Load(modules, id);
+        Assert.Equal([1L, 0L], new[] { matched, other }.Select(input => Unwrap(host.Invoke(null, [input]))).ToArray());
+    }
+
+    /// <summary>
+    /// A match over a call that is no handling form reads the same in a module
+    /// whatever else the module holds: an unrelated function with a handling
+    /// form beside it changes none of its diagnostics (the typing pass read
+    /// such a call as the outcome of its first owner where the module had no
+    /// handling form).
+    /// </summary>
+    [Theory]
+    [InlineData("Color.Red => 1\n    Color.Blue => 2", "")]
+    [InlineData("E.Zero => 0\n    Color.Red => 1\n    Color.Blue => 2", "TRULIC2098")]
+    public void AMatchOverACallWithNoHandlingForm_ReadsTheSameBesideAHandlingForm(string arms, string error)
+    {
+        var host = $$"""
+            module G.App
+
+            import G.Lib
+
+            /// Matches a several-owner call.
+            pure C(x: Integer): Integer
+              rejects E | Late
+              verify "reads" {
+                (2) == 1
+                (100) rejects Late.Slow
+              }
+            {
+              return match TwoColor(x) {
+                {{arms}}
+              };
+            }
+            """;
+        const string HandlingForm = """
+
+
+            /// Marks the module with a handling form.
+            pure M(x: Integer): Integer
+              verify "handles" {
+                (2) == 4
+                (0) == 0
+                (-1) == 1
+              }
+            {
+              return match One(x) {
+                Zero => 0
+                Bad(w) => 1
+                v => v
+              };
+            }
+            """;
+        var cutoff = host.Split('\n').Length;
+        string[] Read(string source) => SemanticAnalyzer
+            .Analyze([TrulicParser.Parse(LibrarySource), TrulicParser.Parse(source)])
+            .ModuleDiagnostics
+            .Where(d => d.ModuleName == "G.App" && d.Diagnostic.Location is { } at && at.Line <= cutoff)
+            .Select(d => $"{d.Diagnostic.Code} {d.Diagnostic.Location}: {d.Diagnostic.Message}")
+            .OrderBy(text => text, StringComparer.Ordinal)
+            .ToArray();
+        var alone = Read(host);
+        Assert.Equal(alone, Read(host + HandlingForm));
+        Assert.Equal(error.Length == 0 ? [] : [error], alone.Select(text => text.Split(' ')[0]).ToArray());
     }
 
     /// <summary>
@@ -355,10 +606,10 @@ public class ErrorMemberPatternGridTests
     /// </summary>
     [Theory]
     [InlineData("Two",
-        "Function 'Host' rejects 'Late' but calls 'Two' which rejects 'E | Late'; a match does not handle a call whose rejects clause names more than one owner, so 'Host' must declare each rejection the call can raise",
+        "Function 'Host' rejects 'Late' but calls 'Two' which rejects 'E | Late'; a match does not handle a call whose rejects clause names more than one owner, so 'Host' must declare each rejection of 'Two'",
         "'Host' does not declare E.Zero, E.Bad. Add each to the rejects clause.")]
     [InlineData("Both",
-        "Function 'Host' rejects 'Late' but calls 'Both' which rejects 'E'; a match does not handle a call that also emits, so 'Host' must declare each rejection the call can raise",
+        "Function 'Host' rejects 'Late' but calls 'Both' which rejects 'E'; a match does not handle a call that also emits, so 'Host' must declare each rejection of 'Both'",
         "'Host' does not declare E.Zero, E.Bad. Add each to the rejects clause.")]
     [InlineData("One",
         "Function 'Host' rejects 'Late' but calls 'One' which rejects 'E'; use match to handle the rejection",
@@ -385,6 +636,15 @@ public class ErrorMemberPatternGridTests
         Assert.Equal(message, diagnostic.Message);
         Assert.Equal(help, diagnostic.Help);
     }
+
+    /// <summary>The success value of a host that returns a <c>Result</c>.</summary>
+    private static long Unwrap(object? result) => result switch
+    {
+        long value => value,
+        not null when result.GetType().GetProperty("IsOk") is { } isOk && (bool)isOk.GetValue(result)! =>
+            (long)result.GetType().GetProperty("Value")!.GetValue(result)!,
+        _ => throw new InvalidOperationException($"the host did not answer with a value: {result}"),
+    };
 
     private static MethodInfo Load(IReadOnlyList<Trulic.Compiler.Ast.ModuleDecl> modules, string what)
     {
