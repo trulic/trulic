@@ -504,14 +504,15 @@ internal static class BoundSites
                             foreach (var bound in ExpressionTypes.ArmBoundNames(p))
                                 binders.Add(bound);
                     foreach (var p in row.Patterns) Visit(p, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded);
-                    var narrowed = guards;
+                    var rowGuards = new List<PathGuard>(guards.Count + priorRows.Count + row.Patterns.Count);
+                    rowGuards.AddRange(guards);
                     // An earlier row that cannot be excluded, or a pattern of
                     // this row that cannot be carried, leaves the row result
                     // under a condition no guard records.
                     var rowUnrecorded = unrecorded;
                     foreach (var (pairs, complete) in priorRows)
                         if (complete)
-                            narrowed = Append(narrowed, new PathGuard(row, Negated: true, RowPatterns: pairs));
+                            rowGuards.Add(new PathGuard(row, Negated: true, RowPatterns: pairs));
                         else
                             rowUnrecorded = true;
                     var mine = new List<(string Var, AstNode Pattern)>();
@@ -527,7 +528,7 @@ internal static class BoundSites
                         if (ExpressionTypes.IsWildcard(row.Patterns[j])) continue; // matches all — no constraint
                         if (colVars[j] is { } cv)
                         {
-                            narrowed = Append(narrowed, new PathGuard(row.Patterns[j], Negated: false, SubjectVar: cv));
+                            rowGuards.Add(new PathGuard(row.Patterns[j], Negated: false, SubjectVar: cv));
                             mine.Add((cv, row.Patterns[j]));
                         }
                         else
@@ -540,6 +541,7 @@ internal static class BoundSites
                     }
                     if (!mineComplete)
                         rowUnrecorded = true;
+                    IReadOnlyList<PathGuard> narrowed = rowGuards.Count == guards.Count ? guards : rowGuards;
                     var rowBound = RowBoundNames(row);
                     // A row binder rebinds its name for the row RESULT, so the
                     // outer (possibly refined) type must not stand there. It
@@ -788,10 +790,12 @@ internal static class BoundSites
                         // pattern (`¬pattern`); a GUARDED prior arm excludes only
                         // the slice where BOTH its pattern and its guard held
                         // (`¬(pattern ∧ guard)`) — the weaker, sound exclusion.
+                        var armGuards = new List<PathGuard>(narrowed.Count + prior.Count + 1);
+                        armGuards.AddRange(narrowed);
                         foreach (var (pp, pg) in prior)
-                            narrowed = Append(narrowed,
-                                new PathGuard(pp, Negated: true, subjectVar, CompanionGuard: pg));
-                        narrowed = Append(narrowed, new PathGuard(arm.Pattern, Negated: false, subjectVar));
+                            armGuards.Add(new PathGuard(pp, Negated: true, subjectVar, CompanionGuard: pg));
+                        armGuards.Add(new PathGuard(arm.Pattern, Negated: false, subjectVar));
+                        narrowed = armGuards;
                     }
                     // The `when` guard is evaluated under the pattern +
                     // exclusions (never carried over itself); the body
