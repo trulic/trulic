@@ -1180,6 +1180,11 @@ public static class DocumentationMarkdownEmitter
         var sb = new StringBuilder(text.Length);
         foreach (var ch in text)
         {
+            if (ch is '\r' or '\n')
+            {
+                sb.Append(ch == '\r' ? "\\r" : "\\n");
+                continue;
+            }
             if (ch is '\\' or '`' or '*' or '_' or '[' or ']' or '<' or '>' or '|')
                 sb.Append('\\');
             sb.Append(ch);

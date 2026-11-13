@@ -557,10 +557,14 @@ public class DocPagePresentationTests
     /// <summary>The pages of <see cref="Links"/> and <see cref="Other"/>
     /// whose matrix names rows and claims of both modules, and references
     /// the model cannot place.</summary>
-    private static (DocSystem System, ModuleDecl[] Modules) LinkSystem()
+    private static (DocSystem System, ModuleDecl[] Modules) LinkSystem(string lineBreak = "")
     {
-        ModuleDecl[] modules = [TrulicParser.Parse(Links), TrulicParser.Parse(Other)];
+        var source = Links.Replace("\"paying\"", "\"pay" + lineBreak + "ing\"", StringComparison.Ordinal)
+            .Replace("doubling is even", "doubling is" + (lineBreak.Length == 0 ? " " : lineBreak) + "even", StringComparison.Ordinal);
+        ModuleDecl[] modules = [TrulicParser.Parse(source), TrulicParser.Parse(Other)];
         Assert.DoesNotContain(SemanticAnalyzer.Analyze(modules).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var claimEntry = VerifyEntryNaming.ClaimEntryName(Trulic.Runtime.Verification.ClaimKind.Forall, "Rate",
+            modules[0].Declarations.OfType<FunctionDecl>().Single().ForallBlocks.Single().Name);
         var flip = modules[0].Declarations.OfType<UnionDecl>().Single().Transitions!.Entries.Single().Arrows;
         DocEvidenceReference Row(string target, string entry) => new(target, entry, DocEvidenceReferenceKind.Row);
         var owner = Owner(1,
@@ -571,10 +575,10 @@ public class DocPagePresentationTests
                 Row("Probe.Other.Use", "Use_calls_ab_c_d_Case2"),
                 Row("check:Probe.Links.Rate", "type_Rate_a_share_Case2"),
                 Row("Probe.Links.Rate", "Rate_a_share"),
-                new("Probe.Links.Rate", "forall_Rate_doubling_is_even", DocEvidenceReferenceKind.Proof)),
+                new("Probe.Links.Rate", claimEntry, DocEvidenceReferenceKind.Proof)),
             Outcome(DocCoverageKind.ByExample, 1, true, flip[1].Location.Line, flip[1].Location.Column,
                 Row("Probe.Links.Light", "Light_paying_Case2"),
-                new("Probe.Links.Rate", "forall_Rate_doubling_is_even", DocEvidenceReferenceKind.Sampled),
+                new("Probe.Links.Rate", claimEntry, DocEvidenceReferenceKind.Sampled),
                 Row("Probe.Links.Light", "Light_paying_Case3"),
                 Row("Probe.Links.Light", "init_Light"),
                 Row("Probe.Missing.Gone", "Gone_x"),
@@ -635,6 +639,34 @@ public class DocPagePresentationTests
         Assert.Equal(links.Select(link => "m-" + link.Page[..^3] + link.Fragment), hrefs);
         foreach (var href in hrefs)
             Assert.Equal(1, Regex.Count(html, Regex.Escape($"id=\"{href}\"")));
+    }
+
+    [Theory]
+    [InlineData("\\n", "\n", "\\n")]
+    [InlineData("\\r", "\r", "\\r")]
+    [InlineData("\\r\\n", "\r\n", "\\r\\n")]
+    public void ACoverageLabel_KeepsLineBreaksInTheModel_AndEscapesThemInMatrixLinks(string sourceBreak, string decodedBreak, string displayBreak)
+    {
+        var (baseline, _) = LinkSystem();
+        var (system, _) = LinkSystem(sourceBreak);
+        var module = system.Modules.Single(m => m.Name == "Probe.Links");
+        Assert.Equal("pay" + decodedBreak + "ing", module.Unions.Single().TransitionGraph!.Verifications.Single().Name);
+        Assert.Equal("doubling is" + decodedBreak + "even", module.Functions.Single().ForallClaims.Single().Name);
+        using var json = JsonDocument.Parse(JsonSerializer.Serialize(system, DocJson.Options));
+        var jsonModule = json.RootElement.GetProperty("modules")[0];
+        Assert.Equal("pay" + decodedBreak + "ing", jsonModule.GetProperty("unions")[0].GetProperty("transitionGraph").GetProperty("verifications")[0].GetProperty("name").GetString());
+        Assert.Equal("doubling is" + decodedBreak + "even", jsonModule.GetProperty("functions")[0].GetProperty("forallClaims")[0].GetProperty("name").GetString());
+        static string[] Matrix(string page) => page.Split('\n').Where(line => line.StartsWith("| `O", StringComparison.Ordinal)).ToArray();
+        var expected = Matrix(DocumentationMarkdownEmitter.Emit(baseline, baseline.Modules[0]))
+            .Select(line => line.Replace("\"paying\", row 1](Probe.Links", "\"pay" + displayBreak + "ing\", row 1](Probe.Links", StringComparison.Ordinal)
+                .Replace("\"paying\", row 2](Probe.Links", "\"pay" + displayBreak + "ing\", row 2](Probe.Links", StringComparison.Ordinal)
+                .Replace("doubling is even", "doubling is" + displayBreak + "even", StringComparison.Ordinal)).ToArray();
+        var markdown = DocumentationMarkdownEmitter.Emit(system, module);
+        Assert.Equal(expected, Matrix(markdown));
+        var html = DocumentationHtmlEmitter.Emit(system, [new HtmlDocPage("m-Probe.Links", module.Name, markdown, module.Name)], "");
+        Assert.Equal(2, Regex.Count(html, "<tr><td><code>O(?:ff|n)</code></td>"));
+        Assert.Equal(2, Regex.Count(html, Regex.Escape("pay" + displayBreak + "ing") + "\", row"));
+        Assert.Equal(2, Regex.Count(html, Regex.Escape("doubling is" + displayBreak + "even") + "\", (?:proof|sampled)"));
     }
 
     private const string Columns = """
