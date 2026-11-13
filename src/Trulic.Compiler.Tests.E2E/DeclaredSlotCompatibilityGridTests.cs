@@ -554,6 +554,57 @@ public sealed class DeclaredSlotCompatibilityGridTests : IDisposable
             Refusals.Keys.OrderBy(c => c, StringComparer.Ordinal));
         Assert.Equal(6, EqualityForms().Count);
         Assert.Equal(2, SiblingForms().Count);
+        Assert.Equal(12, AliasRowCells().Count());
+    }
+
+    public static IEnumerable<object[]> AliasRowCells() =>
+        from form in new[] { "bare", "list", "some" }
+        from input in new[] { true, false }
+        from foreign in new[] { true, false }
+        select new object[] { form, input, foreign };
+
+    [Theory]
+    [MemberData(nameof(AliasRowCells))]
+    public void AnAliasRow_RefusesAnotherDeclarationOnce(string form, bool input, bool foreign)
+    {
+        string Wrap(string value) => form switch
+        {
+            "bare" => value,
+            "list" => $"[{value}]",
+            "some" => $"Some({value})",
+            _ => throw new ArgumentOutOfRangeException(nameof(form)),
+        };
+        var type = form switch { "list" => "List<Point>", "some" => "Option<Point>", _ => "Point" };
+        var value = Wrap(foreign ? "Lib.Point { X: 1 }" : "Point { X: 1 }");
+        var matching = Wrap("Point.Ex");
+        var argument = input ? value : matching;
+        var use = Head + $"type Local: {type}\n  verify \"v\" {{ ({argument}) == {(input ? matching : value)} }}\n";
+        if (!foreign)
+        {
+            File.WriteAllText(Path.Combine(_root, "Lib.trulic"), Lib);
+            File.WriteAllText(Path.Combine(_root, "Use.trulic"), use);
+            var run = VerifyRunner.Run(_root);
+            Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+            var row = Assert.Single(run.Results, r => r.SourceFile.EndsWith("Use.trulic", StringComparison.Ordinal));
+            Assert.Equal(VerificationState.Verified, row.State);
+            return;
+        }
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(Lib), TrulicParser.Parse(use)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
+        var error = Assert.Single(errors);
+        Assert.Equal(DiagnosticCodes.DeclaredTypeMismatch, error.Code);
+        Assert.Equal(input
+            ? "A value of type `Probe.Lib.Point` cannot fill the `Probe.Use.Point` slot required here by input of type alias 'Local': "
+                + "`Probe.Lib.Point` and `Probe.Use.Point` are different declarations, and a declared type converts to no other. "
+                + "Pass a value of type `Probe.Use.Point`, or declare the slot as `Probe.Lib.Point`."
+            : $"`{type} == {type}` is not an equality this language defines: "
+                + "`Probe.Use.Point` and `Probe.Lib.Point` are different declarations, and a declared type converts to no other. "
+                + "Compare two values of one type.", error.Message);
+        var at = input
+            ? use.IndexOf("Lib.Point { X: 1 }", Head.Length, StringComparison.Ordinal)
+            : use.IndexOf("(" + argument, Head.Length, StringComparison.Ordinal);
+        Assert.Equal(use[..at].Count(c => c == '\n') + 1, error.Location.Line);
+        Assert.Equal(at - use.LastIndexOf('\n', at), error.Location.Column);
     }
 
     /// <summary>A function row compares its expected value by <c>==</c> or
