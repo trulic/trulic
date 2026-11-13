@@ -662,19 +662,28 @@ public sealed class GeneratedMemberNameGridTests
     /// same field gives; over a field whose type has <c>Bad</c> it reads a
     /// value, which a record's check cannot reject with. Both used to pass
     /// analysis: the first failed in the host, the second at a landing
-    /// (TRULIC3021). An owner a field names and no error names stays a
-    /// rejection name, as it was.
+    /// (TRULIC3021). The head is the field, not an owner, so an error that
+    /// lacks <c>Bad</c> adds no TRULIC3004. An owner a field names and no
+    /// error names is an unknown owner (TRULIC2001), as any undeclared owner is.
     /// </summary>
     [Theory]
     [InlineData("record", "Integer", "TRULIC2123", "Member 'Bad' is not declared for this value")]
     [InlineData("transition", "Integer", "TRULIC2123", "Member 'Bad' is not declared for this value")]
+    [InlineData("transition whose error lacks the member", "Integer", "TRULIC2123", "Member 'Bad' is not declared for this value")]
     [InlineData("record", "Holder", "TRULIC2123",
-        "Shape 'Box' rejects with 'Kind.Bad', which reads its field 'Kind', a value; a check rejects with a rejection")]
-    [InlineData("record without the error", "Integer", null, null)]
+        "Rejection 'Kind.Bad' in shape 'Box' reads its field 'Kind', a value; a check rejects with a rejection.")]
+    [InlineData("record whose error lacks the member", "Integer", "TRULIC2123", "Member 'Bad' is not declared for this value")]
+    [InlineData("record without the error", "Integer", "TRULIC2001",
+        "Rejection 'Kind.Bad' in shape 'Box' names 'Kind', which is not a declared error type.")]
     public void ARejectionOwnerAFieldNames_ReadsTheField(string where, string fieldType, string? code, string? message)
     {
-        var error = where == "record without the error" ? "" : "error Kind {\n  Bad\n}\n\n";
-        var body = where == "transition"
+        var error = where switch
+        {
+            "record without the error" => "",
+            "record whose error lacks the member" or "transition whose error lacks the member" => "error Kind {\n  Other\n}\n\n",
+            _ => "error Kind {\n  Bad\n}\n\n",
+        };
+        var body = where.StartsWith("transition", StringComparison.Ordinal)
             ? $"shape Box {{\n  Kind: {fieldType}\n\n  transitions {{\n    init {{ Kind: 0 }}\n\n    Go(n: Integer) {{\n"
               + "      _ => with { Kind: n } when n != 7\n      otherwise rejects Kind.Bad\n    }\n\n"
               + "    verify \"box\" {\n      Go(Box { Kind: 0 }, 1) is { Kind: 1 }\n    }\n  }\n}\n"

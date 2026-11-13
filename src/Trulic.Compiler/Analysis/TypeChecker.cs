@@ -94,14 +94,14 @@ public sealed partial class TypeChecker
                 case ShapeDecl s:
                     CheckShape(s);
                     CheckInlineRejectionNames(s);
-                    CheckBareMembers(s.Transitions);
-                    CheckWrittenOwners($"shape '{s.Name}'", s.Checks.Select(c => c.RejectsExpr));
+                    CheckBareMembers(s.Transitions, s.Fields);
+                    CheckWrittenOwners($"shape '{s.Name}'", s.Checks.Select(c => c.RejectsExpr), fields: s.Fields);
                     break;
                 case EntityDecl en:
                     CheckEntity(en);
                     CheckInlineRejectionNames(en);
-                    CheckBareMembers(en.Transitions);
-                    CheckWrittenOwners($"entity '{en.Name}'", en.Checks.Select(c => c.RejectsExpr));
+                    CheckBareMembers(en.Transitions, en.Fields);
+                    CheckWrittenOwners($"entity '{en.Name}'", en.Checks.Select(c => c.RejectsExpr), fields: en.Fields);
                     break;
                 case UnionDecl u:
                     CheckUnion(u);
@@ -1511,41 +1511,6 @@ public sealed partial class TypeChecker
             .ToList();
         CheckInlineRejectionNames(kind, owner.Name, owner.Checks, taken, typeNames,
             $"is a name the {owner.Kind} already has");
-        CheckFieldHeadedRejections(kind, owner.Name, owner.Checks, owner.Fields);
-    }
-
-    /// <summary>
-    /// A check's <c>rejects Kind.Bad</c>, where <c>Kind</c> is a field of the
-    /// record and an error, reads the field: a head a field names is a value
-    /// (language reference, "Qualified names"). Where the field's type lacks
-    /// <c>Bad</c>, the member rule refuses it (TRULIC2123), as in a transition.
-    /// Where it has one, the path is a value, and a record's check rejects
-    /// with a rejection, not a value, so it is refused with the same code here.
-    /// </summary>
-    private void CheckFieldHeadedRejections(
-        string kind, string owner, IReadOnlyList<CheckClause> checks, IReadOnlyList<FieldDecl> fields)
-    {
-        if (_analysis is null)
-            return;
-        foreach (var check in checks)
-        {
-            var head = check.RejectsExpr is CallExpr call ? call.Target : check.RejectsExpr;
-            if (head is not QualifiedIdentifierExpr { Parts.Count: >= 2 } path
-                || fields.FirstOrDefault(f => f.Name == path.Parts[0]) is not { } field
-                || RejectionForms.ErrorDomainFor(path.Parts[0], ChannelIndex()) is null
-                || _analysis.BindType(field.Type) is not { } fieldType
-                || _analysis.MemberTypeOf(fieldType, path.Parts[1]) is null)
-                continue;
-            _diagnostics.Add(new Diagnostic(
-                DiagnosticCodes.UndeclaredMember,
-                $"{kind} '{owner}' rejects with '{string.Join(".", path.Parts)}', which reads its field "
-                + $"'{field.Name}', a value; a check rejects with a rejection",
-                DiagnosticSeverity.Error,
-                check.RejectsExpr.Location)
-            {
-                Help = $"Rename the field or the error '{path.Parts[0]}'.",
-            });
-        }
     }
 
     private void CheckInlineRejectionNames(
@@ -1628,7 +1593,7 @@ public sealed partial class TypeChecker
     /// <summary>The commands' checks and <c>otherwise</c> of a transitions
     /// block. A fact's check is <see cref="TransitionFacts"/>'s, with the
     /// same code.</summary>
-    private void CheckBareMembers(TransitionsBlock? transitions)
+    private void CheckBareMembers(TransitionsBlock? transitions, IReadOnlyList<FieldDecl>? fields = null)
     {
         if (transitions is null)
             return;
@@ -1642,7 +1607,8 @@ public sealed partial class TypeChecker
             // A decorating block's clauses raise too: the shape's entry
             // rejects through them after the union's entry succeeds.
             CheckWrittenOwners($"transition '{entry.Name}'",
-                raised.Concat(entry.Clauses?.Checks.Select(check => check.RejectsExpr) ?? []), ownerNamedElsewhere: true);
+                raised.Concat(entry.Clauses?.Checks.Select(check => check.RejectsExpr) ?? []), ownerNamedElsewhere: true,
+                fields: fields, valueRejects: true);
         }
     }
 
@@ -1662,8 +1628,16 @@ public sealed partial class TypeChecker
     /// union's entry the shape's block takes over does not repeat the union's.
     /// <paramref name="ownerNamedElsewhere"/> is set for a transitions block,
     /// whose unqualified unknown owner the transition rules already name.
+    /// <paramref name="fields"/> are the record's whose check or block writes
+    /// the heads: a head one of them names is that field ("Qualified names"),
+    /// not an owner, and the member rule judges the path (TRULIC2123). A
+    /// transition rejects with a value of its error type, so
+    /// <paramref name="valueRejects"/> is set there; a record's check rejects
+    /// with a rejection only (<see cref="FieldHeadedRejection"/>).
     /// </summary>
-    private void CheckWrittenOwners(string subject, IEnumerable<AstNode> heads, bool ownerNamedElsewhere = false)
+    private void CheckWrittenOwners(
+        string subject, IEnumerable<AstNode> heads, bool ownerNamedElsewhere = false,
+        IReadOnlyList<FieldDecl>? fields = null, bool valueRejects = false)
     {
         if (_checkedModule is null)
             return;
@@ -1671,6 +1645,14 @@ public sealed partial class TypeChecker
         {
             if (RejectionForms.Resolve(head) is not { Owner: not null } form)
                 continue;
+            if (fields?.FirstOrDefault(f => form.OwnerPrefix is null && f.Name == form.OwnerType) is { } field
+                && RejectionForms.ErrorDomainFor(field.Name, ChannelIndex()) is not null)
+            {
+                if (!valueRejects && FieldHeadedRejection(form, field, subject, head) is { } refused
+                    && (_ownerReported ??= []).Add(head.Location))
+                    _diagnostics.Add(refused);
+                continue;
+            }
             var judged = RejectionHeads.Judge(form, ChannelSet.Empty, _activeAnalysis!.RejectionScope);
             var diagnostic = judged.Verdict switch
             {
@@ -1694,6 +1676,26 @@ public sealed partial class TypeChecker
     }
 
     private HashSet<SourceLocation>? _ownerReported;
+
+    /// <summary>
+    /// A record check's <c>rejects Kind.Bad</c>, where <c>Kind</c> is a field
+    /// of the record and an error, reads the field. Where the field's type
+    /// lacks <c>Bad</c>, the member rule refuses it (TRULIC2123), as in a
+    /// transition, and this answers null. Where it has one, the path is a
+    /// value, and a record's check rejects with a rejection, not a value: the
+    /// same code, at the head.
+    /// </summary>
+    private Diagnostic? FieldHeadedRejection(RejectionForm form, FieldDecl field, string subject, AstNode head) =>
+        _analysis?.BindType(field.Type) is { } fieldType && _analysis.MemberTypeOf(fieldType, form.Variant) is not null
+            ? new Diagnostic(
+                DiagnosticCodes.UndeclaredMember,
+                $"Rejection '{form.Spelling}' in {subject} reads its field '{field.Name}', a value; a check rejects with a rejection.",
+                DiagnosticSeverity.Error,
+                head.Location)
+            {
+                Help = $"Rename the field or the error '{field.Name}'.",
+            }
+            : null;
 
     /// <summary>
     /// A transitions block declares no error type: its error is the one its

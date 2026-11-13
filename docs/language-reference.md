@@ -204,8 +204,8 @@ entity's check as in a transition: beside a field `Kind: Integer` and an
 `error Kind`, `rejects Kind.Bad` is the field's member `Bad`, which is
 `TRULIC2123`. Where the field's type has a member `Bad`, the path is a value,
 and a record's check rejects with a rejection, not a value, so it is
-`TRULIC2123` too. An owner that a field names and no error names stays a
-rejection's name.
+`TRULIC2123` too. An owner that a field names and no error names is an
+unknown owner, `TRULIC2001`, as any undeclared owner is (§4.2).
 A value whose type wraps a union of its name, such as `Status: Option<Status>`,
 `Status: List<Status>` or an alias over either, reads a variant of that union
 the same way: `Status.Draft`, `Status.Ready(2)` and the pattern
