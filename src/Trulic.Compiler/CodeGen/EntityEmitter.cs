@@ -23,6 +23,11 @@ public static class EntityEmitter
         "Parse", "ParseDraft", "ParseAt", "Create",
     };
 
+    /// <summary>The member names the record of <paramref name="decl"/>
+    /// declares, as for a shape (<see cref="ShapeEmitter.RecordMemberNames"/>).</summary>
+    internal static IEnumerable<string> EmittedMemberNames(EntityDecl decl) =>
+        ShapeEmitter.RecordMemberNames(ReservedNames, decl.Name, decl.Fields, decl.Checks, decl.Examples);
+
     public static string Emit(
         EntityDecl decl,
         IReadOnlyList<string> identityFields,

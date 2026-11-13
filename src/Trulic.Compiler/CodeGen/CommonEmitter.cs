@@ -50,6 +50,11 @@ public static class CommonEmitter
     internal static void SetTagTypeNames(IReadOnlyDictionary<string, string>? names) =>
         _tagTypeNames = names;
 
+    /// <summary>The members every generated class inherits from <c>object</c>.
+    /// Inside any of them a type of one of these names means the member.</summary>
+    internal static readonly IReadOnlyCollection<string> ObjectMemberNames =
+        ["Equals", "GetHashCode", "ToString", "GetType", "MemberwiseClone", "ReferenceEquals", "Finalize"];
+
     /// <summary>Sets the binding owner for type references emitted in the
     /// current module. A type whose emitted name is in <paramref name="memberNames"/>
     /// is spelled from <c>global::</c> so the generated member cannot hide it.</summary>

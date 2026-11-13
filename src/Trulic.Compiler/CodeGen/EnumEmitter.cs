@@ -25,6 +25,14 @@ public static class EnumEmitter
         "Equals", "GetHashCode", "ToString", "GetType", "MemberwiseClone", "ReferenceEquals", "Finalize",
     };
 
+    /// <summary>
+    /// The member names the <c>Boundary</c> companion declares. Inside it a
+    /// type of one of these names, the enum itself among them, means the
+    /// member, so it is spelled from <c>global::</c>.
+    /// </summary>
+    internal static readonly IReadOnlyCollection<string> EmittedMemberNames =
+        ["Format", "TryParse", "Parse", "ParseDraft", "ParseAt"];
+
     public static string Emit(
         EnumDecl decl,
         ParserEmitter.Registry? parserRegistry = null,
@@ -72,11 +80,12 @@ public static class EnumEmitter
 
     private static void EmitFormat(StringBuilder sb, EnumDecl decl)
     {
+        var self = CommonEmitter.ResolveTypeName(decl.Name);
         sb.AppendLine("    /// <summary>The wire string of <paramref name=\"value\"/>: its declared alias, else its member name.</summary>");
-        sb.AppendLine($"    public static string Format({decl.Name} value) => value switch");
+        sb.AppendLine($"    public static string Format({self} value) => value switch");
         sb.AppendLine("    {");
         foreach (var member in decl.Members)
-            sb.AppendLine($"        {decl.Name}.{member.Name} => {Quote(member.WireString)},");
+            sb.AppendLine($"        {self}.{member.Name} => {Quote(member.WireString)},");
         // A value no member declares reaches here only through a host cast,
         // which the Trulic surface never performs (§3.5.2): a defect, not a
         // rejection.
@@ -87,16 +96,17 @@ public static class EnumEmitter
 
     private static void EmitTryParse(StringBuilder sb, EnumDecl decl)
     {
+        var self = CommonEmitter.ResolveTypeName(decl.Name);
         sb.AppendLine("    /// <summary>The member whose name or alias is <paramref name=\"text\"/>, or <c>None</c>.</summary>");
-        sb.AppendLine($"    public static {EmittedTypeNames.Option}<{decl.Name}> TryParse(string text) => text switch");
+        sb.AppendLine($"    public static {EmittedTypeNames.Option}<{self}> TryParse(string text) => text switch");
         sb.AppendLine("    {");
         foreach (var member in decl.Members)
         {
-            sb.AppendLine($"        {Quote(member.Name)} => {EmittedTypeNames.Option}.Some<{decl.Name}>({decl.Name}.{member.Name}),");
+            sb.AppendLine($"        {Quote(member.Name)} => {EmittedTypeNames.Option}.Some<{self}>({self}.{member.Name}),");
             if (member.Alias is not null && !string.Equals(member.Alias, member.Name, System.StringComparison.Ordinal))
-                sb.AppendLine($"        {Quote(member.Alias)} => {EmittedTypeNames.Option}.Some<{decl.Name}>({decl.Name}.{member.Name}),");
+                sb.AppendLine($"        {Quote(member.Alias)} => {EmittedTypeNames.Option}.Some<{self}>({self}.{member.Name}),");
         }
-        sb.AppendLine($"        _ => {EmittedTypeNames.Option}.None<{decl.Name}>(),");
+        sb.AppendLine($"        _ => {EmittedTypeNames.Option}.None<{self}>(),");
         sb.AppendLine("    };");
     }
 }

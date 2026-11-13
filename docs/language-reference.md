@@ -656,7 +656,8 @@ non-overridable):
 `Create` (a shape's or an entity's) and `Validate` (an alias's) are held for a
 declaration without a `check` too, so adding a check later cannot break the
 name. A trait emits as an interface
-and holds none of these.
+and holds none of these. The table limits a declaration's own name: a name in
+the alias row is free for an error, unless the error row lists it too (§3.5.1).
 
 A `transitions` block adds members to the type it governs (§3.6.1), and a
 declaration that generates one may not take its name either, also
@@ -2444,6 +2445,15 @@ assignment or annotation (`let v: X = a`), not by its call form. A transition
 row's head is its entry. A transition named after a union is `TRULIC2003`,
 because that name heads the union's facts (§3.6.1).
 (`SameNamedTypeAndFunctionGridTests`, `TransitionEntryNamedLikeAFunctionGridTests`)
+
+A type may also take the name of a member that the generated code declares
+on another declaration, such as an alias's `Parse` or `Create`, a shape's field
+or example, or a case of a union. An enum may take the name of a member of
+its companion class, such as `Format`, and a union with type cases the name
+of a member of its converter, such as `Type`. The generated code then names
+the type in full, so the module compiles. The
+own-name table in "Names the host type holds" (§2.3) restricts only the name
+of the declaration that holds the member. (`GeneratedMemberNameGridTests`)
 
 ### 3.5.2 Enums (Closed Constant Sets)
 

@@ -26,6 +26,40 @@ public static class TypeEmitter
         "Parse", "ParseDraft", "ParseAt", "Checked", "Validate",
     };
 
+    /// <summary>
+    /// The member names the struct of <paramref name="decl"/> declares: the
+    /// <see cref="ReservedNames"/> and what its checks generate
+    /// (<see cref="RejectionMemberNames"/>). Inside the struct a type of one
+    /// of these names means the member, so it is spelled from <c>global::</c>.
+    /// </summary>
+    internal static IEnumerable<string> EmittedMemberNames(TypeAliasDecl decl) =>
+        ReservedNames.Concat(RejectionMemberNames(decl.Name, decl.Checks));
+
+    /// <summary>
+    /// The names the checks of <paramref name="owner"/> (an alias, a shape or
+    /// an entity) add to its type: for rejections named inline, the
+    /// <c>Rejection</c> record, the <c>Variants</c> holder and a member for
+    /// each; and the <c>CreateRejection</c> union of several owners.
+    /// </summary>
+    internal static IEnumerable<string> RejectionMemberNames(string owner, IReadOnlyList<CheckClause> checks)
+    {
+        if (InlineRejectionsOf(owner, checks) is { } inline)
+        {
+            yield return "Rejection";
+            yield return "Variants";
+            foreach (var variant in inline.EffectiveVariants)
+                yield return variant.Name;
+        }
+        if (checks.Count > 0)
+            yield return CreateRejectionName;
+    }
+
+    private const string CreateRejectionName = "CreateRejection";
+
+    /// <summary>The rejections the checks of <paramref name="owner"/> name inline, or null.</summary>
+    private static VariantDomain? InlineRejectionsOf(string owner, IReadOnlyList<CheckClause> checks) =>
+        AliasRejectionKinds.DomainOf(string.Empty, owner, checks);
+
     /// <param name="docCrefs">
     /// The names a backticked span in the <c>///</c> comment links to
     /// (<see cref="XmlDocMarkdown.CrefsOf"/>); null links nothing.
@@ -243,12 +277,19 @@ public static class TypeEmitter
             return owners.Count == 0 ? "string" : "object";
         if (owners.Count == 1)
             return owners[0].Type;
+        // An error named `Rejection` is a variant record beside the owner's
+        // own one in `Variants`, where it hides the owner's `Rejection`.
+        if (owners.Any(o => o.Variant == "Rejection"))
+            owners = owners.Select(o => o.Type == "Rejection"
+                ? o with { Type = $"{ExpressionEmitter.QualifiedInEmittingModule(owner)}.Rejection" }
+                : o).ToList();
 
         sb.Append(RejectionUnionEmitter.Emit(
-            "CreateRejection", owners,
-            $"The rejections {owner}'s checks name, of more than one owner.", "    "));
+            CreateRejectionName, owners,
+            $"The rejections {owner}'s checks name, of more than one owner.", "    ",
+            qualifiedName: $"{ExpressionEmitter.QualifiedInEmittingModule(owner)}.{CreateRejectionName}"));
         sb.AppendLine();
-        return "CreateRejection";
+        return CreateRejectionName;
     }
 
     /// <summary>
@@ -261,7 +302,7 @@ public static class TypeEmitter
     /// </summary>
     internal static void EmitInlineRejections(StringBuilder sb, string owner, IReadOnlyList<CheckClause> checks)
     {
-        if (AliasRejectionKinds.DomainOf(string.Empty, owner, checks) is not { } inline)
+        if (InlineRejectionsOf(owner, checks) is not { } inline)
             return;
 
         var messages = new Dictionary<string, string?>(StringComparer.Ordinal);

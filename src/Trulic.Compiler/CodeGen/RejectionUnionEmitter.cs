@@ -16,6 +16,30 @@ internal static class RejectionUnionEmitter
     /// type of the owner's values.</summary>
     internal readonly record struct Group(string Variant, string Type);
 
+    /// <summary>The members each variant record declares: its value, the
+    /// <c>Kind</c> it wraps and the deconstructor of its positional form.</summary>
+    private static readonly string[] RecordMemberNames = ["Value", "Kind", "Deconstruct"];
+
+    /// <summary>
+    /// The groups with each variant record named apart from the members it
+    /// declares (CS0542): an owner named <c>Value</c> gets the record
+    /// <c>Value_</c>, with an underscore more while another variant holds
+    /// the name. Nothing outside this union names its records.
+    /// </summary>
+    private static List<Group> WithRecordNames(IReadOnlyList<Group> groups)
+    {
+        var taken = new HashSet<string>(groups.Select(group => group.Variant), StringComparer.Ordinal);
+        return groups.Select(group =>
+        {
+            if (!RecordMemberNames.Contains(group.Variant))
+                return group;
+            var record = group.Variant + "_";
+            while (!taken.Add(record))
+                record += "_";
+            return group with { Variant = record };
+        }).ToList();
+    }
+
     /// <summary>
     /// The union <paramref name="name"/>, nested at <paramref name="indent"/>.
     /// It converts implicitly from each owner's type, and <c>From</c> takes any
@@ -28,6 +52,7 @@ internal static class RejectionUnionEmitter
         string? qualifiedName = null)
     {
         var baseName = qualifiedName is not null && groups.Any(group => group.Variant == name) ? qualifiedName : name;
+        groups = WithRecordNames(groups);
         var sb = new StringBuilder();
         var i1 = indent + "    ";
         var i2 = i1 + "    ";
