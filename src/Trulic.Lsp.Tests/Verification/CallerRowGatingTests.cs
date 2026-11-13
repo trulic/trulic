@@ -472,23 +472,11 @@ public class CallerRowGatingTests
     public async Task PartialCallbacks_FinalSnapshotsRetryGenerationRejection(bool closeCallee, int finalRace) =>
         await PartialCallbacksAsync(closeCallee, rejectRecheck: true, finalRace);
 
-    // Each row waits out a thirty-second bound. xUnit v2 runs the rows of one
-    // class in sequence, so each row has a class of its own and the waits overlap.
-    public sealed class MissingPopulation
-    {
-        [Theory]
-        [InlineData(1)]
-        public async Task PartialCallbacks_FinalCalleeWaitRejectsMissingOrChangedPopulation(int wrongPopulation) =>
-            await PartialCallbacksAsync(false, rejectRecheck: true, wrongPopulation: wrongPopulation);
-    }
-
-    public sealed class ChangedPopulation
-    {
-        [Theory]
-        [InlineData(2)]
-        public async Task PartialCallbacks_FinalCalleeWaitRejectsMissingOrChangedPopulation(int wrongPopulation) =>
-            await PartialCallbacksAsync(false, rejectRecheck: true, wrongPopulation: wrongPopulation);
-    }
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task PartialCallbacks_FinalCalleeWaitRejectsMissingOrChangedPopulation(int wrongPopulation) =>
+        await PartialCallbacksAsync(false, rejectRecheck: true, wrongPopulation: wrongPopulation);
 
     private static async Task PartialCallbacksAsync(bool closeCallee, bool rejectRecheck, int finalRace = 0, int wrongPopulation = 0)
     {
