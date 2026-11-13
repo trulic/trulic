@@ -1846,44 +1846,9 @@ public class ValueMatchExhaustivenessTests
         return cases;
     }
 
-    private const string LiteralPrefix1600 = "literal-prefix-1600";
-    private const string ClosingFirst = "closing-first";
-
-    // Separate classes let xUnit overlap these cases. Their flow-local budget
-    // counts work; the wall-clock owner cases retain the isolated collection.
-    private static readonly string[] CoverageWorkCasesWithAClassOfTheirOwn = [LiteralPrefix1600, ClosingFirst];
-
-    public static IEnumerable<object[]> CoverageWorkCaseNamed(string name) =>
-        CoverageWorkCases().Where(row => (string)row[0] == name);
-
-    public static IEnumerable<object[]> OtherCoverageWorkCases() =>
-        CoverageWorkCases().Where(row => !CoverageWorkCasesWithAClassOfTheirOwn.Contains((string)row[0]));
-
-    public sealed class LiteralPrefix1600CoverageWork
-    {
-        [Theory]
-        [MemberData(nameof(CoverageWorkCaseNamed), LiteralPrefix1600, MemberType = typeof(ValueMatchExhaustivenessTests))]
-        public void DerivedCoverage_StaysWithinTheAnalysisBudget(string name, string source, int computations, long rows) =>
-            AssertDerivedCoverageStaysWithinTheAnalysisBudget(name, source, computations, rows);
-    }
-
-    public sealed class ClosingFirstCoverageWork
-    {
-        [Theory]
-        [MemberData(nameof(CoverageWorkCaseNamed), ClosingFirst, MemberType = typeof(ValueMatchExhaustivenessTests))]
-        public void DerivedCoverage_StaysWithinTheAnalysisBudget(string name, string source, int computations, long rows) =>
-            AssertDerivedCoverageStaysWithinTheAnalysisBudget(name, source, computations, rows);
-    }
-
-    public sealed class OtherCoverageWork
-    {
-        [Theory]
-        [MemberData(nameof(OtherCoverageWorkCases), MemberType = typeof(ValueMatchExhaustivenessTests))]
-        public void DerivedCoverage_StaysWithinTheAnalysisBudget(string name, string source, int computations, long rows) =>
-            AssertDerivedCoverageStaysWithinTheAnalysisBudget(name, source, computations, rows);
-    }
-
-    private static void AssertDerivedCoverageStaysWithinTheAnalysisBudget(
+    [Theory]
+    [MemberData(nameof(CoverageWorkCases))]
+    public void DerivedCoverage_StaysWithinTheAnalysisBudget(
         string name, string source, int computations, long rows)
     {
         var module = TrulicParser.Parse(source);
