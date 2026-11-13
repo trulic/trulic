@@ -3278,7 +3278,9 @@ internal sealed partial class Typer
 
         private void Construct(ConstructExpr construct, ImmutableDictionary<string, Symbol> env, BoundType? type)
         {
-            _typed.RecordType(construct.Type, type ?? _analysis.ConstructType(construct.Type));
+            var built = type ?? _analysis.ConstructType(construct.Type);
+            _typed.RecordType(construct.Type, built);
+            var builds = _analysis.IsRecord(built);
             // A bare case of the slot's union, `Checking { Rid: rid, Nights: n }`
             // (#744, local recheck R2), fills its payload fields as the call
             // form fills its arguments.
@@ -3318,6 +3320,12 @@ internal sealed partial class Typer
                 // the path, and the value is still typed where it stands).
                 foreach (var segment in assignment.Path.Skip(1))
                     slot = slot is null ? null : _analysis.MemberTypeOf(slot, segment);
+                // In a shape's or an entity's construction a path's value fills
+                // the field at its end (the build refuses the path, and the value
+                // is still typed where it stands). A payload keeps its head's slot.
+                if (builds)
+                    foreach (var segment in assignment.Path.Skip(1))
+                        slot = slot is null ? null : _analysis.MemberTypeOf(slot, segment);
                 Value(assignment.Value, env, slot);
             }
         }

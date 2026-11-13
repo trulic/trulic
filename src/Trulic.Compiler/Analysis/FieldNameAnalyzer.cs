@@ -64,7 +64,7 @@ internal static class FieldNameAnalyzer
     /// (<see cref="Written.Owner"/> is null there).</param>
     private sealed record FieldList(
         string Where, IReadOnlyList<Written> Names, bool Paths, bool Reads = false,
-        bool Builds = false, IReadOnlyList<string>? Heads = null);
+        bool Builds = false, IReadOnlyList<FieldDecl>? Heads = null);
 
     /// <summary>One name of a list: the node that writes it, its path, and
     /// the record whose field its first segment names, or null where the
@@ -135,7 +135,7 @@ internal static class FieldNameAnalyzer
             foreach (var example in examples)
                 yield return new FieldList(
                     $"example '{example.Name}'", [.. example.Assignments.Select(a => Name(a, null))], Paths: true,
-                    Builds: true, Heads: [.. fields.Select(f => f.Name)]);
+                    Builds: true, Heads: fields);
             // Every place a tag is written: on the declaration, its fields
             // and payload fields, a function's parameters and return, a
             // transition's parameters, and a `tagged [ … ]` expectation.
@@ -166,7 +166,7 @@ internal static class FieldNameAnalyzer
                 if (transitions.InitRecord is { } seed)
                     yield return new FieldList(
                         "the `init` of this `transitions` block", [.. seed.Select(a => Name(a, null))], Paths: true,
-                        Builds: true, Heads: [.. fields.Select(f => f.Name)]);
+                        Builds: true, Heads: fields);
                 var entries = transitions.Entries.Concat(transitions.Handles.SelectMany(group => group.Facts));
                 foreach (var entry in entries)
                 {
@@ -208,9 +208,7 @@ internal static class FieldNameAnalyzer
     /// rule's to judge: a shape or an entity named as itself. A variant's
     /// payload and an alias are other rules'.</summary>
     private static BoundType? RecordOf(ConstructExpr construct, TypedModule typed, ModuleAnalysis analysis) =>
-        (typed.TypeOf(construct.Type) ?? analysis.ConstructType(construct.Type)) is { Identity: BoundTypeIdentity.Declared } type
-        && analysis.ResolveBaseType(type) is { AliasHops: 0 } resolved
-        && analysis.DeclarationOf(resolved.Base)?.Declaration is ShapeDecl or EntityDecl
+        (typed.TypeOf(construct.Type) ?? analysis.ConstructType(construct.Type)) is var type && analysis.IsRecord(type)
             ? type
             : null;
 
@@ -370,16 +368,22 @@ internal static class FieldNameAnalyzer
     /// is judged only where its head names a field of that record, whatever the
     /// tail names; a head the record does not declare is the unknown name, which
     /// this rule names where it knows the record and the list's own rule names
-    /// elsewhere. The help writes the short form that sets the head whole
-    /// (§3.15.11), or, for a tag, the one field the argument names.
+    /// elsewhere. The help writes the short form that sets a record head whole
+    /// (§3.15.11), the head set whole as its value for any other type, or, for
+    /// a tag, the one field the argument names.
     /// </summary>
     private static Diagnostic? PathInBuild(FieldList list, Written name, ModuleAnalysis analysis)
     {
         if (name.Owner is { } owner && Unknown(name, owner, reads: false, analysis, headOnly: true) is { } unknown)
             return unknown;
         var path = name.Path.Select(segment => segment.Name).ToList();
-        if (name.Owner is null && list.Heads?.Contains(path[0], StringComparer.Ordinal) != true)
+        var declared = list.Heads?.FirstOrDefault(field => string.Equals(field.Name, path[0], StringComparison.Ordinal));
+        if (name.Owner is null && declared is null)
             return null;
+        // The short form `H: { … }` builds a record; a head of another type is set whole as its value.
+        var head = name.Owner is { Type: { } record }
+            ? analysis.MemberTypeOf(record, path[0])
+            : declared is null ? null : analysis.BindType(declared.Type);
         var shortForm = "…";
         for (var i = path.Count - 1; i > 0; i--)
             shortForm = $"{{ {path[i]}: {shortForm} }}";
@@ -391,7 +395,9 @@ internal static class FieldNameAnalyzer
         {
             Help = name.Owner?.Fields is not null
                 ? $"a tag argument names one of the tag's fields; write '{path[0]}: …'"
-                : $"write '{path[0]}: {shortForm}' (the short form sets '{path[0]}' whole); only a `with` sets a field through a path",
+                : analysis.IsRecord(head)
+                    ? $"write '{path[0]}: {shortForm}' (the short form sets '{path[0]}' whole); only a `with` sets a field through a path"
+                    : $"set '{path[0]}' whole: write '{path[0]}: …'",
         };
     }
 

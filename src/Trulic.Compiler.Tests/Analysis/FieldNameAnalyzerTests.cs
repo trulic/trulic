@@ -188,6 +188,33 @@ public class FieldNameAnalyzerTests
         Assert.Equal(errors, Errors("union Status {\n  Held(H: Inner)\n  Done\n}\n" + declarations));
     }
 
+    /// <summary>A payload path's value is typed as before, by the path's
+    /// head: the leaf typing of a path is a record build's only.</summary>
+    [Fact]
+    public void APayloadPathsValue_IsTypedAsBefore()
+    {
+        Assert.Equal(
+            [
+                "TRULIC2070 (18,10) Variant 'Status.Held' construction is missing field 'I'.",
+                "TRULIC2153 (18,30) Construction of 'Item' does not assign fields 'Qty', 'In', 'Lines'; a construction builds the full record, so every field must be assigned",
+                "TRULIC2010 (18,32) Field 'A' does not exist on 'Item'.",
+                "TRULIC2010 (18,38) Field 'B' does not exist on 'Item'.",
+            ],
+            Errors("union Status {\n  Held(I: Item)\n  Done\n}\npure Make(): Status {\n  return Status.Held { I.In: { A: 1, B: 2 } };\n}"));
+    }
+
+    /// <summary>The short form sets a record whole; a head of another type
+    /// is set whole with a value of its type.</summary>
+    [Theory]
+    [InlineData("union Status {\n  Done\n  Open\n}\nshape Box {\n  N: Integer\n  St: Status\n}\npure G(): Box {\n  return Box { N.X: 1, St.Done: 1 };\n}",
+        new[] { "set 'N' whole: write 'N: …'", "set 'St' whole: write 'St: …'" })]
+    [InlineData("shape Box {\n  N: Integer\n\n  example Ex {\n    N.X: 1\n  }\n}",
+        new[] { "set 'N' whole: write 'N: …'" })]
+    public void APathWhoseHeadIsNoRecord_AsksForTheWholeValue(string declarations, string[] helps)
+    {
+        Assert.Equal(helps, FieldDiagnostics(declarations).Select(d => d.Help));
+    }
+
     /// <summary>One path written twice is the path's error at each, not a
     /// repeat besides.</summary>
     [Fact]
