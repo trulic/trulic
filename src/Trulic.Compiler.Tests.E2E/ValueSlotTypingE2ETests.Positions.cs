@@ -173,11 +173,14 @@ public partial class ValueSlotTypingE2ETests
     private static readonly Dictionary<string, string> TypedOnlyByEmitter = new(StringComparer.Ordinal)
     {
         ["FieldAssignment.Key"] = "a `Map` literal's key: the emitter coerces it to the map's key type, "
-            + "and the analysis compares no key against that type",
+            + "the typing pass judges its declaration (DeclaredSlotCompatibilityGridTests), and CheckValue "
+            + "compares no key against that type",
         ["IndexedFieldAssignment.Value"] = "the value of an indexed path in a `with` update: the emitter "
-            + "coerces it to the element it replaces, and the analysis checks only single-segment paths",
+            + "coerces it to the element it replaces, the typing pass judges its declaration "
+            + "(DeclaredSlotCompatibilityGridTests), and CheckValue checks only single-segment paths",
         ["PathSegment.Index"] = "a map key inside an indexed path: the emitter coerces it to the map's key "
-            + "type, and the analysis compares no key against that type",
+            + "type, the typing pass judges its declaration (DeclaredSlotCompatibilityGridTests), and "
+            + "CheckValue compares no key against that type",
     };
 
     /// <summary>
@@ -230,6 +233,14 @@ public partial class ValueSlotTypingE2ETests
             + "\nThread the slot through NumericNarrowingAnalyzer.CheckValue and ExpressionEmitter.EmitCoerced, "
             + "or list the position here with the reason it holds no value a slot types.");
     }
+
+    /// <summary>
+    /// The value positions: every position the AST declares that this class
+    /// does not decline as holding no value a slot types. Other grids cross
+    /// their rule against this set (<see cref="DeclaredSlotCompatibilityGridTests"/>).
+    /// </summary>
+    internal static IReadOnlyList<string> ValuePositions() =>
+        [.. AstPositions().Positions.Where(p => !UntypedPositions.ContainsKey(p)).OrderBy(p => p, StringComparer.Ordinal)];
 
     /// <summary>
     /// Every entry still describes the owners: a declined position neither

@@ -132,7 +132,7 @@ public static class NumericNarrowingAnalyzer
                     var entryName = ((IdentifierExpr)head.Target).Name;
                     foreach (var slot in DeclaredRowSlots(assertion, ctx))
                         CheckValue(slot.Input, slot.Declared!, ctx,
-                            SourceOf(slot, $"transition '{entryName}'"));
+                            slot.SourceIn($"transition '{entryName}'"));
                 }
             }
         }
@@ -318,23 +318,6 @@ public static class NumericNarrowingAnalyzer
     private static string TrulicExpressionFormatterName(AstNode target) =>
         CodeGen.TrulicExpressionFormatter.Format(target);
 
-    /// <summary>Names the slot the way the sibling rule names it
-    /// (<c>TypeChecker.CheckVerifyRowInputs</c>), so an author who greps the
-    /// message finds the declaration that actually carries the slot. A
-    /// transition row's owner is the ENTRY, not the entity the block hangs
-    /// off.</summary>
-    private static string SourceOf(RowSlot slot, string ownerPhrase) => slot.Kind switch
-    {
-        RowSlotKind.Capability => $"capability '{slot.Name}' of {ownerPhrase}",
-        // Not reachable today: a receiver's declared type is a shape or entity
-        // name, which never classifies as an integer, so this rule returns
-        // before naming the slot. It is stated because the KIND is part of the
-        // owner's answer — a consumer that does reach it must not be told the
-        // receiver is a parameter the entry declares.
-        RowSlotKind.Receiver => $"the receiver of {ownerPhrase}",
-        _ => $"parameter '{slot.Name}' of {ownerPhrase}",
-    };
-
     /// <summary>The slots the typing pass bound a row's inputs to that
     /// declare a type (<see cref="TypedModule.RowSlotsOf"/>).</summary>
     private static IEnumerable<RowSlot> DeclaredRowSlots(VerifyAssertion assertion, Context ctx) =>
@@ -345,7 +328,7 @@ public static class NumericNarrowingAnalyzer
     {
         foreach (var assertion in assertions)
             foreach (var slot in DeclaredRowSlots(assertion, ctx))
-                CheckValue(slot.Input, slot.Declared!, ctx, SourceOf(slot, $"function '{func.Name}'"));
+                CheckValue(slot.Input, slot.Declared!, ctx, slot.SourceIn($"function '{func.Name}'"));
     }
 
     /// <summary>Identity, not value: two structurally identical nodes at
@@ -1358,11 +1341,6 @@ public static class NumericNarrowingAnalyzer
             foreach (var leaf in ListLeavesOf(foldSeed))
                 ctx.FoldSeeds.Add(leaf);
             RecordIfUntypedNone(foldSeed, seed: true, ctx);
-            // A `None` seed has no accumulator of its own: the step is judged
-            // at the `Option` slot the fold fills (#1213), or the seed is
-            // refused where nothing targets it.
-            if (!ResultFlow.Leaves(foldSeed).All(IsNone))
-                ReportIfFoldStepDiffers(foldCall, ctx);
         }
         if (node is LetStatement { TypeAnnotation: null, Value: var noneValue })
             RecordIfUntypedNone(noneValue, seed: false, ctx);
@@ -1523,19 +1501,16 @@ public static class NumericNarrowingAnalyzer
                         CheckValue(call.Arguments[i], slot.Type, ctx,
                             $"parameter '{slot.Name}' of {DescribeCallee(call.Target)}");
                     }
-                    // A slot whose type name means another declaration here is
-                    // judged by its bound identity (#1208), and a constant at
-                    // it by the width that declaration is, as the emitter
-                    // target-types it there.
+                    // A slot whose type name means another declaration here
+                    // takes a constant by the width that declaration is, as
+                    // the emitter target-types it there; its declaration is
+                    // the typing pass's to judge (#1208).
                     else if (declared is { } parameters && parameters.Count == slots.Count
                              && parameters[i] is { } foreign)
                     {
                         var source = $"parameter '{foreign.Name}' of {DescribeCallee(call.Target)}";
-                        if (!ReportIfDeclarationsDiffer(call.Arguments[i], foreign.Type, ctx, source))
-                        {
-                            foreach (var leaf in ResultFlow.Leaves(call.Arguments[i]))
-                                ReportIfConstantOutsideRange(Unwrap(leaf), foreign.Type, ctx, source);
-                        }
+                        foreach (var leaf in ResultFlow.Leaves(call.Arguments[i]))
+                            ReportIfConstantOutsideRange(Unwrap(leaf), foreign.Type, ctx, source);
                     }
                 }
                 break;
@@ -2075,8 +2050,8 @@ public static class NumericNarrowingAnalyzer
             return call.Arguments.Count == 1 ? [(caseType, scope.MemberTypeMeansTheSame(owner, caseType.Name))] : null;
         // The whole declared type, so a payload's element (`List<Integer>`)
         // reaches the value as a return's does. A type whose name means
-        // another declaration here is kept, flagged, for its bound identity
-        // alone (<see cref="CheckDeclaredSlot"/>).
+        // another declaration here is kept, flagged, for its constants'
+        // width alone (<see cref="CheckDeclaredSlot"/>).
         var payloads = new List<(TypeRef, bool)?>(call.Arguments.Count);
         var any = false;
         for (var i = 0; i < call.Arguments.Count; i++)
@@ -2092,10 +2067,10 @@ public static class NumericNarrowingAnalyzer
     /// A value at a slot a declaration states: a payload field, or a field of
     /// a construction. Where the declared type name means the same here, the
     /// value is judged against it as written. Where it means another
-    /// declaration here, only its bound identity is judged, as a call's
-    /// parameter is (#1208): a consumer's own <c>shape Point</c> passed where
-    /// a library's <c>E.Bad(Place: Point)</c> expects the library's
-    /// (TRULIC2147), and a constant by the width that declaration is.
+    /// declaration here, only a constant is judged, by the width that
+    /// declaration is, as a call's parameter is (#1208). Whether a value of
+    /// another declaration fills any slot is the typing pass's to judge
+    /// (TRULIC2147, <c>DeclaredSlotCompatibilityGridTests</c>).
     /// </summary>
     private static void CheckDeclaredSlot(AstNode value, TypeRef declared, bool meansTheSame, Context ctx, string source)
     {
@@ -2104,9 +2079,8 @@ public static class NumericNarrowingAnalyzer
             CheckValue(value, declared, ctx, source);
             return;
         }
-        if (!ReportIfDeclarationsDiffer(value, declared, ctx, source))
-            foreach (var leaf in ResultFlow.Leaves(value))
-                ReportIfConstantOutsideRange(Unwrap(leaf), declared, ctx, source);
+        foreach (var leaf in ResultFlow.Leaves(value))
+            ReportIfConstantOutsideRange(Unwrap(leaf), declared, ctx, source);
     }
 
     /// <summary>Names the callee for a message. The SPELLING is what the author
@@ -2314,8 +2288,7 @@ public static class NumericNarrowingAnalyzer
         }
         if (ReportIfTraitNotDeclared(value, requiredType, ctx, source))
             return;
-        if (ReportIfDeclarationsDiffer(value, requiredType, ctx, source))
-            return;
+        // A value of another declaration is the typing pass's refusal.
         if (ReportIfKindsDiffer(value, requiredType, ctx, source))
             return;
 
@@ -2437,70 +2410,6 @@ public static class NumericNarrowingAnalyzer
     }
 
     /// <summary>
-    /// A value of one declared type at a slot of another (#1198,
-    /// <c>TRULIC2147</c>), or of one instantiation of a generic shape or
-    /// entity at a slot of another (#700, <c>TRULIC2146</c>), judged by
-    /// <see cref="Binding.ConversionLattice.Judge"/>: the host converts neither, so the value
-    /// reached it as CS1503. True when the value was refused.
-    /// </summary>
-    private static bool ReportIfDeclarationsDiffer(
-        AstNode value, TypeRef requiredType, Context ctx, string? source)
-    {
-        var analysis = ctx.Analysis!;
-        if (analysis.BindType(requiredType) is not { } slotType)
-            return false;
-        // A `Some` built at an option of a union with type cases holds its
-        // payload as the case it fills (#1241, D8): `Some(card)` at an
-        // `Option<Payment>` wraps the card, where an `Option<Card>` value
-        // converts to no `Option<Payment>`.
-        if (Unwrap(value) is SomeExpr { Value: var payload }
-            && analysis.ResolveBaseType(slotType)?.Base is
-                { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var payloadSlot] }
-            && Binding.ExpressionTypes.Read(
-                payload, ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value),
-                analysis, ctx.BindersAt(value)) is { } payloadType
-            && !ModuleAnalysis.SameType(payloadType, payloadSlot)
-            && ConversionLattice.TypeCaseFit(payloadType, payloadSlot, analysis) is
-                { Fit: not ConversionLatticePolicy.CaseFit.Variants.NoCase })
-            return false;
-        if (Binding.ExpressionTypes.Read(
-                Unwrap(value), ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value),
-                analysis, ctx.BindersAt(value)) is not { } valueType
-            || ConversionLattice.Judge(valueType, slotType, analysis) is not { } mismatch)
-        {
-            // A `Some` whose payload branches, directly, inside another `Some`
-            // or inside a list builder, types as nothing as a whole, so each
-            // result is judged at the slot it fills, in its own scope.
-            if (Unwrap(value) is SomeExpr)
-            {
-                var refused = false;
-                foreach (var result in analysis.Typed.ResultsAt(Unwrap(value), slotType, analysis))
-                {
-                    if (result.Type is { } resultType
-                        && ConversionLattice.Judge(resultType, result.Slot, analysis) is { } resultMismatch
-                        && !IsAForeignVariant(result.Node, resultType, resultMismatch, ctx.ScopeAt(result.Node), ctx))
-                    {
-                        ReportDeclarationsDiffer(
-                            result.Node, resultType.Type.Format(), result.Slot.Type.Format(), resultMismatch, source, ctx);
-                        refused = true;
-                    }
-                }
-                return refused;
-            }
-            return false;
-        }
-        if (IsAForeignVariant(Unwrap(value), valueType, mismatch, ctx.ScopeAt(value), ctx))
-            return false;
-        var (valueName, slotName) = (valueType.Type.Format(), requiredType.Format());
-        // Two declarations of one name in two modules are named by module, at
-        // any layer: `List<Lib.Items.Item>` beside `List<App.Cross.Item>`.
-        if (valueName == slotName)
-            (valueName, slotName) = (QualifiedName(valueType), QualifiedName(slotType));
-        ReportDeclarationsDiffer(value, valueName, slotName, mismatch, source, ctx);
-        return true;
-    }
-
-    /// <summary>
     /// A declared value at a built-in slot, or a built-in value at a declared
     /// slot (#1241): a <c>Status</c> where an <c>Integer</c> is required, an
     /// <c>Integer</c> where a <c>P</c> is, a <c>P</c> where a
@@ -2563,47 +2472,6 @@ public static class NumericNarrowingAnalyzer
                 value.Location));
     }
 
-    /// <summary>A type written with each declared layer named by its module.</summary>
-    private static string QualifiedName(BoundType type)
-    {
-        var name = type.Identity is BoundTypeIdentity.Declared declared
-            ? $"{declared.ModuleName}.{declared.Name}"
-            : type.Type.Name;
-        return type.TypeArguments.Count == 0
-            ? name
-            : $"{name}<{string.Join(", ", type.TypeArguments.Select(QualifiedName))}>";
-    }
-
-    /// <summary>
-    /// A <c>fold</c> step whose body gives another declared type than the
-    /// seed it accumulates from: the body is a slot of the accumulator, so
-    /// <c>xs.fold(b, acc => x => a)</c> reached the host as CS0029 whether or
-    /// not a slot targets the fold.
-    /// </summary>
-    private static void ReportIfFoldStepDiffers(CallExpr fold, Context ctx)
-    {
-        if (ctx.Analysis is not { } analysis
-            || Binding.ExpressionTypes.FoldStep(
-                fold, EffectiveAccumulator(fold, ctx), ctx.ScopeAt(fold), ctx.TypesAt(fold), ctx.BoundTypesAt(fold),
-                analysis, ctx.BindersAt(fold))
-                is not var (accumulator, step))
-        {
-            return;
-        }
-        // Each result of the step is judged on its own, in its own scope: a
-        // mixed `if` types as nothing as a whole, and a match-arm binder
-        // types as the arm binds it, not as an outer name it shadows.
-        foreach (var result in analysis.Typed.ResultsAt(step.Body, accumulator, analysis))
-        {
-            if (result.Type is { } resultType
-                && ConversionLattice.Judge(resultType, result.Slot, analysis) is { } mismatch)
-            {
-                ReportDeclarationsDiffer(
-                    result.Node, resultType.Type.Format(), result.Slot.Type.Format(), mismatch, "the seed of 'fold'", ctx);
-            }
-        }
-    }
-
     /// <summary>The accumulator a <c>fold</c> runs at when a list slot
     /// targets it and its seed builds a list or is an intrinsic call (the
     /// fold case of <see cref="CheckValue"/>): the slot, as the emitter lowers
@@ -2645,50 +2513,6 @@ public static class NumericNarrowingAnalyzer
             ctx.Binders[site.Node] = site.Binders;
         }
         return step.Body;
-    }
-
-    private static void ReportDeclarationsDiffer(
-        AstNode value, string valueName, string slotName, ConversionLattice.Mismatch mismatch, string? source, Context ctx)
-    {
-        var where = source is null ? "here" : $"here by {source}";
-        var lead = $"A value of type `{valueName}` cannot fill the `{slotName}` slot required {where}: "
-            + TypeProse.Reason(mismatch, "its") + ". ";
-        // Each code is raised by name, so the prose gate reads its severity.
-        ctx.Diagnostics.Add(mismatch.Kind == ConversionLattice.Misfit.TypeArguments
-            ? new Diagnostic(
-                DiagnosticCodes.GenericTypeArgumentMismatch,
-                lead + $"Build the value as a `{slotName}`, or declare the slot as `{valueName}`.",
-                DiagnosticSeverity.Error,
-                value.Location)
-            : new Diagnostic(
-                DiagnosticCodes.DeclaredTypeMismatch,
-                lead + $"Pass a value of type `{slotName}`, or declare the slot as `{valueName}`.",
-                DiagnosticSeverity.Error,
-                value.Location));
-    }
-
-    /// <summary>A variant of another union, enum or error written by its
-    /// qualified name (<c>Other.Nix</c>, <c>Other.Nix(1)</c>,
-    /// <c>Other.Nix { … }</c>, or one inside <c>Some</c>) at a slot of a
-    /// union, enum or error: the type checker names the union it belongs to
-    /// (<c>TRULIC2099</c>), so this rule does not report it again. Whether the
-    /// value is such a variant is the binder's reading
-    /// (<see cref="Binding.ExpressionTypes.VariantReferenceOf"/>), the one that
-    /// types it, so a qualified call of a function that shares a variant's
-    /// name (<c>L.Pick()</c> beside <c>enum Color { Pick }</c>) is a call and
-    /// reports here.</summary>
-    private static bool IsAForeignVariant(
-        AstNode value, BoundType valueType, ConversionLattice.Mismatch mismatch,
-        IReadOnlyDictionary<string, string> scope, Context ctx)
-    {
-        if (value is SomeExpr { Value: var payload }
-            && valueType is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var payloadType] })
-        {
-            return IsAForeignVariant(Unwrap(payload), payloadType, mismatch, scope, ctx);
-        }
-        return mismatch.ValueHasVariants
-            && mismatch.SlotHasVariants
-            && Binding.ExpressionTypes.VariantReferenceOf(value, scope, ctx.Analysis!) is not null;
     }
 
     private static void ReportSlotMismatch(

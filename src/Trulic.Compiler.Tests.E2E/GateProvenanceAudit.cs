@@ -1170,6 +1170,16 @@ internal static class GateProvenanceAudit
                 + "matches and destructures type cases beside an inline case, a container case and "
                 + "a join at the union, asserted running; the tagged wire form round-tripped through "
                 + "Parse and the converter; an overlap, a bare type parameter and a two-case use refused"),
+            ["DeclaredSlotCompatibilityGridTests"] = new(
+                Closed, "EveryValuePosition_HasACellOrADecline",
+                "the cells are hand-written, and this test crosses the positions they write against "
+                + "ValueSlotTypingE2ETests.ValuePositions, every node-carrying AST property not declined "
+                + "there, read by reflection; a position without a cell is declined by name with a reason. "
+                + "The contexts within one position are hand-kept, which the class states",
+                Owner.Crossing(
+                    "Trulic.Compiler.Tests.E2E.ValueSlotTypingE2ETests", "ValuePositions",
+                    typeof(DeclaredSlotCompatibilityGridTests), "CrossedPositions",
+                    DeclaredSlotCompatibilityGridTests.Declined)),
             ["DeclaredTypeSlotE2ETests"] = new(
                 NoClaim, "",
                 "named cells for #1198, #1200, #1205 and #1206: a value of another declaration at a "

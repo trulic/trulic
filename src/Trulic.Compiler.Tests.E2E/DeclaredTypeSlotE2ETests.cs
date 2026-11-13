@@ -399,9 +399,9 @@ public class DeclaredTypeSlotE2ETests
     /// declarations are judged the same way.</summary>
     [Theory]
     [InlineData("pure R(): Option<B>\n  verify \"r\" { () == None }\n{\n  return Some(A.Ex);\n}",
-        "A value of type `Option<A>` cannot fill the `Option<B>` slot required here: `A` and `B` are different "
-        + "declarations, and a declared type converts to no other. Pass a value of type `Option<B>`, or declare the slot as `Option<A>`.",
-        18, 10)]
+        "A value of type `A` cannot fill the `B` slot required here: `A` and `B` are different "
+        + "declarations, and a declared type converts to no other. Pass a value of type `B`, or declare the slot as `A`.",
+        18, 15)]
     [InlineData("pure R(xs: List<A>): List<B>\n  verify \"r\" { ([A.Ex]) == [] }\n{\n  return xs;\n}",
         "A value of type `List<A>` cannot fill the `List<B>` slot required here: `A` and `B` are different "
         + "declarations, and a declared type converts to no other. Pass a value of type `List<B>`, or declare the slot as `List<A>`.",
@@ -466,10 +466,10 @@ public class DeclaredTypeSlotE2ETests
             }
             """,
             DiagnosticCodes.GenericTypeArgumentMismatch,
-            "A value of type `Option<Box<Integer>>` cannot fill the `Option<Box<String>>` slot required here: "
+            "A value of type `Box<Integer>` cannot fill the `Box<String>` slot required here: "
             + "its type arguments differ, and a generic type converts to no other instantiation of itself. "
-            + "Build the value as a `Option<Box<String>>`, or declare the slot as `Option<Box<Integer>>`.",
-            (8, 10));
+            + "Build the value as a `Box<String>`, or declare the slot as `Box<Integer>`.",
+            (8, 15));
 
     [Fact]
     public void AnEqualityBetweenTwoInstantiations_IsRefused() =>
