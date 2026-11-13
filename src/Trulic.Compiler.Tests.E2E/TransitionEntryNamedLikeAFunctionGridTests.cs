@@ -11,25 +11,11 @@ using Xunit;
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// A transition row's head is its entry, even where a visible function shares
-/// its name (language reference §3.5.1). The grid crosses how the function
-/// <c>Take</c> is visible (none, declared in the module, or imported by name,
-/// whole, through an alias, through an alias with a list) with the block that
-/// owns the entry <c>Take</c> (a union's own block, a shape's whole-record
-/// block, a shape's and an entity's <c>transitions on Status</c>, and a
-/// shape's block that decorates its union's entry). Each cell holds one row of
-/// each position: an equality or <c>is</c> row, a <c>rejects</c> row, a row
-/// whose argument calls the function, a row whose argument calls it through
-/// UFCS (<c>1.Take()</c>), a row whose expectation calls it, and a
-/// <c>forall</c> claim. Under <c>import Test.Lib as L</c> the argument row spells
-/// <c>L.Take(1)</c> and the expectation the bare <c>Take(1)</c> that the import
-/// also brings in (§2). Every cell analyses clean, compiles and runs every row
-/// Verified (the proof tier refuses the claim over a decorated entry, pinned as
-/// such): that assertion, <see cref="AssertRowsVerified"/>, is the one that
-/// observes which declaration a row's head and its calls reach. The cell's
-/// generated claims also equal those of the same module with the entry named
-/// <c>Z</c>; claims come from entries, arrows and checks, not rows, so that
-/// comparison holds an invariant beside the fix rather than observing it.
+/// A transition row's head remains its entry when a visible function shares
+/// its name (language reference §3.5.1). The grid crosses six import forms with
+/// five block owners. Each cell runs ordinary and <c>forall</c> rows with calls
+/// in entry arguments, UFCS arguments and expectations. It also compares the
+/// generated claims with a control whose entry is named <c>Z</c>.
 /// The axes are hand-kept, and nothing derives them: an import form or an
 /// owner the language adds is not crossed until a value here names it.
 /// </summary>
@@ -74,8 +60,6 @@ public sealed class TransitionEntryNamedLikeAFunctionGridTests : IDisposable
         ["alias with list"] = ("import Test.Lib as L { Take }", new("Take(1)", "Take(1)", "1.Take()")),
     };
 
-    /// <summary>101 spelled in an argument, in an expectation and as a UFCS
-    /// argument.</summary>
     private sealed record Calls(string Argument, string Expected, string Ufcs);
 
     private static readonly string[] Owners = ["union", "record", "field", "entity", "decorating"];
@@ -89,8 +73,6 @@ public sealed class TransitionEntryNamedLikeAFunctionGridTests : IDisposable
         return data;
     }
 
-    /// <summary>The block owning entry <paramref name="e"/>, with one row of
-    /// each position.</summary>
     private static string Owner(string owner, string e, Calls c) => owner switch
     {
         "union" => $$"""
@@ -236,8 +218,8 @@ public sealed class TransitionEntryNamedLikeAFunctionGridTests : IDisposable
         AssertRowsVerified(paired, Module(import, owner, "Take"), owner);
         AssertRowsVerified(control, Module(import, owner, "Z"), owner);
         Assert.Equal(
-            Claims(control).Select(c => (c with { Entry = Renamed(c.Entry) }).Key).Order(StringComparer.Ordinal),
-            Claims(paired).Select(c => c.Key).Order(StringComparer.Ordinal));
+            ClaimKeys(control, Renamed),
+            ClaimKeys(paired, static entry => entry));
     }
 
     [Fact]
@@ -248,8 +230,6 @@ public sealed class TransitionEntryNamedLikeAFunctionGridTests : IDisposable
         Assert.Equal(30, Cells().Count);
     }
 
-    /// <summary>The module reported in #1374's review: an entry named like a
-    /// function its module imports by name, with no parameter of its own.</summary>
     [Fact]
     public void TheReportedModule_Runs()
     {
@@ -305,16 +285,10 @@ public sealed class TransitionEntryNamedLikeAFunctionGridTests : IDisposable
             $"{row.State} {row.Reason}"));
     }
 
-    private sealed record Claim(string Entry, VerificationState State, VerificationFailureReason? Reason)
-    {
-        public string Key => $"{Entry} {State} {Reason}";
-    }
-
-    private static List<Claim> Claims(VerifyRun run) =>
+    private static IEnumerable<string> ClaimKeys(VerifyRun run, Func<string, string> rename) =>
         run.Results.Where(r => r.Claim != ModuleVcClaim.None)
-            .Select(r => new Claim(r.EntryName, r.State, r.Reason))
-            .OrderBy(c => c.Key, StringComparer.Ordinal)
-            .ToList();
+            .Select(r => $"{rename(r.EntryName)} {r.State} {r.Reason}")
+            .Order(StringComparer.Ordinal);
 
     private static string Renamed(string entry) =>
         string.Join(".", entry.Split('.').Select(segment => segment == "Z" ? "Take" : segment));
@@ -329,7 +303,6 @@ public sealed class TransitionEntryNamedLikeAFunctionGridTests : IDisposable
             _ => 0,
         });
 
-    /// <summary>A block's rows and its claims: each reports one result.</summary>
     private static int Rows(TransitionsBlock block) =>
         block.VerifyBlocks.Sum(b => b.Assertions.Count) + block.ForallBlocks.Sum(b => b.Assertions.Count);
 }
