@@ -114,8 +114,9 @@ internal enum MutationOp
     /// and a rejection: a union variant to the next declared variant whose
     /// payload has the same shape, cyclically (#755), and a Boolean literal to
     /// the other value (#1039). A Boolean literal that is an operand, an
-    /// <c>if</c> condition or a <c>when</c> guard is left to that operator's,
-    /// condition's or guard's own edit.</summary>
+    /// <c>if</c> condition, a <c>when</c> guard or a whole <c>check</c>
+    /// condition is left to that operator's, condition's, guard's or check's
+    /// own edit.</summary>
     VariantValueStep,
 
     /// <summary>Delete a guard (#755): an <c>if</c> statement without

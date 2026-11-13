@@ -260,6 +260,9 @@ public class BodyEditTests
     [InlineData(
         "return match n {\n    0 when true => 10\n    _ => 0\n  };",
         nameof(MutationOp.GuardDeletion), "0 when true", "0")]
+    [InlineData(
+        "match n {\n    0 => if (true) { return 10; } else { return 0; }\n    _ => return 0\n  };",
+        nameof(MutationOp.ConditionNegation), "if (true)", "if (!true)")]
     public void ABooleanLiteralCondition_IsLeftToTheConditionsEdit(
         string body, string op, string original, string replacement)
     {
@@ -276,6 +279,94 @@ public class BodyEditTests
                   {{body}}
                 }
                 """));
+    }
+
+    /// <summary>An <c>if</c> without <c>else</c> as a whole match arm body is
+    /// no statement of a block, so no guard deletion reaches it, and its
+    /// literal condition is not flipped either.</summary>
+    [Fact]
+    public void ABooleanLiteralConditionOfAnArmBodyIf_IsNotFlipped()
+    {
+        Assert.Empty(Generate("""
+            module Probe.ArmBodyIf
+
+            pure Pick(n: Integer): Integer
+              verify "pick" {
+                (0) == 10
+              }
+            {
+              match n {
+                0 => if (true) { return 10; }
+                _ => return 0
+              };
+              return 0;
+            }
+            """));
+    }
+
+    /// <summary>A literal check condition is the check's: <c>check false</c>
+    /// derives only its replacement by <c>true</c>, and <c>check true</c>
+    /// derives nothing. A Boolean literal in a value position of the same
+    /// declaration still flips.</summary>
+    [Theory]
+    [InlineData("alias", "false")]
+    [InlineData("alias", "true")]
+    [InlineData("function", "false")]
+    [InlineData("function", "true")]
+    [InlineData("transition", "false")]
+    [InlineData("transition", "true")]
+    public void ABooleanLiteralCheckCondition_IsLeftToTheCheckEdit(string construct, string condition)
+    {
+        (MutationOp, string, string)[] drop = condition == "false"
+            ? [(MutationOp.CheckOperandDrop, "false", "true")]
+            : [];
+        var (expected, actual) = construct switch
+        {
+            "alias" => (drop, Generate($$"""
+                module Probe.LiteralAliasCheck
+
+                type Code: Integer
+                  check {{condition}} rejects InvalidCode
+                  verify "code" {
+                    (1) rejects InvalidCode
+                  }
+                """)),
+            "function" => ([(MutationOp.VariantValueStep, "true", "false"), .. drop], Generate($$"""
+                module Probe.LiteralFunctionCheck
+
+                error Bad {
+                  Nope
+                }
+
+                pure Open(n: Integer): Boolean
+                  rejects Bad
+                  check {{condition}} rejects Bad.Nope
+                  verify "open" {
+                    (1) == true
+                    (2) rejects Bad.Nope
+                  }
+                {
+                  return true;
+                }
+                """)),
+            _ => (drop, GenerateExpanded($$"""
+                module Probe.LiteralArrowCheck
+
+                error Bad {
+                  Nope
+                }
+
+                union Door {
+                  Open
+                  Shut
+
+                  transitions {
+                    Close: Open => Shut check {{condition}} rejects Bad.Nope
+                  }
+                }
+                """).Where(variant => variant.Op is not (MutationOp.ArrowTargetSwap or MutationOp.RejectionKindSwap)).ToArray()),
+        };
+        Assert.Equal(expected, actual);
     }
 
     [Fact]

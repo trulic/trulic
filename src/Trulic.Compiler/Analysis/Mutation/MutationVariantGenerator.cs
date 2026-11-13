@@ -242,8 +242,13 @@ internal static class MutationVariantGenerator
     {
         var claimed = new HashSet<AstNode>(ByReference.Instance);
         if (root.Kind is CodeRootKind.RejectionPayload or CodeRootKind.TransitionTarget) claimed.Add(root.Node);
-        // An arrow's guard is the guard edit's: a flip would force it false.
-        if (root.Kind == CodeRootKind.TransitionGuard) claimed.Add(root.Node);
+        // An arrow's guard, a check's condition and an `if`'s condition are
+        // that guard's, check's or condition's own edit: a literal's flip
+        // would repeat it, or force the guard or the check.
+        if (root.Kind is CodeRootKind.TransitionGuard or CodeRootKind.CheckCondition
+            && root.Node is LiteralExpr { Kind: LiteralKind.Boolean })
+            claimed.Add(root.Node);
+        AddConditionLiterals(root.Node);
         foreach (var site in sites)
         {
             switch (site.Node)
@@ -257,20 +262,7 @@ internal static class MutationVariantGenerator
                     break;
                 case MatchExpr match:
                     foreach (var arm in match.Arms)
-                    {
                         claimed.Add(arm.Body is ExprStatement wrapped ? wrapped.Expression : arm.Body);
-                        if (arm.Guard is LiteralExpr { Kind: LiteralKind.Boolean }) claimed.Add(arm.Guard);
-                    }
-                    break;
-                // A literal condition is the condition edit's: its flip is
-                // the negation again, or forces a guard.
-                case Block block:
-                    foreach (var statement in block.Statements)
-                        if (statement is IfStatement { Condition: LiteralExpr { Kind: LiteralKind.Boolean } condition })
-                            claimed.Add(condition);
-                    break;
-                case IfExpr { Condition: LiteralExpr { Kind: LiteralKind.Boolean } condition }:
-                    claimed.Add(condition);
                     break;
                 case RejectStatement reject:
                     claimed.Add(reject.Error);
@@ -290,6 +282,20 @@ internal static class MutationVariantGenerator
             }
         }
         return claimed;
+
+        void AddConditionLiterals(AstNode node)
+        {
+            var conditions = node switch
+            {
+                IfStatement statement => [statement.Condition],
+                IfExpr expression => [expression.Condition],
+                MatchExpr match => match.Arms.Select(arm => arm.Guard),
+                _ => Enumerable.Empty<AstNode?>(),
+            };
+            foreach (var condition in conditions)
+                if (condition is LiteralExpr { Kind: LiteralKind.Boolean }) claimed.Add(condition);
+            foreach (var child in AstWalk.Children(node)) AddConditionLiterals(child);
+        }
 
         void AddSubtree(AstNode node)
         {
