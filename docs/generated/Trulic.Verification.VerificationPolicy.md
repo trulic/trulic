@@ -239,7 +239,7 @@ outcomes (TRX failed counter, JUnit failures attribute).
 
 **Evidence:** 3 outcomes · 3 by rows · CC 3
 
-**Mutation:** no variants
+**Mutation:** 3 variants · 3 by rows
 
 ### `pure CountsAsSkipped(state: VerificationState): Boolean`
 
@@ -256,7 +256,7 @@ JUnit skipped).
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** no variants
+**Mutation:** 2 variants · 2 by rows
 
 ### `pure DocBadge(state: VerificationState): ClaimBadge`
 
@@ -386,7 +386,7 @@ Resource loss leaves no completed verification outcome.
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** 1 variants · 1 by rows
+**Mutation:** 2 variants · 2 by rows
 
 ### `pure IsCacheable(state: VerificationState): Boolean`
 
@@ -405,7 +405,7 @@ until the logic changes (#392).
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** no variants
+**Mutation:** 2 variants · 2 by rows
 
 ### `pure DiagnosticFor(kind: ClaimKind, state: VerificationState, externTaint: Boolean, transient: Boolean, defectReachable: Boolean, assumptionEvidence: Boolean, sampled: Boolean, crossCheck: CrossCheckFinding): DiagnosticChoice`
 
@@ -510,7 +510,7 @@ so it counts only when `"sampled"` is opted in too.
 
 **Evidence:** 8 outcomes · 8 by rows · CC 5
 
-**Mutation:** 9 variants · 9 by rows
+**Mutation:** 13 variants · 13 by rows
 
 ### `pure VerifyExitCode(failed: Integer, unverified: Integer, refused: Integer, sampled: Integer, failOnFailed: Boolean, failOnUnverified: Boolean, failOnRefused: Boolean, failOnSampled: Boolean): Integer`
 
@@ -537,7 +537,7 @@ by the `verify.failOn` policy occurred.
 
 **Evidence:** 84 outcomes · 84 by rows · CC 81
 
-**Mutation:** 69 variants · 67 by rows · 2 equivalent (Z3)
+**Mutation:** 81 variants · 79 by rows · 2 equivalent (Z3)
 
 ## Trust
 

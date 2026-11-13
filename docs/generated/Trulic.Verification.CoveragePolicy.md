@@ -76,7 +76,7 @@ row, any of them before a dead path, and a dead path before nothing
 
 **Evidence:** 10 outcomes · 10 by rows · CC 6
 
-**Mutation:** 10 variants · 10 by rows
+**Mutation:** 15 variants · 15 by rows
 
 ### `pure CountsInReport(evidence: OutcomeEvidence): Boolean`
 
@@ -95,7 +95,7 @@ evidence as covered: what ran, ran.
 
 **Evidence:** 3 outcomes · 3 by rows · CC 3
 
-**Mutation:** no variants
+**Mutation:** 3 variants · 3 by rows
 
 ### `pure MeetsObligation(evidence: OutcomeEvidence): Boolean`
 
@@ -114,13 +114,13 @@ row meets none: a crash is no evidence of the outcome's result.
 
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 
-**Mutation:** no variants
+**Mutation:** 4 variants · 4 by rows
 
 ## Module evidence
 
 **Evidence:** 17 outcomes · 17 by rows · CC 13
 
-**Mutation:** 10 variants · 10 by rows
+**Mutation:** 22 variants · 22 by rows
 
 ## Trust
 

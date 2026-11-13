@@ -131,7 +131,7 @@ internal static class TrulicExpressionFormatter
     private static string FormatUnary(UnaryExpr un)
     {
         var inner = Format(un.Operand);
-        if (un.Operand is BinaryExpr or RoundedExpr)
+        if (un.Operand is BinaryExpr or RoundedExpr or UnaryExpr)
             inner = $"({inner})";
         return $"{un.Operator}{inner}";
     }

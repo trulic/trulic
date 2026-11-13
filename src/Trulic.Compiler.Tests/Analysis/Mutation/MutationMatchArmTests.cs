@@ -150,13 +150,11 @@ public class MutationMatchArmTests
     }
 
     [Fact]
-    public void NonVariantArmResults_DeriveNoStep()
+    public void NonEnumerableArmResults_DeriveNoStep()
     {
-        // Boolean literals, a parameter reference and a call are all results
-        // the step does not claim: the edit is a union-variant step, and a
-        // literal flip in a match arm is not in the catalog. Zero steps, and
-        // the arithmetic site in the fixture still swaps, so the count is not
-        // vacuously empty.
+        // A parameter reference and a computed result have no adjacent value
+        // to step to, so only the Boolean literal arm steps (#1039). The
+        // fixture's own operators still derive, so the count is not vacuous.
         var variants = Generate("""
             module Probe.NonVariantArm
 
@@ -182,8 +180,9 @@ public class MutationMatchArmTests
             }
             """);
 
-        Assert.Equal(0, variants.Count(v => v.Op == MutationOp.MatchArmResultStep));
-        // Non-vacuity: the fixture's own operators still derive.
+        Assert.Equal(
+            ["true -> false"],
+            variants.Where(v => v.Op == MutationOp.MatchArmResultStep).Select(v => $"{v.Original} -> {v.Replacement}"));
         Assert.Equal(1, variants.Count(v => v.Op == MutationOp.RelationalSwap));
         Assert.Equal(1, variants.Count(v => v.Op == MutationOp.ArithmeticSwap));
     }

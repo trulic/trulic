@@ -32,7 +32,7 @@ internal static class MutationRatchet
     /// <c>MutationRatchetTests.TheCatalogVersion_MovesWithTheOperatorSet</c>
     /// holds it beside the operator set.
     /// </summary>
-    public const int CatalogVersion = 7;
+    public const int CatalogVersion = 8;
 
     /// <summary>The file, at the root beside the root <c>trulic.json</c>.</summary>
     public const string FileName = "mutation-baseline.json";

@@ -689,7 +689,8 @@ public class MutationCatalogV2Tests
 
         // Zero-payload values cycle Normal -> Ended -> Capped -> Normal; the
         // payload value steps to its one same-shaped sibling. Patterns are not
-        // values, and the match arm results belong to MatchArmResultStep.
+        // values, and the match arm results, a Boolean literal among them,
+        // belong to MatchArmResultStep.
         Assert.Equal(
             [
                 "BudgetDecision.Ended -> BudgetDecision.Capped",
@@ -699,6 +700,8 @@ public class MutationCatalogV2Tests
             Edits(variants, MutationOp.VariantValueStep));
         Assert.Equal(
             [
+                "true -> false",
+                "false -> true",
                 "BudgetDecision.Normal -> BudgetDecision.Ended",
                 "BudgetDecision.Capped -> BudgetDecision.Normal",
             ],

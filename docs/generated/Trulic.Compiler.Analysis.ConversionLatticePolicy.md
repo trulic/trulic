@@ -131,7 +131,7 @@ Whether a step lets the value fill the slot.
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** no variants
+**Mutation:** 2 variants · 2 by rows
 
 ### `pure NumericJoin(left: String, right: String): String`
 
@@ -240,7 +240,7 @@ Numeric equality compares exact values at their common numeric representation.
 
 **Evidence:** 43 outcomes · 43 by rows · CC 32
 
-**Mutation:** 58 variants · 54 by rows · 4 equivalent (Sampled)
+**Mutation:** 60 variants · 56 by rows · 4 equivalent (Sampled)
 
 ## Trust
 

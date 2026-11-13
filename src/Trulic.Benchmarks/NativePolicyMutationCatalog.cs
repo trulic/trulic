@@ -93,6 +93,8 @@ internal static class NativePolicyMutationCatalog
         Arm("ReportKindOf", "\"cobertura\"", "ReportKind.Cobertura", "ReportKind.Proofs"),
         Arm("ReportKindOf", "\"proofs\"", "ReportKind.Proofs", "ReportKind.Unknown"),
         Arm("ReportKindOf", "_", "ReportKind.Unknown", "ReportKind.Junit"),
+        Arm("ProofArtifactIsChecked", "GeneratedAndChecked", "true", "false"),
+        Arm("ProofArtifactIsChecked", "_", "false", "true"),
     ];
 
     private static readonly NativeMutationSite[] LspSites =

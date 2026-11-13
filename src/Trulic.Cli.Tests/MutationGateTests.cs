@@ -46,7 +46,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.DoesNotContain("verify row(s) failed or did not run", output, StringComparison.Ordinal);
     }
 
-    private const string EmptyBaseline = """{ "SchemaVersion": "0.4", "Catalog": 7, "Declarations": { } }""";
+    private const string EmptyBaseline = """{ "SchemaVersion": "0.4", "Catalog": 8, "Declarations": { } }""";
 
     private readonly string _dir;
 
@@ -1286,7 +1286,8 @@ public sealed class MutationGateTests : IDisposable
 
     /// <summary>
     /// The rows hash folds in the untaken else arm, whose variant is omitted.
-    /// Only the then arm's `+` is measured and stored; its row kills it.
+    /// Only the condition's negation and the then arm's `+` are measured and
+    /// stored; the row kills both.
     /// </summary>
     [Fact]
     public void AVariantOnAnUntakenArm_IsNotMutated_AndTheBaselineRecordsNothingForIt()
@@ -1302,14 +1303,16 @@ public sealed class MutationGateTests : IDisposable
             output, StringComparison.Ordinal);
         Assert.Equal(
             Flat($"Mutation baseline written to {BaselinePath}.\n"
-            + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s).\n"
+            + "Mutation: 2 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s).\n"
             + "Build passed.\n"),
             Flat(AfterSummary(output)));
         using var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(BaselinePath));
         var persisted = json.RootElement.GetProperty("Declarations").GetProperty("Examples.MutationUntakenArm.Step");
-        Assert.Equal(1, persisted.GetProperty("Verdicts").GetProperty("Variants").GetInt32());
-        Assert.Equal(1, persisted.GetProperty("Verdicts").GetProperty("ByRow").GetInt32());
-        Assert.Equal("+ -> -", Assert.Single(persisted.GetProperty("Variants").EnumerateArray()).GetProperty("Edit").GetString());
+        Assert.Equal(2, persisted.GetProperty("Verdicts").GetProperty("Variants").GetInt32());
+        Assert.Equal(2, persisted.GetProperty("Verdicts").GetProperty("ByRow").GetInt32());
+        Assert.Equal(
+            ["if (up) -> if (!up)", "+ -> -"],
+            persisted.GetProperty("Variants").EnumerateArray().Select(variant => variant.GetProperty("Edit").GetString()));
 
     }
 
@@ -1338,7 +1341,7 @@ public sealed class MutationGateTests : IDisposable
             + "'Examples.MutationUntakenArm.Step': `-` -> `+` — no oracle row reaches the edited site (1 row(s) in its oracle). "
             + "An input tells it apart (n = -9223372036854775808, up = False), but no row could be written at that input. "
             + "Add a verify row that pins the intended outcome.\n"
-            + "Mutation: 2 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s).\n"
+            + "Mutation: 3 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s).\n"
             + "Build failed.\n"),
             Flat(AfterSummary(output)));
     }
@@ -1620,7 +1623,8 @@ public sealed class MutationGateTests : IDisposable
     [InlineData(4, 1)]
     [InlineData(5, 1)]
     [InlineData(6, 1)]
-    [InlineData(7, 0)]
+    [InlineData(7, 1)]
+    [InlineData(8, 0)]
     public void ACommittedDisagreement_IsNotCurrentProducerEvidence(int catalog, int measured)
     {
         Write("Weak.trulic", WeakSource);

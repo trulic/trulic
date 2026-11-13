@@ -162,7 +162,7 @@ does, so no member is suggested for it, not even by edit distance.
 
 **Evidence:** 16 outcomes · 16 by rows · CC 16
 
-**Mutation:** 27 variants · 27 by rows
+**Mutation:** 57 variants · 57 by rows
 
 ### `pure CollectionOperationOf(name: String): CollectionOperationLookup`
 
@@ -197,7 +197,7 @@ does, so no member is suggested for it, not even by edit distance.
 
 **Evidence:** 25 outcomes · 25 by rows · CC 25
 
-**Mutation:** 62 variants · 62 by rows
+**Mutation:** 86 variants · 86 by rows
 
 ### `pure IsCollatedSort(name: String, arity: Integer): Boolean`
 
@@ -347,7 +347,7 @@ the Trulic member's job: `Replace` is ordinal and case-sensitive, and
 
 **Evidence:** 116 outcomes · 116 by rows · CC 117
 
-**Mutation:** 108 variants · 108 by rows
+**Mutation:** 162 variants · 162 by rows
 
 ## Trust
 

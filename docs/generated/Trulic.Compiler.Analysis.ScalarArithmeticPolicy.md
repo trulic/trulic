@@ -72,7 +72,7 @@ Whether the name is one of the numeric scalars.
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** no variants
+**Mutation:** 2 variants · 2 by rows
 
 ### `pure IsOrderingOperator(op: String): Boolean`
 
@@ -91,7 +91,7 @@ analyzers that read them and the row rule ask one set (#908).
 
 **Evidence:** 5 outcomes · 5 by rows · CC 5
 
-**Mutation:** no variants
+**Mutation:** 5 variants · 5 by rows
 
 ### `pure NumericResult(op: String, left: NumericKind, right: NumericKind): ArithmeticResult`
 
@@ -184,7 +184,7 @@ no date (#798).
 
 **Evidence:** 6 outcomes · 6 by rows · CC 6
 
-**Mutation:** no variants
+**Mutation:** 6 variants · 6 by rows
 
 ### `pure TemporalResult(op: String, left: String, right: String): ArithmeticResult`
 
@@ -303,7 +303,7 @@ Whether a comparison against the bound's exact sign excludes zero.
 
 **Evidence:** 7 outcomes · 7 by rows · CC 7
 
-**Mutation:** 6 variants · 6 by rows
+**Mutation:** 7 variants · 7 by rows
 
 ### `pure MirrorComparison(op: String): String`
 
@@ -327,7 +327,7 @@ The comparison with its operands exchanged.
 
 **Evidence:** 64 outcomes · 64 by rows · CC 59
 
-**Mutation:** 34 variants · 27 by rows · 7 equivalent (Sampled)
+**Mutation:** 48 variants · 41 by rows · 7 equivalent (Sampled)
 
 ## Trust
 

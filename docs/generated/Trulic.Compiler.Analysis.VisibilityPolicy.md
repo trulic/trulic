@@ -57,7 +57,7 @@ The accessibility keyword of the emitted declaration.
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** no variants
+**Mutation:** 1 variants · 1 by rows
 
 ### `pure DocName(value: DeclarationVisibility): String`
 
@@ -78,7 +78,7 @@ The visibility recorded in documentation.
 
 **Evidence:** 5 outcomes · 5 by rows · CC 7
 
-**Mutation:** 4 variants · 4 by rows
+**Mutation:** 5 variants · 5 by rows
 
 ## Trust
 

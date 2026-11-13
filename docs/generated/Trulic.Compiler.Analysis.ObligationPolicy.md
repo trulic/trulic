@@ -38,7 +38,7 @@ none for a private one.
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** no variants
+**Mutation:** 1 variants · 1 by rows
 
 ### `pure JudgeOwnRows(isPublic: Boolean, ownHappyPaths: Integer): HappyPathObligation`
 
@@ -78,7 +78,7 @@ regardless of visibility or the number of rows that ran the body.
 
 **Evidence:** 6 outcomes · 6 by rows · CC 6
 
-**Mutation:** 7 variants · 7 by rows
+**Mutation:** 8 variants · 8 by rows
 
 ## Trust
 

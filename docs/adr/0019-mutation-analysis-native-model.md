@@ -1,7 +1,7 @@
 ---
 status: accepted (per-variant pipeline and the schemata consequence superseded in part by ADR-0037)
 date: 2026-08-05
-amended: 2026-11-04
+amended: 2026-11-13
 ---
 
 # Mutation analysis measures distinguishing power natively
@@ -116,6 +116,32 @@ the four-state verification model. This ADR records the native re-derivation.
 > differ there, then compares the complete subjects by result or rejection
 > identity before it proposes a constructor row with the original outcome. The
 > only generated source is that row; the edit quotes the author's own code.
+
+> **Amendment 2026-11-13 (#1374).** Four edits join the catalog.
+> `ConditionNegation` is a new member (#1371): it negates the condition of an
+> `if` with an `else`, statement or expression, when the condition holds no
+> comparison, connective or negation. Skipping those never hides a survivor:
+> an edit inside the condition changes its value only on some inputs, and
+> whenever the negation survives, both branches agree on every row, so that
+> inner edit survives too. A row on which the two branches give different
+> results distinguishes the negation; a branch that no row takes is a finding
+> of the outcome obligation. The negation of a transition arrow's guard
+> (`ArrowGuardEdit`) predates #1374 and stays unconditional. A Boolean literal
+> is an enumerable value, so a written `true` or `false` flips wherever a
+> written variant steps (#1039): one rule, and the operator name says where
+> the edit landed. That is `TableCellFlip` in a table cell,
+> `MatchArmResultStep` in a match arm result, and `VariantValueStep` in a
+> `return`, a `let`, an argument or a field. A Boolean literal that is an
+> operand, an `if` condition, a `when` guard or a whole `check` condition is
+> left to that operator's, condition's, guard's or check's own edit. `NegationRemoval` widens to an arithmetic
+> negation (#1372): `-x` becomes `x`, and a negative numeric literal is not
+> edited. `ArithmeticSwap` widens to `*` to `+` where `*` to `/` would change
+> the type, as for an `Integer` product (#1373). A `Decimal` product keeps
+> only its swap to `/`, which analysis refuses (TRULIC2053) unless the divisor
+> is proven non-zero, so no row is asked for. The three widened edits keep
+> their names because each is the same edit at a new position. A root that
+> writes a field as `self.Field` derives the edits of the bare spelling
+> (`BodyEditTests`). Catalog 8 re-measures every declaration once.
 
 > **Source identity (#1280).** Logic, specified and rows hashes follow binder
 > identities in the declaration's source scope. Field labels, literal text and

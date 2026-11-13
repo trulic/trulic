@@ -147,12 +147,12 @@ public class MutationDeclineTests
     }
 
     [Fact]
-    public void IntegerMultiplication_DeclinesTheDivisionSwap()
+    public void IntegerMultiplication_SwapsToASum_NotToADivision()
     {
-        // Trulic's `/` always produces a Decimal (TRULIC2076), so `*` -> `/`
+        // Trulic's `/` never produces an Integer (TRULIC2076), so `*` -> `/`
         // over Integer operands would change the expression's TYPE — a
-        // type-invalid edit that must not be generated. `+` over the same
-        // operands is type-invariant and still swaps. Exact counts.
+        // type-invalid edit that must not be generated. `*` -> `+` keeps it
+        // (#1373). Exact counts.
         var variants = Generate("""
             module Probe.IntegerProduct
 
@@ -164,9 +164,9 @@ public class MutationDeclineTests
               return w * h + 1;
             }
             """);
-        var variant = Assert.Single(variants);
-        Assert.Equal(MutationOp.ArithmeticSwap, variant.Op);
-        Assert.Equal("+", variant.Original);
+        Assert.Equal(
+            [(MutationOp.ArithmeticSwap, "+", "-"), (MutationOp.ArithmeticSwap, "*", "+")],
+            variants.Select(variant => (variant.Op, variant.Original, variant.Replacement)));
     }
 
     // ---- The timeline pairs (#796) --------------------------------------------
