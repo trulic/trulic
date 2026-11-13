@@ -37,6 +37,7 @@ The operator of a mutation variant, as the variant generator names it.
 - **`VariantValueStep`**
 - **`GuardDeletion`**
 - **`CheckOperandDrop`**
+- **`ConditionNegation`**
 
 ### `EditText`
 
@@ -84,10 +85,11 @@ increment literal of a rounding `by` one.
   - `(EditOperator.VariantValueStep, false)` == EditText.Expression
   - `(EditOperator.GuardDeletion, false)` == EditText.Guard
   - `(EditOperator.CheckOperandDrop, false)` == EditText.Expression
+  - `(EditOperator.ConditionNegation, false)` == EditText.Guard
 
-**Evidence:** 8 outcomes · 8 by rows · CC 8
+**Evidence:** 9 outcomes · 9 by rows · CC 9
 
-**Mutation:** 8 variants · 8 by rows
+**Mutation:** 9 variants · 9 by rows
 
 ### `pure ShowsEdit(text: EditText, position: EditPosition, returnRedacts: Boolean): Boolean`
 
@@ -111,9 +113,9 @@ placeholder; a value at a tagged field is masked apart from this.
 
 ## Module evidence
 
-**Evidence:** 10 outcomes · 10 by rows · CC 10
+**Evidence:** 11 outcomes · 11 by rows · CC 11
 
-**Mutation:** 10 variants · 10 by rows
+**Mutation:** 11 variants · 11 by rows
 
 ## Trust
 

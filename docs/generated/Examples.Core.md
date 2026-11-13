@@ -365,7 +365,7 @@ A label per channel. `.Text` renders the alias where one is declared.
 
 **Evidence:** no decision · CC 1
 
-**Mutation:** no variants
+**Mutation:** 1 variants · 1 by rows
 
 ### `pure ApplyDiscount(item: Billable, rate: Rate): Money`
 
@@ -467,7 +467,7 @@ carries the author's chosen error.
 
 **Evidence:** 31 outcomes · 31 by rows · CC 30
 
-**Mutation:** 37 variants · 28 by rows · 1 by defect · 8 by analysis
+**Mutation:** 38 variants · 29 by rows · 1 by defect · 8 by analysis
 
 ## Trust
 

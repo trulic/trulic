@@ -139,7 +139,7 @@ Whether more than half the fleet is free.
 
 **Evidence:** no decision · CC 1
 
-**Mutation:** 1 variants · 1 by rows
+**Mutation:** 2 variants · 2 by rows
 
 ## Private
 
@@ -157,7 +157,7 @@ A courier at a distance from the pickup, free or busy.
 
 **Evidence:** 6 outcomes · 6 by rows · CC 10
 
-**Mutation:** 8 variants · 8 by rows
+**Mutation:** 9 variants · 9 by rows
 
 ## Trust
 

@@ -73,7 +73,7 @@ Bounding the domain proves both the identity and that no defect is reachable.
 
 **Evidence:** no decision · CC 1
 
-**Mutation:** no variants
+**Mutation:** 1 variants · 1 by rows
 
 ### `pure Sum(a: Amount, b: Amount): Rational`
 
@@ -145,7 +145,7 @@ surfaces on reruns.
 
 **Evidence:** 6 outcomes · 5 by rows · 1 by proof · CC 8
 
-**Mutation:** 11 variants · 7 by rows · 2 by defect · 1 by analysis · 1 equivalent (Z3)
+**Mutation:** 12 variants · 8 by rows · 2 by defect · 1 by analysis · 1 equivalent (Z3)
 
 ## Trust
 

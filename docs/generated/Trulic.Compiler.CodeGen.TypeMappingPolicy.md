@@ -78,7 +78,7 @@ Bytes stays orderless although its host wrapper could gain unrelated members.
 
 **Evidence:** 12 outcomes · 12 by rows · CC 12
 
-**Mutation:** no variants
+**Mutation:** 12 variants · 12 by rows
 
 ### `pure NeedsFieldConverter(name: String, opaque: Boolean): Boolean`
 
@@ -108,7 +108,7 @@ Field types that need Trulic wire handling or exact numeric validation.
 
 **Evidence:** 30 outcomes · 30 by rows · CC 31
 
-**Mutation:** 6 variants · 6 by rows
+**Mutation:** 18 variants · 18 by rows
 
 ## Trust
 

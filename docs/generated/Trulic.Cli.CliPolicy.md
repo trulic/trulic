@@ -88,13 +88,13 @@ the Z3 proof checker. Generation alone cannot satisfy the request.
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** no variants
+**Mutation:** 2 variants · 2 by rows
 
 ## Module evidence
 
 **Evidence:** 7 outcomes · 7 by rows · CC 8
 
-**Mutation:** 10 variants · 10 by rows
+**Mutation:** 12 variants · 12 by rows
 
 ## Trust
 
