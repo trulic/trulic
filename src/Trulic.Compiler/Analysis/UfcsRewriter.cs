@@ -958,6 +958,29 @@ internal static class UfcsRewriter
     }
 
     /// <summary>
+    /// A row of a transitions block. Its head names the entry
+    /// (<see cref="VerifyAssertion.TransitionHead"/>), not a function, so only
+    /// its arguments take the call rewrite, as
+    /// <c>SiblingCallQualifier.RewriteTransitionRow</c> does one stage later:
+    /// a function of the entry's name, local or imported, must not claim it.
+    /// </summary>
+    private static VerifyAssertion RewriteTransitionRow(
+        VerifyAssertion assertion,
+        Dictionary<string, TypeRef> scope,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
+    {
+        if (assertion.TransitionHead() is not { } head)
+            return RewriteVerifyAssertion(assertion, scope, functionsByName, typeFieldsByName);
+        var rest = RewriteVerifyAssertion(
+            assertion with { Inputs = [.. assertion.Inputs.Skip(1)] }, scope, functionsByName, typeFieldsByName);
+        var arguments = head.Arguments
+            .Select(a => RewriteExpr(a, scope, functionsByName, typeFieldsByName))
+            .ToList();
+        return rest with { Inputs = [head with { Arguments = arguments }, .. rest.Inputs] };
+    }
+
+    /// <summary>
     /// A rejection expectation. Its HEAD names an error member, so it is
     /// exempt from call rewriting BY POSITION — the same rule
     /// <c>SiblingCallQualifier</c> and <c>ManifestEmitter</c> apply one stage
@@ -1142,7 +1165,12 @@ internal static class UfcsRewriter
         // the predicate scope (e.g. `Amount.IsPositive()` lowers the same way
         // it does for a function verify).
         var verifyBlocks = transitions.VerifyBlocks
-            .Select(vb => RewriteVerifyBlock(vb, shapeFieldScope, functionsByName, typeFieldsByName))
+            .Select(vb => vb with
+            {
+                Assertions = vb.Assertions
+                    .Select(a => RewriteTransitionRow(a, CopyScope(shapeFieldScope), functionsByName, typeFieldsByName))
+                    .ToList(),
+            })
             .ToList();
         // A claim row (#744) sees its bindings, which shadow a field of the
         // same name, typed as the analysis types them.
@@ -1157,7 +1185,7 @@ internal static class UfcsRewriter
                     ? null
                     : RewriteExpr(block.Where, CopyScope(scope), functionsByName, typeFieldsByName);
                 var assertions = block.Assertions
-                    .Select(a => RewriteVerifyAssertion(a, CopyScope(scope), functionsByName, typeFieldsByName))
+                    .Select(a => RewriteTransitionRow(a, CopyScope(scope), functionsByName, typeFieldsByName))
                     .ToList();
                 return block with { Where = where, Assertions = assertions };
             })
