@@ -6866,7 +6866,7 @@ joined with `&&` (`Qty: > 0 && < 5`, §6.3.1). A shape's or an entity's
 construction, an `example`, an `init { … }` and a tag's arguments build a
 record from nothing, so no value holds the other fields a path would keep: a
 path there (`H.P: 1`) whose head is a field is **`TRULIC2010`** at the path,
-whatever its tail names. Set the field whole: a record with the short form
+whatever its tail names. Set the field whole: a shape or an entity with the short form
 `H: { P: 1 }` (§3.15.11), any other value as itself. A head the record does not declare is the unknown
 name below. A path into a list or a map (`Items[0]: 1`) is no field name there
 and does not parse. A name the record does not
