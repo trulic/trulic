@@ -241,6 +241,15 @@ internal sealed class ModuleAnalysis
     /// <summary>The modules this module's names can reach, itself included.</summary>
     internal IEnumerable<ModuleDecl> VisibleModules => _moduleLookup.Values;
 
+    private HashSet<string>? _bareFunctionNames;
+
+    /// <summary>The functions this module calls by their bare name: its own,
+    /// and those of a module it imports without an alias. One answer for the
+    /// typer's rejection slot and the type checker's name clashes
+    /// (TRULIC2003).</summary>
+    internal HashSet<string> BareFunctionNames =>
+        _bareFunctionNames ??= InlineRejectionClash.BareFunctionNames(_module, VisibleModules.ToList());
+
     private VariantDomainIndex? _rejectionDomains;
 
     /// <summary>The error and union domains this module's names reach, an
@@ -260,6 +269,14 @@ internal sealed class ModuleAnalysis
             : BindType(type);
     private readonly IReadOnlyDictionary<string, ModuleDecl> _moduleLookup;
     private ImportBindings? _importBindings;
+
+    private RejectionScope? _rejectionScope;
+
+    /// <summary>The scope this module resolves a written rejection owner in:
+    /// its domains and the module prefixes it binds, as a pair
+    /// (<see cref="RejectionHeads"/>).</summary>
+    internal RejectionScope RejectionScope =>
+        _rejectionScope ??= new RejectionScope(RejectionDomains, _importBindings ??= ImportBindings.For(_module, _moduleLookup));
     private readonly IReadOnlyDictionary<TypeRef, ModuleDecl> _typeScopes;
     private readonly IReadOnlyDictionary<TypeRef, BoundTypeIdentity.TypeParameter> _typeParameters;
     private readonly Dictionary<TypeRef, BoundType> _boundTypes =

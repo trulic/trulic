@@ -990,14 +990,19 @@ public static class DiagnosticCodes
     public const string AliasBaseComparison = "TRULIC2094";
 
     /// <summary>
-    /// A fact's <c>check</c> rejects a bare member, naming no error union
-    /// (#744; #370 for the retired <c>projection</c>). A fact is refused only
-    /// through its own <c>check … rejects U.Member</c>, which names the union
-    /// its group rejects into: <c>Replay</c>'s result is then
-    /// <c>Result&lt;State, U&gt;</c> and short-circuits on the first refusal.
-    /// With no union named, the fold has no defined result for a refused
-    /// fact. The fix is to name the union, or to drop the check. Hard error,
-    /// band-2 non-overridable: totality is what makes a replay answerable.
+    /// A rejection written bare where no channel is declared: a fact's
+    /// <c>check</c>, and a command's <c>check</c> or <c>otherwise rejects</c>,
+    /// since a transitions block's channel is the one its checks name (#744;
+    /// #370 for the retired <c>projection</c>). Every bare form is refused,
+    /// whatever it names. A fact is refused only through its own
+    /// <c>check … rejects U.Member</c>, which names the union its group
+    /// rejects into: <c>Replay</c>'s result is then
+    /// <c>Result&lt;State, U&gt;</c> and short-circuits on the first refusal,
+    /// and with no union named the fold has no defined result. A function's
+    /// check, a <c>reject</c> and an extern's check name the member of the
+    /// one channel that carries it instead (language reference §4.2). The fix
+    /// is to name the owner, or to drop the check. Hard error, band-2
+    /// non-overridable.
     /// </summary>
     public const string ProjectionRejectionWithoutContract = "TRULIC2095";
 

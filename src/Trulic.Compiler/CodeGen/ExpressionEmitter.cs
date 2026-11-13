@@ -768,6 +768,7 @@ public static partial class ExpressionEmitter
         _calleeParams = null;
         _visibleRejects = null;
         _emittingDomains = null;
+        _emittingScope = null;
         _emittingModuleName = null;
         _callerChannels = null;
         _callerIsUnion = false;
@@ -1272,6 +1273,12 @@ public static partial class ExpressionEmitter
     [System.ThreadStatic]
     private static Analysis.VariantDomainIndex? _emittingDomains;
 
+    /// <summary>The emitting module's rejection scope: its domains and the
+    /// module prefixes it binds, so a written rejection owner resolves as
+    /// analysis resolves it (<see cref="Analysis.RejectionHeads"/>).</summary>
+    [ThreadStatic]
+    private static Analysis.RejectionScope? _emittingScope;
+
     /// <summary>
     /// The parameter map <see cref="BuildCalleeParams"/> last produced, so
     /// <see cref="SetCalleeParams"/> can tell a built pair from a hand-supplied
@@ -1301,6 +1308,7 @@ public static partial class ExpressionEmitter
             return;
         _visibleRejects = null;
         _emittingDomains = null;
+        _emittingScope = null;
         _visibleEmits = null;
     }
 
@@ -1325,6 +1333,7 @@ public static partial class ExpressionEmitter
         }
         _visibleRejects = null;
         _emittingDomains = null;
+        _emittingScope = null;
         _visibleEmits = null;
         _calleeParamsFromBuild = map;
         return map;
@@ -1397,6 +1406,11 @@ public static partial class ExpressionEmitter
 
         _visibleRejects = rejects;
         _emittingDomains = DomainsOf(emittingModule);
+        _emittingScope = new Analysis.RejectionScope(
+            _emittingDomains,
+            Analysis.ImportBindings.For(
+                emittingModule,
+                moduleLookup ?? (allModules is not null ? Analysis.UfcsRewriter.BuildModuleLookup(allModules) : null)));
         _emittingModuleName = emittingModule.Name;
         _visibleEmits = emits;
         _calleeParamsFromBuild = map;

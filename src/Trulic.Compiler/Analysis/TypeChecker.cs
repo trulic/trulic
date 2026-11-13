@@ -84,6 +84,8 @@ public sealed partial class TypeChecker
     public IReadOnlyList<Diagnostic> Check(ModuleDecl module)
     {
         _checkedModule = module;
+        _rejectionHeadLocations = null;
+        _ownerReported = null;
         _activeAnalysis = _analysis ?? ModuleAnalysis.Build(module, _allModules ?? [module]);
         foreach (var decl in module.Declarations)
         {
@@ -92,13 +94,18 @@ public sealed partial class TypeChecker
                 case ShapeDecl s:
                     CheckShape(s);
                     CheckInlineRejectionNames(s);
+                    CheckBareMembers(s.Transitions);
+                    CheckWrittenOwners($"shape '{s.Name}'", s.Checks.Select(c => c.RejectsExpr));
                     break;
                 case EntityDecl en:
                     CheckEntity(en);
                     CheckInlineRejectionNames(en);
+                    CheckBareMembers(en.Transitions);
+                    CheckWrittenOwners($"entity '{en.Name}'", en.Checks.Select(c => c.RejectsExpr));
                     break;
                 case UnionDecl u:
                     CheckUnion(u);
+                    CheckBareMembers(u.Transitions);
                     break;
                 case EnumDecl en:
                     CheckEnum(en);
@@ -110,6 +117,7 @@ public sealed partial class TypeChecker
                     var aliasBase = a.BaseType;
                     CheckTypeRef(aliasBase);
                     CheckInlineRejectionNames(a);
+                    CheckWrittenOwners($"alias '{a.Name}'", a.Checks.Select(c => c.RejectsExpr));
                     if (_symbols.ResolveType(aliasBase.Name)?.Declaration is TraitDecl
                         && !SymbolTable.IsBuiltInTypeName(aliasBase.Name))
                         _diagnostics.Add(new Diagnostic(
@@ -121,6 +129,7 @@ public sealed partial class TypeChecker
                     break;
                 case FunctionDecl f:
                     CheckFunction(f);
+                    CheckBareHeadsThatCall(f);
                     break;
                 case TagDecl t:
                     CheckTag(t);
@@ -291,8 +300,13 @@ public sealed partial class TypeChecker
         var resolved = _symbols.ResolveType(construct.Type.Name, includeErrorTypes: true)?.Declaration;
         // The emitter reads a shape or an entity first, then a bare variant,
         // so a variant that shares a name with another declaration builds it.
+        // A rejection head may name a built-in error's member (ExternFault's
+        // Unexpected), which no declaration in the symbol table carries; the
+        // rejection rules judge it there. Anywhere else such a name is no type.
         if (resolved is not (ShapeDecl or EntityDecl)
-            && _symbols.AllTypes.Any(t => VariantNamesOf(t.Declaration).Contains(construct.Type.Name)))
+            && (_symbols.AllTypes.Any(t => VariantNamesOf(t.Declaration).Contains(construct.Type.Name))
+                || RejectionHeadLocations(module).Contains(construct.Location)
+                   && ChannelIndex().Domains.Any(d => d.Declares(construct.Type.Name))))
             return;
         if (resolved is null)
         {
@@ -1506,9 +1520,7 @@ public sealed partial class TypeChecker
         if (_checkedModule is null)
             return;
         var index = ChannelIndex();
-        var errors = index.Domains.Where(d => d.IsError)
-            .Concat(VariantDomains.BuiltInErrorDomains)
-            .ToList();
+        var errors = index.Domains.Where(d => d.IsError).ToList();
         var reported = new HashSet<string>(StringComparer.Ordinal);
         var lowered = kind.ToLowerInvariant();
         foreach (var check in checks)
@@ -1578,17 +1590,155 @@ public sealed partial class TypeChecker
         }
     }
 
-    private HashSet<string>? _bareFunctionNames;
-
-    /// <summary>The functions the checked module calls by their bare name:
-    /// its own, and those of a module it imports without an alias.</summary>
-    private HashSet<string> BareFunctionNames()
+    /// <summary>The commands' checks and <c>otherwise</c> of a transitions
+    /// block. A fact's check is <see cref="TransitionFacts"/>'s, with the
+    /// same code.</summary>
+    private void CheckBareMembers(TransitionsBlock? transitions)
     {
-        if (_bareFunctionNames is not null)
-            return _bareFunctionNames;
-        _bareFunctionNames = InlineRejectionClash.BareFunctionNames(_checkedModule!, _allModules ?? []);
-        return _bareFunctionNames;
+        if (transitions is null)
+            return;
+        foreach (var entry in transitions.Entries)
+        {
+            var raised = entry.Arrows
+                .SelectMany(arrow => arrow.Checks.Select(check => check.RejectsExpr))
+                .Concat(entry.OtherwiseRejects is { } otherwise ? [otherwise] : [])
+                .ToList();
+            CheckBareMembers($"transition '{entry.Name}'", raised);
+            // A decorating block's clauses raise too: the shape's entry
+            // rejects through them after the union's entry succeeds.
+            CheckWrittenOwners($"transition '{entry.Name}'",
+                raised.Concat(entry.Clauses?.Checks.Select(check => check.RejectsExpr) ?? []), ownerNamedElsewhere: true);
+        }
     }
+
+    /// <summary>
+    /// A qualified head in a position no <c>rejects</c> clause closes — a
+    /// command's check or <c>otherwise rejects</c>, a decorating block's
+    /// check, an alias's or a record's check — names the error it raises by
+    /// its owner alone, so the head is judged in the writing module's scope
+    /// (<see cref="RejectionHeads.Judge(RejectionForm, ChannelSet, RejectionScope)"/>)
+    /// before anything is emitted from it (language reference §4.2). An owner
+    /// no visible type declares — one its qualifier does not bring in among
+    /// them — is TRULIC2001 at the head, and a member the owner does not
+    /// declare is TRULIC3004 at the head, the codes a row draws for the same
+    /// two defects. The positions a clause closes (a function's, an extern's,
+    /// a fact group's) are judged against their channels by
+    /// <c>ContractValidator</c>. Each head is reported once, so a decorated
+    /// union's entry the shape's block takes over does not repeat the union's.
+    /// <paramref name="ownerNamedElsewhere"/> is set for a transitions block,
+    /// whose unqualified unknown owner the transition rules already name.
+    /// </summary>
+    private void CheckWrittenOwners(string subject, IEnumerable<AstNode> heads, bool ownerNamedElsewhere = false)
+    {
+        if (_checkedModule is null)
+            return;
+        foreach (var head in heads)
+        {
+            if (RejectionForms.Resolve(head) is not { Owner: not null } form)
+                continue;
+            var judged = RejectionHeads.Judge(form, ChannelSet.Empty, _activeAnalysis!.RejectionScope);
+            var diagnostic = judged.Verdict switch
+            {
+                HeadVerdict.UnknownOwner when form.OwnerPrefix is not null || !ownerNamedElsewhere =>
+                    RejectionHeads.UnknownOwner(form, subject, head.Location),
+                HeadVerdict.UnknownMember => new Diagnostic(
+                    DiagnosticCodes.ClosedRejectionSetViolation,
+                    $"Rejection '{form.Variant}' is not a variant of '{form.Owner}' in {subject}.",
+                    DiagnosticSeverity.Error,
+                    head.Location)
+                {
+                    Help = judged.WrittenOwner is { } owner
+                        ? $"'{form.Owner}' declares: " + string.Join(", ", owner.EffectiveVariants.Select(v => v.Name)) + "."
+                        : null,
+                },
+                _ => null,
+            };
+            if (diagnostic is not null && (_ownerReported ??= []).Add(head.Location))
+                _diagnostics.Add(diagnostic);
+        }
+    }
+
+    private HashSet<SourceLocation>? _ownerReported;
+
+    /// <summary>
+    /// A transitions block declares no error type: its error is the one its
+    /// checks name, so a command's check or <c>otherwise rejects</c> that
+    /// writes a bare form names none (TRULIC2095, language reference §4.2),
+    /// as a fact's check does (<see cref="TransitionFacts"/>). Every bare form
+    /// is refused, whatever it names. The help writes each declared error
+    /// that has a member of that name.
+    /// </summary>
+    private void CheckBareMembers(string subject, IEnumerable<AstNode> forms)
+    {
+        if (_checkedModule is null)
+            return;
+        List<VariantDomain>? errors = null;
+        foreach (var head in forms)
+        {
+            if (RejectionForms.Resolve(head) is not { Owner: null } bare)
+                continue;
+            errors ??= ChannelIndex().Domains.Where(d => d.IsError).ToList();
+            var owners = errors.Where(e => e.Declares(bare.Variant)).Select(e => $"`{e.Name}.{bare.Variant}`").ToList();
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ProjectionRejectionWithoutContract,
+                $"{subject} rejects '{bare.Variant}', which names no error type; "
+                    + "a member of a declared error is written with its type",
+                DiagnosticSeverity.Error,
+                head.Location)
+            {
+                Help = owners.Count switch
+                {
+                    0 => $"name the error the member belongs to, `rejects SomeError.{bare.Variant}`, or drop the check",
+                    1 => $"write {owners[0]}",
+                    _ => $"write one of {string.Join(", ", owners)}",
+                },
+            });
+        }
+    }
+
+    /// <summary>
+    /// A bare head of a function's or an extern's check or of a <c>reject</c>
+    /// written as a call, whose name a channel of the clause carries and is
+    /// also a function the module calls bare: the binder reads the head as a
+    /// call to the function (<c>rejects Neg(a)</c> beside <c>pure Neg</c>),
+    /// so it names two things (TRULIC2003), as an alias's inline name does
+    /// (language reference §3.3). A bare name with no argument list is the
+    /// member.
+    /// </summary>
+    private void CheckBareHeadsThatCall(FunctionDecl function)
+    {
+        if (_checkedModule is null || ExternContracts.GetEffectiveRejects(function) is null)
+            return;
+        var heads = function.Checks.Select(check => check.RejectsExpr)
+            .Concat(function.Body is null ? [] : RejectionSites.FindRejectStatements(function.Body).Select(r => r.Error));
+        ChannelSet? channels = null;
+        foreach (var head in heads)
+        {
+            if (head is not CallExpr { Target: IdentifierExpr { Name: var name } }
+                || RejectionForms.Resolve(head) is not { Owner: null }
+                || !BareFunctionNames().Contains(name))
+                continue;
+            channels ??= RejectionChannels.Of(function, ChannelIndex());
+            // The head names a kind of the clause when the judgment of its
+            // name finds one, or several.
+            var judged = RejectionHeads.Judge(
+                new RejectionForm(name, null, null, null), channels, _activeAnalysis!.RejectionScope);
+            if ((judged.Kind ?? (judged.Candidates.Count > 0 ? judged.Candidates[0] : null)) is not { } kind)
+                continue;
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.DuplicateDeclaration,
+                $"function '{function.Name}' rejects '{name}', which is also a function: the bare name reads as a call to it.",
+                DiagnosticSeverity.Error,
+                head.Location)
+            {
+                Help = $"Name the member, `{kind.Spelling}`, or rename the function.",
+            });
+        }
+    }
+
+    /// <summary>The functions the checked module calls by their bare name
+    /// (<see cref="ModuleAnalysis.BareFunctionNames"/>).</summary>
+    private HashSet<string> BareFunctionNames() => _activeAnalysis!.BareFunctionNames;
 
     // -----------------------------------------------------------------------
     // Rejection call-graph analysis

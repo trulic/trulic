@@ -20,6 +20,16 @@ internal static class ExternContracts
         return ExternFaultType;
     }
 
+    /// <summary>
+    /// Whether an extern WRITES <c>Result&lt;T, E&gt;</c> as its return, by
+    /// source form — <c>Result&lt;T, ExternFault&gt;</c> included. The
+    /// effective error (<see cref="GetEffectiveRejects"/>) cannot tell this
+    /// apart from a bare return, which also rejects with <c>ExternFault</c>:
+    /// checks are legal on the first and TRULIC2064 on the second.
+    /// </summary>
+    internal static bool WritesResult(FunctionDecl func) =>
+        func.Kind == FunctionKind.Extern && TryGetExternResultTypeArgs(func, out _, out _);
+
     internal static bool ReturnsResult(FunctionDecl func) =>
         func.Rejects is not null || func.Kind == FunctionKind.Extern;
 

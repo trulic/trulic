@@ -84,6 +84,10 @@ internal enum RejectionTargetKind
 
     /// <summary>The member resolves in the declared channel.</summary>
     Resolved,
+
+    /// <summary>A bare member two channels of the clause carry
+    /// (TRULIC2170, the contract rules' to report).</summary>
+    Ambiguous,
 }
 
 /// <summary>
@@ -330,52 +334,49 @@ internal static class RejectionForms
     };
 
     /// <summary>
-    /// The declaration <paramref name="node"/> names, against the error channel
-    /// <paramref name="declaredChannel"/> the subject returns.
-    /// <para>
-    /// A BARE member is a member of the declared channel and of nothing else.
-    /// That is what the language reference states, and it is what makes the
-    /// spelling total: a second visible error type sharing the member's name
-    /// changes no answer, so no spelling is ever ambiguous and no candidate list
-    /// is ever reported. A bare member the channel does not carry is
-    /// <see cref="RejectionTargetKind.UnknownMember"/>, never a search of the
-    /// other domains in scope.
-    /// </para>
-    /// <para>
-    /// A WRITTEN owner may carry a module qualifier in front of the type
-    /// (<c>L.E.Alpha</c>), and then the prefix and the type resolve as a PAIR
-    /// through <see cref="ImportBindings"/> — see <see cref="WrittenOwner"/>.
-    /// </para>
+    /// The declaration <paramref name="node"/> names, against the one error
+    /// channel <paramref name="declaredChannel"/> the subject returns: a
+    /// transitions block's, a fact group's, the owner a check wrote. The
+    /// judgment is <see cref="RejectionHeads"/>'; this adapts it to the
+    /// consumers that hold one channel name.
     /// </summary>
     public static RejectionTarget ResolveTarget(
         AstNode node, string? declaredChannel, RejectionScope scope)
     {
         if (Resolve(node) is not { } form)
             return new RejectionTarget(RejectionTargetKind.NoForm, default, null, null);
-
-        var channel = declaredChannel is null
-            ? null
-            : ErrorDomainFor(declaredChannel, scope.Domains);
-        if (channel is null)
+        var channels = declaredChannel is null ? null : RejectionHeads.SingleChannel(declaredChannel, scope.Domains);
+        if (channels is null)
             return new RejectionTarget(RejectionTargetKind.UnknownChannel, form, null, null);
-
-        if (form.Owner is null)
-        {
-            return channel.Variant(form.Variant) is { } inChannel
-                ? new RejectionTarget(RejectionTargetKind.Resolved, form, channel, inChannel)
-                : new RejectionTarget(RejectionTargetKind.UnknownMember, form, channel, null);
-        }
-
-        var written = WrittenOwner(form, scope);
-        if (written is null)
-            return new RejectionTarget(RejectionTargetKind.UnknownOwner, form, null, null);
-        if (written.Variant(form.Variant) is not { } member)
-            return new RejectionTarget(RejectionTargetKind.UnknownMember, form, written, null);
-        var kind = written.SameAs(channel)
-            ? RejectionTargetKind.Resolved
-            : RejectionTargetKind.ForeignOwner;
-        return new RejectionTarget(kind, form, written, member);
+        return TargetOf(RejectionHeads.Judge(form, channels, scope), channels);
     }
+
+    /// <summary>The declaration <paramref name="node"/> names, against every
+    /// channel of a function's clause (<see cref="RejectionChannels.Of"/>).</summary>
+    public static RejectionTarget ResolveTarget(AstNode node, ChannelSet channels, RejectionScope scope)
+    {
+        if (Resolve(node) is not { } form)
+            return new RejectionTarget(RejectionTargetKind.NoForm, default, null, null);
+        if (channels.Groups.Count == 0)
+            return new RejectionTarget(RejectionTargetKind.UnknownChannel, form, null, null);
+        return TargetOf(RejectionHeads.Judge(form, channels, scope), channels);
+    }
+
+    /// <summary>The target a judgment states. A bare name outside the set is
+    /// an unknown member of the subject's first channel, which a single
+    /// channel's message names.</summary>
+    private static RejectionTarget TargetOf(HeadJudgment judged, ChannelSet channels) => judged.Verdict switch
+    {
+        HeadVerdict.Resolved => new RejectionTarget(
+            RejectionTargetKind.Resolved, judged.Form, judged.Kind!.Group, judged.Kind.Variant),
+        HeadVerdict.Ambiguous => new RejectionTarget(RejectionTargetKind.Ambiguous, judged.Form, null, null),
+        HeadVerdict.UnknownOwner => new RejectionTarget(RejectionTargetKind.UnknownOwner, judged.Form, null, null),
+        HeadVerdict.UnknownMember => new RejectionTarget(
+            RejectionTargetKind.UnknownMember, judged.Form, judged.WrittenOwner, null),
+        HeadVerdict.Outside when judged.Kind is { } foreign => new RejectionTarget(
+            RejectionTargetKind.ForeignOwner, judged.Form, foreign.Group, foreign.Variant),
+        _ => new RejectionTarget(RejectionTargetKind.UnknownMember, judged.Form, channels.Groups[0], null),
+    };
 
     /// <summary>
     /// The domain the owner a rejection WROTE denotes.

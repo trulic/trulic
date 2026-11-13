@@ -268,6 +268,10 @@ internal sealed class ImportBindings
         return qualifiers;
     }
 
+    /// <summary>Bindings of no module: every prefix binds nothing, so only an
+    /// owner written without a qualifier resolves.</summary>
+    internal static ImportBindings Empty { get; } = new([]);
+
     internal static ImportBindings For(
         ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
     {
@@ -1261,8 +1265,7 @@ internal static class VariantDomains
                 AddDomains(domains, aliasRejections, imported, nameFilter, scope);
             }
         }
-        domains.Add(ExternFaultDomain(scope));
-        domains.AddRange(BuiltInUnionDomains);
+        AddBuiltIns(domains, scope);
         return new VariantDomainIndex(domains, aliasRejections);
     }
 
@@ -1280,9 +1283,26 @@ internal static class VariantDomains
         var aliasRejections = new List<VariantDomain>();
         foreach (var m in scopeModules)
             AddDomains(domains, aliasRejections, m, nameFilter: null, scope);
-        domains.Add(ExternFaultDomain(scope));
-        domains.AddRange(BuiltInUnionDomains);
+        AddBuiltIns(domains, scope);
         return new VariantDomainIndex(domains, aliasRejections);
+    }
+
+    /// <summary>
+    /// The built-in domains, after every declared one: <c>ExternFault</c>,
+    /// the built-in error unions, then the built-in value unions. A built-in
+    /// whose type name a visible declaration claims is shadowed by it, so the
+    /// declaration keeps the name. The built-in error unions are here so every
+    /// reader of the index sees the same population — a bare member of
+    /// <c>DaylightSavingFault</c> is a candidate like any declared one.
+    /// </summary>
+    private static void AddBuiltIns(List<VariantDomain> domains, InjectionScope scope)
+    {
+        domains.Add(ExternFaultDomain(scope));
+        var declared = new HashSet<string>(domains.Select(d => d.Name), StringComparer.Ordinal);
+        foreach (var builtIn in BuiltInErrorDomains)
+            if (!declared.Contains(builtIn.Name))
+                domains.Add(builtIn);
+        domains.AddRange(BuiltInUnionDomains);
     }
 
     private static void AddDomains(

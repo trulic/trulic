@@ -162,6 +162,14 @@ under `import Hf.Lib as L { Make }` the union `Fig` is not visible as `Fig`, and
 `Hf.Lib.Fig.Circle(n)` all build a `Fig`, which a `match` reads with bare or
 qualified arms (#694, `HiddenUnionMatchE2ETests`).
 
+A rejection owner is the one exception. In a `check … rejects`, a `reject`,
+an `otherwise rejects`, a fact's check and a `rejects` row, an owner's
+qualifier reaches only the names its import brings in (§4.2, §6.1.3): under
+`import Hf.Lib as L { Make }`, `rejects L.MathError.Bad` is `TRULIC2001` at
+the head. An arm of the handling form still follows the rule above, so
+`L.MathError.Bad(why)` matches under the same import (§4.2, "The handling
+form"). A decision on whether the two should follow one rule is prepared.
+
 The segments after the head are a type, a variant, or a member, each resolved by
 its own rules; a head that resolves to nothing at all is `TRULIC2002`. A member
 segment reads the same at any position and from any root: `Subject.Sample.Items.Head`
@@ -3262,6 +3270,10 @@ check <condition> rejects <error> because "<rationale string>"
 **Attaching to `check` statements:**
 
 ```trulic
+error OrderError {
+  Underage
+}
+
 shape Order {
   BuyerAge: Integer
 
@@ -4830,7 +4842,16 @@ error TRULIC2157: `Whatever` names nothing here
 error TRULIC2157: `Integer` names a type, not a value
 error TRULIC2157: the branches of this `if` share no type
 error TRULIC2157: the state of `Counter` has no type: declare `shape Counter` with its fields
+error TRULIC2157: `E.Neg` carries a payload, so it is no value on its own: write `E.Neg(…)`
 ```
+
+A variant with fields, written without them, is no value. That holds in a
+body and wherever a rejection is built: a `check … rejects`, a `reject`
+and an `otherwise rejects`. For a variant of two or more fields, the
+message writes the payload by name (`E.Range { Lo: …, Hi: … }`). A
+`rejects` row builds no value, so it may name the member alone (§6.1.3).
+[§4.2](#42-signature--return-types) states which member a bare rejection head
+names.
 
 A comparison pattern compares with a constant. An operand that is not a
 literal, a constant, or arithmetic over them is `TRULIC2158`, since the arm
@@ -4962,7 +4983,11 @@ error or a trait) fills no slot of a built-in type, and a built-in value
 fills no slot of a declared type: the lattice has no step between them.
 Each is `TRULIC2147` at the value, and so is `==` between the two. A value
 at an `Option` slot that is not an option is refused too, since nothing
-wraps a value in `Some`: write `Some(…)` around it.
+wraps a value in `Some`: write `Some(…)` around it. A value of one declared
+type fills no slot of another declared type either, and the slot is read in
+the module that declares it: a module's own `shape Point`, written at a
+payload field that an imported module types `Point`, is `TRULIC2147`, and
+`Lib.Point { … }` builds the field's type.
 
 A built-in scalar at a slot of another scalar is checked the same way,
 wherever the slot is: an argument, a payload field, a `check` condition
@@ -5361,7 +5386,7 @@ The `Result<T,E>` return form is **extern-only**: the host implementation is wha
 
 **A record an extern returns is re-checked (#751).** The host body may build a shape or an entity with a C# `with`, which copies it without running a check, so the generated wrapper walks the result inside its `try` as a generated entry walks its arguments, at any depth (a bare result, an `Option`'s value, a `Result`'s success, a field's record, each item of a collection). A record whose check fails is the extern's `Unexpected`, with `ExceptionType` `Trulic.Runtime.RecordValidationException`, so a Trulic caller, and the Z3 tier that reads a record as passing its checks (§6.9.2), never sees it. A result that holds no checked record is not walked.
 
-**Preconditions on externs.** An extern may carry `check <condition> rejects <Error.Variant(...)>` clauses, written exactly as on `pure` functions. The guards run in the generated wrapper *before* the try/catch, so a rejected input never reaches the host implementation — this is how the stdlib enforces parameter floors (e.g. PBKDF2 salt length and iteration minimums) as domain rejections rather than doc-comment advice. Because a check constructs a variant of the extern's declared error type, checks require the `Result<T, E>` return form; a checked extern with a bare return is rejected with **`TRULIC2064`**.
+**Preconditions on externs.** An extern may carry `check <condition> rejects <Error.Variant(...)>` clauses, written exactly as on `pure` functions. The guards run in the generated wrapper *before* the try/catch, so a rejected input never reaches the host implementation — this is how the stdlib enforces parameter floors (e.g. PBKDF2 salt length and iteration minimums) as domain rejections rather than doc-comment advice. Because a check constructs a variant of the extern's declared error type, checks require the `Result<T, E>` return form, `Result<T, ExternFault>` included; a checked extern with a bare return is rejected with **`TRULIC2064`**. An extern's check owes no verify row and draws no dead-member warning, because the host may raise any member of its error; it is held only to the closed set (§4.2).
 
 **Verification implications.** The extern boundary *is* the SMT encoder's boundary — anything Z3 could encode would be a `pure` function, not an extern. The executable verification forms work across it because the bundled impl is executable; the symbolic form does not:
 
@@ -5410,6 +5435,38 @@ channel is a whole declared error (`MathError`), one member of a declared error
 than one owner, the generated C# error type is one union for each function,
 `<Function>Rejection`, with one variant for each owner.
 
+**A bare rejection head.** A `check … rejects`, a `reject` and an
+`otherwise rejects` may write a member without its owner: `Zero`, `Neg(a)`,
+`Range { Lo: a, Hi: 0 }`. The position decides what the bare spelling names:
+
+| Position | The bare head names | Refused |
+| --- | --- | --- |
+| A function's `check`, and a `reject` in its body | the member of the one channel of the `rejects` clause that carries it | two channels carry it: **`TRULIC2170`**; none: **`TRULIC3004`**; a call whose name is also a function's: **`TRULIC2003`** |
+| An extern's `check` | the member of the type its `Result<T, E>` names | that type does not carry it, written bare or under another type: **`TRULIC3004`**; a call whose name is also a function's: **`TRULIC2003`** |
+| A command's `check` or `otherwise rejects`, and a fact's `check` | nothing, whatever the name: a transitions block declares no channel, because its channel is the one its checks name | **`TRULIC2095`** |
+| A constrained alias's or a record's `check` | a rejection of its own (§3.3) | the name of a declared member: **`TRULIC2003`** |
+| A `rejects` row | the member of the one channel of the subject that carries it (§6.1.3) | two channels carry it: **`TRULIC2170`**; none: **`TRULIC3004`** |
+
+The channels of a clause are each type it names, the owner of each member it
+names (`rejects E.Zero`), and each alias rejection it names. A visible type
+outside the clause that declares the same member changes nothing. A head
+written as a call whose name is also a function the module calls bare
+(`rejects Neg(a)` beside `pure Neg`) reads as that call; a bare name with no
+argument list is the member. A member with fields still owes its payload
+(`TRULIC2157`, §3.15.2). The bare name of an alias's rejection names that
+rejection (§3.3).
+
+A qualified head (`E.Zero`, `L.Fault.Zero`) names the owner its qualifier and
+type resolve to together, in the module that writes it, as a row does
+(§6.1.3): beside a local `E`, `L.E.Zero` is never the local `E.Zero`. An owner
+outside the clause is `TRULIC3004`, naming both owners; an owner the qualifier
+does not bring in, such as a type its import list leaves out, is `TRULIC2001`
+at the head. Where no clause closes the set, in a command's `check` or
+`otherwise rejects`, a decorating block's `check` and an alias's or a record's
+`check`, the owner the head names is the error it raises: an owner the
+qualifier does not bring in is `TRULIC2001` at the head there too, and a
+member the owner does not declare is `TRULIC3004` at the head.
+
 **The rejection channel is a declaration, not a name.** A caller may propagate a
 callee's rejection only when each rejection the callee's clause carries is also
 in the caller's clause (set inclusion), and two rejections are the same only
@@ -5428,7 +5485,10 @@ does not emit matches the call's outcome, not only its success value. The call
 is a function that declares `rejects` and does not emit, an `extern` function
 (its rejection channel is the declared one, or `ExternFault`), or a civil
 conversion that rejects, such as
-`local.at(zone)` or `day.plus(span)`. Each arm is one of four kinds:
+`local.at(zone)` or `day.plus(span)`. A call to a function whose clause names
+more than one owner (`rejects E | F`) has no handling form yet: its rejection
+is handed on, so the caller's own clause must carry it. A decision on
+handling such a call is prepared. Each arm is one of four kinds:
 
 - A **kind** of the callee's error union, bare (`DivideByZero`), qualified
   (`MathError.DivideByZero`, `WireId.OutOfRange`), with a payload (`Bad(why)`,
@@ -7076,9 +7136,11 @@ Alias construction rejections follow [§6.1.4](#614-alias-construction-verificat
 | Braced payload | `(11) rejects TooBig { Max: 10 }` | `TooBig`, and its `Max` field equals `10` |
 
 A bare member is a member of the error channel its subject RETURNS, and of
-nothing else. That makes the bare spelling total: a second visible error type
-that declares the same member name changes no answer, so a bare member is never
-ambiguous. Each subject has exactly one channel — a function's `rejects` clause,
+nothing else: a second visible error type that declares the same member name
+changes no answer. Where a function's clause names several channels, the bare
+member is the member of the one that carries it, and the table in
+[§4.2](#42-signature--return-types) says what happens when two carry it or
+none does. Each subject has exactly one clause — a function's `rejects` clause,
 a group of facts' error union, the one its checks name, for a row of its facts, and for a `transitions` block its own channel: the
 block's `NotAllowed` and the members of the union its arrows reject (§3.6.1
 item 8). A positional

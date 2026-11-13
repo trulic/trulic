@@ -3302,9 +3302,11 @@ internal static class MatrixCells
             }
             """, expectLegal: true);
 
-        // A `check`'s `rejects` names an ERROR FORM, which Trulic allows
-        // undeclared; its qualified spelling lowers to a NAME, not to a C#
-        // expression, so the head resolver must not reach it.
+        // A record's `check` names a rejection of its own, written bare
+        // (`Bad("must be positive")`), or a member of a declared error
+        // (§3.3). A qualified owner no visible type declares is neither: no
+        // clause, row or arm could name what it raises, so it is TRULIC2001
+        // at the head (§4.2), not a name the head resolver lowers unjudged.
         yield return new MatrixCell("qualified-head/undeclared-rejection-form/shape-check", """
             module Matrix.Cell
 
@@ -3325,7 +3327,7 @@ internal static class MatrixCells
             {
               return n;
             }
-            """, expectLegal: true);
+            """, expectLegal: false, requiredCode: "TRULIC2001");
 
         // The refusal, at every depth and in each position an emitter lowers a
         // dotted name from.
