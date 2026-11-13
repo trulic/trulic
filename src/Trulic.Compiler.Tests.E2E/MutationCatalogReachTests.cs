@@ -27,7 +27,8 @@ public class MutationCatalogReachTests
     /// <summary>
     /// Every declaration of <c>SmtEncodingPolicy</c> that derives a match-arm
     /// result step, with the number of steps each derives — one per arm whose
-    /// result is a zero-payload variant of an enumerable union.
+    /// result is a zero-payload variant of an enumerable union or a Boolean
+    /// literal (#1039).
     /// </summary>
     private static readonly IReadOnlyDictionary<string, int> ExpectedSteps =
         new Dictionary<string, int>(StringComparer.Ordinal)
@@ -37,6 +38,7 @@ public class MutationCatalogReachTests
             [PolicyModule + ".UndeclaredEquality"] = 10, // #1246: one width arm left with the widths
             [PolicyModule + ".PrimitiveEquality"] = 5,
             [PolicyModule + ".RefusalOwnershipOf"] = 13, // #748: UnencodedCapabilityInput
+            [PolicyModule + ".CanCarrySlotObligation"] = 4, // #1039: four arms return `true`
         };
 
     [Fact]
@@ -64,13 +66,13 @@ public class MutationCatalogReachTests
         // any kind, so the total is asserted too.
         Assert.Equal(new Dictionary<MutationOp, int>
         {
-            [MutationOp.MatchArmResultStep] = 43,
+            [MutationOp.MatchArmResultStep] = 47,
             [MutationOp.RelationalSwap] = 7,
             [MutationOp.BooleanConnectiveSwap] = 5,
             [MutationOp.ParameterTransposition] = 1,
         }.OrderBy(pair => pair.Key), variants.GroupBy(variant => variant.Op)
             .ToDictionary(group => group.Key, group => group.Count()).OrderBy(pair => pair.Key));
-        Assert.Equal(56, variants.Count);
+        Assert.Equal(60, variants.Count);
     }
 
     /// <summary>The analysed `.trulic` modules of one dogfooded project — the
