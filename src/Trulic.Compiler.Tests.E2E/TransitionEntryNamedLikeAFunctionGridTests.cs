@@ -54,16 +54,17 @@ public sealed class TransitionEntryNamedLikeAFunctionGridTests : IDisposable
 
     private const string Library = "module Test.Lib\n\n" + Function + "\n";
 
-    /// <summary>Each import form: the import line, whether the module declares
-    /// the function itself, and how the argument row spells the call.</summary>
-    private static readonly Dictionary<string, (string Import, bool Local, string Argument)> Imports = new()
+    /// <summary>Each import form: what the module writes before its declarations
+    /// (an import, or the function itself), and how the argument row spells the
+    /// call.</summary>
+    private static readonly Dictionary<string, (string Prelude, string Argument)> Imports = new()
     {
-        ["none"] = ("", false, "101"),
-        ["local"] = ("", true, "Take(1)"),
-        ["by name"] = ("import Test.Lib { Take }", false, "Take(1)"),
-        ["whole"] = ("import Test.Lib", false, "Take(1)"),
-        ["alias"] = ("import Test.Lib as L", false, "L.Take(1)"),
-        ["alias with list"] = ("import Test.Lib as L { Take }", false, "Take(1)"),
+        ["none"] = ("", "101"),
+        ["local"] = (Function, "Take(1)"),
+        ["by name"] = ("import Test.Lib { Take }", "Take(1)"),
+        ["whole"] = ("import Test.Lib", "Take(1)"),
+        ["alias"] = ("import Test.Lib as L", "L.Take(1)"),
+        ["alias with list"] = ("import Test.Lib as L { Take }", "Take(1)"),
     };
 
     private static readonly string[] Owners = ["union", "record", "field", "entity", "decorating"];
@@ -197,11 +198,10 @@ public sealed class TransitionEntryNamedLikeAFunctionGridTests : IDisposable
 
     private static string Module(string import, string owner, string entry)
     {
-        var (line, local, argument) = Imports[import];
+        var (prelude, argument) = Imports[import];
         return "module Test.Use\n\n"
-            + (line.Length > 0 ? line + "\n\n" : "")
+            + (prelude.Length > 0 ? prelude + "\n\n" : "")
             + "error Bad {\n  Low\n}\n\n"
-            + (local ? Function + "\n\n" : "")
             + Owner(owner, entry, argument)
             + "\n";
     }
