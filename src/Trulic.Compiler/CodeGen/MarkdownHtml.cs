@@ -30,6 +30,14 @@ internal static class MarkdownHtml
     private static readonly Regex Anchor = new(@"\G<a id=""([^""<>]*)""></a>", RegexOptions.CultureInvariant);
     private static readonly Regex Fence = new(@"^ {0,3}(`{3,}|~{3,})\s*([^`\s]*)", RegexOptions.CultureInvariant);
 
+    /// <summary>The line that opens a function's collapsed source (#1384).
+    /// It becomes an element only around one fenced block that
+    /// <see cref="SourceClose"/> follows; anywhere else it is text.</summary>
+    internal const string SourceOpen = "<details><summary>Source</summary>";
+
+    /// <summary>The line that closes a function's collapsed source.</summary>
+    internal const string SourceClose = "</details>";
+
     public static string Render(string markdown, Options options)
     {
         var lines = markdown.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
@@ -51,6 +59,16 @@ internal static class MarkdownHtml
             if (line.Trim().Length == 0)
             {
                 i++;
+                continue;
+            }
+
+            if (line == SourceOpen && CollapsedSourceEnd(lines, i + 1, end) is { } close)
+            {
+                output.Add(SourceOpen);
+                var inner = false;
+                RenderBlocks(lines, i + 1, close, options, output, ref inner, topLevel: false);
+                output.Add(SourceClose);
+                i = close + 1;
                 continue;
             }
 
@@ -145,6 +163,29 @@ internal static class MarkdownHtml
                 paragraph.Add(lines[i++].Trim());
             output.Add("<p>" + string.Join("\n", paragraph.Select(p => Inline(p, options))) + "</p>");
         }
+    }
+
+    /// <summary>The line of the <see cref="SourceClose"/> that ends the
+    /// collapsed source starting at <paramref name="start"/>: one fenced
+    /// block, then the close, with only blank lines between. Null when the
+    /// lines hold anything else.</summary>
+    private static int? CollapsedSourceEnd(string[] lines, int start, int end)
+    {
+        int NextText(int from)
+        {
+            while (from < end && lines[from].Trim().Length == 0)
+                from++;
+            return from;
+        }
+        var open = NextText(start);
+        if (open >= end || Fence.Match(lines[open]) is not { Success: true } fence)
+            return null;
+        var marker = fence.Groups[1].Value;
+        var closing = open + 1;
+        while (closing < end && !lines[closing].TrimStart().StartsWith(marker, StringComparison.Ordinal))
+            closing++;
+        var after = NextText(closing + 1);
+        return closing < end && after < end && lines[after] == SourceClose ? after : null;
     }
 
     private static bool StartsBlock(string[] lines, int i, int end)

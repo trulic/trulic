@@ -1,5 +1,11 @@
 # Module: Test.Degenerate
 
+## Functions
+
+### `pure Identity(t: Tiny): Tiny`
+
+**Rule:** `t`
+
 ## Types
 
 ### `Code`
@@ -23,10 +29,6 @@
 | Field | Type |
 |-------|------|
 | `Id` | `Uuid` |
-
-## Functions
-
-### `pure Identity(t: Tiny): Tiny`
 
 ## Trust
 

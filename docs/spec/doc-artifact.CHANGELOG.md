@@ -18,6 +18,26 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.39 — The rule of a function and the outcomes each row took (#1384)
+
+A function's entry holds the rule its body states, so a reader sees the
+rule beside the rows that check it. Each table row and each case names its
+outcome, and each verify row names the outcomes it took, so a row joins
+its examples without matching line and column numbers.
+
+- `functions[].rule`: one of `formula` (the returned expression),
+  `table` (the columns, and each row's cells, result and outcome),
+  `cases` (the subject, and each case's pattern, `guard`, result and
+  outcome) or `source` (the whole body). Every text is a `DocValue`, so a
+  hidden value is `redacted`. Absent for an extern.
+- `assertions[].taken`: the outcomes a verify row took when the build ran
+  it, each with its owner. Absent when the build did not run the row and
+  on a forall claim's rows.
+- `outcomeId`: `owner`, `line`, `column`, `kind` and `ordinal`. An
+  outcome of `evidence.outcomes[]` now carries it as `id`, in place of its
+  `line`, `column`, `kind` and `ordinal`, so each outcome keeps its owner
+  in a module's and the system's totals.
+
 ## 0.38 — The declaration of each outcome owner (#1382)
 
 Each entry of `outcomeOwners[]` names the declaration whose page section

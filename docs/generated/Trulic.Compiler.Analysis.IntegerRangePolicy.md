@@ -6,13 +6,7 @@
 > literal. This policy refuses a literal the runtime cannot represent and
 > retains advisory diagnostics for representable dead constraints.
 
-## Unions
-
-### `RangeJudgment`
-
-- **`Accepted`**
-- **`Unrepresentable`**
-- **`DeadBoundary`**
+**Claims:** verified
 
 ## Functions
 
@@ -22,17 +16,33 @@ One range: Integer is the only whole number and runs as a long
 (ADR-0008, ADR-0038), so a literal past it is unrepresentable, and a
 representable literal can only make a boundary comparison dead.
 
+**Rule:** decision table
+
+| `outsideHostRange` | `deadBoundary` | result | shown by |
+|---|---|---|---|
+| `true` | `_` | `RangeJudgment.Unrepresentable` | ["Range outcomes", row 3](Trulic.Compiler.Analysis.IntegerRangePolicy.md#/functions/Judge/verify/1/row/3), ["Range outcomes", row 4](Trulic.Compiler.Analysis.IntegerRangePolicy.md#/functions/Judge/verify/1/row/4) |
+| `false` | `true` | `RangeJudgment.DeadBoundary` | ["Range outcomes", row 2](Trulic.Compiler.Analysis.IntegerRangePolicy.md#/functions/Judge/verify/1/row/2) |
+| `_` | `_` | `RangeJudgment.Accepted` | ["Range outcomes", row 1](Trulic.Compiler.Analysis.IntegerRangePolicy.md#/functions/Judge/verify/1/row/1) |
+
 **Verified behaviors:**
 
 - **Range outcomes** _[verified]_
-  - `(outsideHostRange: false, deadBoundary: false)` == RangeJudgment.Accepted
-  - `(outsideHostRange: false, deadBoundary: true)` == RangeJudgment.DeadBoundary
-  - `(outsideHostRange: true, deadBoundary: false)` == RangeJudgment.Unrepresentable
-  - `(outsideHostRange: true, deadBoundary: true)` == RangeJudgment.Unrepresentable
+  - <a id="/functions/Judge/verify/1/row/1"></a>`(outsideHostRange: false, deadBoundary: false)` == RangeJudgment.Accepted
+  - <a id="/functions/Judge/verify/1/row/2"></a>`(outsideHostRange: false, deadBoundary: true)` == RangeJudgment.DeadBoundary
+  - <a id="/functions/Judge/verify/1/row/3"></a>`(outsideHostRange: true, deadBoundary: false)` == RangeJudgment.Unrepresentable
+  - <a id="/functions/Judge/verify/1/row/4"></a>`(outsideHostRange: true, deadBoundary: true)` == RangeJudgment.Unrepresentable
 
 **Evidence:** 3 outcomes · 3 by rows · CC 3
 
 **Mutation:** 4 variants · 4 by rows
+
+## Unions
+
+### `RangeJudgment`
+
+- **`Accepted`**
+- **`Unrepresentable`**
+- **`DeadBoundary`**
 
 ## Module evidence
 

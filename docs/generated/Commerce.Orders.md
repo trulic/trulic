@@ -1,5 +1,51 @@
 # Module: Commerce.Orders
 
+## Rationale
+
+> An order's amount due is its total less a discount, and an unpaid draft
+> is overdue once the supplied clock passes its due date.
+
+**Claims:** verified
+
+## Functions
+
+### `pure AmountDue(order: Order, discount: Rate): Money`
+
+**Rule:** `order.Total * (1.0 - discount)`
+
+**Verified behaviors:**
+
+- **discount applies to the total** _[verified]_
+  - `(Order.Draft, 0.10)` == 18.00
+  - `(Order.Draft, 0.00)` == 20.00
+
+**Forall claims:**
+
+- **no discount leaves the total unchanged** _[proven]_ — `forall (order)`
+  - `(order, 0.0)` == order.Total — inferred: `order: Order`, `order.Total: Money`
+
+**Evidence:** no decision · CC 1
+
+**Mutation:** 2 variants · 1 by rows · 1 by analysis
+
+### `contextual IsOverdue(order: Order): Boolean`
+
+**Uses capabilities:** `Moment`
+
+**Rule:** `order.Status == OrderStatus.Draft && Moment > order.DueAt`
+
+**Verified behaviors:**
+
+- **overdue is judged against the supplied clock** _[verified]_
+  - `(Order.Draft, Moment: "2026-03-02T00:00:00Z")` == true
+  - `(Order.Draft, Moment: "2026-03-01T00:00:00Z")` == false
+  - `(Order.Draft, Moment: "2026-02-01T00:00:00Z")` == false
+  - `(Order.Draft with { Status: OrderStatus.Paid }, Moment: "2026-03-02T00:00:00Z")` == false
+
+**Evidence:** no decision · CC 1
+
+**Mutation:** 4 variants · 4 by rows
+
 ## Types
 
 ### `Money`
@@ -123,41 +169,6 @@ flowchart LR
 - `Pay`: 3 outcomes · 3 by rows · CC 2; mutation: 3 variants · 3 by rows
 - `Ship`: 1 outcomes · 1 by rows · CC 1; mutation: no variants
 - `Cancel`: 1 outcomes · 1 by rows · CC 1; mutation: no variants
-
-## Functions
-
-### `pure AmountDue(order: Order, discount: Rate): Money`
-
-**Verified behaviors:**
-
-- **discount applies to the total** _[verified]_
-  - `(Order.Draft, 0.10)` == 18.00
-  - `(Order.Draft, 0.00)` == 20.00
-
-**Forall claims:**
-
-- **no discount leaves the total unchanged** _[proven]_ — `forall (order)`
-  - `(order, 0.0)` == order.Total — inferred: `order: Order`, `order.Total: Money`
-
-**Evidence:** no decision · CC 1
-
-**Mutation:** 2 variants · 1 by rows · 1 by analysis
-
-### `contextual IsOverdue(order: Order): Boolean`
-
-**Uses capabilities:** `Moment`
-
-**Verified behaviors:**
-
-- **overdue is judged against the supplied clock** _[verified]_
-  - `(Order.Draft, Moment: "2026-03-02T00:00:00Z")` == true
-  - `(Order.Draft, Moment: "2026-03-01T00:00:00Z")` == false
-  - `(Order.Draft, Moment: "2026-02-01T00:00:00Z")` == false
-  - `(Order.Draft with { Status: OrderStatus.Paid }, Moment: "2026-03-02T00:00:00Z")` == false
-
-**Evidence:** no decision · CC 1
-
-**Mutation:** 4 variants · 4 by rows
 
 ## Module evidence
 

@@ -1,5 +1,7 @@
 # Module: Examples.AliasVerification
 
+**Claims:** verified
+
 ## Types
 
 ### `RadiusKm`

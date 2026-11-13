@@ -13,15 +13,7 @@
 > Which outcomes are untaken is measured in C# by source coverage; the
 > judgement lives here.
 
-## Unions
-
-### `HappyPathObligation`
-
-What a function's verify rows leave owed.
-
-- **`Satisfied`** — Nothing is owed.
-- **`MissingHappyPath`** — No row guards the body (TRULIC3001).
-- **`UntakenOutcomes`(Count: Integer)** — Outcomes no row, proof or sample takes (one TRULIC3005 each).
+**Claims:** verified
 
 ## Functions
 
@@ -29,6 +21,8 @@ What a function's verify rows leave owed.
 
 The verify rows a function owes of its own: one for a public function,
 none for a private one.
+
+**Rule:** `if (isPublic) { 1 } else { 0 }`
 
 **Verified behaviors:**
 
@@ -44,6 +38,21 @@ none for a private one.
 
 The judgement before any row runs: a function with fewer happy-path
 rows of its own than it owes has nothing guarding it.
+
+**Rule:**
+
+<details><summary>Source</summary>
+
+```trulic
+{
+    if (ownHappyPaths < OwnRowsOwed(isPublic)) {
+        return HappyPathObligation.MissingHappyPath;
+    }
+    return HappyPathObligation.Satisfied;
+}
+```
+
+</details>
 
 **Verified behaviors:**
 
@@ -63,6 +72,21 @@ rows of its own than it owes has nothing guarding it.
 The judgement after the rows ran: every outcome requires evidence,
 regardless of visibility or the number of rows that ran the body.
 
+**Rule:**
+
+<details><summary>Source</summary>
+
+```trulic
+{
+    if (untakenOutcomes > 0) {
+        return HappyPathObligation.UntakenOutcomes(untakenOutcomes);
+    }
+    return HappyPathObligation.Satisfied;
+}
+```
+
+</details>
+
 **Verified behaviors:**
 
 - **Obligation after the rows ran** _[verified]_
@@ -73,6 +97,16 @@ regardless of visibility or the number of rows that ran the body.
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
 **Mutation:** 3 variants · 3 by rows
+
+## Unions
+
+### `HappyPathObligation`
+
+What a function's verify rows leave owed.
+
+- **`Satisfied`** — Nothing is owed.
+- **`MissingHappyPath`** — No row guards the body (TRULIC3001).
+- **`UntakenOutcomes`(Count: Integer)** — Outcomes no row, proof or sample takes (one TRULIC3005 each).
 
 ## Module evidence
 

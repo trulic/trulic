@@ -48,21 +48,42 @@ public static partial class DocSystemBuilder
     /// </summary>
     private sealed record RowRedaction(Func<VerifyAssertion, IReadOnlyCollection<int>?> Inputs, bool Result);
 
+    /// <summary>Where the build records a verify block's rows: the
+    /// <paramref name="Target"/> its results are filed under, and each row's
+    /// entry (<see cref="VerifyEntryNaming"/>) under the declaration
+    /// <paramref name="Owner"/>.</summary>
+    private sealed record RowHost(string Target, string Owner, Func<string, string, int, int, string> EntryName);
+
+    /// <summary>The name a transitions block's rows are recorded under: the declaration that holds it.</summary>
+    private static string HostName(AstNode host) => host switch
+    {
+        UnionDecl union => union.Name,
+        ShapeDecl shape => shape.Name,
+        EntityDecl entity => entity.Name,
+        _ => throw new ArgumentOutOfRangeException(nameof(host), host, "not a declaration that holds a transitions block"),
+    };
+
     /// <summary>A verify block, with the outcome the build filed under
-    /// <paramref name="target"/>. <paramref name="redaction"/> is a
-    /// function's; <paramref name="notAllowed"/> reads a transitions block's
-    /// row that expects the block's own refusal.</summary>
+    /// <paramref name="host"/> and the outcomes each row took.
+    /// <paramref name="redaction"/> is a function's; <paramref name="notAllowed"/>
+    /// reads a transitions block's row that expects the block's own refusal.</summary>
     private static DocVerification Verification(
         ModuleScope scope,
         VerifyBlock block,
-        string target,
+        RowHost host,
         RowRedaction? redaction,
         Func<VerifyAssertion, DocNotAllowed?>? notAllowed) =>
         new(block.Name,
             Docs(block.Doc),
-            ResultOf(scope, target, DocVerificationStatus.Verify, block.Location),
-            [.. block.Assertions.Select(assertion => Assertion(scope, assertion, redaction, notAllowed))],
+            ResultOf(scope, host.Target, DocVerificationStatus.Verify, block.Location),
+            [.. block.Assertions.Select((assertion, row) => Assertion(scope, assertion, redaction, notAllowed,
+                Taken(scope, new DocEvidenceReference(host.Target, host.EntryName(host.Owner, block.Name, row, block.Assertions.Count), DocEvidenceReferenceKind.Row))))],
             block.Fulfills.ToList());
+
+    /// <summary>The outcomes the run's row <paramref name="row"/> took, or
+    /// null when the build ran no claims or did not run the row.</summary>
+    private static IReadOnlyList<DocOutcomeId>? Taken(ModuleScope scope, DocEvidenceReference row) =>
+        scope.Context.Run.Evidence?.Rows.TryGetValue(row, out var taken) == true ? taken : null;
 
     /// <summary>A <c>verify … forall</c> claim.</summary>
     private static DocForallClaim Forall(
@@ -71,7 +92,7 @@ public static partial class DocSystemBuilder
             ResultOf(scope, target, DocVerificationStatus.Forall, block.Location),
             [.. block.Bindings.Select(binding => new DocBinding(binding.Name, binding.Type?.Format()))],
             block.Where is null ? null : TrulicExpressionFormatter.Format(block.Where),
-            [.. block.Assertions.Select(assertion => Assertion(scope, assertion, redaction, notAllowed: null))],
+            [.. block.Assertions.Select(assertion => Assertion(scope, assertion, redaction, notAllowed: null, taken: null))],
             block.Fulfills.ToList());
 
     /// <summary>The result the build's run gave a claim (#407, #1392): not
@@ -90,7 +111,8 @@ public static partial class DocSystemBuilder
     /// value <paramref name="redaction"/> names never reaches the model (#406).
     /// </summary>
     private static DocAssertion Assertion(
-        ModuleScope scope, VerifyAssertion assertion, RowRedaction? redaction, Func<VerifyAssertion, DocNotAllowed?>? notAllowed)
+        ModuleScope scope, VerifyAssertion assertion, RowRedaction? redaction, Func<VerifyAssertion, DocNotAllowed?>? notAllowed,
+        IReadOnlyList<DocOutcomeId>? taken)
     {
         // Slots resolve on the row as written: the typing table holds its nodes.
         var redacted = redaction?.Inputs(assertion);
@@ -135,7 +157,8 @@ public static partial class DocSystemBuilder
             Expected(scope, expected),
             inferred,
             // Read from the redacted row: its subject can hold a tagged field's value.
-            notAllowed?.Invoke(assertion));
+            notAllowed?.Invoke(assertion),
+            taken);
     }
 
     /// <summary>The operator a row compares with.</summary>

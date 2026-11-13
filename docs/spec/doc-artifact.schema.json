@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.38",
+      "const": "0.39",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -105,6 +105,13 @@
         "notAllowed": {
           "$ref": "#/$defs/notAllowed",
           "description": "On a transitions block's row that expects the block's own refusal: the command that is not allowed and where."
+        },
+        "taken": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/outcomeId"
+          },
+          "description": "The outcomes the row took when the build ran it, each with its owner, sorted. Absent when the build did not run the row; a forall claim's rows have none, since a proof or a sample runs no row."
         }
       }
     },
@@ -1313,6 +1320,10 @@
           },
           "description": "Every reference the function and its verify blocks fulfil, without repeats."
         },
+        "rule": {
+          "$ref": "#/$defs/rule",
+          "description": "The rule the body states, which a page shows above the examples. Absent for an extern, whose body is the host's."
+        },
         "verifications": {
           "type": "array",
           "items": {
@@ -2036,30 +2047,15 @@
     "outcomeEvidence": {
       "type": "object",
       "required": [
-        "line",
-        "column",
-        "kind",
-        "ordinal",
+        "id",
         "evidence",
         "requiresEvidence",
         "references"
       ],
       "additionalProperties": false,
       "properties": {
-        "line": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "column": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "kind": {
-          "type": "string"
-        },
-        "ordinal": {
-          "type": "integer",
-          "minimum": 0
+        "id": {
+          "$ref": "#/$defs/outcomeId"
         },
         "evidence": {
           "enum": [
@@ -2079,6 +2075,49 @@
           "items": {
             "$ref": "#/$defs/evidenceReference"
           }
+        }
+      }
+    },
+    "outcomeId": {
+      "type": "object",
+      "description": "One outcome of a decision: its executable owner, the source position and kind of the decision, and the outcome's ordinal there.",
+      "required": [
+        "owner",
+        "line",
+        "column",
+        "kind",
+        "ordinal"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "type": "string",
+          "description": "The executable owner whose body holds the decision, as `outcomeOwners` names it."
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "column": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "kind": {
+          "enum": [
+            "If",
+            "Match",
+            "Guard",
+            "Table",
+            "Condition",
+            "Check",
+            "Arrow",
+            "Otherwise"
+          ]
+        },
+        "ordinal": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The outcome at the decision: a table's source row or a match's source case, from 0; a pair's side for an `if`, a guard or a check."
         }
       }
     },
@@ -2402,6 +2441,158 @@
         },
         "value": {
           "$ref": "#/$defs/value"
+        }
+      }
+    },
+    "rule": {
+      "description": "The rule a function's body states: one formula, a decision table, the cases of a match, or the source of any other body.",
+      "oneOf": [
+        {
+          "type": "object",
+          "description": "A body that returns one expression other than a table or a match: the expression.",
+          "required": [
+            "kind",
+            "text"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "formula"
+            },
+            "text": {
+              "$ref": "#/$defs/value",
+              "description": "The returned expression as canonical source."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "A body that returns a decision table: its columns and its rows, in source order.",
+          "required": [
+            "kind",
+            "columns",
+            "rows"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "table"
+            },
+            "columns": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/value"
+              },
+              "minItems": 1,
+              "description": "The value each column matches, in source order."
+            },
+            "rows": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ruleRow"
+              },
+              "minItems": 1,
+              "description": "Every row the source writes, in source order, a row no run can reach included."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "A body that returns a match: its subject and its cases, in source order.",
+          "required": [
+            "kind",
+            "subject",
+            "arms"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "cases"
+            },
+            "subject": {
+              "$ref": "#/$defs/value",
+              "description": "The value the cases match."
+            },
+            "arms": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ruleCase"
+              },
+              "minItems": 1,
+              "description": "Every case the source writes, in source order, a case no run can reach included."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "Any other body: a binding, more than one statement, or an effect. The docs do not inline or simplify it.",
+          "required": [
+            "kind",
+            "body"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "source"
+            },
+            "body": {
+              "$ref": "#/$defs/value",
+              "description": "The whole body as canonical source, braces included."
+            }
+          }
+        }
+      ]
+    },
+    "ruleCase": {
+      "type": "object",
+      "required": [
+        "pattern",
+        "result",
+        "outcome"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "pattern": {
+          "$ref": "#/$defs/value",
+          "description": "The case's pattern, as canonical source."
+        },
+        "guard": {
+          "$ref": "#/$defs/value",
+          "description": "The `when` guard, as canonical source."
+        },
+        "result": {
+          "$ref": "#/$defs/value",
+          "description": "The case's result: an expression, a statement, or a whole block, as canonical source."
+        },
+        "outcome": {
+          "$ref": "#/$defs/outcomeId",
+          "description": "The outcome the case selects."
+        }
+      }
+    },
+    "ruleRow": {
+      "type": "object",
+      "required": [
+        "cells",
+        "result",
+        "outcome"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "cells": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/value"
+          },
+          "description": "The pattern of each column, as canonical source."
+        },
+        "result": {
+          "$ref": "#/$defs/value",
+          "description": "The row's result, as canonical source."
+        },
+        "outcome": {
+          "$ref": "#/$defs/outcomeId",
+          "description": "The outcome the row selects."
         }
       }
     },

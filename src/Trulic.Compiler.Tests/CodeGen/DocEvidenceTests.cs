@@ -14,7 +14,7 @@ public class DocEvidenceTests
         var module = TrulicParser.Parse("module Probe.Evidence pure Identity(n: Integer): Integer verify \"identity\" { (1) == 1 } { return n; }");
         var analysis = SemanticAnalyzer.Analyze([module]);
         Assert.Empty(analysis.Diagnostics);
-        var outcomes = Enum.GetValues<DocCoverageKind>().Select((kind, index) => new DocOutcomeEvidence(1, 1, "If", index,
+        var outcomes = Enum.GetValues<DocCoverageKind>().Select((kind, index) => new DocOutcomeEvidence(new DocOutcomeId("M.F", 1, 1, BranchSiteKind.If, index),
             kind, kind != DocCoverageKind.None, [new("Probe.Evidence.Identity", "identity_0", DocEvidenceReferenceKind.Row)])).ToArray();
         var variants = Enum.GetValues<DocMutationVerdict>().Select((verdict, index) => new DocMutationVariant("Probe.Evidence.Identity",
             ["Probe.Evidence.Identity"], "ArithmeticSwap", "+ -> -", index + 1, verdict, null, null, null, null, null, null)).ToArray();
@@ -61,8 +61,8 @@ public class DocEvidenceTests
     {
         Assert.Equal(6, Enum.GetValues<DocCoverageKind>().Length);
         var outcomes = kinds.Split(',', StringSplitOptions.RemoveEmptyEntries).Select((kind, index) => kind == "plain"
-            ? new DocOutcomeEvidence(1, 1, "If", index, DocCoverageKind.None, false, [])
-            : new DocOutcomeEvidence(1, 1, "If", index, Enum.Parse<DocCoverageKind>(kind), true, [])).ToArray();
+            ? new DocOutcomeEvidence(new DocOutcomeId("M.F", 1, 1, BranchSiteKind.If, index), DocCoverageKind.None, false, [])
+            : new DocOutcomeEvidence(new DocOutcomeId("M.F", 1, 1, BranchSiteKind.If, index), Enum.Parse<DocCoverageKind>(kind), true, [])).ToArray();
         var owner = new DocOwnerEvidence(2, DocCoverageCounts.Of(outcomes), null, outcomes, null);
         Assert.Equal(expected, owner.CoverageSummary);
         Assert.Equal(expected + "; mutation: not measured", owner.Summary);

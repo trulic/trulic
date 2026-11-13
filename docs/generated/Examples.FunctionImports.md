@@ -7,6 +7,8 @@
 > Syntax), which allows calling a function as if it were a method on its
 > first argument.
 
+**Claims:** verified
+
 ## Functions
 
 ### `pure BoundedValue(raw: Integer, lo: Integer, hi: Integer): Integer`
@@ -14,6 +16,8 @@
 Restricts a raw integer to a valid range using UFCS syntax.
 
 **Rejects:** `ClampError`
+
+**Rule:** `raw.Clamp(lo, hi)`
 
 **Verified behaviors:**
 
@@ -37,6 +41,8 @@ Restricts a raw integer to a valid range using UFCS syntax.
 Same semantics using the qualified call form (module alias prefix).
 
 **Rejects:** `ClampError`
+
+**Rule:** `Shared.Clamp(raw, lo, hi)`
 
 **Verified behaviors:**
 

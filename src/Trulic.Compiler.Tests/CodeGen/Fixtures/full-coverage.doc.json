@@ -1,5 +1,5 @@
 {
-  "version": "0.38",
+  "version": "0.39",
   "numericModel": "exact-rational-v1",
   "modules": [
     {
@@ -796,6 +796,66 @@
             "SPEC-CANCEL-001",
             "SPEC-CANCEL-002"
           ],
+          "rule": {
+            "kind": "cases",
+            "subject": {
+              "kind": "shown",
+              "text": "status"
+            },
+            "arms": [
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "Draft"
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "return true"
+                },
+                "outcome": {
+                  "owner": "Test.FullCoverage.CanCancel",
+                  "line": 147,
+                  "column": 3,
+                  "kind": "Match",
+                  "ordinal": 0
+                }
+              },
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "Confirmed"
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "return true"
+                },
+                "outcome": {
+                  "owner": "Test.FullCoverage.CanCancel",
+                  "line": 147,
+                  "column": 3,
+                  "kind": "Match",
+                  "ordinal": 1
+                }
+              },
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "_"
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "return false"
+                },
+                "outcome": {
+                  "owner": "Test.FullCoverage.CanCancel",
+                  "line": 147,
+                  "column": 3,
+                  "kind": "Match",
+                  "ordinal": 2
+                }
+              }
+            ]
+          },
           "verifications": [
             {
               "name": "Draft and Confirmed are cancellable",
@@ -886,6 +946,49 @@
           "capabilities": [
             "Moment"
           ],
+          "rule": {
+            "kind": "cases",
+            "subject": {
+              "kind": "shown",
+              "text": "order.Status"
+            },
+            "arms": [
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "Draft"
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "{\n    emit OrderEvent.OrderPlaced(order.Id);\n    return order;\n}"
+                },
+                "outcome": {
+                  "owner": "Test.FullCoverage.SubmitOrder",
+                  "line": 166,
+                  "column": 3,
+                  "kind": "Match",
+                  "ordinal": 0
+                }
+              },
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "_"
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "reject OrderError.InvalidStateTransition { From: \"NonDraft\", To: \"Confirmed\" }"
+                },
+                "outcome": {
+                  "owner": "Test.FullCoverage.SubmitOrder",
+                  "line": 166,
+                  "column": 3,
+                  "kind": "Match",
+                  "ordinal": 1
+                }
+              }
+            ]
+          },
           "verifications": []
         },
         {
@@ -919,6 +1022,13 @@
               ]
             }
           ],
+          "rule": {
+            "kind": "formula",
+            "text": {
+              "kind": "shown",
+              "text": "\"REDACTED\""
+            }
+          },
           "verifications": [
             {
               "name": "declassified output",

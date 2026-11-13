@@ -15,19 +15,7 @@
 > row. Source coverage calls the functions generated from this module; the
 > C# adapter translates vocabulary only.
 
-## Unions
-
-### `OutcomeEvidence`
-
-The evidence that establishes a decision outcome or a line, strongest
-first.
-
-- **`ByExample`** — An executed verify row took it.
-- **`ByProofOnly`** — No row took it; the domain of a proven forall claim reaches it.
-- **`SampledOnly`** — No row took it and no proof reaches it; a sampled claim's run took it.
-- **`UnverifiedOnly`** — No row, proof or sample establishes it; an Unverified row ran it.
-- **`Dead`** — Z3 proves that no legal input reaches it, and nothing else does.
-- **`Unestablished`** — Nothing establishes it.
+**Claims:** verified
 
 ## Functions
 
@@ -37,6 +25,8 @@ The strongest evidence of what reaches one outcome or line: a row
 before a proof, a proof before a sample, a sample before an Unverified
 row, any of them before a dead path, and a dead path before nothing
 (Unestablished).
+
+**Rule:** `if (byRow) { OutcomeEvidence.ByExample } else { if (byProof) { OutcomeEvidence.ByProofOnly } else { if (bySample) { OutcomeEvidence.SampledOnly } else { if (byUnverified) { OutcomeEvidence.UnverifiedOnly } else { if (dead) { OutcomeEvidence.Dead } else { OutcomeEvidence.Unestablished } } } } }`
 
 **Verified behaviors:**
 
@@ -83,15 +73,23 @@ row, any of them before a dead path, and a dead path before nothing
 Whether a coverage report counts an outcome or a line with this
 evidence as covered: what ran, ran.
 
+**Rule:** cases of `evidence`
+
+| case | result | shown by |
+|---|---|---|
+| `Dead` | `false` | ["Report credit per evidence kind", row 5](Trulic.Verification.CoveragePolicy.md#/functions/CountsInReport/verify/1/row/5) |
+| `Unestablished` | `false` | ["Report credit per evidence kind", row 6](Trulic.Verification.CoveragePolicy.md#/functions/CountsInReport/verify/1/row/6) |
+| `_` | `true` | ["Report credit per evidence kind", row 1](Trulic.Verification.CoveragePolicy.md#/functions/CountsInReport/verify/1/row/1), ["Report credit per evidence kind", row 2](Trulic.Verification.CoveragePolicy.md#/functions/CountsInReport/verify/1/row/2), ["Report credit per evidence kind", row 3](Trulic.Verification.CoveragePolicy.md#/functions/CountsInReport/verify/1/row/3), ["Report credit per evidence kind", row 4](Trulic.Verification.CoveragePolicy.md#/functions/CountsInReport/verify/1/row/4) |
+
 **Verified behaviors:**
 
 - **Report credit per evidence kind** _[verified]_
-  - `OutcomeEvidence.ByExample` == true
-  - `OutcomeEvidence.ByProofOnly` == true
-  - `OutcomeEvidence.SampledOnly` == true
-  - `OutcomeEvidence.UnverifiedOnly` == true
-  - `OutcomeEvidence.Dead` == false
-  - `OutcomeEvidence.Unestablished` == false
+  - <a id="/functions/CountsInReport/verify/1/row/1"></a>`OutcomeEvidence.ByExample` == true
+  - <a id="/functions/CountsInReport/verify/1/row/2"></a>`OutcomeEvidence.ByProofOnly` == true
+  - <a id="/functions/CountsInReport/verify/1/row/3"></a>`OutcomeEvidence.SampledOnly` == true
+  - <a id="/functions/CountsInReport/verify/1/row/4"></a>`OutcomeEvidence.UnverifiedOnly` == true
+  - <a id="/functions/CountsInReport/verify/1/row/5"></a>`OutcomeEvidence.Dead` == false
+  - <a id="/functions/CountsInReport/verify/1/row/6"></a>`OutcomeEvidence.Unestablished` == false
 
 **Evidence:** 3 outcomes · 3 by rows · CC 3
 
@@ -102,19 +100,42 @@ evidence as covered: what ran, ran.
 Whether evidence of this kind meets a coverage obligation. An Unverified
 row meets none: a crash is no evidence of the outcome's result.
 
+**Rule:** cases of `evidence`
+
+| case | result | shown by |
+|---|---|---|
+| `ByExample` | `true` | ["Obligation credit per evidence kind", row 1](Trulic.Verification.CoveragePolicy.md#/functions/MeetsObligation/verify/1/row/1) |
+| `ByProofOnly` | `true` | ["Obligation credit per evidence kind", row 2](Trulic.Verification.CoveragePolicy.md#/functions/MeetsObligation/verify/1/row/2) |
+| `SampledOnly` | `true` | ["Obligation credit per evidence kind", row 3](Trulic.Verification.CoveragePolicy.md#/functions/MeetsObligation/verify/1/row/3) |
+| `_` | `false` | ["Obligation credit per evidence kind", row 4](Trulic.Verification.CoveragePolicy.md#/functions/MeetsObligation/verify/1/row/4), ["Obligation credit per evidence kind", row 5](Trulic.Verification.CoveragePolicy.md#/functions/MeetsObligation/verify/1/row/5), ["Obligation credit per evidence kind", row 6](Trulic.Verification.CoveragePolicy.md#/functions/MeetsObligation/verify/1/row/6) |
+
 **Verified behaviors:**
 
 - **Obligation credit per evidence kind** _[verified]_
-  - `OutcomeEvidence.ByExample` == true
-  - `OutcomeEvidence.ByProofOnly` == true
-  - `OutcomeEvidence.SampledOnly` == true
-  - `OutcomeEvidence.UnverifiedOnly` == false
-  - `OutcomeEvidence.Dead` == false
-  - `OutcomeEvidence.Unestablished` == false
+  - <a id="/functions/MeetsObligation/verify/1/row/1"></a>`OutcomeEvidence.ByExample` == true
+  - <a id="/functions/MeetsObligation/verify/1/row/2"></a>`OutcomeEvidence.ByProofOnly` == true
+  - <a id="/functions/MeetsObligation/verify/1/row/3"></a>`OutcomeEvidence.SampledOnly` == true
+  - <a id="/functions/MeetsObligation/verify/1/row/4"></a>`OutcomeEvidence.UnverifiedOnly` == false
+  - <a id="/functions/MeetsObligation/verify/1/row/5"></a>`OutcomeEvidence.Dead` == false
+  - <a id="/functions/MeetsObligation/verify/1/row/6"></a>`OutcomeEvidence.Unestablished` == false
 
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 
 **Mutation:** 4 variants · 4 by rows
+
+## Unions
+
+### `OutcomeEvidence`
+
+The evidence that establishes a decision outcome or a line, strongest
+first.
+
+- **`ByExample`** — An executed verify row took it.
+- **`ByProofOnly`** — No row took it; the domain of a proven forall claim reaches it.
+- **`SampledOnly`** — No row took it and no proof reaches it; a sampled claim's run took it.
+- **`UnverifiedOnly`** — No row, proof or sample establishes it; an Unverified row ran it.
+- **`Dead`** — Z3 proves that no legal input reaches it, and nothing else does.
+- **`Unestablished`** — Nothing establishes it.
 
 ## Module evidence
 

@@ -1,10 +1,11 @@
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
 
 /// <summary>
-/// What generated docs show of a function's verify row (ADR-0017, #406,
+/// What generated docs show of a function's verify row and rule (ADR-0017, #406,
 /// #1392): an input bound to a parameter that carries a redacting tag, and
 /// each value a successful expectation states of the result of a function
 /// whose return carries one, read as <see cref="DocRedaction.Placeholder"/>.
@@ -26,9 +27,7 @@ internal static class DocRowDisclosure
     {
         if (function is null)
             return null;
-        var redacting = new HashSet<string>(function.Params
-            .Where(parameter => DocRedaction.ShouldRedact(parameter.Tags, redactingTagNames))
-            .Select(parameter => parameter.Name), StringComparer.Ordinal);
+        var redacting = RedactingParameters(function, redactingTagNames);
         if (redacting.Count == 0)
             return null;
         HashSet<int>? indexes = null;
@@ -41,6 +40,38 @@ internal static class DocRowDisclosure
                 (indexes ??= []).Add(i);
         }
         return indexes;
+    }
+
+    /// <summary>The names of <paramref name="function"/>'s parameters that
+    /// carry a redacting tag.</summary>
+    public static HashSet<string> RedactingParameters(FunctionDecl function, IReadOnlyCollection<string> redactingTagNames) =>
+        new(function.Params
+            .Where(parameter => DocRedaction.ShouldRedact(parameter.Tags, redactingTagNames))
+            .Select(parameter => parameter.Name), StringComparer.Ordinal);
+
+    /// <summary>
+    /// Whether <paramref name="node"/> reads a value the docs hide, so a rule
+    /// that shows it could show such a value: a name of
+    /// <paramref name="names"/> (a redacting parameter, or a name a hidden
+    /// pattern binds), a member that some type tags (<see cref="DocTaggedFields"/>),
+    /// or a call to one of <paramref name="functions"/>, whose return carries
+    /// a redacting tag. It reads names, not bindings, so it can only hide more.
+    /// </summary>
+    public static bool ReadsHidden(AstNode node, ISet<string> names, ISet<string> functions)
+    {
+        var fields = DocTaggedFields.Current;
+        switch (node)
+        {
+            case IdentifierExpr id when names.Contains(id.Name):
+            case QualifiedIdentifierExpr q when q.Parts.Count > 0
+                && (names.Contains(q.Parts[0]) || q.Parts.Skip(1).Any(part => fields?.Contains(part) == true)):
+            case MemberAccessExpr member when fields?.Contains(member.MemberName) == true:
+            case CallExpr { Target: IdentifierExpr callee } when functions.Contains(callee.Name):
+            case CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: > 0 } qualified } when functions.Contains(qualified.Parts[^1]):
+            case CallExpr { Target: MemberAccessExpr method } when functions.Contains(method.MemberName):
+                return true;
+        }
+        return AstWalk.Children(node).Any(child => ReadsHidden(child, names, functions));
     }
 
     /// <summary>Whether each row of <paramref name="function"/> hides the

@@ -55,6 +55,66 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 Every construct declared below should round-trip through the emitter
 with its docs, fields, and verify assertions intact.</p>
 </blockquote>
+<h2>Functions</h2>
+<div class="decl" id="d-Test.FullCoverage.CanCancel" data-name="cancancel" data-reqs="spec-cancel-001 spec-cancel-002">
+<h3><code>pure CanCancel(status: OrderStatus): Boolean</code></h3>
+<p>Returns whether an order can still be cancelled.</p>
+<p><strong>Fulfills:</strong> <code>SPEC-CANCEL-001</code>, <code>SPEC-CANCEL-002</code></p>
+<p><strong>Rule:</strong> cases of <code>status</code></p>
+<table>
+<thead>
+<tr><th>case</th><th>result</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Draft</code></td><td><code>return true</code></td></tr>
+<tr><td><code>Confirmed</code></td><td><code>return true</code></td></tr>
+<tr><td><code>_</code></td><td><code>return false</code></td></tr>
+</tbody>
+</table>
+<p><em>No run joined these cases to examples.</em></p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>Draft and Confirmed are cancellable</strong> <em>[not run]</em> — fulfills <code>SPEC-CANCEL-002</code>
+<ul>
+<li><code>OrderStatus.Draft</code> == true</li>
+<li><code>OrderStatus.Paid</code> == false</li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="decl" id="d-Test.FullCoverage.SubmitOrder" data-name="submitorder" data-missing="obligations invalidstatetransition">
+<h3><code>contextual SubmitOrder(order: Order): Order</code></h3>
+<p>Records the submission of a draft order by emitting a tracking event.
+The Status change itself goes through the Confirm transition — a direct
+<code>with { Status: … }</code> write is rejected (TRULIC2092) because Status is
+governed by the transitions block.</p>
+<p><strong>Rejects:</strong> <code>OrderError</code></p>
+<p><strong>Uses capabilities:</strong> <code>Moment</code></p>
+<p><strong>Rule:</strong> cases of <code>order.Status</code></p>
+<table>
+<thead>
+<tr><th>case</th><th>result</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Draft</code></td><td><code>{ emit OrderEvent.OrderPlaced(order.Id); return order; }</code></td></tr>
+<tr><td><code>_</code></td><td><code>reject OrderError.InvalidStateTransition { From: "NonDraft", To: "Confirmed" }</code></td></tr>
+</tbody>
+</table>
+<p><em>No run joined these cases to examples.</em></p>
+</div>
+<div class="decl" id="d-Test.FullCoverage.AnonymizeEmail" data-name="anonymizeemail" data-tags="pii public">
+<h3><code>pure AnonymizeEmail(email: @PII String): @Public String</code></h3>
+<p>Strips personal data; the return contract proves the output is clean.</p>
+<p><strong>Rule:</strong> <code>"REDACTED"</code></p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>declassified output</strong> <em>[not run]</em>
+<ul>
+<li><code>[redacted]</code> is "REDACTED" not tagged [@PII]</li>
+</ul>
+</li>
+</ul>
+</div>
 <h2>Tags</h2>
 <table>
 <thead>
@@ -264,42 +324,6 @@ flowchart LR
 <li><strong>lifecycle</strong> <em>[not run]</em> — fulfills <code>SPEC-LIFE-001</code>
 <ul>
 <li><code>Confirm(Order.Draft)</code> is { Status: OrderStatus.Confirmed }</li>
-</ul>
-</li>
-</ul>
-</div>
-<h2>Functions</h2>
-<div class="decl" id="d-Test.FullCoverage.CanCancel" data-name="cancancel" data-reqs="spec-cancel-001 spec-cancel-002">
-<h3><code>pure CanCancel(status: OrderStatus): Boolean</code></h3>
-<p>Returns whether an order can still be cancelled.</p>
-<p><strong>Fulfills:</strong> <code>SPEC-CANCEL-001</code>, <code>SPEC-CANCEL-002</code></p>
-<p><strong>Verified behaviors:</strong></p>
-<ul>
-<li><strong>Draft and Confirmed are cancellable</strong> <em>[not run]</em> — fulfills <code>SPEC-CANCEL-002</code>
-<ul>
-<li><code>OrderStatus.Draft</code> == true</li>
-<li><code>OrderStatus.Paid</code> == false</li>
-</ul>
-</li>
-</ul>
-</div>
-<div class="decl" id="d-Test.FullCoverage.SubmitOrder" data-name="submitorder" data-missing="obligations invalidstatetransition">
-<h3><code>contextual SubmitOrder(order: Order): Order</code></h3>
-<p>Records the submission of a draft order by emitting a tracking event.
-The Status change itself goes through the Confirm transition — a direct
-<code>with { Status: … }</code> write is rejected (TRULIC2092) because Status is
-governed by the transitions block.</p>
-<p><strong>Rejects:</strong> <code>OrderError</code></p>
-<p><strong>Uses capabilities:</strong> <code>Moment</code></p>
-</div>
-<div class="decl" id="d-Test.FullCoverage.AnonymizeEmail" data-name="anonymizeemail" data-tags="pii public">
-<h3><code>pure AnonymizeEmail(email: @PII String): @Public String</code></h3>
-<p>Strips personal data; the return contract proves the output is clean.</p>
-<p><strong>Verified behaviors:</strong></p>
-<ul>
-<li><strong>declassified output</strong> <em>[not run]</em>
-<ul>
-<li><code>[redacted]</code> is "REDACTED" not tagged [@PII]</li>
 </ul>
 </li>
 </ul>

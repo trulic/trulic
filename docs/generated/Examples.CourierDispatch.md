@@ -10,26 +10,7 @@
 > is loaded from the parcel list in order, and a parcel that does not fit in
 > the room left stays behind.
 
-## Unions
-
-### `Dispatch`
-
-The outcome of a dispatch: the courier who gets the job, or none.
-
-- **`Assigned`(CourierId: String)**
-- **`Unassigned`**
-
-## Shapes
-
-### `Courier`
-
-A courier as the dispatch rules see one.
-
-| Field | Type |
-|-------|------|
-| `Id` | `String` |
-| `DistanceKm` | `Integer` |
-| `Free` | `Boolean` |
+**Claims:** verified
 
 ## Functions
 
@@ -37,6 +18,22 @@ A courier as the dispatch rules see one.
 
 The nearest free courier within the radius; of two equally near, the one
 listed first. Nobody qualifying leaves the job unassigned.
+
+**Rule:**
+
+<details><summary>Source</summary>
+
+```trulic
+{
+    let candidates = couriers.filter(c => c.Free && c.DistanceKm <= radiusKm);
+    return match candidates.min(c => c.DistanceKm) {
+        Some(c) => Dispatch.Assigned(c.Id)
+        None => Dispatch.Unassigned
+    };
+}
+```
+
+</details>
 
 **Verified behaviors:**
 
@@ -59,14 +56,21 @@ listed first. Nobody qualifying leaves the job unassigned.
 
 A queued job goes to the first free courier in queue order, however far.
 
+**Rule:** cases of `queue.filter(c => c.Free).Head`
+
+| case | result | shown by |
+|---|---|---|
+| `Some(c)` | `Dispatch.Assigned(c.Id)` | ["a busy courier ahead in the queue is passed over", row 1](Examples.CourierDispatch.md#/functions/FirstInQueue/verify/1/row/1), ["queue order wins over distance", row 1](Examples.CourierDispatch.md#/functions/FirstInQueue/verify/2/row/1) |
+| `None` | `Dispatch.Unassigned` | ["nobody free", row 1](Examples.CourierDispatch.md#/functions/FirstInQueue/verify/3/row/1) |
+
 **Verified behaviors:**
 
 - **a busy courier ahead in the queue is passed over** _[verified]_
-  - `[CourierAt("busy", 1, false), CourierAt("free", 9, true)]` == Dispatch.Assigned("free") — inferred: `[CourierAt("busy", 1, false), CourierAt("free", 9, true)]: List<Courier>`
+  - <a id="/functions/FirstInQueue/verify/1/row/1"></a>`[CourierAt("busy", 1, false), CourierAt("free", 9, true)]` == Dispatch.Assigned("free") — inferred: `[CourierAt("busy", 1, false), CourierAt("free", 9, true)]: List<Courier>`
 - **queue order wins over distance** _[verified]_
-  - `[CourierAt("far", 9, true), CourierAt("near", 2, true)]` == Dispatch.Assigned("far") — inferred: `[CourierAt("far", 9, true), CourierAt("near", 2, true)]: List<Courier>`
+  - <a id="/functions/FirstInQueue/verify/2/row/1"></a>`[CourierAt("far", 9, true), CourierAt("near", 2, true)]` == Dispatch.Assigned("far") — inferred: `[CourierAt("far", 9, true), CourierAt("near", 2, true)]: List<Courier>`
 - **nobody free** _[verified]_
-  - `[CourierAt("busy", 1, false)]` == Dispatch.Unassigned — inferred: `[CourierAt("busy", 1, false)]: List<Courier>`
+  - <a id="/functions/FirstInQueue/verify/3/row/1"></a>`[CourierAt("busy", 1, false)]` == Dispatch.Unassigned — inferred: `[CourierAt("busy", 1, false)]: List<Courier>`
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
@@ -75,6 +79,8 @@ A queued job goes to the first free courier in queue order, however far.
 ### `pure ByDistance(couriers: List<Courier>): List<String>`
 
 The ids of the couriers, nearest first, for the dispatcher's screen.
+
+**Rule:** `couriers.sort(c => c.DistanceKm).map(c => c.Id)`
 
 **Verified behaviors:**
 
@@ -90,6 +96,8 @@ The ids of the couriers, nearest first, for the dispatcher's screen.
 The room left in a van after loading the parcels in list order. A parcel
 that does not fit in the room left stays behind, and loading goes on with
 the next.
+
+**Rule:** `parcelsKg.fold(capacityKg, room => kg => if (kg <= room) { room - kg } else { room })`
 
 **Verified behaviors:**
 
@@ -111,6 +119,8 @@ the next.
 Whether the zone is staffed: some courier is free, and every courier is
 within the zone's radius.
 
+**Rule:** `couriers.any(c => c.Free) && couriers.all(c => c.DistanceKm <= radiusKm)`
+
 **Verified behaviors:**
 
 - **a free courier, everyone inside** _[verified]_
@@ -130,6 +140,8 @@ within the zone's radius.
 
 Whether more than half the fleet is free.
 
+**Rule:** `couriers.count(c => c.Free) * 2 > couriers.Length`
+
 **Verified behaviors:**
 
 - **two of three free** _[verified]_
@@ -141,6 +153,27 @@ Whether more than half the fleet is free.
 
 **Mutation:** 2 variants · 2 by rows
 
+## Unions
+
+### `Dispatch`
+
+The outcome of a dispatch: the courier who gets the job, or none.
+
+- **`Assigned`(CourierId: String)**
+- **`Unassigned`**
+
+## Shapes
+
+### `Courier`
+
+A courier as the dispatch rules see one.
+
+| Field | Type |
+|-------|------|
+| `Id` | `String` |
+| `DistanceKm` | `Integer` |
+| `Free` | `Boolean` |
+
 ## Private
 
 Only this module uses these declarations: another module cannot import them, and the host cannot call or name them.
@@ -148,6 +181,8 @@ Only this module uses these declarations: another module cannot import them, and
 ### `private pure CourierAt(id: String, distanceKm: Integer, free: Boolean): Courier`
 
 A courier at a distance from the pickup, free or busy.
+
+**Rule:** `Courier { Id: id, DistanceKm: distanceKm, Free: free }`
 
 **Evidence:** no decision · CC 1
 
