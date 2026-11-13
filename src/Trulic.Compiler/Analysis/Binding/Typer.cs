@@ -970,7 +970,7 @@ internal sealed partial class Typer
         SomeExpr some => [some.Value],
         ListExpr list => list.Elements,
         CallExpr repeat when ListBuilders.IsRepeat(repeat) => [repeat.Arguments[0]],
-        CallExpr added when ListBuilders.AddedTo(added) is var (_, item) => [item],
+        CallExpr added when ListBuilders.AddedTo(added) is var (receiver, item) => [receiver, item],
         // A `map` callback's result is an element of the list it builds.
         CallExpr { Target: MemberAccessExpr { MemberName: var member }, Arguments: [LambdaExpr mapper] }
             when IntrinsicCallSignatures.CollectionOperation(member) is { ResultKind: CollectionResultKind.LambdaList } =>
@@ -2519,12 +2519,12 @@ internal sealed partial class Typer
         private BoundType? Results(IEnumerable<AstNode> results, AstNode branch)
         {
             var types = new List<BoundType>();
-            foreach (var result in results.SelectMany(ResultFlow.Leaves))
+            foreach (var result in results.SelectMany(ResultFlow.Results))
             {
-                if (result is ReturnStatement or RejectStatement) continue;
-                if (_typed.TypeOf(result) is not { } type)
+                if (result.Node is ReturnStatement or RejectStatement) continue;
+                if (_typed.TypeOf(result.Node) is not { } type)
                     return null;
-                types.Add(type);
+                types.Add(result.Whole(type, _analysis));
             }
             if (ExpressionTypes.CommonType(types, _analysis) is { } common) return common;
             BoundType? join = null;
