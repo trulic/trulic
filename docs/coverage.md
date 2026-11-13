@@ -572,13 +572,16 @@ sources through `TRULIC3005`, so the `trulic` job uploads the report as the
 `trulic-source-coverage` artifact and the C# gate's totals count only the C#
 suites (`.github/workflows/dotnet-tests.yml`,
 `WorkflowCoverageMergeTests.TheTrulicSourceReport_IsUploaded_AndLeftOutOfTheMerge`).
-The independent `suites` and `e2e` lanes retain their complete test projects.
-E2E restores and builds the full solution so
-`DocCommentOwnershipTests.EveryDocumentedMember_HasExactlyOneSummary` reads
-every project's generated documentation. The other lane builds its project closures.
+The `suites` lane runs its complete test projects. The `e2e` shards together
+run the complete E2E project, and
+`WorkflowCoverageMergeTests.E2EShards_AreDisjointAndComplete` checks that each
+E2E test runs in exactly one shard. Each E2E shard restores and builds the full
+solution so `DocCommentOwnershipTests.EveryDocumentedMember_HasExactlyOneSummary`
+reads every project's generated documentation. The `suites` lane builds its
+project closures.
 `WorkflowCoverageMergeTests.CoverageInputs_RequireEveryProducerReportAndRejectExtras`
-checks that the merge requires every C# report from these lanes and each
-verification shard.
+checks that the merge requires every C# report from these lanes, each E2E shard
+and each verification shard.
 
 ### Do not merge with `dotnet-coverage merge`
 

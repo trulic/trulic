@@ -54,7 +54,6 @@ public class WorkflowCoverageMergeTests
         {
             Assert.Equal("github.event.pull_request.draft == false", WorkflowYaml.Scalar(lane, "if"));
             Assert.Null(WorkflowYaml.Child(lane, "needs"));
-            Assert.Null(WorkflowYaml.Child(lane, "strategy"));
             var environment = Assert.IsType<YamlMappingNode>(WorkflowYaml.Child(lane, "env"));
             Assert.Equal(new[] { "CI_PERF_BUILD_ARGS", "CI_PERF_DISABLED", "CI_PERF_PR_HEAD", "CI_PERF_TEST_ARGS" },
                 environment.Children.Keys.Cast<YamlScalarNode>().Select(key => key.Value).Order(StringComparer.Ordinal));
@@ -69,6 +68,7 @@ public class WorkflowCoverageMergeTests
             Assert.Equal("true", WorkflowYaml.Scalar(upload, "continue-on-error"));
             Assert.Equal("7", WorkflowYaml.Scalar(WorkflowYaml.Child(upload, "with"), "retention-days"));
         }
+        Assert.Null(WorkflowYaml.Child(suites, "strategy"));
         Assert.Equal(new[] { "Trulic.Compiler.Tests", "Trulic.Lsp.Tests", "Trulic.Cli.Tests", "Trulic.Testing.Tests" }
             .Select(project => $"source .github/ci/measure.sh\ndotnet build src/{project}/{project}.csproj -c Release $CI_PERF_BUILD_ARGS"),
             Steps(suites).Select(step => WorkflowYaml.Scalar(step, "run"))
@@ -89,7 +89,7 @@ public class WorkflowCoverageMergeTests
         var e2eStep = Assert.Single(Steps(e2e!), step => WorkflowYaml.Scalar(step, "name") == "E2E Tests");
         Assert.Equal("UTC", WorkflowYaml.Scalar(WorkflowYaml.Child(e2eStep, "env"), "TZ"));
         Assert.Equal(
-            "source .github/ci/measure.sh\ndotnet-coverage collect -f cobertura -o coverage/e2e.xml \\\n  \"dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release $CI_PERF_TEST_ARGS\"",
+            "source .github/ci/measure.sh\ndotnet-coverage collect -f cobertura -o \"coverage/e2e-${{ matrix.name }}.xml\" \\\n  \"dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release --filter \\\"${{ matrix.filter }}\\\" $CI_PERF_TEST_ARGS -- RunConfiguration.TreatNoTestsAsError=true\"",
             WorkflowYaml.Scalar(e2eStep, "run")!.Trim());
         var commands = Steps(suites).Select(step => WorkflowYaml.Scalar(step, "run"))
             .Where(script => script?.Contains("dotnet test ", StringComparison.Ordinal) == true)
@@ -133,7 +133,7 @@ public class WorkflowCoverageMergeTests
             }
             else expected.AddRange(path.Split('\n', StringSplitOptions.RemoveEmptyEntries));
         }
-        Assert.Equal(5, expected.Count);
+        Assert.Equal(7, expected.Count);
         var gate = WorkflowYaml.Child(jobs, "test")!;
         var steps = Steps(gate).ToList();
         var check = Assert.Single(steps, step => WorkflowYaml.Scalar(step, "name") == "Require complete coverage inputs");
@@ -153,6 +153,59 @@ public class WorkflowCoverageMergeTests
         var empty = RunComparison(Gate(), check, expected, _ => "");
         Assert.NotEqual(0, empty.Exit);
         Assert.Contains("empty coverage input", empty.Output);
+    }
+
+    /// <summary>
+    /// The <c>e2e</c> shards run every test of this assembly once. The
+    /// population is every test method this assembly declares, read by
+    /// reflection, not the shard filters; each filter is evaluated as the test
+    /// platform does (a case-insensitive substring of the fully-qualified
+    /// name). A term both named shards hold runs a test twice; a letter
+    /// <c>rest</c> leaves out runs it in no shard.
+    /// </summary>
+    [Fact]
+    public void E2EShards_AreDisjointAndComplete()
+    {
+        var e2e = WorkflowYaml.Child(WorkflowYaml.Child(WorkflowYaml.Root(WorkflowPath), "jobs"), "e2e");
+        var matrix = WorkflowYaml.Child(WorkflowYaml.Child(e2e, "strategy"), "matrix");
+        Assert.Equal("false", WorkflowYaml.Scalar(WorkflowYaml.Child(e2e, "strategy"), "fail-fast"));
+        Assert.Equal(new[] { "include" }, Assert.IsType<YamlMappingNode>(matrix).Children.Keys.Select(key => ((YamlScalarNode)key).Value));
+        var shards = Assert.IsType<YamlSequenceNode>(WorkflowYaml.Child(matrix, "include")).Children
+            .Select(row => (Name: WorkflowYaml.Scalar(row, "name")!, Filter: WorkflowYaml.Scalar(row, "filter")!)).ToList();
+        Assert.Equal("rest", shards[^1].Name);
+        Assert.True(shards.Count >= 2, "the e2e job holds no named shard");
+        Assert.Equal(shards.Count, shards.Select(shard => shard.Name).Distinct(StringComparer.Ordinal).Count());
+
+        // The rest shard is the complement of the named shards' terms, spelled in full.
+        var named = shards.SkipLast(1).SelectMany(shard => Clauses(shard.Filter, '|', "~")).ToList();
+        Assert.Equal(named.Order(StringComparer.Ordinal), Clauses(shards[^1].Filter, '&', "!~").Order(StringComparer.Ordinal));
+
+        var tests = typeof(WorkflowCoverageMergeTests).Assembly.GetTypes()
+            .Where(type => type.IsClass && !type.IsAbstract)
+            .SelectMany(type => type.GetMethods()
+                .Where(method => method.IsDefined(typeof(FactAttribute), inherit: true))
+                .Select(method => type.FullName + "." + method.Name))
+            .Distinct(StringComparer.Ordinal).ToList();
+        Assert.Contains(typeof(WorkflowCoverageMergeTests).FullName + "." + nameof(E2EShards_AreDisjointAndComplete), tests);
+        var unshardedTests = tests.Where(test => shards.Count(shard => Selects(shard.Filter, test)) != 1)
+            .Select(test => test + ": " + string.Join(", ", shards.Where(shard => Selects(shard.Filter, test)).Select(shard => shard.Name)))
+            .ToList();
+        Assert.True(unshardedTests.Count == 0, "each test must run in exactly one e2e shard:\n" + string.Join("\n", unshardedTests));
+        foreach (var shard in shards)
+            Assert.True(tests.Any(test => Selects(shard.Filter, test)), $"e2e shard {shard.Name} selects no test");
+
+        static IEnumerable<string> Clauses(string filter, char separator, string operation) =>
+            filter.Split(separator).Select(clause =>
+            {
+                var match = Regex.Match(clause, "^FullyQualifiedName" + Regex.Escape(operation) + @"(Trulic\.Compiler\.Tests\.E2E\.[A-Z])$");
+                Assert.True(match.Success, $"`{clause}` is not a `FullyQualifiedName{operation}` term one letter after the namespace");
+                return match.Groups[1].Value;
+            });
+
+        static bool Selects(string filter, string test) =>
+            filter.Contains('&', StringComparison.Ordinal)
+                ? Clauses(filter, '&', "!~").All(term => !test.Contains(term, StringComparison.OrdinalIgnoreCase))
+                : Clauses(filter, '|', "~").Any(term => test.Contains(term, StringComparison.OrdinalIgnoreCase));
     }
 
     private static IEnumerable<YamlMappingNode> Steps(YamlNode job) =>
