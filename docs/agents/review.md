@@ -20,6 +20,7 @@ Rank findings by these consequences, the worst first:
 - Mark a defect in code that the diff does not change as pre-existing.
 - When examples change, check corpus expectations in every consuming test project, including the LSP and extension.
 - Check changed source text as strict UTF-8 when generated punctuation differs across platforms.
+- When authored labels enter a table or link, try CR, LF and CRLF and check the complete row and link target.
 - When verification fixtures add or remove parser entry-point references, run `HarnessAltitudeAuditTests` and refresh its audited counts.
 - When a red run needs a test seam, run the negative control for the removed mechanism again against the seam as it ships. A red run with other wiring does not show that the final test can fail.
 - A change that hides a value in generated output must hide it in every producer of text that can carry it, not only the one it edits. Search for each place that formats the same source, such as a row projection, a caller quote, or a mutation edit, and try a fixture through each.

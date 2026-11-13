@@ -18,6 +18,20 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.38 — The declaration of each outcome owner (#1382)
+
+Each entry of `outcomeOwners[]` names the declaration whose page section
+shows it, so a page prints the evidence of a check, a transition or a fact
+group on its type. Before, only `target` named the owner, and a reader had
+to parse it to find the type.
+
+- `declaration`: the fully qualified name of the function, the checked
+  type, or the shape, entity or union that holds the transition or the
+  fact group.
+- `name` (optional): the transition, with its parameters where its name is
+  overloaded (`Pay()`, `Pay(note: String)`), or the union of the fact
+  group. It is absent for a function and for a declaration's checks.
+
 ## 0.37 — Typed mutation comparison evidence
 
 Mutation variants can carry the comparison kind, both observed outcome kinds,

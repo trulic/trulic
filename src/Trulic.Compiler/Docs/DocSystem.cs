@@ -31,7 +31,7 @@ public sealed record DocSystem(
     IReadOnlyDictionary<string, string> Trackers)
 {
     /// <summary>The version of the artifact shape.</summary>
-    public const string ArtifactVersion = "0.37";
+    public const string ArtifactVersion = "0.38";
 
     /// <summary>The numeric model every module of the system uses.</summary>
     public const string ExactNumericModel = "exact-rational-v1";
@@ -95,6 +95,11 @@ public sealed record DocOutcomeOwner(
     [property: Description("The owner's identity, as evidence and the mutation baseline name it.")]
     string Target,
     DocOutcomeOwnerKind Kind,
+    [property: Description("The fully qualified name of the declaration whose page section shows the owner: the function, the checked type, or the shape, entity or union that holds the transition or fact group.")]
+    string Declaration,
+    [property: DocOptional]
+    [property: Description("The transition, with its parameters where the name is overloaded, or the union of the fact group. Absent for a function and for a declaration's checks.")]
+    string? Name,
     [property: DocRange(1)]
     [property: Description("Cyclomatic complexity.")]
     int Cc,

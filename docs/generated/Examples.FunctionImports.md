@@ -1,7 +1,5 @@
 # Module: Examples.FunctionImports
 
-_Numeric model: `exact-rational-v1` (language reference §4.8)._
-
 ## Rationale
 
 > Demonstrates cross-module function imports and the two call forms
@@ -14,10 +12,6 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
 ### `pure BoundedValue(raw: Integer, lo: Integer, hi: Integer): Integer`
 
 Restricts a raw integer to a valid range using UFCS syntax.
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `ClampError`
 
@@ -34,13 +28,13 @@ Restricts a raw integer to a valid range using UFCS syntax.
 - **crossed bounds are rejected** _[verified]_
   - `(raw: 1, lo: 1, hi: 0)` rejects ClampError.BoundsCrossed
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 4 variants · 4 by rows
+
 ### `pure BoundedValueQualified(raw: Integer, lo: Integer, hi: Integer): Integer`
 
 Same semantics using the qualified call form (module alias prefix).
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `ClampError`
 
@@ -53,15 +47,17 @@ Same semantics using the qualified call form (module alias prefix).
 - **qualified call above range** _[verified]_
   - `(raw: 200, lo: 0, hi: 100)` == 100
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 4 variants · 4 by rows
+
 ## Module evidence
 
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
+**Evidence:** no decision · CC 2
 
-**Mutation:** 8 variants · 8 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 8 variants · 8 by rows
 
 ## Trust
-
-**Totals:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2; mutation: 8 variants · 8 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

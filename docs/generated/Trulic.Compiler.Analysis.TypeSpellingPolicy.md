@@ -1,7 +1,5 @@
 # Module: Trulic.Compiler.Analysis.TypeSpellingPolicy
 
-_Numeric model: `exact-rational-v1` (language reference §4.8)._
-
 ## Rationale
 
 > Each built-in has exactly one spelling (ADR-0038). A name another
@@ -20,10 +18,6 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
 
 The advice the pointing error gives for a foreign spelling of a
 built-in. Empty for a name that is no known foreign spelling.
-
-**Evidence:** 16 outcomes · 16 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 16
-
-**Mutation:** no variants
 
 **Verified behaviors:**
 
@@ -51,6 +45,10 @@ built-in. Empty for a name that is no known foreign spelling.
   - `"Bytes"` == ""
   - `"Invoice"` == ""
 
+**Evidence:** 16 outcomes · 16 by rows · CC 16
+
+**Mutation:** no variants
+
 ### `pure FixedSpelling(name: String): String`
 
 The spelling `trulic compile fix` writes in place of a foreign one.
@@ -58,10 +56,6 @@ Only DateTime has one: it was a Trulic name, and LocalDateTime means
 what it meant. Int64, Int32 and Byte were Trulic names too, but the
 bound a check clause states is the author's. The other spellings never
 compiled, so no source needs them migrated.
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** no variants
 
 **Verified behaviors:**
 
@@ -71,11 +65,11 @@ compiled, so no source needs them migrated.
   - `"Guid"` == ""
   - `"LocalDateTime"` == ""
 
-### `pure ArticleOf(name: String): String`
-
-**Evidence:** 16 outcomes · 16 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 16
+**Evidence:** 2 outcomes · 2 by rows · CC 2
 
 **Mutation:** no variants
+
+### `pure ArticleOf(name: String): String`
 
 **Verified behaviors:**
 
@@ -97,11 +91,11 @@ compiled, so no source needs them migrated.
   - `"Zone"` == "a"
   - `"Invoice"` == ""
 
-### `pure ExactRepresentationMember(name: String): String`
-
-**Evidence:** 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
+**Evidence:** 16 outcomes · 16 by rows · CC 16
 
 **Mutation:** no variants
+
+### `pure ExactRepresentationMember(name: String): String`
 
 **Verified behaviors:**
 
@@ -110,13 +104,13 @@ compiled, so no source needs them migrated.
   - `"Decimal"` == "toDecimalExact()"
   - `"Invoice"` == ""
 
+**Evidence:** 3 outcomes · 3 by rows · CC 3
+
+**Mutation:** no variants
+
 ### `pure DefaultLiteralType(kind: String): String`
 
 The type of an uncaptured literal. Empty means the literal needs a slot.
-
-**Evidence:** 7 outcomes · 7 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 7
-
-**Mutation:** no variants
 
 **Verified behaviors:**
 
@@ -129,15 +123,17 @@ The type of an uncaptured literal. Empty means the literal needs a slot.
   - `"HexByte"` == "Integer"
   - `"unknown"` == ""
 
+**Evidence:** 7 outcomes · 7 by rows · CC 7
+
+**Mutation:** no variants
+
 ## Module evidence
 
-**Evidence:** 44 outcomes · 44 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 44
+**Evidence:** 44 outcomes · 44 by rows · CC 44
 
 **Mutation:** no variants
 
 ## Trust
-
-**Totals:** 44 outcomes · 44 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 44; mutation: no variants
 
 No trust entries.
 

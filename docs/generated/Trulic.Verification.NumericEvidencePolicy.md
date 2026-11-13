@@ -1,16 +1,10 @@
 # Module: Trulic.Verification.NumericEvidencePolicy
 
-_Numeric model: `exact-rational-v1` (language reference §4.8)._
-
 ## Functions
 
 ### `pure AdmitsModel(algebraic: Boolean, realQuantifier: Boolean, completeQuery: Boolean): Boolean`
 
 Concrete Rational evidence requires a complete query and rational assignments.
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 6 variants · 5 by rows · 0 by defect · 0 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -24,13 +18,13 @@ Concrete Rational evidence requires a complete query and rational assignments.
   - `(algebraic: false, realQuantifier: true, completeQuery: false)` == false
   - `(algebraic: true, realQuantifier: true, completeQuery: false)` == false
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 6 variants · 5 by rows · 1 equivalent (Z3)
+
 ### `pure RequiresUniversalDefinedness(unsatisfiable: Boolean, hasOperations: Boolean): Boolean`
 
 An absence query must also prove that excluded operational defects cannot occur.
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 2 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -40,13 +34,13 @@ An absence query must also prove that excluded operational defects cannot occur.
   - `(unsatisfiable: true, hasOperations: false)` == false
   - `(unsatisfiable: true, hasOperations: true)` == true
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 2 variants · 1 by rows · 1 equivalent (Z3)
+
 ### `pure EncodesDecimalGrid(places: Integer): Boolean`
 
 Bounds backend numeral work, not the mathematical value or runtime precision.
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -58,15 +52,17 @@ Bounds backend numeral work, not the mathematical value or runtime precision.
   - `10000000` == false
   - `2147483647` == false
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 1 variants · 1 by rows
+
 ## Module evidence
 
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
+**Evidence:** no decision · CC 3
 
-**Mutation:** 9 variants · 7 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 9 variants · 7 by rows · 2 equivalent (Z3)
 
 ## Trust
-
-**Totals:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3; mutation: 9 variants · 7 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

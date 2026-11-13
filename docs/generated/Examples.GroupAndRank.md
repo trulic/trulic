@@ -1,7 +1,5 @@
 # Module: Examples.GroupAndRank
 
-_Numeric model: `exact-rational-v1` (language reference §4.8)._
-
 ## Rationale
 
 > A group-and-rank rule: sum a measure per key, drop the rows that do not
@@ -23,11 +21,11 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
 
 One media channel's measured traffic.
 
-| Field | Type | Tags | Description |
-|-------|------|------|-------------|
-| `Media` | `String` | — | — |
-| `Impressions` | `Integer` | — | — |
-| `Clicks` | `Integer` | — | — |
+| Field | Type |
+|-------|------|
+| `Media` | `String` |
+| `Impressions` | `Integer` |
+| `Clicks` | `Integer` |
 
 ## Functions
 
@@ -36,28 +34,28 @@ One media channel's measured traffic.
 The placeholder row a reporting feed uses for everything it could not
 attribute. It is not a media channel, so it never ranks.
 
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** no variants
-
 **Verified behaviors:**
 
 - **the placeholder key** _[verified]_
   - `()` == "long tail"
+
+**Evidence:** no decision · CC 1
+
+**Mutation:** no variants
 
 ### `pure Row(media: String, impressions: Integer): MediaImpression`
 
 A row, built from the two fields the ranking reads. Keeps the verify rows
 below short enough to read as claims rather than as construction.
 
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** no variants
-
 **Verified behaviors:**
 
 - **carries its media and impressions** _[verified]_
   - `("svd.se", 10)` == MediaImpression { Media: "svd.se", Impressions: 10, Clicks: 0 }
+
+**Evidence:** no decision · CC 1
+
+**Mutation:** no variants
 
 ### `pure GroupingKey(row: MediaImpression): String`
 
@@ -67,24 +65,20 @@ two spellings of one channel merge.
 The fold is INSIDE the rule because it IS the key. A host cannot pre-fold
 it without already knowing how the rule groups.
 
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** no variants
-
 **Verified behaviors:**
 
 - **two spellings of one channel share a key** _[verified]_
   - `Row("Aftonbladet.se", 1)` == "aftonbladet.se" — inferred: `Row("Aftonbladet.se", 1): MediaImpression`
   - `Row("AFTONBLADET.SE", 1)` == "aftonbladet.se" — inferred: `Row("AFTONBLADET.SE", 1): MediaImpression`
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** no variants
+
 ### `pure Counts(row: MediaImpression): Boolean`
 
 Whether a row counts toward the ranking: it must carry impressions, and it
 must not be the placeholder.
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -95,15 +89,15 @@ must not be the placeholder.
 - **an ordinary row counts** _[verified]_
   - `Row("expressen.se", 90)` == true — inferred: `Row("expressen.se", 90): MediaImpression`
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 3 variants · 3 by rows
+
 ### `pure TotalFor(totals: Map<String, Integer>, key: String): Integer`
 
 A key's running total, or zero when the key is not yet present.
 
 `get` returns an `Option`, consumed by `match` (§3.9.6).
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** no variants
 
 **Verified behaviors:**
 
@@ -112,18 +106,22 @@ A key's running total, or zero when the key is not yet present.
 - **a present key reads its total** _[verified]_
   - `(Map<String, Integer> { "a": 7 }, "a")` == 7
 
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** no variants
+
 ### `pure Accumulate(acc: Map<String, Integer>, row: MediaImpression): Map<String, Integer>`
 
 One row folded into the running totals.
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
 - **adds to the key's running total** _[verified]_
   - `(Map<String, Integer> { "a": 1 }, Row("A", 4))` == Map<String, Integer> { "a": 5 } — inferred: `Row("A", 4): MediaImpression`
+
+**Evidence:** no decision · CC 1
+
+**Mutation:** 1 variants · 1 by rows
 
 ### `pure Totals(rows: List<MediaImpression>): Map<String, Integer>`
 
@@ -134,16 +132,16 @@ absent because an entry is a key beside a value and Trulic has no tuple
 type, so the two projections are read separately and stay aligned by
 sharing one key order.
 
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** no variants
-
 **Verified behaviors:**
 
 - **sums the two spellings into one entry** _[verified]_
   - `[Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60)]` == Map<String, Integer> { "aftonbladet.se": 100 } — inferred: `[Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60)]: List<MediaImpression>`
 - **drops the rows that do not count** _[verified]_
   - `[Row("expressen.se", 0), Row("long tail", 500)]` == Map<String, Integer> {} — inferred: `[Row("expressen.se", 0), Row("long tail", 500)]: List<MediaImpression>`
+
+**Evidence:** no decision · CC 1
+
+**Mutation:** no variants
 
 ### `pure TopMedia(rows: List<MediaImpression>, n: Integer): List<String>`
 
@@ -156,10 +154,6 @@ ascending by code point (§3.1.2) and is what makes a tie between two media
 deterministic rather than arbitrary. `take` is total, so a request for more
 than there are yields everything rather than a defect.
 
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** no variants
-
 **Verified behaviors:**
 
 - **ranks descending and cuts to the top n** _[verified]_
@@ -169,15 +163,17 @@ than there are yields everything rather than a defect.
 - **a cut at zero keeps nothing** _[verified]_
   - `([Row("sv", 10)], 0)` == [] — inferred: `[Row("sv", 10)]: List<MediaImpression>`, `[]: List<String>`
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** no variants
+
 ## Module evidence
 
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 9
+**Evidence:** 2 outcomes · 2 by rows · CC 9
 
-**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 4 variants · 4 by rows
 
 ## Trust
-
-**Totals:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 9; mutation: 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

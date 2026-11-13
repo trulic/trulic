@@ -1,7 +1,5 @@
 # Module: Trulic.Compiler.CodeGen.TypeMappingPolicy
 
-_Numeric model: `exact-rational-v1` (language reference §4.8)._
-
 ## Rationale
 
 > The ABI contract for scalar types: which C# type each Trulic scalar
@@ -25,10 +23,6 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
 
 The C# type a Trulic scalar type name emits as.
 
-**Evidence:** 18 outcomes · 18 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 18
-
-**Mutation:** no variants
-
 **Verified behaviors:**
 
 - **Scalar ABI mapping** _[verified]_
@@ -51,14 +45,14 @@ The C# type a Trulic scalar type name emits as.
   - `"Bytes"` == "TrulicBytes"
   - `"Invoice"` == "Invoice"
 
+**Evidence:** 18 outcomes · 18 by rows · CC 18
+
+**Mutation:** no variants
+
 ### `pure IsOrderable(name: String): Boolean`
 
 Whether the runtime type for a built-in scalar implements IComparable.
 Bytes stays orderless although its host wrapper could gain unrelated members.
-
-**Evidence:** 12 outcomes · 12 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 12
-
-**Mutation:** no variants
 
 **Verified behaviors:**
 
@@ -82,13 +76,13 @@ Bytes stays orderless although its host wrapper could gain unrelated members.
   - `"Collation"` == false
   - `"ExternFault"` == false
 
+**Evidence:** 12 outcomes · 12 by rows · CC 12
+
+**Mutation:** no variants
+
 ### `pure NeedsFieldConverter(name: String, opaque: Boolean): Boolean`
 
 Field types that need Trulic wire handling or exact numeric validation.
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 6 variants · 6 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -106,15 +100,17 @@ Field types that need Trulic wire handling or exact numeric validation.
   - `("String", true)` == true
   - `("T", true)` == true
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 6 variants · 6 by rows
+
 ## Module evidence
 
-**Evidence:** 30 outcomes · 30 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 31
+**Evidence:** 30 outcomes · 30 by rows · CC 31
 
-**Mutation:** 6 variants · 6 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 6 variants · 6 by rows
 
 ## Trust
-
-**Totals:** 30 outcomes · 30 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 31; mutation: 6 variants · 6 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

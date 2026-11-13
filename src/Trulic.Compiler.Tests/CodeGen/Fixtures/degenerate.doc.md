@@ -1,7 +1,5 @@
 # Module: Test.Degenerate
 
-_Numeric model: `exact-rational-v1` (language reference §4.8)._
-
 ## Types
 
 ### `Code`
@@ -22,9 +20,9 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
 
 ### `Tiny`
 
-| Field | Type | Tags | Description |
-|-------|------|------|-------------|
-| `Id` | `Uuid` | — | — |
+| Field | Type |
+|-------|------|
+| `Id` | `Uuid` |
 
 ## Functions
 

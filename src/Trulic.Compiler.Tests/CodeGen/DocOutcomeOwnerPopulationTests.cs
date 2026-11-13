@@ -49,7 +49,9 @@ public class DocOutcomeOwnerPopulationTests
         Assert.Equal(expected, DocOutcomeOwners.Of(module, ModuleAnalysis.Build(module)));
         using var json = System.Text.Json.JsonDocument.Parse(DocRender.Json([module], analysis));
         var projected = json.RootElement.GetProperty("modules")[0].GetProperty("outcomeOwners").EnumerateArray().ToArray();
-        Assert.Equal(expected.Select(o => (o.Target, o.Kind, o.Cc)), projected.Select(o =>
-            (o.GetProperty("target").GetString()!, o.GetProperty("kind").GetString()!, o.GetProperty("cc").GetInt32())));
+        // The doc model keeps the analysis owner's declaration; a function or a check has no label (#1382).
+        Assert.Equal(expected.Select(o => (o.Target, o.Kind, o.Declaration, false, o.Cc)), projected.Select(o =>
+            (o.GetProperty("target").GetString()!, o.GetProperty("kind").GetString()!, o.GetProperty("declaration").GetString()!,
+                o.TryGetProperty("name", out _), o.GetProperty("cc").GetInt32())));
     }
 }

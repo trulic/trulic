@@ -1,7 +1,5 @@
 # Module: Trulic.Verification.SmtEncodingPolicy
 
-_Numeric model: `exact-rational-v1` (language reference §4.8)._
-
 ## Rationale
 
 > The #268 proof-encoding contract: which SMT sort family each Trulic
@@ -121,10 +119,6 @@ Each row here is named, not derived from the scalar ABI table. The ABI
 answers which host type carries a value. This function answers whether the
 encoder has arithmetic for it. `Zone` holds an ABI row and no arithmetic.
 
-**Evidence:** 10 outcomes · 10 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 10
-
-**Mutation:** 10 variants · 10 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
-
 **Verified behaviors:**
 
 - **Sort classification** _[verified]_
@@ -148,6 +142,10 @@ encoder has arithmetic for it. `Zone` holds an ABI row and no arithmetic.
   - `"DayOfWeek"` == SmtSort.Uninterpreted
   - `"LocalDateTime"` == SmtSort.Uninterpreted
 
+**Evidence:** 10 outcomes · 10 by rows · CC 10
+
+**Mutation:** 10 variants · 10 by rows
+
 ### `pure EqualityEncodingFor(typeName: String, declared: TypeDeclKind): EqualityEncoding`
 
 Declared equality for a type name at an SMT equality site. A shape
@@ -156,10 +154,6 @@ whose declared equality this module cannot read refuses. The built-in
 scalar table is reached only for a name nothing declares — deciding by
 name alone would let a hidden entity or a trait borrow the exact `=` of a
 same-named built-in.
-
-**Evidence:** 6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 6
-
-**Mutation:** 5 variants · 5 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -173,15 +167,15 @@ same-named built-in.
   - `("Email", TypeDeclKind.NonAggregate)` == EqualityEncoding.Inexpressible
   - `("Sku", TypeDeclKind.Hidden)` == EqualityEncoding.Inexpressible
 
+**Evidence:** 6 outcomes · 6 by rows · CC 6
+
+**Mutation:** 5 variants · 5 by rows
+
 ### `pure UndeclaredEquality(typeName: String): EqualityEncoding`
 
 Equality for a name nothing in the parsed module set declares: the
 built-in opaque scalars carry their value in the sort element, everything
 else falls to its sort family.
-
-**Evidence:** 11 outcomes · 11 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 11
-
-**Mutation:** 10 variants · 10 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -210,6 +204,10 @@ else falls to its sort family.
   - `"CalendarShiftFault"` == EqualityEncoding.Inexpressible
   - `"T"` == EqualityEncoding.Inexpressible
 
+**Evidence:** 11 outcomes · 11 by rows · CC 11
+
+**Mutation:** 10 variants · 10 by rows
+
 ### `pure PrimitiveEquality(sort: SmtSort): EqualityEncoding`
 
 A name that reaches a primitive sort carries its value in that sort, so
@@ -223,10 +221,6 @@ element sort is opaque and shared, so that answer would relate two lists
 whose Trulic types differ. Refusing keeps the sort change to the claims it
 was made for (#729, ADR-0028).
 
-**Evidence:** 5 outcomes · 5 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 5
-
-**Mutation:** 5 variants · 5 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
-
 **Verified behaviors:**
 
 - **Primitive sorts compare by value** _[verified]_
@@ -235,6 +229,10 @@ was made for (#729, ADR-0028).
   - `SmtSort.BoolSort` == EqualityEncoding.ByValue
   - `SmtSort.Uninterpreted` == EqualityEncoding.Inexpressible
   - `SmtSort.SeqSort` == EqualityEncoding.Inexpressible
+
+**Evidence:** 5 outcomes · 5 by rows · CC 5
+
+**Mutation:** 5 variants · 5 by rows
 
 ### `pure CanCarrySlotObligation(slotSort: SmtSort, termIsWholeNumber: Boolean): Boolean`
 
@@ -248,10 +246,6 @@ integer slot has a width to lose, so there is no obligation for a non-Int
 slot to block. A Decimal result does carry an obligation, against the
 type's value bound rather than a width, and the encoder records that one
 from the RESULT's sort without asking here (#910).
-
-**Evidence:** 5 outcomes · 5 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 5
-
-**Mutation:** no variants
 
 **Verified behaviors:**
 
@@ -268,6 +262,10 @@ from the RESULT's sort without asking here (#910).
   - `(SmtSort.Uninterpreted, false)` == true
   - `(SmtSort.Uninterpreted, true)` == true
 
+**Evidence:** 5 outcomes · 5 by rows · CC 5
+
+**Mutation:** no variants
+
 ### `pure RefusalOwnershipOf(cause: RefusalCause): RefusalOwnership`
 
 Which side of the boundary a refusal cause sits on.
@@ -277,10 +275,6 @@ member with no terms to work over, and a column sort with no datatype. The
 language-intended causes cover civil conversion and unproved checked
 arithmetic definedness. Exact fractional arithmetic has no storage-rounding
 refusal; explicit conversions retain their representability obligations.
-
-**Evidence:** 13 outcomes · 13 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 13
-
-**Mutation:** 13 variants · 13 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -301,13 +295,13 @@ refusal; explicit conversions retain their representability obligations.
   - `RefusalCause.CivilConversion` == RefusalOwnership.LanguageIntended
   - `RefusalCause.DefectFreedomUnproven` == RefusalOwnership.LanguageIntended
 
+**Evidence:** 13 outcomes · 13 by rows · CC 13
+
+**Mutation:** 13 variants · 13 by rows
+
 ### `pure HasDecimalDomain(typeName: String): Boolean`
 
 A runtime Decimal representation carries bounds; Rational arithmetic does not.
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -316,13 +310,13 @@ A runtime Decimal representation carries bounds; Rational arithmetic does not.
   - `"Rational"` == false
   - `"Integer"` == false
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 1 variants · 1 by rows
+
 ### `pure SizeHasHostWidth(receiver: String, member: String): Boolean`
 
 Supplied host collections and text expose a signed 32-bit length.
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 12 variants · 12 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -336,15 +330,17 @@ Supplied host collections and text expose a signed 32-bit length.
   - `(receiver: "Rational", member: "Length")` == false
   - `(receiver: "String", member: "Value")` == false
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 12 variants · 12 by rows
+
 ## Module evidence
 
-**Evidence:** 50 outcomes · 50 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 52
+**Evidence:** 50 outcomes · 50 by rows · CC 52
 
-**Mutation:** 56 variants · 56 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 56 variants · 56 by rows
 
 ## Trust
-
-**Totals:** 50 outcomes · 50 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 52; mutation: 56 variants · 56 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

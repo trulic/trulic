@@ -1,7 +1,5 @@
 # Module: Patterns.Money
 
-_Numeric model: `exact-rational-v1` (language reference §4.8)._
-
 ## Rationale
 
 > Currency-safe monetary arithmetic: every operation either matches
@@ -26,10 +24,10 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
 
 ### `MoneyValue`
 
-| Field | Type | Tags | Description |
-|-------|------|------|-------------|
-| `Amount` | `Rational` | — | — |
-| `Currency` | `String` | — | — |
+| Field | Type |
+|-------|------|
+| `Amount` | `Rational` |
+| `Currency` | `String` |
 
 **Example `TenUsd`**
 
@@ -54,19 +52,15 @@ Currency: "USD"
 
 ### `AllocationShare`
 
-| Field | Type | Tags | Description |
-|-------|------|------|-------------|
-| `Index` | `Integer` | — | — |
-| `Weight` | `Decimal` | — | — |
-| `BaseMinor` | `Rational` | — | — |
+| Field | Type |
+|-------|------|
+| `Index` | `Integer` |
+| `Weight` | `Decimal` |
+| `BaseMinor` | `Rational` |
 
 ## Functions
 
 ### `pure Add(a: MoneyValue, b: MoneyValue): MoneyValue`
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 4 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `MoneyError`
 
@@ -81,11 +75,11 @@ Currency: "USD"
 - **different currency rejects** _[verified]_
   - `(a: MoneyValue.TenUsd, b: MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" }
 
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** 4 variants · 3 by rows · 1 equivalent (Z3)
+
 ### `pure Subtract(a: MoneyValue, b: MoneyValue): MoneyValue`
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `MoneyError`
 
@@ -100,22 +94,22 @@ Currency: "USD"
 - **different currency rejects** _[verified]_
   - `(a: MoneyValue.TenUsd, b: MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" }
 
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** 4 variants · 4 by rows
+
 ### `pure Multiply(money: MoneyValue, factor: Decimal): MoneyValue`
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 1 variants · 0 by rows · 0 by defect · 1 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
 - **scaling by a negative factor flips the sign** _[verified]_
   - `(MoneyValue.TenUsd, -2.0)` is { Amount: -20.00, Currency: "USD" }
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 1 variants · 1 by analysis
+
 ### `pure LessThan(a: MoneyValue, b: MoneyValue): Boolean`
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `MoneyError`
 
@@ -131,11 +125,11 @@ Currency: "USD"
 - **different currency rejects** _[verified]_
   - `(a: MoneyValue.TenUsd, b: MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" }
 
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** 4 variants · 4 by rows
+
 ### `pure GreaterThan(a: MoneyValue, b: MoneyValue): Boolean`
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `MoneyError`
 
@@ -151,6 +145,10 @@ Currency: "USD"
 - **different currency rejects** _[verified]_
   - `(a: MoneyValue.TenUsd, b: MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" }
 
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** 4 variants · 4 by rows
+
 ### `pure Allocate(total: MoneyValue, weights: List<Decimal>): List<MoneyValue>`
 
 Splits `total` across `weights` proportionally without losing or
@@ -163,10 +161,6 @@ units go one each to the parts with the largest remainders; ties
 break toward the earliest part, so the result is deterministic.
 DECISION (minor unit): cents — `unitsPerMajor` 100.0 and `minorUnit`
 0.01 must agree; adjust both for currencies like JPY (1) or BHD (1000).
-
-**Evidence:** 16 outcomes · 16 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 8
-
-**Mutation:** 38 variants · 28 by rows · 0 by defect · 9 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `AllocationError`
 
@@ -193,13 +187,13 @@ DECISION (minor unit): cents — `unitsPerMajor` 100.0 and `minorUnit`
   - `(MoneyValue { Amount: 0.015, Currency: "USD" }, [1.0])` rejects AllocationError.OffGridTotal
   - `(MoneyValue { Amount: 0.01, Currency: "USD" }, [1.0])` == [MoneyValue { Amount: 0.01, Currency: "USD" }]
 
+**Evidence:** 16 outcomes · 16 by rows · CC 8
+
+**Mutation:** 38 variants · 28 by rows · 9 by analysis · 1 equivalent (Z3)
+
 ### `pure AllocateEvenly(total: MoneyValue, parts: Integer): List<MoneyValue>`
 
 Even N-way split: allocation with equal weights.
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `AllocationError`
 
@@ -216,15 +210,15 @@ Even N-way split: allocation with equal weights.
 - **off-grid total rejects** _[verified]_
   - `(MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, 1)` rejects AllocationError.OffGridTotal
 
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** 2 variants · 2 by rows
+
 ### `pure AllocationDrift(total: MoneyValue, weights: List<Decimal>): Rational`
 
 Conservation witness: whatever the weights, the allocated parts sum
 back to the whole — allocation neither creates nor destroys money.
 Kept in the template so the property survives every local edit.
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `AllocationError`
 
@@ -247,15 +241,17 @@ Kept in the template so the property survives every local edit.
   - `(MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, [1.0])` rejects AllocationError.OffGridTotal
   - `(MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, [-1.0])` rejects AllocationError.InvalidWeights("negative weight")
 
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** 4 variants · 4 by rows
+
 ## Module evidence
 
-**Evidence:** 28 outcomes · 28 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 21
+**Evidence:** 28 outcomes · 28 by rows · CC 21
 
-**Mutation:** 61 variants · 49 by rows · 0 by defect · 10 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 61 variants · 49 by rows · 10 by analysis · 2 equivalent (Z3)
 
 ## Trust
-
-**Totals:** 28 outcomes · 28 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 21; mutation: 61 variants · 49 by rows · 0 by defect · 10 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

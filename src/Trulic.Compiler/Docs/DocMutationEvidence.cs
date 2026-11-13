@@ -81,10 +81,11 @@ public sealed record DocMutationCounts(
             Count(DocMutationVerdict.Indistinguishable), Count(DocMutationVerdict.NoIndependentOracle), Count(DocMutationVerdict.Unassessed));
     }
 
+    /// <summary>The variant count and the verdicts that hold a variant, or
+    /// "no variants" (#1280, #1382). The editor's hover reads it too.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public string Summary => Variants == 0 ? "no variants"
-        : $"{Variants} variants · {ByRow} by rows · {ByDefect} by defect · {ByAnalysis} by analysis · {ByProof} by proof · {EquivalentZ3} equivalent (Z3) · {EquivalentSampled} equivalent (Sampled)"
-            + (Survivors > 0 ? $" · {Survivors} survivors" : "")
-            + (NoIndependentOracle > 0 ? $" · {NoIndependentOracle} no independent oracle" : "")
-            + (Unassessed > 0 ? $" · {Unassessed} unassessed" : "");
+        : $"{Variants} variants · " + DocBuckets.Nonzero((ByRow, "by rows"), (ByDefect, "by defect"), (ByAnalysis, "by analysis"),
+            (ByProof, "by proof"), (EquivalentZ3, "equivalent (Z3)"), (EquivalentSampled, "equivalent (Sampled)"),
+            (Survivors, "survivors"), (NoIndependentOracle, "no independent oracle"), (Unassessed, "unassessed"));
 }

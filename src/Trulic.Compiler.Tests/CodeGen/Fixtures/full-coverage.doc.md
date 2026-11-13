@@ -1,7 +1,5 @@
 # Module: Test.FullCoverage
 
-_Numeric model: `exact-rational-v1` (language reference §4.8)._
-
 ## Rationale
 
 > Full-coverage fixture for the documentation pipeline.
@@ -49,9 +47,9 @@ Non-negative monetary amount.
 
 Anything priceable carries a monetary total.
 
-| Field | Type | Tags | Description |
-|-------|------|------|-------------|
-| `Total` | `Money` | — | — |
+| Field | Type |
+|-------|------|
+| `Total` | `Money` |
 
 ## Unions
 
@@ -107,9 +105,9 @@ Satisfies Billable through a field alias.
 
 **Implements:** `Billable`
 
-| Field | Type | Tags | Description |
-|-------|------|------|-------------|
-| `GrandTotal` | `Money` | — | — |
+| Field | Type |
+|-------|------|
+| `GrandTotal` | `Money` |
 
 **Trait mappings:**
 
@@ -117,9 +115,9 @@ Satisfies Billable through a field alias.
 
 ### `OrderCount`
 
-| Field | Type | Tags | Description |
-|-------|------|------|-------------|
-| `Total` | `Integer` | — | — |
+| Field | Type |
+|-------|------|
+| `Total` | `Integer` |
 
 **Built from:** `OrderEvent`
 
@@ -142,12 +140,12 @@ Satisfies Billable through a field alias.
 
 **Identity:** `Id`
 
-| Field | Type | Tags | Description |
-|-------|------|------|-------------|
-| `Id` | `Uuid` | — | — |
-| `Status` | `OrderStatus` | — | — |
-| `Total` | `Money` | — | — |
-| `Items` | `List<LineItem>` | — | — |
+| Field | Type |
+|-------|------|
+| `Id` | `Uuid` |
+| `Status` | `OrderStatus` |
+| `Total` | `Money` |
+| `Items` | `List<LineItem>` |
 
 **Example `Draft`**
 
