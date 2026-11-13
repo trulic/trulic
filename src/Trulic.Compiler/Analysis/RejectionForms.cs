@@ -443,18 +443,6 @@ internal static class RejectionForms
         && ErrorDomainFor(owner, analysis.RejectionDomains) is not null
         && !Binding.ValueHeadedQualifiedNames.KeepsTheStaticReading(path.Parts, fieldType(path.Parts[0]), analysis);
 
-    /// <summary>The type of the value a <see cref="FieldHeaded"/> path
-    /// <paramref name="form"/> reads from a field of <paramref name="fieldType"/>,
-    /// or null where a segment names no member of the type before it.</summary>
-    internal static BoundType? FieldValueType(AstNode form, TypeRef fieldType, ModuleAnalysis analysis)
-    {
-        var parts = ((QualifiedIdentifierExpr)(form is CallExpr call ? call.Target : form)).Parts;
-        var type = analysis.BindType(fieldType);
-        for (var i = 1; i < parts.Count && type is not null; i++)
-            type = analysis.MemberTypeOf(type, parts[i]);
-        return type;
-    }
-
     /// <summary>The domain <paramref name="name"/> denotes as a whole ERROR
     /// TYPE: a declared error or a built-in error union, never an alias. A
     /// <c>rejects</c> clause may name a whole error type, and an alias only

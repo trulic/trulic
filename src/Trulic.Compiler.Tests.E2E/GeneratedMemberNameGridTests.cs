@@ -930,7 +930,8 @@ public sealed class GeneratedMemberNameGridTests
 
     // The record sub-cube crosses both owners, intrinsic/alias routes, forms,
     // field/static binding and independent value/error member existence. Import
-    // identity and composed paths are separate sub-cubes below; transitions are D32's.
+    // identity and composed paths are separate sub-cubes below. Transition
+    // value-channel combinations are excluded.
     public static TheoryData<string, string, string, bool, bool, bool> RecordRouteCells()
     {
         var data = new TheoryData<string, string, string, bool, bool, bool>();
@@ -1125,7 +1126,7 @@ public sealed class GeneratedMemberNameGridTests
     // and without an imported error owner at the intermediate name. This
     // isolates the classifier boundary; only actual/declared final members are
     // crossed here. Missing members and forms use RecordRouteCells. Imported
-    // holders require the visible import owner; new transitions stay PR O.
+    // holders require the visible import owner; transition value channels are excluded.
     public static TheoryData<string, string, bool, bool> ComposedRecordCells()
     {
         var data = new TheoryData<string, string, bool, bool>();

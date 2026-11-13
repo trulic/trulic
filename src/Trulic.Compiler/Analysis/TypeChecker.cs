@@ -1695,7 +1695,7 @@ public sealed partial class TypeChecker
     /// </summary>
     private static Diagnostic? FieldHeadedRejection(
         RejectionForm form, FieldDecl field, string subject, AstNode head, ModuleAnalysis analysis) =>
-        RejectionForms.FieldValueType(head, field.Type, analysis) is not null
+        analysis.Typed.TypeOf(head) is not null
             ? new Diagnostic(
                 DiagnosticCodes.UndeclaredMember,
                 $"Rejection '{form.Spelling}' in {subject} reads its field '{field.Name}', a value; a check rejects with a rejection.",
