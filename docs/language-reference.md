@@ -5638,6 +5638,19 @@ outside the handling form below. A civil conversion that rejects
 a `with` value or the `check` of a declaration, it is **`TRULIC2141`** at the
 conversion. Bind the call in a function body and test its value there.
 
+A `verify` row and an `example` value are lowered as values too, with no
+`rejects` clause and no intents, so a rejecting or emitting call there is
+**`TRULIC2141`** at the call. This holds for each input, the `==` or ordering
+value, an `is { … }` field, an `emits` value and a `rejects` payload, in the
+rows of a function, an alias and a `transitions` block. The subject keyword
+applied in a row, `it(3)`, calls the function under test and is judged as
+that call. The handling form below is not refused: `(6) == match One(3) { v => v }`
+handles a one-owner rejection inside the row. A call to a function whose
+clause names more than one owner, or one that emits, has no handling form,
+so a `match` over it is refused as well. Write the value the call returns
+(`VerifyRowEffectfulCallGridTests`). A `verify … forall` row is not lowered
+(§6.9).
+
 A rejecting call that does not emit and is the SUBJECT of a `match` is the
 handling form (§4.2) and is not propagated: its arms see the kinds and the
 success value.
@@ -7058,7 +7071,8 @@ domain names. Neither replaces explicit labels at the call-shaped row.
 ### 6.1.1 Comparison Expectations
 
 Verify inputs and expected values do not bind the enclosing function's parameters.
-This includes fields of a constructed expectation. A whole-subject `is { … }`
+This includes fields of a constructed expectation. A call in a row that rejects
+or emits is refused outside the handling form (§4.3). A whole-subject `is { … }`
 predicate reads fields of its result; its local binders take precedence.
 `UndefinedReferenceAnalyzerTests.ClosedRoots_DoNotInheritUnrelatedValueBindings`
 and `VerifyPredicateEmitGridTests` pin these scopes.

@@ -1773,6 +1773,10 @@ internal static class GateProvenanceAudit
                 + "carrying the reason nothing outside answers for its members; the verify "
                 + "context axis is closed against the specification-root owner. The separate "
                 + "expression-node claim derives its population from the AST and emitter IL"),
+            ["VerifyRowEffectfulCallGridTests"] = new(
+                StatedUnowned, "TheGrid_HasThisManyCellsInEachOutcome",
+                "the callee-kind and row-position axes are hand-kept, and the class states that "
+                + "a row form the emitter adds is not crossed until a position names it"),
             ["VerifyRowStateScopeTests"] = new(
                 NoClaim, "",
                 "two named fixtures for one measurement, each pinning its own classification "
