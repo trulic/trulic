@@ -436,6 +436,124 @@ public class TyperTests
             && d.Message.Contains("`St.Cancelled` carries a payload", StringComparison.Ordinal)));
     }
 
+    private static List<Diagnostic> PayloadHoles(string position, string member) =>
+        Errors(RejectionPositions.Module(position, member))
+            .Where(d => d.Code == DiagnosticCodes.TypeNotInferred)
+            .ToList();
+
+    /// <summary>A rejection that names a member with fields and writes no
+    /// payload builds no value: the emitted rejection would pass the member
+    /// itself where its payload goes, which the host refused. The rule a body
+    /// already holds (above) holds at every position that writes one.</summary>
+    [Theory]
+    [MemberData(nameof(RejectionPositions.All), MemberType = typeof(RejectionPositions))]
+    public void ARejectionThatNamesAMemberWithFields_OwesItsPayload(string position)
+    {
+        foreach (var (member, help) in new[]
+                 {
+                     ("E.Neg", "write `E.Neg(…)`"),
+                     ("E.Range", "write `E.Range { Lo: …, Hi: … }`"),
+                 })
+        {
+            var hole = Assert.Single(PayloadHoles(position, member));
+            Assert.Equal($"`{member}` carries a payload, so it is no value on its own: {help}", hole.Message);
+            Assert.Equal(RejectionPositions.LocationOf(position, member), (hole.Location.Line, hole.Location.Column));
+        }
+    }
+
+    /// <summary>A member with no fields is the whole value, and a member
+    /// written with its payload is built, at every position.</summary>
+    [Theory]
+    [MemberData(nameof(RejectionPositions.All), MemberType = typeof(RejectionPositions))]
+    public void ARejectionThatIsAValue_IsNoHole(string position)
+    {
+        foreach (var member in new[] { "E.Zero", "E.Neg(0)", "E.Range { Lo: 0, Hi: 1 }" })
+            Assert.Empty(PayloadHoles(position, member));
+    }
+
+    /// <summary>An extern's check runs in its wrapper and builds the
+    /// rejection there, as a function's does.</summary>
+    [Theory]
+    [InlineData("E.Neg", 1)]
+    [InlineData("E.Neg(a)", 0)]
+    [InlineData("E.Zero", 0)]
+    public void AnExternCheck_OwesItsMembersPayload(string member, int holes)
+    {
+        var errors = Errors($$"""
+            extern module Test.Rejection impl "Rejection.impl.cs"
+
+            error E {
+              Neg(At: Integer)
+              Zero
+            }
+
+            public extern F(a: Integer): Result<Integer, E>
+              check a >= 0 rejects {{member}}
+              verify "vector" {
+                (1) == 1
+              }
+            """);
+        Assert.Equal(
+            Enumerable.Repeat("`E.Neg` carries a payload, so it is no value on its own: write `E.Neg(…)`", holes),
+            errors.Where(d => d.Code == DiagnosticCodes.TypeNotInferred).Select(d => d.Message));
+    }
+
+    /// <summary>A row's <c>rejects</c> builds nothing: it names the member it
+    /// expects and says nothing about a field it does not write
+    /// (language reference §6.1.3). An alias's row writes no payload at all.</summary>
+    [Theory]
+    [InlineData("""
+        pure F(a: Integer): Integer
+          rejects E
+          check a >= 0 rejects E.Range { Lo: a, Hi: 0 }
+          verify "f" {
+            (1) == 1
+            (2) == 2
+            (-1) rejects E.Range
+            (-2) rejects Range
+            (-3) rejects E.Range { Lo: -3 }
+          }
+        { return a; }
+        """)]
+    [InlineData("""
+        type Count: Integer
+          check value >= 0 rejects E.Range { Lo: value, Hi: 0 }
+          verify "c" {
+            (1) == 1
+            (-1) rejects E.Range
+          }
+        """)]
+    [InlineData("""
+        union Status {
+          Open
+          Paid
+
+          transitions {
+            init Open
+            Go(n: Integer): Open => Paid
+              check n > 0 rejects E.Range { Lo: n, Hi: 0 }
+
+            verify "go" {
+              Go(Open, 1) == Paid
+              Go(Open, 0) rejects E.Range
+              Go(Open, -1) rejects E.Range { Hi: 0 }
+            }
+          }
+        }
+        """)]
+    public void ARowThatExpectsAMemberWithFields_OwesNoPayload(string declaration)
+    {
+        Assert.Empty(Errors($"""
+            module Test.Rejection
+
+            error E {"{"}
+              Range(Lo: Integer, Hi: Integer)
+            {"}"}
+
+            {declaration}
+            """));
+    }
+
     [Fact]
     public void ACallOfARejectingFunctionOnItsFirstArgument_IsItsSuccessType()
     {

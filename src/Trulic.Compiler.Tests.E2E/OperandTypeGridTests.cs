@@ -1170,6 +1170,13 @@ public class OperandTypeGridTests
             + "the union declares none; the `transition-update` position crosses the walk on a shape",
             CoveredBy: null),
 
+        // An error's case in a braced payload, judged only for a field whose
+        // type name means another declaration here: an identity question, not
+        // a scalar landing site, crossed by its own grid.
+        ["ErrorDecl"] = new("a braced payload of an `error` case, read for a field typed by another "
+            + "module's declaration of the same name; no scalar lands there that the cells could cross",
+            nameof(RejectionPayloadOwnerTypeTests)),
+
         // A byte string's member declares its argument slot in the table that
         // owns the member rather than in a signature, so the pair under test is
         // not a declared one this grid can cross.

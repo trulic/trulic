@@ -469,7 +469,7 @@ public sealed partial class TypeChecker
                 CheckExpectationBareVariants(
                     assertion.Expected, ExternContracts.GetSuccessType(fn), $"function '{fn.Name}'",
                     analysis, moduleFunctions, equalityValueChecked: true,
-                    ExternContracts.GetEffectiveRejects(fn)?.Name, emptyScope, rowKind);
+                    ExternContracts.GetEffectiveRejects(fn)?.Name, emptyScope, rowKind, subject: fn);
 
                 foreach (var input in assertion.Inputs)
                 {

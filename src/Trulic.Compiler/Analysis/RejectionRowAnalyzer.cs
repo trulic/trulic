@@ -47,7 +47,8 @@ public static class RejectionRowAnalyzer
         string Subject,
         HashSet<string>? AliasRejections = null,
         bool TransitionRow = false,
-        IReadOnlyList<(string Module, TypeAliasDecl Alias)>? AliasChain = null);
+        IReadOnlyList<(string Module, TypeAliasDecl Alias)>? AliasChain = null,
+        ChannelSet? Channels = null);
 
     /// <summary>
     /// <paramref name="scopeModules"/> is the module set the analysis runs
@@ -82,6 +83,29 @@ public static class RejectionRowAnalyzer
 
             if (row.AliasRejections is { } aliasRejections)
             {
+                // The owner is judged first, as every other row's is: one its
+                // qualifier does not bring in names no error at all, which
+                // is a different defect from a member the checks do not
+                // declare.
+                if (RejectionForms.Resolve(row.Value) is { Owner: not null } qualified
+                    && RejectionHeads.Judge(qualified, ChannelSet.Empty, names)
+                        is { Verdict: HeadVerdict.UnknownOwner })
+                {
+                    yield return new Diagnostic(
+                        DiagnosticCodes.UndefinedType,
+                        $"Verify row rejects '{qualified.Spelling}', but "
+                        + $"'{qualified.Owner}' is not a declared error type; "
+                        + $"{row.Subject} rejects only what its checks declare.",
+                        DiagnosticSeverity.Error,
+                        row.Value.Location)
+                    {
+                        Help = qualified.OwnerPrefix is { } prefix
+                            ? $"'{prefix}' does not bring '{qualified.OwnerType}' into scope. "
+                              + "A qualifier reaches only the names its import brings in."
+                            : null,
+                    };
+                    continue;
+                }
                 var identity = AliasRejectionKinds.RowIdentity(row.Value, row.AliasChain ?? [], names)
                     ?? CommonEmitter.ResolveVariantName(row.Value);
                 if (!aliasRejections.Contains(identity))
@@ -117,7 +141,11 @@ public static class RejectionRowAnalyzer
                 continue;
             }
 
-            var target = RejectionForms.ResolveTarget(row.Value, row.Channel, names);
+            // A function's row resolves against every channel of its clause
+            // (language reference §4.2); a block's or a group's has one.
+            var target = row.Channels is { } channels
+                ? RejectionForms.ResolveTarget(row.Value, channels, names)
+                : RejectionForms.ResolveTarget(row.Value, row.Channel, names);
             switch (target.Kind)
             {
                 // The owner is named as WRITTEN, qualifier included. A prefix
@@ -142,15 +170,27 @@ public static class RejectionRowAnalyzer
                     break;
 
                 case RejectionTargetKind.UnknownMember:
+                {
+                    // A bare name outside a clause of several channels is
+                    // outside all of them, and the help lists what they carry.
+                    var several = target.Form.Owner is null && row.Channels is { ListsChannels: true };
                     yield return new Diagnostic(
                         DiagnosticCodes.ClosedRejectionSetViolation,
                         $"Rejection '{target.Form.Variant}' is not a variant of "
-                        + $"'{target.Domain?.Name ?? row.Channel}' in {row.Subject}.",
+                        + $"'{(several ? row.Channel : target.Domain?.Name ?? row.Channel)}' in {row.Subject}.",
                         DiagnosticSeverity.Error,
                         row.Value.Location)
                     {
-                        Help = DeclaredMembersHelp(target.Domain, row.Channel),
+                        Help = several
+                            ? $"'{row.Channel}' carries: " + string.Join(", ", row.Channels!.Kinds.Select(k => k.Spelling)) + "."
+                            : DeclaredMembersHelp(target.Domain, row.Channel!),
                     };
+                    break;
+                }
+
+                // Two channels carry a bare member: the contract rules report
+                // it once (TRULIC2170).
+                case RejectionTargetKind.Ambiguous:
                     break;
 
                 // A member of another error type is a claim the call can never
@@ -379,11 +419,12 @@ public static class RejectionRowAnalyzer
             {
                 case FunctionDecl fn:
                 {
-                    var channel = ExternContracts.GetEffectiveRejects(fn)?.Name;
+                    var channels = RejectionChannels.Of(fn, names.Domains);
+                    var channel = channels.IsEmpty ? null : channels.Spelling;
                     var subject = $"function '{fn.Name}'";
                     foreach (var assertion in VariantConstructionAnalyzer.AssertionsOf(fn))
                         if (assertion.Expected.RejectsValue is { } value)
-                            yield return new Row(value, channel, subject);
+                            yield return new Row(value, channel, subject, Channels: channels.IsEmpty ? null : channels);
                     break;
                 }
 

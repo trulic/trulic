@@ -90,6 +90,47 @@ public class RejectionRowAnalyzerTests
     }
 
     /// <summary>
+    /// A row resolves against every channel of its function's clause, as its
+    /// check does (language reference §4.2): a bare member of a later channel
+    /// is that channel's, and a bare name none carries names the clause and
+    /// lists every member it carries (D-R18).
+    /// </summary>
+    [Theory]
+    [InlineData("(5) rejects Spare", null)]
+    [InlineData("(5) rejects Missing", "'E | F' carries: E.Zero, F.Spare.")]
+    public void ARowUnderSeveralChannels_ResolvesInEveryChannel(string row, string? help)
+    {
+        var diagnostics = Analyze($$"""
+            module Test.Rows
+
+            error E {
+              Zero
+            }
+
+            error F {
+              Spare
+            }
+
+            pure G(a: Integer): Integer
+              rejects E | F
+              verify "g" {
+                (1) == 1
+                {{row}}
+              }
+            { return a; }
+            """);
+        if (help is null)
+        {
+            Assert.Empty(diagnostics);
+            return;
+        }
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.ClosedRejectionSetViolation, diagnostic.Code);
+        Assert.Equal("Rejection 'Missing' is not a variant of 'E | F' in function 'G'.", diagnostic.Message);
+        Assert.Equal(help, diagnostic.Help);
+    }
+
+    /// <summary>
     /// A member of a DIFFERENT error type is a row that can never hold, not a
     /// malformed program: the manifest fails it and names the declared channel.
     /// Reporting it here as well would refuse a legal, if false, claim.

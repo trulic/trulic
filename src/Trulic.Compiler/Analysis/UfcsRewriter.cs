@@ -2057,7 +2057,15 @@ internal static class UfcsRewriter
                 var bareConstructUnion = BareVariantUnion(construct);
                 return construct with
                 {
-                    Type = bareConstructUnion is not null
+                    // A rejection head is written as its author could write
+                    // it, `E.Range { … }`: the contract rules read the owner
+                    // from the spelling.
+                    Type = bareConstructUnion is not null && IsBareRejectionHead(construct)
+                        ? construct.Type with
+                        {
+                            Name = $"{EmittedUnionName(bareConstructUnion.Name, bareConstructUnion.DeclaringModule)}.{construct.Type.Name}",
+                        }
+                        : bareConstructUnion is not null
                         ? construct.Type with
                         {
                             Name = $"{EmittedUnionName(bareConstructUnion.Name, bareConstructUnion.DeclaringModule)}"
@@ -5040,6 +5048,13 @@ internal static class UfcsRewriter
                 return call;
         }
     }
+
+    /// <summary>Whether <paramref name="node"/> is a bare rejection head the
+    /// table resolved (<see cref="BareVariantValue.RejectionHead"/>).</summary>
+    private static bool IsBareRejectionHead(AstNode node) =>
+        _bareVariantValues is { Count: > 0 } resolved
+        && resolved.TryGetValue(TypeChecker.BareVariantNameLocation(node), out var value)
+        && value.RejectionHead;
 
     /// <summary>The union a bare variant value resolved to, or null — see
     /// <see cref="_bareVariantValues"/>.</summary>

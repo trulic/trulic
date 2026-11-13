@@ -58,6 +58,12 @@ public sealed partial class TypeChecker
         IReadOnlyList<ModuleDecl> scope,
         IReadOnlyDictionary<string, ModuleDecl>? lookup)
     {
+        var slotted = SlottedBareRejections(module);
+        // A bare rejection head is judged against its subject's channels,
+        // whatever names the visible domains hold, so no population decides
+        // whether it reaches the binder.
+        if (slotted.Count > 0)
+            return true;
         var variantNames = new HashSet<string>(StringComparer.Ordinal);
         foreach (var domain in VariantDomains.BuildIndex(module, scope, lookup).Domains)
             foreach (var variant in domain.EffectiveVariants)
@@ -70,7 +76,7 @@ public sealed partial class TypeChecker
         {
             if (BareVariantSpelling(node) is { } name
                 && variantNames.Contains(name)
-                && !heads.Contains(node.Location))
+                && (!heads.Contains(node.Location) || slotted.Contains(node.Location)))
             {
                 return true;
             }
@@ -114,6 +120,37 @@ public sealed partial class TypeChecker
     /// key every consumer of <see cref="BareVariants"/> reads.</summary>
     internal static SourceLocation BareVariantNameLocation(AstNode value) =>
         value is CallExpr call ? call.Target.Location : value.Location;
+
+    /// <summary>
+    /// The rejection heads a declared clause slots (language reference
+    /// §4.2): each check of a function, or of an extern whose result names
+    /// its error, and each <c>reject</c> in a function's body. The binder
+    /// gives a bare member there the one channel of the clause that carries
+    /// it; a transitions block declares no error type, so its heads have no
+    /// slot (TRULIC2095).
+    /// </summary>
+    internal static HashSet<SourceLocation> SlottedBareRejections(ModuleDecl module)
+    {
+        var locations = new HashSet<SourceLocation>();
+        foreach (var function in module.Declarations.OfType<FunctionDecl>())
+        {
+            if (ExternContracts.GetEffectiveRejects(function) is null)
+                continue;
+            foreach (var check in function.Checks)
+                Add(check.RejectsExpr);
+            if (function.Body is not null)
+                foreach (var reject in RejectionSites.FindRejectStatements(function.Body))
+                    Add(reject.Error);
+        }
+
+        return locations;
+
+        void Add(AstNode head)
+        {
+            if (BareVariantSpelling(head) is not null)
+                locations.Add(head.Location);
+        }
+    }
 
     /// <summary>
     /// The heads a bare name may spell without being a variant VALUE: a
@@ -180,6 +217,29 @@ public sealed partial class TypeChecker
                     AddHead(value);
         }
         return heads;
+    }
+
+    private HashSet<SourceLocation>? _rejectionHeadLocations;
+
+    /// <summary>The locations of the rejection heads <paramref name="module"/>
+    /// writes: each check's and <c>otherwise</c>'s, each <c>reject</c>'s and
+    /// each row's <c>rejects</c> value — the positions where a name is read as
+    /// a rejection kind rather than as a type.</summary>
+    private HashSet<SourceLocation> RejectionHeadLocations(ModuleDecl module)
+    {
+        if (_rejectionHeadLocations is not null)
+            return _rejectionHeadLocations;
+        var heads = new HashSet<SourceLocation>();
+        foreach (var root in CodeRootEnumerator.Enumerate(module))
+            if (root.Kind == CodeRootKind.RejectionPayload)
+                heads.Add(root.Node.Location);
+        foreach (var root in ExpressionRootEnumerator.EmittedRoots(module))
+            foreach (var reject in RejectionSites.FindRejectStatements(root.Node))
+                heads.Add(reject.Error.Location);
+        foreach (var assertion in AllAssertions(module))
+            if (assertion.Expected.RejectsValue is { } rejected)
+                heads.Add(rejected.Location);
+        return _rejectionHeadLocations = heads;
     }
 
     private static IEnumerable<VerifyAssertion> AllAssertions(ModuleDecl module)
@@ -439,7 +499,8 @@ public sealed partial class TypeChecker
         string? rejectsChannel = null,
         IReadOnlyDictionary<string, string>? rowScope = null,
         string rowKind = "verify",
-        bool patternItemsChecked = false)
+        bool patternItemsChecked = false,
+        FunctionDecl? subject = null)
     {
         var emptyScope = rowScope ?? new Dictionary<string, string>(StringComparer.Ordinal);
         void CheckNested(AstNode value)
@@ -452,7 +513,7 @@ public sealed partial class TypeChecker
         {
             if (expected.RejectsValue is { } rejected)
             {
-                CheckRejectionPayload(rejected, rejectsChannel, emptyScope);
+                CheckRejectionPayload(rejected, rejectsChannel, emptyScope, subject);
                 CheckNested(rejected);
             }
             if (expected.EmitsValues is { } emitted)
@@ -492,16 +553,19 @@ public sealed partial class TypeChecker
     }
 
     /// <summary>The payload values of a <c>rejects</c> expectation fill the
-    /// fields of the member it names, resolved against the subject's channel by
-    /// <see cref="RejectionForms.ResolveTarget"/> — the owner the row's own
-    /// check and its manifest read.</summary>
+    /// fields of the member it names, resolved against the subject's channels
+    /// by <see cref="RejectionForms.ResolveTarget(AstNode, ChannelSet, RejectionScope)"/>
+    /// — every channel of a function's clause, as the row's own check and its
+    /// manifest read.</summary>
     private void CheckRejectionPayload(
-        AstNode rejected, string? channel, IReadOnlyDictionary<string, string> scope)
+        AstNode rejected, string? channel, IReadOnlyDictionary<string, string> scope, FunctionDecl? subject)
     {
         if (channel is null)
             return;
         _rejectionScope ??= RejectionScope.For(_currentModule!, _allModules ?? []);
-        var target = RejectionForms.ResolveTarget(rejected, channel, _rejectionScope.Value);
+        var target = subject is not null
+            ? RejectionForms.ResolveTarget(rejected, RejectionChannels.Of(subject, _rejectionScope.Value.Domains), _rejectionScope.Value)
+            : RejectionForms.ResolveTarget(rejected, channel, _rejectionScope.Value);
         if (target.Kind is not (RejectionTargetKind.Resolved or RejectionTargetKind.ForeignOwner)
             || target.Domain is not { } domain
             || target.Member is not { } member)

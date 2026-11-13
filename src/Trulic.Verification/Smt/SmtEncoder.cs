@@ -59,9 +59,13 @@ internal sealed partial class SmtEncoder : IDisposable
     private readonly List<string> _inlinedCallees = new();
 
     // The channels of each function whose body is being encoded, innermost
-    // last: a `reject` and a landing are read against the clause of the body
-    // they are written in, as the emitted code reads them.
-    private readonly List<ChannelSet> _channelFrames = new();
+    // last, with the scope of the module that declares it: a `reject` and a
+    // landing are read against the clause of the body they are written in,
+    // as the emitted code reads them.
+    private readonly List<(ChannelSet Channels, RejectionScope Scope)> _channelFrames = new();
+
+    // The rejection scope of each function's declaring module.
+    private readonly Dictionary<FunctionDecl, RejectionScope> _scopes = new(ReferenceEqualityComparer.Instance);
 
     // The nodes whose landing the encoder modelled, so a landing it did not
     // reach (one in a `check`, or under a construct it does not encode)
@@ -1787,7 +1791,7 @@ internal sealed partial class SmtEncoder : IDisposable
         if (RejectionForms.Resolve(rejected) is { HasPayload: true })
             throw new EncoderUnknownException("the `rejects` row states a payload, which the SMT tier does not compare");
         var channels = RejectionChannels.Of(Function, _analysis.RejectionDomains);
-        _channelFrames.Add(channels);
+        _channelFrames.Add((channels, ScopeOf(Function)));
         string? wanted;
         var arms = new List<(BoolExpr When, string? Kind)>();
         try
@@ -2026,7 +2030,7 @@ internal sealed partial class SmtEncoder : IDisposable
         if (RejectionForms.Resolve(check.RejectsExpr) is not { } form)
             return ($"#{position}", null, []);
         var kind = _functionsByName.TryGetValue(owner, out var callee)
-            ? KindIn(RejectionChannels.Of(callee, _analysis.RejectionDomains), form)
+            ? KindIn(RejectionChannels.Of(callee, _analysis.RejectionDomains), form, ScopeOf(callee))
             : null;
         if (kind is null)
             return ($"#{position}", null, form.PositionalPayload ?? form.NamedPayload?.Select(a => a.Value).ToList() ?? []);
@@ -2222,7 +2226,7 @@ internal sealed partial class SmtEncoder : IDisposable
         var framed = _rejectionArms is not null;
         var channels = framed ? RejectionChannels.Of(fn, _analysis.RejectionDomains) : null;
         if (framed)
-            _channelFrames.Add(channels!);
+            _channelFrames.Add((channels!, ScopeOf(fn)));
         _bodyDepth++;
         try
         {
@@ -2272,22 +2276,34 @@ internal sealed partial class SmtEncoder : IDisposable
     {
         if (_channelFrames.Count == 0 || RejectionForms.Resolve(written) is not { } form)
             return null;
-        return KindIn(_channelFrames[^1], form)?.Identity;
+        var (channels, scope) = _channelFrames[^1];
+        return KindIn(channels, form, scope)?.Identity;
     }
 
     /// <summary>The kind <paramref name="form"/> names among
-    /// <paramref name="channels"/>, as <see cref="KindIdentity"/> reads it.</summary>
-    private static RejectionKind? KindIn(ChannelSet channels, RejectionForm form)
+    /// <paramref name="channels"/>, as <see cref="KindIdentity"/> reads it: the
+    /// judgment of a written head (<see cref="RejectionHeads"/>) in the scope
+    /// of the module that writes it, so a qualified owner is its qualifier and
+    /// type as one pair, never its last segment.</summary>
+    private static RejectionKind? KindIn(ChannelSet channels, RejectionForm form, RejectionScope scope) =>
+        RejectionHeads.Judge(form, channels, scope) is { Verdict: HeadVerdict.Resolved, Kind: { } kind }
+            ? kind
+            : null;
+
+    /// <summary>The rejection scope of the module that declares
+    /// <paramref name="function"/>: the proved function's own module, or the
+    /// module of a callee it inlines.</summary>
+    private RejectionScope ScopeOf(FunctionDecl function)
     {
-        if (form.Owner is null)
-        {
-            var named = channels.KindsNamed(form.Variant);
-            return named.Count == 1 ? named[0] : null;
-        }
-        var owner = RejectionForms.LastSegment(form.Owner);
-        return channels.Kinds.FirstOrDefault(k =>
-            string.Equals(k.Group.Name, owner, StringComparison.Ordinal)
-            && string.Equals(k.Variant.Name, form.Variant, StringComparison.Ordinal));
+        if (_scopes.TryGetValue(function, out var cached))
+            return cached;
+        var declaring = _analysis.VisibleModules.FirstOrDefault(module =>
+            module.Declarations.Any(declaration => ReferenceEquals(declaration, function))) ?? _analysis.Module;
+        var scope = ReferenceEquals(declaring, _analysis.Module)
+            ? _analysis.RejectionScope
+            : RejectionScope.For(declaring, _analysis.VisibleModules.ToList());
+        _scopes[function] = scope;
+        return scope;
     }
 
     /// <summary>
@@ -2303,7 +2319,7 @@ internal sealed partial class SmtEncoder : IDisposable
     {
         if (_rejectionArms is null || _channelFrames.Count == 0)
             return;
-        var channels = _channelFrames[^1];
+        var channels = _channelFrames[^1].Channels;
         var guard = _exprEncoder.CurrentPathGuard();
         foreach (var (type, declaring) in LandingSites.TypesAt(value, _analysis))
         {

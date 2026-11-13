@@ -177,7 +177,8 @@ public sealed class ContractValidator
         foreach (var check in group.Facts.SelectMany(fact => fact.Arrows).SelectMany(arrow => arrow.Checks))
             if (DescribeRejectionUse(check.RejectsExpr, check.RejectsExpr.Location) is { } use)
                 uses.Add(use);
-        ValidateClosedRejectionSet(uses, contract.Name, declaredVariants, subject, group.Location);
+        ValidateClosedRejectionSet(
+            uses, RejectionHeads.SingleChannel(contract.Name, _analysis!.RejectionDomains), contract.Name, subject, group.Location);
 
         if (declaredVariants is null)
             return;
@@ -326,7 +327,10 @@ public sealed class ContractValidator
 
         // The remaining obligations are specific to the rejection contract.
         if (func.Rejects is null)
+        {
+            ValidateExternChecks(func);
             return;
+        }
 
         if (_analysis is not null && ChannelObligationsOf(func, _analysis, _conversions) is { } judged)
         {
@@ -357,7 +361,7 @@ public sealed class ContractValidator
 
         // Obligation 3: closed rejection set
         ValidateClosedRejectionSet(
-            uses, rejectsTypeName, declaredVariants,
+            uses, RejectionChannels.Of(func, _analysis!.RejectionDomains), rejectsTypeName,
             $"function '{func.Name}'", func.Location);
 
         var handedOn = _analysis is null ? null
@@ -381,6 +385,28 @@ public sealed class ContractValidator
     }
 
     /// <summary>
+    /// An extern's checks raise into the error its <c>Result&lt;T, E&gt;</c>
+    /// names, its one channel (language reference §4.2), so a member that
+    /// error does not carry breaks the closed set (TRULIC3004), bare or
+    /// qualified. That is the extern's only rejection obligation here: its host
+    /// may raise any member, so none is dead and none owes a row. A check on an
+    /// extern with a bare return is TRULIC2064's: whether the extern writes
+    /// its <c>Result</c> is read from the source form
+    /// (<see cref="ExternContracts.WritesResult"/>), since a bare return and
+    /// <c>Result&lt;T, ExternFault&gt;</c> reject with the same type.
+    /// </summary>
+    private void ValidateExternChecks(FunctionDecl func)
+    {
+        if (func.Checks.Count == 0
+            || !ExternContracts.WritesResult(func)
+            || ExternContracts.GetEffectiveRejects(func) is not { } channel)
+            return;
+        ValidateClosedRejectionSet(
+            RejectionUsesOf(func, _conversions), RejectionChannels.Of(func, _analysis!.RejectionDomains), channel.Name,
+            $"function '{func.Name}'", func.Location);
+    }
+
+    /// <summary>
     /// The rejection contract of a function whose clause lists channels
     /// (#751), judged per kind: what the body raises (reject statements,
     /// checks, civil conversions and landings), what its callees hand on,
@@ -392,7 +418,8 @@ public sealed class ContractValidator
         IReadOnlyList<RejectionKind> HandedOn,
         IReadOnlyList<RejectionKind> Demonstrated,
         IReadOnlyList<(string Spelled, SourceLocation At)> Outside,
-        IReadOnlyList<(string Spelled, IReadOnlyList<RejectionKind> Candidates, SourceLocation At)> Ambiguous);
+        IReadOnlyList<(string Spelled, IReadOnlyList<RejectionKind> Candidates, SourceLocation At)> Ambiguous,
+        IReadOnlyList<(RejectionForm Form, SourceLocation At)> UnknownOwners);
 
     /// <summary>
     /// The channel judgement. Unless <paramref name="includeSingleOwner"/> is
@@ -403,7 +430,7 @@ public sealed class ContractValidator
         FunctionDecl func, ModuleAnalysis analysis,
         IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions, bool includeSingleOwner = false)
     {
-        if (func.Rejects is null)
+        if (ExternContracts.GetEffectiveRejects(func) is null)
             return null;
         var index = analysis.RejectionDomains;
         var channels = RejectionChannels.Of(func, index);
@@ -412,22 +439,24 @@ public sealed class ContractValidator
         var landed = LandingSites.InFunction(func, analysis)
             .SelectMany(landing => RejectionChannels.AcceptedAt(channels, landing.Type, landing.Declaring, analysis))
             .ToList();
-        var listsChannels = channels.Groups.Count > 1
-            || channels.Entries.Any(entry => entry.Member is not null || entry.Group is { IsAliasRejection: true });
         // A whole-error clause names bare members; a clause listing channels or
         // landings names their owners.
-        if (!includeSingleOwner && !listsChannels && landed.Count == 0)
+        if (!includeSingleOwner && !channels.ListsChannels && landed.Count == 0)
             return null;
 
         var raised = new List<RejectionKind>();
         var outside = new List<(string, SourceLocation)>();
         var ambiguous = new List<(string, IReadOnlyList<RejectionKind>, SourceLocation)>();
+        var unknownOwners = new List<(RejectionForm, SourceLocation)>();
         foreach (var use in RejectionUsesOf(func, conversions))
         {
-            if (KindIn(channels, use.Variant, use.Union, index) is { } kind)
-                AddKind(raised, kind);
-            else if (use.Union is null && channels.KindsNamed(use.Variant) is { Count: > 1 } candidates)
-                ambiguous.Add((use.Variant, candidates, use.Location));
+            var judged = JudgeIn(channels, use.Variant, use.Union, analysis.RejectionScope);
+            if (judged.Verdict == HeadVerdict.Resolved)
+                AddKind(raised, judged.Kind!);
+            else if (judged.Verdict == HeadVerdict.Ambiguous)
+                ambiguous.Add((use.Variant, judged.Candidates, use.Location));
+            else if (judged.Verdict == HeadVerdict.UnknownOwner)
+                unknownOwners.Add((judged.Form, use.Location));
             else
                 outside.Add((use.Union is null ? use.Variant : $"{use.Union}.{use.Variant}", use.Location));
         }
@@ -458,13 +487,14 @@ public sealed class ContractValidator
                 if (assertion.Expected.RejectsValue is not { } value
                     || RejectionForms.Resolve(value) is not { } form)
                     continue;
-                if (KindIn(channels, form.Variant, form.Owner, index) is { } shown)
-                    AddKind(demonstrated, shown);
-                else if (form.Owner is null && channels.KindsNamed(form.Variant) is { Count: > 1 } candidates)
-                    ambiguous.Add((form.Variant, candidates, value.Location));
+                var shown = JudgeIn(channels, form.Variant, form.Owner, analysis.RejectionScope);
+                if (shown.Verdict == HeadVerdict.Resolved)
+                    AddKind(demonstrated, shown.Kind!);
+                else if (shown.Verdict == HeadVerdict.Ambiguous)
+                    ambiguous.Add((form.Variant, shown.Candidates, value.Location));
             }
 
-        return new ChannelObligations(channels, raised, handedOn, demonstrated, outside, ambiguous);
+        return new ChannelObligations(channels, raised, handedOn, demonstrated, outside, ambiguous, unknownOwners);
 
         static void AddKind(List<RejectionKind> into, RejectionKind kind)
         {
@@ -482,22 +512,11 @@ public sealed class ContractValidator
             .Select(group => group.First()).ToList();
     }
 
-    /// <summary>The kind of <paramref name="channels"/> a written rejection
-    /// names: a bare name when exactly one carried kind has it, a qualified one
-    /// when its owner is a carried owner. Null for any other.</summary>
-    private static RejectionKind? KindIn(
-        ChannelSet channels, string variant, string? owner, VariantDomainIndex index)
-    {
-        if (owner is null)
-        {
-            var named = channels.KindsNamed(variant);
-            return named.Count == 1 ? named[0] : null;
-        }
-        if (RejectionForms.ErrorDomainFor(RejectionForms.LastSegment(owner), index) is not { } written)
-            return null;
-        return channels.Kinds.FirstOrDefault(k => k.Group.SameAs(written)
-            && string.Equals(k.Variant.Name, variant, StringComparison.Ordinal));
-    }
+    /// <summary>The judgment of a written rejection against a clause's
+    /// channels (<see cref="RejectionHeads"/>).</summary>
+    private static HeadJudgment JudgeIn(
+        ChannelSet channels, string variant, string? owner, RejectionScope scope) =>
+        RejectionHeads.Judge(new RejectionForm(variant, owner, null, null), channels, scope);
 
     /// <summary>
     /// The rejection obligations over channels (#751): a raised kind owes a
@@ -531,6 +550,8 @@ public sealed class ContractValidator
                 Help = "Write " + string.Join(" or ", candidates.Select(c => $"{c.Group.Name}.{spelled}")) + ".",
             });
         }
+        foreach (var (form, at) in judged.UnknownOwners)
+            _diagnostics.Add(RejectionHeads.UnknownOwner(form, $"function '{func.Name}'", at));
         foreach (var (spelled, at) in judged.Outside)
         {
             _diagnostics.Add(new Diagnostic(
@@ -643,24 +664,26 @@ public sealed class ContractValidator
             : null;
 
     /// <summary>
-    /// The closed rejection set: a <c>reject</c> may only produce a variant of
-    /// the declared union. The comparison is on the RESOLVED owning declaration,
-    /// not the bare variant name — two unions may each declare <c>Boom</c>, and
-    /// a name-only comparison lets <c>rejects E1</c> accept <c>reject E2.Boom</c>
-    /// and hands the emitter a value whose type does not match the declared
-    /// <c>Result</c> error parameter (C# CS1503 at build time). When the written
-    /// union resolves to a different error declaration the diagnostic names both
-    /// unions, so the mismatch is readable; otherwise it falls back to plain
-    /// variant membership. Both spellings are reported at the offending site.
+    /// The closed set of one subject's channels: each rejection it raises is
+    /// judged by <see cref="RejectionHeads"/> on its RESOLVED owning
+    /// declaration, never on the bare variant name — two errors may each
+    /// declare <c>Boom</c>, and a name-only comparison lets <c>rejects E1</c>
+    /// accept <c>reject E2.Boom</c> and hands the emitter a value of the wrong
+    /// error type. One the channels do not carry is TRULIC3004: at the head,
+    /// naming both owners, for a member of another written owner; at the
+    /// subject for a bare name or an unknown member. A set that does not
+    /// resolve is already refused where it is written.
     /// </summary>
     private void ValidateClosedRejectionSet(
         IReadOnlyList<RejectionUse> uses,
-        string rejectsTypeName,
-        HashSet<string>? declaredVariants,
+        ChannelSet? channels,
+        string channelName,
         string subject,
         SourceLocation fallbackLocation)
     {
-        var declaredUnion = ResolveErrorDecl(rejectsTypeName);
+        if (channels is null || channels.Groups.Count == 0)
+            return;
+        var scope = _analysis!.RejectionScope;
         var reported = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var use in uses)
@@ -669,32 +692,32 @@ public sealed class ContractValidator
             if (!reported.Add(key))
                 continue;
 
-            if (declaredUnion is not null
-                && use.Union is not null
-                && ResolveErrorDecl(use.Union) is { } writtenUnion
-                && !ReferenceEquals(writtenUnion, declaredUnion))
+            var judged = JudgeIn(channels, use.Variant, use.Union, scope);
+            switch (judged.Verdict)
             {
-                _diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.ClosedRejectionSetViolation,
-                    $"Rejection '{use.Variant}' is a variant of '{use.Union}', not of '{rejectsTypeName}', in {subject}",
-                    DiagnosticSeverity.Error,
-                    use.Location));
-                continue;
-            }
-
-            if (declaredVariants is not null && !declaredVariants.Contains(use.Variant))
-            {
-                _diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.ClosedRejectionSetViolation,
-                    $"Rejection '{use.Variant}' is not a variant of '{rejectsTypeName}' in {subject}",
-                    DiagnosticSeverity.Error,
-                    fallbackLocation));
+                case HeadVerdict.Resolved:
+                case HeadVerdict.Ambiguous:
+                    break;
+                case HeadVerdict.UnknownOwner:
+                    _diagnostics.Add(RejectionHeads.UnknownOwner(judged.Form, subject, use.Location));
+                    break;
+                case HeadVerdict.Outside when use.Union is not null && judged.Kind is not null:
+                    _diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.ClosedRejectionSetViolation,
+                        $"Rejection '{use.Variant}' is a variant of '{use.Union}', not of '{channelName}', in {subject}",
+                        DiagnosticSeverity.Error,
+                        use.Location));
+                    break;
+                default:
+                    _diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.ClosedRejectionSetViolation,
+                        $"Rejection '{use.Variant}' is not a variant of '{channelName}' in {subject}",
+                        DiagnosticSeverity.Error,
+                        fallbackLocation));
+                    break;
             }
         }
     }
-
-    private ErrorDecl? ResolveErrorDecl(string name) =>
-        _symbols.ResolveType(name)?.Declaration as ErrorDecl;
 
     /// <summary>Extract a variant name from a reject/verify expression, through
     /// <see cref="RejectionForms"/> — the owner the manifest emitter and the

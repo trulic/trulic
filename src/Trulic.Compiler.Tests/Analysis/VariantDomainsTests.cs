@@ -636,4 +636,45 @@ public class VariantDomainsTests
         Assert.Equal(["A", "B"], homeCalls);
         Assert.Equal(1, hops);
     }
+
+    /// <summary>
+    /// The built-in error unions are part of every domain index, in both
+    /// overloads, after the declared ones: a reader of the index sees the
+    /// population the language has. A declaration of the same type name keeps
+    /// the name, so the built-in is not added beside it.
+    /// </summary>
+    [Fact]
+    public void EveryIndex_HoldsTheBuiltInErrors_UnlessADeclarationTakesTheName()
+    {
+        var plain = TrulicParser.Parse("module Test.Plain\n\nerror E {\n  Zero\n}\n");
+        foreach (var index in new[] { VariantDomains.BuildIndex(plain, [plain]), VariantDomains.BuildIndex([plain]) })
+            foreach (var builtIn in VariantDomains.BuiltInErrorDomains)
+                Assert.Same(builtIn, Assert.Single(index.Domains, d => d.Name == builtIn.Name));
+
+        var shadowing = TrulicParser.Parse("module Test.Shadow\n\nerror DaylightSavingFault {\n  Mine\n}\n");
+        foreach (var index in new[] { VariantDomains.BuildIndex(shadowing, [shadowing]), VariantDomains.BuildIndex([shadowing]) })
+        {
+            var only = Assert.Single(index.Domains, d => d.Name == "DaylightSavingFault");
+            Assert.Equal("Test.Shadow", only.DeclaringModule);
+        }
+    }
+
+    /// <summary>
+    /// A bare rejection head reaches the binder whatever names the visible
+    /// domains hold: the bare-variant gate admits a module whose only bare
+    /// spelling is a rejection head, of a built-in error or of a name no
+    /// domain declares, at a check and at a <c>reject</c>. Before, a module
+    /// whose only candidate was a built-in error's member skipped the binder,
+    /// and the host met the bare name (D-R17).
+    /// </summary>
+    [Theory]
+    [InlineData("rejects DaylightSavingFault\n  check a >= 0 rejects SkippedByDaylightSaving", "{ return a; }")]
+    [InlineData("rejects DaylightSavingFault", "{\n  if (a < 0) {\n    reject SkippedByDaylightSaving;\n  }\n  return a;\n}")]
+    [InlineData("rejects E\n  check a >= 0 rejects Nowhere", "{ return a; }")]
+    public void TheBareVariantGate_AdmitsEveryBareRejectionHead(string clause, string body)
+    {
+        var module = TrulicParser.Parse(
+            $"module Test.Gate\n\nerror E {{\n  Zero\n}}\n\npure F(a: Integer): Integer\n  {clause}\n{body}\n");
+        Assert.True(TypeChecker.HasBareVariantCandidate(module, [module], null));
+    }
 }

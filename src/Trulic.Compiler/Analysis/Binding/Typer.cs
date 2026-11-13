@@ -45,6 +45,13 @@ internal sealed partial class Typer
     /// an error kind is the rejection rules' to judge (TRULIC2001, 2103,
     /// 2104), so a target that names nothing raises no hole of its own.</summary>
     private readonly HashSet<AstNode> _rejectionTargets = new(ByReference.Instance);
+
+    /// <summary>The rejection targets a row expects. A row names the member
+    /// and builds no value, so it owes no payload (language reference
+    /// §6.1.3); every other rejection target builds the rejection the caller
+    /// receives.</summary>
+    private readonly HashSet<AstNode> _expectedRejections = new(ByReference.Instance);
+
     private readonly HashSet<AstNode> _variantTests = new(ByReference.Instance);
 
     /// <summary>The conditions a value must be <c>Boolean</c> to fill: a
@@ -215,7 +222,7 @@ internal sealed partial class Typer
                         FunctionRows(block.Assertions, function, result, rejects);
                         if (block.Where is not null) Slot(block.Where, Boolean(block.Where));
                     }
-                    Checks(function.Checks, rejects);
+                    Checks(function.Checks, rejects, function);
                     break;
                 }
                 case TypeAliasDecl alias:
@@ -283,6 +290,7 @@ internal sealed partial class Typer
                 Target(expected.RejectsValue);
                 if (rejects is not null || !transitionRow) Rejection(expected.RejectsValue, rejects);
             }
+            _expectedRejections.Add(expected.RejectsValue);
             Own(expected.RejectsValue);
         }
         if (expected.EmitsValues is not null)
@@ -304,12 +312,15 @@ internal sealed partial class Typer
         }
     }
 
-    private void Checks(IReadOnlyList<CheckClause> checks, BoundType? rejects)
+    private void Checks(IReadOnlyList<CheckClause> checks, BoundType? rejects, FunctionDecl? function = null)
     {
         foreach (var check in checks)
         {
             Condition(check.Condition, "a `check` condition");
-            Rejection(check.RejectsExpr, rejects);
+            if (function is not null && BareMember(check.RejectsExpr) is { } member)
+                Rejection(check.RejectsExpr, ChannelOf(function, check.RejectsExpr, member));
+            else
+                Rejection(check.RejectsExpr, rejects);
         }
     }
 
@@ -321,6 +332,56 @@ internal sealed partial class Typer
         Target(form);
         if (channel is not null) Slot(form, channel);
         else _opaqueRejections.Add(form);
+    }
+
+    /// <summary>A rejection written as a bare member: no owner, and not a
+    /// constrained alias's own rejection (#751), which keeps its bare
+    /// spelling.</summary>
+    private RejectionForm? BareMember(AstNode form) =>
+        TypeChecker.BareVariantSpelling(form) is not null
+        && RejectionForms.Resolve(form) is { Owner: null } member
+        && !NamesAliasRejection(form)
+            ? member
+            : null;
+
+    /// <summary>
+    /// The slot of a bare member written by a function's or an extern's check
+    /// or by a <c>reject</c> in its body: the one channel of its clause that
+    /// carries the member (language reference §4.2). The clause's channels are
+    /// read where the contract rules read them
+    /// (<see cref="RejectionChannels.Of"/>), so the two cannot disagree. No
+    /// channel, two channels, or a call whose name is also a function's gives
+    /// no slot: the head stays bare, and TRULIC3004, TRULIC2170 or TRULIC2003
+    /// names it. A bare name with no argument list beside a function of that
+    /// name is the member: only a call reads as one.
+    /// </summary>
+    private BoundType? ChannelOf(FunctionDecl function, AstNode form, RejectionForm rejection)
+    {
+        if (form is CallExpr && _analysis.BareFunctionNames.Contains(rejection.Variant))
+            return null;
+        // The carrying channel's own type, bound where it is declared.
+        var index = _analysis.RejectionDomains;
+        return RejectionHeads.Judge(rejection, RejectionChannels.Of(function, index), _analysis.RejectionScope)
+            is { Verdict: HeadVerdict.Resolved, Kind.Group: { IsAliasRejection: false } group }
+            ? _analysis.BindTypeIn(TypeRef.Simple(group.Name), group.DeclaringModule)
+            : null;
+    }
+
+    /// <summary>The slot a <c>reject</c> fills, as for a check
+    /// (<see cref="ChannelOf"/>). A bare member no single channel carries is
+    /// an opaque rejection, as a check's is, so the contract rules alone
+    /// report it.</summary>
+    private BoundType? RejectSlot(AstNode error)
+    {
+        if (_root is null
+            || !_bodies.TryGetValue(_root, out var function)
+            || ExternContracts.GetEffectiveRejects(function) is null
+            || BareMember(error) is not { } member)
+            return null;
+        if (ChannelOf(function, error, member) is { } slot)
+            return slot;
+        Rejection(error, null);
+        return null;
     }
 
     /// <summary>Whether <paramref name="form"/> names a constrained alias's
@@ -1269,8 +1330,22 @@ internal sealed partial class Typer
             && _analysis.VariantDomainOf(expected, typer.InjectionScope) is { } domain
             && !domain.Declares(variant.Name);
 
-        private bool CarriesAPayload(Symbol.Variant variant) =>
-            _analysis.VariantDomainOf(variant.Owner, typer.InjectionScope)?.PayloadOf(variant.Name) is { Count: > 0 };
+        private IReadOnlyList<FieldDecl>? PayloadOf(Symbol.Variant variant) =>
+            _analysis.VariantDomainOf(variant.Owner, typer.InjectionScope)?.PayloadOf(variant.Name) is { Count: > 0 } payload
+                ? payload
+                : null;
+
+        /// <summary>A member with fields written without them, where a value
+        /// is built. The help writes the payload by position for one field and
+        /// by name for two or more (ADR-0013).</summary>
+        private void PayloadHole(AstNode node, IReadOnlyList<FieldDecl> payload)
+        {
+            var spelled = TrulicExpressionFormatter.Format(node);
+            var written = payload.Count == 1
+                ? $"{spelled}(…)"
+                : $"{spelled} {{ {string.Join(", ", payload.Select(f => $"{f.Name}: …"))} }}";
+            Hole(node, $"`{spelled}` carries a payload, so it is no value on its own: write `{written}`");
+        }
 
         private void Hole(AstNode node, string? message, string code = DiagnosticCodes.TypeNotInferred)
         {
@@ -1462,7 +1537,7 @@ internal sealed partial class Typer
                     // not the scope, say what it is.
                     if (typer.NamesAliasRejection(reject.Error))
                         typer.Target(reject.Error);
-                    Value(reject.Error, env, null);
+                    Value(reject.Error, env, typer.RejectSlot(reject.Error));
                     return;
                 case EmitStatement emit:
                     Value(emit.Event, env, null);
@@ -1594,9 +1669,9 @@ internal sealed partial class Typer
                 if (foreign) type = null;
                 _typed.RecordType(node, type);
                 if (_typed.SymbolOf(node) is Symbol.Variant variant && !_callTargets.Contains(node)
-                    && !typer._rejectionTargets.Contains(node) && !typer._variantTests.Contains(node) && CarriesAPayload(variant))
-                    Hole(node, $"`{TrulicExpressionFormatter.Format(node)}` carries a payload, so it is no value on its own: "
-                        + $"write `{TrulicExpressionFormatter.Format(node)}(…)`");
+                    && !typer._expectedRejections.Contains(node) && !typer._variantTests.Contains(node)
+                    && PayloadOf(variant) is { } fields)
+                    PayloadHole(node, fields);
                 if (!named)
                     Hole(node, typer._rejectionTargets.Contains(node) || typer.UnboundHeadArgument(node)
                         ? null
@@ -2385,6 +2460,15 @@ internal sealed partial class Typer
             }
             _typed.RecordType(form, validation);
             _typed.RecordConversion(form, Conversion.None.Instance);
+            // The emitter builds a declared member here, so it owes its
+            // payload as on a declared channel: the payload of the owner the
+            // head's qualifier and type name as one pair, never the type's
+            // last segment.
+            if (head == form && !typer._expectedRejections.Contains(form)
+                && RejectionForms.Resolve(form) is { Owner: not null } written
+                && RejectionHeads.Judge(written, ChannelSet.Empty, _analysis.RejectionScope)
+                    .WrittenOwner?.PayloadOf(written.Variant) is { Count: > 0 } fields)
+                PayloadHole(form, fields);
         }
 
         /// <summary>The function a verify row's <c>it</c> applies.</summary>
