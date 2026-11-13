@@ -1,5 +1,8 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Tests.Syntax;
 
 namespace Trulic.Compiler.Tests.Analysis.Mutation;
 
@@ -241,6 +244,68 @@ public class BodyEditTests
                 """));
     }
 
+    // A Boolean literal that is a condition or a guard is left to the
+    // condition's or the guard's own edit: its flip would repeat the negation,
+    // or force a guard false.
+    [Theory]
+    [InlineData(
+        "if (true) {\n    return 10;\n  } else {\n    return 0;\n  }",
+        nameof(MutationOp.ConditionNegation), "if (true)", "if (!true)")]
+    [InlineData(
+        "return if (false) { 10 } else { 0 };",
+        nameof(MutationOp.ConditionNegation), "if (false)", "if (!false)")]
+    [InlineData(
+        "if (true) {\n    return 10;\n  }\n  return 0;",
+        nameof(MutationOp.GuardDeletion), "if (true) { … }", "(removed)")]
+    [InlineData(
+        "return match n {\n    0 when true => 10\n    _ => 0\n  };",
+        nameof(MutationOp.GuardDeletion), "0 when true", "0")]
+    public void ABooleanLiteralCondition_IsLeftToTheConditionsEdit(
+        string body, string op, string original, string replacement)
+    {
+        Assert.Equal(
+            [(Enum.Parse<MutationOp>(op), original, replacement)],
+            Generate($$"""
+                module Probe.LiteralCondition
+
+                pure Pick(n: Integer): Integer
+                  verify "pick" {
+                    (0) == 10
+                  }
+                {
+                  {{body}}
+                }
+                """));
+    }
+
+    [Fact]
+    public void ABooleanLiteralArrowGuard_IsLeftToTheGuardEdit()
+    {
+        Assert.Equal(
+            [
+                (MutationOp.ArrowTargetSwap, "Open => Shut when true", "Open => Open when true"),
+                (MutationOp.ArrowGuardEdit, "Open => Shut when true", "Open => Shut"),
+                (MutationOp.ArrowGuardEdit, "when true", "when !true"),
+                (MutationOp.ArrowReorder, "Open => Shut when true; Open => Open", "Open => Open; Open => Shut when true"),
+                (MutationOp.ArrowTargetSwap, "Open => Open", "Open => Shut"),
+            ],
+            GenerateExpanded("""
+                module Probe.LiteralGuard
+
+                union Door {
+                  Open
+                  Shut
+
+                  transitions {
+                    Close {
+                      Open => Shut when true
+                      Open => Open
+                    }
+                  }
+                }
+                """));
+    }
+
     [Fact]
     public void CanCarrySlotObligation_DerivesAFlipForEachArm()
     {
@@ -291,6 +356,28 @@ public class BodyEditTests
               return -1;
             }
             """));
+    }
+
+    [Fact]
+    public void ANegatedNegation_IsQuotedWithItsParentheses()
+    {
+        Assert.Equal(
+            [
+                (MutationOp.NegationRemoval, "-(-amount)", "-amount"),
+                (MutationOp.NegationRemoval, "-amount", "amount"),
+                (MutationOp.NegationRemoval, "-(-1)", "-1"),
+            ],
+            Generate("""
+                module Probe.DoubleNegation
+
+                pure Same(amount: Integer): Integer
+                  verify "same" {
+                    (5) == 5
+                  }
+                {
+                  return -(-amount) + -(-1) - 1;
+                }
+                """).Where(variant => variant.Op == MutationOp.NegationRemoval));
     }
 
     // ---- A root that mentions `self` ------------------------------------------
@@ -362,6 +449,103 @@ public class BodyEditTests
                 variant.Replacement.Replace("Balance", "self.Balance", StringComparison.Ordinal)
                     .Replace("Note", "self.Note", StringComparison.Ordinal))),
             qualified);
+    }
+
+    private const string Decorated = """
+        module Probe.SelfDecoration
+
+        error DoorError {
+          Bad
+        }
+
+        union Phase {
+          Open
+          Shut
+
+          transitions {
+            Go {
+              Open => Shut
+              Shut => Open
+            }
+          }
+        }
+
+        shape Hinge {
+          A: Integer
+        }
+
+        shape Door {
+          Phase: Phase
+          N: Integer
+          Wide: Boolean
+          Locked: Boolean
+          Pivot: Hinge
+
+          transitions on Phase {
+            Go(x: Integer)
+              check SELF.Pivot.A - x >= 0 rejects DoorError.Bad
+              with { N: if (SELF.Wide) { -SELF.N } else { x }, Locked: true }
+          }
+        }
+        """;
+
+    /// <summary>
+    /// A decorating clause that spells its fields with <c>self</c> derives
+    /// the edits of the bare spelling, and each edit lands on both arrows the
+    /// clause stands on.
+    /// </summary>
+    [Fact]
+    public void ADecoratingClauseSpelledWithSelf_DerivesTheBareEdits_OnEveryArrow()
+    {
+        List<MutationVariant> Variants(string self)
+        {
+            var module = MutationVariantGoldenTests.ParseAnalysisClean(Decorated.Replace("SELF.", self, StringComparison.Ordinal));
+            var expanded = TransitionDecoration.Expand([module]);
+            return MutationVariantGenerator.Generate(expanded[0], expanded)
+                .Where(variant => variant.TargetFqn == "Probe.SelfDecoration.Door")
+                .ToList();
+        }
+        static (MutationOp, string, string) Edit(MutationVariant variant) =>
+            (variant.Op, variant.Original, variant.Replacement);
+        var bare = Variants("");
+        var qualified = Variants("self.");
+
+        Assert.Equal(
+            [
+                (MutationOp.CheckOperandDrop, "Pivot.A - x >= 0", "true"),
+                (MutationOp.RelationalSwap, ">=", ">"),
+                (MutationOp.ArithmeticSwap, "-", "+"),
+                (MutationOp.ConditionNegation, "if (Wide)", "if (!Wide)"),
+                (MutationOp.NegationRemoval, "-N", "N"),
+                (MutationOp.VariantValueStep, "true", "false"),
+            ],
+            bare.Select(Edit));
+        Assert.Equal(
+            [
+                (MutationOp.CheckOperandDrop, "self.Pivot.A - x >= 0", "true"),
+                (MutationOp.RelationalSwap, ">=", ">"),
+                (MutationOp.ArithmeticSwap, "-", "+"),
+                (MutationOp.ConditionNegation, "if (self.Wide)", "if (!self.Wide)"),
+                (MutationOp.NegationRemoval, "-self.N", "self.N"),
+                (MutationOp.VariantValueStep, "true", "false"),
+            ],
+            qualified.Select(Edit));
+
+        // Each edit lands on both `Go` arrows: the written clause and its copy.
+        foreach (var variant in bare.Concat(qualified))
+        {
+            var arrows = variant.Module.Declarations.OfType<ShapeDecl>().Single(shape => shape.Name == "Door").Transitions!.Entries
+                .Single(entry => entry.Name == "Go").Arrows;
+            Assert.Equal(2, arrows.Count);
+            var texts = arrows.Select(arrow =>
+                string.Join(" | ", arrow.Checks.Select(check => TrulicExpressionFormatter.Format(check.Condition))
+                    .Concat(arrow.WithUpdates.Select(update => TrulicExpressionFormatter.Format(update.Value)))))
+                .ToList();
+            Assert.Equal(texts[0], texts[1]);
+        }
+        var original = MutationVariantGoldenTests.ParseAnalysisClean(Decorated.Replace("SELF.", "", StringComparison.Ordinal));
+        Assert.All(bare, variant => Assert.NotEqual(
+            AstDump.Render(TransitionDecoration.Expand([original])[0]), AstDump.Render(variant.Module)));
     }
 
     // ---- #1373: Integer multiplication ---------------------------------------

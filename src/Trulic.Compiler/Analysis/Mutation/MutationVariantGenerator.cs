@@ -206,9 +206,17 @@ internal static class MutationVariantGenerator
     {
         if (sites.Count == 0 || ReferenceEquals(sites[0].Root, root)) return sites;
         var written = new Dictionary<AstNode, AstNode>(ByReference.Instance);
+        var selfReads = new HashSet<AstNode>(ByReference.Instance);
         foreach (var (node, rebuilt) in AstClone.Correspondence(root, sites[0].Root))
+        {
             if (node.GetType() == rebuilt.GetType())
                 written[rebuilt] = node;
+            else if (node is MemberAccessExpr { Object: IdentifierExpr { Name: "self" } })
+                selfReads.Add(rebuilt);
+        }
+        System.Diagnostics.Debug.Assert(
+            sites.All(site => written.ContainsKey(site.Node) || selfReads.Contains(site.Node)),
+            "WrittenSites dropped a site that is not a `self` read.");
         return sites
             .Where(site => written.ContainsKey(site.Node))
             .Select(site => site with { Node = written[site.Node], Root = root })
@@ -224,15 +232,18 @@ internal static class MutationVariantGenerator
             || node is IdentifierExpr id && ctx.VariantNames.Contains(id.Name);
 
     /// <summary>
-    /// The variant references another operator owns, so
+    /// The values another operator owns, so
     /// <see cref="MutationOp.VariantValueStep"/> leaves them alone: a table
     /// cell and its row patterns, a match arm's result, a rejection kind, an
-    /// arrow's target, and a call's target.
+    /// arrow's target, a call's target, and a Boolean literal that is an
+    /// operand, a condition or a guard.
     /// </summary>
     private static HashSet<AstNode> ClaimedValues(IReadOnlyList<BoundSite> sites, CodeRoot root)
     {
         var claimed = new HashSet<AstNode>(ByReference.Instance);
         if (root.Kind is CodeRootKind.RejectionPayload or CodeRootKind.TransitionTarget) claimed.Add(root.Node);
+        // An arrow's guard is the guard edit's: a flip would force it false.
+        if (root.Kind == CodeRootKind.TransitionGuard) claimed.Add(root.Node);
         foreach (var site in sites)
         {
             switch (site.Node)
@@ -246,7 +257,20 @@ internal static class MutationVariantGenerator
                     break;
                 case MatchExpr match:
                     foreach (var arm in match.Arms)
+                    {
                         claimed.Add(arm.Body is ExprStatement wrapped ? wrapped.Expression : arm.Body);
+                        if (arm.Guard is LiteralExpr { Kind: LiteralKind.Boolean }) claimed.Add(arm.Guard);
+                    }
+                    break;
+                // A literal condition is the condition edit's: its flip is
+                // the negation again, or forces a guard.
+                case Block block:
+                    foreach (var statement in block.Statements)
+                        if (statement is IfStatement { Condition: LiteralExpr { Kind: LiteralKind.Boolean } condition })
+                            claimed.Add(condition);
+                    break;
+                case IfExpr { Condition: LiteralExpr { Kind: LiteralKind.Boolean } condition }:
+                    claimed.Add(condition);
                     break;
                 case RejectStatement reject:
                     claimed.Add(reject.Error);
