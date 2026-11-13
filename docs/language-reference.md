@@ -2443,7 +2443,7 @@ written as a type, a case, an example, a record, a pattern or a rejection
 assignment or annotation (`let v: X = a`), not by its call form. A transition
 row's head is its entry. A transition named after a union is `TRULIC2003`,
 because that name heads the union's facts (§3.6.1).
-(`SameNamedTypeAndFunctionGridTests`)
+(`SameNamedTypeAndFunctionGridTests`, `TransitionEntryNamedLikeAFunctionGridTests`)
 
 ### 3.5.2 Enums (Closed Constant Sets)
 

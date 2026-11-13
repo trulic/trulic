@@ -869,6 +869,10 @@ internal static class GateProvenanceAudit
                 "one union machine and one field machine whose targets compute the type case they "
                 + "enter (a function's result, bare and module-qualified, an `if` and a `match`), "
                 + "analysed clean and run through their verify rows"),
+            ["TransitionEntryNamedLikeAFunctionGridTests"] = new(
+                StatedUnowned, "TheGrid_HasItsDeclaredSize",
+                "the import-form and owner axes are hand-kept, and the class states that an import "
+                + "form or an owner the language adds is not crossed until a value names it"),
             ["TypeCaseRowExpectationE2ETests"] = new(
                 NoClaim, "",
                 "named cells for #1241 D8 found in #744's ship-plan: a row's expected value over a "
