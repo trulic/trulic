@@ -549,6 +549,7 @@ public static class CSharpEmitter
     private static HashSet<string> EmittedMemberNames(ModuleDecl module, IReadOnlyList<ModuleDecl>? allModules)
     {
         var governors = TransitionOwnership.Governors(allModules ?? [module]);
+        var injected = ExternContracts.InjectedErrors(allModules ?? [module]);
         var names = new HashSet<string>(CommonEmitter.ObjectMemberNames, StringComparer.Ordinal);
         names.UnionWith(TransitionEmitter.EmittedMemberNames(module));
         foreach (var declaration in module.Declarations)
@@ -560,7 +561,7 @@ public static class CSharpEmitter
                 EntityDecl entity => EntityEmitter.EmittedMemberNames(entity),
                 UnionDecl union => UnionEmitter.EmittedMemberNames(
                     union, TransitionOwnership.IsStatusColumn(union, governors.ContainsKey(module.Name + "." + union.Name))),
-                ErrorDecl error => UnionEmitter.EmittedMemberNames(error),
+                ErrorDecl error => UnionEmitter.EmittedMemberNames(BuildEffectiveErrorDecl(injected, module.Name, error)),
                 EnumDecl => EnumEmitter.EmittedMemberNames,
                 _ => [],
             });

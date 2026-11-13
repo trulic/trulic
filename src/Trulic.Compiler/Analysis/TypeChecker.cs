@@ -1511,6 +1511,41 @@ public sealed partial class TypeChecker
             .ToList();
         CheckInlineRejectionNames(kind, owner.Name, owner.Checks, taken, typeNames,
             $"is a name the {owner.Kind} already has");
+        CheckFieldHeadedRejections(kind, owner.Name, owner.Checks, owner.Fields);
+    }
+
+    /// <summary>
+    /// A check's <c>rejects Kind.Bad</c>, where <c>Kind</c> is a field of the
+    /// record and an error, reads the field: a head a field names is a value
+    /// (language reference, "Qualified names"). Where the field's type lacks
+    /// <c>Bad</c>, the member rule refuses it (TRULIC2123), as in a transition.
+    /// Where it has one, the path is a value, and a record's check rejects
+    /// with a rejection, not a value, so it is refused with the same code here.
+    /// </summary>
+    private void CheckFieldHeadedRejections(
+        string kind, string owner, IReadOnlyList<CheckClause> checks, IReadOnlyList<FieldDecl> fields)
+    {
+        if (_analysis is null)
+            return;
+        foreach (var check in checks)
+        {
+            var head = check.RejectsExpr is CallExpr call ? call.Target : check.RejectsExpr;
+            if (head is not QualifiedIdentifierExpr { Parts.Count: >= 2 } path
+                || fields.FirstOrDefault(f => f.Name == path.Parts[0]) is not { } field
+                || RejectionForms.ErrorDomainFor(path.Parts[0], ChannelIndex()) is null
+                || _analysis.BindType(field.Type) is not { } fieldType
+                || _analysis.MemberTypeOf(fieldType, path.Parts[1]) is null)
+                continue;
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.UndeclaredMember,
+                $"{kind} '{owner}' rejects with '{string.Join(".", path.Parts)}', which reads its field "
+                + $"'{field.Name}', a value; a check rejects with a rejection",
+                DiagnosticSeverity.Error,
+                check.RejectsExpr.Location)
+            {
+                Help = $"Rename the field or the error '{path.Parts[0]}'.",
+            });
+        }
     }
 
     private void CheckInlineRejectionNames(

@@ -36,6 +36,8 @@ public sealed class GeneratedMemberNameGridTests
         ["enum"] = ["Equals", "GetHashCode", "ToString", "GetType", "MemberwiseClone", "ReferenceEquals", "Finalize"],
         ["shape"] = ["Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract", "Deconstruct",
             "Parse", "ParseDraft", "ParseAt", "Create"],
+        ["union"] = ["Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract",
+            "Parse", "ParseDraft", "ParseAt", "Variants", "GetType", "MemberwiseClone", "ReferenceEquals", "Finalize"],
         ["type union"] = ["Value", "Case", "TryGet", "Equals", "GetHashCode", "ToString",
             "Parse", "ParseDraft", "ParseAt", "Variants", "GetType", "MemberwiseClone", "ReferenceEquals", "Finalize"],
     };
@@ -45,8 +47,9 @@ public sealed class GeneratedMemberNameGridTests
     {
         "rejection" => "error",
         "member" or "pattern" => "enum",
+        "type" when host == "injected error" => "union",
         "construction" or "type" => "shape",
-        "own" => host == "enum" ? "enum" : "type union",
+        "own" => host is "type union" or "enum" ? host : "union",
         _ => throw new ArgumentOutOfRangeException(nameof(use), use, null),
     };
 
@@ -61,6 +64,11 @@ public sealed class GeneratedMemberNameGridTests
         ("transitions", ["rejection", "member"]),
         ("enum", ["own"]),
         ("type union", ["own", "type"]),
+        ("injected error", ["type"]),
+        ("imported injected error", ["type"]),
+        ("union with a block", ["own"]),
+        ("status column", ["own"]),
+        ("shape with a block", ["rejection"]),
     ];
 
     public static TheoryData<string, string> HostUses()
@@ -77,7 +85,7 @@ public sealed class GeneratedMemberNameGridTests
     public void EachMemberName_OfAGeneratedClass_NamesATypeOfTheModule(string host, string use)
     {
         var control = Cell(host, use, ControlName, 0);
-        var controlAnalysis = Analyse(control.Source);
+        var controlAnalysis = Analyse(control);
         Assert.True(controlAnalysis.Errors.Count == 0,
             $"{host} × {use} control: {string.Join("; ", controlAnalysis.Errors)}");
         var controlRun = CompileAndRun([control]);
@@ -88,7 +96,7 @@ public sealed class GeneratedMemberNameGridTests
         Assert.All(controlRows, row => Assert.Equal(VerificationState.Verified, row));
 
         var names = MemberNames(controlRun.Assembly!, control.Module, HostClasses(host, use))
-            .Where(name => name != ControlName && !Omitted(host, use, name))
+            .Where(name => name != ControlName && !Omitted(name))
             .ToList();
         Assert.NotEmpty(names);
 
@@ -99,11 +107,11 @@ public sealed class GeneratedMemberNameGridTests
         {
             var name = names[index];
             var cell = Cell(host, use, name, index + 1);
-            var analysis = Analyse(cell.Source);
+            var analysis = Analyse(cell);
             if (Refusal(host, use, kind, name) is { } code)
             {
                 if (analysis.Errors.Count != 1 || analysis.Errors[0].Code != code
-                    || !analysis.Errors[0].Message.Contains(name, StringComparison.Ordinal))
+                    || !analysis.Errors[0].Message.Contains(code == "TRULIC2123" ? (use == "member" ? "'Hi'" : "'Bad'") : name, StringComparison.Ordinal))
                     failures.Add($"{name}: expected one {code} naming it, got {string.Join("; ", analysis.Errors)}");
                 continue;
             }
@@ -152,14 +160,14 @@ public sealed class GeneratedMemberNameGridTests
         [("alias", "member")] = (25, 19),
         [("alias", "pattern")] = (25, 19),
         [("alias", "construction")] = (25, 15),
-        [("shape", "rejection")] = (23, 16),
-        [("shape", "member")] = (23, 17),
-        [("shape", "pattern")] = (23, 17),
+        [("shape", "rejection")] = (25, 16),
+        [("shape", "member")] = (25, 18),
+        [("shape", "pattern")] = (25, 19),
         [("shape", "construction")] = (25, 15),
         [("shape", "type")] = (25, 15),
-        [("entity", "rejection")] = (23, 16),
-        [("entity", "member")] = (23, 17),
-        [("entity", "pattern")] = (23, 17),
+        [("entity", "rejection")] = (26, 16),
+        [("entity", "member")] = (26, 18),
+        [("entity", "pattern")] = (26, 20),
         [("entity", "construction")] = (26, 16),
         [("entity", "type")] = (26, 16),
         [("union", "type")] = (16, 7),
@@ -175,21 +183,19 @@ public sealed class GeneratedMemberNameGridTests
         [("enum", "own")] = (17, 9),
         [("type union", "own")] = (74, 62),
         [("type union", "type")] = (74, 68),
+        [("injected error", "type")] = (16, 7),
+        [("imported injected error", "type")] = (16, 10),
+        [("union with a block", "own")] = (23, 5),
+        [("status column", "own")] = (21, 4),
+        [("shape with a block", "rejection")] = (17, 11),
     };
 
     /// <summary>
-    /// A field of a shape or an entity is a value in its checks, so a check
-    /// that names a type through it reads the field (reference, "Qualified
-    /// names"); those cells are not about the generated member. Cells that
-    /// name a field through an example, a construction or a field type stay.
-    /// A name the module declares itself is a second declaration of it
-    /// (TRULIC2003), not a member of a generated class.
+    /// The cells left out: a name the module declares itself is a second
+    /// declaration of it (TRULIC2003), not a member of a generated class.
     /// </summary>
-    private static bool Omitted(string host, string use, string name) =>
-        TemplateNames.Contains(name)
-        || (host is "shape" or "entity"
-            && use is "rejection" or "member" or "pattern"
-            && name is "Id" or "K" or "T");
+    private static bool Omitted(string name) =>
+        TemplateNames.Contains(name);
 
     private static readonly string[] TemplateNames =
         ["Other", "Tone", "Amount", "Box", "Door", "Pick", "Fault", "Card", "Cash", "Pay", "F", "Make", "Sample"];
@@ -204,16 +210,45 @@ public sealed class GeneratedMemberNameGridTests
         OwnNameRefusals.TryGetValue(kind, out var refused) && refused.Contains(name) ? "TRULIC2169"
         : use == "rejection" && host is "alias" or "shape" or "entity" && name == "Low" ? "TRULIC2003"
         : use == "own" && host == "enum" && name is "Lo" or "Hi" ? "TRULIC2061"
-        : null;
+        // A status column's members, and the commands a union's own block puts on it.
+        : host is "union with a block" or "status column" && name == "Name" ? "TRULIC2169"
+        : host == "union with a block" && name == "Command" ? "TRULIC2169"
+        : host is "union with a block" or "status column" && name is "Open" or "Shut" ? "TRULIC2061"
+        // An entry named after its union heads that union's facts (§3.5.1).
+        : host is "union with a block" or "status column" && name is "Close" or "Unlock" ? "TRULIC2003"
+        : FieldHeadRefusal(host, use, name);
+
+    /// <summary>
+    /// A record's field is a value in its checks ("Qualified names"), so a
+    /// check that reaches a type through a field of the record's own name reads
+    /// the field, which has no such member (TRULIC2123), as a transition's does.
+    /// The field <c>T</c> holds the type of its own name in the member and
+    /// pattern cells, so <c>T.Hi</c> reads the type (Color Color) and is legal;
+    /// a pattern reads its variants from the subject's type, so a pattern cell
+    /// is legal over any field.
+    /// </summary>
+    private static string? FieldHeadRefusal(string host, string use, string name) =>
+        host is "shape" or "entity"
+        && (name is "K" || (name == "Id" && host == "entity"))
+        && use is "rejection" or "member"
+        || (host is "shape" or "entity" && name == "T" && use == "rejection")
+        || (host == "shape with a block" && name == "Q")
+            ? "TRULIC2123"
+            : null;
 
     // ---- the modules ----------------------------------------------------------
 
-    private sealed record CellSource(string Id, string Name, string Module, string Source);
+    /// <summary>A cell's files: its <c>.trulic</c> modules and an extern's
+    /// host implementation. <paramref name="Module"/> holds the host classes.</summary>
+    private sealed record CellSource(string Id, string Name, string Module, IReadOnlyList<(string File, string Text)> Files);
 
     private static CellSource Cell(string host, string use, string name, int index)
     {
         var id = $"C{index}";
         var module = $"Test.{id}";
+        if (host is "injected error" or "imported injected error")
+            return new CellSource(id, name, module, Injected(host, id, module, name)
+                .Select(file => (file.File, file.Text.ReplaceLineEndings("\n"))).ToList());
         var body = host switch
         {
             "alias" => Alias(use, name),
@@ -224,10 +259,153 @@ public sealed class GeneratedMemberNameGridTests
             "transitions" => Transitions(use, name),
             "enum" => Enum(name),
             "type union" => TypeUnion(use, name),
+            "union with a block" => UnionWithABlock(name),
+            "status column" => StatusColumn(name),
+            "shape with a block" => ShapeWithABlock(name),
             _ => throw new ArgumentOutOfRangeException(nameof(host), host, null),
         };
-        return new CellSource(id, name, module, $"module {module}\n\n{body}".ReplaceLineEndings("\n"));
+        return new CellSource(id, name, module, [($"{id}.trulic", $"module {module}\n\n{body}".ReplaceLineEndings("\n"))]);
     }
+
+    /// <summary>
+    /// An error whose case holds the type, and an extern that returns it, so
+    /// the error gains the case <c>Unexpected</c>: the extern's module declares
+    /// the error, or imports it from the module beside it.
+    /// </summary>
+    private static (string File, string Text)[] Injected(string host, string id, string module, string n)
+    {
+        var extern_ = host == "injected error" ? module : $"{module}Ext";
+        var impl = $"{id}.Ext.impl.cs";
+        var error = $$"""
+            {{Referenced("type", n)}}
+            error Fault {
+              Bad(X: {{n}})
+            }
+
+            pure Make(a: Integer): Integer
+              rejects Fault
+              check a != 3 rejects Fault.Bad({{n}} { M: a })
+              verify "make" {
+                (1) == 1
+                (3) rejects Fault.Bad
+              }
+            {
+              return a;
+            }
+            """;
+        var function = $$"""
+            public extern F(n: Integer): Result<Integer, Fault>
+              verify "f" {
+                (1) == 1
+              }
+            """;
+        var implementation = $$"""
+            namespace {{extern_}};
+
+            public static partial class {{EmittedTypeNames.FunctionsClass(extern_)}}
+            {
+                private static partial global::Trulic.Runtime.Result<long, global::{{module}}.Fault> F__Impl(long n) =>
+                    global::Trulic.Runtime.Result.Ok<long, global::{{module}}.Fault>(n);
+            }
+            """;
+        // An extern module declares no shape and no function besides its
+        // externs, so there the type is a union and the extern's row runs.
+        var local = $$"""
+            union {{n}} {
+              Held(M: Integer)
+            }
+
+            error Fault {
+              Bad(X: {{n}})
+            }
+            """;
+        return host == "injected error"
+            ? [($"{id}.trulic", $"extern module {module} impl \"{impl}\"\n\n{local}\n\n{function}\n"), ($"{id}/{impl}", implementation)]
+            : [($"{id}.trulic", $"module {module}\n\n{error}\n"),
+               ($"{id}.Ext.trulic", $"extern module {extern_} impl \"{impl}\"\n\nimport {module}\n\n{function}\n"),
+               ($"{id}/{impl}", implementation)];
+    }
+
+    /// <summary>A union that owns its block, so its transitions class names
+    /// it in its seed, its patterns and its targets.</summary>
+    private static string UnionWithABlock(string n) => $$"""
+        union {{n}} {
+          Open
+          Shut
+
+          transitions {
+            init Shut
+
+            Close {
+              Open => Shut
+            }
+
+            Unlock {
+              Shut => Open
+            }
+
+            verify "gate" {
+              Unlock({{n}}.Shut) is {{n}}.Open
+              Close({{n}}.Open) is {{n}}.Shut
+            }
+          }
+        }
+        """;
+
+    /// <summary>A status column: a union a shape's block governs.</summary>
+    private static string StatusColumn(string n) => $$"""
+        union {{n}} {
+          Open
+          Shut
+        }
+
+        shape Door {
+          State: {{n}}
+          Q: Integer
+
+          transitions on State {
+            Unlock: Shut => Open
+            Close: Open => Shut
+
+            verify "door" {
+              Unlock(Door { State: {{n}}.Shut, Q: 0 }) is { State: {{n}}.Open }
+            }
+          }
+        }
+        """;
+
+    /// <summary>A shape whose block puts <c>Command</c> on its record, and
+    /// whose check rejects with the type.</summary>
+    private static string ShapeWithABlock(string n) => $$"""
+        {{Referenced("rejection", n)}}
+        shape Door {
+          Q: Integer
+          check Q != 7 rejects {{n}}.Bad
+
+          transitions {
+            init { Q: 0 }
+
+            Go(x: Integer) {
+              _ => with { Q: x }
+            }
+
+            verify "door" {
+              Go(Door { Q: 0 }, 1) is { Q: 1 }
+            }
+          }
+        }
+
+        pure Make(a: Integer): Integer
+          rejects {{n}}
+          verify "make" {
+            (1) == 1
+            (7) rejects {{n}}.Bad
+          }
+        {
+          let d = Door { Q: a };
+          return d.Q;
+        }
+        """;
 
     /// <summary>The declaration a use names: an error to reject with, an enum
     /// to read or match, a checked shape to build, a shape to hold.</summary>
@@ -477,6 +655,36 @@ public sealed class GeneratedMemberNameGridTests
             """;
     }
 
+    /// <summary>
+    /// A record check's <c>rejects Kind.Bad</c>, where <c>Kind</c> is a field
+    /// of the record and an error, reads the field ("Qualified names"). Over
+    /// a field that has no <c>Bad</c> it is the refusal a transition over the
+    /// same field gives; over a field whose type has <c>Bad</c> it reads a
+    /// value, which a record's check cannot reject with. Both used to pass
+    /// analysis: the first failed in the host, the second at a landing
+    /// (TRULIC3021). An owner a field names and no error names stays a
+    /// rejection name, as it was.
+    /// </summary>
+    [Theory]
+    [InlineData("record", "Integer", "TRULIC2123", "Member 'Bad' is not declared for this value")]
+    [InlineData("transition", "Integer", "TRULIC2123", "Member 'Bad' is not declared for this value")]
+    [InlineData("record", "Holder", "TRULIC2123",
+        "Shape 'Box' rejects with 'Kind.Bad', which reads its field 'Kind', a value; a check rejects with a rejection")]
+    [InlineData("record without the error", "Integer", null, null)]
+    public void ARejectionOwnerAFieldNames_ReadsTheField(string where, string fieldType, string? code, string? message)
+    {
+        var error = where == "record without the error" ? "" : "error Kind {\n  Bad\n}\n\n";
+        var body = where == "transition"
+            ? $"shape Box {{\n  Kind: {fieldType}\n\n  transitions {{\n    init {{ Kind: 0 }}\n\n    Go(n: Integer) {{\n"
+              + "      _ => with { Kind: n } when n != 7\n      otherwise rejects Kind.Bad\n    }\n\n"
+              + "    verify \"box\" {\n      Go(Box { Kind: 0 }, 1) is { Kind: 1 }\n    }\n  }\n}\n"
+            : $"shape Holder {{\n  Bad: {(fieldType == "Holder" ? "Kind" : "Integer")}\n}}\n\nshape Box {{\n  Kind: {fieldType}\n  N: Integer\n  check N > 0 rejects Kind.Bad\n}}\n";
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse($"module Test.Owner\n\n{error}{body}".ReplaceLineEndings("\n"))])
+            .Diagnostics.Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code} {d.Message}").ToList();
+        Assert.Equal(code is null ? [] : [$"{code} {message}"], errors);
+    }
+
     /// <summary>The C# classes a host's members belong to, by name in the
     /// control module.</summary>
     private static string[] HostClasses(string host, string use) => host switch
@@ -489,6 +697,10 @@ public sealed class GeneratedMemberNameGridTests
         "transitions" => [EmittedTypeNames.ForTransitions("Door")],
         "enum" => [ControlName, EmittedTypeNames.ForEnumBoundary(ControlName)],
         "type union" => use == "own" ? [ControlName, ControlName + "WireForm"] : ["Pay", "PayWireForm"],
+        "injected error" or "imported injected error" => ["Fault"],
+        "union with a block" => [ControlName, EmittedTypeNames.ForTransitions(ControlName)],
+        "status column" => [ControlName, EmittedTypeNames.ForTransitions("Door")],
+        "shape with a block" => ["Door"],
         _ => throw new ArgumentOutOfRangeException(nameof(host), host, null),
     };
 
@@ -521,9 +733,9 @@ public sealed class GeneratedMemberNameGridTests
 
     /// <summary>The module's errors, and every diagnostic by code and line,
     /// which a cell shares with its control whatever the name's length.</summary>
-    private static Analysed Analyse(string source)
+    private static Analysed Analyse(CellSource cell)
     {
-        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
+        var diagnostics = SemanticAnalyzer.Analyze(Modules(cell)).Diagnostics;
         return new Analysed(
             diagnostics.Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
                 .Select(d => new Seen(d.Code, d.Message)).ToList(),
@@ -544,9 +756,12 @@ public sealed class GeneratedMemberNameGridTests
         var trees = new List<SyntaxTree>();
         foreach (var cell in cells)
         {
-            var module = SemanticAnalyzer.Analyze([TrulicParser.Parse(cell.Source)]).Modules;
-            foreach (var (hint, text) in CodeGenPipeline.EmitProject(module, [$"{cell.Id}.trulic"], config: null))
+            var modules = SemanticAnalyzer.Analyze(Modules(cell)).Modules;
+            var paths = cell.Files.Where(f => f.File.EndsWith(".trulic", StringComparison.Ordinal)).Select(f => f.File).ToList();
+            foreach (var (hint, text) in CodeGenPipeline.EmitProject(modules, paths, config: null))
                 trees.Add(CSharpSyntaxTree.ParseText(text, path: $"{cell.Id}/{hint}"));
+            foreach (var (file, text) in cell.Files.Where(f => f.File.EndsWith(".cs", StringComparison.Ordinal)))
+                trees.Add(CSharpSyntaxTree.ParseText(text, path: file));
         }
         var compilation = CSharpCompilation.Create(
             "GeneratedMemberName_" + Guid.NewGuid().ToString("N"),
@@ -566,8 +781,12 @@ public sealed class GeneratedMemberNameGridTests
         var assembly = Assembly.Load(stream.ToArray());
         var rows = VerificationExecutor.Run(EmittedManifest.EntriesIn(assembly))
             .Where(r => r.Claim == ModuleVcClaim.None)
-            .GroupBy(r => Path.GetFileNameWithoutExtension(r.SourceFile))
+            .GroupBy(r => Path.GetFileNameWithoutExtension(r.SourceFile).Split('.')[0])
             .ToDictionary(g => g.Key, g => g.Select(r => r.State).ToList());
         return new Run(assembly, [], rows);
     }
+
+    private static List<Ast.ModuleDecl> Modules(CellSource cell) =>
+        cell.Files.Where(f => f.File.EndsWith(".trulic", StringComparison.Ordinal))
+            .Select(f => TrulicParser.Parse(f.Text)).ToList();
 }

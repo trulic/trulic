@@ -366,7 +366,7 @@ public static class TransitionEmitter
         }
         else if (statusField is null && trans.InitState is { } initState)
         {
-            seed = $"{declName}.{initState}";
+            seed = $"{OwnerSpelling(declName)}.{initState}";
         }
 
         // `Apply` and `Replay` (#744) close over the declaring type's command
@@ -924,10 +924,22 @@ public static class TransitionEmitter
     /// block, the governed field on a shape or entity block.</summary>
     private readonly record struct StateAccess(string Type, string Read, string? Field);
 
+    /// <summary>The block's owner as the transitions class names it in a
+    /// state, a pattern and the seed: from <c>global::</c> where a member
+    /// of the module's generated classes (that class's <c>Replay</c> among
+    /// them) has its name.</summary>
+    private static string OwnerSpelling(string selfType)
+    {
+        var generic = selfType.IndexOf('<');
+        return CommonEmitter.MemberHides(generic < 0 ? selfType : selfType[..generic])
+            ? ExpressionEmitter.QualifiedInEmittingModule(selfType)
+            : selfType;
+    }
+
     private static StateAccess StateOf(string selfType, IReadOnlyList<FieldDecl> fields, string? statusField)
     {
         if (statusField is null)
-            return new StateAccess(selfType, "self", null);
+            return new StateAccess(OwnerSpelling(selfType), "self", null);
         var type = fields.FirstOrDefault(f => f.Name == statusField)?.Type is { } statusType
             ? CommonEmitter.ResolveType(statusType)
             : statusField;

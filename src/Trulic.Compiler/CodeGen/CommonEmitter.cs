@@ -55,6 +55,10 @@ public static class CommonEmitter
     internal static readonly IReadOnlyCollection<string> ObjectMemberNames =
         ["Equals", "GetHashCode", "ToString", "GetType", "MemberwiseClone", "ReferenceEquals", "Finalize"];
 
+    /// <summary>Whether a member of the current module's generated classes has
+    /// <paramref name="name"/>, so a type of that name is spelled from <c>global::</c>.</summary>
+    internal static bool MemberHides(string name) => _memberNames?.Contains(name) == true;
+
     /// <summary>Sets the binding owner for type references emitted in the
     /// current module. A type whose emitted name is in <paramref name="memberNames"/>
     /// is spelled from <c>global::</c> so the generated member cannot hide it.</summary>

@@ -1745,7 +1745,7 @@ internal sealed partial class Typer
                              _ => (IEnumerable<AstNode>)[],
                          })
                     typer._rowSlots.Add(part);
-            if (typer._opaqueRejections.Contains(node))
+            if (typer._opaqueRejections.Contains(node) && !ReadsAField(node, env))
             {
                 OpaqueRejection(node, env);
                 return _typed.TypeOf(node);
@@ -2604,6 +2604,19 @@ internal sealed partial class Typer
                     construct, _current?.Scope ?? new Dictionary<string, string>(), _analysis);
             return typer.VariantOf(construct.Type.Name, expected) is Symbol.Variant variant ? variant.Owner : null;
         }
+
+        /// <summary>
+        /// Whether a record check's rejection <paramref name="form"/> is a path
+        /// whose head is a field of the record and whose owner names a declared
+        /// error. The head is then the field (language reference, "Qualified
+        /// names"), as in a transition's rejection, and the path is typed as a
+        /// member path, which the member rules judge.
+        /// </summary>
+        private bool ReadsAField(AstNode form, ImmutableDictionary<string, Symbol> env) =>
+            (form is CallExpr call ? call.Target : form) is QualifiedIdentifierExpr { Parts.Count: >= 2 } path
+            && env.TryGetValue(path.Parts[0], out var head) && head is not Symbol.Capability
+            && RejectionForms.Resolve(form) is { OwnerType: { } owner }
+            && RejectionForms.ErrorDomainFor(owner, _analysis.RejectionDomains) is not null;
 
         /// <summary>An opaque rejection identity: its kind name resolves to a
         /// kind of <c>ValidationError</c>, and its payload is typed as written.</summary>

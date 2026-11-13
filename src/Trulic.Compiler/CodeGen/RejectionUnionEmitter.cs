@@ -24,7 +24,8 @@ internal static class RejectionUnionEmitter
     /// The groups with each variant record named apart from the members it
     /// declares (CS0542): an owner named <c>Value</c> gets the record
     /// <c>Value_</c>, with an underscore more while another variant holds
-    /// the name. Nothing outside this union names its records.
+    /// the name. Nothing the compiler generates outside this union names its
+    /// records (language reference §4.2).
     /// </summary>
     private static List<Group> WithRecordNames(IReadOnlyList<Group> groups)
     {
