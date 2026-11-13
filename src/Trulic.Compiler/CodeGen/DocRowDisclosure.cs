@@ -1,4 +1,3 @@
-using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 
@@ -50,28 +49,27 @@ internal static class DocRowDisclosure
             .Select(parameter => parameter.Name), StringComparer.Ordinal);
 
     /// <summary>
-    /// Whether <paramref name="node"/> reads a value the docs hide, so a rule
-    /// that shows it could show such a value: a name of
-    /// <paramref name="names"/> (a redacting parameter, or a name a hidden
-    /// pattern binds), a member that some type tags (<see cref="DocTaggedFields"/>),
-    /// or a call to one of <paramref name="functions"/>, whose return carries
-    /// a redacting tag. It reads names, not bindings, so it can only hide more.
+    /// Whether <paramref name="node"/> itself, not its children, reads a value
+    /// the docs hide: a name of <paramref name="names"/> (a redacting
+    /// parameter, or a name a pattern binds at a hidden position), a member
+    /// that some type tags (<see cref="DocTaggedFields"/>), or a call to one of
+    /// <paramref name="functions"/>, whose return carries a redacting tag. The
+    /// caller walks the children, with the names each scope binds.
     /// </summary>
-    public static bool ReadsHidden(AstNode node, ISet<string> names, ISet<string> functions)
+    public static bool ReadsHiddenAt(AstNode node, ISet<string> names, ISet<string> functions)
     {
         var fields = DocTaggedFields.Current;
-        switch (node)
+        return node switch
         {
-            case IdentifierExpr id when names.Contains(id.Name):
-            case QualifiedIdentifierExpr q when q.Parts.Count > 0
-                && (names.Contains(q.Parts[0]) || q.Parts.Skip(1).Any(part => fields?.Contains(part) == true)):
-            case MemberAccessExpr member when fields?.Contains(member.MemberName) == true:
-            case CallExpr { Target: IdentifierExpr callee } when functions.Contains(callee.Name):
-            case CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: > 0 } qualified } when functions.Contains(qualified.Parts[^1]):
-            case CallExpr { Target: MemberAccessExpr method } when functions.Contains(method.MemberName):
-                return true;
-        }
-        return AstWalk.Children(node).Any(child => ReadsHidden(child, names, functions));
+            IdentifierExpr id => names.Contains(id.Name),
+            QualifiedIdentifierExpr q => q.Parts.Count > 0
+                && (names.Contains(q.Parts[0]) || q.Parts.Skip(1).Any(part => fields?.Contains(part) == true)),
+            MemberAccessExpr member => fields?.Contains(member.MemberName) == true,
+            CallExpr { Target: IdentifierExpr callee } => functions.Contains(callee.Name),
+            CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: > 0 } qualified } => functions.Contains(qualified.Parts[^1]),
+            CallExpr { Target: MemberAccessExpr method } => functions.Contains(method.MemberName),
+            _ => false,
+        };
     }
 
     /// <summary>Whether each row of <paramref name="function"/> hides the

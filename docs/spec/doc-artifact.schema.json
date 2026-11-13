@@ -111,7 +111,7 @@
           "items": {
             "$ref": "#/$defs/outcomeId"
           },
-          "description": "The outcomes the row took when the build ran it, each with its owner, sorted. Absent when the build did not run the row; a forall claim's rows have none, since a proof or a sample runs no row."
+          "description": "The outcomes the row's subject took when the build ran it, each with the owner whose body holds it, sorted: the outcomes coverage credits to the row. A call the row's inputs or expected value make takes none. Absent when the build did not run the row; a forall claim's rows have none, since a proof or a sample runs no row."
         }
       }
     },
@@ -2483,8 +2483,7 @@
               "items": {
                 "$ref": "#/$defs/value"
               },
-              "minItems": 1,
-              "description": "The value each column matches, in source order."
+              "description": "The value each column matches, in source order. Empty for a table with no input column (`table () { () => 7 }`), whose rows have no cell."
             },
             "rows": {
               "type": "array",

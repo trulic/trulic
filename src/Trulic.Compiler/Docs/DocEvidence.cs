@@ -54,7 +54,7 @@ public sealed record DocOwnerEvidence(int Cc, DocCoverageCounts Coverage, DocMut
 public sealed record DocEvidenceReport(IReadOnlyDictionary<string, DocOwnerEvidence> Owners,
     IReadOnlyDictionary<string, DocOwnerEvidence> Modules)
 {
-    /// <summary>The outcomes each verify row that ran took, sorted, under the
+    /// <summary>The outcomes each verify row's subject took, sorted, under the
     /// row's recorded host and entry as a <see cref="DocEvidenceReferenceKind.Row"/>
     /// reference. A row the run did not run is not here.</summary>
     public IReadOnlyDictionary<DocEvidenceReference, IReadOnlyList<DocOutcomeId>> Rows { get; init; } =

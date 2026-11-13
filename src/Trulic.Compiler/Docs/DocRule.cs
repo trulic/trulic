@@ -30,8 +30,7 @@ public abstract record DocRule
     /// <summary>A body that returns a decision table.</summary>
     [Description("A body that returns a decision table: its columns and its rows, in source order.")]
     public sealed record Table(
-        [property: DocNonEmpty]
-        [property: Description("The value each column matches, in source order.")]
+        [property: Description("The value each column matches, in source order. Empty for a table with no input column (`table () { () => 7 }`), whose rows have no cell.")]
         IReadOnlyList<DocValue> Columns,
         [property: DocNonEmpty]
         [property: Description("Every row the source writes, in source order, a row no run can reach included.")]

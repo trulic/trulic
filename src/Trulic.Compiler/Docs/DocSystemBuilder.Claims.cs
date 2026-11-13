@@ -117,7 +117,7 @@ public static partial class DocSystemBuilder
         // Slots resolve on the row as written: the typing table holds its nodes.
         var redacted = redaction?.Inputs(assertion);
         if (DocTaggedFields.Current is { } tagged)
-            assertion = tagged.Redact(assertion);
+            assertion = tagged.Redact(assertion, scope.ProtectedArguments);
         var shown = DocRowDisclosure.Shown(assertion, redacted, redaction?.Result == true);
 
         // A row of facts that names its starting state (#744): its one

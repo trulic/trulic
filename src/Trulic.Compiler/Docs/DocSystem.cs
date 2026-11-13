@@ -637,7 +637,7 @@ public sealed record DocAssertion(
     [property: Description("On a transitions block's row that expects the block's own refusal: the command that is not allowed and where.")]
     DocNotAllowed? NotAllowed,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    [property: Description("The outcomes the row took when the build ran it, each with its owner, sorted. Absent when the build did not run the row; a forall claim's rows have none, since a proof or a sample runs no row.")]
+    [property: Description("The outcomes the row's subject took when the build ran it, each with the owner whose body holds it, sorted: the outcomes coverage credits to the row. A call the row's inputs or expected value make takes none. Absent when the build did not run the row; a forall claim's rows have none, since a proof or a sample runs no row.")]
     IReadOnlyList<DocOutcomeId>? Taken);
 
 /// <summary>One input of a row: its value, and the dotted name it binds when the row names it.</summary>

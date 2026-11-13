@@ -433,6 +433,59 @@ public class DocFunctionRuleTests
             System.Text.RegularExpressions.Regex.Matches(page, "<a id=\"([^\"]+)\"></a>").Select(m => m.Groups[1].Value));
     }
 
+    /// <summary>
+    /// A table with no input column is legal (C5): its rule has no column and
+    /// rows with no cell, the page shows the result column alone, and the whole
+    /// artifact conforms to the schema, as a one-column control does.
+    /// </summary>
+    [Fact]
+    public void ATableWithNoColumns_IsAValidRule()
+    {
+        const string source = """
+            module Probe.Zero
+
+            pure Seven(): Integer
+              verify "constant" {
+                () == 7
+              }
+            {
+              return table () {
+                () => 7
+              };
+            }
+
+            pure Same(n: Integer): Integer
+              verify "same" {
+                (1) == 1
+              }
+            {
+              return table (n) {
+                (_) => n
+              };
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        var json = DocRender.Json([module]);
+        using var parsed = JsonDocument.Parse(json);
+        var zero = Locate(source, "table ()");
+        var one = Locate(source, "table (n)");
+        Assert.Equal(
+            $"{{\"kind\":\"table\",\"columns\":[],\"rows\":[{{\"cells\":[],\"result\":{Shown("7")},\"outcome\":{Id("Probe.Zero.Seven", zero, "Table", 0)}}}]}}",
+            RuleOf(parsed, "Probe.Zero", "Seven"));
+        Assert.Equal(
+            $"{{\"kind\":\"table\",\"columns\":[{Shown("n")}],\"rows\":[{{\"cells\":[{Shown("_")}],\"result\":{Shown("n")},\"outcome\":{Id("Probe.Zero.Same", one, "Table", 0)}}}]}}",
+            RuleOf(parsed, "Probe.Zero", "Same"));
+        DocArtifactSchemaTests.AssertConformsToSchema(json);
+        Assert.Contains("""
+            **Rule:** decision table
+
+            | result |
+            |---|
+            | `7` |
+
+            """.Replace("\r\n", "\n"), DocRender.Markdown(module), StringComparison.Ordinal);
+    }
+
     private static int Count(string text, string part)
     {
         var count = 0;

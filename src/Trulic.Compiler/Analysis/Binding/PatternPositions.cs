@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis.Binding;
@@ -7,7 +8,14 @@ namespace Trulic.Compiler.Analysis.Binding;
 /// <summary>One position a destructuring pattern holds: the node written
 /// there, the type of the value it matches (null where the typing pass gave
 /// none, or the walk declined), and a phrase naming the slot.</summary>
-internal readonly record struct PatternPosition(AstNode Node, BoundType? Slot, string? Describes);
+internal readonly record struct PatternPosition(AstNode Node, BoundType? Slot, string? Describes)
+{
+    /// <summary>The declared field a payload position destructures: a field of
+    /// the variant or the record the head names, read from its declaration.
+    /// Null at a position that destructures no declared field, and where the
+    /// walk declined the head.</summary>
+    public FieldDecl? Field { get; init; }
+}
 
 /// <summary>
 /// The positions of a destructuring pattern, each with the type the typing
@@ -54,36 +62,48 @@ internal static class PatternPositions
             positions.Add(new PatternPosition(pattern, slot, describes));
             return;
         }
+        foreach (var below in Below(pattern, slot, describes, analysis))
+            Collect(below.Node, below.Slot, below.Describes, analysis, isLeaf, positions);
+    }
 
+    /// <summary>
+    /// The positions directly below <paramref name="pattern"/>, whose own
+    /// position matches a value of <paramref name="slot"/>: a binding's case,
+    /// a sign's or a comparison's operand at the same slot, and each payload
+    /// position with its type and the declared field it destructures. A
+    /// pattern with no position below it (a name, a literal) has none.
+    /// </summary>
+    public static IReadOnlyList<PatternPosition> Below(AstNode pattern, BoundType? slot, string? describes, ModuleAnalysis? analysis)
+    {
         switch (pattern)
         {
             // `Case name` (D16): the name binds what the case matches, and the
             // positions are the case's.
             case BindingPattern binding:
-                Collect(binding.Case, slot, describes, analysis, isLeaf, positions);
-                return;
+                return [new PatternPosition(binding.Case, slot, describes)];
 
             case UnaryExpr { Operator: "-" or "+" } unary:
-                Collect(unary.Operand, slot, describes, analysis, isLeaf, positions);
-                return;
+                return [new PatternPosition(unary.Operand, slot, describes)];
 
             // A comparison's operand is compared with the position's value.
             case BinaryExpr { Operator: ">" or ">=" or "<" or "<=" } comparison:
-                Collect(comparison.Right, slot, describes, analysis, isLeaf, positions);
-                return;
+                return [new PatternPosition(comparison.Right, slot, describes)];
 
             case CallExpr call:
             {
                 var head = AgreeingVariant(call, call.Target, slot, analysis);
+                var fields = head is null ? null : FieldsOf(head, slot, analysis!);
+                var below = new List<PatternPosition>(call.Arguments.Count);
                 for (var i = 0; i < call.Arguments.Count; i++)
                 {
                     var argument = call.Arguments[i];
                     var held = head is null ? null : analysis!.Typed.PatternSlotOf(argument);
-                    Collect(
-                        argument, held, held is null ? null : $"{head}({i + 1})",
-                        analysis, isLeaf, positions);
+                    below.Add(new PatternPosition(argument, held, held is null ? null : $"{head}({i + 1})")
+                    {
+                        Field = fields is not null && i < fields.Count ? fields[i] : null,
+                    });
                 }
-                return;
+                return below;
             }
 
             // `ExpressionEmitter.EmitPattern` lowers `Some(p)` to
@@ -93,8 +113,7 @@ internal static class PatternPositions
             case SomeExpr some:
             {
                 var held = analysis is null || slot is null ? null : analysis.Typed.PatternSlotOf(some.Value);
-                Collect(some.Value, held, held is null ? null : "Some(…)", analysis, isLeaf, positions);
-                return;
+                return [new PatternPosition(some.Value, held, held is null ? null : "Some(…)")];
             }
 
             case ConstructExpr construct:
@@ -102,6 +121,8 @@ internal static class PatternPositions
                 var head = construct.Bare
                     ? slot is null ? null : analysis?.ResolveBaseType(slot)?.Base.Type.Name
                     : AgreeingVariant(construct, null, slot, analysis) ?? AgreeingAggregate(construct, slot, analysis);
+                var fields = head is null ? null : FieldsOf(head, slot, analysis!);
+                var below = new List<PatternPosition>(construct.Assignments.Count);
                 foreach (var assignment in construct.Assignments)
                 {
                     // A destructuring field is a single-segment path; a longer
@@ -109,13 +130,36 @@ internal static class PatternPositions
                     if (assignment.Path.Count != 1)
                         continue;
                     var held = head is null ? null : analysis!.Typed.PatternSlotOf(assignment.Value);
-                    Collect(
-                        assignment.Value, held, held is null ? null : $"{head}.{assignment.Path[0]}",
-                        analysis, isLeaf, positions);
+                    below.Add(new PatternPosition(assignment.Value, held, held is null ? null : $"{head}.{assignment.Path[0]}")
+                    {
+                        Field = fields?.FirstOrDefault(field => string.Equals(field.Name, assignment.Path[0], StringComparison.Ordinal)),
+                    });
                 }
-                return;
+                return below;
             }
+
+            default:
+                return [];
         }
+    }
+
+    /// <summary>The declared fields a head that agrees with
+    /// <paramref name="slot"/> destructures: the payload of the variant it
+    /// names, or the fields of the shape or entity the slot holds.</summary>
+    private static IReadOnlyList<FieldDecl>? FieldsOf(string head, BoundType? slot, ModuleAnalysis analysis)
+    {
+        if (slot is null)
+            return null;
+        if (analysis.VariantDomainOf(slot, analysis.VariantInjectionScope())?.PayloadOf(head) is { } payload)
+            return payload;
+        return analysis.ResolveBaseType(slot)?.Base is { } resolved
+            ? analysis.DeclarationOf(resolved)?.Declaration switch
+            {
+                ShapeDecl shape => shape.Fields,
+                EntityDecl entity => entity.Fields,
+                _ => null,
+            }
+            : null;
     }
 
     /// <summary>

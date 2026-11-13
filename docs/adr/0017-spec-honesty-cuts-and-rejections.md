@@ -127,9 +127,14 @@ policy for futures.
   literals are **always redacted** in both doc emitters, non-configurable,
   pinned by an emitter test. A function's rule (#1384) follows the same
   policy: a pattern matched against a hidden value, a cell that reads one,
-  the result of a hidden return, and a value at a tagged field are
-  redacted, in every rule form and in the collapsed source
-  (`DocRuleDisclosureTests`). The XML comments on generated C# carry no sample
+  and the result of a hidden return are redacted, in every rule form, in
+  every nested `match` and `table`, and in the collapsed source. A cell
+  reads a hidden value when it reads a redacting parameter, a name a
+  pattern binds at a declared field that carries a redacting tag, a tagged
+  member, or a call whose return carries one. A value at a tagged field and
+  an argument passed to a redacting parameter of the called function, as
+  the binder resolves the call, read as the placeholder, in a rule and in a
+  verify row (`DocRuleDisclosureTests`). The XML comments on generated C# carry no sample
   value and no verify row (#922), so they hold nothing to redact.
 - `@PII`: **rendered as-is.** Example values are authored source; the
   governance docs state the stance — treat sample values as public

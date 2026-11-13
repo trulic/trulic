@@ -26,13 +26,15 @@ outcome, and each verify row names the outcomes it took, so a row joins
 its examples without matching line and column numbers.
 
 - `functions[].rule`: one of `formula` (the returned expression),
-  `table` (the columns, and each row's cells, result and outcome),
+  `table` (the columns, none for a table with no input column, and each
+  row's cells, result and outcome),
   `cases` (the subject, and each case's pattern, `guard`, result and
   outcome) or `source` (the whole body). Every text is a `DocValue`, so a
   hidden value is `redacted`. Absent for an extern.
-- `assertions[].taken`: the outcomes a verify row took when the build ran
-  it, each with its owner. Absent when the build did not run the row and
-  on a forall claim's rows.
+- `assertions[].taken`: the outcomes a verify row's subject took when the
+  build ran it, each with its owner: the outcomes coverage credits to the
+  row, so a call its inputs or expected value make takes none. Absent when
+  the build did not run the row and on a forall claim's rows.
 - `outcomeId`: `owner`, `line`, `column`, `kind` and `ordinal`. An
   outcome of `evidence.outcomes[]` now carries it as `id`, in place of its
   `line`, `column`, `kind` and `ordinal`, so each outcome keeps its owner

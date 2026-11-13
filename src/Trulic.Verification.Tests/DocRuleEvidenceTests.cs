@@ -374,6 +374,105 @@ public sealed class DocRuleEvidenceTests : IDisposable
         Assert.DoesNotContain("shown by", page, StringComparison.Ordinal);
     }
 
+    private const string Sides = """
+        module Probe.Sides
+
+        pure Pick(n: Integer): Integer
+          verify "own" {
+            (0) == 10
+            (1) == 20
+            (2) == 30
+          }
+        {
+          return table (n) {
+            (0) => 10
+            (1) => 20
+            (_) => 30
+          };
+        }
+
+        pure Inner(n: Integer): Integer
+          verify "inner" {
+            (0) == 20
+          }
+        {
+          return Pick(n + 1);
+        }
+
+        pure Outer(n: Integer): Integer
+          verify "sides" {
+            (Pick(2) - 30) == Pick(2)
+          }
+        {
+          return Pick(n) + Inner(n);
+        }
+
+        union Gate {
+          Open
+          Shut
+
+          transitions {
+            init Open
+            Close(n: Integer) {
+              Open => Shut when Pick(n) > 15
+              Open => Open
+            }
+            verify "closing" {
+              Close(Open, Pick(2) - 29) == Shut
+            }
+          }
+        }
+        """;
+
+    /// <summary>
+    /// A row names only the outcomes its subject took (C4), as coverage
+    /// credits them: <c>Pick(2)</c> on the input side and on the expected
+    /// side takes the last row and credits nothing, while the subject takes
+    /// the first two rows, one of them through the nested <c>Inner</c>. The
+    /// callee keeps its own owner, the transition row keeps its host, and the
+    /// rows each outcome's evidence names are the rows that name it.
+    /// </summary>
+    [Fact]
+    public void ARowNamesTheOutcomesOfItsSubjectAlone()
+    {
+        var path = Path.Combine(_directory, "Sides.trulic");
+        File.WriteAllText(path, Sides);
+        var run = VerifyRunner.RunFiles([path], cacheRoot: _directory);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error && d.Code != "TRULIC3005");
+        Assert.All(run.Results.Where(result => result.Claim == ModuleVcClaim.None), result => Assert.Equal(VerificationState.Verified, result.State));
+        var docs = DocSystemBuilder.Build(run.Modules, run.Analysis!, null, new DocRunFacts { Evidence = DocEvidenceEntries.From(run, null) }).System;
+        using var json = JsonDocument.Parse(DocumentationJsonEmitter.Emit(docs));
+
+        var site = Locate(Sides, "table (n)");
+        Outcome Pick(int row) => Outcome.At("Probe.Sides.Pick", site, "Table", row);
+        var rows = Rows(json);
+        Assert.Equal(new Dictionary<(string, string), Outcome[]>
+        {
+            [("Probe.Sides.Pick", "Pick_own_Case1")] = [Pick(0)],
+            [("Probe.Sides.Pick", "Pick_own_Case2")] = [Pick(1)],
+            [("Probe.Sides.Pick", "Pick_own_Case3")] = [Pick(2)],
+            [("Probe.Sides.Inner", "Inner_inner")] = [Pick(1)],
+            [("Probe.Sides.Outer", "Outer_sides")] = [Pick(0), Pick(1)],
+        }, rows.Where(row => row.Key.Host != "Probe.Sides.Gate").ToDictionary(row => row.Key, row => row.Value!.ToArray()));
+        var closing = rows[("Probe.Sides.Gate", "Gate_closing")]!;
+        Assert.Equal(new[] { Pick(1) }, closing.Where(o => o.Owner == "Probe.Sides.Pick"));
+        Assert.All(closing, o => Assert.Contains(o.Owner, new[] { "Probe.Sides.Pick", "Probe.Sides.Gate.Close" }));
+        Assert.Contains(closing, o => o.Owner == "Probe.Sides.Gate.Close");
+
+        var evidence = Evidence(json);
+        (string, string)[] Referenced(Outcome outcome) => [.. evidence[outcome].GetProperty("references").EnumerateArray()
+            .Where(r => r.GetProperty("kind").GetString() == "row")
+            .Select(r => (r.GetProperty("target").GetString()!, r.GetProperty("entry").GetString()!)).Order()];
+        Assert.Equal(new[] { ("Probe.Sides.Outer", "Outer_sides"), ("Probe.Sides.Pick", "Pick_own_Case1") }, Referenced(Pick(0)));
+        Assert.Equal(new[] { ("Probe.Sides.Gate", "Gate_closing"), ("Probe.Sides.Inner", "Inner_inner"), ("Probe.Sides.Outer", "Outer_sides"), ("Probe.Sides.Pick", "Pick_own_Case2") },
+            Referenced(Pick(1)));
+        Assert.Equal(new[] { ("Probe.Sides.Pick", "Pick_own_Case3") }, Referenced(Pick(2)));
+        foreach (var outcome in evidence.Keys)
+            Assert.Equal(rows.Where(row => row.Value?.Contains(outcome) == true).Select(row => row.Key).Order().ToArray(),
+                evidence[outcome].GetProperty("references").EnumerateArray().Where(r => r.GetProperty("kind").GetString() == "row")
+                    .Select(r => (r.GetProperty("target").GetString()!, r.GetProperty("entry").GetString()!)).Order().ToArray());
+    }
+
     private static int Count(string text, string part)
     {
         var count = 0;
