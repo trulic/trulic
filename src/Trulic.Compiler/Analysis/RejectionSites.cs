@@ -145,18 +145,17 @@ internal static class RejectionSites
         FunctionDecl callee, bool emits, VariantDomainIndex calleeScope, out VariantDomain? errors)
     {
         errors = null;
-        if (WhyNoHandlingForm(callee, emits, calleeScope) is not null
-            || HandledErrors(callee, calleeScope) is not { } handled
-            || ExternContracts.GetEffectiveRejects(callee) is not { } rejects)
+        if (WhyNoHandlingForm(callee, emits, calleeScope) is not null)
             return null;
-        errors = handled;
+        errors = HandledErrors(callee, calleeScope)!;
+        var rejects = ExternContracts.GetEffectiveRejects(callee)!;
         return new RejectionHandling(
             ExternContracts.GetSuccessType(callee),
-            string.Equals(rejects.Name, handled.Name, StringComparison.Ordinal)
+            string.Equals(rejects.Name, errors.Name, StringComparison.Ordinal)
                 ? rejects
-                : new TypeRef(handled.Name, [], rejects.Location),
-            handled.DeclaringModule,
-            handled.EffectiveVariants.Select(v => v.Name).ToList());
+                : new TypeRef(errors.Name, [], rejects.Location),
+            errors.DeclaringModule,
+            errors.EffectiveVariants.Select(v => v.Name).ToList());
     }
 
     /// <summary>

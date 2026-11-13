@@ -330,8 +330,8 @@ public static class ForeignVariantPatternAnalyzer
                 var cause = CallCause.Of(match.Subject, site.Scope, symbols, functions, analysis);
                 foreach (var arm in match.Arms)
                     CheckValuePaths(
-                        arm.Pattern, match.Subject, matchSubject, site.Binders, analysis, symbols, moduleLookup,
-                        consumingModule, injectionScope, Site.MatchArm, diagnostics, cause);
+                        arm.Pattern, match.Subject, matchSubject, site.Binders, analysis, symbols,
+                        injectionScope, Site.MatchArm, diagnostics, cause);
                 var (union, noVariants) = SubjectTypingOf(
                     match.Subject, site.Scope, site.Types, site.BoundTypes,
                     analysis, symbols, moduleLookup, consumingModule, injectionScope);
@@ -388,7 +388,7 @@ public static class ForeignVariantPatternAnalyzer
                     for (var col = 0; col < width; col++)
                         CheckValuePaths(
                             row.Patterns[col], columns[col].Subject, columnSubjects[col], site.Binders, analysis,
-                            symbols, moduleLookup, consumingModule, injectionScope, Site.TableRow, diagnostics);
+                            symbols, injectionScope, Site.TableRow, diagnostics);
                     for (var col = 0; col < width; col++)
                     {
                         if (columns[col].Typing.Union is { } union)
@@ -452,8 +452,6 @@ public static class ForeignVariantPatternAnalyzer
         ISet<string> binders,
         ModuleAnalysis analysis,
         SymbolTable symbols,
-        IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
-        string consumingModule,
         VariantDomains.InjectionScope injectionScope,
         Site where,
         List<Diagnostic> diagnostics,

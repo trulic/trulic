@@ -607,9 +607,7 @@ public class ErrorMemberPatternGridTests
     /// <summary>
     /// A match over a call that is no handling form reads the same in a module
     /// whatever else the module holds: an unrelated function with a handling
-    /// form beside it changes none of its diagnostics (the typing pass read
-    /// such a call as the outcome of its first owner where the module had no
-    /// handling form).
+    /// form beside it changes none of its diagnostics.
     /// </summary>
     [Theory]
     [InlineData("Color.Red => 1\n    Color.Blue => 2", "")]
