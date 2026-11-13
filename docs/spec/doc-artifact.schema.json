@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.37",
+      "const": "0.38",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -2087,6 +2087,7 @@
       "required": [
         "target",
         "kind",
+        "declaration",
         "cc"
       ],
       "additionalProperties": false,
@@ -2102,6 +2103,14 @@
             "facts",
             "transition"
           ]
+        },
+        "declaration": {
+          "type": "string",
+          "description": "The fully qualified name of the declaration whose page section shows the owner: the function, the checked type, or the shape, entity or union that holds the transition or fact group."
+        },
+        "name": {
+          "type": "string",
+          "description": "The transition, with its parameters where the name is overloaded, or the union of the fact group. Absent for a function and for a declaration's checks."
         },
         "cc": {
           "type": "integer",

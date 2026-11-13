@@ -290,15 +290,8 @@ public static class DocumentationHtmlEmitter
         line("<section id=\"trust-report\" class=\"page\">");
         line("<h1>Trust report</h1>");
         line("<p>What the system's claims rest on, module by module: the externs reached, the claims refused or only sampled, the rows that observe a canonical capability default, and the sampled mutation equivalences.</p>");
-        if (docs.Evidence is { } total)
-        {
-            line("<table><thead><tr><th>Module</th><th>Coverage and CC</th><th>Mutation</th></tr></thead><tbody>");
-            foreach (var module in docs.Modules.Where(m => m.Evidence is not null).OrderBy(m => m.Name, StringComparer.Ordinal))
-                Totals(module.Name, module.Evidence!);
-            Totals("Total", total);
-            line("</tbody></table>");
-        }
-        void Totals(string name, DocOwnerEvidence measured) => line($"<tr><td>{MarkdownHtml.Text(name)}</td><td>{MarkdownHtml.Text(measured.CoverageSummary)}</td><td>{MarkdownHtml.Text(measured.Mutation?.Summary ?? "not measured")}</td></tr>");
+        // Each module's figure is on its page and the system's on the index,
+        // so the report lists only what the claims rest on (#1382).
         var rows = docs.Modules.SelectMany(m => m.Trust.Select(e => (Module: m, Entry: e))).ToList();
         if (rows.Count == 0)
         {

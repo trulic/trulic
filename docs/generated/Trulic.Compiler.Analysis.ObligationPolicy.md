@@ -1,7 +1,5 @@
 # Module: Trulic.Compiler.Analysis.ObligationPolicy
 
-_Numeric model: `exact-rational-v1` (language reference §4.8)._
-
 ## Rationale
 
 > Single source of truth for the happy-path obligation of a function
@@ -32,24 +30,20 @@ What a function's verify rows leave owed.
 The verify rows a function owes of its own: one for a public function,
 none for a private one.
 
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** no variants
-
 **Verified behaviors:**
 
 - **Own rows per visibility** _[verified]_
   - `true` == 1
   - `false` == 0
 
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** no variants
+
 ### `pure JudgeOwnRows(isPublic: Boolean, ownHappyPaths: Integer): HappyPathObligation`
 
 The judgement before any row runs: a function with fewer happy-path
 rows of its own than it owes has nothing guarding it.
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -60,14 +54,14 @@ rows of its own than it owes has nothing guarding it.
   - `(false, 0)` == HappyPathObligation.Satisfied
   - `(false, 2)` == HappyPathObligation.Satisfied
 
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** 4 variants · 4 by rows
+
 ### `pure JudgeRun(untakenOutcomes: Integer): HappyPathObligation`
 
 The judgement after the rows ran: every outcome requires evidence,
 regardless of visibility or the number of rows that ran the body.
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -76,15 +70,17 @@ regardless of visibility or the number of rows that ran the body.
   - `1` == HappyPathObligation.UntakenOutcomes(1)
   - `2` == HappyPathObligation.UntakenOutcomes(2)
 
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** 3 variants · 3 by rows
+
 ## Module evidence
 
-**Evidence:** 6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 6
+**Evidence:** 6 outcomes · 6 by rows · CC 6
 
-**Mutation:** 7 variants · 7 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 7 variants · 7 by rows
 
 ## Trust
-
-**Totals:** 6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 6; mutation: 7 variants · 7 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

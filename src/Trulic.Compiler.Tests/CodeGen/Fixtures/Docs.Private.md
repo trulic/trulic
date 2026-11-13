@@ -1,16 +1,14 @@
 # Module: Docs.Private
 
-_Numeric model: `exact-rational-v1` (language reference §4.8)._
-
 ## Shapes
 
 ### `PublicS`
 
 **Implements:** `T`
 
-| Field | Type | Tags | Description |
-|-------|------|------|-------------|
-| `Value` | `Integer` | — | — |
+| Field | Type |
+|-------|------|
+| `Value` | `Integer` |
 
 ## Private
 
@@ -22,9 +20,9 @@ Only this module uses these declarations: another module cannot import them, and
 
 ### `private trait T`
 
-| Field | Type | Tags | Description |
-|-------|------|------|-------------|
-| `Value` | `Integer` | — | — |
+| Field | Type |
+|-------|------|
+| `Value` | `Integer` |
 
 ### `private union U`
 
@@ -32,9 +30,9 @@ Only this module uses these declarations: another module cannot import them, and
 
 ### `private enum E`
 
-| Member | Value | Wire string | Description |
-|---|---|---|---|
-| `One` | 0 | `One` | — |
+| Member | Value | Wire string |
+|---|---|---|
+| `One` | 0 | `One` |
 
 ### `private error F`
 
@@ -42,17 +40,17 @@ Only this module uses these declarations: another module cannot import them, and
 
 ### `private shape S`
 
-| Field | Type | Tags | Description |
-|-------|------|------|-------------|
-| `Value` | `Integer` | — | — |
+| Field | Type |
+|-------|------|
+| `Value` | `Integer` |
 
 ### `private entity R`
 
 **Identity:** `Id`
 
-| Field | Type | Tags | Description |
-|-------|------|------|-------------|
-| `Id` | `Uuid` | — | — |
+| Field | Type |
+|-------|------|
+| `Id` | `Uuid` |
 
 ### `private pure H(n: Integer): Integer`
 

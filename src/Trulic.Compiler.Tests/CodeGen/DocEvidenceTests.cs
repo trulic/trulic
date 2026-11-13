@@ -37,10 +37,62 @@ public class DocEvidenceTests
         Assert.Equal(2, markdown.Split("**Evidence:**", StringSplitOptions.None).Length - 1);
         Assert.Equal(2, markdown.Split("**Mutation:**", StringSplitOptions.None).Length - 1);
         Assert.DoesNotContain("%", markdown, StringComparison.Ordinal);
-        Assert.Contains("**Totals:** " + owner.Summary, markdown, StringComparison.Ordinal);
+        Assert.DoesNotContain("**Totals:**", markdown, StringComparison.Ordinal);
         Assert.NotEqual(json, DocRender.Json([module], analysis, evidence: evidence with
         { Owners = new Dictionary<string, DocOwnerEvidence> { ["Probe.Evidence.Identity"] = owner with { Coverage = new(2, 0, 1, 1, 1, 1) } } }));
         Assert.NotEqual(markdown, DocRender.Markdown(module, null, out _, evidence: evidence with
         { Owners = new Dictionary<string, DocOwnerEvidence> { ["Probe.Evidence.Identity"] = owner with { Mutation = DocMutationCounts.Of([]), Variants = [] } } }));
+    }
+
+    /// <summary>Each coverage kind alone, then the states a line can hold:
+    /// no outcome, a mix, only adverse buckets, and a plain outcome.</summary>
+    [Theory]
+    [InlineData("ByExample", "1 outcomes · 1 by rows · CC 2")]
+    [InlineData("ByProofOnly", "1 outcomes · 1 by proof · CC 2")]
+    [InlineData("SampledOnly", "1 outcomes · 1 sampled · CC 2")]
+    [InlineData("UnverifiedOnly", "1 outcomes · 1 unverified · CC 2")]
+    [InlineData("Dead", "1 outcomes · 1 dead · CC 2")]
+    [InlineData("None", "1 outcomes · 1 without evidence · CC 2")]
+    [InlineData("", "no decision · CC 2")]
+    [InlineData("ByExample,ByExample,ByProofOnly,SampledOnly", "4 outcomes · 2 by rows · 1 by proof · 1 sampled · CC 2")]
+    [InlineData("UnverifiedOnly,Dead,Dead,None", "4 outcomes · 1 unverified · 2 dead · 1 without evidence · CC 2")]
+    [InlineData("ByExample,plain", "2 outcomes · 1 by rows · 1 without evidence (1 plain; no row owed) · CC 2")]
+    public void TheCoverageLine_NamesOnlyTheBucketsThatHoldAnOutcome(string kinds, string expected)
+    {
+        Assert.Equal(6, Enum.GetValues<DocCoverageKind>().Length);
+        var outcomes = kinds.Split(',', StringSplitOptions.RemoveEmptyEntries).Select((kind, index) => kind == "plain"
+            ? new DocOutcomeEvidence(1, 1, "If", index, DocCoverageKind.None, false, [])
+            : new DocOutcomeEvidence(1, 1, "If", index, Enum.Parse<DocCoverageKind>(kind), true, [])).ToArray();
+        var owner = new DocOwnerEvidence(2, DocCoverageCounts.Of(outcomes), null, outcomes, null);
+        Assert.Equal(expected, owner.CoverageSummary);
+        Assert.Equal(expected + "; mutation: not measured", owner.Summary);
+    }
+
+    /// <summary>Each verdict alone, no variant, and a mix: a count of zero
+    /// prints nothing, and <c>docs.json</c> keeps every counter.</summary>
+    [Theory]
+    [InlineData("DistinguishedByRowFailure", "1 variants · 1 by rows")]
+    [InlineData("DistinguishedByDefect", "1 variants · 1 by defect")]
+    [InlineData("DistinguishedByAnalysis", "1 variants · 1 by analysis")]
+    [InlineData("DistinguishedByProof", "1 variants · 1 by proof")]
+    [InlineData("EquivalentProved", "1 variants · 1 equivalent (Z3)")]
+    [InlineData("EquivalentBySampling", "1 variants · 1 equivalent (Sampled)")]
+    [InlineData("Indistinguishable", "1 variants · 1 survivors")]
+    [InlineData("NoIndependentOracle", "1 variants · 1 no independent oracle")]
+    [InlineData("Unassessed", "1 variants · 1 unassessed")]
+    [InlineData("", "no variants")]
+    [InlineData("DistinguishedByRowFailure,DistinguishedByAnalysis,DistinguishedByAnalysis,Indistinguishable", "4 variants · 1 by rows · 2 by analysis · 1 survivors")]
+    public void TheMutationLine_NamesOnlyTheVerdictsThatHoldAVariant(string verdicts, string expected)
+    {
+        Assert.Equal(9, Enum.GetValues<DocMutationVerdict>().Length);
+        var variants = verdicts.Split(',', StringSplitOptions.RemoveEmptyEntries).Select((verdict, index) => new DocMutationVariant(
+            "Probe.Evidence.Identity", ["Probe.Evidence.Identity"], "ArithmeticSwap", "+ -> -", index + 1,
+            Enum.Parse<DocMutationVerdict>(verdict), null, null, null, null, null, null)).ToArray();
+        var counts = DocMutationCounts.Of(variants);
+        Assert.Equal(expected, counts.Summary);
+        var json = JsonSerializer.SerializeToElement(counts, DocEvidenceReport.JsonOptions);
+        Assert.Equal(new[] { "variants", "byRow", "byDefect", "byAnalysis", "byProof", "equivalentZ3", "equivalentSampled", "survivors", "noIndependentOracle", "unassessed" },
+            json.EnumerateObject().Select(property => property.Name));
+        Assert.Equal(variants.Length, json.GetProperty("variants").GetInt32());
     }
 }

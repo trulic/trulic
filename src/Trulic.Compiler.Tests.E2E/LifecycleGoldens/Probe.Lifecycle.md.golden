@@ -1,7 +1,5 @@
 # Module: Probe.Lifecycle
 
-_Numeric model: `exact-rational-v1` (language reference §4.8)._
-
 ## Unions
 
 ### `FailureReason`

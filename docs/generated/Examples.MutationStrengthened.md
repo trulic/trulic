@@ -1,7 +1,5 @@
 # Module: Examples.MutationStrengthened
 
-_Numeric model: `exact-rational-v1` (language reference §4.8)._
-
 ## Rationale
 
 > The strengthened half of the mutation-analysis worked pair
@@ -17,10 +15,6 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
 
 Flat shipping fee: parcels over 20 kg pay the bulk rate.
 
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
-
 **Verified behaviors:**
 
 - **Bulk and standard rates** _[verified]_
@@ -28,15 +22,17 @@ Flat shipping fee: parcels over 20 kg pay the bulk rate.
   - `20` == 5
   - `10` == 5
 
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** 1 variants · 1 by rows
+
 ## Module evidence
 
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
+**Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 1 variants · 1 by rows
 
 ## Trust
-
-**Totals:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2; mutation: 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

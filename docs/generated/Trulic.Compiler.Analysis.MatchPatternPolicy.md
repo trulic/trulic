@@ -1,7 +1,5 @@
 # Module: Trulic.Compiler.Analysis.MatchPatternPolicy
 
-_Numeric model: `exact-rational-v1` (language reference §4.8)._
-
 ## Rationale
 
 > Whether a match arm's literal pattern can ever match its subject. Both
@@ -86,10 +84,6 @@ BuiltInScalarClassTests derives its axis from
 SymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall
 through unnoticed.
 
-**Evidence:** 15 outcomes · 15 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 15
-
-**Mutation:** 15 variants · 15 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
-
 **Verified behaviors:**
 
 - **Scalar classes of type names** _[verified]_
@@ -117,16 +111,16 @@ through unnoticed.
   - `"CalendarShiftFault"` == ScalarClass.Unclassified
   - `"Collation"` == ScalarClass.Unclassified
 
+**Evidence:** 15 outcomes · 15 by rows · CC 15
+
+**Mutation:** 15 variants · 15 by rows
+
 ### `pure ClassOfLiteral(kind: String): ScalarClass`
 
 The scalar class a lexed literal kind denotes. HexByte is Integral:
 `0xFF` lowers to the C# literal `0xFF`, so it fits exactly where an
 Integer literal does. None declines because the parser never builds one:
 `none` parses to NoneExpr, so LiteralKind.None reaches no arm.
-
-**Evidence:** 6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 6
-
-**Mutation:** 6 variants · 6 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -137,6 +131,10 @@ Integer literal does. None declines because the parser never builds one:
   - `"Decimal"` == ScalarClass.Fractional
   - `"String"` == ScalarClass.Text
   - `"None"` == ScalarClass.Unclassified
+
+**Evidence:** 6 outcomes · 6 by rows · CC 6
+
+**Mutation:** 6 variants · 6 by rows
 
 ### `pure ClassifyLiteralPattern(literal: ScalarClass, subject: ScalarClass): LiteralPatternFit`
 
@@ -158,10 +156,6 @@ variants and pins the per-outcome counts.
 Compatible means the CLASSES agree, not that the arm will match. A
 literal outside the subject's host range is a second question with a
 second answer, rather than per-width classes squaring this table.
-
-**Evidence:** 8 outcomes · 8 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 8
-
-**Mutation:** 9 variants · 9 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -203,6 +197,10 @@ second answer, rather than per-width classes squaring this table.
   - `(literal: ScalarClass.Unclassified, subject: ScalarClass.Opaque)` == LiteralPatternFit.Undetermined
   - `(literal: ScalarClass.Unclassified, subject: ScalarClass.Unclassified)` == LiteralPatternFit.Undetermined
 
+**Evidence:** 8 outcomes · 8 by rows · CC 8
+
+**Mutation:** 9 variants · 9 by rows
+
 ### `pure ClosableByWildcard(subject: ScalarClass): Boolean`
 
 Whether a subject of this class has a domain the value-match
@@ -220,10 +218,6 @@ destructuring arm over the subject's own members, for every Opaque name.
 Emitted, compiled and EXECUTED by
 ValueMatchExhaustivenessE2ETests.OpaqueSubject_ReachesTheSynthesisedThrow.
 
-**Evidence:** 6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 6
-
-**Mutation:** no variants
-
 **Verified behaviors:**
 
 - **Which domains the value-match rule owns** _[verified]_
@@ -234,6 +228,10 @@ ValueMatchExhaustivenessE2ETests.OpaqueSubject_ReachesTheSynthesisedThrow.
   - `ScalarClass.Opaque` == true
   - `ScalarClass.Unclassified` == false
 
+**Evidence:** 6 outcomes · 6 by rows · CC 6
+
+**Mutation:** no variants
+
 ### `pure RemediesFor(subject: ScalarClass): LiteralRemedy`
 
 The remedies a TRULIC2101 message may name, beyond the guard and the
@@ -241,10 +239,6 @@ wildcard that compile for every class. LiteralPatternRemedyGateTests.
 EveryAdvisedAndUnadvisedRemedy_AgreesWithAnalysisAndEmission checks that an
 advised form passes analysis and Roslyn, while an unadvised form stops at
 TRULIC2101, for every built-in subject in each covered class.
-
-**Evidence:** 6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 6
-
-**Mutation:** 6 variants · 6 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -256,15 +250,17 @@ TRULIC2101, for every built-in subject in each covered class.
   - `ScalarClass.Opaque` == LiteralRemedy.NoLiteral
   - `ScalarClass.Unclassified` == LiteralRemedy.NoLiteral
 
+**Evidence:** 6 outcomes · 6 by rows · CC 6
+
+**Mutation:** 6 variants · 6 by rows
+
 ## Module evidence
 
-**Evidence:** 41 outcomes · 41 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 41
+**Evidence:** 41 outcomes · 41 by rows · CC 41
 
-**Mutation:** 36 variants · 36 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 36 variants · 36 by rows
 
 ## Trust
-
-**Totals:** 41 outcomes · 41 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 41; mutation: 36 variants · 36 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

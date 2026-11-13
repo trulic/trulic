@@ -1,7 +1,5 @@
 # Module: Trulic.Compiler.Config.ConfigSeverityPolicy
 
-_Numeric model: `exact-rational-v1` (language reference §4.8)._
-
 ## Rationale
 
 > Single source of truth for the trulic.json diagnostic-severity rules:
@@ -54,10 +52,6 @@ anything else adjusts its severity.
 
 Parse a lowercased trulic.json severity token.
 
-**Evidence:** 5 outcomes · 5 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 5
-
-**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
-
 **Verified behaviors:**
 
 - **Recognized tokens** _[verified]_
@@ -67,15 +61,15 @@ Parse a lowercased trulic.json severity token.
   - `"none"` == SeverityParse.Recognized(ConfigSeverity.Suppressed)
   - `"silent"` == SeverityParse.Unrecognized
 
+**Evidence:** 5 outcomes · 5 by rows · CC 5
+
+**Mutation:** 4 variants · 4 by rows
+
 ### `pure RenderSeverity(o: ConfigSeverity): RenderedSeverity`
 
 How an override value renders as a diagnostic severity. Suppressed
 never renders — its diagnostics are dropped before rendering — so it
 maps to the weakest severity to keep the function total.
-
-**Evidence:** 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
-
-**Mutation:** 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -85,13 +79,13 @@ maps to the weakest severity to keep the function total.
   - `ConfigSeverity.Info` == RenderedSeverity.Info
   - `ConfigSeverity.Suppressed` == RenderedSeverity.Info
 
+**Evidence:** 3 outcomes · 3 by rows · CC 3
+
+**Mutation:** 3 variants · 3 by rows
+
 ### `pure ApplyOverride(o: ConfigSeverity): OverrideEffect`
 
 What applying a configured override does to a diagnostic.
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** no variants
 
 **Verified behaviors:**
 
@@ -100,6 +94,10 @@ What applying a configured override does to a diagnostic.
   - `ConfigSeverity.Error` == OverrideEffect.Adjusted(RenderedSeverity.Error)
   - `ConfigSeverity.Warning` == OverrideEffect.Adjusted(RenderedSeverity.Warning)
   - `ConfigSeverity.Info` == OverrideEffect.Adjusted(RenderedSeverity.Info)
+
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** no variants
 
 ### `pure IsOverridable(band: Integer, code: String): Boolean`
 
@@ -129,10 +127,6 @@ nothing (#1276): TRULIC0001 (the generated C# does not compile),
 TRULIC3012 (an extern's implementation file is missing) and TRULIC3004
 (a rejection outside the declared set, which emits C# that does not
 compile).
-
-**Evidence:** 15 outcomes · 15 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 15
-
-**Mutation:** 15 variants · 15 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -171,15 +165,17 @@ compile).
   - `(6, "TRULIC6006")` == true
   - `(9, "TRULIC9001")` == true
 
+**Evidence:** 15 outcomes · 15 by rows · CC 15
+
+**Mutation:** 15 variants · 15 by rows
+
 ## Module evidence
 
-**Evidence:** 25 outcomes · 25 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 25
+**Evidence:** 25 outcomes · 25 by rows · CC 25
 
-**Mutation:** 22 variants · 22 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 22 variants · 22 by rows
 
 ## Trust
-
-**Totals:** 25 outcomes · 25 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 25; mutation: 22 variants · 22 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

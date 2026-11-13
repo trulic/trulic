@@ -1,7 +1,5 @@
 # Module: Trulic.Compiler.Analysis.ConversionLatticePolicy
 
-_Numeric model: `exact-rational-v1` (language reference §4.8)._
-
 ## Rationale
 
 > The conversion lattice of the typing pass (#1241, the language reference's
@@ -63,10 +61,6 @@ Which case of a union a value fills (#1241, D8b).
 The rank of a numeric scalar: Integer, then Decimal, then Rational. Zero
 for a name that is not a number.
 
-**Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4
-
-**Mutation:** no variants
-
 **Verified behaviors:**
 
 - **numeric ranks** _[verified]_
@@ -75,14 +69,14 @@ for a name that is not a number.
   - `"Rational"` == 3
   - `"String"` == 0
 
+**Evidence:** 4 outcomes · 4 by rows · CC 4
+
+**Mutation:** no variants
+
 ### `pure ScalarStep(value: String, slot: String): Step`
 
 The step a built-in scalar takes to fill a slot of another. An Integer
 widens to Decimal or Rational; Decimal widens to Rational. Other distinct pairs refuse.
-
-**Evidence:** 10 outcomes · 10 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 5
-
-**Mutation:** 13 variants · 12 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 1 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -96,13 +90,13 @@ widens to Decimal or Rational; Decimal widens to Rational. Other distinct pairs 
   - `(value: "LocalDateTime", slot: "Instant")` == Step.Refused
   - `(value: "String", slot: "Uuid")` == Step.Refused
 
+**Evidence:** 10 outcomes · 10 by rows · CC 5
+
+**Mutation:** 13 variants · 12 by rows · 1 equivalent (Sampled)
+
 ### `pure StepOf(relation: Relation): Step`
 
 The step a value takes to fill a slot, by how the two relate.
-
-**Evidence:** 7 outcomes · 7 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 7
-
-**Mutation:** 7 variants · 7 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -116,13 +110,13 @@ The step a value takes to fill a slot, by how the two relate.
   - `Relation.CaseOfUnion` == Step.ToCase
   - `Relation.Unrelated` == Step.Refused
 
+**Evidence:** 7 outcomes · 7 by rows · CC 7
+
+**Mutation:** 7 variants · 7 by rows
+
 ### `pure Fills(step: Step): Boolean`
 
 Whether a step lets the value fill the slot.
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** no variants
 
 **Verified behaviors:**
 
@@ -135,14 +129,14 @@ Whether a step lets the value fill the slot.
   - `Step.ToCase` == true
   - `Step.Refused` == false
 
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** no variants
+
 ### `pure NumericJoin(left: String, right: String): String`
 
 The name two numbers join at: the one of the higher rank, whichever side
 it is on (#1120). An empty name is no join.
-
-**Evidence:** 10 outcomes · 10 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 5
-
-**Mutation:** 9 variants · 7 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 2 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -154,15 +148,15 @@ it is on (#1120). An empty name is no join.
   - `(left: "Integer", right: "String")` == ""
   - `(left: "String", right: "String")` == "String"
 
+**Evidence:** 10 outcomes · 10 by rows · CC 5
+
+**Mutation:** 9 variants · 7 by rows · 2 equivalent (Sampled)
+
 ### `pure JoinOf(candidates: Integer): JoinOutcome`
 
 What a join gives, from how many candidates hold every value (D4). One is
 the join. None is an error that names the values; two or more an error
 that names each candidate.
-
-**Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
-
-**Mutation:** 7 variants · 7 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -171,6 +165,10 @@ that names each candidate.
   - `1` == JoinOutcome.Joined
   - `2` == JoinOutcome.Ambiguous
   - `3` == JoinOutcome.Ambiguous
+
+**Evidence:** 4 outcomes · 4 by rows · CC 3
+
+**Mutation:** 7 variants · 7 by rows
 
 ### `pure CaseFitOf(ownType: Integer, converting: Integer): CaseFit`
 
@@ -181,10 +179,6 @@ the value's own type wins, so `"a@b"` at `union Mail(Email, String)` is the
 are refused at the use. A declaration lists no type twice, so at most one
 case is the value's own type.
 
-**Evidence:** 6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4
-
-**Mutation:** 11 variants · 11 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
-
 **Verified behaviors:**
 
 - **case fits** _[verified]_
@@ -194,13 +188,13 @@ case is the value's own type.
   - `(ownType: 0, converting: 2)` == CaseFit.Ambiguous
   - `(ownType: 0, converting: 0)` == CaseFit.NoCase
 
+**Evidence:** 6 outcomes · 6 by rows · CC 4
+
+**Mutation:** 11 variants · 11 by rows
+
 ### `pure ComparisonCarrier(name: String): Boolean`
 
 Numeric comparison joins recurse through value containers, not Result contracts.
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 5 variants · 5 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -215,13 +209,13 @@ Numeric comparison joins recurse through value containers, not Result contracts.
   - `"String"` == false
   - `"Scalar"` == false
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 5 variants · 5 by rows
+
 ### `pure EqualityAccepts(left: String, right: String): Boolean`
 
 Numeric equality compares exact values at their common numeric representation.
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 6 variants · 5 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 1 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -238,15 +232,17 @@ Numeric equality compares exact values at their common numeric representation.
   - `(left: "Integer", right: "String")` == false
   - `(left: "String", right: "Boolean")` == false
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 6 variants · 5 by rows · 1 equivalent (Sampled)
+
 ## Module evidence
 
-**Evidence:** 43 outcomes · 43 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 32
+**Evidence:** 43 outcomes · 43 by rows · CC 32
 
-**Mutation:** 58 variants · 54 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 4 equivalent (Sampled)
+**Mutation:** 58 variants · 54 by rows · 4 equivalent (Sampled)
 
 ## Trust
-
-**Totals:** 43 outcomes · 43 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 32; mutation: 58 variants · 54 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 4 equivalent (Sampled)
 
 | Kind | Declaration | Rests on | Reason |
 |------|-------------|----------|--------|

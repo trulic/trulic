@@ -1,7 +1,5 @@
 # Module: Trulic.Compiler.Analysis.IntrinsicCallPolicy
 
-_Numeric model: `exact-rational-v1` (language reference §4.8)._
-
 ## Rationale
 
 > One policy owns each intrinsic member's receiver shape, argument roles,
@@ -119,32 +117,28 @@ does, so no member is suggested for it, not even by edit distance.
 
 ### `IntrinsicSignature`
 
-| Field | Type | Tags | Description |
-|-------|------|------|-------------|
-| `Receiver` | `ReceiverContract` | — | — |
-| `Arguments` | `List<ArgumentContract>` | — | — |
-| `Returns` | `ResultContract` | — | — |
-| `AllowsProperty` | `Boolean` | — | — |
-| `RequiresDeclaredEquality` | `Boolean` | — | — |
-| `Mutation` | `MutationContract` | — | — |
+| Field | Type |
+|-------|------|
+| `Receiver` | `ReceiverContract` |
+| `Arguments` | `List<ArgumentContract>` |
+| `Returns` | `ResultContract` |
+| `AllowsProperty` | `Boolean` |
+| `RequiresDeclaredEquality` | `Boolean` |
+| `Mutation` | `MutationContract` |
 
 ### `CollectionOperationContract`
 
-| Field | Type | Tags | Description |
-|-------|------|------|-------------|
-| `Receiver` | `CollectionReceiverContract` | — | — |
-| `Arity` | `Integer` | — | — |
-| `Callback` | `CallbackContract` | — | — |
-| `Returns` | `CollectionResultContract` | — | — |
-| `AllowsProperty` | `Boolean` | — | — |
+| Field | Type |
+|-------|------|
+| `Receiver` | `CollectionReceiverContract` |
+| `Arity` | `Integer` |
+| `Callback` | `CallbackContract` |
+| `Returns` | `CollectionResultContract` |
+| `AllowsProperty` | `Boolean` |
 
 ## Functions
 
 ### `pure Lookup(name: String): SignatureLookup`
-
-**Evidence:** 16 outcomes · 16 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 16
-
-**Mutation:** 27 variants · 27 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -166,11 +160,11 @@ does, so no member is suggested for it, not even by edit distance.
   - `"remove"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.MapReceiver, Arguments: [ArgumentContract.MapKey], Returns: ResultContract.ReceiverResult, AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver })
   - `"sort"` == SignatureLookup.Unknown
 
+**Evidence:** 16 outcomes · 16 by rows · CC 16
+
+**Mutation:** 27 variants · 27 by rows
+
 ### `pure CollectionOperationOf(name: String): CollectionOperationLookup`
-
-**Evidence:** 25 outcomes · 25 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 25
-
-**Mutation:** 62 variants · 62 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -201,13 +195,13 @@ does, so no member is suggested for it, not even by edit distance.
   - `"max"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ElementOption, AllowsProperty: false })
   - `"Last"` == CollectionOperationLookup.Unknown
 
+**Evidence:** 25 outcomes · 25 by rows · CC 25
+
+**Mutation:** 62 variants · 62 by rows
+
 ### `pure IsCollatedSort(name: String, arity: Integer): Boolean`
 
 Whether this call shape is the contextual linguistic sort overload.
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -216,15 +210,15 @@ Whether this call shape is the contextual linguistic sort overload.
   - `("sort", 1)` == false
   - `("map", 2)` == false
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 3 variants · 3 by rows
+
 ### `pure ArgumentsOf(kind: String, member: String): ArgumentLookup`
 
 The argument types an intrinsic takes, keyed by the receiver kind and the
 member: every member that takes an argument and no callback. A member a
 kind does not carry, or one whose argument is a callback, is Unknown.
-
-**Evidence:** 35 outcomes · 35 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 35
-
-**Mutation:** 9 variants · 9 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -267,15 +261,15 @@ kind does not carry, or one whose argument is a callback, is Unknown.
   - `(kind: "List", member: "map")` == ArgumentLookup.Unknown
   - `(kind: "Bytes", member: "take")` == ArgumentLookup.Unknown
 
+**Evidence:** 35 outcomes · 35 by rows · CC 35
+
+**Mutation:** 9 variants · 9 by rows
+
 ### `pure ResultOf(kind: String, member: String): ResultLookup`
 
 The result of an intrinsic that takes an argument and no callback, keyed
 by the receiver kind and the member, where no named signature and no
 collection operation states one. A member a kind does not carry is Unknown.
-
-**Evidence:** 18 outcomes · 18 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 18
-
-**Mutation:** 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -300,6 +294,10 @@ collection operation states one. A member a kind does not carry is Unknown.
   - `(kind: "Map", member: "contains")` == ResultLookup.Unknown
   - `(kind: "String", member: "get")` == ResultLookup.Unknown
 
+**Evidence:** 18 outcomes · 18 by rows · CC 18
+
+**Mutation:** 3 variants · 3 by rows
+
 ### `pure HostSpelling(name: String, comparison: String, arguments: Integer, onString: Boolean): HostSpellingLookup`
 
 The Trulic member that does the job of a .NET or LINQ member call, so an
@@ -310,10 +308,6 @@ says whether it is a static call on the host's `string`. A spelling that
 names another operation in some of its forms maps only the forms that do
 the Trulic member's job: `Replace` is ordinal and case-sensitive, and
 `Join` is the separator join, static or with one argument.
-
-**Evidence:** 22 outcomes · 22 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 22
-
-**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -345,15 +339,17 @@ the Trulic member's job: `Replace` is ordinal and case-sensitive, and
   - `(name: "Equals", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Unknown
   - `(name: "Distinct", comparison: "", arguments: 0, onString: false)` == HostSpellingLookup.Unknown
 
+**Evidence:** 22 outcomes · 22 by rows · CC 22
+
+**Mutation:** 4 variants · 4 by rows
+
 ## Module evidence
 
-**Evidence:** 116 outcomes · 116 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 117
+**Evidence:** 116 outcomes · 116 by rows · CC 117
 
-**Mutation:** 108 variants · 108 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 108 variants · 108 by rows
 
 ## Trust
-
-**Totals:** 116 outcomes · 116 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 117; mutation: 108 variants · 108 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

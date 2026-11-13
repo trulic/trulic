@@ -197,25 +197,38 @@ public sealed class EvidencePersistenceTests : IDisposable
         Assert.True(JsonNode.DeepEquals(expectedAliasDrop, Assert.Single(persisted, v => v!["Op"]!.GetValue<string>() == "CheckOperandDrop")));
         Assert.True(JsonNode.DeepEquals(expectedFunction, Assert.Single(persisted, v => sameEdit ? v!["Occurrence"]!.GetValue<int>() == 2 : v!["Op"]!.GetValue<string>() == "ArithmeticSwap")));
         var markdown = File.ReadAllText(Path.Combine(_root, "docs/generated/Probe.EvidencePersistence.md"));
-        var evidenceSection = markdown[markdown.IndexOf("## Outcome owner evidence", StringComparison.Ordinal)
-            ..markdown.IndexOf("## Module evidence", StringComparison.Ordinal)];
-        Assert.Equal(("""
-            ## Outcome owner evidence
+        // The checked type's evidence closes the type's own section.
+        var typeStart = markdown.IndexOf("### `Pick`\n", StringComparison.Ordinal);
+        Assert.Equal("""
+            ### `Pick`
 
-            ### `check:Probe.EvidencePersistence.Pick`
+            **Base type:** `Integer`
 
-            **Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
+            **Constraints:**
 
-            **Mutation:** 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
-            """ + "\n\n").Replace("\r\n", "\n", StringComparison.Ordinal), evidenceSection.Replace("\r\n", "\n", StringComparison.Ordinal));
+            - `value > 0` rejects `Fault.Bad`
+
+            **Verified construction:**
+
+            - **boundary** _[verified]_
+              - `0` rejects Fault.Bad
+              - `1` == 1
+
+            **Evidence:**
+
+            - checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by rows
+
+            """.Replace("\r\n", "\n", StringComparison.Ordinal), markdown[typeStart..markdown.IndexOf("\n## ", typeStart, StringComparison.Ordinal)]);
         var html = File.ReadAllText(Path.Combine(_root, "docs/generated/index.html"));
-        const string one = "1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)";
-        const string two = "2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)";
-        const string three = "3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)";
+        const string one = "1 variants · 1 by rows";
+        const string two = "2 variants · 2 by rows";
+        const string three = "3 variants · 3 by rows";
         var renderedMutations = System.Text.RegularExpressions.Regex.Matches(html, "<strong>Mutation:</strong>(.*?)</p>",
             System.Text.RegularExpressions.RegexOptions.Singleline).Select(match => System.Net.WebUtility.HtmlDecode(
                 System.Text.RegularExpressions.Regex.Replace(match.Groups[1].Value, "<[^>]+>", "")).Trim());
-        Assert.Equal(new[] { one, two, three }, renderedMutations);
+        // The function's and the module's figures are paragraphs; the checked type's two variants close its list.
+        Assert.Equal(new[] { one, three }, renderedMutations);
+        Assert.Equal(1, System.Text.RegularExpressions.Regex.Count(html, "<li>checks: 2 outcomes · 2 by rows · CC 2; mutation: " + two + "</li>"));
         var before = File.ReadAllText(Path.Combine(_root, "docs/generated/docs.json"));
         var repeat = Compile();
         Assert.True(repeat.ExitCode == 0, repeat.Output);
@@ -259,11 +272,10 @@ public sealed class EvidencePersistenceTests : IDisposable
         Assert.True(schema.Evaluate(JsonNode.Parse(docs)).IsValid);
         var markdown = File.ReadAllText(Path.Combine(_root, "docs/generated/Probe.EvidencePersistence.md"));
         Assert.DoesNotContain("**Obligations:**", markdown, StringComparison.Ordinal);
-        Assert.Contains("**Mutation:** 2 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 1 equivalent (Sampled)", markdown, StringComparison.Ordinal);
+        Assert.Contains("**Mutation:** 2 variants · 1 by rows · 1 equivalent (Sampled)", markdown, StringComparison.Ordinal);
         Assert.Contains(sample.GetProperty("InputDigest").GetString()!, markdown, StringComparison.Ordinal);
         var html = File.ReadAllText(Path.Combine(_root, "docs/generated/index.html"));
         Assert.Contains(sample.GetProperty("InputDigest").GetString()!, html, StringComparison.Ordinal);
-        Assert.Contains("<td>Total</td>", html, StringComparison.Ordinal);
 
         Directory.Delete(Path.Combine(_root, ".trulic"), recursive: true);
         var warm = Compile();
@@ -362,7 +374,12 @@ public sealed class EvidencePersistenceTests : IDisposable
         Assert.Equal(new[] { "Door_closes_Case1", "Door_closes_Case2" }, references.Select(items => items[0].GetProperty("entry").GetString()));
         Assert.All(references.SelectMany(items => items), reference => Assert.Equal("Probe.EvidencePersistence.Door", reference.GetProperty("target").GetString()));
         var markdown = File.ReadAllText(Path.Combine(_root, "docs/generated/Probe.EvidencePersistence.md"));
-        Assert.All(references.SelectMany(items => items), reference => Assert.Contains(reference.GetProperty("entry").GetString()!, markdown, StringComparison.Ordinal));
+        // The page names each row by its block and position, never by its generated entry (#1383).
+        Assert.Equal(
+            "| `Open` | → `Shut` when `n > 0` \\[[\"closes\", row 1](Probe.EvidencePersistence.md#/unions/Door/verify/1/row/1)\\]; "
+            + "keeps `Open` (plain arrow; no row owed) \\[[\"closes\", row 2](Probe.EvidencePersistence.md#/unions/Door/verify/1/row/2)\\] |",
+            Assert.Single(markdown.Split('\n'), line => line.StartsWith("| `Open` |", StringComparison.Ordinal)));
+        Assert.DoesNotContain("Door_closes_Case", markdown, StringComparison.Ordinal);
         Assert.Equal(4, module.GetProperty("outcomeOwners")[0].GetProperty("evidence").GetProperty("outcomes").GetArrayLength());
     }
 

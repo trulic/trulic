@@ -1,7 +1,5 @@
 # Module: Examples.Shared
 
-_Numeric model: `exact-rational-v1` (language reference §4.8)._
-
 ## Rationale
 
 > Shared aliases used across examples to demonstrate module imports
@@ -23,6 +21,10 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
   - `-0.01` rejects InvalidMoney — inferred: `InvalidMoney: ValidationError`
   - `0.0` == 0.0
 
+**Evidence:**
+
+- checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 1 by rows · 1 by analysis
+
 ### `Quantity`
 
 **Base type:** `Integer`
@@ -36,6 +38,10 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
 - **positive** _[verified]_
   - `0` rejects InvalidQuantity — inferred: `InvalidQuantity: ValidationError`
   - `1` == 1
+
+**Evidence:**
+
+- checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by analysis
 
 ### `Sku`
 
@@ -51,6 +57,10 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
   - `""` rejects InvalidSku — inferred: `InvalidSku: ValidationError`
   - `"A"` == "A"
 
+**Evidence:**
+
+- checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by rows
+
 ### `Email`
 
 **Base type:** `String`
@@ -65,6 +75,10 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
   - `"local"` rejects InvalidEmail — inferred: `InvalidEmail: ValidationError`
   - `"a@b"` == "a@b"
 
+**Evidence:**
+
+- checks: 2 outcomes · 2 by rows · CC 2; mutation: 1 variants · 1 by rows
+
 ### `ZipCode`
 
 **Base type:** `String`
@@ -78,6 +92,10 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
 - **a zip code has five characters** _[verified]_
   - `"1234"` rejects InvalidZipCode — inferred: `InvalidZipCode: ValidationError`
   - `"12345"` == "12345"
+
+**Evidence:**
+
+- checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 1 by rows · 1 by analysis
 
 ### `Rate`
 
@@ -95,6 +113,10 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
   - `1.0` == 1.0
   - `1.1` rejects InvalidRate — inferred: `InvalidRate: ValidationError`
 
+**Evidence:**
+
+- checks: 4 outcomes · 4 by rows · CC 3; mutation: 5 variants · 1 by rows · 2 by defect · 2 by analysis
+
 ## Errors
 
 ### `ClampError`
@@ -104,10 +126,6 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
 ## Functions
 
 ### `pure Clamp(value: Integer, min: Integer, max: Integer): Integer`
-
-**Evidence:** 6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4
-
-**Mutation:** 8 variants · 6 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `ClampError`
 
@@ -128,53 +146,17 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
 - **crossed bounds are rejected** _[verified]_
   - `(value: 1, min: 1, max: 0)` rejects ClampError.BoundsCrossed
 
-## Outcome owner evidence
+**Evidence:** 6 outcomes · 6 by rows · CC 4
 
-### `check:Examples.Shared.Money`
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 2 variants · 1 by rows · 0 by defect · 1 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
-
-### `check:Examples.Shared.Quantity`
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 2 variants · 0 by rows · 0 by defect · 2 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
-
-### `check:Examples.Shared.Sku`
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
-
-### `check:Examples.Shared.Email`
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
-
-### `check:Examples.Shared.ZipCode`
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 2 variants · 1 by rows · 0 by defect · 1 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
-
-### `check:Examples.Shared.Rate`
-
-**Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
-
-**Mutation:** 5 variants · 1 by rows · 2 by defect · 2 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 8 variants · 6 by rows · 2 equivalent (Z3)
 
 ## Module evidence
 
-**Evidence:** 20 outcomes · 20 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 17
+**Evidence:** 20 outcomes · 20 by rows · CC 17
 
-**Mutation:** 22 variants · 12 by rows · 2 by defect · 6 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 22 variants · 12 by rows · 2 by defect · 6 by analysis · 2 equivalent (Z3)
 
 ## Trust
-
-**Totals:** 20 outcomes · 20 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 17; mutation: 22 variants · 12 by rows · 2 by defect · 6 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

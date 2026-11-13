@@ -1,5 +1,5 @@
 {
-  "version": "0.37",
+  "version": "0.38",
   "numericModel": "exact-rational-v1",
   "evidence": {
     "cc": 801,
@@ -34865,6 +34865,7 @@
         {
           "target": "Examples.AdvancedPatterns.AttachmentSize",
           "kind": "function",
+          "declaration": "Examples.AdvancedPatterns.AttachmentSize",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -34897,6 +34898,7 @@
         {
           "target": "Examples.AdvancedPatterns.DiscountTier",
           "kind": "function",
+          "declaration": "Examples.AdvancedPatterns.DiscountTier",
           "cc": 3,
           "evidence": {
             "cc": 3,
@@ -34975,6 +34977,7 @@
         {
           "target": "check:Examples.AdvancedPatterns.UserId",
           "kind": "check",
+          "declaration": "Examples.AdvancedPatterns.UserId",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -35081,6 +35084,7 @@
         {
           "target": "Examples.AdvancedPatterns.CreateAuditStamp",
           "kind": "function",
+          "declaration": "Examples.AdvancedPatterns.CreateAuditStamp",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -35113,6 +35117,7 @@
         {
           "target": "Examples.AdvancedPatterns.FirstPage",
           "kind": "function",
+          "declaration": "Examples.AdvancedPatterns.FirstPage",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -35814,6 +35819,7 @@
         {
           "target": "check:Examples.AliasVerification.RadiusKm",
           "kind": "check",
+          "declaration": "Examples.AliasVerification.RadiusKm",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -36214,6 +36220,7 @@
         {
           "target": "Examples.CodedDispatch.IsInternalSwedish",
           "kind": "function",
+          "declaration": "Examples.CodedDispatch.IsInternalSwedish",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -36310,6 +36317,7 @@
         {
           "target": "Examples.CodedDispatch.CountryField",
           "kind": "function",
+          "declaration": "Examples.CodedDispatch.CountryField",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -36364,6 +36372,7 @@
         {
           "target": "Examples.CodedDispatch.FinalTag",
           "kind": "function",
+          "declaration": "Examples.CodedDispatch.FinalTag",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -36418,6 +36427,7 @@
         {
           "target": "Examples.CodedDispatch.UniqueTags",
           "kind": "function",
+          "declaration": "Examples.CodedDispatch.UniqueTags",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -36472,6 +36482,7 @@
         {
           "target": "Examples.CodedDispatch.AllTags",
           "kind": "function",
+          "declaration": "Examples.CodedDispatch.AllTags",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -36526,6 +36537,7 @@
         {
           "target": "Examples.CodedDispatch.WithoutDestination",
           "kind": "function",
+          "declaration": "Examples.CodedDispatch.WithoutDestination",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -37094,6 +37106,7 @@
         {
           "target": "Examples.Collation.SortNames",
           "kind": "function",
+          "declaration": "Examples.Collation.SortNames",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -38624,6 +38637,7 @@
         {
           "target": "Examples.Core.ChannelLabel",
           "kind": "function",
+          "declaration": "Examples.Core.ChannelLabel",
           "cc": 3,
           "evidence": {
             "cc": 3,
@@ -38702,6 +38716,7 @@
         {
           "target": "Examples.Core.AddItem",
           "kind": "function",
+          "declaration": "Examples.Core.AddItem",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -38871,6 +38886,7 @@
         {
           "target": "Examples.Core.MarkPriority",
           "kind": "function",
+          "declaration": "Examples.Core.MarkPriority",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -38903,6 +38919,7 @@
         {
           "target": "Examples.Core.ApplyDiscount",
           "kind": "function",
+          "declaration": "Examples.Core.ApplyDiscount",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -38978,6 +38995,7 @@
         {
           "target": "Examples.Core.SplitEvenly",
           "kind": "function",
+          "declaration": "Examples.Core.SplitEvenly",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -39032,6 +39050,7 @@
         {
           "target": "Examples.Core.CompletionRatio",
           "kind": "function",
+          "declaration": "Examples.Core.CompletionRatio",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -39138,6 +39157,7 @@
         {
           "target": "Examples.Core.PageCount",
           "kind": "function",
+          "declaration": "Examples.Core.PageCount",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -39312,6 +39332,7 @@
         {
           "target": "Examples.Core.SplitBill",
           "kind": "function",
+          "declaration": "Examples.Core.SplitBill",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -39429,6 +39450,7 @@
         {
           "target": "Examples.Core.ShippingFee",
           "kind": "function",
+          "declaration": "Examples.Core.ShippingFee",
           "cc": 4,
           "evidence": {
             "cc": 4,
@@ -39549,6 +39571,8 @@
         {
           "target": "Examples.Core.Order.Confirm",
           "kind": "transition",
+          "declaration": "Examples.Core.Order",
+          "name": "Confirm",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -39597,6 +39621,8 @@
         {
           "target": "Examples.Core.Order.Pay",
           "kind": "transition",
+          "declaration": "Examples.Core.Order",
+          "name": "Pay",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -39744,6 +39770,8 @@
         {
           "target": "Examples.Core.Order.Ship",
           "kind": "transition",
+          "declaration": "Examples.Core.Order",
+          "name": "Ship",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -39814,6 +39842,8 @@
         {
           "target": "Examples.Core.Order.Cancel",
           "kind": "transition",
+          "declaration": "Examples.Core.Order",
+          "name": "Cancel",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -39862,6 +39892,8 @@
         {
           "target": "Examples.Core.DeletionStatus.MarkForReview",
           "kind": "transition",
+          "declaration": "Examples.Core.DeletionStatus",
+          "name": "MarkForReview",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -39910,6 +39942,8 @@
         {
           "target": "Examples.Core.DeletionStatus.Succeed",
           "kind": "transition",
+          "declaration": "Examples.Core.DeletionStatus",
+          "name": "Succeed",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -39958,6 +39992,8 @@
         {
           "target": "Examples.Core.DeletionStatus.Fail",
           "kind": "transition",
+          "declaration": "Examples.Core.DeletionStatus",
+          "name": "Fail",
           "cc": 4,
           "evidence": {
             "cc": 4,
@@ -40291,6 +40327,8 @@
         {
           "target": "Examples.Core.DeletionStatus.Retry",
           "kind": "transition",
+          "declaration": "Examples.Core.DeletionStatus",
+          "name": "Retry",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -43600,6 +43638,7 @@
         {
           "target": "Examples.CourierDispatch.CourierAt",
           "kind": "function",
+          "declaration": "Examples.CourierDispatch.CourierAt",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -43632,6 +43671,7 @@
         {
           "target": "Examples.CourierDispatch.Nearest",
           "kind": "function",
+          "declaration": "Examples.CourierDispatch.Nearest",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -43753,6 +43793,7 @@
         {
           "target": "Examples.CourierDispatch.FirstInQueue",
           "kind": "function",
+          "declaration": "Examples.CourierDispatch.FirstInQueue",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -43843,6 +43884,7 @@
         {
           "target": "Examples.CourierDispatch.ByDistance",
           "kind": "function",
+          "declaration": "Examples.CourierDispatch.ByDistance",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -43875,6 +43917,7 @@
         {
           "target": "Examples.CourierDispatch.RoomLeftKg",
           "kind": "function",
+          "declaration": "Examples.CourierDispatch.RoomLeftKg",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -43991,6 +44034,7 @@
         {
           "target": "Examples.CourierDispatch.Staffed",
           "kind": "function",
+          "declaration": "Examples.CourierDispatch.Staffed",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -44066,6 +44110,7 @@
         {
           "target": "Examples.CourierDispatch.MostlyFree",
           "kind": "function",
+          "declaration": "Examples.CourierDispatch.MostlyFree",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -45435,6 +45480,7 @@
         {
           "target": "Examples.EventsAndProjections.DiscountedTotal",
           "kind": "function",
+          "declaration": "Examples.EventsAndProjections.DiscountedTotal",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -45467,6 +45513,7 @@
         {
           "target": "Examples.EventsAndProjections.SubmitOrder",
           "kind": "function",
+          "declaration": "Examples.EventsAndProjections.SubmitOrder",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -45552,6 +45599,8 @@
         {
           "target": "Examples.EventsAndProjections.CustomerDashboard.handles:OrderEvent",
           "kind": "facts",
+          "declaration": "Examples.EventsAndProjections.CustomerDashboard",
+          "name": "OrderEvent",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -45667,6 +45716,8 @@
         {
           "target": "Examples.EventsAndProjections.PaymentLedger.handles:OrderEvent",
           "kind": "facts",
+          "declaration": "Examples.EventsAndProjections.PaymentLedger",
+          "name": "OrderEvent",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -46834,6 +46885,7 @@
         {
           "target": "Examples.FunctionImports.BoundedValue",
           "kind": "function",
+          "declaration": "Examples.FunctionImports.BoundedValue",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -46951,6 +47003,7 @@
         {
           "target": "Examples.FunctionImports.BoundedValueQualified",
           "kind": "function",
+          "declaration": "Examples.FunctionImports.BoundedValueQualified",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -47622,6 +47675,7 @@
         {
           "target": "Examples.Governance.ExtractEmailDomain",
           "kind": "function",
+          "declaration": "Examples.Governance.ExtractEmailDomain",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -47654,6 +47708,7 @@
         {
           "target": "Examples.Governance.RedactEmail",
           "kind": "function",
+          "declaration": "Examples.Governance.RedactEmail",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -47686,6 +47741,7 @@
         {
           "target": "Examples.Governance.RedactName",
           "kind": "function",
+          "declaration": "Examples.Governance.RedactName",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -47718,6 +47774,7 @@
         {
           "target": "Examples.Governance.SanitizeForPublic",
           "kind": "function",
+          "declaration": "Examples.Governance.SanitizeForPublic",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -48394,6 +48451,7 @@
         {
           "target": "Examples.GroupAndRank.Placeholder",
           "kind": "function",
+          "declaration": "Examples.GroupAndRank.Placeholder",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -48426,6 +48484,7 @@
         {
           "target": "Examples.GroupAndRank.Row",
           "kind": "function",
+          "declaration": "Examples.GroupAndRank.Row",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -48458,6 +48517,7 @@
         {
           "target": "Examples.GroupAndRank.GroupingKey",
           "kind": "function",
+          "declaration": "Examples.GroupAndRank.GroupingKey",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -48490,6 +48550,7 @@
         {
           "target": "Examples.GroupAndRank.Counts",
           "kind": "function",
+          "declaration": "Examples.GroupAndRank.Counts",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -48586,6 +48647,7 @@
         {
           "target": "Examples.GroupAndRank.TotalFor",
           "kind": "function",
+          "declaration": "Examples.GroupAndRank.TotalFor",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -48684,6 +48746,7 @@
         {
           "target": "Examples.GroupAndRank.Accumulate",
           "kind": "function",
+          "declaration": "Examples.GroupAndRank.Accumulate",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -48738,6 +48801,7 @@
         {
           "target": "Examples.GroupAndRank.Totals",
           "kind": "function",
+          "declaration": "Examples.GroupAndRank.Totals",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -48770,6 +48834,7 @@
         {
           "target": "Examples.GroupAndRank.TopMedia",
           "kind": "function",
+          "declaration": "Examples.GroupAndRank.TopMedia",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -49687,6 +49752,7 @@
         {
           "target": "Examples.MutationStrengthened.ParcelFee",
           "kind": "function",
+          "declaration": "Examples.MutationStrengthened.ParcelFee",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -50486,6 +50552,7 @@
         {
           "target": "check:Commerce.Orders.Money",
           "kind": "check",
+          "declaration": "Commerce.Orders.Money",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -50623,6 +50690,7 @@
         {
           "target": "check:Commerce.Orders.Rate",
           "kind": "check",
+          "declaration": "Commerce.Orders.Rate",
           "cc": 3,
           "evidence": {
             "cc": 3,
@@ -50848,6 +50916,7 @@
         {
           "target": "Commerce.Orders.AmountDue",
           "kind": "function",
+          "declaration": "Commerce.Orders.AmountDue",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -50923,6 +50992,7 @@
         {
           "target": "Commerce.Orders.IsOverdue",
           "kind": "function",
+          "declaration": "Commerce.Orders.IsOverdue",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -51040,6 +51110,8 @@
         {
           "target": "Commerce.Orders.Order.Pay",
           "kind": "transition",
+          "declaration": "Commerce.Orders.Order",
+          "name": "Pay",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -51187,6 +51259,8 @@
         {
           "target": "Commerce.Orders.Order.Ship",
           "kind": "transition",
+          "declaration": "Commerce.Orders.Order",
+          "name": "Ship",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -51235,6 +51309,8 @@
         {
           "target": "Commerce.Orders.Order.Cancel",
           "kind": "transition",
+          "declaration": "Commerce.Orders.Order",
+          "name": "Cancel",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -52660,6 +52736,7 @@
         {
           "target": "Examples.PropertyVerification.Double",
           "kind": "function",
+          "declaration": "Examples.PropertyVerification.Double",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -52692,6 +52769,7 @@
         {
           "target": "check:Examples.PropertyVerification.Amount",
           "kind": "check",
+          "declaration": "Examples.PropertyVerification.Amount",
           "cc": 3,
           "evidence": {
             "cc": 3,
@@ -52906,6 +52984,7 @@
         {
           "target": "Examples.PropertyVerification.Sum",
           "kind": "function",
+          "declaration": "Examples.PropertyVerification.Sum",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -52960,6 +53039,7 @@
         {
           "target": "Examples.PropertyVerification.Abs",
           "kind": "function",
+          "declaration": "Examples.PropertyVerification.Abs",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -53092,6 +53172,7 @@
         {
           "target": "Examples.PropertyVerification.ApplyDiscount",
           "kind": "function",
+          "declaration": "Examples.PropertyVerification.ApplyDiscount",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -54988,6 +55069,7 @@
         {
           "target": "check:Examples.Shared.Money",
           "kind": "check",
+          "declaration": "Examples.Shared.Money",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -55164,6 +55246,7 @@
         {
           "target": "check:Examples.Shared.Quantity",
           "kind": "check",
+          "declaration": "Examples.Shared.Quantity",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -55270,6 +55353,7 @@
         {
           "target": "check:Examples.Shared.Sku",
           "kind": "check",
+          "declaration": "Examples.Shared.Sku",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -55376,6 +55460,7 @@
         {
           "target": "check:Examples.Shared.Email",
           "kind": "check",
+          "declaration": "Examples.Shared.Email",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -55461,6 +55546,7 @@
         {
           "target": "check:Examples.Shared.ZipCode",
           "kind": "check",
+          "declaration": "Examples.Shared.ZipCode",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -55567,6 +55653,7 @@
         {
           "target": "check:Examples.Shared.Rate",
           "kind": "check",
+          "declaration": "Examples.Shared.Rate",
           "cc": 3,
           "evidence": {
             "cc": 3,
@@ -55781,6 +55868,7 @@
         {
           "target": "Examples.Shared.Clamp",
           "kind": "function",
+          "declaration": "Examples.Shared.Clamp",
           "cc": 4,
           "evidence": {
             "cc": 4,
@@ -57162,6 +57250,7 @@
         {
           "target": "Examples.TrustEntries.IsPastDeadline",
           "kind": "function",
+          "declaration": "Examples.TrustEntries.IsPastDeadline",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -58876,6 +58965,7 @@
         {
           "target": "check:Examples.WeightedSettlement.Money",
           "kind": "check",
+          "declaration": "Examples.WeightedSettlement.Money",
           "cc": 4,
           "evidence": {
             "cc": 4,
@@ -59416,6 +59506,7 @@
         {
           "target": "Examples.WeightedSettlement.Entitlement",
           "kind": "function",
+          "declaration": "Examples.WeightedSettlement.Entitlement",
           "cc": 3,
           "evidence": {
             "cc": 3,
@@ -59817,6 +59908,7 @@
         {
           "target": "Examples.WeightedSettlement.Allocate",
           "kind": "function",
+          "declaration": "Examples.WeightedSettlement.Allocate",
           "cc": 3,
           "evidence": {
             "cc": 3,
@@ -60257,6 +60349,7 @@
         {
           "target": "Examples.WeightedSettlement.Conserves",
           "kind": "function",
+          "declaration": "Examples.WeightedSettlement.Conserves",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -60374,6 +60467,7 @@
         {
           "target": "Examples.WeightedSettlement.EntitlementConserves",
           "kind": "function",
+          "declaration": "Examples.WeightedSettlement.EntitlementConserves",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -60512,6 +60606,7 @@
         {
           "target": "Examples.WeightedSettlement.ToStorage",
           "kind": "function",
+          "declaration": "Examples.WeightedSettlement.ToStorage",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -60566,6 +60661,7 @@
         {
           "target": "Examples.WeightedSettlement.AllocateStored",
           "kind": "function",
+          "declaration": "Examples.WeightedSettlement.AllocateStored",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -64844,6 +64940,7 @@
         {
           "target": "Patterns.Money.Add",
           "kind": "function",
+          "declaration": "Patterns.Money.Add",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -65032,6 +65129,7 @@
         {
           "target": "Patterns.Money.Subtract",
           "kind": "function",
+          "declaration": "Patterns.Money.Subtract",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -65180,6 +65278,7 @@
         {
           "target": "Patterns.Money.Multiply",
           "kind": "function",
+          "declaration": "Patterns.Money.Multiply",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -65234,6 +65333,7 @@
         {
           "target": "Patterns.Money.LessThan",
           "kind": "function",
+          "declaration": "Patterns.Money.LessThan",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -65387,6 +65487,7 @@
         {
           "target": "Patterns.Money.GreaterThan",
           "kind": "function",
+          "declaration": "Patterns.Money.GreaterThan",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -65540,6 +65641,7 @@
         {
           "target": "Patterns.Money.Allocate",
           "kind": "function",
+          "declaration": "Patterns.Money.Allocate",
           "cc": 8,
           "evidence": {
             "cc": 8,
@@ -67235,6 +67337,7 @@
         {
           "target": "Patterns.Money.AllocateEvenly",
           "kind": "function",
+          "declaration": "Patterns.Money.AllocateEvenly",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -67346,6 +67449,7 @@
         {
           "target": "Patterns.Money.AllocationDrift",
           "kind": "function",
+          "declaration": "Patterns.Money.AllocationDrift",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -70884,6 +70988,7 @@
         {
           "target": "Trulic.BuildTools.MutationReportPolicy.Detected",
           "kind": "function",
+          "declaration": "Trulic.BuildTools.MutationReportPolicy.Detected",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -70980,6 +71085,7 @@
         {
           "target": "Trulic.BuildTools.MutationReportPolicy.Scored",
           "kind": "function",
+          "declaration": "Trulic.BuildTools.MutationReportPolicy.Scored",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -71097,6 +71203,7 @@
         {
           "target": "Trulic.BuildTools.MutationReportPolicy.MatrixComplete",
           "kind": "function",
+          "declaration": "Trulic.BuildTools.MutationReportPolicy.MatrixComplete",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -71151,6 +71258,7 @@
         {
           "target": "Trulic.BuildTools.MutationReportPolicy.FloorFault",
           "kind": "function",
+          "declaration": "Trulic.BuildTools.MutationReportPolicy.FloorFault",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -71268,6 +71376,7 @@
         {
           "target": "Trulic.BuildTools.MutationReportPolicy.MayWrite",
           "kind": "function",
+          "declaration": "Trulic.BuildTools.MutationReportPolicy.MayWrite",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -71322,6 +71431,7 @@
         {
           "target": "Trulic.BuildTools.MutationReportPolicy.Complete",
           "kind": "function",
+          "declaration": "Trulic.BuildTools.MutationReportPolicy.Complete",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -71439,6 +71549,7 @@
         {
           "target": "Trulic.BuildTools.MutationReportPolicy.ReportFault",
           "kind": "function",
+          "declaration": "Trulic.BuildTools.MutationReportPolicy.ReportFault",
           "cc": 4,
           "evidence": {
             "cc": 4,
@@ -71672,6 +71783,7 @@
         {
           "target": "Trulic.BuildTools.MutationReportPolicy.ReportComplete",
           "kind": "function",
+          "declaration": "Trulic.BuildTools.MutationReportPolicy.ReportComplete",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -71726,6 +71838,7 @@
         {
           "target": "Trulic.BuildTools.MutationReportPolicy.MarkerValid",
           "kind": "function",
+          "declaration": "Trulic.BuildTools.MutationReportPolicy.MarkerValid",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -71883,6 +71996,7 @@
         {
           "target": "Trulic.BuildTools.MutationReportPolicy.ShardsComplete",
           "kind": "function",
+          "declaration": "Trulic.BuildTools.MutationReportPolicy.ShardsComplete",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -72134,6 +72248,7 @@
         {
           "target": "Trulic.BuildTools.MutationReportPolicy.HasScore",
           "kind": "function",
+          "declaration": "Trulic.BuildTools.MutationReportPolicy.HasScore",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -72188,6 +72303,7 @@
         {
           "target": "Trulic.BuildTools.MutationReportPolicy.MarkersComplete",
           "kind": "function",
+          "declaration": "Trulic.BuildTools.MutationReportPolicy.MarkersComplete",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -72242,6 +72358,7 @@
         {
           "target": "Trulic.BuildTools.MutationReportPolicy.Badge",
           "kind": "function",
+          "declaration": "Trulic.BuildTools.MutationReportPolicy.Badge",
           "cc": 5,
           "evidence": {
             "cc": 5,
@@ -72510,6 +72627,7 @@
         {
           "target": "Trulic.BuildTools.MutationReportPolicy.Overlaps",
           "kind": "function",
+          "declaration": "Trulic.BuildTools.MutationReportPolicy.Overlaps",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -72669,6 +72787,7 @@
         {
           "target": "Trulic.BuildTools.MutationReportPolicy.TargetMet",
           "kind": "function",
+          "declaration": "Trulic.BuildTools.MutationReportPolicy.TargetMet",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -72744,6 +72863,7 @@
         {
           "target": "Trulic.BuildTools.MutationReportPolicy.Score",
           "kind": "function",
+          "declaration": "Trulic.BuildTools.MutationReportPolicy.Score",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -72907,6 +73027,7 @@
         {
           "target": "Trulic.BuildTools.MutationReportPolicy.SummaryPercentage",
           "kind": "function",
+          "declaration": "Trulic.BuildTools.MutationReportPolicy.SummaryPercentage",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -73003,6 +73124,7 @@
         {
           "target": "Trulic.BuildTools.MutationReportPolicy.BadgePercentage",
           "kind": "function",
+          "declaration": "Trulic.BuildTools.MutationReportPolicy.BadgePercentage",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -73099,6 +73221,7 @@
         {
           "target": "Trulic.BuildTools.MutationReportPolicy.WholePercentage",
           "kind": "function",
+          "declaration": "Trulic.BuildTools.MutationReportPolicy.WholePercentage",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -76796,6 +76919,7 @@
         {
           "target": "Trulic.Cli.CliPolicy.NeedsCompileDefault",
           "kind": "function",
+          "declaration": "Trulic.Cli.CliPolicy.NeedsCompileDefault",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -76934,6 +77058,7 @@
         {
           "target": "Trulic.Cli.CliPolicy.ReportKindOf",
           "kind": "function",
+          "declaration": "Trulic.Cli.CliPolicy.ReportKindOf",
           "cc": 5,
           "evidence": {
             "cc": 5,
@@ -77153,6 +77278,7 @@
         {
           "target": "Trulic.Cli.CliPolicy.ProofArtifactIsChecked",
           "kind": "function",
+          "declaration": "Trulic.Cli.CliPolicy.ProofArtifactIsChecked",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -78295,6 +78421,7 @@
         {
           "target": "Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapabilities",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapabilities",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -78327,6 +78454,7 @@
         {
           "target": "Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability",
           "cc": 4,
           "evidence": {
             "cc": 4,
@@ -78470,6 +78598,7 @@
         {
           "target": "Trulic.Compiler.Analysis.CapabilityPolicy.SlotType",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.CapabilityPolicy.SlotType",
           "cc": 4,
           "evidence": {
             "cc": 4,
@@ -78568,6 +78697,7 @@
         {
           "target": "Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -79252,6 +79382,7 @@
         {
           "target": "Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -82008,6 +82139,7 @@
         {
           "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.RankOf",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.ConversionLatticePolicy.RankOf",
           "cc": 4,
           "evidence": {
             "cc": 4,
@@ -82286,6 +82418,7 @@
         {
           "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep",
           "cc": 5,
           "evidence": {
             "cc": 5,
@@ -82898,6 +83031,7 @@
         {
           "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StepOf",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StepOf",
           "cc": 7,
           "evidence": {
             "cc": 7,
@@ -83189,6 +83323,7 @@
         {
           "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.Fills",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.ConversionLatticePolicy.Fills",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -83277,6 +83412,7 @@
         {
           "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin",
           "cc": 5,
           "evidence": {
             "cc": 5,
@@ -83755,6 +83891,7 @@
         {
           "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOf",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOf",
           "cc": 3,
           "evidence": {
             "cc": 3,
@@ -84011,6 +84148,7 @@
         {
           "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFitOf",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFitOf",
           "cc": 4,
           "evidence": {
             "cc": 4,
@@ -84386,6 +84524,7 @@
         {
           "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.ComparisonCarrier",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.ConversionLatticePolicy.ComparisonCarrier",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -84524,6 +84663,7 @@
         {
           "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.EqualityAccepts",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.ConversionLatticePolicy.EqualityAccepts",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -87367,6 +87507,7 @@
         {
           "target": "Trulic.Compiler.Analysis.IntegerRangePolicy.Judge",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.IntegerRangePolicy.Judge",
           "cc": 3,
           "evidence": {
             "cc": 3,
@@ -91821,6 +91962,7 @@
         {
           "target": "Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup",
           "cc": 16,
           "evidence": {
             "cc": 16,
@@ -92662,6 +92804,7 @@
         {
           "target": "Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf",
           "cc": 25,
           "evidence": {
             "cc": 25,
@@ -94373,6 +94516,7 @@
         {
           "target": "Trulic.Compiler.Analysis.IntrinsicCallPolicy.IsCollatedSort",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.IntrinsicCallPolicy.IsCollatedSort",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -94469,6 +94613,7 @@
         {
           "target": "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf",
           "cc": 35,
           "evidence": {
             "cc": 35,
@@ -95227,6 +95372,7 @@
         {
           "target": "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf",
           "cc": 18,
           "evidence": {
             "cc": 18,
@@ -95599,6 +95745,7 @@
         {
           "target": "Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling",
           "cc": 22,
           "evidence": {
             "cc": 22,
@@ -102800,6 +102947,7 @@
         {
           "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType",
           "cc": 15,
           "evidence": {
             "cc": 15,
@@ -103409,6 +103557,7 @@
         {
           "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfLiteral",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfLiteral",
           "cc": 6,
           "evidence": {
             "cc": 6,
@@ -103659,6 +103808,7 @@
         {
           "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern",
           "cc": 8,
           "evidence": {
             "cc": 8,
@@ -104142,6 +104292,7 @@
         {
           "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard",
           "cc": 6,
           "evidence": {
             "cc": 6,
@@ -104265,6 +104416,7 @@
         {
           "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.RemediesFor",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.MatchPatternPolicy.RemediesFor",
           "cc": 6,
           "evidence": {
             "cc": 6,
@@ -107226,6 +107378,7 @@
         {
           "target": "Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -107314,6 +107467,7 @@
         {
           "target": "Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -107477,6 +107631,7 @@
         {
           "target": "Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -110676,6 +110831,7 @@
         {
           "target": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.WidthOf",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.WidthOf",
           "cc": 4,
           "evidence": {
             "cc": 4,
@@ -110914,6 +111070,7 @@
         {
           "target": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsNumeric",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsNumeric",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -110982,6 +111139,7 @@
         {
           "target": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsOrderingOperator",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsOrderingOperator",
           "cc": 5,
           "evidence": {
             "cc": 5,
@@ -111205,6 +111363,7 @@
         {
           "target": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult",
           "cc": 5,
           "evidence": {
             "cc": 5,
@@ -111575,6 +111734,7 @@
         {
           "target": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult",
           "cc": 3,
           "evidence": {
             "cc": 3,
@@ -111965,6 +112125,7 @@
         {
           "target": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrderingResult",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrderingResult",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -112085,6 +112246,7 @@
         {
           "target": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TextResult",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TextResult",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -112206,6 +112368,7 @@
         {
           "target": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrdersOnTimeline",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrdersOnTimeline",
           "cc": 6,
           "evidence": {
             "cc": 6,
@@ -112359,6 +112522,7 @@
         {
           "target": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult",
           "cc": 8,
           "evidence": {
             "cc": 8,
@@ -112727,6 +112891,7 @@
         {
           "target": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult",
           "cc": 4,
           "evidence": {
             "cc": 4,
@@ -113129,6 +113294,7 @@
         {
           "target": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScaledDuration",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScaledDuration",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -113222,6 +113388,7 @@
         {
           "target": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IntegerMethod",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IntegerMethod",
           "cc": 4,
           "evidence": {
             "cc": 4,
@@ -113315,6 +113482,7 @@
         {
           "target": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.GuardExcludesZero",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.GuardExcludesZero",
           "cc": 7,
           "evidence": {
             "cc": 7,
@@ -113640,6 +113808,7 @@
         {
           "target": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.MirrorComparison",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.MirrorComparison",
           "cc": 5,
           "evidence": {
             "cc": 5,
@@ -118583,6 +118752,7 @@
         {
           "target": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ForeignSpellingAdvice",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ForeignSpellingAdvice",
           "cc": 16,
           "evidence": {
             "cc": 16,
@@ -118876,6 +119046,7 @@
         {
           "target": "Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -118949,6 +119120,7 @@
         {
           "target": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
           "cc": 16,
           "evidence": {
             "cc": 16,
@@ -119222,6 +119394,7 @@
         {
           "target": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ExactRepresentationMember",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ExactRepresentationMember",
           "cc": 3,
           "evidence": {
             "cc": 3,
@@ -119300,6 +119473,7 @@
         {
           "target": "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType",
           "cc": 7,
           "evidence": {
             "cc": 7,
@@ -120963,6 +121137,7 @@
         {
           "target": "Trulic.Compiler.Analysis.VisibilityPolicy.IsImportable",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.VisibilityPolicy.IsImportable",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -121038,6 +121213,7 @@
         {
           "target": "Trulic.Compiler.Analysis.VisibilityPolicy.EmitsPublic",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.VisibilityPolicy.EmitsPublic",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -121113,6 +121289,7 @@
         {
           "target": "Trulic.Compiler.Analysis.VisibilityPolicy.CSharpAccessibility",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.VisibilityPolicy.CSharpAccessibility",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -121181,6 +121358,7 @@
         {
           "target": "Trulic.Compiler.Analysis.VisibilityPolicy.DocName",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.VisibilityPolicy.DocName",
           "cc": 3,
           "evidence": {
             "cc": 3,
@@ -122327,6 +122505,7 @@
         {
           "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType",
           "kind": "function",
+          "declaration": "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType",
           "cc": 18,
           "evidence": {
             "cc": 18,
@@ -122630,6 +122809,7 @@
         {
           "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable",
           "kind": "function",
+          "declaration": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable",
           "cc": 12,
           "evidence": {
             "cc": 12,
@@ -122873,6 +123053,7 @@
         {
           "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
           "kind": "function",
+          "declaration": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -125330,6 +125511,7 @@
         {
           "target": "Trulic.Compiler.Config.ConfigSeverityPolicy.ParseSeverityToken",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Config.ConfigSeverityPolicy.ParseSeverityToken",
           "cc": 5,
           "evidence": {
             "cc": 5,
@@ -125523,6 +125705,7 @@
         {
           "target": "Trulic.Compiler.Config.ConfigSeverityPolicy.RenderSeverity",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Config.ConfigSeverityPolicy.RenderSeverity",
           "cc": 3,
           "evidence": {
             "cc": 3,
@@ -125685,6 +125868,7 @@
         {
           "target": "Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -125758,6 +125942,7 @@
         {
           "target": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
           "kind": "function",
+          "declaration": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
           "cc": 15,
           "evidence": {
             "cc": 15,
@@ -128701,6 +128886,7 @@
         {
           "target": "Trulic.Lsp.LspPolicy.CompletionRendering",
           "kind": "function",
+          "declaration": "Trulic.Lsp.LspPolicy.CompletionRendering",
           "cc": 6,
           "evidence": {
             "cc": 6,
@@ -128951,6 +129137,7 @@
         {
           "target": "Trulic.Lsp.LspPolicy.SymbolRendering",
           "kind": "function",
+          "declaration": "Trulic.Lsp.LspPolicy.SymbolRendering",
           "cc": 12,
           "evidence": {
             "cc": 12,
@@ -133456,6 +133643,7 @@
         {
           "target": "Trulic.Verification.VerificationPolicy.RefusalOutcome",
           "kind": "function",
+          "declaration": "Trulic.Verification.VerificationPolicy.RefusalOutcome",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -133567,6 +133755,7 @@
         {
           "target": "Trulic.Verification.VerificationPolicy.DefectLabel",
           "kind": "function",
+          "declaration": "Trulic.Verification.VerificationPolicy.DefectLabel",
           "cc": 4,
           "evidence": {
             "cc": 4,
@@ -133660,6 +133849,7 @@
         {
           "target": "Trulic.Verification.VerificationPolicy.TrxOutcome",
           "kind": "function",
+          "declaration": "Trulic.Verification.VerificationPolicy.TrxOutcome",
           "cc": 4,
           "evidence": {
             "cc": 4,
@@ -133753,6 +133943,7 @@
         {
           "target": "Trulic.Verification.VerificationPolicy.JUnitOutcome",
           "kind": "function",
+          "declaration": "Trulic.Verification.VerificationPolicy.JUnitOutcome",
           "cc": 4,
           "evidence": {
             "cc": 4,
@@ -133846,6 +134037,7 @@
         {
           "target": "Trulic.Verification.VerificationPolicy.TestNodeOutcome",
           "kind": "function",
+          "declaration": "Trulic.Verification.VerificationPolicy.TestNodeOutcome",
           "cc": 4,
           "evidence": {
             "cc": 4,
@@ -133939,6 +134131,7 @@
         {
           "target": "Trulic.Verification.VerificationPolicy.CountsAsFailure",
           "kind": "function",
+          "declaration": "Trulic.Verification.VerificationPolicy.CountsAsFailure",
           "cc": 3,
           "evidence": {
             "cc": 3,
@@ -134022,6 +134215,7 @@
         {
           "target": "Trulic.Verification.VerificationPolicy.CountsAsSkipped",
           "kind": "function",
+          "declaration": "Trulic.Verification.VerificationPolicy.CountsAsSkipped",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -134095,6 +134289,7 @@
         {
           "target": "Trulic.Verification.VerificationPolicy.DocBadge",
           "kind": "function",
+          "declaration": "Trulic.Verification.VerificationPolicy.DocBadge",
           "cc": 4,
           "evidence": {
             "cc": 4,
@@ -134303,6 +134498,7 @@
         {
           "target": "Trulic.Verification.VerificationPolicy.ForallDocBadge",
           "kind": "function",
+          "declaration": "Trulic.Verification.VerificationPolicy.ForallDocBadge",
           "cc": 3,
           "evidence": {
             "cc": 3,
@@ -134449,6 +134645,7 @@
         {
           "target": "Trulic.Verification.VerificationPolicy.SeverityRank",
           "kind": "function",
+          "declaration": "Trulic.Verification.VerificationPolicy.SeverityRank",
           "cc": 4,
           "evidence": {
             "cc": 4,
@@ -134577,6 +134774,7 @@
         {
           "target": "Trulic.Verification.VerificationPolicy.WorstOf",
           "kind": "function",
+          "declaration": "Trulic.Verification.VerificationPolicy.WorstOf",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -134749,6 +134947,7 @@
         {
           "target": "Trulic.Verification.VerificationPolicy.ProofOutcomeState",
           "kind": "function",
+          "declaration": "Trulic.Verification.VerificationPolicy.ProofOutcomeState",
           "cc": 5,
           "evidence": {
             "cc": 5,
@@ -134963,6 +135162,7 @@
         {
           "target": "Trulic.Verification.VerificationPolicy.SampledForallState",
           "kind": "function",
+          "declaration": "Trulic.Verification.VerificationPolicy.SampledForallState",
           "cc": 4,
           "evidence": {
             "cc": 4,
@@ -135141,6 +135341,7 @@
         {
           "target": "Trulic.Verification.VerificationPolicy.StateAfterResourceLoss",
           "kind": "function",
+          "declaration": "Trulic.Verification.VerificationPolicy.StateAfterResourceLoss",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -135256,6 +135457,7 @@
         {
           "target": "Trulic.Verification.VerificationPolicy.IsCacheable",
           "kind": "function",
+          "declaration": "Trulic.Verification.VerificationPolicy.IsCacheable",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -135329,6 +135531,7 @@
         {
           "target": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
           "kind": "function",
+          "declaration": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
           "cc": 15,
           "evidence": {
             "cc": 15,
@@ -135934,6 +136137,7 @@
         {
           "target": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
           "kind": "function",
+          "declaration": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
           "cc": 5,
           "evidence": {
             "cc": 5,
@@ -136174,6 +136378,7 @@
         {
           "target": "Trulic.Verification.VerificationPolicy.RejectionState",
           "kind": "function",
+          "declaration": "Trulic.Verification.VerificationPolicy.RejectionState",
           "cc": 5,
           "evidence": {
             "cc": 5,
@@ -136388,6 +136593,7 @@
         {
           "target": "Trulic.Verification.VerificationPolicy.FailingCount",
           "kind": "function",
+          "declaration": "Trulic.Verification.VerificationPolicy.FailingCount",
           "cc": 5,
           "evidence": {
             "cc": 5,
@@ -137011,6 +137217,7 @@
         {
           "target": "Trulic.Verification.VerificationPolicy.VerifyExitCode",
           "kind": "function",
+          "declaration": "Trulic.Verification.VerificationPolicy.VerifyExitCode",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -144222,6 +144429,7 @@
         {
           "target": "Trulic.Verification.CoveragePolicy.EvidenceOf",
           "kind": "function",
+          "declaration": "Trulic.Verification.CoveragePolicy.EvidenceOf",
           "cc": 6,
           "evidence": {
             "cc": 6,
@@ -144876,6 +145084,7 @@
         {
           "target": "Trulic.Verification.CoveragePolicy.CountsInReport",
           "kind": "function",
+          "declaration": "Trulic.Verification.CoveragePolicy.CountsInReport",
           "cc": 3,
           "evidence": {
             "cc": 3,
@@ -144969,6 +145178,7 @@
         {
           "target": "Trulic.Verification.CoveragePolicy.MeetsObligation",
           "kind": "function",
+          "declaration": "Trulic.Verification.CoveragePolicy.MeetsObligation",
           "cc": 4,
           "evidence": {
             "cc": 4,
@@ -147925,6 +148135,7 @@
         {
           "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
           "kind": "function",
+          "declaration": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
           "cc": 8,
           "evidence": {
             "cc": 8,
@@ -148307,6 +148518,7 @@
         {
           "target": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
           "kind": "function",
+          "declaration": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -152022,6 +152234,7 @@
         {
           "target": "Trulic.Verification.MutationPolicy.SignalOf",
           "kind": "function",
+          "declaration": "Trulic.Verification.MutationPolicy.SignalOf",
           "cc": 5,
           "evidence": {
             "cc": 5,
@@ -152271,6 +152484,7 @@
         {
           "target": "Trulic.Verification.MutationPolicy.CombineSignals",
           "kind": "function",
+          "declaration": "Trulic.Verification.MutationPolicy.CombineSignals",
           "cc": 4,
           "evidence": {
             "cc": 4,
@@ -152457,6 +152671,7 @@
         {
           "target": "Trulic.Verification.MutationPolicy.Classify",
           "kind": "function",
+          "declaration": "Trulic.Verification.MutationPolicy.Classify",
           "cc": 5,
           "evidence": {
             "cc": 5,
@@ -152746,6 +152961,7 @@
         {
           "target": "Trulic.Verification.MutationPolicy.ProofFlipDistinguishes",
           "kind": "function",
+          "declaration": "Trulic.Verification.MutationPolicy.ProofFlipDistinguishes",
           "cc": 3,
           "evidence": {
             "cc": 3,
@@ -152829,6 +153045,7 @@
         {
           "target": "Trulic.Verification.MutationPolicy.ApplyProofTier",
           "kind": "function",
+          "declaration": "Trulic.Verification.MutationPolicy.ApplyProofTier",
           "cc": 3,
           "evidence": {
             "cc": 3,
@@ -152980,6 +153197,7 @@
         {
           "target": "Trulic.Verification.MutationPolicy.GuidanceForComparison",
           "kind": "function",
+          "declaration": "Trulic.Verification.MutationPolicy.GuidanceForComparison",
           "cc": 7,
           "evidence": {
             "cc": 7,
@@ -153342,6 +153560,7 @@
         {
           "target": "Trulic.Verification.MutationPolicy.ApplyEquivalence",
           "kind": "function",
+          "declaration": "Trulic.Verification.MutationPolicy.ApplyEquivalence",
           "cc": 4,
           "evidence": {
             "cc": 4,
@@ -153539,6 +153758,7 @@
         {
           "target": "Trulic.Verification.MutationPolicy.ChannelCountsInDenominator",
           "kind": "function",
+          "declaration": "Trulic.Verification.MutationPolicy.ChannelCountsInDenominator",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -153632,6 +153852,7 @@
         {
           "target": "Trulic.Verification.MutationPolicy.MutateMeasurementLoss",
           "kind": "function",
+          "declaration": "Trulic.Verification.MutationPolicy.MutateMeasurementLoss",
           "cc": 5,
           "evidence": {
             "cc": 5,
@@ -154133,6 +154354,7 @@
         {
           "target": "Trulic.Verification.MutationPolicy.SurfacesContractDiagnostic",
           "kind": "function",
+          "declaration": "Trulic.Verification.MutationPolicy.SurfacesContractDiagnostic",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -154243,6 +154465,7 @@
         {
           "target": "Trulic.Verification.MutationPolicy.CountsInDenominator",
           "kind": "function",
+          "declaration": "Trulic.Verification.MutationPolicy.CountsInDenominator",
           "cc": 3,
           "evidence": {
             "cc": 3,
@@ -154346,6 +154569,7 @@
         {
           "target": "Trulic.Verification.MutationPolicy.ExecutedRowReason",
           "kind": "function",
+          "declaration": "Trulic.Verification.MutationPolicy.ExecutedRowReason",
           "cc": 3,
           "evidence": {
             "cc": 3,
@@ -154600,6 +154824,7 @@
         {
           "target": "Trulic.Verification.MutationPolicy.ReuseEvidence",
           "kind": "function",
+          "declaration": "Trulic.Verification.MutationPolicy.ReuseEvidence",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -159581,6 +159806,7 @@
         {
           "target": "Trulic.Verification.NumericEvidencePolicy.AdmitsModel",
           "kind": "function",
+          "declaration": "Trulic.Verification.NumericEvidencePolicy.AdmitsModel",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -159770,6 +159996,7 @@
         {
           "target": "Trulic.Verification.NumericEvidencePolicy.RequiresUniversalDefinedness",
           "kind": "function",
+          "declaration": "Trulic.Verification.NumericEvidencePolicy.RequiresUniversalDefinedness",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -159871,6 +160098,7 @@
         {
           "target": "Trulic.Verification.NumericEvidencePolicy.EncodesDecimalGrid",
           "kind": "function",
+          "declaration": "Trulic.Verification.NumericEvidencePolicy.EncodesDecimalGrid",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -162850,6 +163078,7 @@
         {
           "target": "Trulic.Verification.SmtEncodingPolicy.SortFamily",
           "kind": "function",
+          "declaration": "Trulic.Verification.SmtEncodingPolicy.SortFamily",
           "cc": 10,
           "evidence": {
             "cc": 10,
@@ -163339,6 +163568,7 @@
         {
           "target": "Trulic.Verification.SmtEncodingPolicy.EqualityEncodingFor",
           "kind": "function",
+          "declaration": "Trulic.Verification.SmtEncodingPolicy.EqualityEncodingFor",
           "cc": 6,
           "evidence": {
             "cc": 6,
@@ -163573,6 +163803,7 @@
         {
           "target": "Trulic.Verification.SmtEncodingPolicy.UndeclaredEquality",
           "kind": "function",
+          "declaration": "Trulic.Verification.SmtEncodingPolicy.UndeclaredEquality",
           "cc": 11,
           "evidence": {
             "cc": 11,
@@ -164042,6 +164273,7 @@
         {
           "target": "Trulic.Verification.SmtEncodingPolicy.PrimitiveEquality",
           "kind": "function",
+          "declaration": "Trulic.Verification.SmtEncodingPolicy.PrimitiveEquality",
           "cc": 5,
           "evidence": {
             "cc": 5,
@@ -164316,6 +164548,7 @@
         {
           "target": "Trulic.Verification.SmtEncodingPolicy.CanCarrySlotObligation",
           "kind": "function",
+          "declaration": "Trulic.Verification.SmtEncodingPolicy.CanCarrySlotObligation",
           "cc": 5,
           "evidence": {
             "cc": 5,
@@ -164449,6 +164682,7 @@
         {
           "target": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
           "kind": "function",
+          "declaration": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
           "cc": 13,
           "evidence": {
             "cc": 13,
@@ -164951,6 +165185,7 @@
         {
           "target": "Trulic.Verification.SmtEncodingPolicy.HasDecimalDomain",
           "kind": "function",
+          "declaration": "Trulic.Verification.SmtEncodingPolicy.HasDecimalDomain",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -165005,6 +165240,7 @@
         {
           "target": "Trulic.Verification.SmtEncodingPolicy.SizeHasHostWidth",
           "kind": "function",
+          "declaration": "Trulic.Verification.SmtEncodingPolicy.SizeHasHostWidth",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -168533,6 +168769,7 @@
         {
           "target": "check:Standard.Digests.Sha256Digest",
           "kind": "check",
+          "declaration": "Standard.Digests.Sha256Digest",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -168639,6 +168876,7 @@
         {
           "target": "check:Standard.Digests.Sha512Digest",
           "kind": "check",
+          "declaration": "Standard.Digests.Sha512Digest",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -168745,6 +168983,7 @@
         {
           "target": "check:Standard.Digests.HmacSha256Tag",
           "kind": "check",
+          "declaration": "Standard.Digests.HmacSha256Tag",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -168851,6 +169090,7 @@
         {
           "target": "check:Standard.Digests.HmacSha512Tag",
           "kind": "check",
+          "declaration": "Standard.Digests.HmacSha512Tag",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -168957,6 +169197,7 @@
         {
           "target": "check:Standard.Digests.Md5Digest",
           "kind": "check",
+          "declaration": "Standard.Digests.Md5Digest",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -169063,6 +169304,7 @@
         {
           "target": "check:Standard.Digests.Sha1Digest",
           "kind": "check",
+          "declaration": "Standard.Digests.Sha1Digest",
           "cc": 2,
           "evidence": {
             "cc": 2,
@@ -170515,6 +170757,7 @@
         {
           "target": "Standard.Security.Pbkdf2",
           "kind": "function",
+          "declaration": "Standard.Security.Pbkdf2",
           "cc": 1,
           "evidence": {
             "cc": 1,
@@ -170630,6 +170873,7 @@
         {
           "target": "Standard.Security.Pbkdf2Bytes",
           "kind": "function",
+          "declaration": "Standard.Security.Pbkdf2Bytes",
           "cc": 1,
           "evidence": {
             "cc": 1,

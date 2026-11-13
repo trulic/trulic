@@ -1,7 +1,5 @@
 # Module: Examples.AdvancedPatterns
 
-_Numeric model: `exact-rational-v1` (language reference §4.8)._
-
 ## Rationale
 
 > This file keeps common advanced patterns in one place: contextual
@@ -23,30 +21,34 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
   - `""` rejects InvalidUserId — inferred: `InvalidUserId: ValidationError`
   - `"u"` == "u"
 
+**Evidence:**
+
+- checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by rows
+
 ## Shapes
 
 ### `Page<T>`
 
-| Field | Type | Tags | Description |
-|-------|------|------|-------------|
-| `Items` | `List<T>` | — | — |
-| `PageNumber` | `Integer` | — | — |
-| `PageSize` | `Integer` | — | — |
-| `TotalCount` | `Integer` | — | — |
+| Field | Type |
+|-------|------|
+| `Items` | `List<T>` |
+| `PageNumber` | `Integer` |
+| `PageSize` | `Integer` |
+| `TotalCount` | `Integer` |
 
 ### `ApiResult<T>`
 
-| Field | Type | Tags | Description |
-|-------|------|------|-------------|
-| `Data` | `Option<T>` | — | — |
-| `Message` | `String` | — | — |
+| Field | Type |
+|-------|------|
+| `Data` | `Option<T>` |
+| `Message` | `String` |
 
 ### `Attachment`
 
-| Field | Type | Tags | Description |
-|-------|------|------|-------------|
-| `Name` | `String` | — | — |
-| `Content` | `Bytes` | — | — |
+| Field | Type |
+|-------|------|
+| `Name` | `String` |
+| `Content` | `Bytes` |
 
 **Example `Tiny`**
 
@@ -61,10 +63,10 @@ Content: [0x48, 0x69]  // Bytes
 
 **Identity:** `ProductId`
 
-| Field | Type | Tags | Description |
-|-------|------|------|-------------|
-| `ProductId` | `Uuid` | — | — |
-| `Name` | `String` | — | — |
+| Field | Type |
+|-------|------|
+| `ProductId` | `Uuid` |
+| `Name` | `String` |
 
 **Example `Widget`**
 
@@ -77,39 +79,35 @@ Name: "Widget"
 
 **Identity:** `Email`
 
-| Field | Type | Tags | Description |
-|-------|------|------|-------------|
-| `Email` | `Email` | — | — |
-| `Name` | `String` | — | — |
+| Field | Type |
+|-------|------|
+| `Email` | `Email` |
+| `Name` | `String` |
 
 ### `Enrollment`
 
 **Identity:** `StudentId`, `CourseId`
 
-| Field | Type | Tags | Description |
-|-------|------|------|-------------|
-| `StudentId` | `Uuid` | — | — |
-| `CourseId` | `Uuid` | — | — |
-| `Grade` | `Option<String>` | — | — |
+| Field | Type |
+|-------|------|
+| `StudentId` | `Uuid` |
+| `CourseId` | `Uuid` |
+| `Grade` | `Option<String>` |
 
 ## Functions
 
 ### `pure AttachmentSize(a: Attachment): Integer`
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** no variants
 
 **Verified behaviors:**
 
 - **Attachment size** _[verified]_
   - `Attachment.Tiny` == 2
 
-### `pure DiscountTier(amount: Money): String`
-
-**Evidence:** 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
+**Evidence:** no decision · CC 1
 
 **Mutation:** no variants
+
+### `pure DiscountTier(amount: Money): String`
 
 **Verified behaviors:**
 
@@ -118,11 +116,11 @@ Name: "Widget"
   - `100.00` == "gold"
   - `0.00` == "standard"
 
-### `contextual CreateAuditStamp(userId: UserId): String`
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+**Evidence:** 3 outcomes · 3 by rows · CC 3
 
 **Mutation:** no variants
+
+### `contextual CreateAuditStamp(userId: UserId): String`
 
 **Uses capabilities:** `Moment`, `CauseId`
 
@@ -131,34 +129,28 @@ Name: "Widget"
 - **Audit stamp** _[verified]_
   - `("user-1", Moment: "2026-02-01T10:00:00Z", CauseId: "10000000-0000-0000-0000-000000000001")` == "user-1"
 
-### `pure FirstPage(products: List<Product>): Page<Product>`
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+**Evidence:** no decision · CC 1
 
 **Mutation:** no variants
+
+### `pure FirstPage(products: List<Product>): Page<Product>`
 
 **Verified behaviors:**
 
 - **First page envelope** _[verified]_
   - `[Product.Widget]` is { PageNumber: 1, PageSize: 50, TotalCount: 1 }
 
-## Outcome owner evidence
+**Evidence:** no decision · CC 1
 
-### `check:Examples.AdvancedPatterns.UserId`
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** no variants
 
 ## Module evidence
 
-**Evidence:** 5 outcomes · 5 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 8
+**Evidence:** 5 outcomes · 5 by rows · CC 8
 
-**Mutation:** 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 2 variants · 2 by rows
 
 ## Trust
-
-**Totals:** 5 outcomes · 5 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 8; mutation: 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

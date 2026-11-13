@@ -1,7 +1,5 @@
 # Module: Examples.Core
 
-_Numeric model: `exact-rational-v1` (language reference §4.8)._
-
 ## Rationale
 
 > This file groups core Trulic modeling patterns in one place:
@@ -18,9 +16,9 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
 
 Any entity with a monetary total that can be priced.
 
-| Field | Type | Tags | Description |
-|-------|------|------|-------------|
-| `Total` | `Money` | — | — |
+| Field | Type |
+|-------|------|
+| `Total` | `Money` |
 
 ## Unions
 
@@ -57,10 +55,10 @@ not list.
 
 | State | `MarkForReview` | `Succeed` | `Fail` | `Retry` |
 | --- | --- | --- | --- | --- |
-| `NotAttempted` | → `DeletionCandidate` (plain arrow; no row owed) [row `Examples.Core.DeletionStatus.DeletionStatus_review_Case1`] | not allowed | not allowed | not allowed |
-| `DeletionCandidate` | not allowed | → `Deleted` (plain arrow; no row owed) [row `Examples.Core.DeletionStatus.DeletionStatus_review_Case2`] | → `NeedsManualDeletion` when `reason == Permanent \|\| attempts >= 3` [row `Examples.Core.DeletionStatus.DeletionStatus_failures_Case1`, row `Examples.Core.DeletionStatus.DeletionStatus_failures_Case2`, proof `Examples.Core.DeletionStatus.forall_DeletionStatus_a_permanent_failure_needs_a_person`]; → `Failed` (plain arrow; no row owed) [row `Examples.Core.DeletionStatus.DeletionStatus_failures_Case3`] | not allowed |
+| `NotAttempted` | → `DeletionCandidate` (plain arrow; no row owed) \[["review", row 1](Examples.Core.md#/unions/DeletionStatus/verify/1/row/1)\] | not allowed | not allowed | not allowed |
+| `DeletionCandidate` | not allowed | → `Deleted` (plain arrow; no row owed) \[["review", row 2](Examples.Core.md#/unions/DeletionStatus/verify/1/row/2)\] | → `NeedsManualDeletion` when `reason == Permanent \|\| attempts >= 3` \[["failures", row 1](Examples.Core.md#/unions/DeletionStatus/verify/2/row/1), ["failures", row 2](Examples.Core.md#/unions/DeletionStatus/verify/2/row/2), ["a permanent failure needs a person", proof](Examples.Core.md#/unions/DeletionStatus/forall/1)\]; → `Failed` (plain arrow; no row owed) \[["failures", row 3](Examples.Core.md#/unions/DeletionStatus/verify/2/row/3)\] | not allowed |
 | `Deleted` | not allowed | not allowed | not allowed | not allowed |
-| `Failed` | not allowed | not allowed | not allowed | → `DeletionCandidate` when `attempts < 3` [row `Examples.Core.DeletionStatus.DeletionStatus_retries_Case1`, proof `Examples.Core.DeletionStatus.forall_DeletionStatus_a_retry_returns_to_review`]; otherwise rejects `DeletionError.GaveUp` |
+| `Failed` | not allowed | not allowed | not allowed | → `DeletionCandidate` when `attempts < 3` \[["retries", row 1](Examples.Core.md#/unions/DeletionStatus/verify/3/row/1), ["a retry returns to review", proof](Examples.Core.md#/unions/DeletionStatus/forall/2)\]; otherwise rejects `DeletionError.GaveUp` |
 | `NeedsManualDeletion` | not allowed | not allowed | not allowed | not allowed |
 
 **State transitions:**
@@ -94,25 +92,32 @@ flowchart LR
 **Verified transitions:**
 
 - **review** _[verified]_
-  - `MarkForReview(NotAttempted)` == DeletionCandidate — inferred: `MarkForReview(NotAttempted): DeletionStatus`, `DeletionCandidate: DeletionStatus`
-  - `Succeed(DeletionCandidate)` == Deleted — inferred: `Succeed(DeletionCandidate): DeletionStatus`, `Deleted: DeletionStatus`
+  - <a id="/unions/DeletionStatus/verify/1/row/1"></a>`MarkForReview(NotAttempted)` == DeletionCandidate — inferred: `MarkForReview(NotAttempted): DeletionStatus`, `DeletionCandidate: DeletionStatus`
+  - <a id="/unions/DeletionStatus/verify/1/row/2"></a>`Succeed(DeletionCandidate)` == Deleted — inferred: `Succeed(DeletionCandidate): DeletionStatus`, `Deleted: DeletionStatus`
   - `Succeed` is not allowed while `NotAttempted`
 - **failures** _[verified]_
-  - `Fail(DeletionCandidate, FailureReason.Permanent, 1)` == NeedsManualDeletion — inferred: `Fail(DeletionCandidate, FailureReason.Permanent, 1): DeletionStatus`, `NeedsManualDeletion: DeletionStatus`
-  - `Fail(DeletionCandidate, FailureReason.Transient, 3)` == NeedsManualDeletion — inferred: `Fail(DeletionCandidate, FailureReason.Transient, 3): DeletionStatus`, `NeedsManualDeletion: DeletionStatus`
-  - `Fail(DeletionCandidate, FailureReason.Transient, 2)` == Failed — inferred: `Fail(DeletionCandidate, FailureReason.Transient, 2): DeletionStatus`, `Failed: DeletionStatus`
+  - <a id="/unions/DeletionStatus/verify/2/row/1"></a>`Fail(DeletionCandidate, FailureReason.Permanent, 1)` == NeedsManualDeletion — inferred: `Fail(DeletionCandidate, FailureReason.Permanent, 1): DeletionStatus`, `NeedsManualDeletion: DeletionStatus`
+  - <a id="/unions/DeletionStatus/verify/2/row/2"></a>`Fail(DeletionCandidate, FailureReason.Transient, 3)` == NeedsManualDeletion — inferred: `Fail(DeletionCandidate, FailureReason.Transient, 3): DeletionStatus`, `NeedsManualDeletion: DeletionStatus`
+  - <a id="/unions/DeletionStatus/verify/2/row/3"></a>`Fail(DeletionCandidate, FailureReason.Transient, 2)` == Failed — inferred: `Fail(DeletionCandidate, FailureReason.Transient, 2): DeletionStatus`, `Failed: DeletionStatus`
   - `Fail` is not allowed while `Deleted`
 - **retries** _[verified]_
-  - `Retry(Failed, 2)` == DeletionCandidate — inferred: `Retry(Failed, 2): DeletionStatus`, `DeletionCandidate: DeletionStatus`
+  - <a id="/unions/DeletionStatus/verify/3/row/1"></a>`Retry(Failed, 2)` == DeletionCandidate — inferred: `Retry(Failed, 2): DeletionStatus`, `DeletionCandidate: DeletionStatus`
   - `Retry(Failed, 3)` rejects DeletionError.GaveUp — inferred: `Retry(Failed, 3): DeletionStatus`
   - `Retry` is not allowed while `DeletionCandidate`
 
 **Forall claims:**
 
-- **a permanent failure needs a person** _[proven]_ — `forall (state, attempts)`
+- <a id="/unions/DeletionStatus/forall/1"></a>**a permanent failure needs a person** _[proven]_ — `forall (state, attempts)`
   - `Fail(state, FailureReason.Permanent, attempts)` == NeedsManualDeletion — inferred: `Fail(state, FailureReason.Permanent, attempts): DeletionStatus`, `NeedsManualDeletion: DeletionStatus`
-- **a retry returns to review** _[proven]_ — `forall (state, attempts)`
+- <a id="/unions/DeletionStatus/forall/2"></a>**a retry returns to review** _[proven]_ — `forall (state, attempts)`
   - `Retry(state, attempts)` == DeletionCandidate — inferred: `Retry(state, attempts): DeletionStatus`, `DeletionCandidate: DeletionStatus`
+
+**Evidence:**
+
+- `MarkForReview`: 1 outcomes · 1 by rows · CC 1; mutation: no variants
+- `Succeed`: 1 outcomes · 1 by rows · CC 1; mutation: no variants
+- `Fail`: 6 outcomes · 6 by rows · CC 4; mutation: 9 variants · 9 by rows
+- `Retry`: 4 outcomes · 4 by rows · CC 2; mutation: 4 variants · 4 by rows
 
 ## Enums
 
@@ -163,10 +168,10 @@ The rejection of a retry that has run out of attempts.
 
 ### `Flags`
 
-| Field | Type | Tags | Description |
-|-------|------|------|-------------|
-| `Priority` | `Boolean` | — | — |
-| `GiftWrap` | `Boolean` | — | — |
+| Field | Type |
+|-------|------|
+| `Priority` | `Boolean` |
+| `GiftWrap` | `Boolean` |
 
 **Example `Default`**
 
@@ -177,10 +182,10 @@ GiftWrap: false
 
 ### `Audit`
 
-| Field | Type | Tags | Description |
-|-------|------|------|-------------|
-| `CreatedAt` | `Instant` | — | — |
-| `UpdatedAt` | `Option<Instant>` | — | — |
+| Field | Type |
+|-------|------|
+| `CreatedAt` | `Instant` |
+| `UpdatedAt` | `Option<Instant>` |
 
 **Example `Initial`**
 
@@ -191,11 +196,11 @@ UpdatedAt: None  // Option<Instant>
 
 ### `LineItem`
 
-| Field | Type | Tags | Description |
-|-------|------|------|-------------|
-| `Sku` | `Sku` | — | — |
-| `Quantity` | `Quantity` | — | — |
-| `UnitPrice` | `Money` | — | — |
+| Field | Type |
+|-------|------|
+| `Sku` | `Sku` |
+| `Quantity` | `Quantity` |
+| `UnitPrice` | `Money` |
 
 **Example `Standard`**
 
@@ -213,15 +218,15 @@ UnitPrice: 10.00
 
 **Identity:** `Id`
 
-| Field | Type | Tags | Description |
-|-------|------|------|-------------|
-| `Id` | `Uuid` | — | — |
-| `CustomerEmail` | `Email` | — | — |
-| `Status` | `OrderStatus` | — | — |
-| `Items` | `List<LineItem>` | — | — |
-| `Total` | `Money` | — | — |
-| `Flags` | `Flags` | — | — |
-| `Audit` | `Audit` | — | — |
+| Field | Type |
+|-------|------|
+| `Id` | `Uuid` |
+| `CustomerEmail` | `Email` |
+| `Status` | `OrderStatus` |
+| `Items` | `List<LineItem>` |
+| `Total` | `Money` |
+| `Flags` | `Flags` |
+| `Audit` | `Audit` |
 
 **Example `Draft`**
 
@@ -263,9 +268,9 @@ Audit: Audit.Initial
 
 | State | `Confirm` | `Pay` | `Ship` | `Cancel` |
 | --- | --- | --- | --- | --- |
-| `Draft` | → `Confirmed` (plain arrow; no row owed) [row `Examples.Core.Order.Order_lifecycle_transitions_Case1`] | not allowed | not allowed | → `Cancelled` [row `Examples.Core.Order.Order_lifecycle_transitions_Case6`] |
-| `Confirmed` | not allowed | → `Paid` [row `Examples.Core.Order.Order_lifecycle_transitions_Case2`, row `Examples.Core.Order.Order_lifecycle_transitions_Case3`] | not allowed | → `Cancelled` [row `Examples.Core.Order.Order_lifecycle_transitions_Case6`] |
-| `Paid` | not allowed | not allowed | → `Shipped` [row `Examples.Core.Order.Order_lifecycle_transitions_Case4`] | → `Cancelled` [row `Examples.Core.Order.Order_lifecycle_transitions_Case6`] |
+| `Draft` | → `Confirmed` (plain arrow; no row owed) \[["lifecycle transitions", row 1](Examples.Core.md#/entities/Order/verify/1/row/1)\] | not allowed | not allowed | → `Cancelled` \[["lifecycle transitions", row 6](Examples.Core.md#/entities/Order/verify/1/row/6)\] |
+| `Confirmed` | not allowed | → `Paid` \[["lifecycle transitions", row 2](Examples.Core.md#/entities/Order/verify/1/row/2), ["lifecycle transitions", row 3](Examples.Core.md#/entities/Order/verify/1/row/3)\] | not allowed | → `Cancelled` \[["lifecycle transitions", row 6](Examples.Core.md#/entities/Order/verify/1/row/6)\] |
+| `Paid` | not allowed | not allowed | → `Shipped` \[["lifecycle transitions", row 4](Examples.Core.md#/entities/Order/verify/1/row/4)\] | → `Cancelled` \[["lifecycle transitions", row 6](Examples.Core.md#/entities/Order/verify/1/row/6)\] |
 | `Shipped` | not allowed | not allowed | not allowed | not allowed |
 | `Cancelled` | not allowed | not allowed | not allowed | not allowed |
 
@@ -301,22 +306,25 @@ flowchart LR
 **Verified transitions:**
 
 - **lifecycle transitions** _[verified]_
-  - `Confirm(Order.Draft)` is { Status: OrderStatus.Confirmed } — inferred: `Confirm(Order.Draft): Order`
-  - `Pay(Order.Confirmed, 20.00)` is { Status: OrderStatus.Paid } — inferred: `Pay(Order.Confirmed, 20.00): Order`
-  - `Pay(Order.Confirmed, 19.99)` rejects OrderError.InvalidPayment — inferred: `Pay(Order.Confirmed, 19.99): Order`
-  - `Ship(Order.Paid)` is { Status: OrderStatus.Shipped } — inferred: `Ship(Order.Paid): Order`
+  - <a id="/entities/Order/verify/1/row/1"></a>`Confirm(Order.Draft)` is { Status: OrderStatus.Confirmed } — inferred: `Confirm(Order.Draft): Order`
+  - <a id="/entities/Order/verify/1/row/2"></a>`Pay(Order.Confirmed, 20.00)` is { Status: OrderStatus.Paid } — inferred: `Pay(Order.Confirmed, 20.00): Order`
+  - <a id="/entities/Order/verify/1/row/3"></a>`Pay(Order.Confirmed, 19.99)` rejects OrderError.InvalidPayment — inferred: `Pay(Order.Confirmed, 19.99): Order`
+  - <a id="/entities/Order/verify/1/row/4"></a>`Ship(Order.Paid)` is { Status: OrderStatus.Shipped } — inferred: `Ship(Order.Paid): Order`
   - `Ship` is not allowed on `Order.Draft`
-  - `Cancel(Order.Draft, "customer request")` is { Status: OrderStatus.Cancelled("customer request") } — inferred: `Cancel(Order.Draft, "customer request"): Order`
+  - <a id="/entities/Order/verify/1/row/6"></a>`Cancel(Order.Draft, "customer request")` is { Status: OrderStatus.Cancelled("customer request") } — inferred: `Cancel(Order.Draft, "customer request"): Order`
+
+**Evidence:**
+
+- `Confirm`: 1 outcomes · 1 by rows · CC 1; mutation: no variants
+- `Pay`: 3 outcomes · 3 by rows · CC 2; mutation: 3 variants · 3 by rows
+- `Ship`: 1 outcomes · 1 by rows · CC 1; mutation: 1 variants · 1 by rows
+- `Cancel`: 1 outcomes · 1 by rows · CC 1; mutation: no variants
 
 ## Functions
 
 ### `pure ChannelLabel(channel: Channel): String`
 
 A label per channel. `.Text` renders the alias where one is declared.
-
-**Evidence:** 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
-
-**Mutation:** no variants
 
 **Verified behaviors:**
 
@@ -325,11 +333,11 @@ A label per channel. `.Text` renders the alias where one is declared.
   - `Channel.Store` == "in store"
   - `Channel.Phone` == "call_center"
 
+**Evidence:** 3 outcomes · 3 by rows · CC 3
+
+**Mutation:** no variants
+
 ### `pure AddItem(order: Order, item: LineItem): Order`
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 5 variants · 3 by rows · 0 by defect · 2 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `ItemLimitError`
 
@@ -344,27 +352,31 @@ A label per channel. `.Text` renders the alias where one is declared.
 - **Item limit rejects** _[verified]_
   - `(Order.Draft with { Items: List.Repeat(LineItem.Standard, 10) }, LineItem.Standard)` rejects ItemLimitError.TooManyItems { Current: 11, Max: 10 }
 
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** 5 variants · 3 by rows · 2 by analysis
+
 ### `pure MarkPriority(order: Order): Order`
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** no variants
 
 **Verified behaviors:**
 
 - **Mark Priority via Deep Path** _[verified]_
   - `Order.Draft` is { Flags.Priority: true, Flags.GiftWrap: false }
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** no variants
+
 ### `pure ApplyDiscount(item: Billable, rate: Rate): Money`
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 2 variants · 1 by rows · 0 by defect · 1 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
 - **10% off an Order** _[verified]_
   - `(Order.Draft, 0.10)` == 18.00
+
+**Evidence:** no decision · CC 1
+
+**Mutation:** 2 variants · 1 by rows · 1 by analysis
 
 ### `pure SplitEvenly(total: Money, parts: Quantity): Money`
 
@@ -372,15 +384,15 @@ A label per channel. `.Text` renders the alias where one is declared.
 and a positive count is never negative, and Z3 proves that it lands as
 `Money`. With an `Integer`, `parts = -1` makes it negative.
 
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
-
 **Verified behaviors:**
 
 - **Exact division** _[verified]_
   - `(20.00, 2)` == 10.00
   - `(20.00, 4)` == 5.00
+
+**Evidence:** no decision · CC 1
+
+**Mutation:** 1 variants · 1 by rows
 
 ### `pure CompletionRatio(done: Quantity, planned: Integer): Rational`
 
@@ -388,10 +400,6 @@ Calculates the completed share as an exact ratio.
 Integer/Integer division returns exact Rational values (0.25 = 1/4).
 A divisor must be guarded against zero (`check planned != 0`); the rejection
 carries the author's chosen error.
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 2 variants · 0 by rows · 0 by defect · 2 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `MathError`
 
@@ -405,11 +413,11 @@ carries the author's chosen error.
   - `(1, 4)` == 0.25
   - `(1, 0)` rejects MathError.DivideByZero
 
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** 2 variants · 2 by analysis
+
 ### `pure PageCount(totalItems: Quantity, itemsPerPage: Integer): Integer`
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 5 variants · 1 by rows · 1 by defect · 3 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `MathError`
 
@@ -424,11 +432,11 @@ carries the author's chosen error.
   - `(100, 10)` == 10
   - `(100, 0)` rejects MathError.DivideByZero
 
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** 5 variants · 1 by rows · 1 by defect · 3 by analysis
+
 ### `pure SplitBill(totalBill: Money, guestCount: Quantity): Money`
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -436,11 +444,11 @@ carries the author's chosen error.
   - `(10.00, 3)` == 3.33
   - `(0.05, 2)` == 0.03
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 4 variants · 4 by rows
+
 ### `pure ShippingFee(zip: ZipCode, subtotal: Money): Money`
-
-**Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4
-
-**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -451,65 +459,17 @@ carries the author's chosen error.
   - `("10001", 30.00)` == 8.00
   - `("30301", 30.00)` == 10.00
 
-## Outcome owner evidence
+**Evidence:** 4 outcomes · 4 by rows · CC 4
 
-### `Examples.Core.Order.Confirm`
-
-**Evidence:** 1 outcomes · 1 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** no variants
-
-### `Examples.Core.Order.Pay`
-
-**Evidence:** 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
-
-### `Examples.Core.Order.Ship`
-
-**Evidence:** 1 outcomes · 1 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
-
-### `Examples.Core.Order.Cancel`
-
-**Evidence:** 1 outcomes · 1 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** no variants
-
-### `Examples.Core.DeletionStatus.MarkForReview`
-
-**Evidence:** 1 outcomes · 1 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** no variants
-
-### `Examples.Core.DeletionStatus.Succeed`
-
-**Evidence:** 1 outcomes · 1 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** no variants
-
-### `Examples.Core.DeletionStatus.Fail`
-
-**Evidence:** 6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4
-
-**Mutation:** 9 variants · 9 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
-
-### `Examples.Core.DeletionStatus.Retry`
-
-**Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 1 variants · 1 by rows
 
 ## Module evidence
 
-**Evidence:** 31 outcomes · 31 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 30
+**Evidence:** 31 outcomes · 31 by rows · CC 30
 
-**Mutation:** 37 variants · 28 by rows · 1 by defect · 8 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 37 variants · 28 by rows · 1 by defect · 8 by analysis
 
 ## Trust
-
-**Totals:** 31 outcomes · 31 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 30; mutation: 37 variants · 28 by rows · 1 by defect · 8 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

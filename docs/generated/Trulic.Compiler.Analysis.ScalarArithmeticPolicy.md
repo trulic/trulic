@@ -1,7 +1,5 @@
 # Module: Trulic.Compiler.Analysis.ScalarArithmeticPolicy
 
-_Numeric model: `exact-rational-v1` (language reference §4.8)._
-
 ## Rationale
 
 > What an operator over two built-in scalars denotes, and which names are
@@ -48,10 +46,6 @@ statement that no value of any type is denoted, not "unknown".
 The width of a numeric scalar name, and the single owner of which names
 are numbers.
 
-**Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4
-
-**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
-
 **Verified behaviors:**
 
 - **numeric widths** _[verified]_
@@ -61,13 +55,13 @@ are numbers.
   - `"String"` == NumericWidth.NotNumeric
   - `"Duration"` == NumericWidth.NotNumeric
 
+**Evidence:** 4 outcomes · 4 by rows · CC 4
+
+**Mutation:** 4 variants · 4 by rows
+
 ### `pure IsNumeric(name: String): Boolean`
 
 Whether the name is one of the numeric scalars.
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** no variants
 
 **Verified behaviors:**
 
@@ -76,14 +70,14 @@ Whether the name is one of the numeric scalars.
   - `"Decimal"` == true
   - `"Boolean"` == false
 
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** no variants
+
 ### `pure IsOrderingOperator(op: String): Boolean`
 
 The operators that ask for an ordering, so the arithmetic tables, the
 analyzers that read them and the row rule ask one set (#908).
-
-**Evidence:** 5 outcomes · 5 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 5
-
-**Mutation:** no variants
 
 **Verified behaviors:**
 
@@ -95,15 +89,15 @@ analyzers that read them and the row rule ask one set (#908).
   - `"=="` == false
   - `"+"` == false
 
+**Evidence:** 5 outcomes · 5 by rows · CC 5
+
+**Mutation:** no variants
+
 ### `pure NumericResult(op: String, left: NumericKind, right: NumericKind): ArithmeticResult`
 
 What an operator over two numeric scalars denotes (#882). Every pairing
 carries +, -, *, / and ordering. Division and arithmetic with any
 fractional operand denote Rational; Integer-only +, -, * stay checked.
-
-**Evidence:** 5 outcomes · 5 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 5
-
-**Mutation:** 4 variants · 0 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 4 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -119,13 +113,13 @@ fractional operand denote Rational; Integer-only +, -, * stay checked.
   - `(op: ">=", left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Boolean")
   - `(op: "%", left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Refused
 
+**Evidence:** 5 outcomes · 5 by rows · CC 5
+
+**Mutation:** 4 variants · 4 equivalent (Sampled)
+
 ### `pure SumResult(left: NumericKind, right: NumericKind): ArithmeticResult`
 
 The type a sum, difference or product over two numbers denotes.
-
-**Evidence:** 6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
-
-**Mutation:** 7 variants · 6 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 1 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -134,13 +128,13 @@ The type a sum, difference or product over two numbers denotes.
   - `(left: NumericKind.Integer, right: NumericKind.Decimal)` == ArithmeticResult.Denotes("Rational")
   - `(left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Integer")
 
+**Evidence:** 6 outcomes · 6 by rows · CC 3
+
+**Mutation:** 7 variants · 6 by rows · 1 equivalent (Sampled)
+
 ### `pure OrderingResult(op: String): ArithmeticResult`
 
 Boolean for an ordering, refused for every other operator.
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -148,14 +142,14 @@ Boolean for an ordering, refused for every other operator.
   - `"<"` == ArithmeticResult.Denotes("Boolean")
   - `"%"` == ArithmeticResult.Refused
 
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** 1 variants · 1 by rows
+
 ### `pure TextResult(op: String): ArithmeticResult`
 
 What an operator over two Strings denotes: + concatenates and ordering is
 by code point (section 3.1.2, ADR-0032). There is no String - String.
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -166,16 +160,16 @@ by code point (section 3.1.2, ADR-0032). There is no String - String.
   - `"-"` == ArithmeticResult.Refused
   - `"*"` == ArithmeticResult.Refused
 
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** 2 variants · 2 by rows
+
 ### `pure OrdersOnTimeline(name: String): Boolean`
 
 Whether two values of the name order against each other on the timeline.
 Instant and Duration do, and so do two values of ONE civil name
 (ADR-0029). CalendarDuration does not: one month and thirty days agree on
 no date (#798).
-
-**Evidence:** 6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 6
-
-**Mutation:** no variants
 
 **Verified behaviors:**
 
@@ -188,6 +182,10 @@ no date (#798).
   - `"CalendarDuration"` == false
   - `"Integer"` == false
 
+**Evidence:** 6 outcomes · 6 by rows · CC 6
+
+**Mutation:** no variants
+
 ### `pure TemporalResult(op: String, left: String, right: String): ArithmeticResult`
 
 What an operator with a temporal operand denotes (#793, #798). An Instant
@@ -196,10 +194,6 @@ subtract to a Duration, a Duration scales by a whole number on either
 side, and two values of one timeline name order. Everything else with a
 temporal operand is refused: Duration + Instant has no meaning, and
 Duration / Integer would round with no rounding mode named.
-
-**Evidence:** 8 outcomes · 8 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 8
-
-**Mutation:** 4 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 1 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -224,6 +218,10 @@ Duration / Integer would round with no rounding mode named.
   - `(op: "/", left: "Duration", right: "Integer")` == ArithmeticResult.Refused
   - `(op: "-", left: "Time", right: "Time")` == ArithmeticResult.Refused
 
+**Evidence:** 8 outcomes · 8 by rows · CC 8
+
+**Mutation:** 4 variants · 3 by rows · 1 equivalent (Sampled)
+
 ### `pure TimelineOrderResult(op: String, left: String, right: String): ArithmeticResult`
 
 Boolean for an ordering of two values of one timeline, refused for every
@@ -231,10 +229,6 @@ other operator. No row of TemporalResult's table names an ordering
 operator, so the table's last row is the only way here. The table does not
 sit under `if (IsOrderingOperator(op))`: a table below a guard the
 decision-table encoder cannot read refuses its reachability claims (#751).
-
-**Evidence:** 6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4
-
-**Mutation:** 6 variants · 5 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 1 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -244,14 +238,14 @@ decision-table encoder cannot read refuses its reachability claims (#751).
   - `(op: "<", left: "CalendarDuration", right: "CalendarDuration")` == ArithmeticResult.Refused
   - `(op: "%", left: "Instant", right: "Instant")` == ArithmeticResult.Refused
 
+**Evidence:** 6 outcomes · 6 by rows · CC 4
+
+**Mutation:** 6 variants · 5 by rows · 1 equivalent (Sampled)
+
 ### `pure ScaledDuration(factor: String): ArithmeticResult`
 
 A Duration scaled by a whole number is a Duration. A Decimal factor would
 round, and the language names no rounding mode there.
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** no variants
 
 **Verified behaviors:**
 
@@ -260,13 +254,13 @@ round, and the language names no rounding mode there.
   - `"Decimal"` == ArithmeticResult.Refused
   - `"Duration"` == ArithmeticResult.Refused
 
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** no variants
+
 ### `pure IntegerMethod(op: String): String`
 
 The checked runtime operation for Integer arithmetic.
-
-**Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4
-
-**Mutation:** no variants
 
 **Verified behaviors:**
 
@@ -276,13 +270,13 @@ The checked runtime operation for Integer arithmetic.
   - `"*"` == "MultiplyInteger"
   - `"/"` == ""
 
+**Evidence:** 4 outcomes · 4 by rows · CC 4
+
+**Mutation:** no variants
+
 ### `pure GuardExcludesZero(op: String, boundSign: Integer): Boolean`
 
 Whether a comparison against the bound's exact sign excludes zero.
-
-**Evidence:** 7 outcomes · 7 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 7
-
-**Mutation:** 6 variants · 6 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -307,13 +301,13 @@ Whether a comparison against the bound's exact sign excludes zero.
   - `(op: ">=", boundSign: 1)` == true
   - `(op: "unknown", boundSign: 0)` == false
 
+**Evidence:** 7 outcomes · 7 by rows · CC 7
+
+**Mutation:** 6 variants · 6 by rows
+
 ### `pure MirrorComparison(op: String): String`
 
 The comparison with its operands exchanged.
-
-**Evidence:** 5 outcomes · 5 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 5
-
-**Mutation:** no variants
 
 **Verified behaviors:**
 
@@ -325,15 +319,17 @@ The comparison with its operands exchanged.
   - `"=="` == "=="
   - `"!="` == "!="
 
+**Evidence:** 5 outcomes · 5 by rows · CC 5
+
+**Mutation:** no variants
+
 ## Module evidence
 
-**Evidence:** 64 outcomes · 64 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 59
+**Evidence:** 64 outcomes · 64 by rows · CC 59
 
-**Mutation:** 34 variants · 27 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 7 equivalent (Sampled)
+**Mutation:** 34 variants · 27 by rows · 7 equivalent (Sampled)
 
 ## Trust
-
-**Totals:** 64 outcomes · 64 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 59; mutation: 34 variants · 27 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 7 equivalent (Sampled)
 
 | Kind | Declaration | Rests on | Reason |
 |------|-------------|----------|--------|

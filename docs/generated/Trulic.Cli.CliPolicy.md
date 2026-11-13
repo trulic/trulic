@@ -1,7 +1,5 @@
 # Module: Trulic.Cli.CliPolicy
 
-_Numeric model: `exact-rational-v1` (language reference §4.8)._
-
 ## Rationale
 
 > Single source of truth for the CLI's pure command-surface decisions:
@@ -39,10 +37,6 @@ The result of a requested proof artifact operation.
 
 Select the build before parsing its options; help remains on the branch.
 
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 5 variants · 5 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
-
 **Verified behaviors:**
 
 - **default build routing** _[verified]_
@@ -55,13 +49,13 @@ Select the build before parsing its options; help remains on the branch.
   - `(command: "init", buildInvocation: false, requestsHelp: false)` == false
   - `(command: "init", buildInvocation: false, requestsHelp: true)` == false
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 5 variants · 5 by rows
+
 ### `pure ReportKindOf(name: String): ReportKind`
 
 The report kind a `--report` name selects. Names are case-sensitive.
-
-**Evidence:** 5 outcomes · 5 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 5
-
-**Mutation:** 5 variants · 5 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -73,14 +67,14 @@ The report kind a `--report` name selects. Names are case-sensitive.
   - `"JUnit"` == ReportKind.Unknown
   - `"coverage"` == ReportKind.Unknown
 
+**Evidence:** 5 outcomes · 5 by rows · CC 5
+
+**Mutation:** 5 variants · 5 by rows
+
 ### `pure ProofArtifactIsChecked(status: ProofArtifactStatus): Boolean`
 
 Whether the operation produced a proof log that passed inspection and
 the Z3 proof checker. Generation alone cannot satisfy the request.
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** no variants
 
 **Verified behaviors:**
 
@@ -92,15 +86,17 @@ the Z3 proof checker. Generation alone cannot satisfy the request.
   - `ProofArtifactStatus.ProofRejected` == false
   - `ProofArtifactStatus.TimedOut` == false
 
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** no variants
+
 ## Module evidence
 
-**Evidence:** 7 outcomes · 7 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 8
+**Evidence:** 7 outcomes · 7 by rows · CC 8
 
-**Mutation:** 10 variants · 10 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 10 variants · 10 by rows
 
 ## Trust
-
-**Totals:** 7 outcomes · 7 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 8; mutation: 10 variants · 10 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

@@ -1,7 +1,5 @@
 # Module: Examples.TrustEntries
 
-_Numeric model: `exact-rational-v1` (language reference §4.8)._
-
 ## Rationale
 
 > A trust entry (#1047) the examples can show without weakening a claim.
@@ -18,10 +16,6 @@ Whether a moment is past a deadline. The first block leaves `Moment` to
 the canonical default the verification run supplies, which the module's
 Trust section names; the second states it.
 
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
-
 **Uses capabilities:** `Moment`
 
 **Verified behaviors:**
@@ -31,15 +25,17 @@ Trust section names; the second states it.
 - **the deadline itself is not past** _[verified]_
   - `("2026-03-01T00:00:00Z", Moment: "2026-03-01T00:00:00Z")` == false
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 1 variants · 1 by rows
+
 ## Module evidence
 
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+**Evidence:** no decision · CC 1
 
-**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 1 variants · 1 by rows
 
 ## Trust
-
-**Totals:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1; mutation: 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 | Kind | Declaration | Rests on | Reason |
 |------|-------------|----------|--------|

@@ -23,8 +23,8 @@ travel together.
 
 The generated Markdown, HTML and JSON pages also show coverage, mutation and CC
 per owner and module. Coverage uses each outcome's strongest evidence kind;
-mutation uses the stored per-variant verdicts. The trust report gives totals,
-without percentages. Matrix cells name their row and claim references.
+mutation uses the stored per-variant verdicts. [Rendered evidence](language-reference.md#612-mutation-analysis)
+places the figures and links the row and claim references of matrix cells.
 Checked declarations retain canonical `check:` identities apart from same-named
 functions. A reference names the recorded row or claim host, entry and kind;
 the owner that receives coverage credit remains separate.

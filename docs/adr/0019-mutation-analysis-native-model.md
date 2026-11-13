@@ -24,7 +24,8 @@ amended: 2026-11-04
 > [ADR-0044](0044-exact-rational-arithmetic.md). Builds replay configured diagnostics.
 > Schema 0.3 and its human-acceptance keys are retired (#1280/#1285).
 > A refused or disproved survivor remains TRULIC3017 on every build.
-> The typed doc model renders owner, module and trust totals without percentages;
+> The typed doc model renders owner and module figures without percentages, where
+> [Rendered evidence](../language-reference.md#612-mutation-analysis) places them;
 > zero variants says "no variants". Pages show counts; JSON retains each variant.
 > Only a validated row is source text. Witnesses and observed outcomes are
 > display text and make no claim that their type names resolve in the row owner.

@@ -1,7 +1,5 @@
 # Module: Trulic.Lsp.LspPolicy
 
-_Numeric model: `exact-rational-v1` (language reference §4.8)._
-
 ## Rationale
 
 > Single source of truth for how Trulic's symbol vocabulary renders in
@@ -73,10 +71,6 @@ The LSP protocol symbol kinds the outline uses.
 How a completion suggestion renders in the LSP vocabulary. Types map
 to Class — the closest protocol kind for shapes/entities/unions alike.
 
-**Evidence:** 6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 6
-
-**Mutation:** 6 variants · 6 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
-
 **Verified behaviors:**
 
 - **Completion kind rendering** _[verified]_
@@ -87,16 +81,16 @@ to Class — the closest protocol kind for shapes/entities/unions alike.
   - `CompletionKind.Variable` == LspCompletionKind.Variable
   - `CompletionKind.EnumMember` == LspCompletionKind.EnumMember
 
+**Evidence:** 6 outcomes · 6 by rows · CC 6
+
+**Mutation:** 6 variants · 6 by rows
+
 ### `pure SymbolRendering(decl: OutlineDecl): LspSymbolKind`
 
 How each outline construct renders as an LSP symbol kind: unions and
 error sets are enums (closed variant sets), traits are interfaces,
 aliases borrow TypeParameter and tags borrow Key — the protocol has no
 closer kinds for those two.
-
-**Evidence:** 12 outcomes · 12 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 12
-
-**Mutation:** 12 variants · 12 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -114,15 +108,17 @@ closer kinds for those two.
   - `OutlineDecl.Variant` == LspSymbolKind.EnumMember
   - `OutlineDecl.Member` == LspSymbolKind.EnumMember
 
+**Evidence:** 12 outcomes · 12 by rows · CC 12
+
+**Mutation:** 12 variants · 12 by rows
+
 ## Module evidence
 
-**Evidence:** 18 outcomes · 18 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 18
+**Evidence:** 18 outcomes · 18 by rows · CC 18
 
-**Mutation:** 18 variants · 18 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 18 variants · 18 by rows
 
 ## Trust
-
-**Totals:** 18 outcomes · 18 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 18; mutation: 18 variants · 18 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

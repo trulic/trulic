@@ -1,7 +1,5 @@
 # Module: Examples.EventsAndProjections
 
-_Numeric model: `exact-rational-v1` (language reference §4.8)._
-
 ## Rationale
 
 > This file groups event emission and projection patterns in one compact,
@@ -42,12 +40,12 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
 
 **Implements:** `Billable`
 
-| Field | Type | Tags | Description |
-|-------|------|------|-------------|
-| `Id` | `Uuid` | — | — |
-| `CustomerId` | `Uuid` | — | — |
-| `Status` | `OrderStatus` | — | — |
-| `Total` | `Money` | — | — |
+| Field | Type |
+|-------|------|
+| `Id` | `Uuid` |
+| `CustomerId` | `Uuid` |
+| `Status` | `OrderStatus` |
+| `Total` | `Money` |
 
 **Example `Draft`**
 
@@ -69,12 +67,12 @@ Total: 120.00
 
 ### `CustomerDashboard`
 
-| Field | Type | Tags | Description |
-|-------|------|------|-------------|
-| `CustomerId` | `Uuid` | — | — |
-| `OrdersSubmitted` | `Integer` | — | — |
-| `TotalPaid` | `Money` | — | — |
-| `LastActivityAt` | `Option<Instant>` | — | — |
+| Field | Type |
+|-------|------|
+| `CustomerId` | `Uuid` |
+| `OrdersSubmitted` | `Integer` |
+| `TotalPaid` | `Money` |
+| `LastActivityAt` | `Option<Instant>` |
 
 **Built from:** `OrderEvent`
 
@@ -91,12 +89,16 @@ Total: 120.00
 - **counts submissions and accumulates payments** _[verified]_
   - `[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 20.00, At: "2026-01-02T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 5.50, At: "2026-01-03T00:00:00Z" }]` is { OrdersSubmitted: 1, TotalPaid: 25.50 }
 
+**Evidence:**
+
+- `OrderEvent` facts: 3 outcomes · 2 by rows · 1 without evidence (1 plain; no row owed) · CC 1; mutation: 2 variants · 1 by rows · 1 by analysis
+
 ### `PaymentLedger`
 
-| Field | Type | Tags | Description |
-|-------|------|------|-------------|
-| `Submitted` | `Boolean` | — | — |
-| `Received` | `Money` | — | — |
+| Field | Type |
+|-------|------|
+| `Submitted` | `Boolean` |
+| `Received` | `Money` |
 
 **Built from:** `OrderEvent` (rejects `LedgerError`)
 
@@ -115,6 +117,10 @@ Total: 120.00
 - **a capture before submission aborts the replay; the later submission never rescues it** _[verified]_
   - `[OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 12.50, At: "2026-01-02T00:00:00Z" }, OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-03T00:00:00Z" }]` rejects LedgerError.PaymentBeforeSubmission
 
+**Evidence:**
+
+- `OrderEvent` facts: 5 outcomes · 4 by rows · 1 without evidence (1 plain; no row owed) · CC 2; mutation: 2 variants · 1 by rows · 1 by analysis
+
 ## Functions
 
 ### `pure DiscountedTotal(order: Order, rate: Rate): Money`
@@ -122,20 +128,16 @@ Total: 120.00
 Cross-module trait polymorphism: Order satisfies Billable (declared in
 Examples.Core), so Core's ApplyDiscount accepts it as-is.
 
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** no variants
-
 **Verified behaviors:**
 
 - **10% off a draft order** _[verified]_
   - `(Order.Draft, 0.10)` == 108.00
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** no variants
+
 ### `contextual SubmitOrder(order: Order): Order`
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `OrderError`
 
@@ -148,29 +150,17 @@ Examples.Core), so Core's ApplyDiscount accepts it as-is.
 - **Submitting an order that is not a draft is refused** _[verified]_
   - `(Order.Submitted, Moment: "2026-01-20T12:00:00Z")` rejects OrderError.InvalidStateTransition
 
-## Outcome owner evidence
+**Evidence:** 2 outcomes · 2 by rows · CC 2
 
-### `Examples.EventsAndProjections.CustomerDashboard.handles:OrderEvent`
-
-**Evidence:** 3 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 1 without evidence (1 plain; no row owed) · CC 1
-
-**Mutation:** 2 variants · 1 by rows · 0 by defect · 1 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
-
-### `Examples.EventsAndProjections.PaymentLedger.handles:OrderEvent`
-
-**Evidence:** 5 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 1 without evidence (1 plain; no row owed) · CC 2
-
-**Mutation:** 2 variants · 1 by rows · 0 by defect · 1 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 1 variants · 1 by rows
 
 ## Module evidence
 
-**Evidence:** 10 outcomes · 8 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 6
+**Evidence:** 10 outcomes · 8 by rows · 2 without evidence (2 plain; no row owed) · CC 6
 
-**Mutation:** 5 variants · 3 by rows · 0 by defect · 2 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 5 variants · 3 by rows · 2 by analysis
 
 ## Trust
-
-**Totals:** 10 outcomes · 8 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 6; mutation: 5 variants · 3 by rows · 0 by defect · 2 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 
