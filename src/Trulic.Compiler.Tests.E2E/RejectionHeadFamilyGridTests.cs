@@ -492,6 +492,52 @@ public sealed class RejectionHeadFamilyGridTests : IDisposable
         Assert.Equal(LocationOf(source, "(-1) rejects ", 0).Line, failedRow.Line);
     }
 
+    /// <summary>
+    /// An opaque rejection (an alias's check) owes its payload by the owner
+    /// its qualifier and type name as one pair, not by the type's last
+    /// segment (CP-D1). Each module is refused by its import rule first; the
+    /// payload rule adds TRULIC2157 only where the owner the head names has
+    /// fields. The member has fields on one side of the name clash only.
+    /// </summary>
+    public static TheoryData<string> PayloadOwnerCases() => new("B2", "A1", "A4");
+
+    private static (string[] Libraries, string Use, (string Code, int Line, int Column)[] Errors) PayloadOwnerCase(string name)
+    {
+        const string alias = "type Count: Integer\n  check value >= 0 rejects {0}\n  verify \"c\" {{\n    (1) == 1\n    (-1) rejects {0}\n  }}\n";
+        return name switch
+        {
+            // Two imports list `E`: Y's Bad has no fields, X's has one.
+            "B2" => (
+                ["module Probe.A\n\nerror E {\n  Bad(N: Integer)\n}\n", "module Probe.B\n\nerror E {\n  Bad\n}\n"],
+                "module Probe.Use\n\nimport Probe.A as X { E }\nimport Probe.B as Y { E }\n\n" + string.Format(alias, "Y.E.Bad"),
+                [(DiagnosticCodes.CrossImportCollision, 4, 1)]),
+            // The local E's Bad has a field; the imported E's, which L.E names, has none.
+            "A1" => (
+                ["module Probe.Lib\n\nerror E {\n  Bad\n}\n"],
+                "module Probe.Use\n\nimport Probe.Lib as L { E }\n\nerror E {\n  Bad(N: Integer)\n}\n\n" + string.Format(alias, "L.E.Bad"),
+                [(DiagnosticCodes.DuplicateDeclaration, 3, 1)]),
+            // The reverse: the imported Bad, which L.E names, has the field.
+            "A4" => (
+                ["module Probe.Lib\n\nerror E {\n  Bad(N: Integer)\n}\n"],
+                "module Probe.Use\n\nimport Probe.Lib as L { E }\n\nerror E {\n  Bad\n}\n\n" + string.Format(alias, "L.E.Bad"),
+                [(DiagnosticCodes.DuplicateDeclaration, 3, 1), (DiagnosticCodes.TypeNotInferred, 10, 28)]),
+            _ => throw new ArgumentOutOfRangeException(nameof(name)),
+        };
+    }
+
+    [Theory]
+    [MemberData(nameof(PayloadOwnerCases))]
+    public void AnOpaqueRejectionsPayload_IsOwedByTheOwnerItsQualifierNames(string name)
+    {
+        var (libraries, use, expected) = PayloadOwnerCase(name);
+        var errors = SemanticAnalyzer.Analyze([.. libraries.Select(TrulicParser.Parse), TrulicParser.Parse(use)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => (d.Code, d.Location.Line, d.Location.Column))
+            .OrderBy(e => e.Line).ThenBy(e => e.Column)
+            .ToList();
+        Assert.Equal(expected, errors);
+    }
+
     /// <summary>The owner axis's totals: 10 unknown owners and 4 foreign ones
     /// refused, 1 false-claim row, 5 that run.</summary>
     [Fact]

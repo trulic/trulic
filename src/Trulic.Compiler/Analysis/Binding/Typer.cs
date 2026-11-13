@@ -2461,11 +2461,13 @@ internal sealed partial class Typer
             _typed.RecordType(form, validation);
             _typed.RecordConversion(form, Conversion.None.Instance);
             // The emitter builds a declared member here, so it owes its
-            // payload as on a declared channel.
+            // payload as on a declared channel: the payload of the owner the
+            // head's qualifier and type name as one pair, never the type's
+            // last segment.
             if (head == form && !typer._expectedRejections.Contains(form)
-                && RejectionForms.Resolve(form) is { OwnerType: { } owner } written
-                && RejectionForms.DeclaredErrorDomainFor(owner, _analysis.RejectionDomains)?.PayloadOf(written.Variant)
-                    is { Count: > 0 } fields)
+                && RejectionForms.Resolve(form) is { Owner: not null } written
+                && RejectionHeads.Judge(written, ChannelSet.Empty, _analysis.RejectionScope)
+                    .WrittenOwner?.PayloadOf(written.Variant) is { Count: > 0 } fields)
                 PayloadHole(form, fields);
         }
 
