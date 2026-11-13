@@ -95,6 +95,26 @@ public class TrulicExpressionFormatterTests
     public void Unary_OnBinaryOperand_GetsParens() =>
         Assert.Equal("!(a && b)", Roundtrip("!(a && b)"));
 
+    /// <summary>A unary operator over a unary operand is written with parentheses,
+    /// the only spelling the grammar accepts, so the quote is what the author
+    /// wrote and parses again.</summary>
+    [Theory]
+    [InlineData("!(!flag)", "!(!flag)")]
+    [InlineData("-(-x)", "-(-x)")]
+    [InlineData("-(-1)", "-(-1)")]
+    [InlineData("!(-x > 0)", "!(-x > 0)")]
+    public void Unary_OnUnaryOperand_KeepsTheParenthesesTheAuthorWrote(string source, string expected) =>
+        Assert.Equal(expected, Roundtrip(source));
+
+    /// <summary>Why the parentheses stay: a unary operand is a postfix
+    /// expression, so these spellings do not parse.</summary>
+    [Theory]
+    [InlineData("!!flag")]
+    [InlineData("- -x")]
+    [InlineData("--x")]
+    public void Unary_OverAnUnparenthesizedUnary_DoesNotParse(string source) =>
+        Assert.Throws<ParseException>(() => TrulicParser.ParseExpression(source));
+
     [Fact]
     public void UnaryMinus_OnIdentifier() =>
         Assert.Equal("-amount", Roundtrip("-amount"));
