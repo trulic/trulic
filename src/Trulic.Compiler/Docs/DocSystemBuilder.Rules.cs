@@ -97,8 +97,9 @@ public static partial class DocSystemBuilder
     /// hidden subject, in every <c>match</c> and <c>table</c> it holds, a tagged
     /// member, or a function whose return carries one. A result of a function
     /// whose return is hidden is redacted too. Any other cell reads as the
-    /// placeholder the values written at a tagged field and the arguments
-    /// passed to a redacting parameter (<see cref="ModuleAnalysis.CallParameterSlots"/>).
+    /// placeholder the values written at a tagged field and the arguments,
+    /// a receiver included, passed to a redacting parameter
+    /// (<see cref="DocRowDisclosure.ProtectedArguments"/>).
     /// </summary>
     private sealed class RuleDisclosure(ModuleScope scope, FunctionDecl function)
     {
@@ -115,7 +116,7 @@ public static partial class DocSystemBuilder
 
         private bool ReadsUnder(AstNode node, HashSet<string> hidden)
         {
-            if (DocRowDisclosure.ReadsHiddenAt(node, hidden, _context.RedactingFunctions) || PassesReceiverToHiddenSlot(node))
+            if (DocRowDisclosure.ReadsHiddenAt(node, hidden, _context.RedactingFunctions))
                 return true;
             switch (node)
             {
@@ -225,29 +226,6 @@ public static partial class DocSystemBuilder
         {
             var disclosed = DocTaggedFields.Current?.Redact(node, scope.ProtectedArguments) ?? node;
             return DocRowDisclosure.IsPlaceholder(disclosed) ? new DocValue.Redacted() : new DocValue.Shown(format(disclosed), null);
-        }
-
-        /// <summary>
-        /// Whether <paramref name="node"/> is a call with its receiver written
-        /// first (<c>v.Check()</c>) whose function takes that receiver at a
-        /// redacting parameter. The receiver is part of the call's target, so
-        /// no argument can be replaced: the cell hides.
-        /// </summary>
-        private bool PassesReceiverToHiddenSlot(AstNode node)
-        {
-            if (node is not CallExpr call || _analysis.CallParameterSlots(call.Target) is not null)
-                return false;
-            var name = call.Target switch
-            {
-                MemberAccessExpr member => member.MemberName,
-                QualifiedIdentifierExpr { Parts.Count: >= 2 } qualified => qualified.Parts[^1],
-                _ => null,
-            };
-            return name is not null
-                && _analysis.CallParameterSlots(new IdentifierExpr(name, call.Target.Location)) is { Count: > 0 } slots
-                && slots.Count == call.Arguments.Count + 1
-                && slots[0] is { } receiver
-                && DocRedaction.ShouldRedact(receiver.Tags, _context.RedactingTagNames);
         }
     }
 }

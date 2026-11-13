@@ -1,3 +1,4 @@
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 
@@ -47,6 +48,43 @@ internal static class DocRowDisclosure
         new(function.Params
             .Where(parameter => DocRedaction.ShouldRedact(parameter.Tags, redactingTagNames))
             .Select(parameter => parameter.Name), StringComparer.Ordinal);
+
+    /// <summary>The index <see cref="ProtectedArguments"/> gives a receiver
+    /// written before the function's name (<c>v.Check()</c>).</summary>
+    public const int Receiver = -1;
+
+    /// <summary>
+    /// The arguments of <paramref name="call"/> bound to a parameter of the
+    /// function it calls that carries a redacting tag, read from the
+    /// declaration the binder resolves the call to: by position, or by name
+    /// for a named argument. A receiver written first fills the first
+    /// parameter, so the written arguments sit one slot over
+    /// (<see cref="ModuleAnalysis.ReceiverCallParameterSlots"/>), and a tagged
+    /// first parameter hides the receiver (<see cref="Receiver"/>). Null when
+    /// the call names no function, or its arguments do not fill its slots.
+    /// </summary>
+    public static List<int>? ProtectedArguments(CallExpr call, ModuleAnalysis analysis, IReadOnlyCollection<string> redactingTagNames)
+    {
+        var offset = call.Target is MemberAccessExpr ? 1 : 0;
+        var slots = call.Target is MemberAccessExpr member
+            ? analysis.ReceiverCallParameterSlots(member) is { } withReceiver && withReceiver.Count == call.Arguments.Count + 1 ? withReceiver : null
+            : analysis.CallParameterSlots(call.Target);
+        if (slots is null)
+            return null;
+        bool Hides(ParamDecl? parameter) => parameter is not null && DocRedaction.ShouldRedact(parameter.Tags, redactingTagNames);
+        var hidden = new List<int>();
+        if (offset == 1 && Hides(slots[0]))
+            hidden.Add(Receiver);
+        for (var i = 0; i < call.Arguments.Count; i++)
+        {
+            var parameter = call.Arguments[i] is FieldAssignment { Key: null, Path: [var name] }
+                ? slots.Skip(offset).FirstOrDefault(slot => slot?.Name == name)
+                : i + offset < slots.Count ? slots[i + offset] : null;
+            if (Hides(parameter))
+                hidden.Add(i);
+        }
+        return hidden;
+    }
 
     /// <summary>
     /// Whether <paramref name="node"/> itself, not its children, reads a value

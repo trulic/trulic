@@ -167,20 +167,19 @@ public static class CallerRows
 
     /// <summary>The caller's row as the caller's own page shows it
     /// (<see cref="DocRowDisclosure"/>): an input bound to a redacting
-    /// parameter, a value at a tagged field (review N20) and the result a
-    /// tagged return's row expects read as the placeholder.</summary>
+    /// parameter, a value at a tagged field (review N20), an argument passed
+    /// to another function's redacting parameter, and the result a tagged
+    /// return's row expects read as the placeholder.</summary>
     private static string? RowText(
         IReadOnlyList<ModuleDecl> modules, VerificationResult row, CallSiteSecrets secrets)
     {
         if (Locate(modules, row) is not { } at) return null;
         var function = at.Function ? FunctionOf(modules, row.TargetFunction) : null;
-        var owner = function is null
-            ? null
-            : modules.FirstOrDefault(module => module.Declarations.Contains(function));
-        var typed = owner is null ? null : ModuleAnalysis.Build(owner, modules).Typed;
-        var inputs = DocRowDisclosure.RedactedInputs(function, secrets.RedactingTagNames, at.Row, typed is null ? null : typed.RowSlotOf);
+        var analysis = ModuleAnalysis.Build(at.Module, modules);
+        var inputs = DocRowDisclosure.RedactedInputs(function, secrets.RedactingTagNames, at.Row, function is null ? null : analysis.Typed.RowSlotOf);
         var shown = DocRowDisclosure.Shown(
-            secrets.TaggedFields.Redact(at.Row), inputs, DocRowDisclosure.RedactsResult(function, secrets.RedactingTagNames));
+            secrets.TaggedFields.Redact(at.Row, call => DocRowDisclosure.ProtectedArguments(call, analysis, secrets.RedactingTagNames)),
+            inputs, DocRowDisclosure.RedactsResult(function, secrets.RedactingTagNames));
         return Formatter.FormatVerifyRow(shown, at.Function);
     }
 
@@ -243,7 +242,7 @@ public static class CallerRows
     /// <summary>The verify block and row a result reports, by the row's
     /// position, and whether it is a function's row (rather than a
     /// transition's).</summary>
-    private static (VerifyBlock Block, VerifyAssertion Row, bool Function)? Locate(
+    private static (VerifyBlock Block, VerifyAssertion Row, bool Function, ModuleDecl Module)? Locate(
         IReadOnlyList<ModuleDecl> modules, VerificationResult row)
     {
         var target = CheckOwners.DeclarationTarget(row.TargetFunction);
@@ -268,7 +267,7 @@ public static class CallerRows
                 foreach (var block in blocks)
                     foreach (var assertion in block.Assertions)
                         if (assertion.Location.Line == row.Line && assertion.Location.Column == row.Column)
-                            return (block, assertion, function);
+                            return (block, assertion, function, module);
             }
         }
         return null;

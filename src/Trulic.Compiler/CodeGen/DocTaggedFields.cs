@@ -154,8 +154,9 @@ internal sealed class DocTaggedFields
     /// <summary><paramref name="node"/> with every value written at a tagged
     /// field read as <see cref="DocRedaction.Placeholder"/>, and, when
     /// <paramref name="protectedArguments"/> answers for a call, each argument
-    /// it names: the arguments bound to a parameter that carries a redacting
-    /// tag (#1384).</summary>
+    /// it names, and the receiver for <see cref="DocRowDisclosure.Receiver"/>:
+    /// those bound to a parameter that carries a redacting tag
+    /// (<see cref="DocRowDisclosure.ProtectedArguments"/>, #1384).</summary>
     public AstNode Redact(AstNode node, Func<CallExpr, IReadOnlyCollection<int>?>? protectedArguments = null)
     {
         if (IsEmpty && protectedArguments is null) return node;
@@ -164,8 +165,14 @@ internal sealed class DocTaggedFields
             FieldAssignment field when !field.IsMapEntry && field.Path.Count > 0 && _names.Contains(field.Path[^1]) =>
                 field with { Value = Placeholder(field.Value) },
             CallExpr call when Hidden(call, protectedArguments) is { Count: > 0 } at =>
-                call with { Arguments = [.. call.Arguments.Select((argument, i) => !at.Contains(i) ? argument
-                    : argument is FieldAssignment named ? named with { Value = Placeholder(named.Value) } : Placeholder(argument))] },
+                call with
+                {
+                    Target = at.Contains(DocRowDisclosure.Receiver) && call.Target is MemberAccessExpr receiver
+                        ? receiver with { Object = Placeholder(receiver.Object) }
+                        : call.Target,
+                    Arguments = [.. call.Arguments.Select((argument, i) => !at.Contains(i) ? argument
+                        : argument is FieldAssignment named ? named with { Value = Placeholder(named.Value) } : Placeholder(argument))],
+                },
             _ => node,
         };
         foreach (var child in AstWalk.Children(node).ToArray())

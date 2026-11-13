@@ -8888,7 +8888,8 @@ non-configurable policy:
   field reads `[redacted]` without quotes. A row of a function whose return
   carries such a tag shows its expected result as `[redacted]`, with its
   operator kept; a rejection's payload is no returned value. A caller quote shows
-  the caller's row as the caller's page does. The mutation evidence of a page reads
+  the caller's row as the caller's page does. Call arguments, including a
+  receiver, follow the declared parameters; see [ADR-0017](adr/0017-spec-honesty-cuts-and-rejections.md). The mutation evidence of a page reads
   as `[redacted]` where its text could show such a value: a mutation edit of an
   expression that can reach such a function's result reads `[redacted]`, and an
   operator, a mode, a precision, a guard or a rejection stays shown. This is

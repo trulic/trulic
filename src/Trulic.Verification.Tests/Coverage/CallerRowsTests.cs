@@ -376,6 +376,89 @@ public sealed class CallerRowsTests : IDisposable
             CallerRows.Quotes(mask, run.Modules));
     }
 
+    /// <summary>
+    /// The caller's row in a quote hides a literal it passes to another
+    /// function's @Secret parameter (#1384, C2), as the caller's own page
+    /// hides it: by position, as a receiver written first, and after a
+    /// receiver, one slot over.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheQuotes_RedactAnArgumentTheCallersRowPassesToASecretParameter(bool transition)
+    {
+        var source = """
+            module Test.SlotQuote
+
+            tag Secret propagates blocks [Logging]
+
+            pure Check(pin: @Secret Integer): Integer
+              verify "check" {
+                (2) == 1
+              }
+            { return 1; }
+
+            pure Pin(n: Integer, pin: @Secret Integer): Integer
+              verify "pin" {
+                (n: 1, pin: 2) == 1
+              }
+            { return 1; }
+
+            pure Helper(n: Integer): Integer
+              verify "own" {
+                (0) == 0
+              }
+            { return if (n > 0) { n } else { 0 }; }
+
+            pure Caller(x: Integer): Integer
+              verify "row" {
+                (Check(9150)) == 1
+                ((9151).Check()) == 1
+                ((1).Pin(9152)) == 1
+              }
+            { return Helper(x); }
+            """;
+        if (transition)
+            source = source[..source.IndexOf("pure Caller", StringComparison.Ordinal)] + """
+                union Gate {
+                  Open
+                  Shut
+                  transitions {
+                    init Open
+                    Close(n: Integer) {
+                      Open => Shut when Helper(n) > 0
+                      Open => Open
+                    }
+                    verify "row" {
+                      Close(Open, Check(9150)) == Shut
+                      Close(Open, (9151).Check()) == Shut
+                      Close(Open, (1).Pin(9152)) == Shut
+                      Close(Open, 0) == Open
+                    }
+                  }
+                }
+                """;
+        var run = Run(source);
+        var helper = TrulicCoverage.Compute(run).Single(function => function.Target == "Test.SlotQuote.Helper");
+        var expected = new[]
+        {
+            "Helper(1) → 1 (via Caller \"row\": (Check([redacted])) == 1)",
+            "Helper(1) → 1 (via Caller \"row\": ([redacted].Check()) == 1)",
+            "Helper(1) → 1 (via Caller \"row\": (1.Pin([redacted])) == 1)",
+        };
+
+        if (transition)
+            expected =
+            [
+                "Helper(1) → 1 (via Gate \"row\": Close(Open, Check([redacted])) == Shut)",
+                "Helper(1) → 1 (via Gate \"row\": Close(Open, [redacted].Check()) == Shut)",
+                "Helper(1) → 1 (via Gate \"row\": Close(Open, 1.Pin([redacted])) == Shut)",
+            ];
+        Assert.Empty(Errors(run));
+        Assert.Equal(expected, CallerRows.Quotes(helper, run.Modules));
+        Assert.Equal(expected, CallerRows.DocCredit(run)[helper.Target].Quotes);
+    }
+
     [Fact]
     public void TheQuotes_PreserveReorderedNamedBindings_WhenARowInputIsRedacted()
     {

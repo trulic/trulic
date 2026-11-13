@@ -1,5 +1,7 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
@@ -58,6 +60,13 @@ public class DocRuleDisclosureTests
         /// <summary>A match subject built with a value at a tagged field (C3).</summary>
         ConstructedSubject,
 
+        /// <summary>A literal passed, after a receiver written first, to a callee's <c>@Secret</c> second parameter (C2).</summary>
+        ReceiverLaterSlot,
+
+        /// <summary>A literal written as the receiver of a callee whose first parameter carries <c>@Secret</c> (C2).</summary>
+        ProtectedReceiver,
+
+
         /// <summary>A parameter that carries <c>@PII</c>, which the docs show.</summary>
         PiiInput,
 
@@ -72,6 +81,12 @@ public class DocRuleDisclosureTests
 
         /// <summary>A literal passed to an untagged parameter, which the docs show.</summary>
         PlainCall,
+
+        /// <summary>A literal written as the receiver of an untagged first parameter, which the docs show.</summary>
+        PlainReceiver,
+
+        /// <summary>A literal passed, after a receiver, to a <c>@PII</c> second parameter, which the docs show.</summary>
+        PiiLaterSlot,
     }
 
     /// <summary>The rule forms.</summary>
@@ -88,7 +103,7 @@ public class DocRuleDisclosureTests
 
     [Fact]
     public void TheGrid_CrossesEveryProtectionWithEveryForm() =>
-        Assert.Equal(18 * 4, Cells().Count);
+        Assert.Equal(22 * 4, Cells().Count);
 
     private static readonly JsonSerializerOptions Relaxed = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -112,7 +127,8 @@ public class DocRuleDisclosureTests
         Protection.NestedBinding => ("w: Wallet, x: Integer", "Integer"),
         Protection.TaggedOuterBinding => ("v: Vault, x: Integer", "Integer"),
         Protection.PiiBinding => ("c: Contact, x: Integer", "Integer"),
-        Protection.CallSlot or Protection.PlainCall or Protection.ConstructedSubject => ("x: Integer", "Integer"),
+        Protection.CallSlot or Protection.PlainCall or Protection.ConstructedSubject
+            or Protection.ReceiverLaterSlot or Protection.ProtectedReceiver or Protection.PlainReceiver or Protection.PiiLaterSlot => ("x: Integer", "Integer"),
         _ => throw new ArgumentOutOfRangeException(nameof(protection)),
     };
 
@@ -126,6 +142,18 @@ public class DocRuleDisclosureTests
         Protection.TaggedOuterBinding => ("v", "Vault.Locked(Code.Digits(m))", "Vault.Locked([redacted])", true),
         Protection.SiblingBinding => ("u", "User { N: m }", "User { N: m }", false),
         Protection.PiiBinding => ("c", "Contact.Mail(m)", "Contact.Mail(m)", false),
+        _ => null,
+    };
+
+    /// <summary>The call of each call protection as written, and as a page shows it.</summary>
+    private static (string Written, string Shown)? Call(Protection protection) => protection switch
+    {
+        Protection.CallSlot => ("Check(9137)", "Check([redacted])"),
+        Protection.PlainCall => ("Plain(9137)", "Plain(9137)"),
+        Protection.ReceiverLaterSlot => ("x.Seal(9137)", "x.Seal([redacted])"),
+        Protection.ProtectedReceiver => ("(9137).Check()", "[redacted].Check()"),
+        Protection.PlainReceiver => ("(9137).Plain()", "9137.Plain()"),
+        Protection.PiiLaterSlot => ("x.Mail(9137)", "x.Mail(9137)"),
         _ => null,
     };
 
@@ -162,20 +190,16 @@ public class DocRuleDisclosureTests
                     _ => Source(hidesName ? Hidden : Shown($"{{\n    let r = {Indented(match, "    ")};\n    return r;\n}}"))),
             };
         }
-        if (protection is Protection.CallSlot or Protection.PlainCall)
-        {
-            var callee = protection == Protection.CallSlot ? "Check" : "Plain";
-            var shown = protection == Protection.CallSlot ? $"{callee}([redacted])" : $"{callee}(9137)";
+        if (Call(protection) is var (call, shown))
             return form switch
             {
-                Form.Formula => ($"return {callee}(9137) + 1;", _ => Formula(Shown($"{shown} + 1"))),
-                Form.Table => ($"return table (x) {{\n    (1) => {callee}(9137)\n    (_) => 2\n  }};",
+                Form.Formula => ($"return {call} + 1;", _ => Formula(Shown($"{shown} + 1"))),
+                Form.Table => ($"return table (x) {{\n    (1) => {call}\n    (_) => 2\n  }};",
                     at => Table(at, (Shown("1"), Shown(shown)), (Shown("_"), Shown("2")))),
-                Form.Cases => ($"return match x {{\n    1 => {callee}(9137)\n    _ => 2\n  }};",
+                Form.Cases => ($"return match x {{\n    1 => {call}\n    _ => 2\n  }};",
                     at => Cases(at, Shown("x"), (Shown("1"), null, Shown(shown)), (Shown("_"), null, Shown("2")))),
-                _ => ($"let c = {callee}(9137);\n  return c;", _ => Source(Shown($"{{\n    let c = {shown};\n    return c;\n}}"))),
+                _ => ($"let c = {call};\n  return c;", _ => Source(Shown($"{{\n    let c = {shown};\n    return c;\n}}"))),
             };
-        }
         if (protection == Protection.ConstructedSubject)
             return form switch
             {
@@ -284,21 +308,37 @@ public class DocRuleDisclosureTests
             }
 
             pure Token(n: Integer): @Secret Integer
+              verify "own" { (1) == 1 }
             {
               return n;
             }
 
             pure Check(pin: @Secret Integer): Integer
+              verify "own" { (2) == 1 }
             {
               return 1;
             }
 
             pure Plain(n: Integer): Integer
+              verify "own" { (1) == 1 }
+            {
+              return 1;
+            }
+
+            pure Seal(n: Integer, pin: @Secret Integer): Integer
+              verify "own" { (n: 1, pin: 2) == 1 }
+            {
+              return 1;
+            }
+
+            pure Mail(n: Integer, address: @PII Integer): Integer
+              verify "own" { (n: 1, address: 2) == 1 }
             {
               return 1;
             }
 
             pure Rule({{parameters}}): {{returns}}
+              {{(Call(protection) is var (input, _) ? "verify \"call\" { (x: " + input.Replace("x.", "(1).", StringComparison.Ordinal) + ") == " + (form == Form.Formula ? "2" : "1") + " }" : "")}}
             {
               {{Case(protection, form).Body}}
             }
@@ -328,9 +368,11 @@ public class DocRuleDisclosureTests
 
     /// <summary>
     /// A literal passed to a protected parameter hides by the declaration the
-    /// call resolves to (C2): through a module qualifier, a selective import
-    /// and a receiver written first, in a rule and in a verify row. A local
-    /// function of the same name whose parameter is untagged shows its literal.
+    /// call resolves to (C2): through a module qualifier and a selective
+    /// import, and with a receiver written first, which fills the first
+    /// parameter and moves each written argument one slot over, a nested call
+    /// included, in a rule and in a verify row. A local function of the same
+    /// name whose parameter is untagged shows its literal.
     /// </summary>
     [Fact]
     public void ACallSlot_HidesItsLiteralByTheDeclarationTheCallNames()
@@ -341,6 +383,13 @@ public class DocRuleDisclosureTests
             tag Secret propagates blocks [Logging]
 
             pure Check(pin: @Secret Integer): Integer
+              verify "own" { (2) == 1 }
+            {
+              return 1;
+            }
+
+            pure Pin(n: Integer, pin: @Secret Integer): Integer
+              verify "own" { (n: 1, pin: 2) == 1 }
             {
               return 1;
             }
@@ -350,57 +399,81 @@ public class DocRuleDisclosureTests
 
             import Probe.Lock as Lock
 
-            pure Check(n: Integer): Integer
+            pure Plain(n: Integer): Integer
+              verify "own" { (1) == 1 }
             {
               return 1;
             }
 
             pure Both(x: Integer): Integer
+              verify "own" { (1) == 2 }
             {
-              return Lock.Check(9137) + Check(9138);
+              return Lock.Check(9137) + Plain(9138);
             }
             """);
         var selective = TrulicParser.Parse("""
             module Probe.Selective
 
-            import Probe.Lock { Check }
+            import Probe.Lock { Check, Pin }
 
             pure Selected(x: Integer): Integer
               verify "selected" {
                 (Check(9141)) == 1
+                ((9142).Check()) == 1
+                ((1).Pin(9143)) == 1
+                ((1).Pin(Check(9144))) == 1
               }
             {
               return Check(9139);
             }
 
             pure Receiver(x: Integer): Integer
+              verify "own" { (1) == 4 }
             {
-              let v = 9140;
-              return v.Check();
+              return (9140).Check() + x.Pin(9145) + x.Pin(9147 + 1) + Check(9146).Pin(x);
             }
             """);
-        var system = DocSystemBuilder.Build([lockModule, qualified, selective]).System;
+        var local = TrulicParser.Parse("""
+            module Probe.Local
+            pure Check(n: Integer): Integer
+              verify "own" { (1) == 1 }
+            { return 1; }
+            pure Local(x: Integer): Integer
+              verify "own" { (1) == 1 }
+            { return Check(9138); }
+            """);
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze([lockModule, qualified, selective, local]).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var system = DocSystemBuilder.Build([lockModule, qualified, selective, local]).System;
         var json = DocumentationJsonEmitter.Emit(system);
         using var parsed = JsonDocument.Parse(json);
         string Rule(string module, string function) => JsonSerializer.Serialize(parsed.RootElement.GetProperty("modules").EnumerateArray()
             .Single(m => m.GetProperty("name").GetString() == module).GetProperty("functions").EnumerateArray()
             .Single(f => f.GetProperty("name").GetString() == function).GetProperty("rule"), Relaxed);
 
-        Assert.Equal($"{{\"kind\":\"formula\",\"text\":{Shown("Lock.Check([redacted]) + Check(9138)")}}}", Rule("Probe.Qualified", "Both"));
+        Assert.Equal($"{{\"kind\":\"formula\",\"text\":{Shown("Lock.Check([redacted]) + Plain(9138)")}}}", Rule("Probe.Qualified", "Both"));
         Assert.Equal($"{{\"kind\":\"formula\",\"text\":{Shown("Check([redacted])")}}}", Rule("Probe.Selective", "Selected"));
-        Assert.Equal($"{{\"kind\":\"source\",\"body\":{Hidden}}}", Rule("Probe.Selective", "Receiver"));
+        Assert.Equal($"{{\"kind\":\"formula\",\"text\":{Shown("[redacted].Check() + x.Pin([redacted]) + x.Pin([redacted]) + Check([redacted]).Pin([redacted])")}}}",
+            Rule("Probe.Selective", "Receiver"));
 
+        Assert.Equal($"{{\"kind\":\"formula\",\"text\":{Shown("Check(9138)")}}}", Rule("Probe.Local", "Local"));
         var pages = system.Modules.Select(module => DocumentationMarkdownEmitter.Emit(system, module)).ToList();
         var html = DocumentationHtmlEmitter.Emit(system,
             [.. system.Modules.Select((module, i) => new HtmlDocPage("m-" + module.Name, module.Name, pages[i], module.Name))], "");
         foreach (var page in pages.Append(json).Append(html))
         {
-            foreach (var hidden in new[] { "9137", "9139", "9140", "9141" })
+            foreach (var hidden in new[] { "9137", "9139", "9140", "9141", "9142", "9143", "9144", "9145", "9146", "9147" })
                 Assert.DoesNotContain(hidden, page, StringComparison.Ordinal);
         }
         Assert.Contains("9138", json, StringComparison.Ordinal);
         Assert.Contains("9138", html, StringComparison.Ordinal);
-        Assert.Contains("  - `Check([redacted])` == 1\n", pages[2], StringComparison.Ordinal);
+        Assert.Contains("""
+            - **selected** _[not run]_
+              - `Check([redacted])` == 1
+              - `[redacted].Check()` == 1
+              - `1.Pin([redacted])` == 1
+              - `1.Pin([redacted])` == 1
+
+            """.Replace("\r\n", "\n"), pages[2], StringComparison.Ordinal);
     }
 
     /// <summary>The model holds exactly the cells the grid states, and the
@@ -419,11 +492,19 @@ public class DocRuleDisclosureTests
         var rule = parsed.RootElement.GetProperty("modules")[0].GetProperty("functions").EnumerateArray()
             .Single(f => f.GetProperty("name").GetString() == "Rule").GetProperty("rule");
         Assert.Equal(Expected(protection, form, source), JsonSerializer.Serialize(rule, Relaxed));
+        if (Call(protection) is var (_, shown))
+        {
+            Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+            var input = system.Modules[0].Functions.Single(f => f.Name == "Rule").Verifications[0].Assertions[0].Inputs.Single();
+            Assert.Equal("x", input.Path);
+            Assert.Equal(shown.Replace("x.", "1.", StringComparison.Ordinal), Assert.IsType<DocValue.Shown>(input.Value).Text);
+        }
 
         var markdown = DocumentationMarkdownEmitter.Emit(system, system.Modules[0]);
         var html = DocumentationHtmlEmitter.Emit(system, [new HtmlDocPage("m-Probe.Hide", "Probe.Hide", markdown, "Probe.Hide")], "");
         var shows = protection is Protection.PiiInput or Protection.PlainInput
-            or Protection.SiblingBinding or Protection.PiiBinding or Protection.PlainCall;
+            or Protection.SiblingBinding or Protection.PiiBinding or Protection.PlainCall
+            or Protection.PlainReceiver or Protection.PiiLaterSlot;
         foreach (var page in new[] { json, markdown, html })
             Assert.Equal(shows, page.Contains(Sentinel, StringComparison.Ordinal));
     }

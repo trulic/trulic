@@ -150,27 +150,10 @@ public static partial class DocSystemBuilder
         /// verification driver files those rows under <c>Module.Decl</c>.</summary>
         public string TargetOf(string declaration) => Name.Length == 0 ? declaration : Name + "." + declaration;
 
-        /// <summary>The arguments of <paramref name="call"/> bound to a
-        /// parameter of the function it calls that carries a redacting tag
-        /// (ADR-0017), by position or, for a named argument, by name, read
-        /// from the declaration the call names
-        /// (<see cref="ModuleAnalysis.CallParameterSlots"/>); null when it
-        /// names no function.</summary>
-        public List<int>? ProtectedArguments(CallExpr call)
-        {
-            if (Analysis.CallParameterSlots(call.Target) is not { } slots)
-                return null;
-            var hidden = new List<int>();
-            for (var i = 0; i < call.Arguments.Count; i++)
-            {
-                var parameter = call.Arguments[i] is FieldAssignment { Key: null, Path: [var name] }
-                    ? slots.FirstOrDefault(slot => slot?.Name == name)
-                    : i < slots.Count ? slots[i] : null;
-                if (parameter is not null && DocRedaction.ShouldRedact(parameter.Tags, Context.RedactingTagNames))
-                    hidden.Add(i);
-            }
-            return hidden;
-        }
+        /// <summary>The arguments of <paramref name="call"/> the docs hide
+        /// (<see cref="DocRowDisclosure.ProtectedArguments"/>).</summary>
+        public List<int>? ProtectedArguments(CallExpr call) =>
+            DocRowDisclosure.ProtectedArguments(call, Analysis, Context.RedactingTagNames);
     }
 
     private static DocModule BuildModule(Context context, ModuleDecl module, List<DocDiagnostic> diagnostics)

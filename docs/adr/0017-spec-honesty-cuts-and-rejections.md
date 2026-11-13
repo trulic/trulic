@@ -133,8 +133,9 @@ policy for futures.
   pattern binds at a declared field that carries a redacting tag, a tagged
   member, or a call whose return carries one. A value at a tagged field and
   an argument passed to a redacting parameter of the called function, as
-  the binder resolves the call, read as the placeholder, in a rule and in a
-  verify row (`DocRuleDisclosureTests`). The XML comments on generated C# carry no sample
+  the binder resolves the call, read as the placeholder, in a rule, verify
+  row, and caller quote. A receiver fills the first parameter; named verify
+  inputs fill their declared parameters (`DocRuleDisclosureTests`, `CallerRowsTests`). The XML comments on generated C# carry no sample
   value and no verify row (#922), so they hold nothing to redact.
 - `@PII`: **rendered as-is.** Example values are authored source; the
   governance docs state the stance — treat sample values as public
