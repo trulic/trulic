@@ -5644,8 +5644,9 @@ A `verify` row and an `example` value are lowered as values too, with no
 value, an `is { … }` field, an `emits` value and a `rejects` payload, in the
 rows of a function, an alias and a `transitions` block. The subject keyword
 applied in a row, `it(3)`, calls the function under test and is judged as
-that call. The handling form below is not refused: `(6) == match One(3) { v => v }`
-handles a one-owner rejection inside the row. A call to a function whose
+that call. The handling form below is not refused, so
+`(6) == match One(3) { v => v }` takes a one-owner rejection inside the row.
+A call to a function whose
 clause names more than one owner, or one that emits, has no handling form,
 so a `match` over it is refused as well. Write the value the call returns
 (`VerifyRowEffectfulCallGridTests`). A `verify … forall` row is not lowered

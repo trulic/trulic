@@ -105,6 +105,11 @@ public class ReaderSurfaceTests
                 + "one would name itself. Each axis is crossed with a derived owner where one "
                 + "exists (TheWrittenTables_CoverTheDerivedAxes), and each clean cell runs; a "
                 + "member pin is the wrong instrument here",
+            ["VerifyRowEffectfulCallGridTests"] =
+                "a test class rather than a helper, and its tables are GRID axes: a callee kind "
+                + "or a row position beside the host text and the refusal it renders. Its MEMBERS "
+                + "are its own tests; each cell's outcome is asserted whole and each clean cell "
+                + "runs, so a member pin is the wrong instrument here",
             ["QualifiedCallHeadConvergenceTests"] =
                 "the same, and it is the reader that made the sentence-by-name bound visible: its "
                 + "disposition spells the sentence `Why`, so it was invisible while an identical "
