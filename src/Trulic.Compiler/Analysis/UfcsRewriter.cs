@@ -2689,8 +2689,6 @@ internal static class UfcsRewriter
         out VariantSubjectDomain? errors)
     {
         errors = null;
-        // The subject keyword applies the function under test: `it(args)`, or a
-        // bare `it` for one that takes no arguments (ADR-0012).
         var subjectApplication = SubjectApplicationLowerer.AppliedFunction(subject, _subjectFunction);
         if (subjectApplication is null && subject is not CallExpr)
             return null;

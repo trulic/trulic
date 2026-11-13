@@ -183,7 +183,6 @@ public static class SubjectApplicationLowerer
                 return new CallExpr(mk(call.Location), call.Arguments.Select(a => Rewrite(a, mk)).ToList(), call.Location);
 
             case ItExpr it:
-                // A bare `it` names the zero-argument subject application (AppliedFunction).
                 return new CallExpr(mk(it.Location), Array.Empty<AstNode>(), it.Location);
 
             case CallExpr call:

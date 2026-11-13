@@ -618,11 +618,11 @@ public class VerifyRowEffectfulCallGridTests
     }
 
     private static void AssertRefusedAtTheCall(
-        string source, string call, string owner, string effect, string position, string advice = "")
+        string source, string call, string owner, string effect, string position)
     {
         var refusal = Assert.Single(Errors(source));
         Assert.Equal(DiagnosticCodes.EffectfulCallInCheckClause, refusal.Code);
-        Assert.Equal($"{owner} calls {effect}; {position} {NoChannel}{advice}", refusal.Message);
+        Assert.Equal($"{owner} calls {effect}; {position} {NoChannel}", refusal.Message);
         Assert.Equal(LocationOf(source, call), refusal.Location);
     }
 

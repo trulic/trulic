@@ -94,8 +94,7 @@ public sealed partial class TypeChecker
         Dictionary<string, FunctionDecl> functionsByName, bool matchSubject)
     {
         var applied = SubjectApplicationLowerer.AppliedFunction(node, underTest);
-        if ((node is CallExpr || applied is not null)
-            && EffectOf(node, null, module, functionsByName, matchSubject, anyRejection: true, applied) is { } effect)
+        if (EffectOf(node, null, module, functionsByName, matchSubject, anyRejection: true, applied) is { } effect)
         {
             var rejectsRow = applied is not null && ExternContracts.GetEffectiveRejects(applied) is not null
                 ? "; to test that it rejects, write a `rejects` row"
@@ -108,14 +107,12 @@ public sealed partial class TypeChecker
                 DiagnosticSeverity.Error,
                 node.Location));
         }
-        foreach (var child in AstWalk.EvaluatedChildren(node))
-        {
-            // `it(args)` is judged whole: its target is not a bare `it`.
-            if (node is CallExpr { Target: ItExpr } application && ReferenceEquals(child, application.Target))
-                continue;
+        IEnumerable<AstNode> children = applied is not null && node is CallExpr call
+            ? call.Arguments
+            : AstWalk.EvaluatedChildren(node);
+        foreach (var child in children)
             RefuseEffectfulCallsInValue(child, host, position, underTest, module, functionsByName,
                 matchSubject: node is MatchExpr { Handling: not null } match && ReferenceEquals(child, match.Subject));
-        }
     }
 
     private void RefuseEffectfulCallsInTransitionChecks(
