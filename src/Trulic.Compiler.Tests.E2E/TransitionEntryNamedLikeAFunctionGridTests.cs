@@ -19,10 +19,17 @@ namespace Trulic.Compiler.Tests.E2E;
 /// block, a shape's and an entity's <c>transitions on Status</c>, and a
 /// shape's block that decorates its union's entry). Each cell holds one row of
 /// each position: an equality or <c>is</c> row, a <c>rejects</c> row, a row
-/// whose argument calls the function, and a <c>forall</c> claim. Every cell
-/// analyses clean, compiles and runs every row Verified (the proof tier refuses
-/// the claim over a decorated entry, pinned as such), and its generated
-/// claims are those of the same module with the entry named <c>Z</c>.
+/// whose argument calls the function, a row whose argument calls it through
+/// UFCS (<c>1.Take()</c>), a row whose expectation calls it, and a
+/// <c>forall</c> claim. Under <c>import Test.Lib as L</c> the argument row spells
+/// <c>L.Take(1)</c> and the expectation the bare <c>Take(1)</c> that the import
+/// also brings in (§2). Every cell analyses clean, compiles and runs every row
+/// Verified (the proof tier refuses the claim over a decorated entry, pinned as
+/// such): that assertion, <see cref="AssertRowsVerified"/>, is the one that
+/// observes which declaration a row's head and its calls reach. The cell's
+/// generated claims also equal those of the same module with the entry named
+/// <c>Z</c>; claims come from entries, arrows and checks, not rows, so that
+/// comparison holds an invariant beside the fix rather than observing it.
 /// The axes are hand-kept, and nothing derives them: an import form or an
 /// owner the language adds is not crossed until a value here names it.
 /// </summary>
@@ -55,17 +62,21 @@ public sealed class TransitionEntryNamedLikeAFunctionGridTests : IDisposable
     private const string Library = "module Test.Lib\n\n" + Function + "\n";
 
     /// <summary>Each import form: what the module writes before its declarations
-    /// (an import, or the function itself), and how the argument row spells the
-    /// call.</summary>
-    private static readonly Dictionary<string, (string Prelude, string Argument)> Imports = new()
+    /// (an import, or the function itself), and how a row spells 101 as a call of
+    /// the function where one is visible.</summary>
+    private static readonly Dictionary<string, (string Prelude, Calls Calls)> Imports = new()
     {
-        ["none"] = ("", "101"),
-        ["local"] = (Function, "Take(1)"),
-        ["by name"] = ("import Test.Lib { Take }", "Take(1)"),
-        ["whole"] = ("import Test.Lib", "Take(1)"),
-        ["alias"] = ("import Test.Lib as L", "L.Take(1)"),
-        ["alias with list"] = ("import Test.Lib as L { Take }", "Take(1)"),
+        ["none"] = ("", new("101", "101", "101")),
+        ["local"] = (Function, new("Take(1)", "Take(1)", "1.Take()")),
+        ["by name"] = ("import Test.Lib { Take }", new("Take(1)", "Take(1)", "1.Take()")),
+        ["whole"] = ("import Test.Lib", new("Take(1)", "Take(1)", "1.Take()")),
+        ["alias"] = ("import Test.Lib as L", new("L.Take(1)", "Take(1)", "1.Take()")),
+        ["alias with list"] = ("import Test.Lib as L { Take }", new("Take(1)", "Take(1)", "1.Take()")),
     };
+
+    /// <summary>101 spelled in an argument, in an expectation and as a UFCS
+    /// argument.</summary>
+    private sealed record Calls(string Argument, string Expected, string Ufcs);
 
     private static readonly string[] Owners = ["union", "record", "field", "entity", "decorating"];
 
@@ -79,9 +90,8 @@ public sealed class TransitionEntryNamedLikeAFunctionGridTests : IDisposable
     }
 
     /// <summary>The block owning entry <paramref name="e"/>, with one row of
-    /// each position; <paramref name="argument"/> is 101 written as a call of
-    /// the function where one is visible.</summary>
-    private static string Owner(string owner, string e, string argument) => owner switch
+    /// each position.</summary>
+    private static string Owner(string owner, string e, Calls c) => owner switch
     {
         "union" => $$"""
             union Seat {
@@ -96,7 +106,9 @@ public sealed class TransitionEntryNamedLikeAFunctionGridTests : IDisposable
                 verify "rows" {
                   {{e}}(Open, 1) == Shut(1)
                   {{e}}(Open, 0) rejects Bad.Low
-                  {{e}}(Open, {{argument}}) == Shut(101)
+                  {{e}}(Open, {{c.Argument}}) == Shut(101)
+                  {{e}}(Open, {{c.Ufcs}}) == Shut(101)
+                  {{e}}(Open, 101) == Shut({{c.Expected}})
                 }
                 verify "claim" forall (n) where n > 0 {
                   {{e}}(Open, n) == Shut(n)
@@ -115,7 +127,9 @@ public sealed class TransitionEntryNamedLikeAFunctionGridTests : IDisposable
                 verify "rows" {
                   {{e}}(Seat { N: 0 }, 1) is { N: 1 }
                   {{e}}(Seat { N: 0 }, 0) rejects Bad.Low
-                  {{e}}(Seat { N: 0 }, {{argument}}) is { N: 101 }
+                  {{e}}(Seat { N: 0 }, {{c.Argument}}) is { N: 101 }
+                  {{e}}(Seat { N: 0 }, {{c.Ufcs}}) is { N: 101 }
+                  {{e}}(Seat { N: 0 }, 101) is { N: {{c.Expected}} }
                 }
                 verify "claim" forall (n) where n > 0 {
                   {{e}}(Seat { N: 0 }, n) == Seat { N: n }
@@ -123,7 +137,7 @@ public sealed class TransitionEntryNamedLikeAFunctionGridTests : IDisposable
               }
             }
             """,
-        "field" or "entity" => FieldMachine(owner == "entity" ? "entity" : "shape", e, argument),
+        "field" or "entity" => FieldMachine(owner == "entity" ? "entity" : "shape", e, c),
         "decorating" => $$"""
             union Door {
               Open
@@ -137,7 +151,8 @@ public sealed class TransitionEntryNamedLikeAFunctionGridTests : IDisposable
                 verify "door" {
                   {{e}}(Open, 1) == Shut
                   {{e}}(Open, 0) rejects Bad.Low
-                  {{e}}(Open, {{argument}}) == Shut
+                  {{e}}(Open, {{c.Argument}}) == Shut
+                  {{e}}(Open, {{c.Ufcs}}) == Shut
                 }
               }
             }
@@ -154,7 +169,9 @@ public sealed class TransitionEntryNamedLikeAFunctionGridTests : IDisposable
                 verify "rows" {
                   {{e}}(Seat { Status: Door.Open, N: 0 }, 1, 1) is { Status: Door.Shut, N: 1 }
                   {{e}}(Seat { Status: Door.Open, N: 0 }, 1, 0) rejects Bad.Low
-                  {{e}}(Seat { Status: Door.Open, N: 0 }, 1, {{argument}}) is { Status: Door.Shut, N: 101 }
+                  {{e}}(Seat { Status: Door.Open, N: 0 }, 1, {{c.Argument}}) is { Status: Door.Shut, N: 101 }
+                  {{e}}(Seat { Status: Door.Open, N: 0 }, 1, {{c.Ufcs}}) is { Status: Door.Shut, N: 101 }
+                  {{e}}(Seat { Status: Door.Open, N: 0 }, 1, 101) is { Status: Door.Shut, N: {{c.Expected}} }
                 }
                 verify "claim" forall (m) where m > 0 {
                   {{e}}(Seat { Status: Door.Open, N: 0 }, 1, m) == Seat { Status: Door.Shut, N: m }
@@ -165,7 +182,7 @@ public sealed class TransitionEntryNamedLikeAFunctionGridTests : IDisposable
         _ => throw new ArgumentOutOfRangeException(nameof(owner), owner, null),
     };
 
-    private static string FieldMachine(string keyword, string e, string argument)
+    private static string FieldMachine(string keyword, string e, Calls c)
     {
         var id = keyword == "entity" ? "Id: 1, " : "";
         return $$"""
@@ -186,7 +203,9 @@ public sealed class TransitionEntryNamedLikeAFunctionGridTests : IDisposable
                 verify "rows" {
                   {{e}}(Seat { {{id}}Status: Door.Open, N: 0 }, 1) is { Status: Door.Shut, N: 1 }
                   {{e}}(Seat { {{id}}Status: Door.Open, N: 0 }, 0) rejects Bad.Low
-                  {{e}}(Seat { {{id}}Status: Door.Open, N: 0 }, {{argument}}) is { Status: Door.Shut, N: 101 }
+                  {{e}}(Seat { {{id}}Status: Door.Open, N: 0 }, {{c.Argument}}) is { Status: Door.Shut, N: 101 }
+                  {{e}}(Seat { {{id}}Status: Door.Open, N: 0 }, {{c.Ufcs}}) is { Status: Door.Shut, N: 101 }
+                  {{e}}(Seat { {{id}}Status: Door.Open, N: 0 }, 101) is { Status: Door.Shut, N: {{c.Expected}} }
                 }
                 verify "claim" forall (n) where n > 0 {
                   {{e}}(Seat { {{id}}Status: Door.Open, N: 0 }, n) == Seat { {{id}}Status: Door.Shut, N: n }
@@ -198,11 +217,11 @@ public sealed class TransitionEntryNamedLikeAFunctionGridTests : IDisposable
 
     private static string Module(string import, string owner, string entry)
     {
-        var (prelude, argument) = Imports[import];
+        var (prelude, calls) = Imports[import];
         return "module Test.Use\n\n"
             + (prelude.Length > 0 ? prelude + "\n\n" : "")
             + "error Bad {\n  Low\n}\n\n"
-            + Owner(owner, entry, argument)
+            + Owner(owner, entry, calls)
             + "\n";
     }
 
@@ -217,8 +236,8 @@ public sealed class TransitionEntryNamedLikeAFunctionGridTests : IDisposable
         AssertRowsVerified(paired, Module(import, owner, "Take"), owner);
         AssertRowsVerified(control, Module(import, owner, "Z"), owner);
         Assert.Equal(
-            Claims(control).Select(c => c with { Entry = Renamed(c.Entry) }).Select(c => c.Key),
-            Claims(paired).Select(c => c.Key));
+            Claims(control).Select(c => (c with { Entry = Renamed(c.Entry) }).Key).Order(StringComparer.Ordinal),
+            Claims(paired).Select(c => c.Key).Order(StringComparer.Ordinal));
     }
 
     [Fact]
