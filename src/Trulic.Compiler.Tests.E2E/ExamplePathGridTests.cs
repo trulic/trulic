@@ -117,6 +117,10 @@ public sealed class ExamplePathGridTests : IDisposable
                     $"Example 'Ex' sets '{spelled}', a path; it builds the record, so it sets each field whole.",
                     error.Message);
                 Assert.Equal(LocationOf(source, $"    {spelled}: ", 4), (error.Location.Line, error.Location.Column));
+                var shortForm = spelled == "O.H.P" ? "O: { H: { P: … } }" : $"H: {{ {spelled[2..]}: … }}";
+                Assert.Equal(
+                    $"write '{shortForm}' (the short form sets '{spelled[0]}' whole); only a `with` sets a field through a path",
+                    error.Help);
             }
             return;
         }

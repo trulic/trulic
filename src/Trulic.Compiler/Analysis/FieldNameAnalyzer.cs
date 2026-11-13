@@ -26,7 +26,8 @@ namespace Trulic.Compiler.Analysis;
 /// pattern's is the pattern rules', and an <c>example</c> and an <c>init</c>
 /// check their names where they check the missing ones. A path in a list that
 /// builds its record is <see cref="DiagnosticCodes.InvalidFieldAccess"/> too,
-/// at the path, in every such list (<see cref="FieldList.Builds"/>).
+/// at the path, where its head names a field (<see cref="FieldList.Builds"/>);
+/// a payload's is <see cref="VariantConstructionAnalyzer"/>'s, in these words.
 /// </para>
 /// </summary>
 internal static class FieldNameAnalyzer
@@ -40,7 +41,10 @@ internal static class FieldNameAnalyzer
             foreach (var name in list.Names)
             {
                 if (list.Builds && name.Path.Count > 1)
-                    yield return PathInBuild(list, name);
+                {
+                    if (PathInBuild(list, name, analysis) is { } path)
+                        yield return path;
+                }
                 else if (name.Owner is { } owner && Unknown(name, owner, list.Reads, analysis) is { } unknown)
                     yield return unknown;
             }
@@ -51,14 +55,16 @@ internal static class FieldNameAnalyzer
     /// names, whether a name may also set a field of a field another name
     /// sets whole, and whether it reads its names (an <c>is { … }</c>)
     /// rather than setting them.</summary>
-    private sealed record FieldList(string Where, IReadOnlyList<Written> Names, bool Paths, bool Reads = false)
-    {
-        /// <summary>Whether the list builds its record from its names, so
-        /// each name sets one field whole: a construction, an
-        /// <c>example</c>, an <c>init { … }</c> and a tag's arguments. Only a
-        /// <c>with</c> has a base a path can rebuild.</summary>
-        public bool Builds => !Paths && !Reads;
-    }
+    /// <param name="Builds">Whether the list builds its record from its
+    /// names, so each name sets one field whole: a value construction, an
+    /// <c>example</c>, an <c>init { … }</c> and a tag's arguments. Only a
+    /// <c>with</c> has a base a path can rebuild.</param>
+    /// <param name="Heads">The fields of the record an <c>example</c> or an
+    /// <c>init</c> builds, whose names this rule does not judge
+    /// (<see cref="Written.Owner"/> is null there).</param>
+    private sealed record FieldList(
+        string Where, IReadOnlyList<Written> Names, bool Paths, bool Reads = false,
+        bool Builds = false, IReadOnlyList<string>? Heads = null);
 
     /// <summary>One name of a list: the node that writes it, its path, and
     /// the record whose field its first segment names, or null where the
@@ -97,7 +103,7 @@ internal static class FieldNameAnalyzer
                         expected ? "this expectation" : "this construction",
                         [.. construct.Assignments.Where(a => !a.IsMapEntry)
                             .Select(a => Name(a, record is null ? null : new Owner(record)))],
-                        Paths: inPattern || expected, Reads: expected);
+                        Paths: true, Reads: expected, Builds: !inPattern && !expected);
                     break;
                 case WithExpr with:
                     var copied = typed.TypeOf(with.Base) is { } baseType ? new Owner(baseType) : null;
@@ -128,7 +134,8 @@ internal static class FieldNameAnalyzer
             };
             foreach (var example in examples)
                 yield return new FieldList(
-                    $"example '{example.Name}'", [.. example.Assignments.Select(a => Name(a, null))], Paths: false);
+                    $"example '{example.Name}'", [.. example.Assignments.Select(a => Name(a, null))], Paths: true,
+                    Builds: true, Heads: [.. fields.Select(f => f.Name)]);
             // Every place a tag is written: on the declaration, its fields
             // and payload fields, a function's parameters and return, a
             // transition's parameters, and a `tagged [ … ]` expectation.
@@ -158,7 +165,8 @@ internal static class FieldNameAnalyzer
             {
                 if (transitions.InitRecord is { } seed)
                     yield return new FieldList(
-                        "the `init` of this `transitions` block", [.. seed.Select(a => Name(a, null))], Paths: false);
+                        "the `init` of this `transitions` block", [.. seed.Select(a => Name(a, null))], Paths: true,
+                        Builds: true, Heads: [.. fields.Select(f => f.Name)]);
                 var entries = transitions.Entries.Concat(transitions.Handles.SelectMany(group => group.Facts));
                 foreach (var entry in entries)
                 {
@@ -239,7 +247,8 @@ internal static class FieldNameAnalyzer
             var declared = table.ResolveType(tag.Name)?.Declaration is TagDecl decl
                 ? new Owner(null, $"@{tag.Name}", [.. decl.Fields.Select(f => f.Name)])
                 : null;
-            yield return new FieldList($"the tag '@{tag.Name}'", [.. tag.Args.Select(a => Name(a, declared))], Paths: false);
+            yield return new FieldList($"the tag '@{tag.Name}'", [.. tag.Args.Select(a => Name(a, declared))],
+                Paths: true, Builds: true);
         }
     }
 
@@ -259,12 +268,16 @@ internal static class FieldNameAnalyzer
     /// </summary>
     private static IEnumerable<Diagnostic> Repeats(FieldList list)
     {
+        // A path in a list that builds is refused on its own (PathInBuild).
+        bool Judged(Written name) => !list.Builds || name.Path.Count == 1;
         for (var i = 1; i < list.Names.Count; i++)
         {
             var later = list.Names[i];
+            if (!Judged(later)) continue;
             for (var j = 0; j < i; j++)
             {
                 var earlier = list.Names[j];
+                if (!Judged(earlier)) continue;
                 if (Overlap(earlier.Path, later.Path) is not { } overlap || (!list.Paths && overlap.Outer != overlap.Inner))
                     continue;
                 yield return Repeat(list, earlier, later, overlap.Outer, overlap.Inner);
@@ -351,16 +364,45 @@ internal static class FieldNameAnalyzer
 
     private static string Capitalized(string text) => char.ToUpperInvariant(text[0]) + text[1..];
 
-    /// <summary>A path in a list that builds its record (<see cref="FieldList.Builds"/>):
-    /// nothing holds the other fields of the record the path runs through.</summary>
-    private static Diagnostic PathInBuild(FieldList list, Written name) => new(
-        DiagnosticCodes.InvalidFieldAccess,
-        $"{Capitalized(list.Where)} sets '{Spelled(name.Path)}', a path; it builds the record, so it sets each field whole.",
-        DiagnosticSeverity.Error,
-        name.Node.Location)
+    /// <summary>
+    /// A path in a list that builds its record (<see cref="FieldList.Builds"/>):
+    /// nothing holds the other fields of the record the path runs through. It
+    /// is judged only where its head names a field of that record; a head the
+    /// record does not declare is the unknown name, which this rule names where
+    /// it knows the record and the list's own rule names elsewhere. A variant's
+    /// or an error's payload is <see cref="VariantConstructionAnalyzer"/>'s,
+    /// which resolves the case and reads this wording.
+    /// </summary>
+    private static Diagnostic? PathInBuild(FieldList list, Written name, ModuleAnalysis analysis)
     {
-        Help = $"set '{name.Path[0].Name}' whole with a value of its type; only a `with` sets a field through a path",
-    };
+        var path = name.Path.Select(segment => segment.Name).ToList();
+        if (name.Owner is { } owner)
+            return Unknown(name, owner, reads: false, analysis)
+                ?? PathInBuild(list.Where, path, name.Node.Location, tag: owner.Fields is not null);
+        return list.Heads?.Contains(path[0], StringComparer.Ordinal) == true
+            ? PathInBuild(list.Where, path, name.Node.Location, tag: false)
+            : null;
+    }
+
+    /// <summary>The words of a path in a list that builds: the help writes the
+    /// short form that sets the head whole (§3.15.11), or, for a tag, the one
+    /// field the argument names.</summary>
+    internal static Diagnostic PathInBuild(string where, IReadOnlyList<string> path, SourceLocation location, bool tag)
+    {
+        var shortForm = "…";
+        for (var i = path.Count - 1; i > 0; i--)
+            shortForm = $"{{ {path[i]}: {shortForm} }}";
+        return new Diagnostic(
+            DiagnosticCodes.InvalidFieldAccess,
+            $"{Capitalized(where)} sets '{string.Join(".", path)}', a path; it builds the record, so it sets each field whole.",
+            DiagnosticSeverity.Error,
+            location)
+        {
+            Help = tag
+                ? $"a tag argument names one of the tag's fields; write '{path[0]}: …'"
+                : $"write '{path[0]}: {shortForm}' (the short form sets '{path[0]}' whole); only a `with` sets a field through a path",
+        };
+    }
 
     // -----------------------------------------------------------------------
     // A field the record does not declare

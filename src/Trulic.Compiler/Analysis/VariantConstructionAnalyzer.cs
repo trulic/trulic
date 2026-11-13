@@ -87,6 +87,11 @@ public static class VariantConstructionAnalyzer
         // Named-record variant construction must name exactly the variant's
         // declared fields — an unknown/misspelled field would be dropped by
         // codegen, a missing one misaligned (ADR-0013).
+        var patterns = new HashSet<AstNode>(RejectionSites.ReferenceComparer<AstNode>.Instance);
+        foreach (var root in RootNodes(module))
+            foreach (var node in Descendants(root))
+                foreach (var pattern in AstWalk.PatternChildren(node))
+                    patterns.Add(pattern);
         foreach (var root in RootNodes(module))
             foreach (var node in Descendants(root))
             {
@@ -104,7 +109,11 @@ public static class VariantConstructionAnalyzer
                 var isExpectation = expectationHeads.Contains(ctor);
                 foreach (var a in ctor.Assignments)
                 {
-                    var name = a.Path.Count == 1 ? a.Path[0] : null;
+                    // A path in a payload that builds names its head; the head
+                    // is set, and the path is refused in the words of every
+                    // list that builds (FieldNameAnalyzer.PathInBuild).
+                    var builds = !isExpectation && !patterns.Contains(ctor);
+                    var name = a.Path.Count == 1 || a.Path.Count > 1 && builds ? a.Path[0] : null;
                     // AN EXPECTATION MAY NOT ADMIT WHAT NO ANALYZER READS. The
                     // totality exemption below lets a partial payload through,
                     // and a multi-segment path would then travel to the
@@ -123,6 +132,8 @@ public static class VariantConstructionAnalyzer
                             a.Location);
                         continue;
                     }
+                    if (builds && a.Path.Count > 1 && declared.Contains(name!))
+                        yield return FieldNameAnalyzer.PathInBuild("this construction", a.Path, a.Location, tag: false);
                     if (name is not null && !assigned.Add(name))
                         continue;
                     if (name is not null && !declared.Contains(name))

@@ -6862,13 +6862,15 @@ its elements, `Lines: …, Lines[0]: …`) is set twice too; two
 paths that share only a prefix (`In.A: 1, In.B: 2`) set two fields, as above,
 and so do two indexes the rule reads as different values (`Lines[0].A`,
 `Lines[1].A`). In an `is { … }` two conditions on one field are one condition
-joined with `&&` (`Qty: > 0 && < 5`, §6.3.1). A construction, an `example`,
-an `init { … }` and a tag's arguments build a record from nothing, so no value
-holds the other fields a path would keep: a path there (`H.P: 1`) is
-**`TRULIC2010`** at the path. Set the field whole, `H: Holder { P: 1 }`. A
-path into a list or a map (`Items[0]: 1`) is no field name there and does not
-parse. A name the record does not
-declare is **`TRULIC2010`** at the name, at each segment of a path, and the
+joined with `&&` (`Qty: > 0 && < 5`, §6.3.1). A construction (a variant's
+or an error's payload too), an `example`, an `init { … }` and a tag's
+arguments build a record from nothing, so no value holds the other fields a
+path would keep: a path there (`H.P: 1`) whose head is a field is
+**`TRULIC2010`** at the path. Set the field whole, with the short form
+`H: { P: 1 }` (§3.15.11). A head the record does not declare is the unknown
+name below. A path into a list or a map (`Items[0]: 1`) is no field name there
+and does not parse. A name the record does not
+declare is **`TRULIC2010`** at the name, and in a `with` or an `is { … }` at each segment of a path, and the
 help lists the declared fields with a "did you mean" when one is close. The
 record is the base's type in a `with`, the shape or the entity a construction
 names, the result (or the record a transition row runs on) in a value item of
@@ -8636,6 +8638,9 @@ pure ExampleUsingAttachedExamples(order: Order, user: User): Receipt
   // ...
 }
 ```
+
+**An example sets each field whole.** It builds its record from nothing, so a
+path such as `H.P: 1` is `TRULIC2010`; write `H: { P: 1 }` (§5.6).
 
 **Examples of a generic declaration.** An example of a generic shape or entity
 is a value of one instantiation, so it spells its type arguments after its name:

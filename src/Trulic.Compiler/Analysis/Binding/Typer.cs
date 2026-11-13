@@ -3314,6 +3314,10 @@ internal sealed partial class Typer
                     slot = _analysis.BindType(declared.Type);
                 if (name is not null && type is not null)
                     typer.Source(assignment.Value, $"field '{name}' of '{type.Type.Name}'");
+                // A path's value fills the field at its end (a build refuses
+                // the path, and the value is still typed where it stands).
+                foreach (var segment in assignment.Path.Skip(1))
+                    slot = slot is null ? null : _analysis.MemberTypeOf(slot, segment);
                 Value(assignment.Value, env, slot);
             }
         }
