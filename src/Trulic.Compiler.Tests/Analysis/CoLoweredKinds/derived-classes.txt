@@ -49,7 +49,6 @@ ExpressionEmitter.EmitStatementCore
       via ExpressionEmitter.EmitMatchSubject
       via ExpressionEmitter.IndependentArmTest
       via ExpressionEmitter.LiveArms
-      via ExpressionEmitter.RecordMatchSite
       via MatchArmSubsumption.ArmCoverage
       via MatchArmSubsumption.ClosingArmIndex
       via MatchArmSubsumption.ClosingArmIndexFor
@@ -92,7 +91,6 @@ ExpressionEmitter.EmitStatementCore
       via ExpressionEmitter.ColumnType
       via ExpressionEmitter.ColumnTypeName
       via ExpressionEmitter.LiveRows
-      via ExpressionEmitter.RecordTableSite
       via ExpressionEmitter.TableRows
       via ExpressionEmitter.TableSubjects
       via MatchArmSubsumption.ClosingRowIndex

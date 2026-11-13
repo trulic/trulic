@@ -100,8 +100,8 @@ public partial class CoLoweredKindConvergenceTests
     ///   again and therefore owns what lies below it. What it collects on the
     ///   way are the <b>lowering helpers</b>: methods that do not type-test an
     ///   AST kind, are not AST accessors, and are not constructors, property
-    ///   accessors or lambda stubs — the tail where the kind no longer
-    ///   matters.</item>
+    ///   accessors or lambda stubs, and whose node use is not proven to read
+    ///   only source location — the tail where the kind no longer matters.</item>
     ///   <item>Two kinds reaching one helper FROM ONE dispatch method are a
     ///   one class. Classes are per (dispatch method, witness) and they OVERLAP
     ///   rather than partition: the transitive closure of the relation
@@ -113,7 +113,7 @@ public partial class CoLoweredKindConvergenceTests
     /// The same helper reached from two DIFFERENT dispatch methods is not one
     /// class, and neither is a helper the node cannot reach. Two switches that
     /// both escape a C# identifier share a utility, not a case — which is what
-    /// the witness rule in <see cref="TakesAnAstNode"/> holds inside one
+    /// the witness rule in <see cref="HelperName"/> holds inside one
     /// dispatch method and this keying holds across two.
     /// </para>
     /// </summary>
@@ -451,12 +451,13 @@ public partial class CoLoweredKindConvergenceTests
         if (method is MethodInfo info && info.IsSpecialName) return null;
         if (method.Name.Contains("b__", StringComparison.Ordinal)) return null;
         if (!TakesAnAstNode(method)) return null;
+        if (UsesOnlyLocation(method, [])) return null;
         return owner.Name + "." + method.Name;
     }
 
     /// <summary>
-    /// A helper is a WITNESS only when the node itself can reach it — one of its
-    /// parameters is assignable to <see cref="AstNode"/>.
+    /// A helper can witness a class when an <see cref="AstNode"/> parameter
+    /// reaches it, unless <see cref="UsesOnlyLocation"/> proves metadata-only use.
     /// <para>
     /// A collection of nodes does not count. <c>RewriteAll(IReadOnlyList&lt;AstNode&gt;)</c>
     /// is a loop that hands each child back to the dispatch method, which is
