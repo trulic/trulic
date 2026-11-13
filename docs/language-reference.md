@@ -6862,7 +6862,12 @@ its elements, `Lines: …, Lines[0]: …`) is set twice too; two
 paths that share only a prefix (`In.A: 1, In.B: 2`) set two fields, as above,
 and so do two indexes the rule reads as different values (`Lines[0].A`,
 `Lines[1].A`). In an `is { … }` two conditions on one field are one condition
-joined with `&&` (`Qty: > 0 && < 5`, §6.3.1). A name the record does not
+joined with `&&` (`Qty: > 0 && < 5`, §6.3.1). A construction, an `example`,
+an `init { … }` and a tag's arguments build a record from nothing, so no value
+holds the other fields a path would keep: a path there (`H.P: 1`) is
+**`TRULIC2010`** at the path. Set the field whole, `H: Holder { P: 1 }`. A
+path into a list or a map (`Items[0]: 1`) is no field name there and does not
+parse. A name the record does not
 declare is **`TRULIC2010`** at the name, at each segment of a path, and the
 help lists the declared fields with a "did you mean" when one is close. The
 record is the base's type in a `with`, the shape or the entity a construction

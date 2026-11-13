@@ -90,6 +90,56 @@ public class FieldNameAnalyzerTests
         Assert.Equal(help, diagnostic.Help);
     }
 
+    /// <summary>§5.6: a list that builds its record sets each field whole, so
+    /// a path there is refused once, at the path, even where it also runs
+    /// through a field the list sets whole.</summary>
+    [Theory]
+    [InlineData("shape Box {\n  I: Item\n\n  example Ex {\n    I.Qty: 1\n  }\n}",
+        "Example 'Ex' sets 'I.Qty', a path; it builds the record, so it sets each field whole.", "I", 17, 5)]
+    [InlineData("pure G(): Item {\n  return Item { Qty: 1, In: Inner { A: 1, B: 2 }, In.A: 3, Lines: [] };\n}",
+        "This construction sets 'In.A', a path; it builds the record, so it sets each field whole.", "In", 14, 51)]
+    [InlineData("shape Box {\n  N: Integer\n  In: Inner\n\n  transitions {\n    init { N: 0, In.O.A: 1 }\n  }\n}",
+        "The `init` of this `transitions` block sets 'In.O.A', a path; it builds the record, so it sets each field whole.", "In", 18, 18)]
+    [InlineData("tag Level {\n  N: Integer\n}\n@Level(N.X: 1)\nshape Box {\n  N: Integer\n}",
+        "The tag '@Level' sets 'N.X', a path; it builds the record, so it sets each field whole.", "N", 16, 8)]
+    public void APathInAListThatBuilds_IsRefusedAtThePath(
+        string declarations, string message, string head, int line, int column)
+    {
+        var diagnostic = Assert.Single(FieldDiagnostics(declarations));
+
+        Assert.Equal(DiagnosticCodes.InvalidFieldAccess, diagnostic.Code);
+        Assert.Equal(message, diagnostic.Message);
+        Assert.Equal($"set '{head}' whole with a value of its type; only a `with` sets a field through a path", diagnostic.Help);
+        Assert.Equal((line, column), (diagnostic.Location.Line, diagnostic.Location.Column));
+    }
+
+    /// <summary>A pattern and an expectation read their names, so a path
+    /// there is no path a build sets.</summary>
+    [Fact]
+    public void APathInAPatternOrAnExpectation_IsNotABuild()
+    {
+        Assert.Empty(FieldDiagnostics("""
+            error E {
+              Bad(In: Inner)
+            }
+            pure G(n: Integer): Item
+              rejects E
+              verify "v" {
+                (1) is { In.A: 1 }
+                (-1) rejects E.Bad { In.A: 1 }
+              }
+            {
+              if (n < 0) {
+                reject E.Bad { In: Inner { A: 1, B: 2 } };
+              }
+              return match Item { Qty: n, In: Inner { A: 1, B: 2 }, Lines: [] } {
+                Item { In.A: 1 } => Item { Qty: n, In: Inner { A: 1, B: 2 }, Lines: [] }
+                _ => Item { Qty: 0, In: Inner { A: 1, B: 2 }, Lines: [] }
+              };
+            }
+            """));
+    }
+
     /// <summary>An `is { … }` states one condition per field: two chains on
     /// one field are refused with the conjunction that joins them.</summary>
     [Fact]

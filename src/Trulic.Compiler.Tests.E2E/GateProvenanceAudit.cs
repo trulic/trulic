@@ -997,6 +997,10 @@ internal static class GateProvenanceAudit
             ["ExampleBlockQualifierShadowingE2ETests"] = new(
                 NoClaim, "",
                 "both polarities of one defect, each on its own module"),
+            ["ExamplePathGridTests"] = new(
+                StatedUnowned, "TheGrid_HasItsDeclaredSize",
+                "the path, host and value axes are hand-kept, and the class states that a kind the "
+                + "language adds is not crossed until a row names it"),
             ["ExternCallerPipelineTests"] = new(
                 NoClaim, "",
                 "one fixture and its control: the extern whose check clause calls a "
