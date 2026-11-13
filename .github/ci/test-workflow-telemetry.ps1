@@ -15,7 +15,7 @@ foreach ($lane in $lanes) {
     if ($body -notmatch 'CI_PERF_PR_HEAD:' -or $body -notmatch 'vars.CI_PERF_DISABLED') { throw 'Revision/emergency control absent' }
 }
 $e2e = ($lanes | Where-Object { $_.Groups[1].Value -eq 'e2e' }).Value
-foreach ($required in @('run: bash .github/ci/coverage-pair.sh', '--version 10.0.750501', 'dotnet-coverage collect -f cobertura -o coverage/e2e.xml')) {
+foreach ($required in @('run: bash .github/ci/coverage-pair.sh', '--version 10.0.750501', 'dotnet-coverage collect -f cobertura -o "coverage/e2e-${{ matrix.name }}.xml"')) {
     if (-not $e2e.Contains($required)) { throw "Missing $required" }
 }
 foreach ($required in @('bash .github/ci/test-sample-resources.sh', 'bash .github/ci/test-deep-active.sh', 'Summary.csproj -c Release -- --self-test', 'test-workflow-telemetry.ps1', 'test-resource-summary.ps1', 'test-coverage-pair.sh', 'test-recorder-budget.ps1')) {

@@ -77,6 +77,7 @@ Read this before changing compiler semantics, language constructs, dogfooded mod
 - Project-scoped suppressions live in `.editorconfig`, scoped by path, not in per-project `<NoWarn>`:
   - Runtime: CA1716, CA1715 — `Option` and `Result<T, E>` are intentional domain names matching Trulic language constructs
   - Compiler + LSP: CA1305, CA1310, CA1720 — code gen emits C# source text, not locale-sensitive user-facing strings
+  - Compiler only: CA5390, CA5403 — no encryption or certificate API appears in it (`CompilerCryptographyScopeTests`), and their data-flow analysis took most of its compile time
   - Test/Benchmark projects: CA1707, CA1852, CA1861, CA1822, CA2000 — test naming, inline data, xUnit instance methods, and short-lived fixture disposables
   - Benchmarks only, on top of those: CA1859 — the harness measures through interfaces deliberately, which is exactly what that rule objects to
   - Repo-wide: CA2007 (no synchronization context in the CLI/LSP/compiler)

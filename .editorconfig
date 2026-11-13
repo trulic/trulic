@@ -168,6 +168,13 @@ dotnet_diagnostic.CA1305.severity = none   # IFormatProvider
 dotnet_diagnostic.CA1310.severity = none   # StringComparison on culture-specific ops
 dotnet_diagnostic.CA1720.severity = none   # identifier contains type name
 
+# Compiler: no certificate or encryption API appears in it
+# (CompilerCryptographyScopeTests), so the two hard-coded-secret rules find
+# nothing, and their data-flow analysis was most of the project's compile time.
+[src/Trulic.Compiler/**.cs]
+dotnet_diagnostic.CA5390.severity = none   # hard-coded encryption key
+dotnet_diagnostic.CA5403.severity = none   # hard-coded certificate
+
 # Runtime: Option and Result are domain types matching Trulic language
 # constructs; their names are deliberate.
 [src/Trulic.Runtime/**.cs]

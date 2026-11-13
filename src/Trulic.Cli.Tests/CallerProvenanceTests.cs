@@ -54,12 +54,27 @@ public sealed class CallerProvenanceTests(Xunit.Abstractions.ITestOutputHelper o
         finally { Directory.Delete(root, recursive: true); }
     }
 
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public async Task ProofReport_PreservesLatestHistoryAcrossProcesses(bool proofs, bool existingHistory)
+    // Each row runs the CLI in several child processes. xUnit v2 runs the rows
+    // of one class in sequence, so the rows run in one class per report option.
+    public sealed class WithoutProofReport
+    {
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        public Task ProofReport_PreservesLatestHistoryAcrossProcesses(bool proofs, bool existingHistory) =>
+            ProofReportPreservesLatestHistoryAcrossProcessesAsync(proofs, existingHistory);
+    }
+
+    public sealed class WithProofReport
+    {
+        [Theory]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public Task ProofReport_PreservesLatestHistoryAcrossProcesses(bool proofs, bool existingHistory) =>
+            ProofReportPreservesLatestHistoryAcrossProcessesAsync(proofs, existingHistory);
+    }
+
+    private static async Task ProofReportPreservesLatestHistoryAcrossProcessesAsync(bool proofs, bool existingHistory)
     {
         var root = Path.Combine(Path.GetTempPath(), "trulic-proof-history-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);

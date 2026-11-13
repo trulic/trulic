@@ -208,10 +208,31 @@ jobs:
             coverage/lsp.xml
           retention-days: 1
 
+  # The emit-and-execute suite, sharded across independent runners like
+  # `verification` below. A named shard holds the test classes whose names
+  # start with one of its letters. Each term ends one letter after the
+  # namespace, so no class matches two shards, and `rest` is the exact
+  # complement of the named shards, so a class under a new letter or outside
+  # the namespace still runs. The letters split the suite time that a
+  # pull-request run measured into three even parts. Merging the per-shard
+  # cobertura reports unions their coverage back to the whole-suite signal.
+  # WorkflowCoverageMergeTests.E2EShards_AreDisjointAndComplete holds this line.
   e2e:
     # Skips drafts; see the `types` note above.
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: hip
+            filter: "FullyQualifiedName~Trulic.Compiler.Tests.E2E.H|FullyQualifiedName~Trulic.Compiler.Tests.E2E.I|FullyQualifiedName~Trulic.Compiler.Tests.E2E.P"
+          - name: bcfgmnqsv
+            filter: "FullyQualifiedName~Trulic.Compiler.Tests.E2E.B|FullyQualifiedName~Trulic.Compiler.Tests.E2E.C|FullyQualifiedName~Trulic.Compiler.Tests.E2E.F|FullyQualifiedName~Trulic.Compiler.Tests.E2E.G|FullyQualifiedName~Trulic.Compiler.Tests.E2E.M|FullyQualifiedName~Trulic.Compiler.Tests.E2E.N|FullyQualifiedName~Trulic.Compiler.Tests.E2E.Q|FullyQualifiedName~Trulic.Compiler.Tests.E2E.S|FullyQualifiedName~Trulic.Compiler.Tests.E2E.V"
+          - name: rest
+            filter: "FullyQualifiedName!~Trulic.Compiler.Tests.E2E.H&FullyQualifiedName!~Trulic.Compiler.Tests.E2E.I&FullyQualifiedName!~Trulic.Compiler.Tests.E2E.P&FullyQualifiedName!~Trulic.Compiler.Tests.E2E.B&FullyQualifiedName!~Trulic.Compiler.Tests.E2E.C&FullyQualifiedName!~Trulic.Compiler.Tests.E2E.F&FullyQualifiedName!~Trulic.Compiler.Tests.E2E.G&FullyQualifiedName!~Trulic.Compiler.Tests.E2E.M&FullyQualifiedName!~Trulic.Compiler.Tests.E2E.N&FullyQualifiedName!~Trulic.Compiler.Tests.E2E.Q&FullyQualifiedName!~Trulic.Compiler.Tests.E2E.S&FullyQualifiedName!~Trulic.Compiler.Tests.E2E.V"
+
     env:
       CI_PERF_DISABLED: ${{ vars.CI_PERF_DISABLED || '0' }}
       CI_PERF_PR_HEAD: ${{ github.event.pull_request.head.sha }}
@@ -269,21 +290,22 @@ jobs:
           dotnet build src/Trulic.sln --no-restore -c Release $CI_PERF_BUILD_ARGS
 
       - name: Documentation checks
-        if: steps.changes.outputs.run != 'true' && steps.changes.outputs.docs == 'true'
+        # One shard runs the documentation-only checks.
+        if: steps.changes.outputs.run != 'true' && steps.changes.outputs.docs == 'true' && matrix.name == 'rest'
         run: |
           dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release \
             --filter 'FullyQualifiedName~Doc|FullyQualifiedName~Citation|FullyQualifiedName~Prose|FullyQualifiedName~AdrNumbering|FullyQualifiedName~Readme|FullyQualifiedName~EmittedCodeInferenceGate|FullyQualifiedName~ExtensionReceiverCorrespondence|FullyQualifiedName~ForeignSpellingResidual|FullyQualifiedName~MutationBlindSpotMap|FullyQualifiedName~RetiredTransitionVocabulary|FullyQualifiedName~TemporalMemberTable|FullyQualifiedName~TypedTableTotality|FullyQualifiedName~UnfalsifiableSurfaceTaxonomy|FullyQualifiedName~HarnessAltitudeAuditTests|FullyQualifiedName~OutputValidationInventoryTests|FullyQualifiedName~CheckVerdictConvergenceTests|FullyQualifiedName~NumericRuntimeUpgradeDocTests' \
             -- RunConfiguration.TreatNoTestsAsError=true
 
       - name: Reference documentation checks
-        if: steps.changes.outputs.run != 'true' && steps.changes.outputs.docs == 'true'
+        if: steps.changes.outputs.run != 'true' && steps.changes.outputs.docs == 'true' && matrix.name == 'rest'
         run: |
           dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj --no-build -c Release \
             --filter 'FullyQualifiedName~DiagnosticCodeContractTests|FullyQualifiedName~ParseCodeVocabularyTests|FullyQualifiedName~IntrinsicReferenceTableTests|FullyQualifiedName~GrammarKeywordCoverageTests' \
             -- RunConfiguration.TreatNoTestsAsError=true
 
       - name: CLI documentation checks
-        if: steps.changes.outputs.run != 'true' && steps.changes.outputs.docs == 'true'
+        if: steps.changes.outputs.run != 'true' && steps.changes.outputs.docs == 'true' && matrix.name == 'rest'
         run: |
           dotnet test src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj --no-build -c Release \
             --filter 'FullyQualifiedName~Trulic.Cli.Tests.ProofArtifactCommandTests.ProofCheckResultSchema_MatchesTheCompleteSerializedShape' \
@@ -308,13 +330,14 @@ jobs:
         # inherited from the runner image. This run also carries the
         # docs-snippets gate (ADR-0017): DocSnippetGateTests and
         # DocsSnippetsCompilationTests live in this project, so no other job
-        # repeats them.
+        # repeats them. TreatNoTestsAsError fails a shard whose filter selects
+        # no test.
         env:
           TZ: UTC
         run: |
           source .github/ci/measure.sh
-          dotnet-coverage collect -f cobertura -o coverage/e2e.xml \
-            "dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release $CI_PERF_TEST_ARGS"
+          dotnet-coverage collect -f cobertura -o "coverage/e2e-${{ matrix.name }}.xml" \
+            "dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release --filter \"${{ matrix.filter }}\" $CI_PERF_TEST_ARGS -- RunConfiguration.TreatNoTestsAsError=true"
 
       - name: Summarize performance evidence
         if: always() && (steps.changes.outputs.run == 'true' || steps.changes.outputs.docs == 'true')
@@ -326,7 +349,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: ci-performance-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ci-performance-${{ github.job }}-${{ matrix.name }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: artifacts/ci-performance-telemetry/
           if-no-files-found: ignore
           retention-days: 7
@@ -337,7 +360,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: crash-dumps-e2e-${{ github.run_id }}-${{ github.run_attempt }}
+          name: crash-dumps-e2e-${{ matrix.name }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             dumps/**
             **/*.dmp
@@ -348,8 +371,8 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: coverage-e2e
-          path: coverage/e2e.xml
+          name: coverage-e2e-${{ matrix.name }}
+          path: coverage/e2e-${{ matrix.name }}.xml
           retention-days: 1
 
   # The Trulic gate (#922): the one job that runs the trulic CLI over the whole
@@ -540,9 +563,9 @@ jobs:
   # System.DateTime.MinValue, which is the crash in #724; -11 is the deep negative
   # side, where the same conversion moves an instant the other way and no
   # underflow hides the defect. UTC is the control: a cell that passes only
-  # there is a cell that reads the machine. The control is the `e2e` job's
-  # test step, which runs the same suite with `TZ: UTC`, so this matrix holds
-  # only the two extremes rather than a third copy of that run.
+  # there is a cell that reads the machine. The control is the test step of
+  # the `e2e` shards, which together run the same suite with `TZ: UTC`, so this
+  # matrix holds only the two extremes rather than a third copy of that run.
   #
   # No coverage is collected. These are the same tests the `e2e` job already
   # measured, so a second copy would only duplicate rows in the merged report.
@@ -715,7 +738,7 @@ jobs:
 
   # Merge every suite's cobertura report and enforce the coverage thresholds.
   # This is the job branch protection gates on ("test"): it is green only when
-  # `suites`, `e2e`, `trulic`, every `verification` shard and the `no-solver-probe` gate passed
+  # `suites`, every `e2e` shard, `trulic`, every `verification` shard and the `no-solver-probe` gate passed
   # and the unioned coverage clears the line and branch thresholds. `timezone` is
   # not in `needs`: it runs on main pushes only, where nothing gates on this job.
   test:
@@ -783,7 +806,7 @@ jobs:
       - name: Require complete coverage inputs
         if: steps.changes.outputs.run == 'true'
         env:
-          EXPECTED: coverage/unit.xml coverage/lsp.xml coverage/e2e.xml coverage/verification-smt.xml coverage/verification-rest.xml
+          EXPECTED: coverage/unit.xml coverage/lsp.xml coverage/e2e-hip.xml coverage/e2e-bcfgmnqsv.xml coverage/e2e-rest.xml coverage/verification-smt.xml coverage/verification-rest.xml
         run: |
           printf '%s\n' $EXPECTED | sort > expected-inputs.txt
           find coverage -type f -print | sort > actual-inputs.txt
