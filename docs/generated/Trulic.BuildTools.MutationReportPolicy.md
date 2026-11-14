@@ -8,7 +8,7 @@
 
 Whether a status contributes to the detected count.
 
-**Rule:** `status == "Killed" \|\| status == "Timeout"`
+**Rule:** `status == "Killed" || status == "Timeout"`
 
 **Verified behaviors:**
 
@@ -29,7 +29,7 @@ Whether a status contributes to the detected count.
 
 Whether a status contributes to the score denominator.
 
-**Rule:** `Detected(status) \|\| status == "Survived" \|\| status == "NoCoverage"`
+**Rule:** `Detected(status) || status == "Survived" || status == "NoCoverage"`
 
 **Verified behaviors:**
 
@@ -102,7 +102,7 @@ Only an aggregate without faults may rewrite the publication surface.
 
 ### `pure Complete(status: String): Boolean`
 
-**Rule:** `Scored(status) \|\| status == "CompileError" \|\| status == "Ignored"`
+**Rule:** `Scored(status) || status == "CompileError" || status == "Ignored"`
 
 **Verified behaviors:**
 

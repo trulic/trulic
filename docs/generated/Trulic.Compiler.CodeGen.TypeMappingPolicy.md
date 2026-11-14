@@ -126,7 +126,7 @@ Bytes stays orderless although its host wrapper could gain unrelated members.
 
 Field types that need Trulic wire handling or exact numeric validation.
 
-**Rule:** `opaque \|\| name == "Map" \|\| name == "Rational" \|\| name == "Decimal"`
+**Rule:** `opaque || name == "Map" || name == "Rational" || name == "Decimal"`
 
 **Verified behaviors:**
 

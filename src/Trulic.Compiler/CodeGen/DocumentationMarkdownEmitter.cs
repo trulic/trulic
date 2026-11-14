@@ -535,7 +535,7 @@ public static class DocumentationMarkdownEmitter
             sb.Append("<a id=\"").Append(check.Anchor.Substring(1)).Append("\"></a>")
               .Append('`').Append(check.Label).Append("` ");
         }
-        sb.Append('`').Append(EscapePipe(check.Condition)).Append("` rejects `").Append(EscapePipe(check.Rejects)).Append('`');
+        sb.Append('`').Append(check.Condition).Append("` rejects `").Append(check.Rejects).Append('`');
         if (check.Because is not null)
             sb.Append(" — ").Append(EscapePipe(page.Link(check.Because)));
         sb.Append('\n');
@@ -852,7 +852,7 @@ public static class DocumentationMarkdownEmitter
             {
                 sb.Append("**Verified through callers:** ").Append(EscapePipe(callers.Summary)).Append("\n\n");
                 foreach (var quote in callers.Quotes)
-                    sb.Append("- `").Append(EscapePipe(quote)).Append("`\n");
+                    sb.Append("- `").Append(quote).Append("`\n");
                 sb.Append('\n');
             }
 
@@ -876,7 +876,7 @@ public static class DocumentationMarkdownEmitter
         switch (rule)
         {
             case DocRule.Formula { Text: var text } when !ValueText(text).Contains('\n'):
-                sb.Append("**Rule:** `").Append(EscapePipe(ValueText(text))).Append("`\n\n");
+                sb.Append("**Rule:** `").Append(ValueText(text)).Append("`\n\n");
                 break;
             case DocRule.Formula formula:
                 sb.Append("**Rule:**\n\n");
@@ -892,7 +892,7 @@ public static class DocumentationMarkdownEmitter
                     sb.Append("_No run joined these rows to examples._\n\n");
                 break;
             case DocRule.Cases cases:
-                sb.Append("**Rule:** cases of ").Append(CodeCell(cases.Subject)).Append("\n\n");
+                sb.Append("**Rule:** cases of ").Append(CodeSpan(cases.Subject)).Append("\n\n");
                 WriteTable(sb,
                     [("case", "---", false), ("when", "---", true), ("result", "---", false), ("shown by", "---", true)],
                     [.. cases.Arms.Select(arm => new[]
@@ -916,8 +916,13 @@ public static class DocumentationMarkdownEmitter
     }
 
     /// <summary>A rule's value as code in a table cell: its lines joined by spaces.</summary>
-    private static string CodeCell(DocValue value) =>
-        "`" + EscapePipe(Regex.Replace(ValueText(value), @"\s*\n\s*", " ")) + "`";
+    private static string CodeCell(DocValue value) => CodeSpan(value, tableCell: true);
+
+    private static string CodeSpan(DocValue value, bool tableCell = false)
+    {
+        var text = Regex.Replace(ValueText(value), @"\s*\n\s*", " ");
+        return "`" + (tableCell ? EscapePipe(text) : text) + "`";
+    }
 
     /// <summary>Source as a fenced block whose fence no line of the source can close.</summary>
     private static void WriteCode(StringBuilder sb, string code)
@@ -1104,7 +1109,7 @@ public static class DocumentationMarkdownEmitter
         WriteBuiltFrom(sb, graph);
         if (graph.Init is { Count: > 0 } record)
             sb.Append("**Initial record:** ")
-              .Append(string.Join(", ", record.Select(assignment => $"`{EscapePipe(assignment.Path + ": " + assignment.Value)}`")))
+              .Append(string.Join(", ", record.Select(assignment => $"`{assignment.Path + ": " + assignment.Value}`")))
               .Append("\n\n");
         if (graph.WholeRecord)
             WriteRecordCommands(sb, graph.Commands);
@@ -1349,14 +1354,14 @@ public static class DocumentationMarkdownEmitter
     private static string? NotAllowedSentence(DocNotAllowed? notAllowed) => notAllowed switch
     {
         null => null,
-        { State: { } state } => $"`{notAllowed.Command}` is not allowed while `{EscapePipe(state)}`",
-        _ => $"`{notAllowed.Command}` is not allowed on `{EscapePipe(notAllowed.Record ?? "")}`",
+        { State: { } state } => $"`{notAllowed.Command}` is not allowed while `{state}`",
+        _ => $"`{notAllowed.Command}` is not allowed on `{notAllowed.Record ?? ""}`",
     };
 
     /// <summary>
     /// A row as a single-line Markdown bullet body: its inputs as code, its
     /// expectation as written, and the type of each value whose text does
-    /// not name it (#1241, D5). Each <c>|</c> is escaped so table cells survive.
+    /// not name it (#1241, D5). Code spans retain their literal text.
     /// </summary>
     private static string FormatVerifyAssertion(DocAssertion assertion)
     {
@@ -1366,9 +1371,9 @@ public static class DocumentationMarkdownEmitter
         var inputBlock = assertion.From is { } from
             ? $"{inputs[0]} from {from}"
             : inputs.Count == 1 ? inputs[0] : $"({string.Join(", ", inputs)})";
-        var inferred = assertion.Inferred.Select(value => $"`{EscapePipe(value.Value)}: {value.Type}`").Distinct(StringComparer.Ordinal).ToList();
+        var inferred = assertion.Inferred.Select(value => $"`{value.Value}: {value.Type}`").Distinct(StringComparer.Ordinal).ToList();
         var suffix = inferred.Count == 0 ? "" : " — inferred: " + string.Join(", ", inferred);
-        return $"`{EscapePipe(inputBlock)}` {EscapePipe(FormatExpected(assertion.Expected))}{suffix}";
+        return $"`{inputBlock}` {EscapePipe(FormatExpected(assertion.Expected))}{suffix}";
     }
 
     /// <summary>

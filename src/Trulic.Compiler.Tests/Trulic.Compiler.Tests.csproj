@@ -38,6 +38,7 @@
     <Content Include="CodeGen/Fixtures/full-coverage.doc.json" CopyToOutputDirectory="PreserveNewest" Condition="Exists('CodeGen/Fixtures/full-coverage.doc.json')" />
     <Content Include="CodeGen/Fixtures/full-coverage.doc.md" CopyToOutputDirectory="PreserveNewest" Condition="Exists('CodeGen/Fixtures/full-coverage.doc.md')" />
     <Content Include="CodeGen/Fixtures/full-coverage.doc.html" CopyToOutputDirectory="PreserveNewest" Condition="Exists('CodeGen/Fixtures/full-coverage.doc.html')" />
+    <Content Include="CodeGen/Fixtures/pipe-*" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="CodeGen/Fixtures/degenerate.trulic" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="CodeGen/Fixtures/degenerate.doc.json" CopyToOutputDirectory="PreserveNewest" Condition="Exists('CodeGen/Fixtures/degenerate.doc.json')" />
     <Content Include="CodeGen/Fixtures/degenerate.doc.md" CopyToOutputDirectory="PreserveNewest" Condition="Exists('CodeGen/Fixtures/degenerate.doc.md')" />

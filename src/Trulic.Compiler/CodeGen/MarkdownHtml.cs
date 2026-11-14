@@ -133,13 +133,13 @@ internal static class MarkdownHtml
                 i += 2;
                 output.Add("<table>");
                 output.Add("<thead>");
-                output.Add("<tr>" + string.Concat(header.Select((c, k) => $"<th{AlignAt(alignments, k)}>{Inline(c, options)}</th>")) + "</tr>");
+                output.Add("<tr>" + string.Concat(header.Select((c, k) => $"<th{AlignAt(alignments, k)}>{Inline(c, options, tableCell: true)}</th>")) + "</tr>");
                 output.Add("</thead>");
                 output.Add("<tbody>");
                 while (i < end && lines[i].TrimStart().StartsWith("|", StringComparison.Ordinal))
                 {
                     var cells = Cells(lines[i++]);
-                    output.Add("<tr>" + string.Concat(cells.Select((c, k) => $"<td{AlignAt(alignments, k)}>{Inline(c, options)}</td>")) + "</tr>");
+                    output.Add("<tr>" + string.Concat(cells.Select((c, k) => $"<td{AlignAt(alignments, k)}>{Inline(c, options, tableCell: true)}</td>")) + "</tr>");
                 }
                 output.Add("</tbody>");
                 output.Add("</table>");
@@ -290,7 +290,7 @@ internal static class MarkdownHtml
 
     /// <summary>Renders inline Markdown: code spans, links, strong and
     /// emphasis, and backslash escapes. Everything else is escaped text.</summary>
-    internal static string Inline(string text, Options options)
+    internal static string Inline(string text, Options options, bool tableCell = false)
     {
         var sb = new StringBuilder(text.Length + 16);
         var i = 0;
@@ -312,7 +312,7 @@ internal static class MarkdownHtml
                     var code = text.Substring(i + run, close - i - run);
                     if (code.Length >= 2 && code[0] == ' ' && code[code.Length - 1] == ' ' && code.Trim().Length > 0)
                         code = code.Substring(1, code.Length - 2);
-                    sb.Append("<code>").Append(Text(code.Replace("\\|", "|"))).Append("</code>");
+                    sb.Append("<code>").Append(Text(tableCell ? code.Replace("\\|", "|") : code)).Append("</code>");
                     i = close + run;
                     continue;
                 }
@@ -327,7 +327,7 @@ internal static class MarkdownHtml
                 i += anchor.Length;
                 continue;
             }
-            if (c == '[' && TryLink(text, i, options, out var link, out var after))
+            if (c == '[' && TryLink(text, i, options, tableCell, out var link, out var after))
             {
                 sb.Append(link);
                 i = after;
@@ -338,7 +338,7 @@ internal static class MarkdownHtml
                 var close = FindDelimiter(text, i + 2, "**");
                 if (close > i + 2)
                 {
-                    sb.Append("<strong>").Append(Inline(text.Substring(i + 2, close - i - 2), options)).Append("</strong>");
+                    sb.Append("<strong>").Append(Inline(text.Substring(i + 2, close - i - 2), options, tableCell)).Append("</strong>");
                     i = close + 2;
                     continue;
                 }
@@ -352,7 +352,7 @@ internal static class MarkdownHtml
                     close = FindDelimiter(text, close + 1, c.ToString());
                 if (close > i + 1 && !char.IsWhiteSpace(text[close - 1]))
                 {
-                    sb.Append("<em>").Append(Inline(text.Substring(i + 1, close - i - 1), options)).Append("</em>");
+                    sb.Append("<em>").Append(Inline(text.Substring(i + 1, close - i - 1), options, tableCell)).Append("</em>");
                     i = close + 1;
                     continue;
                 }
@@ -363,7 +363,7 @@ internal static class MarkdownHtml
         return sb.ToString();
     }
 
-    private static bool TryLink(string text, int start, Options options, out string html, out int after)
+    private static bool TryLink(string text, int start, Options options, bool tableCell, out string html, out int after)
     {
         html = "";
         after = start;
@@ -371,7 +371,7 @@ internal static class MarkdownHtml
         if (close < 0 || close + 1 >= text.Length || text[close + 1] != '(') return false;
         var end = ClosingParen(text, close + 2);
         if (end < 0) return false;
-        var label = Inline(text.Substring(start + 1, close - start - 1), options);
+        var label = Inline(text.Substring(start + 1, close - start - 1), options, tableCell);
         var url = text.Substring(close + 2, end - close - 2).Trim();
         after = end + 1;
         var target = Target(url, options);

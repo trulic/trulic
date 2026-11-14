@@ -17,6 +17,37 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class EmittedCodeExecutionTests
 {
+    [Fact]
+    public void PipeDocumentationFixture_CompilesAndRunsEveryDeclaredRow()
+    {
+        var source = """
+            module Probe.Pipes
+            pure Formula(a: Boolean, b: Boolean): Boolean
+              verify "values" { (a: false, b: false) == false
+                (a: true, b: false) == true }
+            { return a || b; }
+            pure Cases(a: Boolean, b: Boolean): Boolean
+              verify "arms" { (a: false, b: false) == false
+                (a: true, b: false) == true }
+            { return match a || b { true => true
+                false => false }; }
+            pure Literal(): String
+              verify "literal" { () == "a\\|b" }
+            { return "a\\|b"; }
+
+            type Gate: Boolean
+              check value || value rejects InvalidGate("a|b")
+              verify "gate" {
+                (false) rejects InvalidGate
+                (true) == true
+              }
+            """;
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        var rows = VerifyPredicateEmitGridTests.RunVerifyRows(source);
+        Assert.Equal(7, rows.Count);
+        Assert.All(rows, row => Assert.Equal(VerifyOutcome.Pass, row.Outcome));
+    }
+
     [Theory]
     [InlineData("shape", "Decimal", "0.1234567890123456789012345678901")]
     [InlineData("entity", "Decimal", "0.1234567890123456789012345678901")]
