@@ -1170,6 +1170,17 @@ internal static class GateProvenanceAudit
                 + "matches and destructures type cases beside an inline case, a container case and "
                 + "a join at the union, asserted running; the tagged wire form round-tripped through "
                 + "Parse and the converter; an overlap, a bare type parameter and a two-case use refused"),
+            ["DeclaredSlotCompatibilityGridTests"] = new(
+                StatedUnowned, "TheGrid_HasItsDeclaredSize",
+                "EveryValuePosition_HasACellOrADecline crosses the positions against "
+                + "ValueSlotTypingE2ETests.ValuePositions, every node-carrying AST property not declined there, "
+                + "read by reflection; the contexts within one position (the binder's slot sites: a call's "
+                + "parameter, a variant's payload, a transition update) are hand-kept, which the class states, "
+                + "so a context the binder adds needs a cell written by hand"),
+            ["DeclaredSlotEqualityJoinGridTests"] = new(
+                StatedUnowned, "EveryAxis_IsCrossedInFull",
+                "The holder, branch and depth axes are hand-kept, as the class states. "
+                + "The product is crossed in full; a result holder added to ResultFlow needs a cell by hand"),
             ["DeclaredTypeSlotE2ETests"] = new(
                 NoClaim, "",
                 "named cells for #1198, #1200, #1205 and #1206: a value of another declaration at a "

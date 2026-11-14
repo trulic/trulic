@@ -143,7 +143,8 @@ public sealed class ContractValidator
         var actual = Binding.ExpressionTypes.Read(
             value, emptyNames, emptyTypes, boundTypes: null, analysis);
         var required = analysis.BindType(alias.BaseType);
-        if (actual is null || required is null || analysis.ValueFitsSlot(actual, required))
+        if (actual is null || required is null || analysis.ValueFitsSlot(actual, required)
+            || Binding.ConversionLattice.Judge(actual, required, analysis) is not null)
             return;
         AddAliasVerifyError(
             $"The {position} of a verify row on type alias '{alias.Name}' has type "
