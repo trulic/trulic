@@ -35,9 +35,11 @@ public static class CallArityAnalyzer
     /// <summary>
     /// The subject keyword in a function's rows, a <c>forall</c> row too, past
     /// the leading application the row-input rules judge: <c>it(args)</c>
-    /// passes one argument for each parameter, and a bare <c>it</c> that
-    /// <see cref="SubjectApplicationLowerer.AppliedFunction"/> does not apply is
-    /// refused rather than read as a call.
+    /// takes the count the row's inputs take, one argument for each parameter
+    /// and then up to one for each capability
+    /// (<see cref="Typer.PositionalRowSlot(FunctionDecl, int)"/>), and a bare
+    /// <c>it</c> that <see cref="SubjectApplicationLowerer.AppliedFunction"/>
+    /// does not apply is refused rather than read as a call.
     /// </summary>
     private static void SubjectApplications(ModuleDecl module, List<Diagnostic> diagnostics)
     {
@@ -52,10 +54,12 @@ public static class CallArityAnalyzer
     {
         if (node is CallExpr { Target: ItExpr } application)
         {
-            if (application.Arguments.Count != underTest.Params.Count)
+            var written = application.Arguments.Count;
+            if (written < underTest.Params.Count
+                || (written > 0 && Typer.PositionalRowSlot(underTest, written - 1) is null))
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.FunctionCallArity,
-                    $"'{underTest.Name}' takes {Count(underTest.Params.Count)}, and this call passes {application.Arguments.Count}.",
+                    $"'{underTest.Name}' takes {Takes(underTest)}, and this call passes {written}.",
                     DiagnosticSeverity.Error,
                     application.Location));
             foreach (var argument in application.Arguments)
@@ -65,13 +69,21 @@ public static class CallArityAnalyzer
         if (node is ItExpr && SubjectApplicationLowerer.AppliedFunction(node, underTest) is null)
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.FunctionCallArity,
-                $"'{underTest.Name}' takes {Count(underTest.Params.Count)}, and a bare `it` passes none; "
+                $"'{underTest.Name}' takes {Takes(underTest)}, and a bare `it` passes none; "
                 + "write `it(…)` with one argument for each parameter.",
                 DiagnosticSeverity.Error,
                 node.Location));
         foreach (var child in AstWalk.EvaluatedChildren(node))
             WalkSubject(child, underTest, diagnostics);
     }
+
+    private static string Takes(FunctionDecl function) =>
+        function.Capabilities.Count switch
+        {
+            0 => Count(function.Params.Count),
+            1 => $"{Count(function.Params.Count)} and up to 1 capability",
+            var capabilities => $"{Count(function.Params.Count)} and up to {capabilities} capabilities",
+        };
 
     /// <summary>The head of each transition row: it names the block's entry,
     /// whose arity <see cref="TransitionAnalyzer"/> judges, and not a function
