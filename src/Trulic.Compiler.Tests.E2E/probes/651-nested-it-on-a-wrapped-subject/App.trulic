@@ -11,9 +11,9 @@ module App
 //
 // Analysis reads `it(args)` as a call to the function under test too, so it
 // judges the same handling form: the arms leave the kind `Bad` uncovered, which
-// is the warning TRULIC2077. An emitting subject still fails through
-// `DomainOutcome<bool>`; `SubjectApplicationEmissionPhaseE2ETests` holds that
-// whole grid.
+// is the warning TRULIC2077. Over an emitting subject the call has no handling
+// form and the row carries no intents, so it is TRULIC2141;
+// `SubjectApplicationEmissionPhaseE2ETests` holds that whole grid.
 
 error Err {
   Bad

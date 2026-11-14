@@ -1905,7 +1905,10 @@ public static class DiagnosticCodes
     /// the emitter lowers verbatim and the solver reads as one, so the
     /// call-site lowering has no statement to hoist the call ahead of; the
     /// position is refused here rather than reaching the host compiler as
-    /// its wrapper.
+    /// its wrapper. The other positions lowered as values with no channel
+    /// take the same code: a transition's <c>with</c> and target payload, a
+    /// fact, a block's <c>init</c>, a <c>verify</c> row and an <c>example</c>
+    /// value (language reference §4.3).
     /// </summary>
     public const string EffectfulCallInCheckClause = "TRULIC2141";
 

@@ -5622,21 +5622,30 @@ The remedy is the statement form of `if` or `match`, whose blocks propagate on
 their own; a `let` before the expression also works, and it runs the call on
 every path, which is a different program when the test was meant to gate it.
 
-Two kinds of position are outside this lowering, and both refuse the call. A
-`check` clause is lowered as a plain predicate, with no statement to hoist a
-call ahead of, so a rejecting or emitting call anywhere in a `check` condition
-is refused with **`TRULIC2141`** (`probes/694-an-effectful-call-in-a-check-clause`):
-in a function's `check`, a callee rejecting on the function's channel or
-emitting; in the `check` of a type alias, a shape, an entity or a transition
-arrow, which carries no channel, a callee rejecting on any channel or emitting.
-A transition arrow's target payload and `with` values, every position of a
-fact, and a block's `init { … }` record are lowered as values too, and a fact
-and the record seed carry no intents, so a rejecting or emitting call there is
-**`TRULIC2141`** as well (`probes/694-a-fact-calls-an-emitting-function`),
-outside the handling form below. A civil conversion that rejects
-(`at.at(zone)`, §3.1) is such a call: where the position carries no channel,
-a `with` value or the `check` of a declaration, it is **`TRULIC2141`** at the
-conversion. Bind the call in a function body and test its value there.
+Some positions are outside this lowering, and each refuses a rejecting or
+emitting call with **`TRULIC2141`** at the call, outside the handling form
+(§4.2). A `check` clause is lowered as a plain predicate, with no statement to
+hoist a call ahead of (`probes/694-an-effectful-call-in-a-check-clause`): a
+function's `check` refuses a callee rejecting on the function's channel or
+emitting, and the `check` of a type alias, a shape, an entity or a transition
+arrow, which carries no channel, refuses a callee rejecting on any channel or
+emitting. The other positions are lowered as values with no channel and no
+intents, so they refuse a callee rejecting on any channel or emitting: a
+transition arrow's target payload and `with` values, every position of a fact,
+a block's `init { … }` record (`probes/694-a-fact-calls-an-emitting-function`),
+a `verify` row and an `example` value (`VerifyRowEffectfulCallGridTests`). A
+civil conversion that rejects (`at.at(zone)`, §3.1) is such a call in each of
+these positions. The remedy depends on the position: in a `check`, a `with`,
+a target payload, a fact or an `init` record, bind the call in a function body
+and test its value there; in a row or an example value, write the value the call returns, or a `match` over a call that
+has a handling form, with an arm for each kind:
+`(6) == match One(3) { E.Zero => 0, E.Bad(w) => 0, v => v }`.
+In a row the refusal covers each input, the `==` or ordering value, an
+`is { … }` field or predicate, an `emits` value and a `rejects` payload, in the rows of a
+function, an alias and a `transitions` block; the subject keyword applied,
+`it(3)` or a bare `it` over a function that takes no arguments, is judged as
+the call to the function under test; and a `verify … forall` row is not
+lowered (§6.9).
 
 A rejecting call that does not emit and is the SUBJECT of a `match` is the
 handling form (§4.2) and is not propagated: its arms see the kinds and the
@@ -7058,7 +7067,11 @@ domain names. Neither replaces explicit labels at the call-shaped row.
 ### 6.1.1 Comparison Expectations
 
 Verify inputs and expected values do not bind the enclosing function's parameters.
-This includes fields of a constructed expectation. A whole-subject `is { … }`
+This includes fields of a constructed expectation. A row's input is a value,
+and a call in a row that rejects or emits is refused outside the handling form
+(§4.3): write the value the call returns, or a `match` over a call that has a
+handling form (§4.2); to test with a value a rejecting function builds, test
+the composition in a function of its own. A whole-subject `is { … }`
 predicate reads fields of its result; its local binders take precedence.
 `UndefinedReferenceAnalyzerTests.ClosedRoots_DoNotInheritUnrelatedValueBindings`
 and `VerifyPredicateEmitGridTests` pin these scopes.

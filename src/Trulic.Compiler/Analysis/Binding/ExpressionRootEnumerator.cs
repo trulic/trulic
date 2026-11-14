@@ -22,6 +22,12 @@ internal readonly record struct ExpressionRoot(
     /// the row's point, not a sure failure (#751).</summary>
     public bool RejectsRowInput { get; init; }
 
+    /// <summary>The root's own node names a form rather than calling one: a
+    /// <c>rejects</c> row's member (<c>F.Big(…)</c>) or a transition row's head,
+    /// which the parser synthesizes from the entry name. Only its arguments are
+    /// evaluated.</summary>
+    public bool PayloadOnly { get; init; }
+
     /// <summary>The names at a transition's root that read a field of the
     /// record it runs on (<see cref="CodeRoot.HostFields"/>), which the typed
     /// table records as fields, not parameters.</summary>
@@ -132,6 +138,16 @@ internal static class ExpressionRootEnumerator
     /// </summary>
     public static IEnumerable<ExpressionRoot> EmittedRoots(ModuleDecl module, IReadOnlyList<ModuleDecl>? modules = null) =>
         Roots(module, RootFilter.Emitted, modules);
+
+    /// <summary>The <c>verify</c> rows of <paramref name="decl"/> an emitter
+    /// lowers, as <see cref="EmittedRoots"/> takes them, one declaration at a
+    /// time.</summary>
+    internal static IEnumerable<ExpressionRoot> EmittedSpecificationRoots(AstNode decl) =>
+        SpecificationRoots(decl, RootFilter.Emitted);
+
+    /// <summary>The <c>example</c> values of <paramref name="decl"/>
+    /// (<see cref="ExampleRoots"/>).</summary>
+    internal static IEnumerable<ExpressionRoot> ExampleValueRoots(AstNode decl) => ExampleRoots(decl);
 
     /// <summary>The executable roots, plus the non-executable roots
     /// <paramref name="filter"/> admits. The ONE body behind
@@ -559,14 +575,18 @@ internal static class ExpressionRootEnumerator
                 }
                 if (withheld?.Invoke(assertion, input) == true)
                     continue;
-                yield return new ExpressionRoot(input, scope, types) { RejectsRowInput = rejectsRow };
+                yield return new ExpressionRoot(input, scope, types)
+                {
+                    RejectsRowInput = rejectsRow,
+                    PayloadOnly = transitionRows && ReferenceEquals(input, assertion.TransitionHead()),
+                };
             }
 
             var expected = assertion.Expected;
             if (expected.EqualityValue is not null)
                 yield return new ExpressionRoot(expected.EqualityValue, scope, types) { Expectation = true };
             if (expected.RejectsValue is not null && !valueReferencesOnly)
-                yield return new ExpressionRoot(expected.RejectsValue, scope, types) { Expectation = true };
+                yield return new ExpressionRoot(expected.RejectsValue, scope, types) { Expectation = true, PayloadOnly = true };
             if (expected.EmitsValues is not null)
                 foreach (var emitted in expected.EmitsValues)
                     yield return new ExpressionRoot(emitted, scope, types) { Expectation = true };

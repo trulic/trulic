@@ -142,6 +142,21 @@ public static class SubjectApplicationLowerer
             Predicate = item.Predicate is null ? null : Rewrite(item.Predicate, mk),
         };
 
+    /// <summary>
+    /// The function <paramref name="node"/> applies with the subject keyword, or
+    /// null: <c>it(args)</c>, or a bare <c>it</c> when <paramref name="underTest"/>
+    /// takes no arguments (language reference §4.2). The handling form
+    /// (<c>UfcsRewriter</c>) and the effect check (<c>TypeChecker</c>) read this
+    /// one rule. <see cref="Rewrite"/> lowers every bare <c>it</c> as the
+    /// zero-argument application whatever the arity, because nothing refuses a
+    /// subject application of the wrong arity before code generation.
+    /// </summary>
+    internal static FunctionDecl? AppliedFunction(AstNode node, FunctionDecl? underTest) =>
+        underTest is not null
+        && (node is CallExpr { Target: ItExpr } || (node is ItExpr && underTest.Params.Count == 0))
+            ? underTest
+            : null;
+
     private static bool ExpectationContainsIt(VerifyExpectation e) =>
         (e.EqualityValue is not null && ContainsIt(e.EqualityValue))
         || (e.RejectsValue is not null && ContainsIt(e.RejectsValue))
@@ -168,7 +183,6 @@ public static class SubjectApplicationLowerer
                 return new CallExpr(mk(call.Location), call.Arguments.Select(a => Rewrite(a, mk)).ToList(), call.Location);
 
             case ItExpr it:
-                // A bare `it` names the zero-argument subject application.
                 return new CallExpr(mk(it.Location), Array.Empty<AstNode>(), it.Location);
 
             case CallExpr call:

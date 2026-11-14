@@ -55,7 +55,76 @@ public sealed partial class TypeChecker
         }
         foreach (var union in module.Declarations.OfType<UnionDecl>())
             RefuseEffectfulCallsInTransitionChecks(union.Transitions, $"union '{union.Name}'", module, functionsByName);
+
+        foreach (var decl in module.Declarations)
+            RefuseEffectfulCallsInSpecification(decl, module, functionsByName);
     }
+
+    /// <summary>
+    /// A <c>verify</c> row and an <c>example</c> value are lowered as values,
+    /// with no channel and no intents, so a rejecting or emitting call there is
+    /// refused at the call, outside the handling form. In a function's rows the
+    /// subject keyword applied is a call to the function
+    /// (<see cref="SubjectApplicationLowerer.AppliedFunction"/>).
+    /// </summary>
+    private void RefuseEffectfulCallsInSpecification(
+        AstNode decl, ModuleDecl module, Dictionary<string, FunctionDecl> functionsByName)
+    {
+        var name = decl switch
+        {
+            FunctionDecl function => function.Name,
+            TypeAliasDecl alias => alias.Name,
+            ShapeDecl shape => shape.Name,
+            EntityDecl entity => entity.Name,
+            UnionDecl union => union.Name,
+            _ => null,
+        };
+        if (name is null) return;
+        foreach (var root in Binding.ExpressionRootEnumerator.EmittedSpecificationRoots(decl))
+            foreach (var value in root.PayloadOnly ? AstWalk.EvaluatedChildren(root.Node) : [root.Node])
+                RefuseEffectfulCallsInValue(value, $"A `verify` row of '{name}'", "a row",
+                    decl as FunctionDecl, module, functionsByName, matchSubject: false);
+        foreach (var root in Binding.ExpressionRootEnumerator.ExampleValueRoots(decl))
+            RefuseEffectfulCallsInValue(root.Node, $"An `example` value of '{name}'", "an example value",
+                null, module, functionsByName, matchSubject: false);
+    }
+
+    private void RefuseEffectfulCallsInValue(
+        AstNode node, string host, string position, FunctionDecl? underTest, ModuleDecl module,
+        Dictionary<string, FunctionDecl> functionsByName, bool matchSubject)
+    {
+        var applied = SubjectApplicationLowerer.AppliedFunction(node, underTest);
+        if (EffectOf(node, null, module, functionsByName, matchSubject, anyRejection: true, applied) is { } effect)
+        {
+            var rejectsRow = CallsTheFunctionUnderTest(node, applied, underTest, module, functionsByName)
+                             && ExternContracts.GetEffectiveRejects(underTest!) is not null
+                ? "; to test that it rejects, write a `rejects` row"
+                : "";
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.EffectfulCallInCheckClause,
+                $"{host} calls {effect}; {position} has no channel for a rejection or an intent; "
+                + "write the value the call returns, or a `match` over it (§4.2) when it rejects on one "
+                + "owner and does not emit" + rejectsRow,
+                DiagnosticSeverity.Error,
+                node.Location));
+        }
+        IEnumerable<AstNode> children = applied is not null && node is CallExpr call
+            ? call.Arguments
+            : AstWalk.EvaluatedChildren(node);
+        foreach (var child in children)
+            RefuseEffectfulCallsInValue(child, host, position, underTest, module, functionsByName,
+                matchSubject: node is MatchExpr { Handling: not null } match && ReferenceEquals(child, match.Subject));
+    }
+
+    /// <summary>The row calls the function it tests, spelled <c>it</c> or by that function's name.</summary>
+    private bool CallsTheFunctionUnderTest(
+        AstNode node, FunctionDecl? applied, FunctionDecl? underTest, ModuleDecl module,
+        Dictionary<string, FunctionDecl> functionsByName) =>
+        applied is not null
+        || (underTest is not null && node is CallExpr call && CalleeSpelling(call) is { } site
+            && ResolveCallee(site.Qualifier, site.Name, functionsByName, out var declaringModule) is { } callee
+            && string.Equals(callee.Name, underTest.Name, StringComparison.Ordinal)
+            && string.Equals(declaringModule, module.Name, StringComparison.Ordinal));
 
     private void RefuseEffectfulCallsInTransitionChecks(
         TransitionsBlock? transitions, string owner, ModuleDecl module,
@@ -277,16 +346,18 @@ public sealed partial class TypeChecker
     /// How the lowering would describe the call it propagates, or null when it
     /// would not propagate this call at all. With <paramref name="anyRejection"/>
     /// a callee rejecting on any channel counts, for a host that carries none.
+    /// <paramref name="applied"/> is the function a row's <c>it</c> applies.
     /// </summary>
     private string? EffectOf(
-        CallExpr call, TypeRef? callerRejects, ModuleDecl module,
-        Dictionary<string, FunctionDecl> functionsByName, bool matchSubject, bool anyRejection = false)
+        AstNode node, TypeRef? callerRejects, ModuleDecl module,
+        Dictionary<string, FunctionDecl> functionsByName, bool matchSubject, bool anyRejection = false,
+        FunctionDecl? applied = null)
     {
         // A civil conversion the caller's channel carries (#797), or, with
         // `anyRejection`, any rejecting conversion where the position carries
         // no channel: a `with` value or a declaration's `check` lowers it as a
         // plain value, which the host refused (TRULIC0001).
-        if (_conversions is not null && _conversions.TryGetValue(call, out var member))
+        if (node is CallExpr conversion && _conversions is not null && _conversions.TryGetValue(conversion, out var member))
         {
             return !matchSubject
                    && (anyRejection
@@ -296,12 +367,26 @@ public sealed partial class TypeChecker
                 : null;
         }
 
-        if (CalleeSpelling(call) is not { } site)
+        FunctionDecl? callee;
+        string? declaringModule;
+        string written;
+        AstNode spelling;
+        if (applied is not null)
+        {
+            (callee, declaringModule, written) = (applied, module.Name, "it");
+            // CallEmits matches a spelling by name, so the function's own name answers for it.
+            spelling = new IdentifierExpr(applied.Name, node.Location);
+        }
+        else if (node is CallExpr call && CalleeSpelling(call) is { } site)
+        {
+            callee = ResolveCallee(site.Qualifier, site.Name, functionsByName, out declaringModule);
+            written = site.Qualifier is null ? site.Name : site.Qualifier + "." + site.Name;
+            spelling = call.Target;
+        }
+        else
             return null;
-        var callee = ResolveCallee(site.Qualifier, site.Name, functionsByName, out var declaringModule);
         if (callee is null)
             return null;
-        var written = site.Qualifier is null ? site.Name : site.Qualifier + "." + site.Name;
 
         var calleeRejects = ExternContracts.GetEffectiveRejects(callee);
         var propagatesRejection = calleeRejects is not null
@@ -311,12 +396,16 @@ public sealed partial class TypeChecker
                     && IncompatibleChannel(callerRejects, calleeRejects, declaringModule) is null));
         // A callee that also emits has no handling form, so its call is never
         // a handled subject (`matchSubject` is false for it) and is hoisted.
-        var emits = _activeAnalysis!.CallEmits(call.Target);
+        var emits = _activeAnalysis!.CallEmits(spelling);
+        // The whole clause, `E | Late`, where the first channel's name would hide the rest.
+        var rejected = propagatesRejection && ChannelsOf(callee, declaringModule).Spelling is { Length: > 0 } clause
+            ? clause
+            : calleeRejects?.Name;
 
         return (propagatesRejection, emits) switch
         {
-            (true, true) => $"'{written}' (which rejects '{calleeRejects!.Name}' and emits)",
-            (true, false) => $"'{written}' (which rejects '{calleeRejects!.Name}')",
+            (true, true) => $"'{written}' (which rejects '{rejected}' and emits)",
+            (true, false) => $"'{written}' (which rejects '{rejected}')",
             (false, true) => $"'{written}' (which emits)",
             _ => null,
         };
