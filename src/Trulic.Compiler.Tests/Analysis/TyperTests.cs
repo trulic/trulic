@@ -1162,6 +1162,60 @@ public class TyperTests
         Assert.Equal((24, column), (error.Location!.Line, error.Location.Column));
     }
 
+    /// <summary>A refusal names what to write at the position: a record inside
+    /// <c>Some</c> over an <c>Option</c> of it, a literal inside <c>Some</c>
+    /// only where the payload takes it, and over a union of types the case
+    /// that holds the literal's value.</summary>
+    [Theory]
+    [InlineData("o: Option<Box>", "o", "Box { X: 1 }",
+        "the arm head `Box` names a record, and the position it matches is `Option<Box>`, which holds none, "
+        + "so it can never match; match its value with `Some(Box { … })`")]
+    [InlineData("o: Option<Decimal>", "o", "3",
+        "the pattern `3` is `Integer`, and the position it matches is `Option<Decimal>`, which no literal spells, "
+        + "so it can never match; match its value with `Some(3)`")]
+    [InlineData("o: Option<String>", "o", "3",
+        "the pattern `3` is `Integer`, and the position it matches is `Option<String>`, which no literal spells, "
+        + "so it can never match; bind it with a name or write `_`")]
+    [InlineData("o: Option<Color>", "o", "3",
+        "the pattern `3` is `Integer`, and the position it matches is `Option<Color>`, which no literal spells, "
+        + "so it can never match; bind it with a name or write `_`")]
+    [InlineData("a: Amount", "a", "3",
+        "the pattern `3` is `Integer`, and the position it matches is `Amount`, which no literal spells, "
+        + "so it can never match; match the case that holds it, `Integer n when n == 3`")]
+    [InlineData("a: Amount", "a", "\"x\"",
+        "the pattern `\"x\"` is `String`, and the position it matches is `Amount`, which no literal spells, "
+        + "so it can never match; match the case that holds it, `String n when n == \"x\"`")]
+    [InlineData("a: Amount", "a", "true",
+        "the pattern `true` is `Boolean`, and the position it matches is `Amount`, which no literal spells, "
+        + "so it can never match; name a case of `Amount` or `_`")]
+    public void APatternItsPositionCannotHold_SaysWhatToWriteThere(
+        string parameter, string subject, string arm, string message)
+    {
+        var errors = Errors($$"""
+            module Test.Fit
+
+            shape Box {
+              X: Integer
+            }
+
+            union Color {
+              Red
+              Blue
+            }
+
+            union Amount(Integer, String)
+
+            pure F({{parameter}}): Integer {
+              return match {{subject}} {
+                {{arm}} => 1
+                _ => 0
+              };
+            }
+            """);
+        var error = Assert.Single(errors);
+        Assert.Equal(message, error.Message);
+    }
+
     /// <summary>A path in a record pattern types each segment as the field it
     /// reads, so a name at its end binds the type of the last field.</summary>
     [Fact]

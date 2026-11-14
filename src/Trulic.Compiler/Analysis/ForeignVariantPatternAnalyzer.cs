@@ -1143,7 +1143,9 @@ public static class ForeignVariantPatternAnalyzer
         // mutant removing it is equivalent.
         pattern = ExpressionTypes.CaseOf(pattern);
         var variant = MatchArmSubsumption.VariantName(pattern);
-        if (variant is null)
+        // A destructure with no head names no case; the typing pass refuses
+        // a field the union does not hold (TRULIC2123).
+        if (variant is null || variant.Length == 0)
             return;
 
         if (pattern is QualifiedIdentifierExpr valuePath

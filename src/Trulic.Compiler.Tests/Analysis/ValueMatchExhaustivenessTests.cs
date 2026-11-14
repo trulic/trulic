@@ -572,7 +572,7 @@ public class ValueMatchExhaustivenessTests
             diagnostic => diagnostic.Code == DiagnosticCodes.DeclaredTypeMismatch);
         Assert.Equal(7, mismatch.Location.Line);
         Assert.Equal(
-            $"the arm head `{renderedHead}` is not the subject's type `Box<Integer>`, so it can never match",
+            $"the arm head `{renderedHead}` is not the type of the position it matches, `Box<Integer>`, so it can never match",
             mismatch.Message);
         Assert.DoesNotContain(diagnostics, diagnostic => diagnostic.Code == DiagnosticCodes.LiteralPatternTypeMismatch);
     }

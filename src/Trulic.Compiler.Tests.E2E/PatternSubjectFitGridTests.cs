@@ -22,7 +22,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <para>
 /// The PATTERN axis is the two kinds whose position can be of a type that
 /// holds no such value. The SUBJECT axis is each kind of position type (a
-/// number, a text, an <c>Option</c>, a list, a union, an enum, the record,
+/// number, a text, an <c>Option</c>, a list, a map, a union, an enum, the record,
 /// another record) and each way a value reaches the arm: a parameter's call, a call
 /// whose rejects clause names several owners, a <c>let</c> bound from one, a
 /// field read, a record field, a variant payload, an <c>Option</c> payload and
@@ -43,6 +43,7 @@ public class PatternSubjectFitGridTests
         Text,
         Option,
         List,
+        Map,
         Union,
         Enum,
         OwnRecord,
@@ -69,6 +70,7 @@ public class PatternSubjectFitGridTests
         new("text", "Name(n)", Held.Text),
         new("option", "Maybe(n)", Held.Option),
         new("list", "Many(n)", Held.List),
+        new("map", "Keyed(n)", Held.Map),
         new("union", "Paint(n)", Held.Union),
         new("enum", "Chan(n)", Held.Enum),
         new("record", "Rec(n)", Held.OwnRecord),
@@ -249,6 +251,15 @@ public class PatternSubjectFitGridTests
           return None;
         }
 
+        /// The number, keyed by itself.
+        pure Keyed(a: Integer): Map<Integer, Integer>
+          verify "keys" {
+            (3) == Map<Integer, Integer> { 3: 3 }
+          }
+        {
+          return Map<Integer, Integer> { 3: a };
+        }
+
         /// The number, as a list.
         pure Many(a: Integer): List<Integer>
           verify "lists" {
@@ -406,21 +417,34 @@ public class PatternSubjectFitGridTests
         Assert.Equal(
             new Dictionary<string, int>
             {
-                ["clean"] = 8, ["TRULIC2100"] = 9, ["TRULIC2101"] = 14, ["TRULIC2147"] = 11,
+                ["clean"] = 8, ["TRULIC2100"] = 9, ["TRULIC2101"] = 15, ["TRULIC2147"] = 12,
             },
             outcomes);
     }
 
     /// <summary>The whole message of each refusal this rule adds: a record
-    /// head over a position that holds no record, and a literal over a union,
-    /// an enum, an <c>Option</c> and a list.</summary>
+    /// head over a position that holds no record or another record, and a
+    /// literal over a union, an enum, an <c>Option</c>, a list and a map. Each
+    /// names the type of the position the pattern matches, at the top of the
+    /// arm and nested.</summary>
     [Theory]
     [InlineData("integer", "record-destructure",
-        "the arm head `R` is not the subject's type `Integer`, so it can never match")]
+        "the arm head `R` names a record, and the position it matches is `Integer`, which holds none, "
+        + "so it can never match; bind it with a name or write `_`")]
     [InlineData("option-payload-integer", "record-destructure",
-        "the arm head `R` is not the subject's type `Integer`, so it can never match")]
+        "the arm head `R` names a record, and the position it matches is `Integer`, which holds none, "
+        + "so it can never match; bind it with a name or write `_`")]
+    [InlineData("table-column-integer", "record-destructure",
+        "the arm head `R` names a record, and the position it matches is `Integer`, which holds none, "
+        + "so it can never match; bind it with a name or write `_`")]
     [InlineData("option", "record-destructure",
-        "the arm head `R` is not the subject's type `Option<Integer>`, so it can never match")]
+        "the arm head `R` names a record, and the position it matches is `Option<Integer>`, which holds none, "
+        + "so it can never match; bind it with a name or write `_`")]
+    [InlineData("other-record", "record-destructure",
+        "the arm head `R` is not the type of the position it matches, `SI`, so it can never match")]
+    [InlineData("map", "literal",
+        "the pattern `3` is `Integer`, and the position it matches is `Map<Integer, Integer>`, which no literal spells, "
+        + "so it can never match; bind it with a name or write `_`")]
     [InlineData("union", "literal",
         "the pattern `3` is `Integer`, and the position it matches is `Color`, which no literal spells, "
         + "so it can never match; name a case of `Color` or `_`")]
@@ -475,15 +499,20 @@ public class PatternSubjectFitGridTests
 
     /// <summary>
     /// A path whose segment the record it reads does not declare is refused at
-    /// that segment, as the nested destructure is (TRULIC2123), and a path that
-    /// reads a member a number does not carry the same.
+    /// that segment, as the nested destructure is (TRULIC2123): a segment a
+    /// record does not declare, a member a number does not carry, a field of
+    /// an <c>Option</c>, and a field after a union, which its cases hold.
     /// </summary>
     [Theory]
-    [InlineData("unknown-first-segment", "b", "Box { Zz.A: 3 } => 1", "`Box` declares no field `Zz` to match")]
-    [InlineData("unknown-last-segment", "b", "Box { In.Zz: 3 } => 1", "`Inner` declares no field `Zz` to match")]
-    [InlineData("unknown-middle-segment", "o", "Outer { Bx.Zz.A: 3 } => 1", "`Box` declares no field `Zz` to match")]
-    [InlineData("member-of-a-number", "b", "Box { N.Zz: 3 } => 1", null)]
-    public void APathWhoseSegmentDoesNotResolve_IsRefusedAtIt(string id, string subject, string arm, string? message)
+    [InlineData("unknown-first-segment", "b", "Box { Zz.A: 3 } => 1", "Zz", "`Box` declares no field `Zz` to match")]
+    [InlineData("unknown-last-segment", "b", "Box { In.Zz: 3 } => 1", "Zz", "`Inner` declares no field `Zz` to match")]
+    [InlineData("unknown-middle-segment", "o", "Outer { Bx.Zz.A: 3 } => 1", "Zz", "`Box` declares no field `Zz` to match")]
+    [InlineData("member-of-a-number", "b", "Box { N.Zz: 3 } => 1", "Zz", null)]
+    [InlineData("field-of-an-option", "b", "Box { Opt.A: 3 } => 1", ".A", "`Option` declares no field `A` to match")]
+    [InlineData("field-after-a-union", "b", "Box { Kind.T: 3 } => 1", ".T",
+        "`Kind` is a union, which holds no field `T` to match; name the case that holds it, `Kind.Case { T: … }`")]
+    public void APathWhoseSegmentDoesNotResolve_IsRefusedAtIt(
+        string id, string subject, string arm, string segment, string? message)
     {
         var app = PathSource($"match {subject} {{\n    {arm}\n    _ => 0\n  }}");
         var (_, errors) = Analyse(app);
@@ -493,8 +522,29 @@ public class PatternSubjectFitGridTests
         var lines = app.Split('\n');
         var line = Array.FindIndex(lines, l => l.Contains(arm, StringComparison.Ordinal));
         Assert.Equal(
-            (line + 1, lines[line].IndexOf(arm, StringComparison.Ordinal) + arm.IndexOf("Zz", StringComparison.Ordinal) + 1),
+            // A segment written `.A` is found after its dot.
+            (line + 1, lines[line].IndexOf(arm, StringComparison.Ordinal) + arm.IndexOf(segment, StringComparison.Ordinal)
+                + (segment.StartsWith('.') ? 2 : 1)),
             (error.Location!.Line, error.Location.Column));
+    }
+
+    /// <summary>
+    /// A field a pattern names twice is TRULIC2036 at the second, with the
+    /// path as the pattern writes it, whole and through as a `with` reads
+    /// one; paths that share only a head name two fields.
+    /// </summary>
+    [Theory]
+    [InlineData("Box { In.A: 1, In.A: 2 } => 1", "This pattern names 'In.A' twice; the first is at line 45, column 11.",
+        "name 'In.A' once", 20)]
+    [InlineData("Box { In: { A: 2 }, In.A: 1 } => 1", "This pattern names 'In' twice, whole and through 'In.A'; the first is at line 45, column 11.",
+        "name 'In' whole once, or name only its fields", 25)]
+    public void AFieldAPatternNamesTwice_IsOneErrorThatKeepsThePath(string arm, string message, string help, int column)
+    {
+        var app = PathSource($"match b {{\n    {arm}\n    _ => 0\n  }}");
+        var (_, errors) = Analyse(app);
+        var error = Assert.Single(errors);
+        Assert.Equal(("TRULIC2036", message, help), (error.Code, error.Message, error.Help));
+        Assert.Equal((45, column), (error.Location!.Line, error.Location.Column));
     }
 
     private static string PathSource(string decision) => $$"""
@@ -506,11 +556,19 @@ public class PatternSubjectFitGridTests
           B: Integer
         }
 
+        /// A kind of box.
+        union Kind {
+          Plain
+          Tagged(T: Integer)
+        }
+
         /// A box.
         shape Box {
           N: Integer
           Tag: String
           In: Inner
+          Opt: Option<Inner>
+          Kind: Kind
         }
 
         /// A box in a box.
@@ -530,7 +588,7 @@ public class PatternSubjectFitGridTests
             (4) == 0
           }
         {
-          let b = Box { N: 1, Tag: if (n == 3) { "abc" } else { "abcd" }, In: Inner { A: n, B: 2 } };
+          let b = Box { N: 1, Tag: if (n == 3) { "abc" } else { "abcd" }, In: Inner { A: n, B: 2 }, Opt: None, Kind: Kind.Plain };
           let o = Outer { Bx: b };
           let w = Wrap.Boxed(b);
           return {{decision}};

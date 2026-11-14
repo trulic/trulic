@@ -1440,6 +1440,116 @@ public class RenameEngineTests
                  && d.Code != Trulic.Compiler.Diagnostics.DiagnosticCodes.MissingHappyPathVerification);
     }
 
+    private const string PathFieldSource = """
+        module Rn.PathFields
+
+        shape Inner {
+          A: Integer
+          N: Integer
+          B: Integer
+        }
+
+        shape Box {
+          N: Integer
+          In: Inner
+        }
+
+        shape Outer {
+          Bx: Box
+        }
+
+        pure Pick(b: Box, o: Outer): Integer {
+          let x = match o {
+            Outer { Bx.In.A: 6 } => 4
+            _ => 0
+          };
+          return match b {
+            Box { In.N: 1, N: 2 } => 1 + x
+            Box { In.A: 3, N: 7, In.B: 4 } => 2
+            Box { In: { A: 5 } } => 3
+            _ => 0
+          };
+        }
+        """;
+
+    /// <summary>
+    /// A field renamed is renamed at each segment of a record pattern's path
+    /// that names it (§4.7.6): a path before a same-named outer field
+    /// (<c>In.N: 1, N: 2</c>), paths that share a head (<c>In.A: 3, …, In.B: 4</c>),
+    /// a path of three segments and the nested spelling (<c>In: { A: 5 }</c>).
+    /// The whole rewritten module is pinned, and it analyses clean.
+    /// </summary>
+    [Theory]
+    [InlineData(10, 3, "Count", new[] { "  N: Integer\n  In:", "  Count: Integer\n  In:", "In.N: 1, N: 2", "In.N: 1, Count: 2", "N: 7", "Count: 7" })]
+    [InlineData(5, 3, "Nn", new[] { "  N: Integer\n  B:", "  Nn: Integer\n  B:", "In.N: 1", "In.Nn: 1" })]
+    [InlineData(4, 3, "Aa", new[] { "  A: Integer", "  Aa: Integer", "Bx.In.A: 6", "Bx.In.Aa: 6", "In.A: 3", "In.Aa: 3", "{ A: 5 }", "{ Aa: 5 }" })]
+    [InlineData(11, 3, "Body", new[] { "  In: Inner", "  Body: Inner", "Bx.In.A", "Bx.Body.A", "In.N: 1", "Body.N: 1", "In.A: 3", "Body.A: 3", "In.B: 4", "Body.B: 4", "In: { A: 5 }", "Body: { A: 5 }" })]
+    public void Rename_Field_RewritesEverySegmentOfAPatternPath(int line, int column, string newName, string[] replacements)
+    {
+        var source = PathFieldSource.ReplaceLineEndings("\n");
+        const string uri = "file:///pathfields.trulic";
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(uri, source);
+
+        var outcome = RenameEngine.Rename(workspace, uri, line, column, newName);
+
+        Assert.Null(outcome.Refusal);
+        var rewritten = ApplyRename(source, outcome.Edits!, uri);
+        var expected = source;
+        for (var i = 0; i < replacements.Length; i += 2)
+            expected = expected.Replace(replacements[i], replacements[i + 1], StringComparison.Ordinal);
+        Assert.Equal(expected, rewritten);
+        Assert.DoesNotContain(
+            Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([Trulic.Compiler.Syntax.TrulicParser.Parse(rewritten)]).Diagnostics,
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
+                 && d.Code != Trulic.Compiler.Diagnostics.DiagnosticCodes.MissingHappyPathVerification);
+    }
+
+    /// <summary>Each segment of a record pattern's path goes to the field it
+    /// names: the head to the outer record's field, each later segment to the
+    /// field of the record before it, a repeated head to the same field.</summary>
+    [Theory]
+    [InlineData(20, 13, 15)] // Bx of Outer { Bx.In.A: 6 }
+    [InlineData(20, 16, 11)] // In
+    [InlineData(20, 19, 4)]  // A
+    [InlineData(24, 11, 11)] // In of Box { In.N: 1, N: 2 }
+    [InlineData(24, 14, 5)]  // Inner.N
+    [InlineData(24, 20, 10)] // Box.N
+    [InlineData(25, 14, 4)]  // A of In.A: 3
+    [InlineData(25, 20, 10)] // N: 7
+    [InlineData(25, 26, 11)] // the second In
+    [InlineData(25, 29, 6)]  // B
+    [InlineData(26, 17, 4)]  // A of In: { A: 5 }
+    public void Definition_OfAPatternPathSegment_IsTheFieldItNames(int line, int column, int declaredLine)
+    {
+        const string uri = "file:///pathfields.trulic";
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(uri, PathFieldSource);
+
+        var definition = Trulic.Lsp.Handlers.DefinitionResolver.Resolve(workspace, uri, line, column);
+
+        Assert.NotNull(definition);
+        Assert.Equal((uri, declaredLine, 3), (definition.Uri, definition.Line, definition.Column));
+    }
+
+    /// <summary>A field written between two paths that share a head
+    /// (<c>In.A: 3, N: 7, In.B: 4</c>) hovers as itself: the destructure the
+    /// paths share spans no source of its own.</summary>
+    [Theory]
+    [InlineData(23, "Integer")] // the 7 of N: 7
+    [InlineData(17, "Integer")] // the 3 of In.A: 3
+    public void Hover_BetweenPathsThatShareAHead_IsTheValueUnderTheCursor(int column, string type)
+    {
+        const string uri = "file:///pathfields.trulic";
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(uri, PathFieldSource);
+
+        var hover = Trulic.Lsp.Handlers.HoverProvider.GetHover(workspace, uri, 25, column);
+
+        Assert.NotNull(hover);
+        Assert.Equal($"```trulic\n{type}\n```", hover.Markdown);
+    }
+
     private const string TypeCaseModule = """
         module Rn.TypeCases
 

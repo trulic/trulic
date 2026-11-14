@@ -361,9 +361,17 @@ public record ConstructExpr(
     /// The fields as the source wrote them, where a record pattern writes a
     /// path: <c>Box { In.A: 3 }</c> parses as <c>Box { In: { A: 3 } }</c>,
     /// so every reader of a pattern reads <see cref="Assignments"/>, and the
-    /// printers write these. Null where the two are one list.
+    /// printers, the symbol graph and the repeated-field rule read these. Null
+    /// where the two are one list. It is a parse-time snapshot: a rewrite of
+    /// <see cref="Assignments"/> does not update it, so read it only for the
+    /// author's spelling.
     /// </summary>
     internal IReadOnlyList<FieldAssignment>? WrittenAssignments { get; init; }
+
+    /// <summary>True for the headless destructure the parser builds for a
+    /// path: no source writes it, so a rule that judges the fields as written
+    /// reads the record pattern's <see cref="WrittenAssignments"/> instead.</summary>
+    internal bool FromPath { get; init; }
 }
 
 // ---------------------------------------------------------------------------

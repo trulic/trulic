@@ -903,16 +903,21 @@ public sealed partial class Parser
                     End = other.End,
                 })
                 .ToList();
+            // Paths that share a head may stand apart, with other fields
+            // between them, so the destructure they share spans no source:
+            // a position lookup passes through it to the tails.
+            var end = tails.Count == 1 ? tails[0].End : null;
             var brace = field.PartSpans![0].End;
             var destructure = new ConstructExpr(new TypeRef("", [], brace) { End = brace }, ThroughPaths(tails), brace)
             {
                 Bare = true,
-                End = tails[^1].End,
+                FromPath = true,
+                End = end,
             };
             result.Add(new FieldAssignment([head], destructure, field.Location)
             {
                 PartSpans = [field.PartSpans[0]],
-                End = tails[^1].End,
+                End = end,
             });
         }
         return result;

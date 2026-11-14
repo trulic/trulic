@@ -96,14 +96,18 @@ internal static class FieldNameAnalyzer
             if (!visited.Add(node)) yield break;
             switch (node)
             {
+                // A path's destructure is judged as the path the pattern
+                // writes (ConstructExpr.WrittenAssignments).
+                case ConstructExpr { FromPath: true }:
+                    break;
                 case ConstructExpr construct:
                     var record = inPattern ? null : RecordOf(construct, typed, analysis);
                     var expected = expectations.Contains(construct);
                     yield return new FieldList(
-                        expected ? "this expectation" : "this construction",
-                        [.. construct.Assignments.Where(a => !a.IsMapEntry)
+                        expected ? "this expectation" : inPattern ? "this pattern" : "this construction",
+                        [.. (construct.WrittenAssignments ?? construct.Assignments).Where(a => !a.IsMapEntry)
                             .Select(a => Name(a, record is null ? null : new Owner(record)))],
-                        Paths: true, Reads: expected, Builds: record is not null && !expected);
+                        Paths: true, Reads: expected || inPattern, Builds: record is not null && !expected);
                     break;
                 case WithExpr with:
                     var copied = typed.TypeOf(with.Base) is { } baseType ? new Owner(baseType) : null;
@@ -297,7 +301,9 @@ internal static class FieldNameAnalyzer
             ? $"state one condition for '{whole}': join the two with `&&`, as in `{whole}: > 0 && < 10`"
             : outer == inner
                 ? $"{(list.Reads ? "name" : "set")} '{whole}' once"
-                : $"set '{whole}' whole once, or set only its fields";
+                : list.Reads
+                    ? $"name '{whole}' whole once, or name only its fields"
+                    : $"set '{whole}' whole once, or set only its fields";
         return new Diagnostic(DiagnosticCodes.DuplicateFieldName, message, DiagnosticSeverity.Error, later.Node.Location)
         {
             Help = help,

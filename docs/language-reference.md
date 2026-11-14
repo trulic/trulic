@@ -5278,16 +5278,17 @@ top of an arm, a field's type inside `V { N: … }`, the payload of an
 of another scalar there can never match and is `TRULIC2101`, at any depth
 and whatever module declares the field's type. So is a literal at a position
 no literal spells: a union, an enum or an error, whose values are its cases,
-an `Option`, whose value a literal matches inside `Some(…)`, and a list, a
-set or a map. A destructuring head that names another shape or entity than
-the subject's, or that stands at a position holding no record at all (a
-number, a text, an `Option`, a list), is `TRULIC2147`; over a union it names
-no case of it (`TRULIC2100`, §4.7.6). A pattern compares with a constant, so a list literal or a function call in
-a pattern position is `TRULIC2158`; compare with it in a guard instead,
-`_ when … == …`. A built-in constructor such as `Instant("…")` is a call
-too, since no time value is a constant. A comparison pattern orders
-numbers, so `> "m"` over a `String` subject is `TRULIC2101`. An arm after an unguarded wildcard never runs and the
-emitter drops it, so nothing in it is checked.
+an `Option`, whose value a literal matches inside `Some(…)`, and a list or a
+map. A destructuring head that names another shape or entity than the
+subject's, or that stands at a position holding no record at all (a number,
+a text, an `Option`, a list), is `TRULIC2147`; over a union it names no case
+of it (`TRULIC2100`, §4.7.6). A pattern compares with a constant, so a list
+literal or a function call in a pattern position is `TRULIC2158`; compare
+with it in a guard instead, `_ when … == …`. A built-in constructor such as
+`Instant("…")` is a call too, since no time value is a constant. A
+comparison pattern orders numbers, so `> "m"` over a `String` subject is
+`TRULIC2101`. An arm after an unguarded wildcard never runs and the emitter
+drops it, so nothing in it is checked.
 
 `TyperTests` holds each rule here, both the case it types and the case it
 refuses.
@@ -6079,7 +6080,11 @@ at the end of the path, as the nested destructure `Box { In: { A: 3 } }`
 does, in a record's pattern, a case's payload and a table cell alike. Paths
 that share a head read one value: `In.A: 3, In.B: 2` is `In: { A: 3, B: 2 }`.
 A segment that the record before it does not declare is `TRULIC2123` at
-that segment.
+that segment, and so is a segment after a union, whose fields its cases
+hold. A path reads through a value that exists; a construction builds one
+and has none yet, so a path there is `TRULIC2010` (§5.6). A transition's
+source reads no nested destructure, so it reads no path either
+(`TRULIC1014`).
 
 A signed numeric literal is one literal pattern whose value includes the sign.
 The fold applies at the top of a `match` arm or `table` cell and in every nested

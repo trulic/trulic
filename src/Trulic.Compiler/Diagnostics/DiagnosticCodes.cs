@@ -1203,8 +1203,8 @@ public static class DiagnosticCodes
     /// <c>Integer</c>. The arm can never match, and its only other report is a
     /// Roslyn conversion error (CS0029) over generated C# the author never
     /// wrote, which does not name the arm. A literal at a position no literal
-    /// spells, a union, an enum, an error, an <c>Option</c> or a list, set or
-    /// map, is the same refusal (#1374).
+    /// spells, a union, an enum, an error, an <c>Option</c>, a list or a map,
+    /// is the same refusal (#1374).
     /// <para>
     /// Both sides are positively determined and reduce to a scalar class through
     /// the dogfooded <c>MatchPatternPolicy</c> table, which declines whenever

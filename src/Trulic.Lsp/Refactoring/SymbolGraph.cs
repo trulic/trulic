@@ -1688,6 +1688,12 @@ internal sealed class DocumentSymbolWalker
                 WalkRecordPattern(record, variantOf);
                 break;
 
+            // A destructure with no head (`In: { A: 1 }`) reads the fields of
+            // its position's type, as the typing pass types it.
+            case ConstructExpr { Bare: true } headless:
+                WalkRecordPatternFields(headless, null, "", _analysis.Typed.TypeOf(headless));
+                break;
+
             default:
                 // Literals, comparison patterns, underscores
                 if (pattern is BinaryExpr binary)
@@ -1730,31 +1736,41 @@ internal sealed class DocumentSymbolWalker
         WalkRecordPatternFields(record, variantKey, variantName, read);
     }
 
-    /// <summary>The fields a named-record pattern writes: of the inline case
+    /// <summary>The fields a record pattern writes: of the inline case
     /// <paramref name="variantKey"/> of the union <paramref name="read"/>, or,
-    /// with no case, of the shape or entity <paramref name="read"/> is. Each
+    /// with no case, of the shape or entity <paramref name="read"/> is. A path
+    /// (<c>In.A: 1</c>) names each segment where the source wrote it, so the
+    /// walk reads the fields as written and steps through each segment's
+    /// type; the parser's destructure for the path is not walked. Each
     /// sub-pattern is walked over its field's own type.</summary>
     private void WalkRecordPatternFields(
         ConstructExpr record, SymbolKey? variantKey, string variantName, BoundType? read)
     {
         var searchFrom = record.Type!.Location;
-        foreach (var assignment in record.Assignments)
+        foreach (var assignment in record.WrittenAssignments ?? record.Assignments)
         {
-            if (assignment.Path.Count != 1)
+            if (assignment.Path.Count == 0)
                 continue;
-            var field = assignment.Path[0];
-            var key = variantKey is not null
-                ? new SymbolKey(SymbolKind.Field, variantKey.Module, variantName, field)
-                : read is not null ? FieldKeyOf(read, field) : null;
-            if (FindNameSpan(searchFrom, field) is { } span)
+            var held = read;
+            for (var i = 0; i < assignment.Path.Count; i++)
             {
-                searchFrom = new SourceLocation(span.Line, span.Column + span.Length);
-                if (key is not null)
-                    _references.Add(new SymbolReference(key, span, UsageKind.InPattern));
+                var field = assignment.Path[i];
+                var ofCase = i == 0 && variantKey is not null;
+                var key = ofCase
+                    ? new SymbolKey(SymbolKind.Field, variantKey!.Module, variantName, field)
+                    : held is not null ? FieldKeyOf(held, field) : null;
+                var from = assignment.PartSpans is { } spans && i < spans.Count ? spans[i].Start : searchFrom;
+                if (FindNameSpan(from, field) is { } span)
+                {
+                    searchFrom = new SourceLocation(span.Line, span.Column + span.Length);
+                    if (key is not null)
+                        _references.Add(new SymbolReference(key, span, UsageKind.InPattern));
+                }
+                held = held is null ? null
+                    : ofCase ? CaseFieldType(held, variantName, field)
+                    : FieldTypeOf(held, field);
             }
-            var fieldType = read is null ? null
-                : variantKey is not null ? CaseFieldType(read, variantName, field)
-                : FieldTypeOf(read, field);
+            var fieldType = held;
             WalkPattern(assignment.Value, name => fieldType is null ? null : VariantKeyOf(fieldType, name));
         }
     }
