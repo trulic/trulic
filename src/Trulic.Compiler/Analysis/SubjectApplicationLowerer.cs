@@ -153,10 +153,11 @@ public static class SubjectApplicationLowerer
     /// <summary>
     /// The function <paramref name="node"/> applies with the subject keyword, or
     /// null: <c>it(args)</c>, or a bare <c>it</c> when <paramref name="underTest"/>
-    /// takes no arguments (language reference §4.2). The Typer, this lowerer,
-    /// the handling form (<c>UfcsRewriter</c>), the effect check
-    /// (<c>TypeChecker</c>) and the arity rule (<see cref="CallArityAnalyzer"/>)
-    /// read this one rule.
+    /// takes no arguments (language reference §4.2). Every reader that asks
+    /// whether a subject keyword is a call asks here: the Typer, this lowerer,
+    /// the rules that judge a row's calls, and the arity rule
+    /// (<see cref="CallArityAnalyzer"/>), which refuses a bare <c>it</c> this
+    /// declines.
     /// </summary>
     internal static FunctionDecl? AppliedFunction(AstNode node, FunctionDecl? underTest) =>
         underTest is not null
