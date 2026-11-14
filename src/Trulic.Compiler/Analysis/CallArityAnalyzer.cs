@@ -10,7 +10,8 @@ namespace Trulic.Compiler.Analysis;
 /// a call written on a receiver has become the call the emitter lowers, with
 /// the receiver as its first argument. <see cref="ModuleAnalysis.CallParameterSlots"/>
 /// answers which function a spelling names, from the same index the emitter
-/// coerces arguments through.
+/// coerces arguments through. A subject application in a function's rows is
+/// judged against the function under test (<see cref="SubjectApplications"/>).
 /// </summary>
 public static class CallArityAnalyzer
 {
@@ -27,8 +28,62 @@ public static class CallArityAnalyzer
                     site => site.Binders);
             Walk(root.Node, analysis, binders, entryHeads, diagnostics);
         }
+        SubjectApplications(module, diagnostics);
         return diagnostics;
     }
+
+    /// <summary>
+    /// The subject keyword in a function's rows, a <c>forall</c> row too, past
+    /// the leading application the row-input rules judge: <c>it(args)</c>
+    /// takes the count the row's inputs take, one argument for each parameter
+    /// and then up to one for each capability
+    /// (<see cref="Typer.PositionalRowSlot(FunctionDecl, int)"/>), and a bare
+    /// <c>it</c> that <see cref="SubjectApplicationLowerer.AppliedFunction"/>
+    /// does not apply is refused rather than read as a call.
+    /// </summary>
+    private static void SubjectApplications(ModuleDecl module, List<Diagnostic> diagnostics)
+    {
+        foreach (var function in module.Declarations.OfType<FunctionDecl>())
+            foreach (var row in function.VerifyBlocks.SelectMany(block => block.Assertions)
+                         .Concat(function.ForallBlocks.SelectMany(block => block.Assertions)))
+                foreach (var root in ExpressionRootEnumerator.RootsOf(row))
+                    WalkSubject(root.Node, function, diagnostics);
+    }
+
+    private static void WalkSubject(AstNode node, FunctionDecl underTest, List<Diagnostic> diagnostics)
+    {
+        if (node is CallExpr { Target: ItExpr } application)
+        {
+            var written = application.Arguments.Count;
+            if (written < underTest.Params.Count
+                || (written > 0 && Typer.PositionalRowSlot(underTest, written - 1) is null))
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.FunctionCallArity,
+                    $"'{underTest.Name}' takes {Takes(underTest)}, and this call passes {written}.",
+                    DiagnosticSeverity.Error,
+                    application.Location));
+            foreach (var argument in application.Arguments)
+                WalkSubject(argument, underTest, diagnostics);
+            return;
+        }
+        if (node is ItExpr && SubjectApplicationLowerer.AppliedFunction(node, underTest) is null)
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.FunctionCallArity,
+                $"'{underTest.Name}' takes {Takes(underTest)}, and a bare `it` passes none; "
+                + "write `it(…)` with one argument for each parameter.",
+                DiagnosticSeverity.Error,
+                node.Location));
+        foreach (var child in AstWalk.EvaluatedChildren(node))
+            WalkSubject(child, underTest, diagnostics);
+    }
+
+    private static string Takes(FunctionDecl function) =>
+        function.Capabilities.Count switch
+        {
+            0 => Count(function.Params.Count),
+            1 => $"{Count(function.Params.Count)} and up to 1 capability",
+            var capabilities => $"{Count(function.Params.Count)} and up to {capabilities} capabilities",
+        };
 
     /// <summary>The head of each transition row: it names the block's entry,
     /// whose arity <see cref="TransitionAnalyzer"/> judges, and not a function

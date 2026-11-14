@@ -1607,6 +1607,10 @@ internal static class GateProvenanceAudit
             ["StringSemanticsE2ETests"] = new(
                 NoClaim, "",
                 "round-trip pins for the string model, one operation per test"),
+            ["SubjectApplicationArityGridTests"] = new(
+                StatedUnowned, "TheGrid_HasThisManyCellsInEachOutcome",
+                "the application and row-position axes are hand-kept, and the class states that "
+                + "a row form that carries an `it` is not crossed until a position names it"),
             ["SubjectApplicationConsumerE2ETests"] = new(
                 NoClaim, "",
                 "three named fixtures, one per consumer of the call-return index that an `it` "
