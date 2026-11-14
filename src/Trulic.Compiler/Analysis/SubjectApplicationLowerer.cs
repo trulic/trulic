@@ -87,8 +87,9 @@ public static class SubjectApplicationLowerer
         if (fn.VerifyBlocks.Count == 0 && !claimBlocks)
             return fn;
 
+        var subject = new Subject(fn, mk);
         var verifyBlocks = fn.VerifyBlocks
-            .Select(b => b with { Assertions = b.Assertions.Select(a => Lower(a, mk)).ToList() })
+            .Select(b => b with { Assertions = b.Assertions.Select(a => Lower(a, subject)).ToList() })
             .ToList();
 
         if (!includeClaims)
@@ -98,21 +99,28 @@ public static class SubjectApplicationLowerer
         {
             VerifyBlocks = verifyBlocks,
             ForallBlocks = fn.ForallBlocks
-                .Select(p => p with { Assertions = p.Assertions.Select(a => Lower(a, mk)).ToList() }).ToList(),
+                .Select(p => p with { Assertions = p.Assertions.Select(a => Lower(a, subject)).ToList() }).ToList(),
         };
     }
 
+    /// <summary>The function under test and the call target its applications lower to.</summary>
+    private sealed record Subject(FunctionDecl UnderTest, Func<SourceLocation, AstNode> Make);
+
     /// <summary>
-    /// Rewrites every <c>it</c> occurrence in an assertion's inputs and
-    /// expectation to a concrete call to the subject built by
-    /// <paramref name="makeTarget"/>. Both module entry points above lower a
-    /// whole module through this, and it is the per-row seam
-    /// <c>SubjectApplicationLowererTests</c> drives.
+    /// Rewrites every application of <paramref name="underTest"/> in an
+    /// assertion's inputs and expectation (<see cref="AppliedFunction"/>) to a
+    /// concrete call to the subject built by <paramref name="makeTarget"/>.
+    /// Both module entry points above lower a whole module through this, and it
+    /// is the per-row seam <c>SubjectApplicationLowererTests</c> drives.
     /// </summary>
-    internal static VerifyAssertion Lower(VerifyAssertion assertion, Func<SourceLocation, AstNode> makeTarget)
+    internal static VerifyAssertion Lower(
+        VerifyAssertion assertion, FunctionDecl underTest, Func<SourceLocation, AstNode> makeTarget) =>
+        Lower(assertion, new Subject(underTest, makeTarget));
+
+    private static VerifyAssertion Lower(VerifyAssertion assertion, Subject mk)
     {
-        var inputs = assertion.Inputs.Select(i => Rewrite(i, makeTarget)).ToList();
-        var expected = LowerExpectation(assertion.Expected, makeTarget);
+        var inputs = assertion.Inputs.Select(i => Rewrite(i, mk)).ToList();
+        var expected = LowerExpectation(assertion.Expected, mk);
         return assertion with { Inputs = inputs, Expected = expected };
     }
 
@@ -124,7 +132,7 @@ public static class SubjectApplicationLowerer
     internal static bool ContainsIt(VerifyAssertion assertion) =>
         assertion.Inputs.Any(ContainsIt) || ExpectationContainsIt(assertion.Expected);
 
-    private static VerifyExpectation LowerExpectation(VerifyExpectation e, Func<SourceLocation, AstNode> mk)
+    private static VerifyExpectation LowerExpectation(VerifyExpectation e, Subject mk)
     {
         return e with
         {
@@ -135,7 +143,7 @@ public static class SubjectApplicationLowerer
         };
     }
 
-    private static VerifyPatternItem LowerPatternItem(VerifyPatternItem item, Func<SourceLocation, AstNode> mk) =>
+    private static VerifyPatternItem LowerPatternItem(VerifyPatternItem item, Subject mk) =>
         item with
         {
             Field = item.Field is null ? null : (FieldAssignment)Rewrite(item.Field, mk),
@@ -145,11 +153,10 @@ public static class SubjectApplicationLowerer
     /// <summary>
     /// The function <paramref name="node"/> applies with the subject keyword, or
     /// null: <c>it(args)</c>, or a bare <c>it</c> when <paramref name="underTest"/>
-    /// takes no arguments (language reference §4.2). The handling form
-    /// (<c>UfcsRewriter</c>) and the effect check (<c>TypeChecker</c>) read this
-    /// one rule. <see cref="Rewrite"/> lowers every bare <c>it</c> as the
-    /// zero-argument application whatever the arity, because nothing refuses a
-    /// subject application of the wrong arity before code generation.
+    /// takes no arguments (language reference §4.2). The Typer, this lowerer,
+    /// the handling form (<c>UfcsRewriter</c>), the effect check
+    /// (<c>TypeChecker</c>) and the arity rule (<see cref="CallArityAnalyzer"/>)
+    /// read this one rule.
     /// </summary>
     internal static FunctionDecl? AppliedFunction(AstNode node, FunctionDecl? underTest) =>
         underTest is not null
@@ -172,18 +179,18 @@ public static class SubjectApplicationLowerer
 
     /// <summary>
     /// Structurally rewrites <paramref name="node"/>, replacing each
-    /// <c>it</c> / <c>it(args)</c> with a concrete subject call. Recurses through
+    /// application of the subject with a concrete subject call. Recurses through
     /// every expression form a verify row can carry.
     /// </summary>
-    private static AstNode Rewrite(AstNode node, Func<SourceLocation, AstNode> mk)
+    private static AstNode Rewrite(AstNode node, Subject mk)
     {
         switch (node)
         {
-            case CallExpr { Target: ItExpr } call:
-                return new CallExpr(mk(call.Location), call.Arguments.Select(a => Rewrite(a, mk)).ToList(), call.Location);
-
-            case ItExpr it:
-                return new CallExpr(mk(it.Location), Array.Empty<AstNode>(), it.Location);
+            case CallExpr { Target: ItExpr } or ItExpr when AppliedFunction(node, mk.UnderTest) is not null:
+                return new CallExpr(
+                    mk.Make(node.Location),
+                    node is CallExpr applied ? applied.Arguments.Select(a => Rewrite(a, mk)).ToList() : Array.Empty<AstNode>(),
+                    node.Location);
 
             case CallExpr call:
                 return call with

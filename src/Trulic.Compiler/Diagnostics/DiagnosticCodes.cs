@@ -1793,7 +1793,9 @@ public static class DiagnosticCodes
     /// <summary>
     /// A call names a declared function and passes another number of arguments
     /// than the function declares (#1036). A receiver written before the name
-    /// is the first argument. Without this rule the call reached the host as
+    /// is the first argument. A subject application in a function's verify row
+    /// is judged against the function under test, and a bare <c>it</c> over a
+    /// function that takes arguments is refused. Without this rule the call reached the host as
     /// CS1501 or CS7036 over generated code. Hard error, band-2
     /// non-overridable: a severity knob would ship uncompilable host code.
     /// </summary>

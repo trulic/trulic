@@ -10,7 +10,8 @@ namespace Trulic.Compiler.Analysis;
 /// a call written on a receiver has become the call the emitter lowers, with
 /// the receiver as its first argument. <see cref="ModuleAnalysis.CallParameterSlots"/>
 /// answers which function a spelling names, from the same index the emitter
-/// coerces arguments through.
+/// coerces arguments through. A subject application in a function's rows is
+/// judged against the function under test (<see cref="SubjectApplications"/>).
 /// </summary>
 public static class CallArityAnalyzer
 {
@@ -27,7 +28,49 @@ public static class CallArityAnalyzer
                     site => site.Binders);
             Walk(root.Node, analysis, binders, entryHeads, diagnostics);
         }
+        SubjectApplications(module, diagnostics);
         return diagnostics;
+    }
+
+    /// <summary>
+    /// The subject keyword in a function's rows, a <c>forall</c> row too, past
+    /// the leading application the row-input rules judge: <c>it(args)</c>
+    /// passes one argument for each parameter, and a bare <c>it</c> that
+    /// <see cref="SubjectApplicationLowerer.AppliedFunction"/> does not apply is
+    /// refused rather than read as a call.
+    /// </summary>
+    private static void SubjectApplications(ModuleDecl module, List<Diagnostic> diagnostics)
+    {
+        foreach (var function in module.Declarations.OfType<FunctionDecl>())
+            foreach (var row in function.VerifyBlocks.SelectMany(block => block.Assertions)
+                         .Concat(function.ForallBlocks.SelectMany(block => block.Assertions)))
+                foreach (var root in ExpressionRootEnumerator.RootsOf(row))
+                    WalkSubject(root.Node, function, diagnostics);
+    }
+
+    private static void WalkSubject(AstNode node, FunctionDecl underTest, List<Diagnostic> diagnostics)
+    {
+        if (node is CallExpr { Target: ItExpr } application)
+        {
+            if (application.Arguments.Count != underTest.Params.Count)
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.FunctionCallArity,
+                    $"'{underTest.Name}' takes {Count(underTest.Params.Count)}, and this call passes {application.Arguments.Count}.",
+                    DiagnosticSeverity.Error,
+                    application.Location));
+            foreach (var argument in application.Arguments)
+                WalkSubject(argument, underTest, diagnostics);
+            return;
+        }
+        if (node is ItExpr && SubjectApplicationLowerer.AppliedFunction(node, underTest) is null)
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.FunctionCallArity,
+                $"'{underTest.Name}' takes {Count(underTest.Params.Count)}, and a bare `it` passes none; "
+                + "write `it(…)` with one argument for each parameter.",
+                DiagnosticSeverity.Error,
+                node.Location));
+        foreach (var child in AstWalk.EvaluatedChildren(node))
+            WalkSubject(child, underTest, diagnostics);
     }
 
     /// <summary>The head of each transition row: it names the block's entry,

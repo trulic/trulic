@@ -7133,6 +7133,13 @@ row-leading parenthesized argument list is sugar: `(args)` desugars to
 an application, never grouping. Parentheses inside the comparand group an
 expression and do not apply the subject (§6.1.1).
 
+Past the row-leading application, `it(args)` passes one argument for each
+parameter of the subject, and a bare `it` applies a subject that takes none. A
+count that differs, or a bare `it` over a function that takes arguments, is
+**`TRULIC2128`** at the `it`; write `it(…)` with the arguments
+(`SubjectApplicationArityGridTests`). The row-leading application is the row's
+inputs, judged by the rules of §6.1.
+
 Alias construction rows have the separate, restricted form in
 [§6.1.4](#614-alias-construction-verification); `it` is not in scope there.
 
