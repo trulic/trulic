@@ -740,29 +740,51 @@ public sealed class DeclaredSlotCompatibilityGridTests : IDisposable
     }
 
     /// <summary>
-    /// An <c>init</c> record sets fields, never a path: a path there is
-    /// TRULIC2010, with TRULIC2153 for the field it leaves unset, and no slot
-    /// is read through it.
+    /// A list that builds a record (an <c>init</c> seed, an example, a
+    /// construction) sets fields, never a path: a path there is TRULIC2010,
+    /// its one error. Its value takes the field at the path's end as its
+    /// context, so bare braces are typed, but no slot rule judges it; a
+    /// value of another declaration there is the path's error alone. A
+    /// whole field keeps the slot's judgment, TRULIC2147 for another
+    /// declaration.
     /// </summary>
-    [Fact]
-    public void AnInitPath_IsOnlyTheInitRefusal()
+    [Theory]
+    [InlineData("init", "H.P: Point { X: 0 }", "path")]
+    [InlineData("init", "H.P: Lib.Point { X: 0 }", "path")]
+    [InlineData("init", "H.P: { X: 0 }", "path")]
+    [InlineData("init", "H: Holder { P: Point { X: 0 } }", "whole foreign")]
+    [InlineData("example", "H.P: Point { X: 0 }", "path")]
+    [InlineData("example", "H.P: Lib.Point { X: 0 }", "path")]
+    [InlineData("example", "H.P: { X: 0 }", "path")]
+    [InlineData("example", "H: Holder { P: Point { X: 0 } }", "whole foreign")]
+    [InlineData("construction", "H.P: Point { X: 0 }", "path")]
+    [InlineData("construction", "H.P: Lib.Point { X: 0 }", "path")]
+    [InlineData("construction", "H.P: { X: 0 }", "path")]
+    [InlineData("construction", "H: Holder { P: Point { X: 0 } }", "whole foreign")]
+    public void APathInABuild_IsItsOneError_AndAWholeFieldKeepsTheSlotsJudgment(
+        string place, string assignment, string outcome)
     {
-        var use = Head + """
-            shape Box {
-              H: Holder
-
-              transitions {
-                init { H.P: Point { X: 0 } }
-                Keep: _ => unchanged
-              }
-            }
-
-            """;
+        var body = place switch
+        {
+            "init" => $"shape Box {{\n  H: Holder\n\n  transitions {{\n    init {{ {assignment} }}\n    Keep: _ => unchanged\n  }}\n}}\n",
+            "example" => $"shape Box {{\n  H: Holder\n\n  example Ex {{\n    {assignment}\n  }}\n}}\n",
+            _ => $"shape Box {{\n  H: Holder\n}}\n\npure F(): Box {{\n  return Box {{ {assignment} }};\n}}\n",
+        };
+        var use = Head + body;
+        string At(string marker, int offset)
+        {
+            var at = use.IndexOf(marker, StringComparison.Ordinal) + offset;
+            return $"({use[..at].Count(c => c == '\n') + 1},{at - use.LastIndexOf('\n', at)})";
+        }
+        string[] expected = outcome == "path"
+            ? [$"{DiagnosticCodes.InvalidFieldAccess} {At(assignment, 0)}"]
+            : [$"{DiagnosticCodes.DeclaredTypeMismatch} {At("P: Point", 3)}"];
         var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(Lib), TrulicParser.Parse(use)]).Diagnostics
-            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Where(d => d.Severity == DiagnosticSeverity.Error && !d.Code.StartsWith("TRULIC3", StringComparison.Ordinal))
+            .OrderBy(d => d.Location.Line).ThenBy(d => d.Location.Column)
             .Select(d => $"{d.Code} ({d.Location.Line},{d.Location.Column})")
             .ToList();
-        Assert.Equal(["TRULIC2010 (14,12)", "TRULIC2153 (14,5)"], errors);
+        Assert.Equal(expected, errors);
     }
 
     /// <summary>

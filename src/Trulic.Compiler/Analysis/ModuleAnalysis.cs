@@ -2399,6 +2399,14 @@ internal sealed class ModuleAnalysis
             ? new ResolvedBoundType(type, baseType, walk.Path)
             : null;
 
+    /// <summary>Whether <paramref name="type"/> names a shape or an entity as
+    /// itself (no alias): the record a construction or a bare <c>{ … }</c>
+    /// builds from its fields. A variant's or an error's payload is not one.</summary>
+    public bool IsRecord(BoundType? type) =>
+        type is { Identity: BoundTypeIdentity.Declared }
+        && ResolveBaseType(type) is { AliasHops: 0 } resolved
+        && DeclarationOf(resolved.Base)?.Declaration is ShapeDecl or EntityDecl;
+
     /// <summary>
     /// The type a variant pattern's QUALIFIER names in this module: the owner
     /// segment of <c>Owner.Variant</c> or <c>Owner.Variants.Variant</c>, bound

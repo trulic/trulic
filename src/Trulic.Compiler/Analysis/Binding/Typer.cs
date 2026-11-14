@@ -27,6 +27,11 @@ internal sealed partial class Typer
     private readonly Dictionary<AstNode, string> _declaringModules = new(ByReference.Instance);
     private readonly Dictionary<AstNode, BoundType?> _rootSlots = new(ByReference.Instance);
 
+    /// <summary>The values a path sets in a list that builds a record (an
+    /// <c>init</c> seed, an example, a shape's or an entity's construction):
+    /// see <see cref="BuildSlot"/>.</summary>
+    private readonly HashSet<AstNode> _pathValues = new(ByReference.Instance);
+
     /// <summary>The expected values of generic union rows nothing pins
     /// (#744, C5): the row's TRULIC2145 is their cause.</summary>
     private readonly HashSet<AstNode> _unpinnedRowValues = new(ByReference.Instance);
@@ -446,7 +451,7 @@ internal sealed partial class Typer
             var exampleType = example.Type is null ? owner : _analysis.BindType(example.Type) ?? owner;
             foreach (var assignment in example.Assignments)
                 if (assignment.Path.Count > 0 && exampleType is not null)
-                    FieldSlot(assignment.Value, exampleType, assignment.Path);
+                    BuildSlot(assignment.Value, exampleType, assignment.Path);
         }
         foreach (var check in checks)
             Self(check.Condition, owner);
@@ -509,12 +514,12 @@ internal sealed partial class Typer
                 }
             }
         }
-        // The record seed (#744): each value is its field's. A seed sets
-        // fields, never a path (TRULIC2010), so a path reads no slot.
+        // The record seed (#744): each value is its field's; a path's value
+        // has the field at its end as context only (BuildSlot).
         if (transitions.InitRecord is { } record && owner is not null)
             foreach (var assignment in record)
-                if (assignment.Path.Count == 1)
-                    FieldSlot(assignment.Value, owner, assignment.Path);
+                if (assignment.Path.Count > 0)
+                    BuildSlot(assignment.Value, owner, assignment.Path);
         // A fact (#744) reads the record, or the union value, and its
         // binding, which is its variant; a check rejects into its group's
         // channel.
@@ -913,6 +918,18 @@ internal sealed partial class Typer
     {
         Slot(value, PathSlot(owner, path));
         Source(value, FieldSource(owner, path));
+    }
+
+    /// <summary>
+    /// The slot of a field a list that builds a record sets. A whole field is
+    /// <see cref="FieldSlot"/>'s. A path is refused (TRULIC2010, its one
+    /// error), so its value takes the field at the path's end as its context
+    /// only: bare braces there are typed, and no slot rule judges the value.
+    /// </summary>
+    private void BuildSlot(AstNode value, BoundType owner, IReadOnlyList<string> path)
+    {
+        if (path.Count > 1) _pathValues.Add(value);
+        FieldSlot(value, owner, path);
     }
 
     private static string FieldSource(BoundType owner, IReadOnlyList<string> path) =>
@@ -1826,6 +1843,10 @@ internal sealed partial class Typer
                     if (!typer._unpinnedRowValues.Contains(node))
                         Hole(node, typer._rejectionTargets.Contains(node) || typer._unpinnedRowValues.Contains(typer._root!) ? null : unpinned);
                 }
+                // A refused path's value has its slot as context only (BuildSlot).
+                else if (typer._pathValues.Contains(node) && type is not null)
+                {
+                }
                 else if (type is not null && expected is not null && AmbiguousCase(type, expected) is { } ambiguous)
                     Hole(node, ambiguous, DiagnosticCodes.AmbiguousUnionCase);
                 else if (type is not null && expected is not null && ScalarSlotMisfit(type, expected, node) is { } misfit)
@@ -1851,7 +1872,7 @@ internal sealed partial class Typer
                     // A value its slot's type does not take (#744 with
                     // #1241, D16): a reader that weighs two readings of a
                     // name asks where one of them does not fit.
-                    if (expected is not null && type is not null)
+                    if (expected is not null && type is not null && !typer._pathValues.Contains(node))
                         _typed.RecordMisfit(node, expected);
                 }
                 if (typer._conditions.TryGetValue(node, out var clause)) BooleanCondition(node, type, clause);
@@ -3278,7 +3299,9 @@ internal sealed partial class Typer
 
         private void Construct(ConstructExpr construct, ImmutableDictionary<string, Symbol> env, BoundType? type)
         {
-            _typed.RecordType(construct.Type, type ?? _analysis.ConstructType(construct.Type));
+            var record = type ?? _analysis.ConstructType(construct.Type);
+            _typed.RecordType(construct.Type, record);
+            var builds = _analysis.IsRecord(record);
             // A bare case of the slot's union, `Checking { Rid: rid, Nights: n }`
             // (#744, local recheck R2), fills its payload fields as the call
             // form fills its arguments.
@@ -3312,7 +3335,16 @@ internal sealed partial class Typer
                 var slot = name is null || type is null ? null : _analysis.MemberTypeOf(type, name);
                 if (slot is null && name is not null && fields?.FirstOrDefault(f => f.Name == name) is { } declared)
                     slot = _analysis.BindType(declared.Type);
-                if (name is not null && type is not null)
+                // In a shape's or an entity's construction a path's value has
+                // the field at its end as context only, as in an example
+                // (BuildSlot). A payload keeps its head's slot.
+                if (builds && assignment.Path.Count > 1)
+                {
+                    typer._pathValues.Add(assignment.Value);
+                    slot = typer.PathSlot(record, assignment.Path);
+                    typer.Source(assignment.Value, FieldSource(record!, assignment.Path));
+                }
+                else if (name is not null && type is not null)
                     typer.Source(assignment.Value, $"field '{name}' of '{type.Type.Name}'");
                 Value(assignment.Value, env, slot);
             }
