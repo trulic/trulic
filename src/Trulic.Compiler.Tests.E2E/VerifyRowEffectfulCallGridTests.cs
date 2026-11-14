@@ -275,7 +275,7 @@ public class VerifyRowEffectfulCallGridTests
 
         if (callee.Effect is null || (callee.Handled && position.MatchSubject))
         {
-            AssertCleanAndEveryRowPasses(source);
+            VerifyPredicateEmitGridTests.AssertCleanAndEveryRowPasses(source);
             return;
         }
         AssertRefusedAtTheCall(source, $"{callee.Name}(", position.Owner, $"'{callee.Name}' {callee.Effect}", position.Position,
@@ -343,7 +343,7 @@ public class VerifyRowEffectfulCallGridTests
         });
         if (clean)
         {
-            AssertCleanAndEveryRowPasses(source);
+            VerifyPredicateEmitGridTests.AssertCleanAndEveryRowPasses(source);
             return;
         }
         var effect = subject switch
@@ -463,7 +463,7 @@ public class VerifyRowEffectfulCallGridTests
             """;
         if (owner is null)
         {
-            AssertCleanAndEveryRowPasses(source);
+            VerifyPredicateEmitGridTests.AssertCleanAndEveryRowPasses(source);
             return;
         }
         var refusal = Assert.Single(Errors(source));
@@ -558,7 +558,7 @@ public class VerifyRowEffectfulCallGridTests
     [InlineData("(3) == WireId(3)")]
     [InlineData("(3) == match WireId(3) {\n      WireId.OutOfRange => 0\n      w => w\n    }")]
     public void AHandledCallOrAnAliasCall_IsCleanAndPasses(string row) =>
-        AssertCleanAndEveryRowPasses(Program(FunctionHost("Integer", "(2) == 2", row)));
+        VerifyPredicateEmitGridTests.AssertCleanAndEveryRowPasses(Program(FunctionHost("Integer", "(2) == 2", row)));
 
     /// <summary>
     /// A civil conversion that rejects (§3.1) is a rejecting call: in a row's
@@ -605,7 +605,7 @@ public class VerifyRowEffectfulCallGridTests
         var start = reference.IndexOf('`', lead) + 1;
         var remedy = reference[start..reference.IndexOf('`', start)];
 
-        AssertCleanAndEveryRowPasses(Program(FunctionHost("Integer", "(2) == 2", remedy)));
+        VerifyPredicateEmitGridTests.AssertCleanAndEveryRowPasses(Program(FunctionHost("Integer", "(2) == 2", remedy)));
         Assert.Contains($"`{remedy}`",
             File.ReadAllText(Path.Combine(GoldenFile.RepoRoot(), "CHANGELOG.md")), StringComparison.Ordinal);
     }
@@ -685,14 +685,5 @@ public class VerifyRowEffectfulCallGridTests
         Assert.Equal($"{owner} calls {effect}; {position} {NoChannel}"
             + (matchLimit is null ? "" : "; " + matchLimit), refusal.Message);
         Assert.Equal(LocationOf(source, call), refusal.Location);
-    }
-
-    private static void AssertCleanAndEveryRowPasses(string source)
-    {
-        var rows = VerifyPredicateEmitGridTests.RunVerifyRows(source);
-        var wrong = rows.Where(row => row.Outcome != VerifyOutcome.Pass).ToList();
-        Assert.True(wrong.Count == 0,
-            "A row of a clean cell did not pass:\n"
-            + string.Join(Environment.NewLine, wrong.Select(row => $"  {row.Name}: {row.Outcome}")));
     }
 }

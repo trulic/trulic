@@ -126,7 +126,7 @@ public class SubjectApplicationArityGridTests
 
         if (application.Refusal is null)
         {
-            AssertCleanAndEveryRowPasses(source);
+            VerifyPredicateEmitGridTests.AssertCleanAndEveryRowPasses(source);
             return;
         }
         var refusal = Assert.Single(Errors(source));
@@ -203,13 +203,4 @@ public class SubjectApplicationArityGridTests
 
     private static SourceLocation LocationAt(string source, int index) =>
         new(1 + source.Take(index).Count(c => c == '\n'), index - source.LastIndexOf('\n', index - 1));
-
-    private static void AssertCleanAndEveryRowPasses(string source)
-    {
-        var rows = VerifyPredicateEmitGridTests.RunVerifyRows(source);
-        var wrong = rows.Where(row => row.Outcome != VerifyOutcome.Pass).ToList();
-        Assert.True(wrong.Count == 0,
-            "A row of a clean cell did not pass:\n"
-            + string.Join(Environment.NewLine, wrong.Select(row => $"  {row.Name}: {row.Outcome}")));
-    }
 }
