@@ -261,6 +261,22 @@ internal sealed class ModuleAnalysis
     internal ModuleDecl? ModuleNamed(string name) =>
         _moduleLookup.TryGetValue(name, out var module) ? module : null;
 
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, VariantDomainIndex> _domainsByModule =
+        new(StringComparer.Ordinal);
+
+    /// <summary>The domains <paramref name="moduleName"/>'s own names reach,
+    /// as the rewriter reads a callee's clause there
+    /// (<see cref="RejectionSites.WhyNoHandlingForm"/>); null for a module
+    /// outside the analysis set.</summary>
+    internal VariantDomainIndex? DomainsOfModule(string moduleName)
+    {
+        if (_domainsByModule.TryGetValue(moduleName, out var cached))
+            return cached;
+        if (!_moduleLookup.TryGetValue(moduleName, out var module))
+            return null;
+        return _domainsByModule.GetOrAdd(moduleName, _ => VariantDomains.BuildIndex(module, null, _moduleLookup));
+    }
+
     /// <summary>A type written in <paramref name="moduleName"/>, bound in
     /// that module's scope rather than this one's.</summary>
     internal BoundType? BindTypeIn(TypeRef type, string? moduleName) =>

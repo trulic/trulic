@@ -236,7 +236,7 @@ public record MatchExpr(
     /// rejecting call: its arms name the kinds of <see cref="RejectionHandling.Errors"/>
     /// and a binding arm takes the <see cref="RejectionHandling.Success"/>
     /// value. Never written by the parser: <see cref="Analysis.UfcsRewriter"/>
-    /// records the answer of <see cref="Analysis.RejectionSites.HandlingFormOf(FunctionDecl, bool, Analysis.VariantDomain?)"/>
+    /// records the answer of <see cref="Analysis.RejectionSites.HandlingFormOf(FunctionDecl, bool, Analysis.VariantDomainIndex, out Analysis.VariantDomain?)"/>
     /// when it types the subject, and every later consumer reads it through
     /// <see cref="Analysis.RejectionSites.HandlingOf"/>. Null means the subject
     /// is not the handling form, or was not determined.

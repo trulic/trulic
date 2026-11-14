@@ -20,8 +20,16 @@ public sealed class DeadOutcomeRuleTests : IDisposable
 
     public void Dispose()
     {
-        Directory.Delete(_dir, recursive: true);
+        try { Directory.Delete(_dir, recursive: true); }
+        catch (DirectoryNotFoundException) { }
         GC.SuppressFinalize(this);
+    }
+
+    [Fact]
+    public void Cleanup_AcceptsAnAlreadyRemovedDirectory()
+    {
+        Dispose();
+        Assert.Null(Record.Exception(Dispose));
     }
 
     private VerifyRun Run(string source)

@@ -503,6 +503,30 @@ public class UnknownVariantPatternTests
             10, 5);
     }
 
+    [Theory]
+    [InlineData(true, "Zero")]
+    [InlineData(true, "E.Zero")]
+    [InlineData(false, "Zero")]
+    [InlineData(false, "E.Zero")]
+    public void AOneOwnerItSubject_KeepsItsHandlingForm(bool zeroParameters, string pattern)
+    {
+        var source = $$"""
+            module Q
+            error E { Zero }
+            pure F({{(zeroParameters ? "" : "n: Integer")}}): Integer
+              rejects E
+              verify "handles" {
+                ({{(zeroParameters ? "" : "2")}}) == match {{(zeroParameters ? "it" : "it(2)")}} {
+                  {{pattern}} => 0
+                  v => v
+                }
+              }
+            { return 2; }
+            """;
+        Assert.Empty(Analyze(source));
+        Assert.Empty(ViaSemanticAnalyzer(source));
+    }
+
     /// <summary>
     /// A subject that may REJECT is not refused by this rule. A call to a
     /// function that rejects and a member call that rejects are the handling
@@ -519,26 +543,134 @@ public class UnknownVariantPatternTests
     [InlineData("an alias construction whose check rejects", "Positive(n)")]
     [InlineData("a member call that rejects", "day.plus(span)")]
     [InlineData("a Result value, whose error union has variants", "r")]
-    public void MayRejectSubject_Declines(string form, string subject)
+    [InlineData("a function whose clause names one member", "Member(n)", "MathError.DivideByZero => 0")]
+    [InlineData("a function whose clause names one member", "Member(n)", "DivideByZero => 0")]
+    [InlineData("a function whose clause names two members of one error", "Members(n)", "MathError.Overflow => 0")]
+    [InlineData("a function whose clause names two members of one error", "Members(n)", "Overflow => 0")]
+    [InlineData("a function whose clause names an alias's rejection", "Wire(n)", "WireId.OutOfRange => 0")]
+    [InlineData("a function whose clause names an alias's rejection", "Wire(n)", "OutOfRange => 0")]
+    public void MayRejectSubject_Declines(
+        string form, string subject, string? arms = null)
     {
         Assert.NotEmpty(form);
         Assert.Empty(Analyze($$"""
             module Q
             error MathError {
               DivideByZero
+              Overflow
             }
             type Positive: Integer
               check value > 0 rejects MathError.DivideByZero
+            type WireId: Integer
+              check value >= 0 rejects OutOfRange("a wire id is not negative")
             pure Predecessor(n: Integer): Integer
               rejects MathError
               check n > 0 rejects MathError.DivideByZero
             {
               return n - 1;
             }
+            pure Member(n: Integer): Integer
+              rejects MathError.DivideByZero
+              check n != 0 rejects MathError.DivideByZero
+            {
+              return n - 1;
+            }
+            pure Members(n: Integer): Integer
+              rejects MathError.DivideByZero | MathError.Overflow
+              check n != 0 rejects MathError.DivideByZero
+              check n < 100 rejects MathError.Overflow
+            {
+              return n - 1;
+            }
+            pure Wire(i: Integer): WireId
+              rejects WireId.OutOfRange
+            {
+              let wire: WireId = i;
+              return wire;
+            }
             pure A(n: Integer, day: Date, span: CalendarDuration, r: Result<Integer, MathError>): Integer {
               return match {{subject}} {
-                DivideByZero => 0
-                NoSuchDayInMonth => 0
+                {{arms ?? "DivideByZero => 0\n    NoSuchDayInMonth => 0"}}
+                _ => 1
+              };
+            }
+            """));
+    }
+
+    /// <summary>
+    /// The twin of the rows above whose callee names a member or an alias's
+    /// rejection: through the whole pipeline the match is the handling form
+    /// too, so the kind arm is legal and nothing is refused. The as-written
+    /// entry and the pipeline agree on these callees.
+    /// </summary>
+    [Theory]
+    [InlineData("Member(n)", "MathError.DivideByZero => 0")]
+    [InlineData("Member(n)", "DivideByZero => 0")]
+    [InlineData("Members(n)", "MathError.Overflow => 0")]
+    [InlineData("Members(n)", "Overflow => 0")]
+    [InlineData("Wire(n)", "WireId.OutOfRange => 0")]
+    [InlineData("Wire(n)", "OutOfRange => 0")]
+    public void AOneOwnerHandlingForm_OfAMemberOrAliasChannel_IsCleanThroughThePipeline(string subject, string arm)
+    {
+        Assert.Empty(ViaSemanticAnalyzer($$"""
+            module Q
+
+            /// A failure.
+            error MathError {
+              DivideByZero
+              Overflow
+            }
+
+            /// A wire number.
+            type WireId: Integer
+              check value >= 0 rejects OutOfRange("a wire id is not negative")
+
+            /// Counts down, refusing zero.
+            pure Member(n: Integer): Integer
+              rejects MathError.DivideByZero
+              check n != 0 rejects MathError.DivideByZero
+              verify "counts down" {
+                (2) == 1
+                (0) rejects MathError.DivideByZero
+              }
+            {
+              return n - 1;
+            }
+
+            /// Counts down, refusing zero and big numbers.
+            pure Members(n: Integer): Integer
+              rejects MathError.DivideByZero | MathError.Overflow
+              check n != 0 rejects MathError.DivideByZero
+              check n < 100 rejects MathError.Overflow
+              verify "counts down" {
+                (2) == 1
+                (0) rejects MathError.DivideByZero
+                (100) rejects MathError.Overflow
+              }
+            {
+              return n - 1;
+            }
+
+            /// Lands a number at a wire number.
+            pure Wire(i: Integer): WireId
+              rejects WireId.OutOfRange
+              verify "lands or rejects" {
+                (7) == 7
+                (-1) rejects WireId.OutOfRange
+              }
+            {
+              let wire: WireId = i;
+              return wire;
+            }
+
+            /// Handles the call.
+            pure A(n: Integer): Integer
+              verify "handles" {
+                (2) == 1
+              }
+            {
+              return match {{subject}} {
+                {{arm}}
                 _ => 1
               };
             }

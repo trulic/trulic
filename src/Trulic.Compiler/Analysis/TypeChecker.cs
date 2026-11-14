@@ -1780,15 +1780,26 @@ public sealed partial class TypeChecker
                 }
                 else if (IncompatibleChannels(func, callee, calleeChannels, calleeModule) is { } channels)
                 {
+                    // A call that is no handling form (language reference
+                    // §4.2) propagates even as a match subject, so the
+                    // remedy is the caller's clause alone.
+                    var noHandlingForm = RejectionSites.Describe(RejectionSites.WhyNoHandlingForm(
+                        callee, _activeAnalysis?.CallEmits(site.Call.Target) == true,
+                        DomainsOf(calleeModule) ?? ChannelIndex()));
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.IncompatibleRejection,
-                        $"Function '{func.Name}' rejects '{channels.Caller}' but calls '{written}' which rejects '{channels.Callee}'; use match to handle the rejection",
+                        $"Function '{func.Name}' rejects '{channels.Caller}' but calls '{written}' which rejects '{channels.Callee}'; "
+                        + (noHandlingForm is null
+                            ? "use match to handle the rejection"
+                            : $"{noHandlingForm}, so '{func.Name}' must declare each rejection of '{written}'"),
                         DiagnosticSeverity.Error,
                         func.Location)
                     {
                         Help = channels.Missing is { Count: > 0 } missing
                             ? $"'{func.Name}' does not declare " + string.Join(", ", missing.Select(k => k.Spelling))
-                              + ". Handle each in a match, or add it to the rejects clause."
+                              + (noHandlingForm is null
+                                  ? ". Handle each in a match, or add it to the rejects clause."
+                                  : ". Add each to the rejects clause.")
                             : null,
                     });
                 }

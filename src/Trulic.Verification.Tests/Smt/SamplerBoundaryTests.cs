@@ -152,44 +152,18 @@ pure Id(n: {typeName}): {typeName}
         Assert.InRange(r.CasesRun, 1, 50);
     }
 
-    /// <summary>The proof tier does not bless an overflowing body: Z3 fails
-    /// it where the run meets the defect at Z3's input, and refuses where Z3
-    /// cannot decide the definedness query. A Refused row names that, so a
-    /// Z3 model the run cannot build shows as a change here.</summary>
-    private static void AssertTheProofDoesNotBlessIt(ProofDischargeEngine.Result proved, ProofDischargeEngine.Outcome proof, DefectKind kind)
-    {
-        if (proof == ProofDischargeEngine.Outcome.Failed)
-        {
-            ReachableDefect.IsFailedByZ3(proved, kind);
-            return;
-        }
-        Assert.Equal(ProofDischargeEngine.Outcome.Refused, proved.Outcome);
-        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, proved.Reason);
-        Assert.StartsWith("defect-freedom could not be established — the solver could not bound an intermediate", proved.Detail, StringComparison.Ordinal);
-    }
-
     private static DefectKind DefectFor(string typeName) =>
         typeName == "Decimal" ? DefectKind.NonRepresentableConversion : DefectKind.ArithmeticOverflow;
 
-    /// <summary>
-    /// The point of the draw. Each body below is two operands — the shape a
-    /// rule author writes — and each overflows somewhere in the type. The
-    /// conjecture must find it, and the proof must not bless it: the two tiers
-    /// agree that the claim is not `Verified`, which is the property #910 asks
-    /// the `Decimal` contract to hold across the tiers. The proof fails where
-    /// the run meets the defect at Z3's input, and refuses where Z3 cannot
-    /// decide the definedness query over the input's 28-place grid (#1261).
-    /// <para>Before the widened draw every conjecture below reported
-    /// <c>Verified</c> beside a <c>Refused</c> proof.</para>
-    /// </summary>
+    /// <summary>Sampling exposes each conversion defect. Selected rows follow <see cref="DecimalConversionProof.AssertResult"/>; the controls require concrete failure.</summary>
     [Theory]
-    [InlineData("Decimal", "a * 2", "a >= 0.0", ">= 0.0", ProofDischargeEngine.Outcome.Refused)]
-    [InlineData("Decimal", "a + a", "a >= 0.0", ">= 0.0", ProofDischargeEngine.Outcome.Refused)]
-    [InlineData("Decimal", "a * 3.0", "a >= 0.0", ">= 0.0", ProofDischargeEngine.Outcome.Failed)]
-    [InlineData("Decimal", "0.0 - a - a", "a <= 0.0", ">= 0.0", ProofDischargeEngine.Outcome.Failed)]
-    [InlineData("Money", "a * 2", "a >= 0.0", ">= 0.0", ProofDischargeEngine.Outcome.Refused)]
+    [InlineData("Decimal", "a * 2", "a >= 0.0", ">= 0.0", false)]
+    [InlineData("Decimal", "a + a", "a >= 0.0", ">= 0.0", false)]
+    [InlineData("Decimal", "a * 3.0", "a >= 0.0", ">= 0.0", true)]
+    [InlineData("Decimal", "0.0 - a - a", "a <= 0.0", ">= 0.0", true)]
+    [InlineData("Money", "a * 2", "a >= 0.0", ">= 0.0", false)]
     public void NeitherTierBlessesAnOverflowingDecimalBody(
-        string typeName, string body, string filter, string claim, ProofDischargeEngine.Outcome proof)
+        string typeName, string body, string filter, string claim, bool requiresFailure)
     {
         body = "(" + body + ").toDecimalExact()";
         var source = $@"
@@ -210,7 +184,9 @@ pure Compute(a: {typeName}): {typeName}
         Assert.Equal(ConjectureSampler.Outcome.Failed, sampled.Outcome);
         Assert.Contains("non-representable conversion", sampled.Detail, StringComparison.Ordinal);
 
-        AssertTheProofDoesNotBlessIt(Discharge(source), proof, DefectKind.NonRepresentableConversion);
+        var proved = Discharge(source);
+        if (requiresFailure) ReachableDefect.IsFailedByZ3(proved, DefectKind.NonRepresentableConversion);
+        else DecimalConversionProofTests.AssertResult(proved, source);
     }
 
     /// <summary>
@@ -239,29 +215,14 @@ pure Double(a: Decimal): Rational
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, Discharge(source).Outcome);
     }
 
-    /// <summary>
-    /// THE BINDING COUNT IS AN AXIS, because the interleave turns on it. A
-    /// fixed per-binding offset can never put two bindings on two SAME-SIGN
-    /// extremes, so a two-binding `a + b` drew `(Max, Min)` and never
-    /// `(Max, Max)`, reported `Verified`, and disagreed with a declining proof
-    /// — the tier split this change closes, one binding count over.
-    /// <para>
-    /// The sweeps close it: sweep 0 moves every binding in lockstep. Every row
-    /// below reported `Verified` in the sampler before that, and the same
-    /// bodies over ONE binding are the theory above, so the two counts are
-    /// crossed rather than one being measured.
-    /// </para>
-    /// <para>The `Integer` rows are here for the same reason: the interleave
-    /// was the mechanism, not the `Decimal` table, so the clamp ADR-0009
-    /// removed for a single integer binding was still in place for two.</para>
-    /// </summary>
+    /// <summary>Both bindings must reach same-sign extremes. The unbounded conversion follows <see cref="DecimalConversionProof.AssertResult"/>; the controls require concrete failure.</summary>
     [Theory]
-    [InlineData("Decimal", "a + b", "b >= 0.0", "(a, b) >= a", ProofDischargeEngine.Outcome.Failed)]
-    [InlineData("Decimal", "a * 2 + b", "a >= 0.0 && b >= 0.0", "(a, b) >= 0.0", ProofDischargeEngine.Outcome.Refused)]
-    [InlineData("Integer", "a + b", "b >= 0", "(a, b) >= a", ProofDischargeEngine.Outcome.Failed)]
-    [InlineData("Integer", "a * b", "a >= 0 && b >= 0", "(a, b) >= 0", ProofDischargeEngine.Outcome.Failed)]
+    [InlineData("Decimal", "a + b", "b >= 0.0", "(a, b) >= a", true)]
+    [InlineData("Decimal", "a * 2 + b", "a >= 0.0 && b >= 0.0", "(a, b) >= 0.0", false)]
+    [InlineData("Integer", "a + b", "b >= 0", "(a, b) >= a", true)]
+    [InlineData("Integer", "a * b", "a >= 0 && b >= 0", "(a, b) >= 0", true)]
     public void NeitherTierBlessesAnOverflowingTwoBindingBody(
-        string typeName, string body, string filter, string claim, ProofDischargeEngine.Outcome proof)
+        string typeName, string body, string filter, string claim, bool requiresFailure)
     {
         if (typeName == "Decimal") body = "(" + body + ").toDecimalExact()";
         var source = $@"
@@ -280,7 +241,9 @@ pure Compute(a: {typeName}, b: {typeName}): {typeName}
         Assert.Equal(ConjectureSampler.Outcome.Failed, sampled.Outcome);
         Assert.Contains(typeName == "Decimal" ? "non-representable conversion" : "arithmetic overflow", sampled.Detail, System.StringComparison.Ordinal);
 
-        AssertTheProofDoesNotBlessIt(Discharge(source), proof, DefectFor(typeName));
+        var proved = Discharge(source);
+        if (requiresFailure) ReachableDefect.IsFailedByZ3(proved, DefectFor(typeName));
+        else DecimalConversionProofTests.AssertResult(proved, source);
     }
 
     /// <summary>

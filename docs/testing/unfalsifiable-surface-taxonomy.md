@@ -49,6 +49,8 @@ builds the tool; only the CI runner supplies that evidence.
 
 ### Pins nothing
 
+A solver outcome alone does not establish a reachable defect. `DecimalConversionProofTests` pins the exact unknown-definedness refusal and the complete, consistently rendered conversion witness that the interpreter confirms, with controls for corrupt reason, witness and replay data.
+
 A successful read does not certify a later generation-bound read. `CallerRowGatingTests.PartialCallbacks_FinalSnapshotsRetryGenerationRejection` gates both final reads across both close states; `CallerRowGatingTests.PartialCallbacks_FinalCalleeWaitRejectsMissingOrChangedPopulation` keeps missing and incorrect whole populations red under the existing deadline.
 
 A poll must assert the snapshot that satisfied its predicate. Re-evaluating a generation-bound query can replace that snapshot with a correctly rejected stale read. `CallerRowGatingTests.PartialCallbacks_AcceptedSentinelSnapshotSurvivesAStaleRecheck` crosses callee close state with a report admission at the commit seam and retains the whole diagnostic populations.
