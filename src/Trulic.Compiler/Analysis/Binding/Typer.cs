@@ -3887,11 +3887,8 @@ internal sealed partial class Typer
                                         ? DiagnosticCodes.IntrinsicCallTypeMismatch
                                         : DiagnosticCodes.UndeclaredMember);
                             else
-                                Hole(assignment, _analysis.DeclarationOf(_analysis.ResolveBaseType(owner!)?.Base ?? owner!)?.Declaration
-                                        is UnionDecl or ErrorDecl
-                                    ? $"`{owner!.Type.Name}` is a union, which holds no field `{name}` to match; "
-                                      + $"name the case that holds it, `{owner.Type.Name}.Case {{ {name}: … }}`"
-                                    : $"`{owner!.Type.Name}` declares no field `{name}` to match",
+                                Hole(assignment, CasesFieldRefusal(owner!, name!)
+                                    ?? $"`{owner!.Type.Name}` declares no field `{name}` to match",
                                     DiagnosticCodes.UndeclaredMember);
                         }
                     }
@@ -4123,12 +4120,22 @@ internal sealed partial class Typer
             }
             if (_analysis.DeclarationOf(position)?.Declaration is not (UnionDecl or EnumDecl or ErrorDecl))
                 return null;
-            // A union of types holds a value the literal spells in a case.
+            // A union of types holds a value the literal spells in a case: the
+            // case of the literal's own type, where the union has one, since a
+            // value of that type enters it; else the first case it widens into.
             var domain = _analysis.VariantDomainOf(position, typer.InjectionScope);
-            var held = domain?.EffectiveVariants.Select(variant => variant.Name).FirstOrDefault(name =>
-                domain.TypeCaseOf(name) is not null
-                && _analysis.CaseTypeOf(position, name, typer.InjectionScope) is { } caseType
-                && Spells(caseType));
+            var cases = domain is null
+                ? []
+                : domain.EffectiveVariants
+                    .Where(variant => domain.TypeCaseOf(variant.Name) is not null)
+                    .Select(variant => (variant.Name, Type: _analysis.CaseTypeOf(position, variant.Name, typer.InjectionScope)))
+                    .Where(@case => @case.Type is not null && Spells(@case.Type))
+                    .ToList();
+            var own = LiteralType(literal, null);
+            var held = cases.FirstOrDefault(@case => own is not null
+                    && _analysis.ResolveBaseType(@case.Type!)?.Base is { } caseBase
+                    && ModuleAnalysis.SameType(caseBase, own)).Name
+                ?? cases.FirstOrDefault().Name;
             return held is not null
                 ? $"match the case that holds it, `{held} n when n == {spelled}`"
                 : $"name a case of `{position.Type.Format()}` or `_`";
@@ -4140,8 +4147,46 @@ internal sealed partial class Typer
         }
 
         /// <summary>
+        /// The refusal of a field <paramref name="name"/> read off a union, an
+        /// enum or an error, whose fields its cases hold: it names each case
+        /// that declares the field, or says that none does. Null for any other
+        /// owner.
+        /// </summary>
+        private string? CasesFieldRefusal(BoundType owner, string name)
+        {
+            var resolved = _analysis.ResolveBaseType(owner)?.Base ?? owner;
+            var kind = _analysis.DeclarationOf(resolved)?.Declaration switch
+            {
+                UnionDecl => "a union",
+                ErrorDecl => "an error",
+                EnumDecl => "an enum",
+                _ => null,
+            };
+            if (kind is null)
+                return null;
+            var spelled = owner.Type.Name;
+            var domain = _analysis.VariantDomainOf(resolved, typer.InjectionScope);
+            var holders = domain is null
+                ? []
+                : domain.EffectiveVariants
+                    .Where(variant => variant.Fields.Any(field => string.Equals(field.Name, name, StringComparison.Ordinal))
+                        || domain.TypeCaseOf(variant.Name) is not null
+                        && _analysis.CaseTypeOf(resolved, variant.Name, typer.InjectionScope) is { } caseType
+                        && _analysis.MemberTypeOf(caseType, name) is not null)
+                    .Select(variant => $"`{spelled}.{variant.Name} {{ {name}: … }}`")
+                    .ToList();
+            return holders.Count switch
+            {
+                0 => $"`{spelled}` is {kind}, and no case of it holds a field `{name}` to match",
+                1 => $"`{spelled}` is {kind}, which holds no field `{name}` to match; name the case that holds it, {holders[0]}",
+                _ => $"`{spelled}` is {kind}, which holds no field `{name}` to match; name a case that holds it, "
+                    + string.Join(" or ", holders),
+            };
+        }
+
+        /// <summary>
         /// The refusal of a record head at a position of another type: another
-        /// record's, a built-in's that holds no record, or an <c>Option</c> of
+        /// record's, a built-in's, which is not a record, or an <c>Option</c> of
         /// the record, whose value the head matches inside <c>Some</c>. A scalar
         /// head over another scalar keeps its own wording.
         /// </summary>
@@ -4160,7 +4205,7 @@ internal sealed partial class Typer
                     ? $"match its value with `Some({spelled} {{ … }})`"
                     : "bind it with a name or write `_`";
             return $"the arm head `{spelled}` names a record, and the position it matches is `{at}`, "
-                + $"which holds none, so it can never match; {remedy}";
+                + $"which is not a record, so it can never match; {remedy}";
         }
 
         /// <summary>A base-spelled scalar head or aggregate head that cannot

@@ -1168,7 +1168,7 @@ public class TyperTests
     /// that holds the literal's value.</summary>
     [Theory]
     [InlineData("o: Option<Box>", "o", "Box { X: 1 }",
-        "the arm head `Box` names a record, and the position it matches is `Option<Box>`, which holds none, "
+        "the arm head `Box` names a record, and the position it matches is `Option<Box>`, which is not a record, "
         + "so it can never match; match its value with `Some(Box { … })`")]
     [InlineData("o: Option<Decimal>", "o", "3",
         "the pattern `3` is `Integer`, and the position it matches is `Option<Decimal>`, which no literal spells, "
@@ -1188,6 +1188,12 @@ public class TyperTests
     [InlineData("a: Amount", "a", "true",
         "the pattern `true` is `Boolean`, and the position it matches is `Amount`, which no literal spells, "
         + "so it can never match; name a case of `Amount` or `_`")]
+    [InlineData("v: Num", "v", "3",
+        "the pattern `3` is `Integer`, and the position it matches is `Num`, which no literal spells, "
+        + "so it can never match; match the case that holds it, `Integer n when n == 3`")]
+    [InlineData("v: Num", "v", "1.5",
+        "the pattern `1.5` is `Rational`, and the position it matches is `Num`, which no literal spells, "
+        + "so it can never match; match the case that holds it, `Decimal n when n == 1.5`")]
     public void APatternItsPositionCannotHold_SaysWhatToWriteThere(
         string parameter, string subject, string arm, string message)
     {
@@ -1204,6 +1210,8 @@ public class TyperTests
             }
 
             union Amount(Integer, String)
+
+            union Num(Decimal, Integer)
 
             pure F({{parameter}}): Integer {
               return match {{subject}} {

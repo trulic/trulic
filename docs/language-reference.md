@@ -6081,10 +6081,11 @@ does, in a record's pattern, a case's payload and a table cell alike. Paths
 that share a head read one value: `In.A: 3, In.B: 2` is `In: { A: 3, B: 2 }`.
 A segment that the record before it does not declare is `TRULIC2123` at
 that segment, and so is a segment after a union, whose fields its cases
-hold. A path reads through a value that exists; a construction builds one
-and has none yet, so a path there is `TRULIC2010` (§5.6). A transition's
-source reads no nested destructure, so it reads no path either
-(`TRULIC1014`).
+hold. A pattern reads a value that exists, so a path reads through it. A
+construction, an `example`, an `init { … }` and a tag's arguments build a
+record from nothing, so no value holds the other fields a path would keep,
+and a path there is `TRULIC2010` (§5.6). A transition's source reads no
+nested destructure, so it reads no path either (`TRULIC1014`).
 
 A signed numeric literal is one literal pattern whose value includes the sign.
 The fold applies at the top of a `match` arm or `table` cell and in every nested

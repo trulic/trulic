@@ -1668,16 +1668,16 @@ internal sealed class DocumentSymbolWalker
                 var ctorKey = variantOf(targetId.Name);
                 if (ctorKey is not null)
                     AddRefAt(ctorKey, targetId.Location, targetId.Name, UsageKind.InPattern);
-                // Pattern args are bindings, not references — handled by CollectPatternLocals
+                WalkPayload(call.Arguments);
                 break;
 
             case CallExpr { Target: QualifiedIdentifierExpr qualified } call2:
                 WalkQualified(qualified, isCallTarget: true);
-                foreach (var arg in call2.Arguments)
-                {
-                    if (arg is not IdentifierExpr)
-                        WalkExpr(arg);
-                }
+                WalkPayload(call2.Arguments);
+                break;
+
+            case SomeExpr some:
+                WalkSubPattern(some.Value);
                 break;
 
             case QualifiedIdentifierExpr qualified2:
@@ -1824,14 +1824,29 @@ internal sealed class DocumentSymbolWalker
             AddRefAt(variantKey, id.Location, id.Name, UsageKind.InPattern);
         else if (FindNameSpan(searchFrom, variant) is { } variantSpan)
             _references.Add(new SymbolReference(variantKey, variantSpan, UsageKind.InPattern));
-        // Positional arguments are bindings (CollectPatternLocals); any other
-        // sub-pattern is walked as an expression, as the general walk does.
         if (pattern is CallExpr positional)
-            foreach (var argument in positional.Arguments)
-                if (argument is not IdentifierExpr)
-                    WalkExpr(argument);
+            WalkPayload(positional.Arguments);
         _inPattern = wasInPattern;
         return true;
+    }
+
+    /// <summary>The sub-patterns of a case's positional payload. A name
+    /// binds (CollectPatternLocals defines it); every other argument is a
+    /// pattern over its field.</summary>
+    private void WalkPayload(IReadOnlyList<AstNode> arguments)
+    {
+        foreach (var argument in arguments)
+            if (argument is not IdentifierExpr { Name: var name } || !ExpressionTypes.IsValueName(name))
+                WalkSubPattern(argument);
+    }
+
+    /// <summary>A sub-pattern walked over the type of the position it
+    /// matches, as the typing pass records it: a case it names is that
+    /// type's, and a record it destructures reads that type's fields.</summary>
+    private void WalkSubPattern(AstNode pattern)
+    {
+        var slot = _analysis.Typed.PatternSlotOf(pattern);
+        WalkPattern(pattern, name => slot is null ? null : VariantKeyOf(slot, name));
     }
 
     /// <summary>The variant of a handling form's error union that a kind

@@ -227,6 +227,35 @@ public class RetiredTransitionSpellingTests
         Assert.Equal("bind it to a name and test it in a `when` guard: `... when name == ...`", error.Help);
     }
 
+    /// <summary>A path or a nested destructure in a source binds, but reads
+    /// into a field of the case, which a source does not read (§4.7.6): the
+    /// reason says so, and the help binds the whole case.</summary>
+    [Theory]
+    [InlineData("Open { In.A: a }", "`In.A: a`")]
+    [InlineData("Open { In: { A: a } }", "`{ A: a }`")]
+    public void SourcePathOrNestedDestructure_Produces_TRULIC1014_WithItsReason(string pattern, string named)
+    {
+        var error = ParseError($$"""
+            module Test.Reserved
+
+            shape Inner {
+              A: Integer
+            }
+
+            union Door {
+              Open(In: Inner)
+              Shut
+
+              transitions {
+                Close: {{pattern}} => Shut
+              }
+            }
+            """);
+        Assert.Equal(DiagnosticCodes.ReservedTransitionForm, error.Code);
+        Assert.Equal($"a source pattern reads no nested destructure or path, and {named} is one", error.Message);
+        Assert.Equal("bind the whole case and read the field in a `when` guard: `Open s => … when s.…`", error.Help);
+    }
+
     [Fact]
     public void InitWithPayload_Produces_TRULIC1014()
     {

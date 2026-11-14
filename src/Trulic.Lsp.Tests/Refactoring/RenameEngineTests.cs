@@ -1505,6 +1505,98 @@ public class RenameEngineTests
                  && d.Code != Trulic.Compiler.Diagnostics.DiagnosticCodes.MissingHappyPathVerification);
     }
 
+    private const string PathWrapperSource = """
+        module Rn.PathWrappers
+
+        shape Inner {
+          A: Integer
+        }
+
+        shape Box {
+          In: Inner
+        }
+
+        union Wrap {
+          Boxed(B: Box)
+        }
+
+        pure Pick(b: Box, w: Wrap): Integer {
+          let s = match Some(b) {
+            Some(Box { In.A: 3 }) => 1
+            Some(Box { In: { A: 7 } }) => 2
+            _ => 0
+          };
+          let p = match w {
+            Boxed(Box { In.A: 2 }) => 1
+            Wrap.Boxed(Box { In.A: 4 }) => 2
+            _ => 0
+          };
+          return table (b) {
+            (Box { In.A: 5 }) => s + p,
+            (_) => 0
+          };
+        }
+        """;
+
+    /// <summary>
+    /// A record pattern inside <c>Some(…)</c>, inside a case's positional
+    /// payload (bare and qualified) and in a table cell is walked over the
+    /// type of its position, so a field renamed is renamed in each: five
+    /// pattern uses beside the declaration, as paths and as the nested
+    /// spelling. The whole module is pinned, it analyses clean, and
+    /// references count the same six places.
+    /// </summary>
+    [Theory]
+    [InlineData(4, 3, "Aa", "A", new[] { "  A: Integer", "  Aa: Integer", "In.A:", "In.Aa:", "{ A: 7 }", "{ Aa: 7 }" })]
+    [InlineData(8, 3, "Body", "In", new[] { "  In: Inner", "  Body: Inner", "In.A:", "Body.A:", "In: { A: 7 }", "Body: { A: 7 }" })]
+    public void Rename_Field_ReachesAPatternInsideSomeAPayloadAndATableCell(
+        int line, int column, string newName, string oldName, string[] replacements)
+    {
+        var source = PathWrapperSource.ReplaceLineEndings("\n");
+        const string uri = "file:///pathwrappers.trulic";
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(uri, source);
+
+        var outcome = RenameEngine.Rename(workspace, uri, line, column, newName);
+        var references = Trulic.Lsp.Handlers.ReferencesResolver.Resolve(workspace, uri, line, column, includeDeclaration: true);
+
+        Assert.Null(outcome.Refusal);
+        Assert.Equal(6, outcome.Edits!.Count);
+        Assert.Equal(6, references.Count);
+        Assert.All(references, r => Assert.Equal(oldName.Length, r.Length));
+        var rewritten = ApplyRename(source, outcome.Edits!, uri);
+        var expected = source;
+        for (var i = 0; i < replacements.Length; i += 2)
+            expected = expected.Replace(replacements[i], replacements[i + 1], StringComparison.Ordinal);
+        Assert.Equal(expected, rewritten);
+        Assert.DoesNotContain(
+            Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([Trulic.Compiler.Syntax.TrulicParser.Parse(rewritten)]).Diagnostics,
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
+                 && d.Code != Trulic.Compiler.Diagnostics.DiagnosticCodes.MissingHappyPathVerification);
+    }
+
+    /// <summary>Each segment inside <c>Some(…)</c>, a positional payload and
+    /// a table cell goes to the field it names.</summary>
+    [Theory]
+    [InlineData(17, 16, 8)] // In of Some(Box { In.A: 3 })
+    [InlineData(17, 19, 4)] // A
+    [InlineData(18, 22, 4)] // A of Some(Box { In: { A: 7 } })
+    [InlineData(22, 17, 8)] // In of Boxed(Box { In.A: 2 })
+    [InlineData(22, 20, 4)] // A
+    [InlineData(23, 25, 4)] // A of Wrap.Boxed(Box { In.A: 4 })
+    [InlineData(27, 15, 4)] // A of the table cell
+    public void Definition_InsideSomeAPayloadOrATableCell_IsTheFieldItNames(int line, int column, int declaredLine)
+    {
+        const string uri = "file:///pathwrappers.trulic";
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(uri, PathWrapperSource);
+
+        var definition = Trulic.Lsp.Handlers.DefinitionResolver.Resolve(workspace, uri, line, column);
+
+        Assert.NotNull(definition);
+        Assert.Equal((uri, declaredLine, 3), (definition.Uri, definition.Line, definition.Column));
+    }
+
     /// <summary>Each segment of a record pattern's path goes to the field it
     /// names: the head to the outer record's field, each later segment to the
     /// field of the record before it, a repeated head to the same field.</summary>

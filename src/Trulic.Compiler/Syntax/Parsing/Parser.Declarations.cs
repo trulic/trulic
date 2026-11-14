@@ -2773,6 +2773,20 @@ public sealed partial class Parser
         }
         if (Trulic.Compiler.Analysis.TransitionPatterns.FirstTest(pattern) is { } test)
         {
+            // A path or a nested destructure binds only, but it reads into a
+            // field of the case, which a source or a head does not read.
+            if (test is FieldAssignment { Path.Count: > 1 } or ConstructExpr)
+            {
+                var state = Trulic.Compiler.Analysis.TransitionPatterns.StateName(pattern);
+                throw Error(
+                    $"a {role} pattern reads no nested destructure or path, and "
+                    + $"`{Trulic.Compiler.CodeGen.TrulicExpressionFormatter.Format(test)}` is one",
+                    start,
+                    help: role == "source"
+                        ? $"bind the whole case and read the field in a `when` guard: `{state} s => … when s.…`"
+                        : $"bind the whole case and read the field in a `when` guard: `{state} s: … when s.…`",
+                    code: DiagnosticCodes.ReservedTransitionForm);
+            }
             throw Error(
                 $"a {role} pattern binds names; `{Trulic.Compiler.CodeGen.TrulicExpressionFormatter.Format(test)}` tests a value, which is reserved",
                 start,

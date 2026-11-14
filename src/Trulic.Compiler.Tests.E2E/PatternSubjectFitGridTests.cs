@@ -429,16 +429,16 @@ public class PatternSubjectFitGridTests
     /// arm and nested.</summary>
     [Theory]
     [InlineData("integer", "record-destructure",
-        "the arm head `R` names a record, and the position it matches is `Integer`, which holds none, "
+        "the arm head `R` names a record, and the position it matches is `Integer`, which is not a record, "
         + "so it can never match; bind it with a name or write `_`")]
     [InlineData("option-payload-integer", "record-destructure",
-        "the arm head `R` names a record, and the position it matches is `Integer`, which holds none, "
+        "the arm head `R` names a record, and the position it matches is `Integer`, which is not a record, "
         + "so it can never match; bind it with a name or write `_`")]
     [InlineData("table-column-integer", "record-destructure",
-        "the arm head `R` names a record, and the position it matches is `Integer`, which holds none, "
+        "the arm head `R` names a record, and the position it matches is `Integer`, which is not a record, "
         + "so it can never match; bind it with a name or write `_`")]
     [InlineData("option", "record-destructure",
-        "the arm head `R` names a record, and the position it matches is `Option<Integer>`, which holds none, "
+        "the arm head `R` names a record, and the position it matches is `Option<Integer>`, which is not a record, "
         + "so it can never match; bind it with a name or write `_`")]
     [InlineData("other-record", "record-destructure",
         "the arm head `R` is not the type of the position it matches, `SI`, so it can never match")]
@@ -463,6 +463,40 @@ public class PatternSubjectFitGridTests
         var kind = Kinds.Single(k => k.Id == kindId);
         var (_, errors) = Analyse(AppSource(subject, Pattern(subject, kind)));
         Assert.Equal(message, Assert.Single(errors).Message);
+    }
+
+    /// <summary>
+    /// The remedy a literal over a union of types names is an arm that
+    /// matches the literal's value: over <c>union Num(Decimal, Integer)</c>,
+    /// <c>3</c> names <c>Integer n when n == 3</c>, and that arm answers the
+    /// row <c>(3) == 1</c>. The <c>Decimal</c> case the literal also fits
+    /// holds no 3, so its arm leaves the row failing.
+    /// </summary>
+    [Theory]
+    [InlineData("Integer", new[] { "three: Pass", "four: Pass" })]
+    [InlineData("Decimal", new[] { "three: Fail 0", "four: Pass" })]
+    public void TheLiteralRemedyOverAUnionOfTypes_MatchesTheLiteralsValue(string held, string[] rows)
+    {
+        var source = $$"""
+            module K.Remedy
+
+            /// A number.
+            union Num(Decimal, Integer)
+
+            /// Picks three.
+            pure Pick(v: Num): Integer
+              verify "three" { (3) == 1 }
+              verify "four" { (4) == 0 }
+            {
+              return match v {
+                {{held}} n when n == 3 => 1
+                _ => 0
+              };
+            }
+            """;
+        Assert.Equal(rows, ListSlotElementGridTests.RunRows([source], withActual: true));
+        var (_, errors) = Analyse(source.Replace($"{held} n when n == 3", "3", StringComparison.Ordinal));
+        Assert.EndsWith("`Integer n when n == 3`", Assert.Single(errors).Message, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -510,7 +544,10 @@ public class PatternSubjectFitGridTests
     [InlineData("member-of-a-number", "b", "Box { N.Zz: 3 } => 1", "Zz", null)]
     [InlineData("field-of-an-option", "b", "Box { Opt.A: 3 } => 1", ".A", "`Option` declares no field `A` to match")]
     [InlineData("field-after-a-union", "b", "Box { Kind.T: 3 } => 1", ".T",
-        "`Kind` is a union, which holds no field `T` to match; name the case that holds it, `Kind.Case { T: … }`")]
+        "`Kind` is a union, which holds no field `T` to match; name the case that holds it, `Kind.Tagged { T: … }`")]
+    [InlineData("field-no-case-holds", "b", "Box { Kind.Zz: 3 } => 1", "Zz", "`Kind` is a union, and no case of it holds a field `Zz` to match")]
+    [InlineData("field-after-an-error", "b", "Box { Err.Why: \"x\" } => 1", ".Why",
+        "`Fault` is an error, which holds no field `Why` to match; name the case that holds it, `Fault.Bad { Why: … }`")]
     public void APathWhoseSegmentDoesNotResolve_IsRefusedAtIt(
         string id, string subject, string arm, string segment, string? message)
     {
@@ -534,9 +571,9 @@ public class PatternSubjectFitGridTests
     /// one; paths that share only a head name two fields.
     /// </summary>
     [Theory]
-    [InlineData("Box { In.A: 1, In.A: 2 } => 1", "This pattern names 'In.A' twice; the first is at line 45, column 11.",
+    [InlineData("Box { In.A: 1, In.A: 2 } => 1", "This pattern names 'In.A' twice; the first is at line 51, column 11.",
         "name 'In.A' once", 20)]
-    [InlineData("Box { In: { A: 2 }, In.A: 1 } => 1", "This pattern names 'In' twice, whole and through 'In.A'; the first is at line 45, column 11.",
+    [InlineData("Box { In: { A: 2 }, In.A: 1 } => 1", "This pattern names 'In' twice, whole and through 'In.A'; the first is at line 51, column 11.",
         "name 'In' whole once, or name only its fields", 25)]
     public void AFieldAPatternNamesTwice_IsOneErrorThatKeepsThePath(string arm, string message, string help, int column)
     {
@@ -544,7 +581,7 @@ public class PatternSubjectFitGridTests
         var (_, errors) = Analyse(app);
         var error = Assert.Single(errors);
         Assert.Equal(("TRULIC2036", message, help), (error.Code, error.Message, error.Help));
-        Assert.Equal((45, column), (error.Location!.Line, error.Location.Column));
+        Assert.Equal((51, column), (error.Location!.Line, error.Location.Column));
     }
 
     private static string PathSource(string decision) => $$"""
@@ -554,6 +591,11 @@ public class PatternSubjectFitGridTests
         shape Inner {
           A: Integer
           B: Integer
+        }
+
+        /// A failure.
+        error Fault {
+          Bad(Why: String)
         }
 
         /// A kind of box.
@@ -569,6 +611,7 @@ public class PatternSubjectFitGridTests
           In: Inner
           Opt: Option<Inner>
           Kind: Kind
+          Err: Fault
         }
 
         /// A box in a box.
@@ -588,7 +631,7 @@ public class PatternSubjectFitGridTests
             (4) == 0
           }
         {
-          let b = Box { N: 1, Tag: if (n == 3) { "abc" } else { "abcd" }, In: Inner { A: n, B: 2 }, Opt: None, Kind: Kind.Plain };
+          let b = Box { N: 1, Tag: if (n == 3) { "abc" } else { "abcd" }, In: Inner { A: n, B: 2 }, Opt: None, Kind: Kind.Plain, Err: Fault.Bad("x") };
           let o = Outer { Bx: b };
           let w = Wrap.Boxed(b);
           return {{decision}};
