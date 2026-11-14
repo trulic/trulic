@@ -138,7 +138,8 @@ public class VariantOwnershipRatchetTests
             // absent: it routes every membership/payload lookup through the
             // VariantDomains owner and carries no countable .Variants read.
             ["src/Trulic.Compiler/CodeGen/UnionEmitter.cs"] =
-                (5, "raw is right: emits the declared shape, a type union's inline cases among them (#1241, D8)"),
+                (7, "raw is right: emits the declared shape, a type union's inline cases among them (#1241, D8), "
+                    + "and names its own cases as members of the classes it emits"),
             ["src/Trulic.Compiler/Formatting/DocBuilder.Declarations.cs"] =
                 (3, "raw is right: prints source, and a union of type cases alone prints no brace (#1241, D8)"),
             ["src/Trulic.Compiler/CodeGen/DocTaggedFields.cs"] =

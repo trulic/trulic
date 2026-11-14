@@ -63,7 +63,9 @@ public class VerifyGrammarCodegenTests
         var emitted = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
         // The bare `Rect { … }` builds the shape record, not the union factory.
-        Assert.Contains("new Rect(W: a, H: b)", emitted);
+        // The case is a record named `Rect` in `Shape.Variants`, so the shape is
+        // spelled from global::.
+        Assert.Contains("new global::M.Rect(W: a, H: b)", emitted);
         Assert.DoesNotContain("Shape.Rect(a, b)", emitted);
     }
 

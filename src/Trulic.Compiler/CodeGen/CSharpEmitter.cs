@@ -162,10 +162,7 @@ public static class CSharpEmitter
         CommonEmitter.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
         CommonEmitter.SetTypeAnalysis(
             emissionAnalysis, boundTypeNamespaces,
-            memberNames: new HashSet<string>(
-                module.Declarations.OfType<FunctionDecl>().SelectMany(FunctionEmitter.EmittedMemberNames)
-                    .Concat(TransitionEmitter.EmittedMemberNames(module)),
-                StringComparer.Ordinal));
+            memberNames: EmittedMemberNames(module, allModules));
         var visibleDeclaredTypes = UfcsRewriter.VisibleDeclarations(
                 module, allModules, lookupForNamespaces)
             .Where(entry => entry.Decl is TypeAliasDecl or ShapeDecl or EntityDecl)
@@ -542,6 +539,34 @@ public static class CSharpEmitter
     private static bool TypeRefUsesDateOrTime(TypeRef type) =>
         type.Name is "Date" or "Time"
         || type.TypeArgs.Any(TypeRefUsesDateOrTime);
+
+    /// <summary>
+    /// The member names the classes emitted for <paramref name="module"/>
+    /// declare or inherit. Inside such a class a type of the same bare name
+    /// means the member, so a type of the module with one of these names is
+    /// spelled from <c>global::</c> wherever it is named.
+    /// </summary>
+    private static HashSet<string> EmittedMemberNames(ModuleDecl module, IReadOnlyList<ModuleDecl>? allModules)
+    {
+        var governors = TransitionOwnership.Governors(allModules ?? [module]);
+        var injected = ExternContracts.InjectedErrors(allModules ?? [module]);
+        var names = new HashSet<string>(CommonEmitter.ObjectMemberNames, StringComparer.Ordinal);
+        names.UnionWith(TransitionEmitter.EmittedMemberNames(module));
+        foreach (var declaration in module.Declarations)
+            names.UnionWith(declaration switch
+            {
+                FunctionDecl function => FunctionEmitter.EmittedMemberNames(function),
+                TypeAliasDecl alias => TypeEmitter.EmittedMemberNames(alias),
+                ShapeDecl shape => ShapeEmitter.EmittedMemberNames(shape),
+                EntityDecl entity => EntityEmitter.EmittedMemberNames(entity),
+                UnionDecl union => UnionEmitter.EmittedMemberNames(
+                    union, TransitionOwnership.IsStatusColumn(union, governors.ContainsKey(module.Name + "." + union.Name))),
+                ErrorDecl error => UnionEmitter.EmittedMemberNames(BuildEffectiveErrorDecl(injected, module.Name, error)),
+                EnumDecl => EnumEmitter.EmittedMemberNames,
+                _ => [],
+            });
+        return names;
+    }
 
     private static ErrorDecl BuildEffectiveErrorDecl(
         HashSet<(string Module, string Name)> injected,

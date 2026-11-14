@@ -812,7 +812,7 @@ public static class ParserEmitter
 
     private static string EmitEnum(EnumDecl decl)
     {
-        var name = decl.Name;
+        var name = EnumEmitter.SelfInBoundary(decl);
         var available = string.Join(", ", decl.Members
             .SelectMany(m => m.Alias is null || string.Equals(m.Alias, m.Name, StringComparison.Ordinal)
                 ? new[] { m.Name }

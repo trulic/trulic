@@ -270,7 +270,8 @@ public static class UnionEmitter
             sb.AppendLine($"    public override {self} Read(ref {EmittedFrameworkTypeNames.Utf8JsonReader} reader, {EmittedFrameworkTypeNames.Type} typeToConvert, {EmittedFrameworkTypeNames.JsonSerializerOptions} options)");
             sb.AppendLine("    {");
             sb.AppendLine($"        using {EmittedFrameworkTypeNames.JsonDocument} document = {EmittedFrameworkTypeNames.JsonDocument}.ParseValue(ref reader);");
-            sb.AppendLine($"        {EmittedTypeNames.ParseResult}<{self}> parsed = {self}.ParseAt(document.RootElement.Clone(), \"\", false);");
+            // The converter's members (`Read`, `Type`, …) hide a union of that name.
+            sb.AppendLine($"        {EmittedTypeNames.ParseResult}<{self}> parsed = {CommonEmitter.ResolveTypeName(name)}.ParseAt(document.RootElement.Clone(), \"\", false);");
             sb.AppendLine("        if (parsed.IsSuccess) return parsed.Value;");
             sb.AppendLine($"        throw new {EmittedFrameworkTypeNames.JsonException}(\"not a {name}\");");
             sb.AppendLine("    }");
@@ -368,6 +369,30 @@ public static class UnionEmitter
     {
         "Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract", "Variants",
     };
+
+    /// <summary>
+    /// The member names the type of <paramref name="decl"/> declares: its
+    /// reserved table, a status column's members, and its cases, each a
+    /// member of the type and a record in <c>Variants</c>. A union with type
+    /// cases adds what its <c>WireForm</c> converter declares and inherits.
+    /// Inside these classes a type of one of the names means the member, so
+    /// it is spelled from <c>global::</c>.
+    /// </summary>
+    internal static IEnumerable<string> EmittedMemberNames(UnionDecl decl, bool statusColumn) =>
+        (decl.TypeCases.Count > 0 ? ReservedTypeUnionNames.Concat(WireFormMemberNames) : ReservedUnionNames)
+            .Concat(statusColumn ? ReservedStatusColumnNames : [])
+            .Concat(decl.Variants.Select(variant => variant.Name));
+
+    /// <summary>The member names the record of <paramref name="decl"/>
+    /// declares: its reserved table and its cases.</summary>
+    internal static IEnumerable<string> EmittedMemberNames(ErrorDecl decl) =>
+        ReservedErrorNames.Concat(decl.Variants.Select(variant => variant.Name));
+
+    /// <summary>The members a type union's <c>WireForm</c> converter declares
+    /// or inherits from <c>JsonConverter&lt;T&gt;</c>, where its code names the
+    /// union.</summary>
+    private static readonly string[] WireFormMemberNames =
+        ["Read", "Write", "CanConvert", "HandleNull", "Type", "ReadAsPropertyName", "WriteAsPropertyName"];
 
     /// <summary>A case tag as the C# string literal the wrapper's <c>Case</c> returns.</summary>
     internal static string Quote(string value) =>
