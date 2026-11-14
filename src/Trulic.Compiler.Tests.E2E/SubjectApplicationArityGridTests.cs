@@ -13,8 +13,11 @@ namespace Trulic.Compiler.Tests.E2E;
 /// applies it only when it takes no argument (language reference §6.1.2). A row
 /// that breaks this is <c>TRULIC2128</c> at the <c>it</c>. It reached the host
 /// compiler before, as <c>TRULIC0001</c> over the generated manifest, on a
-/// module analysis passed, and a <c>forall</c> row stopped in the encoder
-/// (<c>TRULIC3007</c>).
+/// module analysis passed. A <c>forall</c> row stopped in the encoder
+/// (<c>TRULIC3007</c>), except over a contextual function, whose claim was
+/// refused with a <c>TRULIC3008</c> warning while the build passed; the
+/// <c>Stamp</c> <c>forall</c> cells are that case, and their refusal now stops
+/// the build.
 /// <para>
 /// The grid crosses the application with the position it sits in. The
 /// mistakes are written over <c>Add(a, b)</c> and over the contextual
