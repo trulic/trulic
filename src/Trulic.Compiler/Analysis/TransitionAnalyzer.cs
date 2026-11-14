@@ -663,14 +663,14 @@ public static class TransitionAnalyzer
         foreach (var assignment in record)
         {
             var name = assignment.Path[0];
-            if (assignment.Path.Count != 1 || !fields.Any(f => f.Name == name))
+            if (!fields.Any(f => f.Name == name))
                 yield return new Diagnostic(
                     DiagnosticCodes.InvalidFieldAccess,
-                    $"`init` of the `transitions` block of {declKind} '{declName}' sets '{string.Join(".", assignment.Path)}', " +
+                    $"`init` of the `transitions` block of {declKind} '{declName}' sets '{name}', " +
                         $"which is not a field of '{declName}'",
                     DiagnosticSeverity.Error,
                     assignment.Location);
-            // A field set twice is FieldNameAnalyzer's, as in every list (#1353).
+            // A field set twice, or through a path, is FieldNameAnalyzer's, as in every list (#1353).
             else
                 set.Add(name);
         }

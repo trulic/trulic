@@ -173,11 +173,11 @@ public class FieldNameGridTests
     /// </summary>
     private sealed record Position(
         string Name, string Text, string After, Type Holder,
-        string Unknown, string UnknownCode, string Repeat, string Separator = ", ");
+        string Unknown, string UnknownCode, string Repeat, string Separator = ", ", string? Path = null);
 
     private static readonly Position[] Positions =
     [
-        new("construction", "Item { Qty: n, In:", "Qty: n", typeof(ConstructExpr), "Qyt: n", DiagnosticCodes.InvalidFieldAccess, "Qty: n"),
+        new("construction", "Item { Qty: n, In:", "Qty: n", typeof(ConstructExpr), "Qyt: n", DiagnosticCodes.InvalidFieldAccess, "Qty: n", Path: "In.A: 1"),
         new("variant", "return Rect { W: n, H: 2 };", "H: 2", typeof(ConstructExpr), "Hh: 2", DiagnosticCodes.InvalidVariantConstructionField, "W: n"),
         new("error", "reject E.Bad { Code: 1, Why: \"neg\" };", "Code: 1", typeof(ConstructExpr), "Cod: 1", DiagnosticCodes.InvalidVariantConstructionField, "Code: 2"),
         new("expectation", "(1) == Rect { W: 1, H: 2 }", "H: 2", typeof(ConstructExpr), "Hh: 2", DiagnosticCodes.InvalidVariantConstructionField, "H: 3"),
@@ -192,27 +192,47 @@ public class FieldNameGridTests
         new("is-dotted", "(2) is { In.A: 1 }", "In.A: 1", typeof(VerifyPatternItem), "In.Z: 1", DiagnosticCodes.InvalidFieldAccess, "In.A: 1"),
         new("is-chain", "(3) is { Qty: > 0 }", "Qty: > 0", typeof(VerifyExpectation), "Qyt: > 0", DiagnosticCodes.UndefinedSymbol, "Qty: < 5"),
         new("is-transition", "] is { Count: 4 }", "Count: 4", typeof(VerifyPatternItem), "Cuont: 4", DiagnosticCodes.InvalidFieldAccess, "Count: 4"),
-        new("example", "example One {\n    A: 1", "A: 1", typeof(ExampleBlock), "Z: 1", DiagnosticCodes.InvalidFieldAccess, "A: 1", "\n    "),
-        new("init", "init { Count: 0 }", "Count: 0", typeof(TransitionsBlock), "Cuont: 0", DiagnosticCodes.InvalidFieldAccess, "Count: 0"),
+        new("example", "example One {\n    A: 1", "A: 1", typeof(ExampleBlock), "Z: 1", DiagnosticCodes.InvalidFieldAccess, "A: 1", "\n    ", Path: "A.X: 1"),
+        new("init", "init { Count: 0 }", "Count: 0", typeof(TransitionsBlock), "Cuont: 0", DiagnosticCodes.InvalidFieldAccess, "Count: 0", Path: "Count.X: 0"),
         new("transition-with", "with { Count: evt.By }", "Count: evt.By", typeof(TransitionArrow), "Cuont: 1", DiagnosticCodes.InvalidFieldAccess, "Count: 1"),
-        new("tag", "@Level(N: 1)", "N: 1", typeof(TagApplication), "M: 1", DiagnosticCodes.InvalidFieldAccess, "N: 9"),
-        new("tag-shape", "@Level(N: 2)", "N: 2", typeof(TagApplication), "M: 1", DiagnosticCodes.InvalidFieldAccess, "N: 9"),
-        new("tag-entity", "@Level(N: 3)", "N: 3", typeof(TagApplication), "M: 1", DiagnosticCodes.InvalidFieldAccess, "N: 9"),
-        new("tag-parameter", "@Level(N: 4)", "N: 4", typeof(TagApplication), "M: 1", DiagnosticCodes.InvalidFieldAccess, "N: 9"),
-        new("tag-return", "@Level(N: 5)", "N: 5", typeof(TagApplication), "M: 1", DiagnosticCodes.InvalidFieldAccess, "N: 9"),
-        new("tag-expectation", "@Level(N: 6)", "N: 6", typeof(TagApplication), "M: 1", DiagnosticCodes.InvalidFieldAccess, "N: 9"),
-        new("tag-payload", "@Level(N: 7)", "N: 7", typeof(TagApplication), "M: 1", DiagnosticCodes.InvalidFieldAccess, "N: 9"),
+        new("tag", "@Level(N: 1)", "N: 1", typeof(TagApplication), "M: 1", DiagnosticCodes.InvalidFieldAccess, "N: 9", Path: "N.X: 1"),
+        new("tag-shape", "@Level(N: 2)", "N: 2", typeof(TagApplication), "M: 1", DiagnosticCodes.InvalidFieldAccess, "N: 9", Path: "N.X: 1"),
+        new("tag-entity", "@Level(N: 3)", "N: 3", typeof(TagApplication), "M: 1", DiagnosticCodes.InvalidFieldAccess, "N: 9", Path: "N.X: 1"),
+        new("tag-parameter", "@Level(N: 4)", "N: 4", typeof(TagApplication), "M: 1", DiagnosticCodes.InvalidFieldAccess, "N: 9", Path: "N.X: 1"),
+        new("tag-return", "@Level(N: 5)", "N: 5", typeof(TagApplication), "M: 1", DiagnosticCodes.InvalidFieldAccess, "N: 9", Path: "N.X: 1"),
+        new("tag-expectation", "@Level(N: 6)", "N: 6", typeof(TagApplication), "M: 1", DiagnosticCodes.InvalidFieldAccess, "N: 9", Path: "N.X: 1"),
+        new("tag-payload", "@Level(N: 7)", "N: 7", typeof(TagApplication), "M: 1", DiagnosticCodes.InvalidFieldAccess, "N: 9", Path: "N.X: 1"),
     ];
 
     private static readonly string[] Mistakes = ["unknown", "repeat"];
 
+    /// <summary>Each position crossed with each mistake, and a path with
+    /// each position whose list builds its record from its names, which sets
+    /// each field whole (§5.6). The other lists hold paths: a <c>with</c>
+    /// updates through one and an <c>is { … }</c> reads one, and the clean
+    /// module writes both.</summary>
     public static TheoryData<string, string> Cells()
     {
         var data = new TheoryData<string, string>();
         foreach (var position in Positions)
-        foreach (var mistake in Mistakes)
-            data.Add(position.Name, mistake);
+        {
+            foreach (var mistake in Mistakes)
+                data.Add(position.Name, mistake);
+            if (position.Path is not null)
+                data.Add(position.Name, "path");
+        }
         return data;
+    }
+
+    /// <summary>The lists that build a record are the construction, the
+    /// example, the seed and the seven tag positions.</summary>
+    [Fact]
+    public void PathCells_AreTheListsThatBuild()
+    {
+        Assert.Equal(
+            ["construction", "example", "init", "tag", "tag-shape", "tag-entity", "tag-parameter", "tag-return", "tag-expectation", "tag-payload"],
+            Positions.Where(p => p.Path is not null).Select(p => p.Name));
+        Assert.Equal(Positions.Length * Mistakes.Length + 10, Cells().Count);
     }
 
     /// <summary>The cell with no mistake, shared by every position.</summary>
@@ -228,8 +248,13 @@ public class FieldNameGridTests
     public void Cell_IsRefusedByItsRule_AtTheInsertedName(string position, string mistake)
     {
         var cell = Positions.Single(p => p.Name == position);
-        var inserted = mistake == "unknown" ? cell.Unknown : cell.Repeat;
-        var code = mistake == "unknown" ? cell.UnknownCode : DiagnosticCodes.DuplicateFieldName;
+        var inserted = mistake switch { "unknown" => cell.Unknown, "path" => cell.Path!, _ => cell.Repeat };
+        var code = mistake switch
+        {
+            "unknown" => cell.UnknownCode,
+            "path" => DiagnosticCodes.InvalidFieldAccess,
+            _ => DiagnosticCodes.DuplicateFieldName,
+        };
         var (source, at) = Insert(cell, inserted);
 
         var outcome = InvariantClassifier.ClassifySources([("Fields.trulic", source)]);
@@ -243,7 +268,11 @@ public class FieldNameGridTests
             Assert.Equal((at.Line, at.Column), (diagnostic.Location.Line, diagnostic.Location.Column));
         if (code == DiagnosticCodes.DuplicateFieldName)
             Assert.Contains("twice", diagnostic.Message, StringComparison.Ordinal);
-        if (code == DiagnosticCodes.InvalidFieldAccess && position != "example" && position != "init")
+        if (mistake == "path")
+            Assert.EndsWith(
+                $" sets '{inserted[..inserted.IndexOf(':', StringComparison.Ordinal)]}', a path; it builds the record, so it sets each field whole.",
+                diagnostic.Message, StringComparison.Ordinal);
+        else if (code == DiagnosticCodes.InvalidFieldAccess && position != "example" && position != "init")
             Assert.Contains("declares", diagnostic.Help ?? "", StringComparison.Ordinal);
     }
 

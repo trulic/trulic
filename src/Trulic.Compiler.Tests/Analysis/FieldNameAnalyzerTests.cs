@@ -90,6 +90,185 @@ public class FieldNameAnalyzerTests
         Assert.Equal(help, diagnostic.Help);
     }
 
+    /// <summary>§5.6: a list that builds its record sets each field whole, so
+    /// a path there is refused once, at the path, even where it also runs
+    /// through a field the list sets whole.</summary>
+    [Theory]
+    [InlineData("shape Box {\n  I: Item\n\n  example Ex {\n    I.Qty: 1\n  }\n}",
+        "Example 'Ex' sets 'I.Qty', a path; it builds the record, so it sets each field whole.",
+        "write 'I: { Qty: … }' (the short form sets 'I' whole); only a `with` sets a field through a path", 17, 5)]
+    [InlineData("pure G(): Item {\n  return Item { Qty: 1, In: Inner { A: 1, B: 2 }, In.A: 3, Lines: [] };\n}",
+        "This construction sets 'In.A', a path; it builds the record, so it sets each field whole.",
+        "write 'In: { A: … }' (the short form sets 'In' whole); only a `with` sets a field through a path", 14, 51)]
+    [InlineData("shape Box {\n  N: Integer\n  In: Inner\n\n  transitions {\n    init { N: 0, In.O.A: 1 }\n  }\n}",
+        "The `init` of this `transitions` block sets 'In.O.A', a path; it builds the record, so it sets each field whole.",
+        "write 'In: { O: { A: … } }' (the short form sets 'In' whole); only a `with` sets a field through a path", 18, 18)]
+    [InlineData("tag Level {\n  N: Integer\n}\n@Level(N.X: 1)\nshape Box {\n  N: Integer\n}",
+        "The tag '@Level' sets 'N.X', a path; it builds the record, so it sets each field whole.",
+        "a tag argument names one of the tag's fields; write 'N: …'", 16, 8)]
+    public void APathInAListThatBuilds_IsRefusedAtThePath(
+        string declarations, string message, string help, int line, int column)
+    {
+        var diagnostic = Assert.Single(FieldDiagnostics(declarations));
+
+        Assert.Equal(DiagnosticCodes.InvalidFieldAccess, diagnostic.Code);
+        Assert.Equal(message, diagnostic.Message);
+        Assert.Equal(help, diagnostic.Help);
+        Assert.Equal((line, column), (diagnostic.Location.Line, diagnostic.Location.Column));
+    }
+
+    private static List<string> Errors(string declarations) =>
+        SemanticAnalyzer.Analyze([TrulicParser.Parse(Types + declarations)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error && !d.Code.StartsWith("TRULIC3", StringComparison.Ordinal))
+            .OrderBy(d => d.Location.Line).ThenBy(d => d.Location.Column).ThenBy(d => d.Code, StringComparer.Ordinal)
+            .Select(d => $"{d.Code} ({d.Location.Line},{d.Location.Column}) {d.Message}")
+            .ToList();
+
+    /// <summary>A path whose head names no field is the unknown name it is,
+    /// once: the list's own rule names it, with its "did you mean", and no
+    /// path error stands beside it. `self.` keeps its own help.</summary>
+    [Theory]
+    [InlineData("pure G(): Item {\n  return Item { Qty: 1, In: Inner { A: 1, B: 2 }, Lines: [], Inn.A: 3 };\n}",
+        "TRULIC2010 (14,62) Field 'Inn' does not exist on 'Item'.")]
+    [InlineData("shape Box {\n  N: Integer\n\n  example Ex {\n    N: 1\n    Zz.A: 1\n  }\n}",
+        "TRULIC2010 (18,5) Example 'Ex' assigns unknown field 'Zz' on shape 'Box'")]
+    [InlineData("shape Box {\n  N: Integer\n\n  transitions {\n    init { N: 0, Zz.A: 1 }\n  }\n}",
+        "TRULIC2010 (17,18) `init` of the `transitions` block of shape 'Box' sets 'Zz', which is not a field of 'Box'")]
+    [InlineData("tag Level {\n  N: Integer\n}\n@Level(N: 1, M.X: 1)\nshape Box {\n  N: Integer\n}",
+        "TRULIC2010 (16,14) Field 'M' does not exist on '@Level'.")]
+    public void APathWithAnUnknownName_IsThatUnknownName_Once(string declarations, string error)
+    {
+        Assert.Equal([error], Errors(declarations));
+    }
+
+    [Fact]
+    public void SelfInAConstruction_KeepsItsHelp()
+    {
+        var diagnostic = Assert.Single(FieldDiagnostics(
+            "pure G(): Item {\n  return Item { self.Qty: 1, In: Inner { A: 1, B: 2 }, Lines: [] };\n}"));
+
+        Assert.Equal("Field 'self' does not exist on 'Item'.", diagnostic.Message);
+        Assert.Equal("a list of fields names the field itself: write `Qty: …` without `self.`", diagnostic.Help);
+    }
+
+    /// <summary>Bare braces that build no record are TRULIC2157's: a dotted
+    /// key at a <c>Map</c> slot asks for the map's type before the brace, not
+    /// for a field set whole.</summary>
+    [Fact]
+    public void BareBracesAtAMapSlot_AreNoRecordBuild()
+    {
+        Assert.Equal(
+            ["TRULIC2157 (14,10) `{ … }` builds a shape or an entity, and this slot is `Map<String, Decimal>`: write the type before the brace, `Name { … }`"],
+            Errors("pure Spend(): Map<String, Decimal> {\n  return { Region.North: 1.0 };\n}"));
+    }
+
+    /// <summary>A known head with a tail the field does not declare is the
+    /// path's error in every list that builds: the remedy is to set the head
+    /// whole, whatever the tail names.</summary>
+    [Theory]
+    [InlineData("pure G(): Item {\n  return Item { Qty: 1, In.Zz: 1, Lines: [] };\n}",
+        "TRULIC2010 (14,25) This construction sets 'In.Zz', a path; it builds the record, so it sets each field whole.")]
+    [InlineData("shape Box {\n  I: Item\n\n  example Ex {\n    I.Zz: 1\n  }\n}",
+        "TRULIC2010 (17,5) Example 'Ex' sets 'I.Zz', a path; it builds the record, so it sets each field whole.")]
+    public void AKnownHeadWithAnUnknownTail_IsThePathError(string declarations, string error)
+    {
+        Assert.Equal([error], Errors(declarations));
+    }
+
+    /// <summary>A variant's or an error's payload is not a list this rule
+    /// judges: its path keeps the payload rule's error, and two names that set
+    /// one field there are still a repeat.</summary>
+    [Theory]
+    [InlineData("pure Make(): Status {\n  return Status.Held { H.A: 1 };\n}",
+        new[] { "TRULIC2070 (18,10) Variant 'Status.Held' construction is missing field 'H'." })]
+    [InlineData("pure Make(): Status {\n  return Status.Held { H: Inner { A: 1, B: 2 }, H.A: 1 };\n}",
+        new[] { "TRULIC2036 (18,49) This construction sets 'H' twice, whole and through 'H.A'; the first is at line 18, column 24." })]
+    public void APathInAPayload_KeepsTheRulesItHadBefore(string declarations, string[] errors)
+    {
+        Assert.Equal(errors, Errors("union Status {\n  Held(H: Inner)\n  Done\n}\n" + declarations));
+    }
+
+    /// <summary>A payload path's value is typed as before, by the path's
+    /// head: the leaf typing of a path is a record build's only.</summary>
+    [Fact]
+    public void APayloadPathsValue_IsTypedAsBefore()
+    {
+        Assert.Equal(
+            [
+                "TRULIC2070 (18,10) Variant 'Status.Held' construction is missing field 'I'.",
+                "TRULIC2153 (18,30) Construction of 'Item' does not assign fields 'Qty', 'In', 'Lines'; a construction builds the full record, so every field must be assigned",
+                "TRULIC2010 (18,32) Field 'A' does not exist on 'Item'.",
+                "TRULIC2010 (18,38) Field 'B' does not exist on 'Item'.",
+            ],
+            Errors("union Status {\n  Held(I: Item)\n  Done\n}\npure Make(): Status {\n  return Status.Held { I.In: { A: 1, B: 2 } };\n}"));
+    }
+
+    /// <summary>The short form sets a record whole; a head of another type
+    /// is set whole with a value of its type.</summary>
+    [Theory]
+    [InlineData("union Status {\n  Done\n  Open\n}\nshape Box {\n  N: Integer\n  St: Status\n}\npure G(): Box {\n  return Box { N.X: 1, St.Done: 1 };\n}",
+        new[] { "set 'N' whole: write 'N: …'", "set 'St' whole: write 'St: …'" })]
+    [InlineData("shape Box {\n  N: Integer\n\n  example Ex {\n    N.X: 1\n  }\n}",
+        new[] { "set 'N' whole: write 'N: …'" })]
+    public void APathWhoseHeadIsNoRecord_AsksForTheWholeValue(string declarations, string[] helps)
+    {
+        Assert.Equal(helps, FieldDiagnostics(declarations).Select(d => d.Help));
+    }
+
+    /// <summary>One path written twice is the path's error at each, not a
+    /// repeat besides.</summary>
+    [Fact]
+    public void APathWrittenTwiceInABuild_IsThePathErrorAtEach()
+    {
+        Assert.Equal(
+            [
+                "TRULIC2010 (14,25) This construction sets 'In.A', a path; it builds the record, so it sets each field whole.",
+                "TRULIC2010 (14,34) This construction sets 'In.A', a path; it builds the record, so it sets each field whole.",
+            ],
+            Errors("pure G(): Item {\n  return Item { Qty: 1, In.A: 1, In.A: 2, Lines: [] };\n}"));
+    }
+
+    /// <summary>A path's value fills the field at the end of the path, so a
+    /// value that fits it adds no error to the path's own.</summary>
+    [Theory]
+    [InlineData("shape Box {\n  I: Item\n\n  example Ex {\n    I.In: { A: 1, B: 2 }\n  }\n}",
+        "TRULIC2010 (17,5) Example 'Ex' sets 'I.In', a path; it builds the record, so it sets each field whole.")]
+    [InlineData("shape Box {\n  I: Item\n}\npure G(): Box {\n  return Box { I.In: { A: 1, B: 2 } };\n}",
+        "TRULIC2010 (17,16) This construction sets 'I.In', a path; it builds the record, so it sets each field whole.")]
+    [InlineData("shape Point {\n  X: Integer\n}\nshape Outer {\n  O: Point\n  B: Integer\n}\nshape Box {\n  N: Integer\n  In: Outer\n\n  transitions {\n    init { N: 0, In.O: { X: 1 } }\n  }\n}",
+        "TRULIC2010 (25,18) The `init` of this `transitions` block sets 'In.O', a path; it builds the record, so it sets each field whole.")]
+    public void APathsValue_FillsTheFieldAtItsEnd(string declarations, string error)
+    {
+        Assert.Equal([error], Errors(declarations));
+    }
+
+    /// <summary>A pattern and an expectation read their names, so a path
+    /// there is no path a build sets.</summary>
+    [Fact]
+    public void APathInAPatternOrAnExpectation_IsNotABuild()
+    {
+        Assert.Empty(FieldDiagnostics("""
+            error E {
+              Bad(In: Inner)
+            }
+            pure G(n: Integer): Item
+              rejects E
+              verify "v" {
+                (1) is { In.A: 1 }
+                (-1) rejects E.Bad { In.A: 1 }
+              }
+            {
+              if (n < 0) {
+                reject E.Bad { In: Inner { A: 1, B: 2 } };
+              }
+              return match Item { Qty: n, In: Inner { A: 1, B: 2 }, Lines: [] } {
+                Item { In.A: 1 } => Item { Qty: n, In: Inner { A: 1, B: 2 }, Lines: [] }
+                _ => Item { Qty: 0, In: Inner { A: 1, B: 2 }, Lines: [] }
+              };
+            }
+            """));
+    }
+
     /// <summary>An `is { … }` states one condition per field: two chains on
     /// one field are refused with the conjunction that joins them.</summary>
     [Fact]
