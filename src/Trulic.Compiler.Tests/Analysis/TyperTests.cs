@@ -198,6 +198,36 @@ public class TyperTests
         Assert.DoesNotContain(imported.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
     }
 
+    /// <summary>
+    /// A row's subject keyword is typed as the call only where it applies the
+    /// function (<see cref="SubjectApplicationLowerer.AppliedFunction"/>): a bare
+    /// <c>it</c> over a function that takes no arguments, and <c>it(…)</c>, are
+    /// the function's result; a bare <c>it</c> over one that takes an argument
+    /// is no call and has no type (TRULIC2128 refuses it).
+    /// </summary>
+    [Theory]
+    [InlineData("pure F(n: Integer): Integer", "(1) == it(1) - 0", "Integer")]
+    [InlineData("pure F(): Integer", "() == it - 0", "Integer")]
+    [InlineData("pure F(n: Integer): Integer", "(1) == it - 0", "Error")]
+    public void TheSubjectKeyword_IsTypedOnlyWhereItAppliesTheFunction(string header, string row, string type)
+    {
+        var result = Analyze($$"""
+            module Test.Subject
+
+            {{header}}
+              verify "rows" {
+                {{row}}
+              }
+            {
+              return 1;
+            }
+            """);
+        var (typed, module) = Table(result, "Test.Subject");
+        var subject = Nodes(module).Single(node => node is CallExpr { Target: ItExpr } || (node is ItExpr && !Nodes(module).Any(
+            parent => parent is CallExpr { Target: var target } && ReferenceEquals(target, node))));
+        Assert.Equal(type, Name(typed.TypeOf(subject)));
+    }
+
     /// <summary>A hole reports beside another rule's error in the same body
     /// when that error is not its cause (Codex P3): the undefined name and
     /// the independent holes each report. A hole whose statement holds the

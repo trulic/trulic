@@ -1041,4 +1041,13 @@ public class VerifyPredicateEmitGridTests
             return new RowResult(entry.Name, ctx.Outcome, ctx);
         }).ToList();
     }
+
+    internal static void AssertCleanAndEveryRowPasses(string source)
+    {
+        var rows = RunVerifyRows(source);
+        var wrong = rows.Where(row => row.Outcome != VerifyOutcome.Pass).ToList();
+        Assert.True(wrong.Count == 0,
+            "A row of a clean cell did not pass:\n"
+            + string.Join(Environment.NewLine, wrong.Select(row => $"  {row.Name}: {row.Outcome}")));
+    }
 }

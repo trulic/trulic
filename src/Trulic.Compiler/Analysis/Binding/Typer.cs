@@ -2315,7 +2315,7 @@ internal sealed partial class Typer
                        && !LiteralShaped(mapper.Body)
                     ? _analysis.BuiltInType("List", [produced], map.Location)
                     : mapped;
-            if (node is CallExpr { Target: ItExpr } or ItExpr && Subject(node) is { } subject)
+            if (SubjectApplicationLowerer.AppliedFunction(node, rowOwner) is { } subject)
                 return _analysis.BindType(subject.ReturnType);
             if (node is LambdaExpr lambda)
                 return _typed.TryGetLambdaParameter(lambda, out var parameter) && parameter is not null
@@ -2622,9 +2622,6 @@ internal sealed partial class Typer
                     .WrittenOwner?.PayloadOf(written.Variant) is { Count: > 0 } fields)
                 PayloadHole(form, fields);
         }
-
-        /// <summary>The function a verify row's <c>it</c> applies.</summary>
-        private FunctionDecl? Subject(AstNode node) => rowOwner;
 
         /// <summary>Whether every branch of a <c>match</c> or an <c>if</c>
         /// is a block that gives no value: the statement form.</summary>

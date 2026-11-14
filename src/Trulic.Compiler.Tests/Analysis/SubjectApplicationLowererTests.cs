@@ -15,6 +15,13 @@ public class SubjectApplicationLowererTests
 
     private static AstNode Target(SourceLocation loc) => new IdentifierExpr("Subject", loc);
 
+    private static FunctionDecl Function(string header) =>
+        TrulicParser.Parse($"module Test.Subject\n\n{header} {{\n  return 1;\n}}\n")
+            .Declarations.OfType<FunctionDecl>().Single();
+
+    /// <summary>A function under test that takes no arguments, so a bare <c>it</c> applies it.</summary>
+    private static readonly FunctionDecl NoArguments = Function("pure Subject(): Integer");
+
     private static VerifyAssertion AssertionWithExpected(string expr)
     {
         var value = TrulicParser.ParseExpression(expr);
@@ -51,7 +58,7 @@ public class SubjectApplicationLowererTests
         var assertion = AssertionWithExpected(expr);
         Assert.True(SubjectApplicationLowerer.ContainsIt(assertion), "fixture should contain `it`");
 
-        var lowered = SubjectApplicationLowerer.Lower(assertion, Target);
+        var lowered = SubjectApplicationLowerer.Lower(assertion, NoArguments, Target);
 
         Assert.False(SubjectApplicationLowerer.ContainsIt(lowered), "no `it` may survive lowering");
     }
@@ -68,7 +75,7 @@ public class SubjectApplicationLowererTests
 
         Assert.True(SubjectApplicationLowerer.ContainsIt(assertion));
 
-        var lowered = SubjectApplicationLowerer.Lower(assertion, Target);
+        var lowered = SubjectApplicationLowerer.Lower(assertion, NoArguments, Target);
 
         Assert.False(SubjectApplicationLowerer.ContainsIt(lowered));
         // The indexed assignment's value is now a concrete subject call, not ItExpr.
@@ -87,7 +94,7 @@ public class SubjectApplicationLowererTests
             [TrulicParser.ParseExpression("it(2)")], expectation, Loc);
 
         Assert.True(SubjectApplicationLowerer.ContainsIt(assertion));
-        Assert.False(SubjectApplicationLowerer.ContainsIt(SubjectApplicationLowerer.Lower(assertion, Target)));
+        Assert.False(SubjectApplicationLowerer.ContainsIt(SubjectApplicationLowerer.Lower(assertion, NoArguments, Target)));
     }
 
     [Fact]
@@ -104,7 +111,7 @@ public class SubjectApplicationLowererTests
         {
             var a = new VerifyAssertion([new LiteralExpr(LiteralKind.Integer, "1", Loc)], e, Loc);
             Assert.True(SubjectApplicationLowerer.ContainsIt(a));
-            Assert.False(SubjectApplicationLowerer.ContainsIt(SubjectApplicationLowerer.Lower(a, Target)));
+            Assert.False(SubjectApplicationLowerer.ContainsIt(SubjectApplicationLowerer.Lower(a, NoArguments, Target)));
         }
     }
 
@@ -114,7 +121,7 @@ public class SubjectApplicationLowererTests
         var a = AssertionWithExpected("1 + 2");
         Assert.False(SubjectApplicationLowerer.ContainsIt(a));
         // Lowering a row with no `it` is a structural no-op.
-        Assert.False(SubjectApplicationLowerer.ContainsIt(SubjectApplicationLowerer.Lower(a, Target)));
+        Assert.False(SubjectApplicationLowerer.ContainsIt(SubjectApplicationLowerer.Lower(a, NoArguments, Target)));
     }
 
     [Fact]
@@ -145,5 +152,24 @@ public class SubjectApplicationLowererTests
         // The block-less function is returned unchanged (early-out branch).
         var noBlocks = lowered.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "NoBlocks");
         Assert.Empty(noBlocks.ForallBlocks);
+    }
+
+    /// <summary>
+    /// The lowerer reads <see cref="SubjectApplicationLowerer.AppliedFunction"/>:
+    /// a bare <c>it</c> over a function that takes arguments is no application,
+    /// so it is not lowered as a call (<c>CallArityAnalyzer</c> refuses it),
+    /// while <c>it(1)</c> over the same function is.
+    /// </summary>
+    [Fact]
+    public void Lower_LeavesABareItOverAFunctionWithArguments()
+    {
+        var withArgument = Function("pure Subject(n: Integer): Integer");
+
+        var bare = SubjectApplicationLowerer.Lower(AssertionWithExpected("it"), withArgument, Target);
+        Assert.IsType<ItExpr>(bare.Expected.EqualityValue);
+
+        var applied = SubjectApplicationLowerer.Lower(AssertionWithExpected("it(1)"), withArgument, Target);
+        var call = Assert.IsType<CallExpr>(applied.Expected.EqualityValue);
+        Assert.IsType<IdentifierExpr>(call.Target);
     }
 }
