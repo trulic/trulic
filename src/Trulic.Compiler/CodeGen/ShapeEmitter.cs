@@ -26,6 +26,35 @@ public static class ShapeEmitter
         "Parse", "ParseDraft", "ParseAt", "Create",
     };
 
+    /// <summary>
+    /// The member names the record of <paramref name="decl"/> declares
+    /// (<see cref="RecordMemberNames"/>). Inside the record a type of one of
+    /// these names means the member, so it is spelled from <c>global::</c>.
+    /// </summary>
+    internal static IEnumerable<string> EmittedMemberNames(ShapeDecl decl) =>
+        RecordMemberNames(ReservedNames, decl.Name, decl.Fields, decl.Checks, decl.Examples);
+
+    /// <summary>
+    /// The member names a shape's or an entity's record declares: the
+    /// <paramref name="reserved"/> table, its examples, what its checks
+    /// generate, and each field whose property hides a type of its name. A
+    /// field typed by the type it is named after does not: C# reads
+    /// <c>Kind.Lo</c> through either, as a value or as the type.
+    /// </summary>
+    internal static IEnumerable<string> RecordMemberNames(
+        IReadOnlyCollection<string> reserved,
+        string name,
+        IReadOnlyList<FieldDecl> fields,
+        IReadOnlyList<CheckClause> checks,
+        IReadOnlyList<ExampleBlock> examples) =>
+        reserved
+            .Concat(examples.Select(example => example.Name))
+            .Concat(TypeEmitter.RejectionMemberNames(name, checks))
+            .Concat(fields
+                .Where(field => !(field.Type.TypeArgs.Count == 0
+                    && string.Equals(field.Type.Name, field.Name, StringComparison.Ordinal)))
+                .Select(field => field.Name));
+
     /// <param name="docCrefs">
     /// The names a backticked span in the <c>///</c> comment links to
     /// (<see cref="XmlDocMarkdown.CrefsOf"/>); null links nothing.

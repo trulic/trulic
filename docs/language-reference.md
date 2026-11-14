@@ -199,6 +199,21 @@ takes the value-headed reading. A member that its bound type does not declare is
 `Color Color` form such as `Tier: Tier` retains the static `Tier.Gold` reading,
 in a `check` as in a body, and every tier reads it so: `check Phase == Phase.Open`
 over `Phase: Phase` is the field on the left and the case on the right.
+A `rejects` owner in a check reads a field the same way, in a shape's or an
+entity's check as in a transition: beside a field `Kind: Integer` and an
+`error Kind`, `rejects Kind.Bad` is the field's member `Bad`, which is
+`TRULIC2123`. This code also refuses a field-headed value where a rejection
+is due, even when the member exists: a record's check rejects with a
+rejection, not a value. The rule includes a call to an intrinsic the field's
+type declares, such as `Kind.contains("a")` over `Kind: String`.
+A transition may reject with a field value only when its type is a declared
+error. Its block's error channel is not yet taken from that type: a known
+limitation. An alias whose checks name rejections
+of its own counts as
+an error here. An owner that a field names and that is neither an error nor
+such an alias is an unknown owner, `TRULIC2001`, as any undeclared owner is
+(§4.2). A named construction (`rejects Kind.Bad { X: 1 }`) always names its
+owner, which judges its member (`TRULIC3004`).
 A value whose type wraps a union of its name, such as `Status: Option<Status>`,
 `Status: List<Status>` or an alias over either, reads a variant of that union
 the same way: `Status.Draft`, `Status.Ready(2)` and the pattern
@@ -656,7 +671,9 @@ non-overridable):
 `Create` (a shape's or an entity's) and `Validate` (an alias's) are held for a
 declaration without a `check` too, so adding a check later cannot break the
 name. A trait emits as an interface
-and holds none of these.
+and holds none of these. The table limits only a declaration's own name: a name
+another kind's row lists is free unless the declaration's own row lists it too
+(§3.5.1).
 
 A `transitions` block adds members to the type it governs (§3.6.1), and a
 declaration that generates one may not take its name either, also
@@ -2444,6 +2461,19 @@ assignment or annotation (`let v: X = a`), not by its call form. A transition
 row's head is its entry. A transition named after a union is `TRULIC2003`,
 because that name heads the union's facts (§3.6.1).
 (`SameNamedTypeAndFunctionGridTests`, `TransitionEntryNamedLikeAFunctionGridTests`)
+
+No name the generated code uses for one declaration restricts the name of
+another: only the own-name table of "Names the host type holds" (§2.3) does.
+These compile: an `error Parse` that an alias's check names, an
+`enum Format`, an `error Value` among the owners of a `rejects` clause, an
+enum named like a shape's field or example and read in that shape's
+example, a `shape Card` that the case `Card(C: Card)` holds, and a
+`shape Unexpected` that a case of an error holds where an `extern` adds
+`Unexpected` to that error. What a name means in Trulic does not change: in
+a check of a shape or an entity, a head that names a field of that record is
+the field ("Qualified names"), so `rejects Kind.Bad` beside a field `Kind`
+reads the field and is `TRULIC2123`.
+(`GeneratedMemberNameGridTests`)
 
 ### 3.5.2 Enums (Closed Constant Sets)
 
@@ -5438,7 +5468,11 @@ channel is a whole declared error (`MathError`), one member of a declared error
 (`MathError.DivideByZero`), or one rejection of an alias (`WireId.OutOfRange`,
 §3.3). The clause is a closed set of rejections. When the channels name more
 than one owner, the generated C# error type is one union for each function,
-`<Function>Rejection`, with one variant for each owner.
+`<Function>Rejection`, with one variant for each owner. A variant record takes
+its owner's name, except where the record declares a member of that name
+(`Value`, `Kind`, `Deconstruct`): it then takes a trailing `_`, and one more
+while another variant holds the name (`Value_`, `Value__`). An alias's or a
+record's `CreateRejection` names its variants the same way.
 
 **A bare rejection head.** A `check … rejects`, a `reject` and an
 `otherwise rejects` may write a member without its owner: `Zero`, `Neg(a)`,

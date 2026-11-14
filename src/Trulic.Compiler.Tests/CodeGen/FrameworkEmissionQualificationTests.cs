@@ -74,6 +74,9 @@ public class FrameworkEmissionQualificationTests
         new("ParserEmitter.cs", "TryScalarSupport", "Decimal", 1),
         new("ParserEmitter.cs", "TryScalarSupport", "String", 1),
         new("TemporalMembers.cs", "Table", "DayOfWeek", 3),
+        // A member the converter inherits, which hides a union of its name,
+        // not C# it writes.
+        new("UnionEmitter.cs", "WireFormMemberNames", "Type", 1),
         // Trulic built-in names the wire-form writer reads a type by
         // (#1241, review S1), not C# it writes.
         new("WireFormWriter.cs", "Body", "List", 1),

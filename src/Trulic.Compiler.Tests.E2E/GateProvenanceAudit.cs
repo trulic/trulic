@@ -1071,6 +1071,12 @@ internal static class GateProvenanceAudit
                 Owner.Crossing(
                     "Trulic.Compiler.Tests.E2E.GateProvenanceAudit", "TestClassKeys",
                     typeof(GateProvenanceAudit), "Rows")),
+            ["GeneratedMemberNameGridTests"] = new(
+                StatedUnowned, "EachMemberName_OfAGeneratedClass_NamesATypeOfTheModule",
+                "each host's member names are read off the control module's compiled classes "
+                + "(declared, inherited and nested), so a member an emitter adds is a cell; the "
+                + "hosts and uses are hand-kept, and the class states that a class a new "
+                + "declaration emits is not checked until a host names it"),
             ["GenericParameterFieldCollisionE2ETests"] = new(
                 StatedUnowned, "Axes_BoundTheCoveredSourceExpressibleSubcube",
                 "the host axis comes from SweepAxes, while the scenario axis is hand-kept. "

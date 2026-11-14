@@ -1745,7 +1745,7 @@ internal sealed partial class Typer
                              _ => (IEnumerable<AstNode>)[],
                          })
                     typer._rowSlots.Add(part);
-            if (typer._opaqueRejections.Contains(node))
+            if (typer._opaqueRejections.Contains(node) && !ReadsAField(node, env))
             {
                 OpaqueRejection(node, env);
                 return _typed.TypeOf(node);
@@ -2603,6 +2603,22 @@ internal sealed partial class Typer
                 return ExpressionTypes.VariantReferenceOf(
                     construct, _current?.Scope ?? new Dictionary<string, string>(), _analysis);
             return typer.VariantOf(construct.Type.Name, expected) is Symbol.Variant variant ? variant.Owner : null;
+        }
+
+        /// <summary>
+        /// Whether a record check's rejection <paramref name="form"/> reads a
+        /// field (<see cref="RejectionForms.FieldHeaded"/>). It is then typed
+        /// as a member path, as in a transition's rejection, which the member
+        /// rules judge.
+        /// </summary>
+        private bool ReadsAField(AstNode form, ImmutableDictionary<string, Symbol> env)
+        {
+            var site = sites.Find(form) ?? _current;
+            return RejectionForms.FieldHeaded(
+                form,
+                name => env.TryGetValue(name, out var head) && head is not Symbol.Capability,
+                name => site is { } bound ? ValueHeadedQualifiedNames.HeadType(bound, name) : null,
+                _analysis);
         }
 
         /// <summary>An opaque rejection identity: its kind name resolves to a

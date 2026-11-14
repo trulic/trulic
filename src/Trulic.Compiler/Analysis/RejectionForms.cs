@@ -424,6 +424,25 @@ internal static class RejectionForms
     internal static VariantDomain? ErrorDomainFor(string name, VariantDomainIndex index) =>
         DeclaredErrorDomainFor(name, index) ?? index.AliasRejectionsOf(name);
 
+    /// <summary>
+    /// Whether the rejection <paramref name="form"/> reads a field of the
+    /// record its check or block belongs to, rather than naming a rejection:
+    /// a path, or the head of a payload call, whose first segment is a field
+    /// and whose written owner names an error or an alias's own rejections.
+    /// The head is then the field (language reference, "Qualified names"),
+    /// except where the field holds the type of its own name and the path
+    /// names one of that type's variants (Color Color). A named construction
+    /// (<c>E.M { … }</c>) always names its owner. The typer and the
+    /// written-owner rule read this one answer.
+    /// </summary>
+    internal static bool FieldHeaded(
+        AstNode form, Func<string, bool> isField, Func<string, TypeRef?> fieldType, ModuleAnalysis analysis) =>
+        (form is CallExpr call ? call.Target : form) is QualifiedIdentifierExpr { Parts.Count: >= 2 } path
+        && isField(path.Parts[0])
+        && Resolve(form) is { OwnerType: { } owner }
+        && ErrorDomainFor(owner, analysis.RejectionDomains) is not null
+        && !Binding.ValueHeadedQualifiedNames.KeepsTheStaticReading(path.Parts, fieldType(path.Parts[0]), analysis);
+
     /// <summary>The domain <paramref name="name"/> denotes as a whole ERROR
     /// TYPE: a declared error or a built-in error union, never an alias. A
     /// <c>rejects</c> clause may name a whole error type, and an alias only
