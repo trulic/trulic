@@ -4656,7 +4656,7 @@ public static partial class ExpressionEmitter
         string? emittedArgs = null;
         string Args() => emittedArgs ??= IntrinsicReceiverOf(call.Target) is { } argumentReceiver
             ? EmitMemberArguments(argumentReceiver, target[(target.LastIndexOf('.') + 1)..], call.Arguments, slots)
-            : string.Join(", ", call.Arguments.Select(Emit));
+            : string.Join(", ", call.Arguments.Select(EmitArgument));
 
         if (TypedIntrinsicName(call.Target) is { } typed && !LoweredBeforeTheirSignature.Contains(typed))
             return EmitDeclaredCall(call, target, Args);
@@ -5249,7 +5249,7 @@ public static partial class ExpressionEmitter
                 args = string.Join(", ", call.Arguments.Select((a, i) =>
                     i + offset < declaredParams.Count
                         ? EmitCoerced(a, declaredParams[i + offset].Type)
-                        : Emit(a)));
+                        : EmitArgument(a)));
             }
 
             var capabilities = CapabilityArgumentsFor(call.Target, calleeName);
@@ -5264,6 +5264,21 @@ public static partial class ExpressionEmitter
 
         return $"{EntryCallTarget(call, target, calleeName)}({args ?? plainArgs()})";
     }
+
+    /// <summary>A call argument that no parameter types. A capability a
+    /// subject application labels (<c>SubjectApplicationLowerer</c>) is the
+    /// named argument of that capability's parameter: its value converted at
+    /// the capability's type, as a row's labelled capability input is, or the
+    /// value the run supplies where it is <c>None</c>, the capability left
+    /// out.</summary>
+    private static string EmitArgument(AstNode argument) =>
+        argument is FieldAssignment { Path: [var label] } labelled
+        && Analysis.Capabilities.Resolve(label) is { } capability
+            ? $"{CommonEmitter.CapabilityReference(capability)}: "
+              + (labelled.Value is NoneExpr && ManifestEmitter.CapabilityContextAccess(capability) is { } supplied
+                  ? supplied
+                  : EmitCoerced(labelled.Value, Analysis.Capabilities.DeclaredType(capability)))
+            : Emit(argument);
 
     /// <summary>
     /// Emits <c>Aggregate</c> arguments, uncurrying the trailing lambda.

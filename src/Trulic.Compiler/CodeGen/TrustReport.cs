@@ -48,8 +48,9 @@ public static class TrustReport
 
     /// <summary>
     /// One entry per verify block of <paramref name="function"/> in which some
-    /// row leaves a declared capability to the canonical default the run
-    /// context supplies (ADR-0002), naming those capabilities.
+    /// row, in its leading inputs or in a subject application, leaves a
+    /// declared capability to the canonical default the run context supplies
+    /// (ADR-0002), naming those capabilities.
     /// </summary>
     private static IEnumerable<TrustEntry> ContextualDefaults(FunctionDecl function, TypedModule typed)
     {
@@ -63,9 +64,11 @@ public static class TrustReport
                         .Where(slot => slot.Kind == RowSlotKind.Capability)
                         .Select(slot => slot.Name),
                     StringComparer.Ordinal);
-                foreach (var capability in function.Capabilities)
+                foreach (var capability in function.Capabilities
+                             .Where(capability => !provided.Contains(capability))
+                             .Concat(SubjectApplicationLowerer.CapabilitiesLeftOut(assertion, function)))
                 {
-                    if (!provided.Contains(capability) && ManifestEmitter.CapabilityContextAccess(capability) is not null)
+                    if (ManifestEmitter.CapabilityContextAccess(capability) is not null)
                         defaulted.Add(capability);
                 }
             }

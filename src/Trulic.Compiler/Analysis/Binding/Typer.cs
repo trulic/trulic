@@ -3262,8 +3262,16 @@ internal sealed partial class Typer
         {
             if (typer._transitionHeads.TryGetValue(call, out var transition))
                 return call.Arguments.Select(a => transition.Slots.TryGetValue(a, out var slot) ? slot : null).ToList();
+            // A subject application pairs its arguments as the row's inputs
+            // do: the parameters, then the capabilities in `using` order.
             if (call.Target is ItExpr && rowOwner is not null)
-                return rowOwner.Params.Select(p => _analysis.BindType(p.Type)).ToList();
+            {
+                var subjectSlots = call.Arguments.Select((_, i) => PositionalRowSlot(rowOwner, i)).ToList();
+                Sources(call, i => subjectSlots[i] is var (_, name, kind)
+                    ? Binding.RowSlot.SourceIn(kind, name, $"function '{rowOwner.Name}'")
+                    : null);
+                return subjectSlots.Select(slot => slot?.Type is { } type ? _analysis.BindType(type) : null).ToList();
+            }
             if (call.Target is QualifiedIdentifierExpr { Parts: ["List", "Repeat"] } && call.Arguments.Count == 2)
                 return [Argument(expected, "List", 0, 1), _analysis.BuiltInType("Integer", call.Location)];
             if (IntrinsicMember(call.Target) is var (member, receiver) && IntrinsicSlots(member, receiver, call) is { } intrinsic)

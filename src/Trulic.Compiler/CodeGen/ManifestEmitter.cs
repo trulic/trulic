@@ -2174,7 +2174,13 @@ public static class ManifestEmitter
                 return call with
                 {
                     Target = target,
-                    Arguments = call.Arguments.Select(a => RootSubjectMembers(a, ctx)).ToList(),
+                    // A labelled argument is a capability a subject
+                    // application passes (`SubjectApplicationLowerer`).
+                    Arguments = call.Arguments
+                        .Select(a => a is FieldAssignment labelled
+                            ? labelled with { Value = RootSubjectMembers(labelled.Value, ctx) }
+                            : RootSubjectMembers(a, ctx))
+                        .ToList(),
                 };
 
             case MemberAccessExpr ma:

@@ -28,9 +28,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// is clean, compiles, and passes its rows. Only <c>Add</c> has an input cell
 /// and a nested cell: a zero-argument function's row takes no input
 /// (<c>(it) == 7</c> is TRULIC2183), and <c>Stamp</c>'s parameter is no number.
-/// A contextual application that leaves a capability out, <c>it("y")</c>, is
-/// accepted and has no cell: the generated code does not supply the capability
-/// yet, which is a separate work item.
+/// What a contextual application does with the capabilities it passes or leaves
+/// out is <see cref="SubjectApplicationCapabilityGridTests"/>'s.
 /// </para>
 /// <para>
 /// <b>The two axes are hand-kept.</b> The positions are the row forms that

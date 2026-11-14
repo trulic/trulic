@@ -42,7 +42,7 @@ public static class SubjectApplicationLowerer
     /// alongside UFCS rewriting.
     /// </summary>
     public static ModuleDecl LowerModuleForProperties(ModuleDecl module) =>
-        LowerModule(module, fn => loc => new IdentifierExpr(fn.Name, loc), includeClaims: true);
+        LowerModule(module, fn => loc => new IdentifierExpr(fn.Name, loc), includeClaims: true, labelsCapabilities: false);
 
     /// <summary>
     /// Lowers every function's verify rows for CODE GEN: each <c>it</c> becomes
@@ -62,32 +62,40 @@ public static class SubjectApplicationLowerer
     /// Claim rows are left alone: the manifest DESCRIBES a forall claim
     /// (ADR-0024) and emits no expression for one.
     /// </para>
+    /// <para>
+    /// Each capability the call passes is labelled with its name, as a row's
+    /// labelled capability input is (<see cref="WithCapabilities"/>), so the
+    /// emitter converts it at that capability's type and passes the run's
+    /// value for one the application leaves out.
+    /// </para>
     /// </summary>
     public static ModuleDecl LowerModuleForEmission(ModuleDecl module, string functionsClass) =>
         LowerModule(
             module,
             fn => loc => new QualifiedIdentifierExpr(new[] { functionsClass, fn.Name }, loc),
-            includeClaims: false);
+            includeClaims: false,
+            labelsCapabilities: true);
 
     private static ModuleDecl LowerModule(
         ModuleDecl module,
         Func<FunctionDecl, Func<SourceLocation, AstNode>> makeTarget,
-        bool includeClaims)
+        bool includeClaims,
+        bool labelsCapabilities)
     {
         var declarations = module.Declarations
-            .Select(d => d is FunctionDecl fn ? LowerFunction(fn, makeTarget(fn), includeClaims) : d)
+            .Select(d => d is FunctionDecl fn ? LowerFunction(fn, makeTarget(fn), includeClaims, labelsCapabilities) : d)
             .ToList();
         return module with { Declarations = declarations };
     }
 
     private static FunctionDecl LowerFunction(
-        FunctionDecl fn, Func<SourceLocation, AstNode> mk, bool includeClaims)
+        FunctionDecl fn, Func<SourceLocation, AstNode> mk, bool includeClaims, bool labelsCapabilities)
     {
         var claimBlocks = includeClaims && fn.ForallBlocks.Count > 0;
         if (fn.VerifyBlocks.Count == 0 && !claimBlocks)
             return fn;
 
-        var subject = new Subject(fn, mk);
+        var subject = new Subject(fn, mk, labelsCapabilities);
         var verifyBlocks = fn.VerifyBlocks
             .Select(b => b with { Assertions = b.Assertions.Select(a => Lower(a, subject)).ToList() })
             .ToList();
@@ -103,8 +111,9 @@ public static class SubjectApplicationLowerer
         };
     }
 
-    /// <summary>The function under test and the call target its applications lower to.</summary>
-    private sealed record Subject(FunctionDecl UnderTest, Func<SourceLocation, AstNode> Make);
+    /// <summary>The function under test, the call target its applications
+    /// lower to, and whether their capabilities are labelled.</summary>
+    private sealed record Subject(FunctionDecl UnderTest, Func<SourceLocation, AstNode> Make, bool LabelsCapabilities = false);
 
     /// <summary>
     /// Rewrites every application of <paramref name="underTest"/> in an
@@ -165,6 +174,63 @@ public static class SubjectApplicationLowerer
             ? underTest
             : null;
 
+    /// <summary>
+    /// The arguments of an application of <paramref name="underTest"/> with
+    /// each capability labelled by its name: a written argument pairs with the
+    /// slot a row input at its position fills
+    /// (<see cref="Binding.Typer.PositionalRowSlot(FunctionDecl, int)"/>), and
+    /// a <c>contextual</c> function's capability left out is labelled with
+    /// <c>None</c>, which the emitter passes as the value the run supplies
+    /// (<c>ManifestEmitter.CapabilityContextAccess</c>), the default a row's
+    /// leading inputs take for it. A row cannot label an argument, and no
+    /// capability's type holds <c>None</c>, so neither is the author's.
+    /// </summary>
+    private static List<AstNode> WithCapabilities(List<AstNode> written, FunctionDecl underTest, SourceLocation at)
+    {
+        var arguments = new List<AstNode>(written.Count);
+        for (var i = 0; i < written.Count; i++)
+            arguments.Add(Binding.Typer.PositionalRowSlot(underTest, i) is (_, var name, Binding.RowSlotKind.Capability)
+                ? new FieldAssignment([name], written[i], written[i].Location)
+                : written[i]);
+        foreach (var name in LeftOut(underTest, written.Count))
+            arguments.Add(new FieldAssignment([name], new NoneExpr(at), at));
+        return arguments;
+    }
+
+    /// <summary>
+    /// The capabilities the subject applications in <paramref name="assertion"/>,
+    /// past its leading inputs, leave to the value the run supplies. The trust
+    /// report counts them beside the capabilities the leading inputs leave out.
+    /// </summary>
+    internal static IEnumerable<string> CapabilitiesLeftOut(VerifyAssertion assertion, FunctionDecl underTest) =>
+        Binding.ExpressionRootEnumerator.RootsOf(assertion)
+            .SelectMany(root => WrittenCounts(root.Node, underTest))
+            .SelectMany(written => LeftOut(underTest, written));
+
+    /// <summary>How many arguments each subject application under
+    /// <paramref name="node"/> writes. The <c>it</c> an application calls is
+    /// not a second, bare one.</summary>
+    private static IEnumerable<int> WrittenCounts(AstNode node, FunctionDecl underTest)
+    {
+        if (AppliedFunction(node, underTest) is not null)
+            yield return node is CallExpr applied ? applied.Arguments.Count : 0;
+        var children = node is CallExpr { Target: ItExpr } application ? application.Arguments : AstWalk.EvaluatedChildren(node);
+        foreach (var child in children)
+            foreach (var written in WrittenCounts(child, underTest))
+                yield return written;
+    }
+
+    /// <summary>The capabilities of a <c>contextual</c> function past the
+    /// first <paramref name="written"/> positions of a row's inputs.</summary>
+    private static IEnumerable<string> LeftOut(FunctionDecl underTest, int written)
+    {
+        if (underTest.Kind != FunctionKind.Contextual)
+            yield break;
+        for (var i = written; Binding.Typer.PositionalRowSlot(underTest, i) is (_, var name, var kind); i++)
+            if (kind == Binding.RowSlotKind.Capability)
+                yield return name;
+    }
+
     private static bool ExpectationContainsIt(VerifyExpectation e) =>
         (e.EqualityValue is not null && ContainsIt(e.EqualityValue))
         || (e.RejectsValue is not null && ContainsIt(e.RejectsValue))
@@ -188,10 +254,15 @@ public static class SubjectApplicationLowerer
         switch (node)
         {
             case CallExpr { Target: ItExpr } or ItExpr when AppliedFunction(node, mk.UnderTest) is not null:
+            {
+                var written = node is CallExpr applied
+                    ? applied.Arguments.Select(a => Rewrite(a, mk)).ToList()
+                    : new List<AstNode>();
                 return new CallExpr(
                     mk.Make(node.Location),
-                    node is CallExpr applied ? applied.Arguments.Select(a => Rewrite(a, mk)).ToList() : Array.Empty<AstNode>(),
+                    mk.LabelsCapabilities ? WithCapabilities(written, mk.UnderTest, node.Location) : written,
                     node.Location);
+            }
 
             case CallExpr call:
                 return call with
