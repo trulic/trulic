@@ -3278,9 +3278,9 @@ internal sealed partial class Typer
 
         private void Construct(ConstructExpr construct, ImmutableDictionary<string, Symbol> env, BoundType? type)
         {
-            var built = type ?? _analysis.ConstructType(construct.Type);
-            _typed.RecordType(construct.Type, built);
-            var builds = _analysis.IsRecord(built);
+            var record = type ?? _analysis.ConstructType(construct.Type);
+            _typed.RecordType(construct.Type, record);
+            var builds = _analysis.IsRecord(record);
             // A bare case of the slot's union, `Checking { Rid: rid, Nights: n }`
             // (#744, local recheck R2), fills its payload fields as the call
             // form fills its arguments.
@@ -3314,18 +3314,17 @@ internal sealed partial class Typer
                 var slot = name is null || type is null ? null : _analysis.MemberTypeOf(type, name);
                 if (slot is null && name is not null && fields?.FirstOrDefault(f => f.Name == name) is { } declared)
                     slot = _analysis.BindType(declared.Type);
-                if (name is not null && type is not null)
-                    typer.Source(assignment.Value, $"field '{name}' of '{type.Type.Name}'");
-                // A path's value fills the field at its end (a build refuses
-                // the path, and the value is still typed where it stands).
-                foreach (var segment in assignment.Path.Skip(1))
-                    slot = slot is null ? null : _analysis.MemberTypeOf(slot, segment);
                 // In a shape's or an entity's construction a path's value fills
-                // the field at its end (the build refuses the path, and the value
-                // is still typed where it stands). A payload keeps its head's slot.
-                if (builds)
-                    foreach (var segment in assignment.Path.Skip(1))
-                        slot = slot is null ? null : _analysis.MemberTypeOf(slot, segment);
+                // the field at its end, as in an example (the build refuses the
+                // path, and the value is still typed where it stands). A payload
+                // keeps its head's slot.
+                if (builds && assignment.Path.Count > 1)
+                {
+                    slot = typer.PathSlot(record, assignment.Path);
+                    typer.Source(assignment.Value, FieldSource(record!, assignment.Path));
+                }
+                else if (name is not null && type is not null)
+                    typer.Source(assignment.Value, $"field '{name}' of '{type.Type.Name}'");
                 Value(assignment.Value, env, slot);
             }
         }
