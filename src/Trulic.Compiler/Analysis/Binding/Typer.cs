@@ -4097,59 +4097,38 @@ internal sealed partial class Typer
             && ConversionLattice.Between(literal, subject, _analysis) is null;
 
         /// <summary>
-        /// The remedy for <paramref name="literal"/> at a position whose type
-        /// no literal spells: a union, an enum or an error, whose values are its
-        /// cases, an <c>Option</c>, whose value a literal matches inside
-        /// <c>Some</c>, and a list or a map. Null for any other position: a
-        /// scalar is <see cref="ScalarMisfit"/>'s, a shape or an entity is
-        /// <c>ForeignVariantPatternAnalyzer</c>'s, and a type parameter or an
-        /// untyped position declines.
+        /// What a pattern that cannot fit its position may write instead. It
+        /// names no case: which case holds a value, and whether an arm spelled
+        /// for it compiles and matches, is the author's to decide in context,
+        /// so the help states the structure and that a wildcard broadens the
+        /// arm (§3.15.12).
+        /// </summary>
+        private const string Wildcard = "write `_`, which matches any value at this position and so broadens the arm";
+
+        /// <summary>
+        /// The help for <paramref name="literal"/> at a position whose type no
+        /// literal spells: a union, an enum, an error or an <c>Option</c>, whose
+        /// values are its cases, and a list or a map. Null for any other
+        /// position: a scalar is <see cref="ScalarMisfit"/>'s, a shape or an
+        /// entity is <c>ForeignVariantPatternAnalyzer</c>'s, and a type
+        /// parameter or an untyped position declines.
         /// </summary>
         private string? NoLiteralSpells(BoundType? subject, LiteralExpr literal)
         {
             if (subject is null || _analysis.ResolveBaseType(subject)?.Base is not { } position)
                 return null;
-            const string Bind = "bind it with a name or write `_`";
-            var spelled = TrulicExpressionFormatter.Format(literal);
-            switch (position.Identity)
-            {
-                case BoundTypeIdentity.BuiltIn { Name: "Option" }:
-                    return OptionPayload(subject) is { } payload && Spells(payload) ? $"match its value with `Some({spelled})`" : Bind;
-                case BoundTypeIdentity.BuiltIn { Name: "List" or "Map" }:
-                    return Bind;
-            }
-            if (_analysis.DeclarationOf(position)?.Declaration is not (UnionDecl or EnumDecl or ErrorDecl))
-                return null;
-            // A union of types holds a value the literal spells in a case: the
-            // case of the literal's own type, where the union has one, since a
-            // value of that type enters it; else the first case it widens into.
-            var domain = _analysis.VariantDomainOf(position, typer.InjectionScope);
-            var cases = domain is null
-                ? []
-                : domain.EffectiveVariants
-                    .Where(variant => domain.TypeCaseOf(variant.Name) is not null)
-                    .Select(variant => (variant.Name, Type: _analysis.CaseTypeOf(position, variant.Name, typer.InjectionScope)))
-                    .Where(@case => @case.Type is not null && Spells(@case.Type))
-                    .ToList();
-            var own = LiteralType(literal, null);
-            var held = cases.FirstOrDefault(@case => own is not null
-                    && _analysis.ResolveBaseType(@case.Type!)?.Base is { } caseBase
-                    && ModuleAnalysis.SameType(caseBase, own)).Name
-                ?? cases.FirstOrDefault().Name;
-            return held is not null
-                ? $"match the case that holds it, `{held} n when n == {spelled}`"
-                : $"name a case of `{position.Type.Format()}` or `_`";
-
-            bool Spells(BoundType slot) =>
-                _analysis.ResolveBaseType(slot)?.Base is { Identity: BoundTypeIdentity.BuiltIn, TypeArguments.Count: 0 }
-                && LiteralType(literal, slot) is { } type
-                && !ScalarMisfit(type, slot, literal);
+            var cases = position.Identity is BoundTypeIdentity.BuiltIn { Name: "Option" }
+                || _analysis.DeclarationOf(position)?.Declaration is UnionDecl or EnumDecl or ErrorDecl;
+            if (cases)
+                return $"match a case of `{subject.Type.Format()}`, or {Wildcard}";
+            return position.Identity is BoundTypeIdentity.BuiltIn { Name: "List" or "Map" } ? Wildcard : null;
         }
 
         /// <summary>
         /// The refusal of a field <paramref name="name"/> read off a union, an
-        /// enum or an error, whose fields its cases hold: it names each case
-        /// that declares the field, or says that none does. Null for any other
+        /// enum or an error, whose fields its cases hold: this position has no
+        /// field to read directly, so a case is matched first. It names no
+        /// case, and says so when none holds the field. Null for any other
         /// owner.
         /// </summary>
         private string? CasesFieldRefusal(BoundType owner, string name)
@@ -4166,29 +4145,21 @@ internal sealed partial class Typer
                 return null;
             var spelled = owner.Type.Name;
             var domain = _analysis.VariantDomainOf(resolved, typer.InjectionScope);
-            var holders = domain is null
-                ? []
-                : domain.EffectiveVariants
-                    .Where(variant => variant.Fields.Any(field => string.Equals(field.Name, name, StringComparison.Ordinal))
-                        || domain.TypeCaseOf(variant.Name) is not null
-                        && _analysis.CaseTypeOf(resolved, variant.Name, typer.InjectionScope) is { } caseType
-                        && _analysis.MemberTypeOf(caseType, name) is not null)
-                    .Select(variant => $"`{spelled}.{variant.Name} {{ {name}: … }}`")
-                    .ToList();
-            return holders.Count switch
-            {
-                0 => $"`{spelled}` is {kind}, and no case of it holds a field `{name}` to match",
-                1 => $"`{spelled}` is {kind}, which holds no field `{name}` to match; name the case that holds it, {holders[0]}",
-                _ => $"`{spelled}` is {kind}, which holds no field `{name}` to match; name a case that holds it, "
-                    + string.Join(" or ", holders),
-            };
+            var held = domain is not null && domain.EffectiveVariants.Any(variant =>
+                variant.Fields.Any(field => string.Equals(field.Name, name, StringComparison.Ordinal))
+                || domain.TypeCaseOf(variant.Name) is not null
+                && _analysis.CaseTypeOf(resolved, variant.Name, typer.InjectionScope) is { } caseType
+                && _analysis.MemberTypeOf(caseType, name) is not null);
+            return held
+                ? $"`{spelled}` is {kind}, so this position has no field `{name}` to read directly; "
+                  + $"match a case of `{spelled}` that holds `{name}` first, and read `{name}` in that case's pattern"
+                : $"`{spelled}` is {kind}, and no case of it holds a field `{name}` to match";
         }
 
         /// <summary>
         /// The refusal of a record head at a position of another type: another
-        /// record's, a built-in's, which is not a record, or an <c>Option</c> of
-        /// the record, whose value the head matches inside <c>Some</c>. A scalar
-        /// head over another scalar keeps its own wording.
+        /// record's, or a built-in's, which is not a record. A scalar head over
+        /// another scalar keeps its own wording.
         /// </summary>
         private string HeadMisfitMessage(TypeRef written, BoundType head, BoundType position)
         {
@@ -4198,14 +4169,9 @@ internal sealed partial class Typer
                 || _analysis.DeclarationOf(headBase) is not { Declaration: ShapeDecl or EntityDecl })
                 return $"the arm head `{spelled}` is not the subject's type `{at}`, so it can never match";
             if (_analysis.DeclarationOf(_analysis.ResolveBaseType(position)?.Base ?? position) is { Declaration: ShapeDecl or EntityDecl })
-                return $"the arm head `{spelled}` is not the type of the position it matches, `{at}`, so it can never match";
-            var remedy = OptionPayload(position) is { } payload
-                && _analysis.ResolveBaseType(payload)?.Base is { } payloadBase
-                && ModuleAnalysis.SameType(payloadBase, headBase)
-                    ? $"match its value with `Some({spelled} {{ … }})`"
-                    : "bind it with a name or write `_`";
+                return $"the arm head `{spelled}` is not the type of the position it matches, `{at}`, so it can never match; {Wildcard}";
             return $"the arm head `{spelled}` names a record, and the position it matches is `{at}`, "
-                + $"which is not a record, so it can never match; {remedy}";
+                + $"which is not a record, so it can never match; {Wildcard}";
         }
 
         /// <summary>A base-spelled scalar head or aggregate head that cannot

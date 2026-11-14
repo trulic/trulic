@@ -73,6 +73,35 @@ public class FormatterTests
             arms.Take(3).Select(arm => Trulic.Compiler.CodeGen.TrulicExpressionFormatter.Format(arm.Pattern)).ToArray());
     }
 
+    /// <summary>
+    /// The written spelling of a path survives formatting in every shape the
+    /// parser merges or keeps: paths that share a head around a same-named
+    /// field of the outer record, three segments, fields on their own lines
+    /// with a trailing comma, and names outside ASCII. Formatting is a fixed
+    /// point, and the expression printer writes the arm as the source does.
+    /// </summary>
+    [Theory]
+    [InlineData("Box { In.A: 1, A: 2, In.B: 3 }")]
+    [InlineData("Outer { Bx.In.A: 1, Bx.N: 2 }")]
+    [InlineData("Größe { Maß.Wert: 1, Maß.Ä: 2 }")]
+    public void APathInARecordPattern_RoundTripsAndIsAFixedPoint(string pattern)
+    {
+        var source = $"module M\n\npure F(b: Box): Integer\n{{\n  return match b {{\n    {pattern} => 1\n    _ => 0\n  }};\n}}\n";
+        Assert.Equal(source, Fmt(source));
+        Assert.Equal(Fmt(source), Fmt(Fmt(source)));
+        var body = Trulic.Compiler.Syntax.TrulicParser.Parse(source).Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>().Single().Body!;
+        var arm = ((Trulic.Compiler.Ast.MatchExpr)((Trulic.Compiler.Ast.ReturnStatement)body.Statements[0]).Value).Arms[0];
+        Assert.Equal(pattern, Trulic.Compiler.CodeGen.TrulicExpressionFormatter.Format(arm.Pattern));
+    }
+
+    [Fact]
+    public void APathInARecordPattern_OnItsOwnLines_KeepsItsLines()
+    {
+        const string source = "module M\n\npure F(b: Box): Integer\n{\n  return match b {\n    Box {\n      In.A: 1,\n      A: 2,\n      In.B: 3,\n    } => 1\n    _ => 0\n  };\n}\n";
+        Assert.Equal(source, Fmt(source));
+        Assert.Equal(source, Fmt(Fmt(source)));
+    }
+
     [Fact]
     public void TypeAliasVerify_RoundTripsAsAttachedBlocks()
     {

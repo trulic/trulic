@@ -5290,6 +5290,15 @@ comparison pattern orders numbers, so `> "m"` over a `String` subject is
 `TRULIC2101`. An arm after an unguarded wildcard never runs and the emitter
 drops it, so nothing in it is checked.
 
+The help of these refusals names no case and writes no pattern for one:
+which case holds the value, and whether an arm written for it matches, is the
+author's to decide. Over a position with cases it says to match a case of the
+position's type, or to write `_`; over a list, a map, a record or a built-in
+it says to write `_`. A field read off a union, an enum or an error says to
+match a case that holds the field first (`TRULIC2123`), or that no case holds
+it. `_` matches any value at the position, so it broadens the arm, and an
+arm after it can stop being reachable (`TRULIC2049`).
+
 `TyperTests` holds each rule here, both the case it types and the case it
 refuses.
 

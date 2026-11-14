@@ -430,33 +430,33 @@ public class PatternSubjectFitGridTests
     [Theory]
     [InlineData("integer", "record-destructure",
         "the arm head `R` names a record, and the position it matches is `Integer`, which is not a record, "
-        + "so it can never match; bind it with a name or write `_`")]
+        + "so it can never match; write `_`, which matches any value at this position and so broadens the arm")]
     [InlineData("option-payload-integer", "record-destructure",
         "the arm head `R` names a record, and the position it matches is `Integer`, which is not a record, "
-        + "so it can never match; bind it with a name or write `_`")]
+        + "so it can never match; write `_`, which matches any value at this position and so broadens the arm")]
     [InlineData("table-column-integer", "record-destructure",
         "the arm head `R` names a record, and the position it matches is `Integer`, which is not a record, "
-        + "so it can never match; bind it with a name or write `_`")]
+        + "so it can never match; write `_`, which matches any value at this position and so broadens the arm")]
     [InlineData("option", "record-destructure",
         "the arm head `R` names a record, and the position it matches is `Option<Integer>`, which is not a record, "
-        + "so it can never match; bind it with a name or write `_`")]
+        + "so it can never match; write `_`, which matches any value at this position and so broadens the arm")]
     [InlineData("other-record", "record-destructure",
-        "the arm head `R` is not the type of the position it matches, `SI`, so it can never match")]
+        "the arm head `R` is not the type of the position it matches, `SI`, so it can never match; write `_`, which matches any value at this position and so broadens the arm")]
     [InlineData("map", "literal",
         "the pattern `3` is `Integer`, and the position it matches is `Map<Integer, Integer>`, which no literal spells, "
-        + "so it can never match; bind it with a name or write `_`")]
+        + "so it can never match; write `_`, which matches any value at this position and so broadens the arm")]
     [InlineData("union", "literal",
         "the pattern `3` is `Integer`, and the position it matches is `Color`, which no literal spells, "
-        + "so it can never match; name a case of `Color` or `_`")]
+        + "so it can never match; match a case of `Color`, or write `_`, which matches any value at this position and so broadens the arm")]
     [InlineData("enum", "literal",
         "the pattern `3` is `Integer`, and the position it matches is `Channel`, which no literal spells, "
-        + "so it can never match; name a case of `Channel` or `_`")]
+        + "so it can never match; match a case of `Channel`, or write `_`, which matches any value at this position and so broadens the arm")]
     [InlineData("option", "literal",
         "the pattern `3` is `Integer`, and the position it matches is `Option<Integer>`, which no literal spells, "
-        + "so it can never match; match its value with `Some(3)`")]
+        + "so it can never match; match a case of `Option<Integer>`, or write `_`, which matches any value at this position and so broadens the arm")]
     [InlineData("list", "literal",
         "the pattern `3` is `Integer`, and the position it matches is `List<Integer>`, which no literal spells, "
-        + "so it can never match; bind it with a name or write `_`")]
+        + "so it can never match; write `_`, which matches any value at this position and so broadens the arm")]
     public void ARefusal_SaysWhatThePositionHolds(string subjectId, string kindId, string message)
     {
         var subject = Subjects.Single(s => s.Id == subjectId);
@@ -466,37 +466,46 @@ public class PatternSubjectFitGridTests
     }
 
     /// <summary>
-    /// The remedy a literal over a union of types names is an arm that
-    /// matches the literal's value: over <c>union Num(Decimal, Integer)</c>,
-    /// <c>3</c> names <c>Integer n when n == 3</c>, and that arm answers the
-    /// row <c>(3) == 1</c>. The <c>Decimal</c> case the literal also fits
-    /// holds no 3, so its arm leaves the row failing.
+    /// The help names no case, only the wildcard, and the wildcard fits the
+    /// position: in the complete module, `_` in place of the refused `3`
+    /// compiles and its arm answers both colours. It broadens the arm, so it
+    /// is no automatic fix of the whole match: an arm after it never runs,
+    /// which TRULIC2049 reports.
     /// </summary>
-    [Theory]
-    [InlineData("Integer", new[] { "three: Pass", "four: Pass" })]
-    [InlineData("Decimal", new[] { "three: Fail 0", "four: Pass" })]
-    public void TheLiteralRemedyOverAUnionOfTypes_MatchesTheLiteralsValue(string held, string[] rows)
+    [Fact]
+    public void TheWildcardTheHelpNames_FitsThePositionAndBroadensTheArm()
     {
-        var source = $$"""
-            module K.Remedy
+        static string Source(string arms) => $$"""
+            module K.Wild
 
-            /// A number.
-            union Num(Decimal, Integer)
+            /// A colour.
+            union Color {
+              Red
+              Blue
+            }
 
-            /// Picks three.
-            pure Pick(v: Num): Integer
-              verify "three" { (3) == 1 }
-              verify "four" { (4) == 0 }
+            /// Picks.
+            pure Pick(c: Color): Integer
+              verify "red" { (Color.Red) == 1 }
+              verify "blue" { (Color.Blue) == 1 }
             {
-              return match v {
-                {{held}} n when n == 3 => 1
-                _ => 0
+              return match c {
+                {{arms}}
               };
             }
             """;
-        Assert.Equal(rows, ListSlotElementGridTests.RunRows([source], withActual: true));
-        var (_, errors) = Analyse(source.Replace($"{held} n when n == 3", "3", StringComparison.Ordinal));
-        Assert.EndsWith("`Integer n when n == 3`", Assert.Single(errors).Message, StringComparison.Ordinal);
+        var refused = SemanticAnalyzer.Analyze([TrulicParser.Parse(Source("3 => 1\n    _ => 1"))]).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error).ToList();
+        Assert.Equal(
+            "the pattern `3` is `Integer`, and the position it matches is `Color`, which no literal spells, so it can never "
+            + "match; match a case of `Color`, or write `_`, which matches any value at this position and so broadens the arm",
+            Assert.Single(refused).Message);
+
+        Assert.Equal(["red: Pass", "blue: Pass"], ListSlotElementGridTests.RunRows([Source("_ => 1")], withActual: true));
+
+        var later = SemanticAnalyzer.Analyze([TrulicParser.Parse(Source("_ => 1\n    Blue => 2"))]).Diagnostics;
+        Assert.DoesNotContain(later, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        Assert.Contains(later, d => d.Code == "TRULIC2049" && d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Warning);
     }
 
     /// <summary>
@@ -544,10 +553,10 @@ public class PatternSubjectFitGridTests
     [InlineData("member-of-a-number", "b", "Box { N.Zz: 3 } => 1", "Zz", null)]
     [InlineData("field-of-an-option", "b", "Box { Opt.A: 3 } => 1", ".A", "`Option` declares no field `A` to match")]
     [InlineData("field-after-a-union", "b", "Box { Kind.T: 3 } => 1", ".T",
-        "`Kind` is a union, which holds no field `T` to match; name the case that holds it, `Kind.Tagged { T: … }`")]
+        "`Kind` is a union, so this position has no field `T` to read directly; match a case of `Kind` that holds `T` first, and read `T` in that case's pattern")]
     [InlineData("field-no-case-holds", "b", "Box { Kind.Zz: 3 } => 1", "Zz", "`Kind` is a union, and no case of it holds a field `Zz` to match")]
     [InlineData("field-after-an-error", "b", "Box { Err.Why: \"x\" } => 1", ".Why",
-        "`Fault` is an error, which holds no field `Why` to match; name the case that holds it, `Fault.Bad { Why: … }`")]
+        "`Fault` is an error, so this position has no field `Why` to read directly; match a case of `Fault` that holds `Why` first, and read `Why` in that case's pattern")]
     public void APathWhoseSegmentDoesNotResolve_IsRefusedAtIt(
         string id, string subject, string arm, string segment, string? message)
     {

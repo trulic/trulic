@@ -1797,8 +1797,11 @@ internal sealed class DocumentSymbolWalker
     /// Returns false for a pattern that is not such a kind, which the general
     /// walk then takes.
     /// </summary>
-    private bool WalkHandlingKind(AstNode pattern, RejectionHandling handling, VariantDomain? errors)
+    private bool WalkHandlingKind(AstNode written, RejectionHandling handling, VariantDomain? errors)
     {
+        // `Bad b { … }` names the kind as `Bad { … }` does; the name is a
+        // local (CollectPatternLocals).
+        var pattern = ExpressionTypes.CaseOf(written);
         if (errors is not { DeclaringModule: { } module }
             || ExpressionTypes.IsWildcard(pattern)
             || RejectionSites.IsValueArm(handling, pattern)
@@ -1826,6 +1829,10 @@ internal sealed class DocumentSymbolWalker
             _references.Add(new SymbolReference(variantKey, variantSpan, UsageKind.InPattern));
         if (pattern is CallExpr positional)
             WalkPayload(positional.Arguments);
+        // A named kind's fields are the payload fields of the callee's error
+        // union, read in the module that declares it.
+        else if (pattern is ConstructExpr named)
+            WalkRecordPatternFields(named, variantKey, variant, _analysis.BindTypeIn(handling.Errors, handling.ErrorsModule));
         _inPattern = wasInPattern;
         return true;
     }

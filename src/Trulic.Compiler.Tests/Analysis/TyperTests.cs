@@ -1162,67 +1162,133 @@ public class TyperTests
         Assert.Equal((24, column), (error.Location!.Line, error.Location.Column));
     }
 
-    /// <summary>A refusal names what to write at the position: a record inside
-    /// <c>Some</c> over an <c>Option</c> of it, a literal inside <c>Some</c>
-    /// only where the payload takes it, and over a union of types the case
-    /// that holds the literal's value.</summary>
+    private const string Wildcard = "write `_`, which matches any value at this position and so broadens the arm";
+
+    private static string Literal(string literal, string type, string position, string help) =>
+        $"the pattern `{literal}` is `{type}`, and the position it matches is `{position}`, which no literal spells, "
+        + $"so it can never match; {help}";
+
+    /// <summary>
+    /// The help names no case and writes no field template: which case holds
+    /// a value, and whether an arm spelled for it compiles and matches, is
+    /// the author's to decide in context. Over a union of types (in either
+    /// order of a type and its alias or of two numbers), an alias-only union,
+    /// a union with no case the literal fits, an <c>Option</c> whose payload
+    /// takes the literal or not, a list and a map, a literal says "match a
+    /// case, or write `_`"; a field read off a union, an error or an enum
+    /// says to match a case first, and says so when no case holds it; a
+    /// record head over another record or a built-in says to write `_`. The
+    /// wildcard is said to broaden the arm. Whole messages.
+    /// </summary>
     [Theory]
+    [InlineData("v: Num", "v", "3", "Integer", "Num")]
+    [InlineData("v: NumR", "v", "3", "Integer", "NumR")]
+    [InlineData("u: Mail", "u", "\"x\"", "String", "Mail")]
+    [InlineData("u: MailR", "u", "\"x\"", "String", "MailR")]
+    [InlineData("u: OnlyMail", "u", "\"x\"", "String", "OnlyMail")]
+    [InlineData("h: Hold", "h", "3", "Integer", "Hold")]
+    [InlineData("c: Color", "c", "3", "Integer", "Color")]
+    [InlineData("e: Oops", "e", "true", "Boolean", "Oops")]
+    [InlineData("o: Option<Integer>", "o", "3", "Integer", "Option<Integer>")]
+    [InlineData("o: Option<String>", "o", "3", "Integer", "Option<String>")]
+    public void ALiteralOverAPositionWithCases_SaysToMatchACaseOrWriteAWildcard(
+        string parameter, string subject, string arm, string type, string position) =>
+        Assert.Equal(
+            Literal(arm, type, position, $"match a case of `{position}`, or {Wildcard}"),
+            Assert.Single(RemedyErrors(parameter, subject, arm)).Message);
+
+    [Theory]
+    [InlineData("xs: List<Integer>", "xs", "3", "List<Integer>")]
+    [InlineData("m: Map<Integer, Integer>", "m", "3", "Map<Integer, Integer>")]
+    public void ALiteralOverAContainer_SaysToWriteAWildcard(string parameter, string subject, string arm, string position) =>
+        Assert.Equal(
+            Literal(arm, "Integer", position, Wildcard),
+            Assert.Single(RemedyErrors(parameter, subject, arm)).Message);
+
+    [Theory]
+    [InlineData("b: Box", "Box { K.T: 1 }", "`Kind` is a union, so this position has no field `T` to read directly; "
+        + "match a case of `Kind` that holds `T` first, and read `T` in that case's pattern")]
+    [InlineData("b: Box", "Box { Pair.T: 1 }", "`Twin` is a union, so this position has no field `T` to read directly; "
+        + "match a case of `Twin` that holds `T` first, and read `T` in that case's pattern")]
+    [InlineData("b: Box", "Box { H.X: 1 }", "`Hold` is a union, so this position has no field `X` to read directly; "
+        + "match a case of `Hold` that holds `X` first, and read `X` in that case's pattern")]
+    [InlineData("b: Box", "Box { K.Zz: 1 }", "`Kind` is a union, and no case of it holds a field `Zz` to match")]
+    [InlineData("b: Box", "Box { F.Why: \"x\" }", "`Oops` is an error, so this position has no field `Why` to read directly; "
+        + "match a case of `Oops` that holds `Why` first, and read `Why` in that case's pattern")]
+    [InlineData("b: Box", "Box { C.Zz: 1 }", "`Color` is a union, and no case of it holds a field `Zz` to match")]
+    public void AFieldReadOffCases_SaysToMatchACaseFirst(string parameter, string arm, string message) =>
+        Assert.Equal(message, Assert.Single(RemedyErrors(parameter, "b", arm)).Message);
+
+    [Theory]
+    [InlineData("n: Integer", "n", "Box { X: 1 }",
+        "the arm head `Box` names a record, and the position it matches is `Integer`, which is not a record, so it can never match; " + Wildcard)]
     [InlineData("o: Option<Box>", "o", "Box { X: 1 }",
-        "the arm head `Box` names a record, and the position it matches is `Option<Box>`, which is not a record, "
-        + "so it can never match; match its value with `Some(Box { … })`")]
-    [InlineData("o: Option<Decimal>", "o", "3",
-        "the pattern `3` is `Integer`, and the position it matches is `Option<Decimal>`, which no literal spells, "
-        + "so it can never match; match its value with `Some(3)`")]
-    [InlineData("o: Option<String>", "o", "3",
-        "the pattern `3` is `Integer`, and the position it matches is `Option<String>`, which no literal spells, "
-        + "so it can never match; bind it with a name or write `_`")]
-    [InlineData("o: Option<Color>", "o", "3",
-        "the pattern `3` is `Integer`, and the position it matches is `Option<Color>`, which no literal spells, "
-        + "so it can never match; bind it with a name or write `_`")]
-    [InlineData("a: Amount", "a", "3",
-        "the pattern `3` is `Integer`, and the position it matches is `Amount`, which no literal spells, "
-        + "so it can never match; match the case that holds it, `Integer n when n == 3`")]
-    [InlineData("a: Amount", "a", "\"x\"",
-        "the pattern `\"x\"` is `String`, and the position it matches is `Amount`, which no literal spells, "
-        + "so it can never match; match the case that holds it, `String n when n == \"x\"`")]
-    [InlineData("a: Amount", "a", "true",
-        "the pattern `true` is `Boolean`, and the position it matches is `Amount`, which no literal spells, "
-        + "so it can never match; name a case of `Amount` or `_`")]
-    [InlineData("v: Num", "v", "3",
-        "the pattern `3` is `Integer`, and the position it matches is `Num`, which no literal spells, "
-        + "so it can never match; match the case that holds it, `Integer n when n == 3`")]
-    [InlineData("v: Num", "v", "1.5",
-        "the pattern `1.5` is `Rational`, and the position it matches is `Num`, which no literal spells, "
-        + "so it can never match; match the case that holds it, `Decimal n when n == 1.5`")]
-    public void APatternItsPositionCannotHold_SaysWhatToWriteThere(
-        string parameter, string subject, string arm, string message)
-    {
-        var errors = Errors($$"""
-            module Test.Fit
+        "the arm head `Box` names a record, and the position it matches is `Option<Box>`, which is not a record, so it can never match; " + Wildcard)]
+    [InlineData("w: Other", "w", "Box { X: 1 }",
+        "the arm head `Box` is not the type of the position it matches, `Other`, so it can never match; " + Wildcard)]
+    public void ARecordHeadAtAnotherPosition_SaysToWriteAWildcard(string parameter, string subject, string arm, string message) =>
+        Assert.Equal(message, Assert.Single(RemedyErrors(parameter, subject, arm)).Message);
 
-            shape Box {
-              X: Integer
-            }
+    private static List<Diagnostic> RemedyErrors(string parameter, string subject, string arm) => Errors($$"""
+        module Test.Fit
 
-            union Color {
-              Red
-              Blue
-            }
+        type Email: String
 
-            union Amount(Integer, String)
+        shape Other {
+          Y: Integer
+        }
 
-            union Num(Decimal, Integer)
+        union Color {
+          Red
+          Blue
+        }
 
-            pure F({{parameter}}): Integer {
-              return match {{subject}} {
-                {{arm}} => 1
-                _ => 0
-              };
-            }
-            """);
-        var error = Assert.Single(errors);
-        Assert.Equal(message, error.Message);
-    }
+        union Kind {
+          Plain
+          Tagged(T: Integer)
+        }
+
+        union Twin {
+          P(T: Integer)
+          Q(T: Integer)
+        }
+
+        error Oops {
+          Bad(Why: String)
+        }
+
+        union Num(Decimal, Integer)
+
+        union NumR(Integer, Decimal)
+
+        union Mail(Email, String)
+
+        union MailR(String, Email)
+
+        union OnlyMail(Email)
+
+        union Hold(Other, Inner)
+
+        shape Inner {
+          X: Integer
+        }
+
+        shape Box {
+          X: Integer
+          K: Kind
+          Pair: Twin
+          H: Hold
+          F: Oops
+          C: Color
+        }
+
+        pure F({{parameter}}): Integer {
+          return match {{subject}} {
+            {{arm}} => 1
+            _ => 0
+          };
+        }
+        """);
 
     /// <summary>A path in a record pattern types each segment as the field it
     /// reads, so a name at its end binds the type of the last field.</summary>
