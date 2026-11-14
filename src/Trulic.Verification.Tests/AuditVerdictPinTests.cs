@@ -300,13 +300,13 @@ public class AuditVerdictPinTests : IDisposable
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var claim = Assert.Single(run.Results, r => r.EntryName == "forall_Pow_nonneg");
-        Smt.DecimalConversionProof.AssertDispatcher(claim, source);
+        Smt.DecimalConversionProofTests.AssertDispatcher(claim, source);
 
         var module = Trulic.Compiler.Syntax.TrulicParser.Parse(
             File.ReadAllText(Path.Combine(_tempDir, "overflow-proof.trulic")));
         var fn = module.Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>().Single(function => function.Name == "Pow");
         var z3 = Trulic.Verification.Smt.ProofDischargeEngine.Discharge(fn.ForallBlocks[0], fn, module);
-        Smt.DecimalConversionProof.AssertResult(z3, source);
+        Smt.DecimalConversionProofTests.AssertResult(z3, source);
     }
 
     /// <summary>

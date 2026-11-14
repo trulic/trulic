@@ -363,7 +363,7 @@ pure Double(a: Decimal): Decimal
   return (a * 2).toDecimalExact();
 }
 ";
-        DecimalConversionProof.AssertResult(Discharge(source), source);
+        DecimalConversionProofTests.AssertResult(Discharge(source), source);
     }
 
     [Fact]
@@ -445,7 +445,7 @@ pure Total(m: Money): Money
   return (m * 2).toDecimalExact();
 }
 ";
-        DecimalConversionProof.AssertResult(Discharge(source), source);
+        DecimalConversionProofTests.AssertResult(Discharge(source), source);
     }
 
     [Fact]

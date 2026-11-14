@@ -186,7 +186,7 @@ pure Compute(a: {typeName}): {typeName}
 
         var proved = Discharge(source);
         if (requiresFailure) ReachableDefect.IsFailedByZ3(proved, DefectKind.NonRepresentableConversion);
-        else DecimalConversionProof.AssertResult(proved, source);
+        else DecimalConversionProofTests.AssertResult(proved, source);
     }
 
     /// <summary>
@@ -243,7 +243,7 @@ pure Compute(a: {typeName}, b: {typeName}): {typeName}
 
         var proved = Discharge(source);
         if (requiresFailure) ReachableDefect.IsFailedByZ3(proved, DefectFor(typeName));
-        else DecimalConversionProof.AssertResult(proved, source);
+        else DecimalConversionProofTests.AssertResult(proved, source);
     }
 
     /// <summary>

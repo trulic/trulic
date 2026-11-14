@@ -4,12 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
-using Trulic.Compiler.Syntax;
-using Trulic.Verification.Mutation;
 using Trulic.Verification.Smt;
 using Xunit.Sdk;
 
@@ -25,22 +20,17 @@ internal static class DecimalConversionProof
         internal string Dimension { get; } = dimension;
     }
 
+    internal sealed record FixtureEvidence(
+        string Source, Diagnostic[] Errors, string[] Names,
+        IReadOnlyDictionary<string, object>? Values, bool Complete,
+        IReadOnlyDictionary<string, object>? ObservedValues, ConjectureSampler.ReplayResult? Actual);
+
     /// <summary>The Decimal conversion contract from ADR-0009: exact unknown-definedness refusal, or a complete counterexample confirmed on the same fixture.</summary>
-    internal static void AssertResult(ProofDischargeEngine.Result result, string source,
-        Func<ConjectureSampler.ReplayResult, ConjectureSampler.ReplayResult>? observeReplay = null,
-        Func<IReadOnlyDictionary<string, object>, IReadOnlyDictionary<string, object>>? observeInput = null)
+    internal static void AssertResult(ProofDischargeEngine.Result result, FixtureEvidence evidence,
+        Func<ConjectureSampler.ReplayResult, ConjectureSampler.ReplayResult>? observeReplay = null)
     {
-        var module = TrulicParser.Parse(source);
-        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
-        var function = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
-        var block = function.ForallBlocks[0];
-        var analysis = ModuleAnalysis.Build(module);
-        var names = block.Bindings.Select(b => b.Name).ToArray();
-        var slots = block.Bindings.Select(b => (b.Name, ForallBindingTypes.Resolved(b, analysis.Typed)!));
-        var (values, complete) = EquivalenceWitness.Values(slots, analysis, result.Witness);
-        ConjectureSampler.ReplayResult? actual = null;
+        var (source, errors, names, values, complete, observedValues, actual) = evidence;
         ConjectureSampler.ReplayResult? observed = null;
-        var observedValues = values is null || observeInput is null ? values : observeInput(values);
 
         string Evidence() => JsonSerializer.Serialize(new { source, result, errors, names, values, observedValues, complete, actual, observed }, Json);
         void Require(bool holds, string dimension)
@@ -49,8 +39,6 @@ internal static class DecimalConversionProof
         }
 
         Require(errors.Length == 0, "fixture");
-        if (result.Outcome == ProofDischargeEngine.Outcome.Failed && complete && values is not null)
-            actual = ConjectureSampler.Replay(block, function, analysis, values);
         Require(result.Outcome is ProofDischargeEngine.Outcome.Refused or ProofDischargeEngine.Outcome.Failed, "outcome");
         Require(result.RefusedAt is null && result.ReachedExtern is null && result.ProofEvidence is null, "payload");
         if (result.Outcome == ProofDischargeEngine.Outcome.Refused)
@@ -100,8 +88,9 @@ internal static class DecimalConversionProof
         catch (XunitException failure) { throw new Violation("reachable-defect", Evidence() + "\n" + failure.Message); }
     }
 
-    internal static void AssertDispatcher(VerificationResult result, string source)
+    internal static void AssertDispatcher(VerificationResult result, FixtureEvidence evidence)
     {
+        var source = evidence.Source;
         void Require(bool holds, string dimension)
         {
             if (!holds) throw new Violation(dimension, JsonSerializer.Serialize(new { source, result }, Json));
@@ -120,7 +109,7 @@ internal static class DecimalConversionProof
             return;
         }
         AssertResult(new(ProofDischargeEngine.Outcome.Failed, result.Message, null,
-            Reason: result.Reason, Witness: result.Witness, CrossCheck: result.CrossCheck), source);
+            Reason: result.Reason, Witness: result.Witness, CrossCheck: result.CrossCheck), evidence);
         ReachableDefect.IsFailedByZ3(result, DefectKind.NonRepresentableConversion);
     }
 }

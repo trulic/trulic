@@ -564,6 +564,29 @@ public class ErrorMemberPatternGridTests
             + "write the `if` or `match` as a statement, or bind the call with `let` before the expression, which runs it on every path", error.Message);
     }
 
+    [Fact]
+    public void ACallInACheck_NamesEveryRejectionOwner()
+    {
+        const string app = """
+            module G.App
+            import G.Lib
+            pure Host(n: Integer): Integer
+              rejects E | Late
+              check Two(n) > 0 rejects E.Zero
+              verify "doubles" {
+                (2) == 4
+                (0) rejects E.Zero
+              }
+            { return n * 2; }
+            """;
+        var modules = new[] { TrulicParser.Parse(LibrarySource), TrulicParser.Parse(app) };
+        var error = Assert.Single(SemanticAnalyzer.Analyze(modules).Diagnostics,
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        Assert.Equal("TRULIC2141", error.Code);
+        Assert.Equal("Function 'Host' calls 'Two' (which rejects 'E | Late') in a `check` clause, "
+            + "which is a precondition and cannot carry the call's effect; bind the call in the body and test its value there", error.Message);
+    }
+
     /// <summary>
     /// A refused pattern under a call that is no handling form says the
     /// rejection propagates only when it names a member of one of the callee's
