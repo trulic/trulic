@@ -44,6 +44,35 @@ public class FormatterTests
             """));
     }
 
+    /// <summary>
+    /// A path in a record pattern parses as the destructure it abbreviates,
+    /// and the formatter and the expression printer write it as the path.
+    /// </summary>
+    [Fact]
+    public void APathInARecordPattern_KeepsItsSpelling()
+    {
+        const string expected = """
+            module M
+
+            pure F(b: Box): Integer
+            {
+              return match b {
+                Box { N: 1, In.A: 3, In.B: 2, Out.X.Y: 4 } => 1
+                { In.A: 5 } => 2
+                Wrap.Boxed { B.In.A: 6 } => 3
+                _ => 0
+              };
+            }
+
+            """;
+        Assert.Equal(expected, Fmt(expected));
+        var body = Trulic.Compiler.Syntax.TrulicParser.Parse(expected).Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>().Single().Body!;
+        var arms = ((Trulic.Compiler.Ast.MatchExpr)((Trulic.Compiler.Ast.ReturnStatement)body.Statements[0]).Value).Arms;
+        Assert.Equal(
+            ["Box { N: 1, In.A: 3, In.B: 2, Out.X.Y: 4 }", "{ In.A: 5 }", "Wrap.Boxed { B.In.A: 6 }"],
+            arms.Take(3).Select(arm => Trulic.Compiler.CodeGen.TrulicExpressionFormatter.Format(arm.Pattern)).ToArray());
+    }
+
     [Fact]
     public void TypeAliasVerify_RoundTripsAsAttachedBlocks()
     {

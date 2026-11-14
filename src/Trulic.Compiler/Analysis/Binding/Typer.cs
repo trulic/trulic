@@ -3719,6 +3719,11 @@ internal sealed partial class Typer
                         Hole(literal, $"the pattern `{TrulicExpressionFormatter.Format(literal)}` is `{literalType.Type.Format()}`, "
                             + $"and the position it matches is `{subject!.Type.Format()}`, so it can never match",
                             DiagnosticCodes.LiteralPatternTypeMismatch);
+                    else if (!_deadArm && NoLiteralSpells(subject) is { } remedy)
+                        Hole(literal, $"the pattern `{TrulicExpressionFormatter.Format(literal)}` is `{literalType.Type.Format()}`, "
+                            + $"and the position it matches is `{subject!.Type.Format()}`, which no literal spells, "
+                            + $"so it can never match; {remedy(TrulicExpressionFormatter.Format(literal))}",
+                            DiagnosticCodes.LiteralPatternTypeMismatch);
                     return;
                 }
                 case ListExpr:
@@ -4091,6 +4096,29 @@ internal sealed partial class Typer
             && literal.Identity is BoundTypeIdentity.BuiltIn
             && ConversionLattice.Between(literal, subject, _analysis) is null;
 
+        /// <summary>
+        /// The remedy for a literal at a position whose type no literal
+        /// spells: a union, an enum or an error, whose values are its cases, an
+        /// <c>Option</c>, whose value a literal matches inside <c>Some</c>, and
+        /// a list, a set or a map. Null for any other position: a scalar is
+        /// <see cref="ScalarMisfit"/>'s, a shape or an entity is
+        /// <c>ForeignVariantPatternAnalyzer</c>'s, and a type parameter or an
+        /// untyped position declines.
+        /// </summary>
+        private Func<string, string>? NoLiteralSpells(BoundType? subject)
+        {
+            if (subject is null || _analysis.ResolveBaseType(subject)?.Base is not { } position)
+                return null;
+            return position.Identity switch
+            {
+                BoundTypeIdentity.BuiltIn { Name: "Option" } => literal => $"match its value with `Some({literal})`",
+                BoundTypeIdentity.BuiltIn { Name: "List" or "Set" or "Map" } => _ => "bind it with a name or write `_`",
+                _ => _analysis.DeclarationOf(position)?.Declaration is UnionDecl or EnumDecl or ErrorDecl
+                    ? _ => $"name a case of `{position.Type.Format()}` or `_`"
+                    : null,
+            };
+        }
+
         /// <summary>A base-spelled scalar head or aggregate head that cannot
         /// match the position's declared type (#680).</summary>
         private bool HeadMisfit(BoundType? head, BoundType? subject, bool compareScalars)
@@ -4103,9 +4131,13 @@ internal sealed partial class Typer
             var subjectScalar = ScalarMemberPatterns.ScalarOf(subjectBase, _analysis);
             if (compareScalars && headScalar is not null && subjectScalar is not null)
                 return !string.Equals(headScalar, subjectScalar, StringComparison.Ordinal);
-            return _analysis.DeclarationOf(headBase) is { Declaration: ShapeDecl or EntityDecl }
-                && _analysis.DeclarationOf(subjectBase) is { Declaration: ShapeDecl or EntityDecl }
-                && !ModuleAnalysis.SameType(headBase, subjectBase);
+            if (_analysis.DeclarationOf(headBase) is not { Declaration: ShapeDecl or EntityDecl })
+                return false;
+            // A built-in position, a number or an `Option`, holds no record. A
+            // union's position is the variant rules' (TRULIC2098, TRULIC2100).
+            return _analysis.DeclarationOf(subjectBase) is { Declaration: ShapeDecl or EntityDecl }
+                ? !ModuleAnalysis.SameType(headBase, subjectBase)
+                : subjectBase.Identity is BoundTypeIdentity.BuiltIn;
         }
 
         /// <summary>A value a pattern compares the subject with. It is typed

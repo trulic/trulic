@@ -74,7 +74,7 @@ internal sealed partial class DocBuilder
         MemberAccessExpr m => Doc.Concat(ParenIf(m.Object, NeedsParenthesesAsPostfixTarget(m.Object) || AbsorbsAFollowingDot(m.Object)), T("." + m.MemberName)),
         IndexExpr ix => Doc.Concat(ParenIf(ix.Collection, NeedsParenthesesAsPostfixTarget(ix.Collection)), T("["), Expr(ix.Index), T("]")),
         WithExpr w => Doc.Concat(ParenIf(w.Base, Prec(w.Base) < LogicalOrLevel), T(" with "), BraceFields(w.Assignments.Select(Expr).ToList(), w.TrailingComma)),
-        ConstructExpr ce => Doc.Concat(T(ce.Type.Name.Length == 0 ? "" : ce.Type.Format() + " "), BraceFields(ce.Assignments.Select(BuildFieldAssignment).ToList(), ce.TrailingComma)),
+        ConstructExpr ce => Doc.Concat(T(ce.Type.Name.Length == 0 ? "" : ce.Type.Format() + " "), BraceFields((ce.WrittenAssignments ?? ce.Assignments).Select(BuildFieldAssignment).ToList(), ce.TrailingComma)),
         SomeExpr { NoPayload: true } => T("Some"),
         SomeExpr s => Doc.Concat(T("Some("), Expr(s.Value), T(")")),
         BindingPattern binding => BindingPatternDoc(binding),
@@ -98,7 +98,7 @@ internal sealed partial class DocBuilder
         CallExpr call => Doc.Concat(Expr(call.Target), T(" " + binding.Name.Name), ArgList(call.Arguments)),
         ConstructExpr { Bare: false } ce => Doc.Concat(
             T(ce.Type.Format() + " " + binding.Name.Name + " "),
-            BraceFields(ce.Assignments.Select(BuildFieldAssignment).ToList(), ce.TrailingComma)),
+            BraceFields((ce.WrittenAssignments ?? ce.Assignments).Select(BuildFieldAssignment).ToList(), ce.TrailingComma)),
         _ => Doc.Concat(Expr(binding.Case), T(" " + binding.Name.Name)),
     };
 

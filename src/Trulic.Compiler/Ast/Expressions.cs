@@ -356,6 +356,14 @@ public record ConstructExpr(
     /// the name is empty.
     /// </summary>
     public bool Bare { get; init; }
+
+    /// <summary>
+    /// The fields as the source wrote them, where a record pattern writes a
+    /// path: <c>Box { In.A: 3 }</c> parses as <c>Box { In: { A: 3 } }</c>,
+    /// so every reader of a pattern reads <see cref="Assignments"/>, and the
+    /// printers write these. Null where the two are one list.
+    /// </summary>
+    internal IReadOnlyList<FieldAssignment>? WrittenAssignments { get; init; }
 }
 
 // ---------------------------------------------------------------------------

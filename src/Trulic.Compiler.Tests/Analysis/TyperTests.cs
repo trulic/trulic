@@ -1103,6 +1103,95 @@ public class TyperTests
         Assert.Equal("`Box` declares no field `Y` to match", error.Message);
     }
 
+    /// <summary>A record head over a position that holds no record, and a
+    /// literal over a position no literal spells, are one error at the
+    /// pattern (§3.15.12). The controls fit their position.</summary>
+    [Theory]
+    [InlineData("n: Integer", "n", "Box { X: 1 }", DiagnosticCodes.DeclaredTypeMismatch, 5)]
+    [InlineData("o: Option<Box>", "o", "Box { X: 1 }", DiagnosticCodes.DeclaredTypeMismatch, 5)]
+    [InlineData("o: Option<Integer>", "o", "Some(Box { X: 1 })", DiagnosticCodes.DeclaredTypeMismatch, 10)]
+    [InlineData("c: Color", "c", "3", DiagnosticCodes.LiteralPatternTypeMismatch, 5)]
+    [InlineData("c: Hue", "c", "\"red\"", DiagnosticCodes.LiteralPatternTypeMismatch, 5)]
+    [InlineData("e: Oops", "e", "true", DiagnosticCodes.LiteralPatternTypeMismatch, 5)]
+    [InlineData("o: Option<Integer>", "o", "3", DiagnosticCodes.LiteralPatternTypeMismatch, 5)]
+    [InlineData("xs: List<Integer>", "xs", "3", DiagnosticCodes.LiteralPatternTypeMismatch, 5)]
+    [InlineData("xs: List<Box>", "xs", "Box { X: 1 }", DiagnosticCodes.DeclaredTypeMismatch, 5)]
+    [InlineData("b: Holder", "b", "Holder { C: 3 }", DiagnosticCodes.LiteralPatternTypeMismatch, 17)]
+    [InlineData("b: Box", "b", "Box { X: 1 }", null, 0)]
+    [InlineData("o: Option<Integer>", "o", "Some(3)", null, 0)]
+    [InlineData("b: Holder", "b", "Holder { C: Red }", null, 0)]
+    public void APatternItsPositionCannotHold_IsOneErrorAtIt(
+        string parameter, string subject, string arm, string? code, int column)
+    {
+        var errors = Errors($$"""
+            module Test.Fit
+
+            shape Box {
+              X: Integer
+            }
+
+            union Color {
+              Red
+              Blue
+            }
+
+            type Hue: Color
+
+            error Oops {
+              Bad
+            }
+
+            shape Holder {
+              C: Color
+            }
+
+            pure F({{parameter}}): Integer {
+              return match {{subject}} {
+                {{arm}} => 1
+                _ => 0
+              };
+            }
+            """);
+        if (code is null)
+        {
+            Assert.Empty(errors);
+            return;
+        }
+        var error = Assert.Single(errors);
+        Assert.Equal(code, error.Code);
+        Assert.Equal((24, column), (error.Location!.Line, error.Location.Column));
+    }
+
+    /// <summary>A path in a record pattern types each segment as the field it
+    /// reads, so a name at its end binds the type of the last field.</summary>
+    [Fact]
+    public void APathInARecordPattern_TypesTheFieldAtItsEnd()
+    {
+        var result = Analyze("""
+            module Test.Path
+
+            shape Inner {
+              A: Decimal
+            }
+
+            shape Box {
+              In: Inner
+            }
+
+            pure F(b: Box): Decimal {
+              return match b {
+                Box { In.A: a } => a
+                _ => 0
+              };
+            }
+            """);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error
+            && d.Code != DiagnosticCodes.MissingHappyPathVerification);
+        var (typed, module) = Table(result, "Test.Path");
+        var binder = Nodes(module).OfType<IdentifierExpr>().First(id => id.Name == "a");
+        Assert.Equal("Decimal", Name(typed.TypeOf(binder)));
+    }
+
     [Fact]
     public void AnExampleReachedThroughAnAliasArgument_IsTyped()
     {
