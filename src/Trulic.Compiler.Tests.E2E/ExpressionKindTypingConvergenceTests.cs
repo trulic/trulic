@@ -272,11 +272,11 @@ public class ExpressionKindTypingConvergenceTests
             ["SomeExpr"] = new("declined",
                 "an Option-typed subject: `Option<T>` is a wrapper no pair of literal patterns "
                 + "exhausts, so the emitter's fallback stays reachable and an undetermined "
-                + "`Some(...)` cannot produce CS8510. The probe's failure is #642 (literal "
-                + "patterns are never type-checked against the subject), which typing this kind "
-                + "would not move",
+                + "`Some(...)` cannot produce CS8510. The Boolean literal patterns over the "
+                + "Option are refused before the emit (§3.15.12, #1374); while they passed, the "
+                + "host refused the emitted switch (CS0029, as #642)",
                 Subject("b: Boolean", "true", "false", "Some(b)"),
-                "invariant-violation CS0029",
+                "rejected TRULIC2101",
                 Binding: null,
                 BindingNote: "wraps exactly one expression and introduces no name: there is no binder position in the form"),
             ["NoneExpr"] = new("declined",
