@@ -1640,6 +1640,10 @@ internal static class GateProvenanceAudit
                 StatedUnowned, "TheGrid_HasThisManyCellsInEachOutcome",
                 "the application and row-position axes are hand-kept, and the class states that "
                 + "a row form that carries an `it` is not crossed until a position names it"),
+            ["SubjectApplicationCapabilityGridTests"] = new(
+                StatedUnowned, "TheGrid_HasThisManyCellsInEachOutcome",
+                "the capability-shape and row-position axes are hand-kept, and the class states "
+                + "that a `Collation` value has no shape because it has no literal spelling"),
             ["SubjectApplicationConsumerE2ETests"] = new(
                 NoClaim, "",
                 "three named fixtures, one per consumer of the call-return index that an `it` "
