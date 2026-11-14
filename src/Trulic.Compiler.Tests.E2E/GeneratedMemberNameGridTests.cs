@@ -717,8 +717,8 @@ public sealed class GeneratedMemberNameGridTests
     /// named construction always names its owner, so an unknown member is
     /// the owner's refusal (TRULIC3004) and a known one builds. A legal cell
     /// compiles and runs its rows. One cell is left out: a transition that
-    /// rejects with the value a holder field holds, whose block does not yet
-    /// take its error channel from that value (a known limitation; the
+    /// rejects with a declared error a holder field holds, whose block does
+    /// not yet take its error channel from that type (a known limitation; the
     /// imported-error control below builds).
     /// </summary>
     [Theory]
@@ -769,7 +769,7 @@ public sealed class GeneratedMemberNameGridTests
     }
 
     /// <summary>
-    /// A transition may reject with the value a field holds, as it could
+    /// A transition may reject with a declared error a field holds, as it could
     /// before the record rule: here a value of an imported error, beside a
     /// check that names that error through its import qualifier, so the
     /// block's error is that error. It compiles and runs, and the record
@@ -932,6 +932,116 @@ public sealed class GeneratedMemberNameGridTests
     // field/static binding and independent value/error member existence. Import
     // identity and composed paths are separate sub-cubes below. Transition
     // value-channel combinations are excluded.
+    // IntrinsicRejectionCells crosses typed intrinsic reads and calls in both
+    // positions. `contains` is a keyword, so no error can declare that variant;
+    // that error-member axis has only false. Error value channels stay with PR O.
+    public static TheoryData<string, string, string, bool, bool> IntrinsicRejectionCells()
+    {
+        var data = new TheoryData<string, string, string, bool, bool>();
+        foreach (var owner in new[] { "shape", "entity" })
+        foreach (var position in new[] { "record", "transition" })
+        foreach (var member in new[] { "Length", "contains" })
+        foreach (var errorMember in new[] { true, false })
+        foreach (var collision in new[] { true, false })
+            if (member != "contains" || !errorMember)
+                data.Add(owner, position, member, errorMember, collision);
+        return data;
+    }
+
+    [Fact]
+    public void IntrinsicRejectionPopulation_IsComplete()
+    {
+        var cells = IntrinsicRejectionCells();
+        Assert.Equal(24, cells.Count);
+        var outcomes = cells.GroupBy(row => (bool)row[4] ? "TRULIC2123" : (bool)row[3] ? "clean" : "TRULIC3004")
+            .ToDictionary(g => g.Key, g => g.Count());
+        Assert.Equal(new Dictionary<string, int> { ["TRULIC2123"] = 12, ["TRULIC3004"] = 8, ["clean"] = 4 }
+            .OrderBy(p => p.Key), outcomes.OrderBy(p => p.Key));
+    }
+
+    [Theory]
+    [MemberData(nameof(IntrinsicRejectionCells))]
+    public void ATypedIntrinsicFieldRejection_IsRefusedBeforeEmission(
+        string owner, string position, string member, bool errorMember, bool collision)
+    {
+        var field = collision ? "Kind" : "Text";
+        var written = "Kind." + member + (member == "contains" ? "(\"a\")" : "");
+        var declaration = (errorMember ? member : "Other") + (member == "contains" ? "(X: String)" : "");
+        var id = owner == "entity" ? "Id: 1, " : "";
+        var value = $"Box {{ {id}{field}: \"abc\", N: 0 }}";
+        var legal = !collision && errorMember;
+        var body = position == "record"
+            ? $"  check N > 0 rejects {written}\n"
+            : $"  transitions {{\n    init {{ {id}{field}: \"abc\", N: 0 }}\n"
+              + $"    Go(n: Integer) {{\n      _ => with {{ N: n }} when n != 7\n      otherwise rejects {written}\n    }}\n"
+              + (legal ? $"    verify \"go\" {{\n      Go({value}, 1) is {{ N: 1 }}\n      Go({value}, 7) rejects {written}\n    }}\n" : "")
+              + "  }\n";
+        var source = $"module Test.IntrinsicRejection\n\nerror Kind {{ {declaration} }}\n\n"
+            + $"{owner} Box {{\n{(owner == "entity" ? "  Id: Integer\n" : "")}  {field}: String\n  N: Integer\n{body}}}\n";
+        if (legal && position == "record")
+            source += $"\npure Make(n: Integer): Integer\n  rejects Kind\n  verify \"make\" {{\n    (1) == 1\n    (0) rejects {written}\n  }}\n{{\n  let b = Box {{ {id}{field}: \"abc\", N: n }};\n  return b.N;\n}}\n";
+        var cell = new CellSource("I0", "typed intrinsic rejections", "Test.IntrinsicRejection", [("I0.trulic", source)]);
+        var parsed = Modules(cell);
+        var result = SemanticAnalyzer.Analyze(parsed);
+        var analyses = Assert.IsType<ModuleAnalysisSet>(result.Analyses);
+        var analysis = analyses.For(analyses.Modules.Single());
+        var record = analysis.Module.Declarations.Single(d => d is Ast.ShapeDecl or Ast.EntityDecl);
+        var checks = record is Ast.ShapeDecl shape ? shape.Checks : ((Ast.EntityDecl)record).Checks;
+        var transitions = record is Ast.ShapeDecl s ? s.Transitions : ((Ast.EntityDecl)record).Transitions;
+        var head = position == "record" ? checks.Single().RejectsExpr : transitions!.Entries.Single().OtherwiseRejects!;
+        Assert.True(analysis.Typed.TryGetType(head, out var type));
+        if (collision)
+            Assert.Equal(new BoundTypeIdentity.BuiltIn(member == "Length" ? "Integer" : "Boolean"), Assert.IsType<BoundType>(type).Identity);
+        var subject = position == "record" ? $"{owner} 'Box'" : "transition 'Go'";
+        var expected = collision
+            ? (Code: "TRULIC2123", Message: $"Rejection 'Kind.{member}' in {subject} reads its field 'Kind', a value; "
+                + (position == "record" ? "a check rejects with a rejection." : "a transition rejects with a declared error."))
+            : (Code: "TRULIC3004", Message: $"Rejection '{member}' is not a variant of 'Kind' in {subject}.");
+        var at = source.Split('\n').Select((text, index) => (text, index))
+            .Single(p => p.text.TrimStart().StartsWith(position == "record" ? "check N" : "otherwise rejects", StringComparison.Ordinal));
+        var actual = result.Diagnostics.Select(d => (d.Code, d.Message, d.Severity, d.Location.Line, d.Location.Column)).ToList();
+        List<(string, string, Diagnostics.DiagnosticSeverity, int, int)> wanted = legal ? []
+            : [(expected.Code, expected.Message, Diagnostics.DiagnosticSeverity.Error,
+                at.index + 1, at.text.IndexOf(written, StringComparison.Ordinal) + 1)];
+        Assert.Equal(wanted, actual);
+        var symbols = new SymbolTable(parsed[0].Name);
+        symbols.Register(parsed[0]);
+        Assert.Equal(wanted, new TypeChecker(symbols, parsed).Check(parsed[0])
+            .Select(d => (d.Code, d.Message, d.Severity, d.Location.Line, d.Location.Column)).ToList());
+        if (!legal) return;
+        var run = CompileAndRun([cell]);
+        Assert.Empty(run.Errors);
+        Assert.Equal(2, run.Rows[cell.Id].Count);
+        Assert.All(run.Rows[cell.Id], row => Assert.Equal(VerificationState.Verified, row));
+    }
+
+    // Named constructions keep a static owner while their payload reads fields.
+    [Theory]
+    [InlineData("shape", "record")]
+    [InlineData("entity", "record")]
+    [InlineData("shape", "transition")]
+    [InlineData("entity", "transition")]
+    public void AnIntrinsicCallInAStaticRejectionPayload_StillRuns(string owner, string position)
+    {
+        var id = owner == "entity" ? "Id: 1, " : "";
+        var value = $"Box {{ {id}Kind: \"abc\", N: 0 }}";
+        const string rejection = "Kind.Bad { X: Kind.contains(\"a\") }";
+        var body = position == "record" ? $"  check N > 0 rejects {rejection}\n"
+            : $"  transitions {{\n    init {{ {id}Kind: \"abc\", N: 0 }}\n    Go(n: Integer) {{\n"
+              + $"      _ => with {{ N: n }} when n != 7\n      otherwise rejects {rejection}\n    }}\n"
+              + $"    verify \"go\" {{\n      Go({value}, 1) is {{ N: 1 }}\n      Go({value}, 7) rejects Kind.Bad(true)\n    }}\n  }}\n";
+        var source = $"module Test.IntrinsicPayload\n\nerror Kind {{ Bad(X: Boolean) }}\n\n{owner} Box {{\n"
+            + (owner == "entity" ? "  Id: Integer\n" : "") + $"  Kind: String\n  N: Integer\n{body}}}\n";
+        if (position == "record")
+            source += $"\npure Make(n: Integer): Integer\n  rejects Kind\n  verify \"make\" {{\n    (1) == 1\n    (0) rejects Kind.Bad(true)\n  }}\n{{\n  let b = Box {{ {id}Kind: \"abc\", N: n }};\n  return b.N;\n}}\n";
+        var cell = new CellSource("I0", "intrinsic construction payload", "Test.IntrinsicPayload", [("I0.trulic", source)]);
+        Assert.Empty(SemanticAnalyzer.Analyze(Modules(cell)).Diagnostics);
+        var run = CompileAndRun([cell]);
+        Assert.Empty(run.Errors);
+        Assert.Equal(2, run.Rows[cell.Id].Count);
+        Assert.All(run.Rows[cell.Id], row => Assert.Equal(VerificationState.Verified, row));
+    }
+
     public static TheoryData<string, string, string, bool, bool, bool> RecordRouteCells()
     {
         var data = new TheoryData<string, string, string, bool, bool, bool>();
@@ -951,15 +1061,15 @@ public sealed class GeneratedMemberNameGridTests
         Assert.Equal(96, RecordRouteCells().Count);
         var outcomes = RecordRouteCells().GroupBy(row => RecordRouteOutcome(
             (string)row[0], (string)row[2], (bool)row[3], (bool)row[4], (bool)row[5],
-            (bool)row[3] ? (string)row[1] == "String" ? "Length" : "Value" : "Missing")?.Code is { } code ? code + ((string)row[1] == "Code" && (string)row[2] == "call" && !(bool)row[3] && (bool)row[5] ? "+TRULIC2123" : "") : "clean")
+            (bool)row[3] ? (string)row[1] == "String" ? "Length" : "Value" : "Missing")?.Code ?? "clean")
             .ToDictionary(g => g.Key, g => g.Count());
         Assert.Equal(new Dictionary<string, int>
         {
-            ["clean"] = 32, ["TRULIC3004"] = 32, ["TRULIC2002"] = 8, ["TRULIC2002+TRULIC2123"] = 4, ["TRULIC2175"] = 4, ["TRULIC2123"] = 16,
+            ["clean"] = 32, ["TRULIC3004"] = 32, ["TRULIC2002"] = 12, ["TRULIC2175"] = 4, ["TRULIC2123"] = 16,
         }.OrderBy(p => p.Key), outcomes.OrderBy(p => p.Key));
     }
 
-    private sealed record RecordRefusal(string Code, string Message, bool AtMember = false, bool MissingAliasCall = false);
+    private sealed record RecordRefusal(string Code, string Message, bool AtMember = false);
 
     private static RecordRefusal? RecordRouteOutcome(
         string owner, string form, bool fieldMember, bool errorMember, bool collision,
@@ -979,8 +1089,6 @@ public sealed class GeneratedMemberNameGridTests
         var member = fieldMember ? route == "String" ? "Length" : "Value" : "Missing";
         var written = "Kind." + member + (form == "path" ? "" : form == "call" ? "(29)" : " { X: 29 }");
         var expected = RecordRouteOutcome(owner, form, fieldMember, errorMember, collision, member, written);
-        if (expected is not null && route == "Code" && form == "call" && !fieldMember && collision)
-            expected = expected with { MissingAliasCall = true };
         var field = collision ? "Kind" : "Text";
         var payload = form == "path" ? "" : "(X: Integer)";
         var source = $"module Test.RecordRoute\n\nerror Kind {{ {(errorMember ? member + payload : "Other" + payload)} }}\ntype Code: Integer\n\n"
@@ -1038,8 +1146,6 @@ public sealed class GeneratedMemberNameGridTests
         if (expected?.AtMember == true) column += "Kind.".Length;
         var actual = diagnostics.Select(d => (d.Code, d.Message, d.Severity, d.Location.Line, d.Location.Column)).ToList();
         var wanted = expected is null ? [] : new List<(string, string, Diagnostics.DiagnosticSeverity, int, int)> { (expected.Code, expected.Message, Diagnostics.DiagnosticSeverity.Error, line.index + 1, column) };
-        if (expected?.MissingAliasCall == true)
-            wanted.Add(("TRULIC2123", "Member 'Missing' is not declared for this value", Diagnostics.DiagnosticSeverity.Error, line.index + 1, column + 5));
         Assert.True(wanted.SequenceEqual(actual), "Expected: " + string.Join(" | ", wanted) + "\nActual: " + string.Join(" | ", actual));
     }
 

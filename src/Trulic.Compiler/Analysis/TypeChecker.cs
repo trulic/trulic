@@ -1631,7 +1631,7 @@ public sealed partial class TypeChecker
     /// <paramref name="fields"/> are the record's whose check or block writes
     /// the heads: a head one of them names is that field ("Qualified names"),
     /// not an owner, and the member rule judges the path (TRULIC2123). A
-    /// transition may reject with the value a field holds, so
+    /// transition may reject with a declared error a field holds, so
     /// <paramref name="valueRejects"/> is set there; a record's check rejects
     /// with a rejection only (<see cref="FieldHeadedRejection"/>).
     /// </summary>
@@ -1655,8 +1655,7 @@ public sealed partial class TypeChecker
             {
                 var headName = ((QualifiedIdentifierExpr)(head is CallExpr call ? call.Target : head)).Parts[0];
                 var field = fields.First(f => f.Name == headName);
-                // A call on the value is the member-call rule's (TRULIC2002).
-                if (!valueRejects && head is not CallExpr && FieldHeadedRejection(form, field, subject, head, analysis) is { } refused
+                if (FieldHeadedRejection(form, field, subject, head, analysis, valueRejects) is { } refused
                     && (_ownerReported ??= []).Add(head.Location))
                     _diagnostics.Add(refused);
                 continue;
@@ -1690,15 +1689,17 @@ public sealed partial class TypeChecker
     /// (<see cref="RejectionForms.FieldHeaded"/>). Where a segment of the path
     /// names no member, the member rule refuses it (TRULIC2123), as in a
     /// transition, and this answers null. Where the whole path reads a value,
-    /// a record's check rejects with a rejection, not a value: the same code,
-    /// at the head.
+    /// a record's check rejects with a rejection, not a value. A transition
+    /// accepts a value only when its type is a declared error.
     /// </summary>
     private static Diagnostic? FieldHeadedRejection(
-        RejectionForm form, FieldDecl field, string subject, AstNode head, ModuleAnalysis analysis) =>
-        analysis.Typed.TypeOf(head) is not null
+        RejectionForm form, FieldDecl field, string subject, AstNode head, ModuleAnalysis analysis, bool valueRejects) =>
+        analysis.Typed.TypeOf(head) is { } value
+        && (!valueRejects || analysis.DeclarationOf(value)?.Declaration is not ErrorDecl)
             ? new Diagnostic(
                 DiagnosticCodes.UndeclaredMember,
-                $"Rejection '{form.Spelling}' in {subject} reads its field '{field.Name}', a value; a check rejects with a rejection.",
+                $"Rejection '{form.Spelling}' in {subject} reads its field '{field.Name}', a value; "
+                    + (valueRejects ? "a transition rejects with a declared error." : "a check rejects with a rejection."),
                 DiagnosticSeverity.Error,
                 head.Location)
             {

@@ -202,11 +202,13 @@ over `Phase: Phase` is the field on the left and the case on the right.
 A `rejects` owner in a check reads a field the same way, in a shape's or an
 entity's check as in a transition: beside a field `Kind: Integer` and an
 `error Kind`, `rejects Kind.Bad` is the field's member `Bad`, which is
-`TRULIC2123`. Where the field's type has a member `Bad`, the path is a value,
-and a record's check rejects with a rejection, not a value, so it is
-`TRULIC2123` too. A transition may still reject with that value, but
-its block's error channel is not yet taken from the value's type: a known
-limitation that can fail in the host. An alias whose checks name rejections
+`TRULIC2123`. This code also refuses a field-headed value where a rejection
+is due, even when the member exists: a record's check rejects with a
+rejection, not a value. The rule includes a call to an intrinsic the field's
+type declares, such as `Kind.contains("a")` over `Kind: String`.
+A transition may reject with a field value only when its type is a declared
+error. Its block's error channel is not yet taken from that type: a known
+limitation. An alias whose checks name rejections
 of its own counts as
 an error here. An owner that a field names and that is neither an error nor
 such an alias is an unknown owner, `TRULIC2001`, as any undeclared owner is
