@@ -234,8 +234,12 @@ internal sealed partial class Typer
                         foreach (var assertion in block.Assertions)
                         {
                             foreach (var slot in Row(assertion, AliasRowSlots(assertion, alias)))
+                            {
                                 RowSlot(slot.Input, slot.Type);
-                            Expectation(assertion.Expected, baseType, rejects);
+                                Source(slot.Input, $"input of type alias '{alias.Name}'");
+                            }
+                            Expectation(assertion.Expected, baseType, rejects,
+                                expectedSource: $"expected value of type alias '{alias.Name}'", comparedByEquality: true);
                         }
                     break;
                 }
@@ -261,22 +265,35 @@ internal sealed partial class Typer
             foreach (var input in assertion.Inputs)
                 _rowOwners[input] = function;
             foreach (var slot in Row(assertion, FunctionRowSlots(assertion, function)))
+            {
                 RowSlot(slot.Input, slot.Type);
-            Expectation(assertion.Expected, result, rejects, function);
+                Source(slot.Input, slot.SourceIn($"function '{function.Name}'"));
+            }
+            Expectation(assertion.Expected, result, rejects, function, comparedByEquality: true);
         }
     }
 
     private void Expectation(
-        VerifyExpectation expected, BoundType? result, BoundType? rejects, FunctionDecl? owner = null, bool transitionRow = false)
+        VerifyExpectation expected, BoundType? result, BoundType? rejects, FunctionDecl? owner = null, bool transitionRow = false,
+        string? expectedSource = null, bool comparedByEquality = false)
     {
         void Own(AstNode node)
         {
             if (owner is not null) _rowOwners[node] = owner;
         }
+        if (expectedSource is not null)
+            foreach (var item in expected.PatternItems ?? [])
+                if (item.Field is { Path: [var name] } field)
+                    Source(field.Value, $"field '{name}' of {expectedSource}");
         if (expected.EqualityValue is not null)
         {
             RowSlot(expected.EqualityValue, result);
+            Source(expected.EqualityValue, expectedSource);
             _rowComparisons.Add(expected.EqualityValue);
+            // A function's or an alias's row compares by `==` or `!=`, which
+            // the equality rule judges (ScalarEqualityAnalyzer), not a slot.
+            if (comparedByEquality && expected.ComparisonOp is "==" or "!=")
+                _equalityComparisons.Add(expected.EqualityValue);
             Own(expected.EqualityValue);
         }
         if (expected.RejectsValue is not null)
@@ -429,7 +446,7 @@ internal sealed partial class Typer
             var exampleType = example.Type is null ? owner : _analysis.BindType(example.Type) ?? owner;
             foreach (var assignment in example.Assignments)
                 if (assignment.Path.Count > 0 && exampleType is not null)
-                    Slot(assignment.Value, _analysis.MemberTypeOf(exampleType, assignment.Path[0]));
+                    FieldSlot(assignment.Value, exampleType, assignment.Path);
         }
         foreach (var check in checks)
             Self(check.Condition, owner);
@@ -488,15 +505,16 @@ internal sealed partial class Typer
                     _typed.RecordFieldOwner(update, owner);
                     Self(update.Value, owner);
                     if (update.Path.Count > 0 && owner is not null)
-                        Slot(update.Value, _analysis.MemberTypeOf(owner, update.Path[0]));
+                        FieldSlot(update.Value, owner, update.Path);
                 }
             }
         }
-        // The record seed (#744): each value is its field's.
+        // The record seed (#744): each value is its field's. A seed sets
+        // fields, never a path (TRULIC2010), so a path reads no slot.
         if (transitions.InitRecord is { } record && owner is not null)
             foreach (var assignment in record)
-                if (assignment.Path.Count > 0)
-                    Slot(assignment.Value, _analysis.MemberTypeOf(owner, assignment.Path[0]));
+                if (assignment.Path.Count == 1)
+                    FieldSlot(assignment.Value, owner, assignment.Path);
         // A fact (#744) reads the record, or the union value, and its
         // binding, which is its variant; a check rejects into its group's
         // channel.
@@ -553,7 +571,7 @@ internal sealed partial class Typer
                         _typed.RecordFieldOwner(update, owner);
                         Root(update.Value);
                         if (update.Path.Count > 0 && owner is not null)
-                            Slot(update.Value, _analysis.MemberTypeOf(owner, update.Path[0]));
+                            FieldSlot(update.Value, owner, update.Path);
                     }
                 }
             }
@@ -581,6 +599,8 @@ internal sealed partial class Typer
                 var rowSlots = claimRows.Contains(assertion)
                     ? bound.Select(entry => entry.Slot).Where(slot => slot.Declared is not null).ToList()
                     : Row(assertion, bound);
+                foreach (var slot in rowSlots)
+                    Source(slot.Input, slot.SourceIn($"transition '{target.Name}'"));
                 var slots = new Dictionary<AstNode, BoundType?>(ByReference.Instance);
                 foreach (var slot in rowSlots)
                     slots[slot.Input] = generic is null ? slot.Type
@@ -609,12 +629,17 @@ internal sealed partial class Typer
                 // A row that names the state it folds from (#744) names one
                 // of the block's states; a whole record has none to name.
                 if (TransitionFacts.FromStateOf(assertion) is { } from && !transitions.WholeRecord)
+                {
                     Slot(from, state);
+                    Source(from, TransitionFacts.FromStatePosition(name));
+                }
                 Expectation(assertion.Expected, state is not null && transitions.TargetField is null ? state : owner,
-                    group?.Rejects is { } rejects ? _analysis.BindType(rejects) : null);
+                    group?.Rejects is { } rejects ? _analysis.BindType(rejects) : null,
+                    expectedSource: TransitionFacts.ExpectedValuePosition(name));
                 continue;
             }
-            Expectation(assertion.Expected, owner, null, transitionRow: true);
+            Expectation(assertion.Expected, owner, null, transitionRow: true,
+                expectedSource: TransitionFacts.ExpectedValuePosition(name));
         }
         foreach (var block in transitions.ForallBlocks)
             if (block.Where is not null) Slot(block.Where, Boolean(block.Where));
@@ -871,6 +896,28 @@ internal sealed partial class Typer
         if (slot is not null) _rootSlots[node] = slot;
     }
 
+    /// <summary>The field a path of names reaches from
+    /// <paramref name="owner"/>, each read where its record is declared:
+    /// <c>H.P</c> is the <c>P</c> of the record <c>H</c> holds.</summary>
+    private BoundType? PathSlot(BoundType? owner, IReadOnlyList<string> path)
+    {
+        var slot = owner;
+        foreach (var segment in path)
+            slot = slot is null ? null : _analysis.MemberTypeOf(slot, segment);
+        return slot;
+    }
+
+    /// <summary>The slot of the field <paramref name="path"/> names in
+    /// <paramref name="owner"/>, and what declares it.</summary>
+    private void FieldSlot(AstNode value, BoundType owner, IReadOnlyList<string> path)
+    {
+        Slot(value, PathSlot(owner, path));
+        Source(value, FieldSource(owner, path));
+    }
+
+    private static string FieldSource(BoundType owner, IReadOnlyList<string> path) =>
+        $"field '{string.Join(".", path)}' of '{owner.Type.Name}'";
+
     private void TargetCall(AstNode target)
     {
         if (target is CallExpr { Target: IdentifierExpr head } call)
@@ -888,6 +935,56 @@ internal sealed partial class Typer
 
     private readonly HashSet<AstNode> _rowSlots = new(ByReference.Instance);
     private readonly HashSet<AstNode> _rowComparisons = new(ByReference.Instance);
+    private readonly HashSet<AstNode> _equalityComparisons = new(ByReference.Instance);
+
+    /// <summary>What declares the slot a value fills, for a refusal to name
+    /// (<c>parameter 'b' of function 'Echo'</c>): recorded where the slot is
+    /// read, and absent where the position names itself, as a return does.
+    /// The first description recorded for a value stands.</summary>
+    private readonly Dictionary<AstNode, string> _slotSources = new(ByReference.Instance);
+
+    private void Source(AstNode node, string? source)
+    {
+        if (source is not null && !_slotSources.ContainsKey(node)) _slotSources[node] = source;
+    }
+
+    /// <summary>What declares <paramref name="node"/>'s slot: its own
+    /// description, or that of the value whose result or item it is (a
+    /// branch of an <c>if</c>, the payload of a <c>Some</c>, an element of a
+    /// list builder), which fills its slot through it.</summary>
+    private string? SourceOf(AstNode node)
+    {
+        if (_slotSources.TryGetValue(node, out var own))
+            return own;
+        foreach (var pair in _slotSources)
+            if (Holds(pair.Key, node, 0))
+                return pair.Value;
+        return null;
+    }
+
+    private static bool Holds(AstNode holder, AstNode node, int depth) =>
+        depth < 16 && HeldParts(holder).Any(part => ReferenceEquals(part, node) || Holds(part, node, depth + 1));
+
+    private static IEnumerable<AstNode> HeldParts(AstNode holder) => holder switch
+    {
+        SomeExpr some => [some.Value],
+        ListExpr list => list.Elements,
+        CallExpr repeat when ListBuilders.IsRepeat(repeat) => [repeat.Arguments[0]],
+        CallExpr added when ListBuilders.AddedTo(added) is var (receiver, item) => [receiver, item],
+        // A `map` callback's result is an element of the list it builds.
+        CallExpr { Target: MemberAccessExpr { MemberName: var member }, Arguments: [LambdaExpr mapper] }
+            when IntrinsicCallSignatures.CollectionOperation(member) is { ResultKind: CollectionResultKind.LambdaList } =>
+            [mapper.Body],
+        _ => ResultFlow.Leaves(holder).Where(leaf => !ReferenceEquals(leaf, holder)),
+    };
+
+    /// <summary>How a refusal names a callee: its spelling.</summary>
+    private static string CalleeSpelled(AstNode target, string noun) => target switch
+    {
+        IdentifierExpr id => $"{noun} '{id.Name}'",
+        QualifiedIdentifierExpr path => $"{noun} '{string.Join(".", path.Parts)}'",
+        _ => "the callee",
+    };
 
     /// <summary>The reads a guard proves hold a value (#1360,
     /// <see cref="OptionPresence"/>).</summary>
@@ -992,11 +1089,16 @@ internal sealed partial class Typer
             if (!walker.PinUnfinishedLets(root.Node, pins) || round > lets) break;
         }
         var parents = ParentsWithin(root.Node);
+        // A value of another declaration is no cascade: both its type and its
+        // slot's are known, so only an error inside the value, or inside the
+        // list, option or branch that holds it, causes it.
+        List<AstNode> Causes(AstNode node) =>
+            walker.RefusesAsAnotherDeclaration(node) ? [OutermostHolder(node, parents)] : CausesOf(node, root.Node, parents);
         foreach (var (node, message, code) in walker.Causes())
             _typed.ReportHole(new Diagnostic(code, message, DiagnosticSeverity.Error, node.Location), root.Node,
-                CausesOf(node, root.Node, parents));
+                Causes(node));
         foreach (var (node, cascade) in walker.Holes())
-            _typed.RecordHole(node, new TypedModule.Hole(cascade, CausesOf(node, root.Node, parents)));
+            _typed.RecordHole(node, new TypedModule.Hole(cascade, Causes(node)));
         if (!_bindingsPinned && _forallRoots.TryGetValue(root.Node, out var forall))
         {
             var open = forall.Block.Bindings.Where(binding => OpenBinding(forall.Function, binding)).ToList();
@@ -1028,6 +1130,18 @@ internal sealed partial class Typer
             }
         }
         return parents;
+    }
+
+    /// <summary>The outermost list, option or branch whose results or items
+    /// hold <paramref name="node"/> (<see cref="Holds"/>), or the node
+    /// itself: a refusal at such a holder is the value's own cause.</summary>
+    private static AstNode OutermostHolder(AstNode node, Dictionary<AstNode, AstNode> parents)
+    {
+        var outermost = node;
+        for (var at = node; parents.TryGetValue(at, out var parent); at = parent)
+            if (Holds(parent, node, 0))
+                outermost = parent;
+        return outermost;
     }
 
     /// <summary>
@@ -1398,6 +1512,7 @@ internal sealed partial class Typer
             for (var i = end - 1; i >= start; i--)
             {
                 _holeNodes.Remove(_holes[i].Node);
+                _declarationHoles.Remove(_holes[i].Node);
                 _holes.RemoveAt(i);
             }
         }
@@ -1463,6 +1578,31 @@ internal sealed partial class Typer
             {
                 if (message is null || AstWalk.Children(node).Any(HoleBeneath)) continue;
                 yield return (node, message, code);
+            }
+        }
+
+        /// <summary>Whether the hole at <paramref name="node"/> refuses a
+        /// value of another declaration (<see cref="DeclaredSlotMisfit"/>).</summary>
+        public bool RefusesAsAnotherDeclaration(AstNode node) => _declarationHoles.Contains(node);
+
+        private readonly HashSet<AstNode> _declarationHoles = new(ByReference.Instance);
+
+        private void DeclarationHole(AstNode node, (string Code, string Message) refusal)
+        {
+            if (_holeNodes.Contains(node)) return;
+            Hole(node, refusal.Message, refusal.Code);
+            _declarationHoles.Add(node);
+        }
+
+        /// <summary>Takes back the declaration holes of the results and items
+        /// <paramref name="holder"/> holds (<see cref="Typer.Holds"/>).</summary>
+        private void RetractDeclarationHolesHeldBy(AstNode holder)
+        {
+            foreach (var node in _declarationHoles.Where(node => Holds(holder, node, 0)).ToList())
+            {
+                _holes.RemoveAll(hole => ReferenceEquals(hole.Node, node));
+                _holeNodes.Remove(node);
+                _declarationHoles.Remove(node);
             }
         }
 
@@ -1686,9 +1826,12 @@ internal sealed partial class Typer
                 }
                 else if (type is not null && expected is not null && AmbiguousCase(type, expected) is { } ambiguous)
                     Hole(node, ambiguous, DiagnosticCodes.AmbiguousUnionCase);
-                else if (type is not null && expected is not null
-                         && (ScalarSlotMisfit(type, expected, node) ?? PayloadSlotMisfit(type, expected, node)) is { } misfit)
+                else if (type is not null && expected is not null && ScalarSlotMisfit(type, expected, node) is { } misfit)
                     Hole(node, misfit.Message, misfit.Code);
+                else if (type is not null && expected is not null && DeclaredSlotMisfit(type, expected, node) is { } declared)
+                    DeclarationHole(node, declared);
+                else if (type is not null && expected is not null && PayloadSlotMisfit(type, expected, node) is { } payloadMisfit)
+                    Hole(node, payloadMisfit.Message, payloadMisfit.Code);
                 else if (type is null)
                     Hole(node, foreign || _twoReadings.Contains(node) || Follows(node) || typer._rejectionTargets.Contains(node)
                         || typer.UntypedBindingUse(node) || ReadsAnOldSpelling(node) ? null
@@ -1712,6 +1855,11 @@ internal sealed partial class Typer
                 if (typer._conditions.TryGetValue(node, out var clause)) BooleanCondition(node, type, clause);
                 if (node is BinaryExpr binary)
                     OperandReads(binary);
+                // A row's `==` expectation whose results join without the
+                // slot is the equality rule's, results and items included;
+                // one whose branches share no type keeps their refusals.
+                if (typer._equalityComparisons.Contains(node) && Results([node], node) is not null)
+                    RetractDeclarationHolesHeldBy(node);
                 return type;
             }
             finally
@@ -2088,7 +2236,9 @@ internal sealed partial class Typer
                     continue;
                 _payloadSlots[argument] = $"payload field '{payload[i].Name}' of variant "
                     + $"'{instance.Type.Name}.{variant.Name}' at `{instance.Type.Format()}`, the instance its arguments pin";
-                if (PayloadSlotMisfit(given, slot, argument) is { } misfit)
+                if (DeclaredSlotMisfit(given, slot, argument) is { } refusal)
+                    DeclarationHole(argument, refusal);
+                else if (PayloadSlotMisfit(given, slot, argument) is { } misfit)
                     Hole(argument, misfit.Message, misfit.Code);
             }
         }
@@ -2369,12 +2519,12 @@ internal sealed partial class Typer
         private BoundType? Results(IEnumerable<AstNode> results, AstNode branch)
         {
             var types = new List<BoundType>();
-            foreach (var result in results.SelectMany(ResultFlow.Leaves))
+            foreach (var result in results.SelectMany(ResultFlow.Results))
             {
-                if (result is ReturnStatement or RejectStatement) continue;
-                if (_typed.TypeOf(result) is not { } type)
+                if (result.Node is ReturnStatement or RejectStatement) continue;
+                if (_typed.TypeOf(result.Node) is not { } type)
                     return null;
-                types.Add(type);
+                types.Add(result.Whole(type, _analysis));
             }
             if (ExpressionTypes.CommonType(types, _analysis) is { } common) return common;
             BoundType? join = null;
@@ -2685,7 +2835,10 @@ internal sealed partial class Typer
                             // checked there, so the table records where each
                             // result lands.
                             if (step.Body is LambdaExpr next && !_lambdaResults.ContainsKey(next))
+                            {
                                 _lambdaResults[next] = accumulator;
+                                typer.Source(next.Body, "the seed of 'fold'");
+                            }
                         }
                         // A `map` callback's result is an element of the slot.
                         if (intrinsic is { Name: var mapped } && call.Arguments[i] is LambdaExpr mapper
@@ -3035,8 +3188,11 @@ internal sealed partial class Typer
             // the case's type: `Payment.Card(card)` (#1241, D8).
             if (_typed.SymbolOf(call.Target) is Symbol.Variant { Owner: var caseOwner, Name: var caseName }
                 && _analysis.VariantDomainOf(caseOwner, typer.InjectionScope)?.TypeCaseOf(caseName) is not null)
+            {
+                Sources(call, i => $"payload {i + 1} of {CalleeSpelled(call.Target, "variant")}");
                 return [.. call.Arguments.Select(_ => _analysis.CaseTypeOf(caseOwner, caseName, typer.InjectionScope) is { } caseType
                     && !MentionsTypeParameter(caseType) ? caseType : null)];
+            }
             // A variant's payload fields are the slots of its construction.
             if (_typed.SymbolOf(call.Target) is Symbol.Variant { Owner: var owner, Name: var variant }
                 && (owner.TypeArguments.Count == 0 || _analysis.GenericUnionOf(owner) is not null)
@@ -3053,6 +3209,7 @@ internal sealed partial class Typer
                     for (var i = 0; i < call.Arguments.Count && i < slots.Count; i++)
                         if (slots[i] is not null)
                             _payloadSlots[call.Arguments[i]] = $"payload field '{payload[i].Name}' of variant '{owner.Type.Name}.{variant}'";
+                Sources(call, i => $"payload {i + 1} of {CalleeSpelled(call.Target, "variant")}");
                 return slots;
             }
             // A function's parameters, read in the module that declares it:
@@ -3060,7 +3217,10 @@ internal sealed partial class Typer
             // spelling.
             if (_typed.SymbolOf(call.Target) is Symbol.Declaration declaration
                 && typer.FunctionNamed(declaration.Module, declaration.Name) is { } callee)
+            {
+                Sources(call, i => i < callee.Params.Count ? $"parameter '{callee.Params[i].Name}' of {CalleeSpelled(call.Target, "function")}" : null);
                 return callee.Params.Select(p => _analysis.BindTypeIn(p.Type, declaration.Module)).ToList();
+            }
             var parameters = call.Target switch
             {
                 MemberAccessExpr access => _analysis.ReceiverCallParameterSlots(access) is { Count: > 0 } withReceiver
@@ -3068,7 +3228,16 @@ internal sealed partial class Typer
                     : null,
                 _ => _analysis.CallParameterSlots(call.Target, _current?.Binders),
             };
+            if (parameters is not null)
+                Sources(call, i => i < parameters.Count && parameters[i] is { } p ? $"parameter '{p.Name}' of {CalleeSpelled(call.Target, "function")}" : null);
             return parameters?.Select(p => p is null ? null : _analysis.BindType(p.Type)).ToList();
+        }
+
+        /// <summary>Records what declares each argument's slot.</summary>
+        private void Sources(CallExpr call, Func<int, string?> source)
+        {
+            for (var i = 0; i < call.Arguments.Count; i++)
+                typer.Source(call.Arguments[i], source(i));
         }
 
         private void Assignment(AstNode assignment, ImmutableDictionary<string, Symbol> env, BoundType? owner)
@@ -3078,17 +3247,30 @@ internal sealed partial class Typer
                 case FieldAssignment field:
                 {
                     if (field.Key is not null) Value(field.Key, env, null);
-                    var slot = owner;
-                    foreach (var segment in field.Path)
-                        slot = slot is null ? null : _analysis.MemberTypeOf(slot, segment);
-                    Value(field.Value, env, field.Path.Count == 0 ? null : slot);
+                    if (field.Path.Count > 0 && owner is not null)
+                        typer.Source(field.Value, FieldSource(owner, field.Path));
+                    Value(field.Value, env, field.Path.Count == 0 ? null : typer.PathSlot(owner, field.Path));
                     return;
                 }
                 case IndexedFieldAssignment indexed:
+                {
+                    // Each segment reads a field of the record before it, and
+                    // an index reads the element of a list or the value of a
+                    // map entry: the slot the emitter rebuilds.
+                    var slot = owner;
                     foreach (var segment in indexed.Segments)
-                        if (segment.Index is not null) Value(segment.Index, env, null);
-                    Value(indexed.Value, env, null);
+                    {
+                        slot = slot is null ? null : _analysis.MemberTypeOf(slot, segment.FieldName);
+                        if (segment.Index is null) continue;
+                        // A map's key is a slot of the map's key type.
+                        Value(segment.Index, env, Argument(slot, "Map", 0, 2));
+                        slot = Argument(slot, "List", 0, 1) ?? Argument(slot, "Map", 1, 2);
+                    }
+                    if (owner is not null)
+                        typer.Source(indexed.Value, $"field '{string.Join(".", indexed.Segments.Select(s => s.Index is null ? s.FieldName : s.FieldName + "[…]"))}' of '{owner.Type.Name}'");
+                    Value(indexed.Value, env, slot);
                     return;
+                }
                 default:
                     Value(assignment, env, null);
                     return;
@@ -3106,6 +3288,12 @@ internal sealed partial class Typer
                     && typer.VariantOf(construct.Type.Name, type) is Symbol.Variant { Owner: var owner, Name: var variant }
                     && owner.TypeArguments.Count == 0
                         ? _analysis.VariantDomainOf(owner, typer.InjectionScope)?.PayloadOf(variant)
+                        : null)
+                // A qualified case, `E.Bad { Place: … }`, fills the payload
+                // fields of the union or error it builds.
+                ?? (construct.Type.Name.Contains('.') && type is { TypeArguments.Count: 0 } built
+                    && _analysis.DeclarationOf(built)?.Declaration is UnionDecl or ErrorDecl
+                        ? _analysis.VariantDomainOf(built, typer.InjectionScope)?.PayloadOf(construct.Type.Name.Split('.')[^1])
                         : null);
             BoundType? key = null, entry = null;
             if (Argument(type, "Map", 0, 2) is { } mapKey)
@@ -3125,6 +3313,8 @@ internal sealed partial class Typer
                 var slot = name is null || type is null ? null : _analysis.MemberTypeOf(type, name);
                 if (slot is null && name is not null && fields?.FirstOrDefault(f => f.Name == name) is { } declared)
                     slot = _analysis.BindType(declared.Type);
+                if (name is not null && type is not null)
+                    typer.Source(assignment.Value, $"field '{name}' of '{type.Type.Name}'");
                 Value(assignment.Value, env, slot);
             }
         }
@@ -3757,10 +3947,8 @@ internal sealed partial class Typer
         /// <summary>
         /// A value at a payload field of a generic union's instance that the
         /// field's type refuses (#1241, D2): a declared value at a built-in
-        /// field, or the reverse, or another declaration. The variant of a
-        /// union that is not generic reaches the same refusal by its declared
-        /// field (TRULIC2147, TRULIC2146, or TRULIC2115 for a value that is
-        /// no option).
+        /// field, or the reverse, or a container of other type arguments.
+        /// Another declaration is <see cref="DeclaredSlotMisfit"/>'s.
         /// </summary>
         private (string Code, string Message)? PayloadSlotMisfit(BoundType type, BoundType slot, AstNode node)
         {
@@ -3776,11 +3964,6 @@ internal sealed partial class Typer
                     : (DiagnosticCodes.DeclaredTypeMismatch,
                         lead + "one is a declared type and the other is built in, and neither converts to the other. "
                         + $"Pass a value of type `{slot.Type.Format()}`.");
-            if (ConversionLattice.Judge(type, slot, _analysis) is { } mismatch)
-                return (mismatch.Kind == ConversionLattice.Misfit.TypeArguments
-                        ? DiagnosticCodes.GenericTypeArgumentMismatch
-                        : DiagnosticCodes.DeclaredTypeMismatch,
-                    lead + TypeProse.Reason(mismatch, "its") + $". Pass a value of type `{slot.Type.Format()}`.");
             // One built-in container on both sides, of other type arguments:
             // a `Map<Integer, String>` is no `Map<Integer, Integer>`.
             if (_analysis.ResolveBaseType(type)?.Base is
@@ -3791,6 +3974,38 @@ internal sealed partial class Typer
                     lead + "its type arguments differ, and a generic type converts to no other instantiation of itself. "
                     + $"Pass a value of type `{slot.Type.Format()}`.");
             return null;
+        }
+
+        /// <summary>
+        /// A value of one declaration at a slot of another (TRULIC2147), or
+        /// of one instantiation at a slot of another (TRULIC2146), judged by
+        /// <see cref="ConversionLattice.Judge"/> at every slot this pass
+        /// types: the one owner of declared-slot compatibility. The slot is
+        /// bound where it is declared, so a module's own <c>Point</c> at a
+        /// field an imported shape types <c>Point</c> is refused. An operand is
+        /// the operator's, and a function's or an alias's row expectation
+        /// after <c>==</c> is the equality rule's, with the results and items
+        /// it holds when it types as a whole
+        /// (<see cref="RetractDeclarationHolesHeldBy"/>). A rejection head is
+        /// the closed set's, and a value that only holds its results (a
+        /// <c>Some</c>, a list builder, a branch) is judged at each of them.
+        /// </summary>
+        private (string Code, string Message)? DeclaredSlotMisfit(BoundType type, BoundType slot, AstNode node)
+        {
+            if (_typed.IsOperand(node) || typer._equalityComparisons.Contains(node) || typer._rejectionTargets.Contains(node)
+                || node is SomeExpr or IfExpr or MatchExpr or TableExpr or Block || ListBuilders.Builds(node)
+                || ConversionLattice.Between(type, slot, _analysis) is not null
+                || ConversionLattice.Judge(type, slot, _analysis) is not { } mismatch)
+                return null;
+            var (valueName, slotName) = TypeProse.Spellings(type, slot);
+            var where = typer.SourceOf(node) is { } source ? $"here by {source}" : "here";
+            var lead = $"A value of type `{valueName}` cannot fill the `{slotName}` slot required {where}: "
+                + TypeProse.Reason(mismatch, "its") + ". ";
+            return mismatch.Kind == ConversionLattice.Misfit.TypeArguments
+                ? (DiagnosticCodes.GenericTypeArgumentMismatch,
+                    lead + $"Build the value as a `{slotName}`, or declare the slot as `{valueName}`.")
+                : (DiagnosticCodes.DeclaredTypeMismatch,
+                    lead + $"Pass a value of type `{slotName}`, or declare the slot as `{valueName}`.");
         }
 
         /// <summary>

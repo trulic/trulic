@@ -30,7 +30,19 @@ internal sealed record RowSlot(
     TypeRef? Declared,
     BoundType? Type,
     string Name,
-    RowSlotKind Kind);
+    RowSlotKind Kind)
+{
+    /// <summary>How a refusal names the slot, as the sibling rule does
+    /// (<c>TypeChecker.CheckVerifyRowInputs</c>), so an author who greps the
+    /// message finds the declaration that carries it. A transition row's
+    /// owner is the entry, not the record the block hangs off.</summary>
+    public string SourceIn(string ownerPhrase) => Kind switch
+    {
+        RowSlotKind.Capability => $"capability '{Name}' of {ownerPhrase}",
+        RowSlotKind.Receiver => $"the receiver of {ownerPhrase}",
+        _ => $"parameter '{Name}' of {ownerPhrase}",
+    };
+}
 
 /// <summary>
 /// Which slot each input of a verify-shaped row binds into (#1241, AC4). A

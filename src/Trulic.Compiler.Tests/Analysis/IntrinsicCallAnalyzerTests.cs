@@ -1031,7 +1031,9 @@ public sealed class IntrinsicCallAnalyzerTests
             identity =>
             {
                 Assert.Equal("TRULIC2132", identity.Code);
-                Assert.Equal("`remove` on a value of type `Map` takes a key of type `Key`, and `key` has type `Key`.", identity.Message);
+                Assert.Equal(
+                    "`remove` on a value of type `Map` takes a key of type `Test.Library.Key`, and `key` has type `Test.Consumer.Key`.",
+                    identity.Message);
                 Assert.Equal(new Ast.SourceLocation(15, 24), identity.Location);
                 Assert.Equal(3, identity.Length);
             });

@@ -106,6 +106,27 @@ public static class TypeProse
     public static string Capitalised(string text) =>
         text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text.Substring(1);
 
+    /// <summary>How a refusal names a value's type and its slot's: as
+    /// written, or with each declared layer named by its module when the two
+    /// spell alike (<c>Probe.Lib.Point</c> beside <c>Probe.Use.Point</c>).</summary>
+    internal static (string Value, string Slot) Spellings(BoundType value, BoundType slot)
+    {
+        var (valueName, slotName) = (value.Type.Format(), slot.Type.Format());
+        return string.Equals(valueName, slotName, StringComparison.Ordinal) && !ModuleAnalysis.SameType(value, slot)
+            ? (Qualified(value), Qualified(slot))
+            : (valueName, slotName);
+    }
+
+    private static string Qualified(BoundType type)
+    {
+        var name = type.Identity is BoundTypeIdentity.Declared declared
+            ? $"{declared.ModuleName}.{declared.Name}"
+            : type.Type.Name;
+        return type.TypeArguments.Count == 0
+            ? name
+            : $"{name}<{string.Join(", ", System.Linq.Enumerable.Select(type.TypeArguments, Qualified))}>";
+    }
+
     /// <summary>Why two declarations disagree, as one clause;
     /// <paramref name="owner"/> names whose type arguments differ.</summary>
     internal static string Reason(ConversionLattice.Mismatch mismatch, string owner)
