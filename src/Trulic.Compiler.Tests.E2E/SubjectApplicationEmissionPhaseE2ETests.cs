@@ -26,12 +26,13 @@ namespace Trulic.Compiler.Tests.E2E;
 /// return type stays wrapped, and no single observable shows that.
 /// </para>
 /// <para>
-/// Three of the four wrapped cells are invariant violations, and this grid pins
-/// them rather than fixes them: a nested <c>it(args)</c> emits the wrapper
-/// itself, so the C# constant patterns face a <c>DomainOutcome&lt;&gt;</c>
-/// scrutinee (CS0029). That defect is independent of the fallback — it is the
-/// same on both sides of #651 — and it is recorded in
-/// <c>artifacts/ship-plan-689/deferred.md</c>. The <c>rejects</c> cell is clean:
+/// Three of the four wrapped cells are refused by analysis: a nested
+/// <c>it(args)</c> over an emitting subject has no handling form, and a row
+/// carries no intents, so the call is <c>TRULIC2141</c> (language reference
+/// §4.3). It reached the host before, where the C# constant patterns faced a
+/// <c>DomainOutcome&lt;&gt;</c> scrutinee (CS0029). The emitted shape and the
+/// fallback are still pinned, because the emitter lowers the row whatever
+/// analysis says. The <c>rejects</c> cell is clean:
 /// its lowered call is a match over a rejecting call, which the emitter lowers
 /// as the handling form (language reference §4.2), so a literal arm reads the
 /// success value. Analysis reads <c>it(args)</c> as the same call, so it judges
@@ -122,7 +123,7 @@ public class SubjectApplicationEmissionPhaseE2ETests
             ]),
             // An `emit` in the body infers DomainOutcome<T>, which this module
             // answers on its own.
-            ["emits"] = new("global::Trulic.Runtime.DomainOutcome<bool>", 1, "invariant-violation CS0029",
+            ["emits"] = new("global::Trulic.Runtime.DomainOutcome<bool>", 1, "rejected TRULIC2141",
             [
                 ("App.trulic", $$"""
                     module App
@@ -143,7 +144,7 @@ public class SubjectApplicationEmissionPhaseE2ETests
             // Both conditions at once. `ReturnTypeOf` applies them
             // independently, so the wrappers compose and the success type sits
             // two deep.
-            ["emits-and-rejects"] = new("global::Trulic.Runtime.Result<global::Trulic.Runtime.DomainOutcome<bool>, Err>", 1, "invariant-violation CS0029",
+            ["emits-and-rejects"] = new("global::Trulic.Runtime.Result<global::Trulic.Runtime.DomainOutcome<bool>, Err>", 1, "rejected TRULIC2141",
             [
                 ("App.trulic", $$"""
                     module App
@@ -177,7 +178,7 @@ public class SubjectApplicationEmissionPhaseE2ETests
             // wraps only because the callee it imports emits. `IntentInferrer`
             // needs the module set to see that, and the module set is what
             // `ManifestEmitter` hands the rewrite.
-            ["emits-through-an-import"] = new("global::Trulic.Runtime.DomainOutcome<bool>", 1, "invariant-violation CS0029",
+            ["emits-through-an-import"] = new("global::Trulic.Runtime.DomainOutcome<bool>", 1, "rejected TRULIC2141",
             [
                 ("Lib.trulic", """
                     module Cl.Lib

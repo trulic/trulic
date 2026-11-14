@@ -263,3 +263,4 @@
 + probe:994-transition-self-path-with-update	Error TRULIC2010 31:16 # an arrow's `with` names `self.Note`, and `self` is no field of `Order`; analysis refuses the path the host refused (#1353)
 - probe:989-emits-payload-names-a-field-twice	Error TRULIC2070 9:52 # a field named twice is the one field-name rule's in every list (#1353)
 + probe:989-emits-payload-names-a-field-twice	Error TRULIC2036 9:52 # the same field named twice, now TRULIC2036 at the second name (#1353)
++ probe:989-payload-value-from-a-rejecting-call	Error TRULIC2141 28:26 # a rejecting call in a rejects payload is refused at the call, because a row carries no rejects clause (§4.3); the probe flips from invariant-violation CS0029
