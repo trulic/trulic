@@ -21,8 +21,8 @@ namespace Trulic.Compiler.Analysis;
 /// callee whose channel the caller carries, or an emitting callee. A rejecting
 /// call the caller cannot carry is already <see cref="DiagnosticCodes.UnhandledRejection"/>
 /// or <see cref="DiagnosticCodes.IncompatibleRejection"/>, and a
-/// rejecting call that is the subject of a <c>match</c> is the handling form,
-/// which is not propagated wherever it sits.
+/// call marked as the handling form is not propagated wherever it sits
+/// (<see cref="RejectionSites.WhyNoHandlingForm"/>).
 /// </para>
 /// </summary>
 public sealed partial class TypeChecker
@@ -91,7 +91,7 @@ public sealed partial class TypeChecker
 
     private void RefuseEffectfulCallsInValue(
         AstNode node, string host, string position, FunctionDecl? underTest, ModuleDecl module,
-        Dictionary<string, FunctionDecl> functionsByName, bool matchSubject)
+        Dictionary<string, FunctionDecl> functionsByName, bool matchSubject, bool unhandledMatchSubject = false)
     {
         var applied = SubjectApplicationLowerer.AppliedFunction(node, underTest);
         if (EffectOf(node, null, module, functionsByName, matchSubject, anyRejection: true, applied) is { } effect)
@@ -102,9 +102,10 @@ public sealed partial class TypeChecker
                 : "";
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.EffectfulCallInCheckClause,
-                $"{host} calls {effect}; {position} has no channel for a rejection or an intent; "
+                $"{host} calls {effect.Description}; {position} has no channel for a rejection or an intent; "
                 + "write the value the call returns, or a `match` over it (§4.2) when it rejects on one "
-                + "owner and does not emit" + rejectsRow,
+                + "owner and does not emit" + rejectsRow
+                + (unhandledMatchSubject && effect.MatchLimit is { } limit ? "; " + limit : ""),
                 DiagnosticSeverity.Error,
                 node.Location));
         }
@@ -113,7 +114,8 @@ public sealed partial class TypeChecker
             : AstWalk.EvaluatedChildren(node);
         foreach (var child in children)
             RefuseEffectfulCallsInValue(child, host, position, underTest, module, functionsByName,
-                matchSubject: node is MatchExpr { Handling: not null } match && ReferenceEquals(child, match.Subject));
+                matchSubject: node is MatchExpr { Handling: not null } match && ReferenceEquals(child, match.Subject),
+                unhandledMatchSubject: node is MatchExpr { Handling: null } unhandled && ReferenceEquals(child, unhandled.Subject));
     }
 
     /// <summary>The row calls the function it tests, spelled <c>it</c> or by that function's name.</summary>
@@ -218,14 +220,15 @@ public sealed partial class TypeChecker
     private void RefuseEffectfulCallsInCheck(
         AstNode node, TypeRef? callerRejects, bool anyRejection, string host, ModuleDecl module,
         Dictionary<string, FunctionDecl> functionsByName, bool matchSubject,
-        string clause = "a `check` clause", string why = PreconditionWhy)
+        string clause = "a `check` clause", string why = PreconditionWhy, bool unhandledMatchSubject = false)
     {
         if (node is CallExpr call
             && EffectOf(call, callerRejects, module, functionsByName, matchSubject, anyRejection) is { } effect)
         {
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.EffectfulCallInCheckClause,
-                $"{host} calls {effect} in {clause}, {why}",
+                $"{host} calls {effect.Description} in {clause}, {why}"
+                + (unhandledMatchSubject && effect.MatchLimit is { } limit ? "; " + limit : ""),
                 DiagnosticSeverity.Error,
                 call.Location));
         }
@@ -233,7 +236,8 @@ public sealed partial class TypeChecker
         {
             RefuseEffectfulCallsInCheck(child, callerRejects, anyRejection, host, module, functionsByName,
                 matchSubject: node is MatchExpr { Handling: not null } match && ReferenceEquals(child, match.Subject),
-                clause, why);
+                clause, why,
+                unhandledMatchSubject: node is MatchExpr { Handling: null } unhandled && ReferenceEquals(child, unhandled.Subject));
         }
     }
 
@@ -315,7 +319,7 @@ public sealed partial class TypeChecker
             {
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.EffectfulCallInConditionalPosition,
-                    $"{host} calls {effect} in {position}, which runs only on some paths; "
+                    $"{host} calls {effect.Description} in {position}, which runs only on some paths; "
                     + "write the `if` or `match` as a statement, or bind the call with `let` before "
                     + "the expression, which runs it on every path",
                     DiagnosticSeverity.Error,
@@ -342,13 +346,15 @@ public sealed partial class TypeChecker
         _ => "a conditional position",
     };
 
+    private sealed record CallEffect(string Description, string? MatchLimit = null);
+
     /// <summary>
     /// How the lowering would describe the call it propagates, or null when it
     /// would not propagate this call at all. With <paramref name="anyRejection"/>
     /// a callee rejecting on any channel counts, for a host that carries none.
     /// <paramref name="applied"/> is the function a row's <c>it</c> applies.
     /// </summary>
-    private string? EffectOf(
+    private CallEffect? EffectOf(
         AstNode node, TypeRef? callerRejects, ModuleDecl module,
         Dictionary<string, FunctionDecl> functionsByName, bool matchSubject, bool anyRejection = false,
         FunctionDecl? applied = null)
@@ -363,7 +369,7 @@ public sealed partial class TypeChecker
                    && (anyRejection
                        || (callerRejects is not null
                            && string.Equals(callerRejects.Name, member.Rejects, StringComparison.Ordinal)))
-                ? $"{TemporalRejection.Describe(member)} (which rejects '{member.Rejects}')"
+                ? new CallEffect($"{TemporalRejection.Describe(member)} (which rejects '{member.Rejects}')")
                 : null;
         }
 
@@ -394,20 +400,23 @@ public sealed partial class TypeChecker
             && (anyRejection
                 || (callerRejects is not null
                     && IncompatibleChannel(callerRejects, calleeRejects, declaringModule) is null));
-        // A callee that also emits has no handling form, so its call is never
-        // a handled subject (`matchSubject` is false for it) and is hoisted.
+        // RejectionSites.WhyNoHandlingForm owns whether a match handles this call.
         var emits = _activeAnalysis!.CallEmits(spelling);
         // The whole clause, `E | Late`, where the first channel's name would hide the rest.
         var rejected = propagatesRejection && ChannelsOf(callee, declaringModule).Spelling is { Length: > 0 } clause
             ? clause
             : calleeRejects?.Name;
 
-        return (propagatesRejection, emits) switch
+        var description = (propagatesRejection, emits) switch
         {
             (true, true) => $"'{written}' (which rejects '{rejected}' and emits)",
             (true, false) => $"'{written}' (which rejects '{rejected}')",
             (false, true) => $"'{written}' (which emits)",
             _ => null,
         };
+        return description is null ? null : new CallEffect(description,
+            _activeAnalysis.DomainsOfModule(declaringModule ?? module.Name) is { } calleeScope
+                ? RejectionSites.Describe(RejectionSites.WhyNoHandlingForm(callee, emits, calleeScope))
+                : null);
     }
 }

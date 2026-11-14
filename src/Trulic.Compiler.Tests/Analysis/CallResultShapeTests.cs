@@ -371,7 +371,9 @@ public class CallResultShapeTests
     /// `DomainOutcome&lt;T&gt;` shape the call-site hoist reads through
     /// `.Result` (#694). A `Result` wrapper is what a handling `match` sees,
     /// and it is a generic instantiation, which `ResolvesToBoolean` refuses,
-    /// so reporting one is safe as well as honest.
+    /// so reporting one is safe as well as honest. A callee that both rejects
+    /// and emits is no handling form (language reference §4.2): its rejection
+    /// propagates, and the match sees its success value.
     /// </param>
     private sealed record WrapperShape(
         string Emitted, bool Annotates, string Source, string Function = "Read");
@@ -488,7 +490,7 @@ public class CallResultShapeTests
                 {{ThreeArms}}
                 }
                 """),
-            ["emits and rejects"] = new("Result<DomainOutcome<T>, E>", false, $$"""
+            ["emits and rejects"] = new("Result<DomainOutcome<T>, E>", true, $$"""
                 module App
 
                 union Ev {
