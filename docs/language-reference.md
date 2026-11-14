@@ -1953,7 +1953,9 @@ member of the alias's own closed rejection set, and its scoped name is
 `WireId.OutOfRange`. The text in parentheses is the rejection's message. It is
 not a payload, so a row, an arm or a `rejects` clause that writes it is an error
 (§6.1.4). A check that names a declared error member, such as
-`rejects OrderError.InvalidMoney`, raises that member.
+`rejects OrderError.InvalidMoney`, raises that member, and so does a check
+that names another alias's or record's rejection, such as
+`rejects WireId.OutOfRange`.
 
 A function names an alias rejection in its `rejects` clause as it names a member
 of a declared error: `rejects WireId.OutOfRange`. The bare name `OutOfRange` is
@@ -5628,7 +5630,7 @@ An explicit alias call, `match WireId(i) { … }`, is the handling form too
 takes the alias value. The call does not land, so the function needs no
 `rejects` clause for it, and the form is legal in a lambda, where a landing
 throws. The checks may name rejections of several owners, an inline one and a
-member of a declared error: `match WireId(i) { WireId.OutOfRange => … MathError.Overflow => … w => … }`.
+member of a declared error or another type's rejection: `match WireId(i) { WireId.OutOfRange => … MathError.Overflow => … w => … }`.
 An arm answers to the owner its qualifier names, and a bare arm to the one
 owner that declares its name. Two owners may each declare a member of one name
 (`Low.Bad`, `High.Bad`): a qualified arm names one of them and covers it alone,

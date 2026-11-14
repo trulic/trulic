@@ -70,7 +70,8 @@ internal static class AliasRejectionKinds
     /// <summary>
     /// The owners the checks of <paramref name="alias"/> name, in the order
     /// the checks first name them: the empty string for the alias's own inline
-    /// names, the error type's name for a declared member. Null when the alias
+    /// names, the owner's name for a member of a declared error or of another
+    /// type's inline rejections. Null when the alias
     /// has no check, or when a check names no rejection (a bare text). Two
     /// owners may declare a member of one name: a handling-form arm then
     /// names its owner (<c>Low.Bad</c>), and a bare one is TRULIC2170.

@@ -2747,9 +2747,10 @@ internal static class UfcsRewriter
     /// The handling form of an explicit alias call, <c>match WireId(i)</c>
     /// (#751): the arms name the rejections the alias's checks name, and a
     /// binding arm takes the checked value. An alias whose checks name
-    /// rejections of several owners (its inline names and members of declared
-    /// errors) is the form too: the call is <c>Create</c>, whose error wraps
-    /// each owner's value in its <c>Kind</c>, and each arm is qualified
+    /// rejections of several owners (its inline names, members of declared
+    /// errors and other types' inline rejections) is the form too: the call
+    /// is <c>Create</c>, whose error wraps each owner's value in its
+    /// <c>Kind</c>, and each arm is qualified
     /// against the owner that declares the kind it names
     /// (<see cref="RejectionHandling.Owners"/>).
     /// </summary>
@@ -2799,14 +2800,17 @@ internal static class UfcsRewriter
         };
 
         // One owner's kinds: the alias's own inline names, or the members of a
-        // declared error the checks name, read in the alias's module.
+        // declared error or of another type's inline rejections the checks
+        // name, read in the alias's module.
         VariantDomain? OwnerDomain(string owner)
         {
             if (owner.Length == 0)
                 return AliasRejectionKinds.DomainOf(declaration.Module.Name, alias);
             if (_handlingScope is null
-                || !_handlingScope.TryGetValue(declaration.Module.Name, out var aliasModule)
-                || VariantDomains.BuildIndex(aliasModule, null, _handlingScope).DomainOf(owner) is not { IsError: true } whole)
+                || !_handlingScope.TryGetValue(declaration.Module.Name, out var aliasModule))
+                return null;
+            var index = VariantDomains.BuildIndex(aliasModule, null, _handlingScope);
+            if ((index.DomainOf(owner) ?? index.AliasRejectionsOf(owner)) is not { IsError: true } whole)
                 return null;
             var named = new HashSet<string>(
                 forms.Where(form => string.Equals(form.OwnerType, owner, StringComparison.Ordinal)).Select(form => form.Variant),

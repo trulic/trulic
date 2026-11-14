@@ -253,7 +253,7 @@ public static class TypeEmitter
     internal static string EmitCreateRejection(StringBuilder sb, string owner, IReadOnlyList<CheckClause> checks)
     {
         // The owners the checks name, in order: the type itself for an
-        // inline name, the declared error for a member.
+        // inline name, the owner the head writes for a member.
         var owners = new List<RejectionUnionEmitter.Group>();
         var unnamed = false;
         foreach (var check in checks)
@@ -269,7 +269,7 @@ public static class TypeEmitter
             var group = form.Owner is null
                 ? new RejectionUnionEmitter.Group(owner, "Rejection")
                 : new RejectionUnionEmitter.Group(
-                    form.OwnerType!, ExpressionEmitter.OwnerTypeName(form.OwnerType!));
+                    form.OwnerType!, ExpressionEmitter.WrittenOwnerTypeName(form));
             if (!owners.Any(o => string.Equals(o.Type, group.Type, StringComparison.Ordinal)))
                 owners.Add(group);
         }
