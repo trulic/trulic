@@ -235,6 +235,8 @@ public class FieldNameAnalyzerTests
         "TRULIC2010 (17,5) Example 'Ex' sets 'I.In', a path; it builds the record, so it sets each field whole.")]
     [InlineData("shape Box {\n  I: Item\n}\npure G(): Box {\n  return Box { I.In: { A: 1, B: 2 } };\n}",
         "TRULIC2010 (17,16) This construction sets 'I.In', a path; it builds the record, so it sets each field whole.")]
+    [InlineData("shape Point {\n  X: Integer\n}\nshape Outer {\n  O: Point\n  B: Integer\n}\nshape Box {\n  N: Integer\n  In: Outer\n\n  transitions {\n    init { N: 0, In.O: { X: 1 } }\n  }\n}",
+        "TRULIC2010 (25,18) The `init` of this `transitions` block sets 'In.O', a path; it builds the record, so it sets each field whole.")]
     public void APathsValue_FillsTheFieldAtItsEnd(string declarations, string error)
     {
         Assert.Equal([error], Errors(declarations));

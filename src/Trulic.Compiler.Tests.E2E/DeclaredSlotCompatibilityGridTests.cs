@@ -741,18 +741,23 @@ public sealed class DeclaredSlotCompatibilityGridTests : IDisposable
 
     /// <summary>
     /// An <c>init</c> record sets fields, never a path: a path there is
-    /// TRULIC2010, with TRULIC2153 for the field it leaves unset, and no slot
-    /// is read through it.
+    /// TRULIC2010 and sets its head, and its value is typed at the field at
+    /// the path's end, as an example's and a construction's are. A value of
+    /// the field's own type adds nothing to the path's error; a value of
+    /// another declaration is refused there as it is in a one-segment seed.
     /// </summary>
-    [Fact]
-    public void AnInitPath_IsOnlyTheInitRefusal()
+    [Theory]
+    [InlineData("H.P: Lib.Point { X: 0 }", new[] { "TRULIC2010 (14,12)" })]
+    [InlineData("H.P: Point { X: 0 }", new[] { "TRULIC2010 (14,12)", "TRULIC2147 (14,17)" })]
+    [InlineData("H: Holder { P: Point { X: 0 } }", new[] { "TRULIC2147 (14,27)" })]
+    public void AnInitPath_IsTheInitRefusal_AndItsValueIsTypedAtTheLeaf(string assignment, string[] expected)
     {
-        var use = Head + """
+        var use = Head + $$"""
             shape Box {
               H: Holder
 
               transitions {
-                init { H.P: Point { X: 0 } }
+                init { {{assignment}} }
                 Keep: _ => unchanged
               }
             }
@@ -760,9 +765,10 @@ public sealed class DeclaredSlotCompatibilityGridTests : IDisposable
             """;
         var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(Lib), TrulicParser.Parse(use)]).Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .OrderBy(d => d.Location.Line).ThenBy(d => d.Location.Column)
             .Select(d => $"{d.Code} ({d.Location.Line},{d.Location.Column})")
             .ToList();
-        Assert.Equal(["TRULIC2010 (14,12)", "TRULIC2153 (14,5)"], errors);
+        Assert.Equal(expected, errors);
     }
 
     /// <summary>

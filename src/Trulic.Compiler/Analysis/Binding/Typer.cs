@@ -509,11 +509,12 @@ internal sealed partial class Typer
                 }
             }
         }
-        // The record seed (#744): each value is its field's. A seed sets
-        // fields, never a path (TRULIC2010), so a path reads no slot.
+        // The record seed (#744): each value is its field's. A path is
+        // refused (TRULIC2010), and its value is still typed at the field at
+        // its end, as in an example and a construction.
         if (transitions.InitRecord is { } record && owner is not null)
             foreach (var assignment in record)
-                if (assignment.Path.Count == 1)
+                if (assignment.Path.Count > 0)
                     FieldSlot(assignment.Value, owner, assignment.Path);
         // A fact (#744) reads the record, or the union value, and its
         // binding, which is its variant; a check rejects into its group's
