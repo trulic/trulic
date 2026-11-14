@@ -1739,8 +1739,8 @@ internal sealed partial class Typer
             try
             {
                 var named = true;
-                if (node is ItExpr && rowOwner is { Params.Count: 0 })
-                    _typed.RecordSymbol(node, new Symbol.Declaration(typer._module.Name, rowOwner.Name));
+                if (node is ItExpr && SubjectApplicationLowerer.AppliedFunction(node, rowOwner) is { } applied)
+                    _typed.RecordSymbol(node, new Symbol.Declaration(typer._module.Name, applied.Name));
                 if (node is IdentifierExpr or QualifiedIdentifierExpr)
                 {
                     if (typer.Resolve(node, env, _current, expected) is { } symbol)

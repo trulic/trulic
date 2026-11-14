@@ -857,7 +857,7 @@ public static class ForeignVariantPatternAnalyzer
             return false;
         if (subject is CallExpr call && IsMemberCall(call, site.Scope))
             return conversions.ContainsKey(call);
-        var (qualifier, name) = CalleeNameOf(subject, analysis);
+        var (qualifier, name) = CalleeNameOf(subject, analysis, functions);
         return name is null
             || RejectionSites.ResolveCallee(qualifier, name, symbols, functions) is not { } callee
             || ExternContracts.GetEffectiveRejects(callee) is not null
@@ -885,7 +885,7 @@ public static class ForeignVariantPatternAnalyzer
         {
             if (subject is not (CallExpr or ItExpr) || IsMemberCall(subject, scope))
                 return null;
-            var (qualifier, name) = CalleeNameOf(subject, analysis);
+            var (qualifier, name) = CalleeNameOf(subject, analysis, functions);
             if (name is null
                 || RejectionSites.ResolveCallee(qualifier, name, symbols, functions, out var declaring) is not { } callee
                 || declaring is null || analysis.DomainsOfModule(declaring) is not { } calleeScope
@@ -936,15 +936,22 @@ public static class ForeignVariantPatternAnalyzer
         }
     }
 
-    private static (string? Qualifier, string? Name) CalleeNameOf(AstNode subject, ModuleAnalysis analysis) =>
-        (subject is CallExpr call ? call.Target : subject) switch
+    private static (string? Qualifier, string? Name) CalleeNameOf(
+        AstNode subject, ModuleAnalysis analysis, IReadOnlyDictionary<string, FunctionDecl> functions)
     {
-        ItExpr it when analysis.Typed.SymbolOf(it) is Symbol.Declaration declaration => (null, declaration.Name),
-        IdentifierExpr id => (null, id.Name),
-        QualifiedIdentifierExpr { Parts.Count: >= 2 } path =>
-            (string.Join(".", path.Parts.Take(path.Parts.Count - 1)), path.Parts[path.Parts.Count - 1]),
-        _ => (null, null),
-    };
+        var target = subject is CallExpr call ? call.Target : subject;
+        var underTest = target is ItExpr && analysis.Typed.SymbolOf(target) is Symbol.Declaration declaration
+            && functions.TryGetValue(declaration.Name, out var function) ? function : null;
+        if (SubjectApplicationLowerer.AppliedFunction(subject, underTest) is { } applied)
+            return (null, applied.Name);
+        return target switch
+        {
+            IdentifierExpr id => (null, id.Name),
+            QualifiedIdentifierExpr { Parts.Count: >= 2 } path =>
+                (string.Join(".", path.Parts.Take(path.Parts.Count - 1)), path.Parts[path.Parts.Count - 1]),
+            _ => (null, null),
+        };
+    }
 
     /// <summary>
     /// The qualified head of a case written with a payload, <c>E.Bad(w)</c>

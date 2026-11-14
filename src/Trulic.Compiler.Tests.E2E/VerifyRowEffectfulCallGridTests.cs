@@ -278,7 +278,13 @@ public class VerifyRowEffectfulCallGridTests
             AssertCleanAndEveryRowPasses(source);
             return;
         }
-        AssertRefusedAtTheCall(source, $"{callee.Name}(", position.Owner, $"'{callee.Name}' {callee.Effect}", position.Position);
+        AssertRefusedAtTheCall(source, $"{callee.Name}(", position.Owner, $"'{callee.Name}' {callee.Effect}", position.Position,
+            position.MatchSubject ? calleeId switch
+            {
+                "two-owners" => "a match does not handle a call whose rejects clause names more than one owner",
+                "rejects-and-emits" => "a match does not handle a call that also emits",
+                _ => null,
+            } : null);
     }
 
     /// <summary>The cell counts, by outcome, so a cell that moves bucket fails here as well as in its own row.</summary>
@@ -350,7 +356,9 @@ public class VerifyRowEffectfulCallGridTests
         Assert.Equal(DiagnosticCodes.EffectfulCallInCheckClause, refusal.Code);
         Assert.Equal(
             $"A `verify` row of 'Host' calls 'it' {effect}; a row {NoChannel}"
-            + (subject.Contains("emits", StringComparison.Ordinal) ? "" : RejectsRowAdvice),
+            + (subject.Contains("emits", StringComparison.Ordinal) ? "" : RejectsRowAdvice)
+            + (subject == "two-owners" && row.Contains("match it", StringComparison.Ordinal)
+                ? "; a match does not handle a call whose rejects clause names more than one owner" : ""),
             refusal.Message);
         var rowStart = LocationOf(source, row);
         Assert.Equal(
@@ -632,6 +640,23 @@ public class VerifyRowEffectfulCallGridTests
             refusal.Message);
     }
 
+    [Theory]
+    [InlineData("Two", "(which rejects 'E | Late')",
+        "a match does not handle a call whose rejects clause names more than one owner")]
+    [InlineData("Both", "(which rejects 'E.Bad' and emits)",
+        "a match does not handle a call that also emits")]
+    public void AMatchWithNoHandlingForm_SaysWhy(string callee, string effect, string reason)
+    {
+        var source = Program(FunctionHost("Integer", "(2) == 2",
+            $"(3) == match {callee}(3) {{ v => v }}"));
+        var refusal = Assert.Single(Errors(source));
+        Assert.Equal(DiagnosticCodes.EffectfulCallInCheckClause, refusal.Code);
+        Assert.Equal(
+            $"A `verify` row of 'Host' calls '{callee}' {effect}; a row {NoChannel}; {reason}",
+            refusal.Message);
+        Assert.Equal(LocationOf(source, $"{callee}(3)"), refusal.Location);
+    }
+
     private const string NoChannel =
         "has no channel for a rejection or an intent; write the value the call returns, "
         + "or a `match` over it (§4.2) when it rejects on one owner and does not emit";
@@ -653,11 +678,12 @@ public class VerifyRowEffectfulCallGridTests
     }
 
     private static void AssertRefusedAtTheCall(
-        string source, string call, string owner, string effect, string position)
+        string source, string call, string owner, string effect, string position, string? matchLimit = null)
     {
         var refusal = Assert.Single(Errors(source));
         Assert.Equal(DiagnosticCodes.EffectfulCallInCheckClause, refusal.Code);
-        Assert.Equal($"{owner} calls {effect}; {position} {NoChannel}", refusal.Message);
+        Assert.Equal($"{owner} calls {effect}; {position} {NoChannel}"
+            + (matchLimit is null ? "" : "; " + matchLimit), refusal.Message);
         Assert.Equal(LocationOf(source, call), refusal.Location);
     }
 

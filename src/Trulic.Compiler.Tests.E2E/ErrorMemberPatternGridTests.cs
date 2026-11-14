@@ -450,9 +450,10 @@ public class ErrorMemberPatternGridTests
             return;
         }
 
-        Assert.True(errors.Count == 1, $"{what}: expected one error, got:\n" + string.Join(
+        Assert.True(errors.Count == (subject.Form == "verify" ? 2 : 1), $"{what}: unexpected errors:\n" + string.Join(
             Environment.NewLine, errors.Select(d => $"  {d.Code} {d.Location}: {d.Message}")));
-        var error = errors[0];
+        if (subject.Form == "verify") AssertRowRefusal(errors, subject);
+        var error = Assert.Single(errors, d => d.Code != "TRULIC2141");
         Assert.True(error.Code == expected, $"{what}: {error.Code} {error.Location}: {error.Message}");
         var lines = app.Split('\n');
         var line = Array.FindIndex(lines, l => l.Contains(Pattern(subject, spelling) + ")", StringComparison.Ordinal)
@@ -535,12 +536,50 @@ public class ErrorMemberPatternGridTests
     {
         var subject = Subjects.Single(s => s.Id == subjectId);
         var modules = new[] { TrulicParser.Parse(LibrarySource), TrulicParser.Parse(AppSource(subject, Spellings[1])) };
-        var error = Assert.Single(SemanticAnalyzer.Analyze(modules).Diagnostics,
-            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
-        Assert.Equal("TRULIC2131", error.Code);
+        var errors = SemanticAnalyzer.Analyze(modules).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error).ToList();
+        Assert.Equal(2, errors.Count);
+        AssertRowRefusal(errors, subject);
+        var error = Assert.Single(errors, d => d.Code == "TRULIC2131");
         Assert.Equal($"Pattern 'E.Zero' is not a variant of the match subject '{text}', whose type 'Integer' has no variants. "
             + "A match does not handle a call whose rejects clause names more than one owner, so the rejection of 'Host' "
             + "propagates and the arms see its success value; remove the arm.", error.Message);
+    }
+
+    private static void AssertRowRefusal(
+        IReadOnlyList<Trulic.Compiler.Diagnostics.Diagnostic> errors, Subject subject)
+    {
+        var error = Assert.Single(errors, d => d.Code == "TRULIC2141");
+        Assert.Equal("A `verify` row of 'Host' calls 'it' (which rejects 'E | Late'); a row has no channel for a "
+            + "rejection or an intent; write the value the call returns, or a `match` over it (§4.2) when it rejects "
+            + "on one owner and does not emit; to test that it rejects, write a `rejects` row; "
+            + "a match does not handle a call whose rejects clause names more than one owner", error.Message);
+        Assert.Equal(subject.Expression == "it" ? 17 : 18, error.Location!.Column);
+    }
+
+    [Fact]
+    public void AMatchInACheck_SaysWhyItCannotHandleTheCall()
+    {
+        const string app = """
+            module G.App
+            import G.Lib
+            /// Tests the value.
+            pure Host(n: Integer): Integer
+              rejects E | Late
+              check match Two(n) { v => v > 0 } rejects E.Zero
+              verify "answers" {
+                (2) == 4
+                (0) rejects E.Zero
+              }
+            { return n * 2; }
+            """;
+        var modules = new[] { TrulicParser.Parse(LibrarySource), TrulicParser.Parse(app) };
+        var error = Assert.Single(SemanticAnalyzer.Analyze(modules).Diagnostics,
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        Assert.Equal("TRULIC2141", error.Code);
+        Assert.Equal("Function 'Host' calls 'Two' (which rejects 'E | Late') in a `check` clause, "
+            + "which is a precondition and cannot carry the call's effect; bind the call in the body and test its value there; "
+            + "a match does not handle a call whose rejects clause names more than one owner", error.Message);
     }
 
     [Fact]
