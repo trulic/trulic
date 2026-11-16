@@ -131,6 +131,10 @@ public class RejectsClauseQualifiedOwnerE2ETests
     [InlineData(Import, "", "L.Code", "TRULIC2171",
         "Function 'F' rejects 'L.Code', which is a type with checks, not an error type. A rejects clause names each rejection of the type it can reject with.",
         "Write L.Code.Small.")]
+    [InlineData(Import, "", "L.Ee", "TRULIC2171",
+        "Function 'F' rejects 'L.Ee', but 'L' names module 'P.Lib', which declares no 'Ee'.", null)]
+    [InlineData(Import, "", "L.Ee.Low", "TRULIC2171",
+        "Function 'F' rejects 'L.Ee.Low', but 'L' names module 'P.Lib', which declares no 'Ee'.", null)]
     [InlineData(Import, "", "L.U", "TRULIC2004", "Function 'F' rejects type 'L.U' which is not an error declaration", null)]
     [InlineData(Import, "union V { A }", "P.An.V", "TRULIC2004", "Function 'F' rejects type 'P.An.V' which is not an error declaration", null)]
     public void AClauseOwnerTheQualifierDoesNotName_IsRefusedAtTheClause(
@@ -160,6 +164,41 @@ public class RejectsClauseQualifiedOwnerE2ETests
         var error = Assert.Single(errors);
         Assert.Equal((code, message, help), (error.Code, error.Message, error.Help));
         Assert.Equal((8, 11), (error.Location.Line, error.Location.Column));
+    }
+
+    /// <summary>A member of a whole error the body never raises is dead
+    /// (TRULIC3003) under the module's own name as under the bare one.</summary>
+    [Theory]
+    [InlineData("E2")]
+    [InlineData("P.An.E2")]
+    public void ADeadMemberOfAWholeError_IsReported_HoweverTheClauseSpellsTheError(string owner)
+    {
+        var app = $$"""
+            module P.An
+
+            error E2 { Low, High }
+
+            pure F(n: Integer): Integer
+              rejects {{owner}}
+              check n > 0 rejects E2.Low
+              verify "f" {
+                (1) == 1
+                (0) rejects E2.Low
+              }
+            {
+              return n;
+            }
+            """;
+
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(app)]).Diagnostics
+            .Where(d => d.Severity != DiagnosticSeverity.Info)
+            .Select(d => (d.Code, d.Message, d.Location.Line, d.Location.Column))
+            .ToList();
+
+        Assert.Equal(
+            [(DiagnosticCodes.DeadContractMember,
+                $"Rejection variant 'High' is declared in '{owner}' but never used in function 'F'", 5, 1)],
+            diagnostics);
     }
 
     private static string Program(string owner, string member, string qualifier, bool local)

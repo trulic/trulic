@@ -233,12 +233,17 @@ internal sealed class ImportBindings
     /// list leaves out.</summary>
     private readonly HashSet<(string Prefix, string Member)> _hidden;
 
+    /// <summary>Each module prefix, mapped to the module it names.</summary>
+    private readonly Dictionary<string, string> _moduleByPrefix;
+
     private ImportBindings(
         Dictionary<(string Prefix, string Member), string> byQualifiedName,
-        HashSet<(string Prefix, string Member)>? hidden = null)
+        HashSet<(string Prefix, string Member)>? hidden = null,
+        Dictionary<string, string>? moduleByPrefix = null)
     {
         _declaringModuleByQualifiedName = byQualifiedName;
         _hidden = hidden ?? [];
+        _moduleByPrefix = moduleByPrefix ?? [];
     }
 
     /// <summary>
@@ -300,6 +305,15 @@ internal sealed class ImportBindings
     {
         var bound = new Dictionary<(string, string), string>();
         var hidden = new Dictionary<(string, string), string>();
+        var modules = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        void Name(string prefix, string target)
+        {
+            if (string.IsNullOrEmpty(prefix))
+                return;
+            modules[prefix] = modules.TryGetValue(prefix, out var existing)
+                && !string.Equals(existing, target, StringComparison.Ordinal) ? Ambiguous : target;
+        }
 
         void BindMembers(
             Dictionary<(string, string), string> into, string prefix, ModuleDecl target, HashSet<string>? listed,
@@ -324,6 +338,7 @@ internal sealed class ImportBindings
         }
 
         BindMembers(bound, module.Name, module, listed: null, listedOnly: true);
+        Name(module.Name, module.Name);
         if (moduleLookup is not null)
         {
             foreach (var import in module.Imports)
@@ -340,6 +355,7 @@ internal sealed class ImportBindings
                     : null;
                 foreach (var qualifier in QualifiersOf(import))
                 {
+                    Name(qualifier, imported.Name);
                     BindMembers(bound, qualifier, imported, listed, listedOnly: true);
                     if (listed is not null)
                         BindMembers(hidden, qualifier, imported, listed, listedOnly: false);
@@ -356,7 +372,7 @@ internal sealed class ImportBindings
             }
         }
 
-        return new ImportBindings(bound, hiddenOnly);
+        return new ImportBindings(bound, hiddenOnly, modules);
     }
 
     /// <summary>
@@ -406,6 +422,14 @@ internal sealed class ImportBindings
     /// (language reference, "Qualified names").</summary>
     internal bool Hides(string prefix, string member) =>
         Bind(prefix, member) is not null && _hidden.Contains((prefix, member));
+
+    /// <summary>The module <paramref name="prefix"/> names, or null when it
+    /// names none, or two imports claim it.</summary>
+    internal string? ModuleOf(string prefix) =>
+        _moduleByPrefix.TryGetValue(prefix, out var module)
+        && !string.Equals(module, Ambiguous, StringComparison.Ordinal)
+            ? module
+            : null;
 }
 
 /// <summary>

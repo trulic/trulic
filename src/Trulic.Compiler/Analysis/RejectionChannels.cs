@@ -248,6 +248,10 @@ internal enum ChannelProblem
     /// check's head).</summary>
     UnknownOwner,
 
+    /// <summary>A qualified owner, <c>L.Ee</c>, whose qualifier names a module
+    /// that declares no type of that name.</summary>
+    UnknownType,
+
     /// <summary>A bare name more than one visible alias declares.</summary>
     Ambiguous,
 }
@@ -262,10 +266,15 @@ internal sealed record ChannelEntry(
     ChannelProblem Problem,
     IReadOnlyList<VariantDomain> Candidates)
 {
-    /// <summary>For <see cref="ChannelProblem.UnknownOwner"/>, the owner the
+    /// <summary>For <see cref="ChannelProblem.UnknownOwner"/> and
+    /// <see cref="ChannelProblem.UnknownType"/>, the owner the
     /// clause wrote behind its qualifier: <see cref="RejectionForm.Owner"/>
     /// holds the qualifier and the type.</summary>
     public RejectionForm? Owner { get; init; }
+
+    /// <summary>For <see cref="ChannelProblem.UnknownType"/>, the module the
+    /// qualifier names.</summary>
+    public string? OwnerModule { get; init; }
 
     /// <summary>The kinds this channel carries.</summary>
     public IEnumerable<RejectionKind> Kinds =>
@@ -527,6 +536,13 @@ internal static class RejectionChannels
         foreach (var hidden in new[] { form, wholeForm })
             if (hidden.OwnerPrefix is { } prefix && scope.Bindings.Hides(prefix, hidden.OwnerType!))
                 return new ChannelEntry(written, null, null, ChannelProblem.UnknownOwner, []) { Owner = hidden };
+
+        // A qualifier that names a module whose declarations hold no such type.
+        foreach (var typo in new[] { form, wholeForm })
+            if (typo.OwnerPrefix is { } prefix && scope.Bindings.ModuleOf(prefix) is { } named
+                && scope.Bindings.Bind(prefix, typo.OwnerType!) is null)
+                return new ChannelEntry(written, null, null, ChannelProblem.UnknownType, [])
+                    { Owner = typo, OwnerModule = named };
         return new ChannelEntry(written, null, null, ChannelProblem.UnknownMember, []);
     }
 

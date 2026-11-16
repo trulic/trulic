@@ -198,7 +198,7 @@ public class VariantOwnershipRatchetTests
                     + "source spans to rename, so the declared set is exactly the rename domain; two sites read "
                     + "an enum's declared members the same way (#353)"),
             ["src/Trulic.Verification/Smt/RejectionCompletenessGenerator.cs"] =
-                (2, "raw is right: rejection-producibility obligations cover the variants the author DECLARED on "
+                (1, "raw is right: rejection-producibility obligations cover the variants the author DECLARED on "
                     + "the contract; enumerating injected variants (Unexpected, never produced by "
                     + "the function body) would report every one as a dead contract member"),
         };

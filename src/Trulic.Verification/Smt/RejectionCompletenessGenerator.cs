@@ -62,27 +62,23 @@ internal static class RejectionCompletenessGenerator
     {
         var subjects = new List<ModuleVcSubject>();
 
-        // Build a name → variants lookup once per module so each function's
-        // rejects-resolution is O(1).
-        var variantsByErrorOrUnion = BuildVariantLookup(module);
-
         foreach (var decl in module.Declarations)
         {
             if (decl is not FunctionDecl fn) continue;
             // Each channel of `rejects A | B` that names a whole error owes
-            // its variants (#751). A channel that names one rejection, or an
-            // external / unresolved union, is skipped silently: the contract
-            // checks and the semantic analyzer handle those.
-            foreach (var channel in fn.RejectsChannels)
+            // its declared variants (#751), whichever module declares the
+            // error and however the clause spells it. A channel that names one
+            // rejection, or a built-in error, is skipped: the contract checks
+            // and the semantic analyzer handle those.
+            var constructions = RejectionConstructions.For(fn, analysis.RejectionScope);
+            foreach (var entry in constructions.Channels.Entries)
             {
-                // A whole error behind the module's own name (`rejects M.E`)
-                // is the module's `E`.
-                var name = RejectionChannels.Resolve(channel, analysis.RejectionDomains) is
-                    { Group: { } whole, Member: null } && whole.DeclaringModule == module.Name
-                    ? whole.Name
-                    : channel.Name;
-                if (variantsByErrorOrUnion.TryGetValue(name, out var variants))
-                    CollectFunction(module, sourceFile, fn, name, variants, variantsByErrorOrUnion, analysis, subjects);
+                if (entry is { Member: null, Group: { IsError: true, IsAliasRejection: false } whole }
+                    && DeclaredVariants(whole, analysis) is { } variants)
+                {
+                    var at = whole.DeclaringModule == module.Name ? null : entry.Written.Location;
+                    CollectFunction(module, sourceFile, fn, whole, variants, at, constructions, analysis, subjects);
+                }
             }
         }
 
@@ -93,19 +89,17 @@ internal static class RejectionCompletenessGenerator
         ModuleDecl module,
         string sourceFile,
         FunctionDecl fn,
-        string rejectsName,
+        VariantDomain error,
         IReadOnlyList<UnionVariant> variants,
-        IReadOnlyDictionary<string, IReadOnlyList<UnionVariant>> variantsByErrorOrUnion,
+        SourceLocation? at,
+        RejectionConstructions constructions,
         ModuleAnalysis analysis,
         List<ModuleVcSubject> subjects)
     {
+        // Keyed by declaring identity: a qualified name that addresses no
+        // declared member (a call like `Math.Abs(x)`) never enters it, and two
+        // owners that share a name never meet in it.
         var constructed = new HashSet<string>(System.StringComparer.Ordinal);
-        // The collector consults the per-module union/error registry so
-        // qualified names that don't address a real variant (e.g. a stdlib
-        // call like `Math.Abs(x)`) never enter `constructed`. Without this
-        // filter a function whose body called `Math.Abs` while declaring
-        // `rejects Math` (contrived but possible) would falsely seed the
-        // `Math.Abs` variant.
         // A bare name shared with a shape/entity builds that type, not the error
         // variant; the collector skips it so building the shape never falsely
         // marks the same-named rejection variant constructed (ADR-0013).
@@ -116,7 +110,7 @@ internal static class RejectionCompletenessGenerator
                 case ShapeDecl s: shapeEntityNames.Add(s.Name); break;
                 case EntityDecl e: shapeEntityNames.Add(e.Name); break;
             }
-        var collector = new VariantConstructionCollector(constructed, variantsByErrorOrUnion, shapeEntityNames);
+        var collector = new VariantConstructionCollector(constructed, constructions, shapeEntityNames);
 
         foreach (var clause in fn.Checks)
         {
@@ -135,17 +129,14 @@ internal static class RejectionCompletenessGenerator
         var target = $"{module.Name}.{fn.Name}";
         foreach (var variant in variants)
         {
-            // Qualify the lookup so two unions sharing a variant name (e.g.
-            // `Foo.Active` and `Bar.Active`) don't cross-contaminate the result.
-            var variantKey = $"{rejectsName}.{variant.Name}";
-            var hasSite = constructed.Contains(variantKey);
-            var capturedVariant = variant;
+            var kind = new RejectionKind(error, variant);
+            var hasSite = constructed.Contains(kind.Identity);
 
             subjects.Add(new ModuleVcSubject(
                 EntryName: $"vc.reject.{fn.Name}.{variant.Name}",
                 SourceFile: sourceFile,
-                Line: variant.Location.Line,
-                Column: variant.Location.Column,
+                Line: (at ?? variant.Location).Line,
+                Column: (at ?? variant.Location).Column,
                 TargetFunction: target,
                 Claim: ModuleVcClaim.RejectionCompleteness,
                 // No construction site ⇒ the always-sound pre-pass closes the
@@ -155,7 +146,7 @@ internal static class RejectionCompletenessGenerator
                 // upgrades the discharged row to the Instant witness tier.
                 Tier: hasSite ? VcTier.Fast : VcTier.Instant,
                 Discharge: (s, ctx) => DischargeVariant(
-                    s, module, fn, rejectsName, capturedVariant, analysis, hasSite, ctx)));
+                    s, module, fn, kind, analysis, hasSite, ctx)));
         }
     }
 
@@ -163,14 +154,13 @@ internal static class RejectionCompletenessGenerator
         ModuleVcSubject subject,
         ModuleDecl module,
         FunctionDecl fn,
-        string rejectsName,
-        UnionVariant variant,
+        RejectionKind kind,
         ModuleAnalysis analysis,
         bool hasSite,
         ModuleVcDischargeContext ctx)
     {
         var target = subject.TargetFunction;
-        var hasWitness = ctx.WitnessedVariants.Contains($"{target}::{rejectsName}.{variant.Name}");
+        var hasWitness = ctx.WitnessedVariants.Contains(RejectionWitnessIndex.Key(target, kind.Identity));
 
         // Only pay for the solver when the outcome actually depends on it:
         // a witness short-circuits to Verified, and no-site short-circuits
@@ -178,12 +168,12 @@ internal static class RejectionCompletenessGenerator
         WitnessModel? symbolicWitness = null;
         var producibility = (hasWitness || !hasSite)
             ? RejectionProducibility.Verdict.Dead
-            : RejectionProducibility.Check(module, fn, rejectsName, variant, analysis, captureWitness: witness => symbolicWitness = witness);
+            : RejectionProducibility.Check(module, fn, kind, analysis, captureWitness: witness => symbolicWitness = witness);
 
         var discharge = VerificationPolicyFunctions.RejectionVerdict(
             hasWitness, hasSite, producibility.ToPolicy());
         var state = VerificationStatePolicy.FromPolicy(discharge.RejectionState());
-        var (tier, reason, message) = Render(discharge, fn.Name, variant.Name);
+        var (tier, reason, message) = Render(discharge, fn.Name, kind.Variant.Name);
 
         return new VerificationResult(
             EntryName: subject.EntryName,
@@ -224,22 +214,17 @@ internal static class RejectionCompletenessGenerator
         _ => (VcTier.Fast, VerificationFailureReason.RejectionProducibilityUnknown, null),
     };
 
-    private static Dictionary<string, IReadOnlyList<UnionVariant>> BuildVariantLookup(ModuleDecl module)
+    /// <summary>The variants the declaration of <paramref name="error"/>
+    /// writes, read in the module that declares it; null for a built-in
+    /// error, which no source declares.</summary>
+    private static IReadOnlyList<UnionVariant>? DeclaredVariants(VariantDomain error, ModuleAnalysis analysis)
     {
-        var map = new Dictionary<string, IReadOnlyList<UnionVariant>>(System.StringComparer.Ordinal);
-        foreach (var decl in module.Declarations)
-        {
-            switch (decl)
-            {
-                case ErrorDecl e:
-                    map[e.Name] = e.Variants;
-                    break;
-                case UnionDecl u:
-                    map[u.Name] = u.Variants;
-                    break;
-            }
-        }
-        return map;
+        if (error.DeclaringModule is not { } name || analysis.ModuleNamed(name) is not { } declaring)
+            return null;
+        foreach (var decl in declaring.Declarations)
+            if (decl is ErrorDecl declared && declared.Name == error.Name)
+                return declared.Variants;
+        return null;
     }
 
     private static bool IsLiteralTrue(AstNode node)
@@ -247,61 +232,32 @@ internal static class RejectionCompletenessGenerator
             && lit.RawValue is "true";
 
     /// <summary>
-    /// Walks an AST collecting the names of every variant construction it
-    /// encounters as <c>UnionName.VariantName</c> keys — the last two
-    /// segments of the qualified identifier — but only when both segments
-    /// address a real union/error+variant pair in the module. Qualified
-    /// identifiers that don't (e.g. <c>Math.Abs(x)</c>, module-qualified
-    /// imports, calls to in-module types that aren't unions) never enter
-    /// the set, so they cannot collide with a function's declared rejects
-    /// type by accident.
+    /// Walks an AST collecting the declaring identity of every rejection
+    /// construction it encounters, as the function's channels judge it
+    /// (<see cref="RejectionConstructions"/>). A qualified identifier that
+    /// addresses no declared member (<c>Math.Abs(x)</c>, a module-qualified
+    /// call) never enters the set.
     /// </summary>
     private sealed class VariantConstructionCollector
     {
         private readonly HashSet<string> _constructed;
-        private readonly IReadOnlyDictionary<string, IReadOnlyList<UnionVariant>> _variantsByErrorOrUnion;
+        private readonly RejectionConstructions _constructions;
         private readonly HashSet<string> _shapeEntityNames;
 
         public VariantConstructionCollector(
             HashSet<string> constructed,
-            IReadOnlyDictionary<string, IReadOnlyList<UnionVariant>> variantsByErrorOrUnion,
+            RejectionConstructions constructions,
             HashSet<string> shapeEntityNames)
         {
             _constructed = constructed;
-            _variantsByErrorOrUnion = variantsByErrorOrUnion;
+            _constructions = constructions;
             _shapeEntityNames = shapeEntityNames;
         }
 
-        /// <summary>Records a named-record variant construction whose type is
-        /// <paramref name="constructTypeName"/> (either <c>Union.Variant</c> or a
-        /// bare <c>Variant</c>), keyed as <c>Union.Variant</c> to match the
-        /// reachability set — only when the name resolves to a real declared
-        /// variant, mirroring the qualified-identifier guard.</summary>
-        private void RecordConstructedVariant(string constructTypeName)
+        private void Record(AstNode node)
         {
-            var parts = constructTypeName.Split('.');
-            var variantName = parts[^1];
-            if (parts.Length >= 2)
-            {
-                var unionName = parts[^2];
-                if (_variantsByErrorOrUnion.TryGetValue(unionName, out var siblings)
-                    && siblings.Any(v => v.Name == variantName))
-                    _constructed.Add($"{unionName}.{variantName}");
-                return;
-            }
-            // A bare name shared with a shape/entity builds that type, not the
-            // variant — don't record it as a rejection variant.
-            if (_shapeEntityNames.Contains(variantName))
-                return;
-            // Bare variant name: record only when the owning union/error is
-            // unambiguous. Marking every owner sharing the name would suppress a
-            // genuine dead-rejection finding for a same-named sibling variant.
-            var owners = _variantsByErrorOrUnion
-                .Where(kv => kv.Value.Any(v => v.Name == variantName))
-                .Select(kv => kv.Key)
-                .ToList();
-            if (owners.Count == 1)
-                _constructed.Add($"{owners[0]}.{variantName}");
+            if (_constructions.IdentityOf(node) is { } identity)
+                _constructed.Add(identity);
         }
 
         public void Visit(AstNode? node)
@@ -310,28 +266,7 @@ internal static class RejectionCompletenessGenerator
             switch (node)
             {
                 case QualifiedIdentifierExpr q when q.Parts.Count >= 2:
-                    // Last two segments collapse `pkg.Mod.Foo.Active` and
-                    // `Foo.Active` to the same `Foo.Active` key. Filter to
-                    // pairs where `Foo` is a real union/error in the module
-                    // AND `Active` is one of its variants — otherwise
-                    // unrelated calls (e.g. `Math.Abs(...)`) would seed the
-                    // set and could accidentally satisfy a reachability
-                    // check whose rejects-type prefix collided with the
-                    // call's qualifier.
-                    var last = q.Parts.Count - 1;
-                    var unionName = q.Parts[last - 1];
-                    var variantName = q.Parts[last];
-                    if (_variantsByErrorOrUnion.TryGetValue(unionName, out var siblings))
-                    {
-                        foreach (var v in siblings)
-                        {
-                            if (v.Name == variantName)
-                            {
-                                _constructed.Add($"{unionName}.{variantName}");
-                                break;
-                            }
-                        }
-                    }
+                    Record(q);
                     break;
                 case CallExpr call:
                     Visit(call.Target);
@@ -405,10 +340,10 @@ internal static class RejectionCompletenessGenerator
                 case ConstructExpr ce:
                     // Named-record variant construction `E.Variant { … }`
                     // (ADR-0013) reaches the variant just as the positional
-                    // `E.Variant(…)` form does — record it so the rejection is
-                    // not falsely reported dead. The variant name is the last
-                    // dotted segment of the construct type.
-                    RecordConstructedVariant(ce.Type.Name);
+                    // `E.Variant(…)` form does. A bare name shared with a
+                    // shape or an entity builds that type, not the variant.
+                    if (ce.Type.Name.Contains('.') || !_shapeEntityNames.Contains(ce.Type.Name))
+                        Record(ce);
                     foreach (var asn in ce.Assignments) Visit(asn);
                     break;
                 case SomeExpr se:

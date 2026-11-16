@@ -1316,6 +1316,18 @@ public sealed partial class TypeChecker
                 break;
             }
 
+            case ChannelProblem.UnknownType:
+            {
+                var typo = entry.Owner!.Value;
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.UnknownRejectionChannel,
+                    $"Function '{func.Name}' rejects '{channel.Name}', but '{typo.OwnerPrefix}' names module "
+                    + $"'{entry.OwnerModule}', which declares no '{typo.OwnerType}'.",
+                    DiagnosticSeverity.Error,
+                    channel.Location));
+                break;
+            }
+
             case ChannelProblem.UnknownOwner:
             {
                 var hidden = entry.Owner!.Value;
