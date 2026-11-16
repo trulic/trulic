@@ -937,7 +937,8 @@ public static partial class ExpressionEmitter
         return (
             IsListBuilder(value) && EmitListAtSlot(value, resolved.Base) is { } list
                 ? list
-                : EmitCoercedCore(value, resolved.Base.Type, typeUntypedNone: true),
+                : EmitAliasedContainer(value, resolved.Base)
+                    ?? EmitCoercedCore(value, resolved.Base.Type, typeUntypedNone: true),
             CommonEmitter.ResolveType(resolved.Base),
             CommonEmitter.SpellBoundType(bound, BoundTypeNamespace));
     }
