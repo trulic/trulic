@@ -1284,7 +1284,8 @@ public class DeclaredTypeSlotE2ETests
 
     /// <summary>The containers of the grid below: a <c>Map</c> whose key or
     /// value differs by an alias, over a shape or over a built-in, nested in
-    /// a <c>List</c> or an <c>Option</c> or holding one, each as
+    /// a <c>List</c> or an <c>Option</c> or holding one, or named by an alias
+    /// over the map itself, each as
     /// (alias-side type, its value, base-side type, its value).</summary>
     private static readonly (string Alias, string AliasValue, string Base, string BaseValue)[] MapAliasContainers =
     [
@@ -1294,6 +1295,7 @@ public class DeclaredTypeSlotE2ETests
         ("Map<String, List<BA>>", "Map<String, List<BA>> { \"k\": [BA(B.Ex)] }", "Map<String, List<B>>", "Map<String, List<B>> { \"k\": [B.Ex] }"),
         ("Option<Map<String, BA>>", "Some(Map<String, BA> { \"k\": BA(B.Ex) })", "Option<Map<String, B>>", "Some(Map<String, B> { \"k\": B.Ex })"),
         ("List<Map<String, BA>>", "[Map<String, BA> { \"k\": BA(B.Ex) }]", "List<Map<String, B>>", "[Map<String, B> { \"k\": B.Ex }]"),
+        ("Prices", "Prices(Map<String, BA> { \"k\": BA(B.Ex) })", "Map<String, B>", "Map<String, B> { \"k\": B.Ex }"),
     ];
 
     /// <summary>Each container above in both directions (alias to base,
@@ -1320,7 +1322,7 @@ public class DeclaredTypeSlotE2ETests
     [Theory]
     [MemberData(nameof(MapAliasCells))]
     public void AStoredMapOfAnAliasAtItsBasesSlot_Runs(string from, string fromValue, string to, string toValue) =>
-        AssertRowsPass("module App\nshape B {\n  N: Integer\n  example Ex { N: 1 }\n}\ntype BA: B\ntype K: String\n"
+        AssertRowsPass("module App\nshape B {\n  N: Integer\n  example Ex { N: 1 }\n}\ntype BA: B\ntype K: String\ntype Prices: Map<String, BA>\n"
             + "trait Totalled {\n  Total: Integer\n}\nshape Bill : Totalled {\n  Total: Integer\n  example Ex { Total: 3 }\n}\n"
             + $"shape Holder {{\n  Items: {to}\n}}\n"
             + $"pure G(m: {to}): {to}\n  verify \"g\" {{ ({toValue}) == {toValue} }}\n{{\n  return m;\n}}\n"
