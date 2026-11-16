@@ -1395,32 +1395,36 @@ public class DeclaredTypeSlotE2ETests
     /// in either order, for a map, a map in an <c>Option</c> or a
     /// <c>List</c>, and a map of a list. <c>X</c> stands for the element.
     /// An untyped map literal of the shape is a map of it too
-    /// (<paramref name="literal"/>, in the first branch): it built before
-    /// this rule reached maps, and stating the type keeps it building.</summary>
+    /// (<paramref name="literal"/>, the shape's branch), also as the
+    /// receiver of <c>Length</c> (<paramref name="receiver"/>). In an
+    /// <c>if</c> it built before this rule reached maps, and stating the
+    /// type keeps it building.</summary>
     [Theory]
-    [InlineData("Map<String, X>", "Map<String, X> { \"k\": Bill.Ex }", null)]
-    [InlineData("Option<Map<String, X>>", "Some(Map<String, X> { \"k\": Bill.Ex })", null)]
-    [InlineData("List<Map<String, X>>", "[Map<String, X> { \"k\": Bill.Ex }]", null)]
-    [InlineData("Map<String, List<X>>", "Map<String, List<X>> { \"k\": [Bill.Ex] }", null)]
-    [InlineData("Map<String, X>", "Map<String, X> { \"k\": Bill.Ex }", "Map { \"k\": Bill.Ex }")]
-    public void StoredMapsOfAShapeAndOfItsTrait_AreRefused(string container, string value, string? literal)
+    [InlineData("Map<String, X>", "Map<String, X> { \"k\": Bill.Ex }", null, false)]
+    [InlineData("Option<Map<String, X>>", "Some(Map<String, X> { \"k\": Bill.Ex })", null, false)]
+    [InlineData("List<Map<String, X>>", "[Map<String, X> { \"k\": Bill.Ex }]", null, false)]
+    [InlineData("Map<String, List<X>>", "Map<String, List<X>> { \"k\": [Bill.Ex] }", null, false)]
+    [InlineData("Map<String, X>", "Map<String, X> { \"k\": Bill.Ex }", "Map { \"k\": Bill.Ex }", false)]
+    [InlineData("Map<String, X>", "Map<String, X> { \"k\": Bill.Ex }", "Map { \"k\": Bill.Ex }", true)]
+    public void StoredMapsOfAShapeAndOfItsTrait_AreRefused(string container, string value, string? literal, bool receiver)
     {
-        var orders = literal is null ? new[] { ("Bill", "Totalled"), ("Totalled", "Bill") } : new[] { ("Bill", "Totalled") };
-        foreach (var (first, other) in orders)
+        foreach (var (first, other) in new[] { ("Bill", "Totalled"), ("Totalled", "Bill") })
         {
             var (firstType, otherType) = (container.Replace("X", first, StringComparison.Ordinal), container.Replace("X", other, StringComparison.Ordinal));
+            var (firstBranch, otherBranch) = literal is null ? ("a", "b") : first == "Bill" ? (literal, "b") : ("a", literal);
+            var join = $"if (p) {{ {firstBranch} }} else {{ {otherBranch} }}";
             AssertRefused("module App\ntrait Totalled {\n  Total: Integer\n}\n"
                 + "shape Bill : Totalled {\n  Total: Integer\n  example Ex { Total: 3 }\n}\n"
                 + $"pure F(p: Boolean, a: {firstType}, b: {otherType}): Integer\n"
                 + $"  verify \"v\" {{ (true, {value.Replace("X", first, StringComparison.Ordinal)}, {value.Replace("X", other, StringComparison.Ordinal)}) == 0 }}\n"
-                + $"{{\n  let v = if (p) {{ {literal ?? "a"} }} else {{ b }};\n  return 0;\n}}\n",
+                + (receiver ? $"{{\n  let n = ({join}).Length;\n" : $"{{\n  let v = {join};\n") + "  return 0;\n}\n",
                 DiagnosticCodes.DeclaredTypeMismatch,
                 $"The branches of this `if` give `{firstType}` and `{otherType}`, which have no common type: "
                 + (first == "Totalled"
                     ? "`Totalled` is a trait, and a trait value converts to no type that declares it. "
                     : "`Bill` and `Totalled` are different declarations, and a declared type converts to no other. ")
                 + "Nothing here states the type the value fills. Make every branch give one type, or state the type, as `let v: T = …` does.",
-                (12, 30 + (literal ?? "a").Length));
+                (12, 30 + firstBranch.Length + (receiver ? 1 : 0)));
         }
     }
 
