@@ -1,5 +1,7 @@
 namespace Trulic.Testing;
 
+/// <summary>Supplies hand-kept regression axes rather than a population derived from language declarations.</summary>
+/// <remarks>An omitted axis member receives no coverage from consumers of these cases.</remarks>
 internal static class RowRootDisclosureFixture
 {
     internal static readonly string[] Contexts = ["transition", "rejection", "value"];

@@ -457,6 +457,19 @@ internal static class GateProvenanceAudit
     public static readonly IReadOnlyDictionary<string, Judged> Rows =
         new Dictionary<string, Judged>(StringComparer.Ordinal)
         {
+            ["RejectionExpectationExecutionTests"] = new(
+                StatedUnowned, "OwnerExecutionPopulation_IsTheCompleteIndependentCore",
+                "Forms and owner cells use hand-kept RowRootDisclosureFixture axes. The class "
+                + "executes 132 form cells and a 90-cell positional/literal/unhidden owner core, "
+                + "including facts, rather than all 792 owner cells. An omitted form, host or "
+                + "route receives no execution coverage here; counts pin the selected populations, "
+                + "not their completeness against the language"),
+            ["RowRootDisclosureExecutionTests"] = new(
+                StatedUnowned, "EveryLegalCoreCell_CompilesAndExecutesItsRows",
+                "CoreCases uses hand-kept RowRootDisclosureFixture context, route and payload "
+                + "axes with explicit exclusions and protected variants. Its 36 selected cells "
+                + "cross no independent language owner; an omitted context, route or payload "
+                + "receives no execution coverage here"),
             ["CompilationTelemetryTests"] = new(
                 NoClaim, "",
                 "each isolated child supplies one recorder boundary fixture; no population completeness claim"),

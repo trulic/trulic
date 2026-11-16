@@ -4,6 +4,11 @@ using Trulic.Verification;
 
 namespace Trulic.Compiler.Tests.E2E;
 
+/// <summary>Executes hand-kept form cases and a positional/literal/unhidden owner core.</summary>
+/// <remarks>
+/// Forms and OwnerCells are not derived from language declarations; an omitted form, host or route receives no execution coverage here.
+/// The population tests pin these selected sets; the rest of the 792-cell analysis/model cross is not emitted here.
+/// </remarks>
 public class RejectionExpectationExecutionTests
 {
     public static IEnumerable<object[]> Forms() => RowRootDisclosureFixture.RejectionCases();

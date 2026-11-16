@@ -4,6 +4,10 @@ using Trulic.Verification;
 
 namespace Trulic.Compiler.Tests.E2E;
 
+/// <summary>Executes the hand-kept context, route and payload core.</summary>
+/// <remarks>
+/// CoreCases is not derived from language declarations; an omitted context, route or payload receives no execution coverage here.
+/// </remarks>
 public sealed class RowRootDisclosureExecutionTests
 {
     public static IEnumerable<object[]> CoreCases() => RowRootDisclosureFixture.Cases();
