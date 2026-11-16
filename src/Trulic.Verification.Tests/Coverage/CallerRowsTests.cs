@@ -16,6 +16,66 @@ namespace Trulic.Verification.Tests.Coverage;
 /// </summary>
 public sealed class CallerRowsTests : IDisposable
 {
+    [Fact]
+    public void TransitionQuotes_UseEntryMetadata_InsteadOfASameNamedFunction()
+    {
+        var source = """
+            module Probe.Entry
+
+            tag Secret propagates blocks [Logging]
+            pure Take(a: Integer, n: @Secret Integer): Integer
+              verify "own" { (a: 0, n: 1) == 1 }
+            { return 1; }
+            pure Helper(n: Integer): Integer
+             verify "own" { (0) == 0 }
+            { return if (n > 0) { n } else { 0 }; }
+            union Seat {
+              Open
+              Shut(N: Integer)
+              transitions {
+                init Open
+                Take(n: Integer): Open => Shut(Helper(n))
+                verify "rows" { Take(Open, 9137) == Shut(9137) }
+              }
+            }
+            """;
+        var run = Run(source);
+        Assert.Empty(Errors(run));
+        Assert.All(run.Results.Where(row => row.Claim == ModuleVcClaim.None),
+            row => Assert.Equal(VerificationState.Verified, row.State));
+        var helper = TrulicCoverage.Compute(run).Single(f => f.Target == "Probe.Entry.Helper");
+        var expected = new[] { "Helper(9137) → 9137 (via Seat \"rows\": Take(Open, 9137) == Shut(9137))" };
+        Assert.Equal(expected, CallerRows.Quotes(helper, run.Modules));
+        Assert.Equal(expected, CallerRows.DocCredit(run)[helper.Target].Quotes);
+    }
+
+    [Fact]
+    public void AliasQuoteOwnership_DoesNotExemptARealFunctionCall()
+    {
+        var run = Run("""
+            module Probe.Alias
+            tag Secret propagates blocks [Logging]
+            pure Take(pin: @Secret Integer): Integer
+              verify "own" { (1) == 1 }
+            { return 1; }
+            private pure Helper(n: Integer): Integer
+              verify "own" { (0) == 0 }
+            { return if (n > 0) { n } else { 0 }; }
+            type Count: Integer
+              check Helper(value) > 0 rejects Low("low")
+              verify "alias" { (Take(9151)) == 1
+                (0) rejects Low }
+            """);
+        Assert.Empty(Errors(run));
+        var rows = run.Results.Where(r => r.Claim == ModuleVcClaim.None).ToList();
+        Assert.Equal(4, rows.Count);
+        Assert.All(rows, r => Assert.Equal(VerificationState.Verified, r.State));
+        var helper = TrulicCoverage.Compute(run).Single(f => f.Target == "Probe.Alias.Helper");
+        var expected = new[] { "Helper(1) → 1 (via Count \"alias\": Take([redacted]) == 1)" };
+        Assert.Equal(expected, CallerRows.Quotes(helper, run.Modules));
+        Assert.Equal(expected, CallerRows.DocCredit(run)[helper.Target].Quotes);
+    }
+
     [Theory]
     [InlineData("private ", true)]
     [InlineData("", false)]

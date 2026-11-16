@@ -99,6 +99,10 @@
 1360-a-claim-over-option-value
 1360-a-guarded-option-reads-its-payload
 1405-error-member-over-it
+1408-rejection-expectation-owner
+1408-transition-forall-owner-entity
+1408-transition-forall-owner-shape
+1408-transition-forall-owner-union
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias

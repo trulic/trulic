@@ -52,7 +52,7 @@ public static partial class DocSystemBuilder
     /// <paramref name="Target"/> its results are filed under, and each row's
     /// entry (<see cref="VerifyEntryNaming"/>) under the declaration
     /// <paramref name="Owner"/>.</summary>
-    private sealed record RowHost(string Target, string Owner, Func<string, string, int, int, string> EntryName);
+    private sealed record RowHost(string Target, string Owner, Func<string, string, int, int, string> EntryName, bool TransitionRows);
 
     /// <summary>The name a transitions block's rows are recorded under: the declaration that holds it.</summary>
     private static string HostName(AstNode host) => host switch
@@ -77,7 +77,7 @@ public static partial class DocSystemBuilder
             Docs(block.Doc),
             ResultOf(scope, host.Target, DocVerificationStatus.Verify, block.Location),
             [.. block.Assertions.Select((assertion, row) => Assertion(scope, assertion, redaction, notAllowed,
-                Taken(scope, new DocEvidenceReference(host.Target, host.EntryName(host.Owner, block.Name, row, block.Assertions.Count), DocEvidenceReferenceKind.Row))))],
+                Taken(scope, new DocEvidenceReference(host.Target, host.EntryName(host.Owner, block.Name, row, block.Assertions.Count), DocEvidenceReferenceKind.Row)), host.TransitionRows))],
             block.Fulfills.ToList());
 
     /// <summary>The outcomes the run's row <paramref name="row"/> took, or
@@ -87,12 +87,12 @@ public static partial class DocSystemBuilder
 
     /// <summary>A <c>verify … forall</c> claim.</summary>
     private static DocForallClaim Forall(
-        ModuleScope scope, ForallBlock block, string target, RowRedaction? redaction) =>
+        ModuleScope scope, ForallBlock block, string target, RowRedaction? redaction, bool transitionRows = false) =>
         new(block.Name,
             ResultOf(scope, target, DocVerificationStatus.Forall, block.Location),
             [.. block.Bindings.Select(binding => new DocBinding(binding.Name, binding.Type?.Format()))],
             block.Where is null ? null : TrulicExpressionFormatter.Format(block.Where),
-            [.. block.Assertions.Select(assertion => Assertion(scope, assertion, redaction, notAllowed: null, taken: null))],
+            [.. block.Assertions.Select(assertion => Assertion(scope, assertion, redaction, notAllowed: null, taken: null, transitionRows))],
             block.Fulfills.ToList());
 
     /// <summary>The result the build's run gave a claim (#407, #1392): not
@@ -112,12 +112,13 @@ public static partial class DocSystemBuilder
     /// </summary>
     private static DocAssertion Assertion(
         ModuleScope scope, VerifyAssertion assertion, RowRedaction? redaction, Func<VerifyAssertion, DocNotAllowed?>? notAllowed,
-        IReadOnlyList<DocOutcomeId>? taken)
+        IReadOnlyList<DocOutcomeId>? taken, bool transitionRows)
     {
         // Slots resolve on the row as written: the typing table holds its nodes.
         var redacted = redaction?.Inputs(assertion);
         if (DocTaggedFields.Current is { } tagged)
-            assertion = tagged.Redact(assertion, scope.ProtectedArguments);
+            assertion = tagged.Redact(assertion, DocRowDisclosure.ProtectedArguments(
+                assertion, transitionRows, scope.Analysis, scope.Context.RedactingTagNames));
         var shown = DocRowDisclosure.Shown(assertion, redacted, redaction?.Result == true);
 
         // A row of facts that names its starting state (#744): its one

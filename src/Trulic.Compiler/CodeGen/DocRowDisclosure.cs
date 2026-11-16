@@ -49,6 +49,17 @@ internal static class DocRowDisclosure
             .Where(parameter => DocRedaction.ShouldRedact(parameter.Tags, redactingTagNames))
             .Select(parameter => parameter.Name), StringComparer.Ordinal);
 
+    /// <summary>The declared-parameter protection of calls in the original row.
+    /// A payload-only root names a form; only its nested calls can bind function parameters.</summary>
+    public static Func<CallExpr, IReadOnlyCollection<int>?> ProtectedArguments(
+        VerifyAssertion row, bool transitionRows, ModuleAnalysis analysis, IReadOnlyCollection<string> redactingTagNames)
+    {
+        var forms = new HashSet<AstNode>(
+            ExpressionRootEnumerator.RootsOf(row, transitionRows).Where(root => root.PayloadOnly).Select(root => root.Node),
+            RejectionSites.ReferenceComparer<AstNode>.Instance);
+        return call => forms.Contains(call) ? null : ProtectedArguments(call, analysis, redactingTagNames);
+    }
+
     /// <summary>The index <see cref="ProtectedArguments"/> gives a receiver
     /// written before the function's name (<c>v.Check()</c>).</summary>
     public const int Receiver = -1;

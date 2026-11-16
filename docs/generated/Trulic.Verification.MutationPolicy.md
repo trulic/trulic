@@ -10,6 +10,394 @@
 > runner calls the generated functions instead of re-implementing the fold;
 > the C# adapter translates vocabulary only.
 
+**Claims:** verified
+
+## Functions
+
+### `pure SignalOf(state: RowState, reason: RowReason): RowSignal`
+
+Classify one executed row's evidence. A Failed row is the oracle doing
+its job; an Unverified row with a defect reason is the variant crashing
+where the original did not; an Unverified row lost to the harness — and
+a Refused row, which declined rather than judged — is evidence of
+nothing.
+
+**Rule:** decision table
+
+| `state` | `reason` | result | shown by |
+|---|---|---|---|
+| `Failed` | `_` | `RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)` | ["Row signal per state and reason", row 4](Trulic.Verification.MutationPolicy.md#/functions/SignalOf/verify/1/row/4), ["Row signal per state and reason", row 5](Trulic.Verification.MutationPolicy.md#/functions/SignalOf/verify/1/row/5), ["Row signal per state and reason", row 6](Trulic.Verification.MutationPolicy.md#/functions/SignalOf/verify/1/row/6) |
+| `Unverified` | `Defect` | `RowSignal.Distinguishes(DistinguishedBy.ByDefect)` | ["Row signal per state and reason", row 7](Trulic.Verification.MutationPolicy.md#/functions/SignalOf/verify/1/row/7) |
+| `Unverified` | `_` | `RowSignal.NoEvidence` | ["Row signal per state and reason", row 8](Trulic.Verification.MutationPolicy.md#/functions/SignalOf/verify/1/row/8), ["Row signal per state and reason", row 9](Trulic.Verification.MutationPolicy.md#/functions/SignalOf/verify/1/row/9) |
+| `Refused` | `_` | `RowSignal.NoEvidence` | ["Row signal per state and reason", row 10](Trulic.Verification.MutationPolicy.md#/functions/SignalOf/verify/1/row/10), ["Row signal per state and reason", row 11](Trulic.Verification.MutationPolicy.md#/functions/SignalOf/verify/1/row/11), ["Row signal per state and reason", row 12](Trulic.Verification.MutationPolicy.md#/functions/SignalOf/verify/1/row/12) |
+| `_` | `_` | `RowSignal.Agrees` | ["Row signal per state and reason", row 1](Trulic.Verification.MutationPolicy.md#/functions/SignalOf/verify/1/row/1), ["Row signal per state and reason", row 2](Trulic.Verification.MutationPolicy.md#/functions/SignalOf/verify/1/row/2), ["Row signal per state and reason", row 3](Trulic.Verification.MutationPolicy.md#/functions/SignalOf/verify/1/row/3) |
+
+**Verified behaviors:**
+
+- **Row signal per state and reason** _[verified]_
+  - <a id="/functions/SignalOf/verify/1/row/1"></a>`(RowState.Verified, RowReason.NotApplicable)` == RowSignal.Agrees
+  - <a id="/functions/SignalOf/verify/1/row/2"></a>`(RowState.Verified, RowReason.Defect)` == RowSignal.Agrees
+  - <a id="/functions/SignalOf/verify/1/row/3"></a>`(RowState.Verified, RowReason.Infrastructure)` == RowSignal.Agrees
+  - <a id="/functions/SignalOf/verify/1/row/4"></a>`(RowState.Failed, RowReason.NotApplicable)` == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
+  - <a id="/functions/SignalOf/verify/1/row/5"></a>`(RowState.Failed, RowReason.Defect)` == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
+  - <a id="/functions/SignalOf/verify/1/row/6"></a>`(RowState.Failed, RowReason.Infrastructure)` == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
+  - <a id="/functions/SignalOf/verify/1/row/7"></a>`(RowState.Unverified, RowReason.Defect)` == RowSignal.Distinguishes(DistinguishedBy.ByDefect)
+  - <a id="/functions/SignalOf/verify/1/row/8"></a>`(RowState.Unverified, RowReason.Infrastructure)` == RowSignal.NoEvidence
+  - <a id="/functions/SignalOf/verify/1/row/9"></a>`(RowState.Unverified, RowReason.NotApplicable)` == RowSignal.NoEvidence
+  - <a id="/functions/SignalOf/verify/1/row/10"></a>`(RowState.Refused, RowReason.NotApplicable)` == RowSignal.NoEvidence
+  - <a id="/functions/SignalOf/verify/1/row/11"></a>`(RowState.Refused, RowReason.Defect)` == RowSignal.NoEvidence
+  - <a id="/functions/SignalOf/verify/1/row/12"></a>`(RowState.Refused, RowReason.Infrastructure)` == RowSignal.NoEvidence
+
+**Evidence:** 5 outcomes · 5 by rows · CC 5
+
+**Mutation:** 5 variants · 5 by rows
+
+### `pure CombineSignals(acc: RowSignal, next: RowSignal): RowSignal`
+
+Fold two row signals. Distinguishing evidence dominates — one failing
+row separates the variant no matter what the others did — and an
+evidence loss dominates agreement, because the lost row might have
+distinguished. The fold's identity is Agrees.
+
+**Rule:** cases of `acc`
+
+| case | result | shown by |
+|---|---|---|
+| `Distinguishes(channel)` | `acc` | ["Signal fold precedence", row 1](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/1), ["Signal fold precedence", row 2](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/2), ["Signal fold precedence", row 3](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/3) |
+| `NoEvidence` | `match next { Distinguishes(channel) => next _ => RowSignal.NoEvidence }` | ["Signal fold precedence", row 4](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/4), ["Signal fold precedence", row 5](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/5), ["Signal fold precedence", row 6](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/6) |
+| `Agrees` | `next` | ["Signal fold precedence", row 7](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/7), ["Signal fold precedence", row 8](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/8), ["Signal fold precedence", row 9](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/9) |
+
+**Verified behaviors:**
+
+- **Signal fold precedence** _[verified]_
+  - <a id="/functions/CombineSignals/verify/1/row/1"></a>`(acc: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure), next: RowSignal.Agrees)` == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
+  - <a id="/functions/CombineSignals/verify/1/row/2"></a>`(acc: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure), next: RowSignal.NoEvidence)` == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
+  - <a id="/functions/CombineSignals/verify/1/row/3"></a>`(acc: RowSignal.Distinguishes(DistinguishedBy.ByDefect), next: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure))` == RowSignal.Distinguishes(DistinguishedBy.ByDefect)
+  - <a id="/functions/CombineSignals/verify/1/row/4"></a>`(acc: RowSignal.NoEvidence, next: RowSignal.Distinguishes(DistinguishedBy.ByDefect))` == RowSignal.Distinguishes(DistinguishedBy.ByDefect)
+  - <a id="/functions/CombineSignals/verify/1/row/5"></a>`(acc: RowSignal.NoEvidence, next: RowSignal.NoEvidence)` == RowSignal.NoEvidence
+  - <a id="/functions/CombineSignals/verify/1/row/6"></a>`(acc: RowSignal.NoEvidence, next: RowSignal.Agrees)` == RowSignal.NoEvidence
+  - <a id="/functions/CombineSignals/verify/1/row/7"></a>`(acc: RowSignal.Agrees, next: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure))` == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
+  - <a id="/functions/CombineSignals/verify/1/row/8"></a>`(acc: RowSignal.Agrees, next: RowSignal.NoEvidence)` == RowSignal.NoEvidence
+  - <a id="/functions/CombineSignals/verify/1/row/9"></a>`(acc: RowSignal.Agrees, next: RowSignal.Agrees)` == RowSignal.Agrees
+
+**Evidence:** 5 outcomes · 5 by rows · CC 4
+
+**Mutation:** 2 variants · 2 by rows
+
+### `pure Classify(analysisRejected: Boolean, oracleEmpty: Boolean, folded: RowSignal): MutationOutcome`
+
+Classify a variant run. Analysis rejection is decided before any
+compile or execution; an entitled oracle emptied by entanglement is a
+finding of its own (the mirroring tautology made visible); otherwise
+the folded row evidence decides. A variant whose site no oracle row
+reaches executes nothing, folds the identity (Agrees), and is honestly
+Indistinguishable.
+
+**Rule:**
+
+```trulic
+if (analysisRejected) { MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis) } else { if (oracleEmpty) { MutationOutcome.NoIndependentOracle } else { match folded {
+    Distinguishes(channel) => MutationOutcome.Distinguished(channel)
+    NoEvidence => MutationOutcome.Unassessed
+    Agrees => MutationOutcome.Indistinguishable
+} } }
+```
+
+**Verified behaviors:**
+
+- **Variant classification** _[verified]_
+  - `(analysisRejected: true, oracleEmpty: false, folded: RowSignal.Agrees)` == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)
+  - `(analysisRejected: true, oracleEmpty: true, folded: RowSignal.Agrees)` == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)
+  - `(analysisRejected: false, oracleEmpty: true, folded: RowSignal.Agrees)` == MutationOutcome.NoIndependentOracle
+  - `(analysisRejected: false, oracleEmpty: false, folded: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure))` == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)
+  - `(analysisRejected: false, oracleEmpty: false, folded: RowSignal.Distinguishes(DistinguishedBy.ByDefect))` == MutationOutcome.Distinguished(DistinguishedBy.ByDefect)
+  - `(analysisRejected: false, oracleEmpty: false, folded: RowSignal.NoEvidence)` == MutationOutcome.Unassessed
+  - `(analysisRejected: false, oracleEmpty: false, folded: RowSignal.Agrees)` == MutationOutcome.Indistinguishable
+
+**Evidence:** 7 outcomes · 7 by rows · CC 5
+
+**Mutation:** 7 variants · 7 by rows
+
+### `pure ProofFlipDistinguishes(variantOutcome: RowState): Boolean`
+
+Whether a re-discharged forall claim's outcome, against its
+baseline-Verified self, distinguishes the variant: a flip to Failed or
+Refused is evidence (the claim no longer holds, or no longer even
+encodes); a flip to Unverified is solver loss, evidence of nothing;
+Verified is no flip at all.
+
+**Rule:** cases of `variantOutcome`
+
+| case | result | shown by |
+|---|---|---|
+| `Failed` | `true` | ["Proof flip per variant outcome", row 2](Trulic.Verification.MutationPolicy.md#/functions/ProofFlipDistinguishes/verify/1/row/2) |
+| `Refused` | `true` | ["Proof flip per variant outcome", row 3](Trulic.Verification.MutationPolicy.md#/functions/ProofFlipDistinguishes/verify/1/row/3) |
+| `_` | `false` | ["Proof flip per variant outcome", row 1](Trulic.Verification.MutationPolicy.md#/functions/ProofFlipDistinguishes/verify/1/row/1), ["Proof flip per variant outcome", row 4](Trulic.Verification.MutationPolicy.md#/functions/ProofFlipDistinguishes/verify/1/row/4) |
+
+**Verified behaviors:**
+
+- **Proof flip per variant outcome** _[verified]_
+  - <a id="/functions/ProofFlipDistinguishes/verify/1/row/1"></a>`RowState.Verified` == false
+  - <a id="/functions/ProofFlipDistinguishes/verify/1/row/2"></a>`RowState.Failed` == true
+  - <a id="/functions/ProofFlipDistinguishes/verify/1/row/3"></a>`RowState.Refused` == true
+  - <a id="/functions/ProofFlipDistinguishes/verify/1/row/4"></a>`RowState.Unverified` == false
+
+**Evidence:** 3 outcomes · 3 by rows · CC 3
+
+**Mutation:** 3 variants · 3 by rows
+
+### `pure ApplyProofTier(rowOutcome: MutationOutcome, proofDistinguishes: Boolean): MutationOutcome`
+
+Fold the opt-in forall tier into a row-based outcome. Its evidence
+can only upgrade an Indistinguishable variant — every other outcome is
+already decided by a stronger channel, or by the absence of any
+entitled channel.
+
+**Rule:** cases of `rowOutcome`
+
+| case | result | shown by |
+|---|---|---|
+| `Indistinguishable` | `if (proofDistinguishes) { MutationOutcome.Distinguished(DistinguishedBy.ByProof) } else { MutationOutcome.Indistinguishable }` | ["Proof tier application", row 1](Trulic.Verification.MutationPolicy.md#/functions/ApplyProofTier/verify/1/row/1), ["Proof tier application", row 2](Trulic.Verification.MutationPolicy.md#/functions/ApplyProofTier/verify/1/row/2) |
+| `_` | `rowOutcome` | ["Proof tier application", row 3](Trulic.Verification.MutationPolicy.md#/functions/ApplyProofTier/verify/1/row/3), ["Proof tier application", row 4](Trulic.Verification.MutationPolicy.md#/functions/ApplyProofTier/verify/1/row/4), ["Proof tier application", row 5](Trulic.Verification.MutationPolicy.md#/functions/ApplyProofTier/verify/1/row/5) |
+
+**Verified behaviors:**
+
+- **Proof tier application** _[verified]_
+  - <a id="/functions/ApplyProofTier/verify/1/row/1"></a>`(MutationOutcome.Indistinguishable, true)` == MutationOutcome.Distinguished(DistinguishedBy.ByProof)
+  - <a id="/functions/ApplyProofTier/verify/1/row/2"></a>`(MutationOutcome.Indistinguishable, false)` == MutationOutcome.Indistinguishable
+  - <a id="/functions/ApplyProofTier/verify/1/row/3"></a>`(MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), true)` == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)
+  - <a id="/functions/ApplyProofTier/verify/1/row/4"></a>`(MutationOutcome.NoIndependentOracle, true)` == MutationOutcome.NoIndependentOracle
+  - <a id="/functions/ApplyProofTier/verify/1/row/5"></a>`(MutationOutcome.Unassessed, true)` == MutationOutcome.Unassessed
+
+**Evidence:** 4 outcomes · 4 by rows · CC 3
+
+**Mutation:** 3 variants · 3 by rows
+
+### `pure GuidanceForComparison(evidence: ComparisonEvidence, variant: ObservedOutcome, rowPresent: Boolean): SurvivorGuidance`
+
+Select guidance from typed evidence, never from diagnostic prose.
+
+**Rule:** cases of `evidence`
+
+| case | result | shown by |
+|---|---|---|
+| `DistinguishedAtInput` | `if (!rowPresent) { SurvivorGuidance.OfferRowNeutral } else { match variant { Returned => SurvivorGuidance.OfferRowWithDirection Rejected => SurvivorGuidance.OfferRowWithDirection _ => SurvivorGuidance.OfferRowNeutral } }` | ["Comparison guidance", row 1](Trulic.Verification.MutationPolicy.md#/functions/GuidanceForComparison/verify/1/row/1), ["Comparison guidance", row 2](Trulic.Verification.MutationPolicy.md#/functions/GuidanceForComparison/verify/1/row/2), ["Comparison guidance", row 3](Trulic.Verification.MutationPolicy.md#/functions/GuidanceForComparison/verify/1/row/3), ["Comparison guidance", row 4](Trulic.Verification.MutationPolicy.md#/functions/GuidanceForComparison/verify/1/row/4) |
+| `SampledEquivalent` | `SurvivorGuidance.AdviseDeletion` | ["Comparison guidance", row 5](Trulic.Verification.MutationPolicy.md#/functions/GuidanceForComparison/verify/1/row/5) |
+| `Inconclusive` | `SurvivorGuidance.ExplainInconclusive` | ["Comparison guidance", row 6](Trulic.Verification.MutationPolicy.md#/functions/GuidanceForComparison/verify/1/row/6) |
+| `OperationalLoss` | `SurvivorGuidance.ExplainOperationalLoss` | ["Comparison guidance", row 7](Trulic.Verification.MutationPolicy.md#/functions/GuidanceForComparison/verify/1/row/7) |
+
+**Verified behaviors:**
+
+- **Comparison guidance** _[verified]_
+  - <a id="/functions/GuidanceForComparison/verify/1/row/1"></a>`(evidence: ComparisonEvidence.DistinguishedAtInput, variant: ObservedOutcome.Returned, rowPresent: true)` == SurvivorGuidance.OfferRowWithDirection
+  - <a id="/functions/GuidanceForComparison/verify/1/row/2"></a>`(evidence: ComparisonEvidence.DistinguishedAtInput, variant: ObservedOutcome.Rejected, rowPresent: true)` == SurvivorGuidance.OfferRowWithDirection
+  - <a id="/functions/GuidanceForComparison/verify/1/row/3"></a>`(evidence: ComparisonEvidence.DistinguishedAtInput, variant: ObservedOutcome.Faulted, rowPresent: true)` == SurvivorGuidance.OfferRowNeutral
+  - <a id="/functions/GuidanceForComparison/verify/1/row/4"></a>`(evidence: ComparisonEvidence.DistinguishedAtInput, variant: ObservedOutcome.Unknown, rowPresent: false)` == SurvivorGuidance.OfferRowNeutral
+  - <a id="/functions/GuidanceForComparison/verify/1/row/5"></a>`(evidence: ComparisonEvidence.SampledEquivalent, variant: ObservedOutcome.Rejected, rowPresent: true)` == SurvivorGuidance.AdviseDeletion
+  - <a id="/functions/GuidanceForComparison/verify/1/row/6"></a>`(evidence: ComparisonEvidence.Inconclusive, variant: ObservedOutcome.Returned, rowPresent: false)` == SurvivorGuidance.ExplainInconclusive
+  - <a id="/functions/GuidanceForComparison/verify/1/row/7"></a>`(evidence: ComparisonEvidence.OperationalLoss, variant: ObservedOutcome.Unknown, rowPresent: false)` == SurvivorGuidance.ExplainOperationalLoss
+
+**Evidence:** 9 outcomes · 9 by rows · CC 7
+
+**Mutation:** 8 variants · 8 by rows
+
+### `pure ApplyEquivalence(rowOutcome: MutationOutcome, verdict: EquivalenceVerdict): MutationOutcome`
+
+Fold proof or sampled evidence into an outcome. Only an
+Indistinguishable candidate is submitted; disproof and refusal leave it.
+
+**Rule:** cases of `rowOutcome`
+
+| case | result | shown by |
+|---|---|---|
+| `Indistinguishable` | `match verdict { Proved => MutationOutcome.Equivalent(EquivalenceEvidence.Proved) EquivalentBySampling => MutationOutcome.Equivalent(EquivalenceEvidence.Sampled) _ => MutationOutcome.Indistinguishable }` | ["Equivalence application", row 1](Trulic.Verification.MutationPolicy.md#/functions/ApplyEquivalence/verify/1/row/1), ["Equivalence application", row 2](Trulic.Verification.MutationPolicy.md#/functions/ApplyEquivalence/verify/1/row/2), ["Equivalence application", row 3](Trulic.Verification.MutationPolicy.md#/functions/ApplyEquivalence/verify/1/row/3), ["Equivalence application", row 4](Trulic.Verification.MutationPolicy.md#/functions/ApplyEquivalence/verify/1/row/4) |
+| `_` | `rowOutcome` | ["Equivalence application", row 5](Trulic.Verification.MutationPolicy.md#/functions/ApplyEquivalence/verify/1/row/5), ["Equivalence application", row 6](Trulic.Verification.MutationPolicy.md#/functions/ApplyEquivalence/verify/1/row/6) |
+
+**Verified behaviors:**
+
+- **Equivalence application** _[verified]_
+  - <a id="/functions/ApplyEquivalence/verify/1/row/1"></a>`(MutationOutcome.Indistinguishable, EquivalenceVerdict.Proved)` == MutationOutcome.Equivalent(EquivalenceEvidence.Proved)
+  - <a id="/functions/ApplyEquivalence/verify/1/row/2"></a>`(MutationOutcome.Indistinguishable, EquivalenceVerdict.EquivalentBySampling)` == MutationOutcome.Equivalent(EquivalenceEvidence.Sampled)
+  - <a id="/functions/ApplyEquivalence/verify/1/row/3"></a>`(MutationOutcome.Indistinguishable, EquivalenceVerdict.Disproved)` == MutationOutcome.Indistinguishable
+  - <a id="/functions/ApplyEquivalence/verify/1/row/4"></a>`(MutationOutcome.Indistinguishable, EquivalenceVerdict.RefusedCheck)` == MutationOutcome.Indistinguishable
+  - <a id="/functions/ApplyEquivalence/verify/1/row/5"></a>`(MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), EquivalenceVerdict.Proved)` == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)
+  - <a id="/functions/ApplyEquivalence/verify/1/row/6"></a>`(MutationOutcome.NoIndependentOracle, EquivalenceVerdict.Proved)` == MutationOutcome.NoIndependentOracle
+
+**Evidence:** 5 outcomes · 5 by rows · CC 4
+
+**Mutation:** 3 variants · 3 by rows
+
+### `pure ChannelCountsInDenominator(channel: DistinguishedBy): Boolean`
+
+Whether a distinguishing channel enters the distinguishing-power
+denominator: analysis rejection is evidence about the type system, not
+the rows, so it is reported separately and excluded (ADR-0019).
+
+**Rule:** cases of `channel`
+
+| case | result | shown by |
+|---|---|---|
+| `ByAnalysis` | `false` | ["Channel denominator membership", row 4](Trulic.Verification.MutationPolicy.md#/functions/ChannelCountsInDenominator/verify/1/row/4), ["Denominator membership", row 4](Trulic.Verification.MutationPolicy.md#/functions/CountsInDenominator/verify/1/row/4) |
+| `_` | `true` | ["Channel denominator membership", row 1](Trulic.Verification.MutationPolicy.md#/functions/ChannelCountsInDenominator/verify/1/row/1), ["Channel denominator membership", row 2](Trulic.Verification.MutationPolicy.md#/functions/ChannelCountsInDenominator/verify/1/row/2), ["Channel denominator membership", row 3](Trulic.Verification.MutationPolicy.md#/functions/ChannelCountsInDenominator/verify/1/row/3), ["Denominator membership", row 1](Trulic.Verification.MutationPolicy.md#/functions/CountsInDenominator/verify/1/row/1), ["Denominator membership", row 2](Trulic.Verification.MutationPolicy.md#/functions/CountsInDenominator/verify/1/row/2), ["Denominator membership", row 3](Trulic.Verification.MutationPolicy.md#/functions/CountsInDenominator/verify/1/row/3) |
+
+**Verified behaviors:**
+
+- **Channel denominator membership** _[verified]_
+  - <a id="/functions/ChannelCountsInDenominator/verify/1/row/1"></a>`DistinguishedBy.ByRowFailure` == true
+  - <a id="/functions/ChannelCountsInDenominator/verify/1/row/2"></a>`DistinguishedBy.ByDefect` == true
+  - <a id="/functions/ChannelCountsInDenominator/verify/1/row/3"></a>`DistinguishedBy.ByProof` == true
+  - <a id="/functions/ChannelCountsInDenominator/verify/1/row/4"></a>`DistinguishedBy.ByAnalysis` == false
+
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** 2 variants · 2 by rows
+
+### `pure MutateMeasurementLoss(unassessed: Integer, noIndependentOracle: Integer, denominator: Integer, derived: Integer): MutationLoss`
+
+What the run lost. A run that derived nothing reports NothingDerived:
+the catalog, not the verify surface, is what it measured. A dropped
+variant reports VariantsLost: nothing judged it, so a count taken over
+the rest is silence about it. An empty denominator with at least one
+no-oracle variant reports NothingAssessed: entanglement emptied the rows
+entitled to judge, so reading that run as clean is the mirroring
+tautology passing itself. The denominator is the ASSESSED population,
+not the derived one, so one variant leaving by another door cannot hide
+the emptiness. The other two doors out of the denominator carry evidence
+rather than silence — an analysis-rejected variant is the type system
+doing the work, and a proved-equivalent variant carries a certificate —
+so a denominator only they empty is no loss. Which gate the caller
+selected plays no part: this is what the run measured, and every output
+reads it, and the build fails on VariantsLost and NothingAssessed.
+
+**Rule:** `if (derived == 0) { MutationLoss.NothingDerived } else { if (unassessed > 0) { MutationLoss.VariantsLost } else { if (noIndependentOracle > 0 && denominator == 0) { MutationLoss.NothingAssessed } else { MutationLoss.NoLoss } } }`
+
+**Verified behaviors:**
+
+- **Measurement loss** _[verified]_
+  - `(unassessed: 0, noIndependentOracle: 0, denominator: 0, derived: 0)` == MutationLoss.NothingDerived
+  - `(unassessed: 0, noIndependentOracle: 0, denominator: 1, derived: 1)` == MutationLoss.NoLoss
+  - `(unassessed: 1, noIndependentOracle: 0, denominator: 0, derived: 1)` == MutationLoss.VariantsLost
+  - `(unassessed: 0, noIndependentOracle: 1, denominator: 0, derived: 1)` == MutationLoss.NothingAssessed
+  - `(unassessed: 0, noIndependentOracle: 1, denominator: 1, derived: 2)` == MutationLoss.NoLoss
+  - `(unassessed: 1, noIndependentOracle: 1, denominator: 0, derived: 2)` == MutationLoss.VariantsLost
+  - `(unassessed: 0, noIndependentOracle: 0, denominator: 0, derived: 1)` == MutationLoss.NoLoss
+
+**Evidence:** 10 outcomes · 10 by rows · CC 5
+
+**Mutation:** 12 variants · 12 by rows
+
+### `pure SurfacesContractDiagnostic(outcome: MutationOutcome, isLibraryInternalExtern: Boolean): Boolean`
+
+Whether an assessed variant surfaces the per-declaration contract
+diagnostic (TRULIC3017): only an indistinguishable variant, the
+under-constraint finding, and not on a library-internal extern (a bare
+`extern`, exempt from the exported surface's obligations). A private
+function's survivors surface: its callers' rows are its oracle (#1278).
+Distinguished variants are the oracle working; no-oracle, unassessed,
+and proved-equivalent variants carry no under-constraint claim.
+
+**Rule:** cases of `outcome`
+
+| case | result | shown by |
+|---|---|---|
+| `Indistinguishable` | `!isLibraryInternalExtern` | ["Contract diagnostic surface", row 1](Trulic.Verification.MutationPolicy.md#/functions/SurfacesContractDiagnostic/verify/1/row/1), ["Contract diagnostic surface", row 2](Trulic.Verification.MutationPolicy.md#/functions/SurfacesContractDiagnostic/verify/1/row/2) |
+| `_` | `false` | ["Contract diagnostic surface", row 3](Trulic.Verification.MutationPolicy.md#/functions/SurfacesContractDiagnostic/verify/1/row/3), ["Contract diagnostic surface", row 4](Trulic.Verification.MutationPolicy.md#/functions/SurfacesContractDiagnostic/verify/1/row/4), ["Contract diagnostic surface", row 5](Trulic.Verification.MutationPolicy.md#/functions/SurfacesContractDiagnostic/verify/1/row/5), ["Contract diagnostic surface", row 6](Trulic.Verification.MutationPolicy.md#/functions/SurfacesContractDiagnostic/verify/1/row/6), ["Contract diagnostic surface", row 7](Trulic.Verification.MutationPolicy.md#/functions/SurfacesContractDiagnostic/verify/1/row/7) |
+
+**Verified behaviors:**
+
+- **Contract diagnostic surface** _[verified]_
+  - <a id="/functions/SurfacesContractDiagnostic/verify/1/row/1"></a>`(MutationOutcome.Indistinguishable, false)` == true
+  - <a id="/functions/SurfacesContractDiagnostic/verify/1/row/2"></a>`(MutationOutcome.Indistinguishable, true)` == false
+  - <a id="/functions/SurfacesContractDiagnostic/verify/1/row/3"></a>`(MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), false)` == false
+  - <a id="/functions/SurfacesContractDiagnostic/verify/1/row/4"></a>`(MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis), false)` == false
+  - <a id="/functions/SurfacesContractDiagnostic/verify/1/row/5"></a>`(MutationOutcome.NoIndependentOracle, false)` == false
+  - <a id="/functions/SurfacesContractDiagnostic/verify/1/row/6"></a>`(MutationOutcome.Unassessed, false)` == false
+  - <a id="/functions/SurfacesContractDiagnostic/verify/1/row/7"></a>`(MutationOutcome.Equivalent(EquivalenceEvidence.Proved), false)` == false
+
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** 2 variants · 2 by rows
+
+### `pure CountsInDenominator(outcome: MutationOutcome): Boolean`
+
+Whether an outcome enters the distinguishing-power denominator.
+Analysis-rejected variants are evidence about the type system, not the
+rows; equivalent variants carry proof or sampled evidence; a variant
+with no independent oracle, or one lost to infrastructure, asserts
+nothing either way.
+
+**Rule:** cases of `outcome`
+
+| case | result | shown by |
+|---|---|---|
+| `Distinguished(channel)` | `ChannelCountsInDenominator(channel)` | ["Denominator membership", row 1](Trulic.Verification.MutationPolicy.md#/functions/CountsInDenominator/verify/1/row/1), ["Denominator membership", row 2](Trulic.Verification.MutationPolicy.md#/functions/CountsInDenominator/verify/1/row/2), ["Denominator membership", row 3](Trulic.Verification.MutationPolicy.md#/functions/CountsInDenominator/verify/1/row/3), ["Denominator membership", row 4](Trulic.Verification.MutationPolicy.md#/functions/CountsInDenominator/verify/1/row/4) |
+| `Indistinguishable` | `true` | ["Denominator membership", row 5](Trulic.Verification.MutationPolicy.md#/functions/CountsInDenominator/verify/1/row/5) |
+| `_` | `false` | ["Denominator membership", row 6](Trulic.Verification.MutationPolicy.md#/functions/CountsInDenominator/verify/1/row/6), ["Denominator membership", row 7](Trulic.Verification.MutationPolicy.md#/functions/CountsInDenominator/verify/1/row/7), ["Denominator membership", row 8](Trulic.Verification.MutationPolicy.md#/functions/CountsInDenominator/verify/1/row/8) |
+
+**Verified behaviors:**
+
+- **Denominator membership** _[verified]_
+  - <a id="/functions/CountsInDenominator/verify/1/row/1"></a>`MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)` == true
+  - <a id="/functions/CountsInDenominator/verify/1/row/2"></a>`MutationOutcome.Distinguished(DistinguishedBy.ByDefect)` == true
+  - <a id="/functions/CountsInDenominator/verify/1/row/3"></a>`MutationOutcome.Distinguished(DistinguishedBy.ByProof)` == true
+  - <a id="/functions/CountsInDenominator/verify/1/row/4"></a>`MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)` == false
+  - <a id="/functions/CountsInDenominator/verify/1/row/5"></a>`MutationOutcome.Indistinguishable` == true
+  - <a id="/functions/CountsInDenominator/verify/1/row/6"></a>`MutationOutcome.NoIndependentOracle` == false
+  - <a id="/functions/CountsInDenominator/verify/1/row/7"></a>`MutationOutcome.Unassessed` == false
+  - <a id="/functions/CountsInDenominator/verify/1/row/8"></a>`MutationOutcome.Equivalent(EquivalenceEvidence.Proved)` == false
+
+**Evidence:** 3 outcomes · 3 by rows · CC 3
+
+**Mutation:** 2 variants · 2 by rows
+
+### `pure ExecutedRowReason(noOutcome: Boolean, operationalFailure: Boolean): RowReason`
+
+Operational failure and missing outcomes carry no mutation evidence.
+
+**Rule:** `if (noOutcome || operationalFailure) { RowReason.Infrastructure } else { RowReason.Defect }`
+
+**Verified behaviors:**
+
+- **all executed row loss states** _[verified]_
+  - `(noOutcome: false, operationalFailure: false)` == RowReason.Defect
+  - `(noOutcome: true, operationalFailure: false)` == RowReason.Infrastructure
+  - `(noOutcome: false, operationalFailure: true)` == RowReason.Infrastructure
+  - `(noOutcome: true, operationalFailure: true)` == RowReason.Infrastructure
+
+**Evidence:** 6 outcomes · 6 by rows · CC 3
+
+**Mutation:** 4 variants · 3 by rows · 1 equivalent (Z3)
+
+### `pure ReuseEvidence(catalogMatches: Boolean, sourceMatches: Boolean, currentMeasurement: Boolean, complete: Boolean): Boolean`
+
+Reuse requires current producer evidence, matching source and a complete assessment.
+
+**Rule:** `catalogMatches && sourceMatches && currentMeasurement && complete`
+
+**Verified behaviors:**
+
+- **all reuse states** _[verified]_
+  - `(catalogMatches: false, sourceMatches: false, currentMeasurement: false, complete: false)` == false
+  - `(catalogMatches: false, sourceMatches: false, currentMeasurement: false, complete: true)` == false
+  - `(catalogMatches: false, sourceMatches: false, currentMeasurement: true, complete: false)` == false
+  - `(catalogMatches: false, sourceMatches: false, currentMeasurement: true, complete: true)` == false
+  - `(catalogMatches: false, sourceMatches: true, currentMeasurement: false, complete: false)` == false
+  - `(catalogMatches: false, sourceMatches: true, currentMeasurement: false, complete: true)` == false
+  - `(catalogMatches: false, sourceMatches: true, currentMeasurement: true, complete: false)` == false
+  - `(catalogMatches: false, sourceMatches: true, currentMeasurement: true, complete: true)` == false
+  - `(catalogMatches: true, sourceMatches: false, currentMeasurement: false, complete: false)` == false
+  - `(catalogMatches: true, sourceMatches: false, currentMeasurement: false, complete: true)` == false
+  - `(catalogMatches: true, sourceMatches: false, currentMeasurement: true, complete: false)` == false
+  - `(catalogMatches: true, sourceMatches: false, currentMeasurement: true, complete: true)` == false
+  - `(catalogMatches: true, sourceMatches: true, currentMeasurement: false, complete: false)` == false
+  - `(catalogMatches: true, sourceMatches: true, currentMeasurement: false, complete: true)` == false
+  - `(catalogMatches: true, sourceMatches: true, currentMeasurement: true, complete: false)` == false
+  - `(catalogMatches: true, sourceMatches: true, currentMeasurement: true, complete: true)` == true
+
+**Evidence:** no decision · CC 1
+
+**Mutation:** 6 variants · 3 by rows · 3 equivalent (Z3)
+
 ## Unions
 
 ### `RowState`
@@ -128,305 +516,6 @@ Fixed equivalence sampling constants; no project configuration overrides them.
 |---|---|---|
 | `Seed` | 1285 | `Seed` |
 | `Cases` | 1000 | `Cases` |
-
-## Functions
-
-### `pure SignalOf(state: RowState, reason: RowReason): RowSignal`
-
-Classify one executed row's evidence. A Failed row is the oracle doing
-its job; an Unverified row with a defect reason is the variant crashing
-where the original did not; an Unverified row lost to the harness — and
-a Refused row, which declined rather than judged — is evidence of
-nothing.
-
-**Verified behaviors:**
-
-- **Row signal per state and reason** _[verified]_
-  - `(RowState.Verified, RowReason.NotApplicable)` == RowSignal.Agrees
-  - `(RowState.Verified, RowReason.Defect)` == RowSignal.Agrees
-  - `(RowState.Verified, RowReason.Infrastructure)` == RowSignal.Agrees
-  - `(RowState.Failed, RowReason.NotApplicable)` == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
-  - `(RowState.Failed, RowReason.Defect)` == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
-  - `(RowState.Failed, RowReason.Infrastructure)` == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
-  - `(RowState.Unverified, RowReason.Defect)` == RowSignal.Distinguishes(DistinguishedBy.ByDefect)
-  - `(RowState.Unverified, RowReason.Infrastructure)` == RowSignal.NoEvidence
-  - `(RowState.Unverified, RowReason.NotApplicable)` == RowSignal.NoEvidence
-  - `(RowState.Refused, RowReason.NotApplicable)` == RowSignal.NoEvidence
-  - `(RowState.Refused, RowReason.Defect)` == RowSignal.NoEvidence
-  - `(RowState.Refused, RowReason.Infrastructure)` == RowSignal.NoEvidence
-
-**Evidence:** 5 outcomes · 5 by rows · CC 5
-
-**Mutation:** 5 variants · 5 by rows
-
-### `pure CombineSignals(acc: RowSignal, next: RowSignal): RowSignal`
-
-Fold two row signals. Distinguishing evidence dominates — one failing
-row separates the variant no matter what the others did — and an
-evidence loss dominates agreement, because the lost row might have
-distinguished. The fold's identity is Agrees.
-
-**Verified behaviors:**
-
-- **Signal fold precedence** _[verified]_
-  - `(acc: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure), next: RowSignal.Agrees)` == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
-  - `(acc: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure), next: RowSignal.NoEvidence)` == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
-  - `(acc: RowSignal.Distinguishes(DistinguishedBy.ByDefect), next: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure))` == RowSignal.Distinguishes(DistinguishedBy.ByDefect)
-  - `(acc: RowSignal.NoEvidence, next: RowSignal.Distinguishes(DistinguishedBy.ByDefect))` == RowSignal.Distinguishes(DistinguishedBy.ByDefect)
-  - `(acc: RowSignal.NoEvidence, next: RowSignal.NoEvidence)` == RowSignal.NoEvidence
-  - `(acc: RowSignal.NoEvidence, next: RowSignal.Agrees)` == RowSignal.NoEvidence
-  - `(acc: RowSignal.Agrees, next: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure))` == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
-  - `(acc: RowSignal.Agrees, next: RowSignal.NoEvidence)` == RowSignal.NoEvidence
-  - `(acc: RowSignal.Agrees, next: RowSignal.Agrees)` == RowSignal.Agrees
-
-**Evidence:** 5 outcomes · 5 by rows · CC 4
-
-**Mutation:** 2 variants · 2 by rows
-
-### `pure Classify(analysisRejected: Boolean, oracleEmpty: Boolean, folded: RowSignal): MutationOutcome`
-
-Classify a variant run. Analysis rejection is decided before any
-compile or execution; an entitled oracle emptied by entanglement is a
-finding of its own (the mirroring tautology made visible); otherwise
-the folded row evidence decides. A variant whose site no oracle row
-reaches executes nothing, folds the identity (Agrees), and is honestly
-Indistinguishable.
-
-**Verified behaviors:**
-
-- **Variant classification** _[verified]_
-  - `(analysisRejected: true, oracleEmpty: false, folded: RowSignal.Agrees)` == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)
-  - `(analysisRejected: true, oracleEmpty: true, folded: RowSignal.Agrees)` == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)
-  - `(analysisRejected: false, oracleEmpty: true, folded: RowSignal.Agrees)` == MutationOutcome.NoIndependentOracle
-  - `(analysisRejected: false, oracleEmpty: false, folded: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure))` == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)
-  - `(analysisRejected: false, oracleEmpty: false, folded: RowSignal.Distinguishes(DistinguishedBy.ByDefect))` == MutationOutcome.Distinguished(DistinguishedBy.ByDefect)
-  - `(analysisRejected: false, oracleEmpty: false, folded: RowSignal.NoEvidence)` == MutationOutcome.Unassessed
-  - `(analysisRejected: false, oracleEmpty: false, folded: RowSignal.Agrees)` == MutationOutcome.Indistinguishable
-
-**Evidence:** 7 outcomes · 7 by rows · CC 5
-
-**Mutation:** 7 variants · 7 by rows
-
-### `pure ProofFlipDistinguishes(variantOutcome: RowState): Boolean`
-
-Whether a re-discharged forall claim's outcome, against its
-baseline-Verified self, distinguishes the variant: a flip to Failed or
-Refused is evidence (the claim no longer holds, or no longer even
-encodes); a flip to Unverified is solver loss, evidence of nothing;
-Verified is no flip at all.
-
-**Verified behaviors:**
-
-- **Proof flip per variant outcome** _[verified]_
-  - `RowState.Verified` == false
-  - `RowState.Failed` == true
-  - `RowState.Refused` == true
-  - `RowState.Unverified` == false
-
-**Evidence:** 3 outcomes · 3 by rows · CC 3
-
-**Mutation:** 3 variants · 3 by rows
-
-### `pure ApplyProofTier(rowOutcome: MutationOutcome, proofDistinguishes: Boolean): MutationOutcome`
-
-Fold the opt-in forall tier into a row-based outcome. Its evidence
-can only upgrade an Indistinguishable variant — every other outcome is
-already decided by a stronger channel, or by the absence of any
-entitled channel.
-
-**Verified behaviors:**
-
-- **Proof tier application** _[verified]_
-  - `(MutationOutcome.Indistinguishable, true)` == MutationOutcome.Distinguished(DistinguishedBy.ByProof)
-  - `(MutationOutcome.Indistinguishable, false)` == MutationOutcome.Indistinguishable
-  - `(MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), true)` == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)
-  - `(MutationOutcome.NoIndependentOracle, true)` == MutationOutcome.NoIndependentOracle
-  - `(MutationOutcome.Unassessed, true)` == MutationOutcome.Unassessed
-
-**Evidence:** 4 outcomes · 4 by rows · CC 3
-
-**Mutation:** 3 variants · 3 by rows
-
-### `pure GuidanceForComparison(evidence: ComparisonEvidence, variant: ObservedOutcome, rowPresent: Boolean): SurvivorGuidance`
-
-Select guidance from typed evidence, never from diagnostic prose.
-
-**Verified behaviors:**
-
-- **Comparison guidance** _[verified]_
-  - `(evidence: ComparisonEvidence.DistinguishedAtInput, variant: ObservedOutcome.Returned, rowPresent: true)` == SurvivorGuidance.OfferRowWithDirection
-  - `(evidence: ComparisonEvidence.DistinguishedAtInput, variant: ObservedOutcome.Rejected, rowPresent: true)` == SurvivorGuidance.OfferRowWithDirection
-  - `(evidence: ComparisonEvidence.DistinguishedAtInput, variant: ObservedOutcome.Faulted, rowPresent: true)` == SurvivorGuidance.OfferRowNeutral
-  - `(evidence: ComparisonEvidence.DistinguishedAtInput, variant: ObservedOutcome.Unknown, rowPresent: false)` == SurvivorGuidance.OfferRowNeutral
-  - `(evidence: ComparisonEvidence.SampledEquivalent, variant: ObservedOutcome.Rejected, rowPresent: true)` == SurvivorGuidance.AdviseDeletion
-  - `(evidence: ComparisonEvidence.Inconclusive, variant: ObservedOutcome.Returned, rowPresent: false)` == SurvivorGuidance.ExplainInconclusive
-  - `(evidence: ComparisonEvidence.OperationalLoss, variant: ObservedOutcome.Unknown, rowPresent: false)` == SurvivorGuidance.ExplainOperationalLoss
-
-**Evidence:** 9 outcomes · 9 by rows · CC 7
-
-**Mutation:** 8 variants · 8 by rows
-
-### `pure ApplyEquivalence(rowOutcome: MutationOutcome, verdict: EquivalenceVerdict): MutationOutcome`
-
-Fold proof or sampled evidence into an outcome. Only an
-Indistinguishable candidate is submitted; disproof and refusal leave it.
-
-**Verified behaviors:**
-
-- **Equivalence application** _[verified]_
-  - `(MutationOutcome.Indistinguishable, EquivalenceVerdict.Proved)` == MutationOutcome.Equivalent(EquivalenceEvidence.Proved)
-  - `(MutationOutcome.Indistinguishable, EquivalenceVerdict.EquivalentBySampling)` == MutationOutcome.Equivalent(EquivalenceEvidence.Sampled)
-  - `(MutationOutcome.Indistinguishable, EquivalenceVerdict.Disproved)` == MutationOutcome.Indistinguishable
-  - `(MutationOutcome.Indistinguishable, EquivalenceVerdict.RefusedCheck)` == MutationOutcome.Indistinguishable
-  - `(MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), EquivalenceVerdict.Proved)` == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)
-  - `(MutationOutcome.NoIndependentOracle, EquivalenceVerdict.Proved)` == MutationOutcome.NoIndependentOracle
-
-**Evidence:** 5 outcomes · 5 by rows · CC 4
-
-**Mutation:** 3 variants · 3 by rows
-
-### `pure ChannelCountsInDenominator(channel: DistinguishedBy): Boolean`
-
-Whether a distinguishing channel enters the distinguishing-power
-denominator: analysis rejection is evidence about the type system, not
-the rows, so it is reported separately and excluded (ADR-0019).
-
-**Verified behaviors:**
-
-- **Channel denominator membership** _[verified]_
-  - `DistinguishedBy.ByRowFailure` == true
-  - `DistinguishedBy.ByDefect` == true
-  - `DistinguishedBy.ByProof` == true
-  - `DistinguishedBy.ByAnalysis` == false
-
-**Evidence:** 2 outcomes · 2 by rows · CC 2
-
-**Mutation:** 2 variants · 2 by rows
-
-### `pure MutateMeasurementLoss(unassessed: Integer, noIndependentOracle: Integer, denominator: Integer, derived: Integer): MutationLoss`
-
-What the run lost. A run that derived nothing reports NothingDerived:
-the catalog, not the verify surface, is what it measured. A dropped
-variant reports VariantsLost: nothing judged it, so a count taken over
-the rest is silence about it. An empty denominator with at least one
-no-oracle variant reports NothingAssessed: entanglement emptied the rows
-entitled to judge, so reading that run as clean is the mirroring
-tautology passing itself. The denominator is the ASSESSED population,
-not the derived one, so one variant leaving by another door cannot hide
-the emptiness. The other two doors out of the denominator carry evidence
-rather than silence — an analysis-rejected variant is the type system
-doing the work, and a proved-equivalent variant carries a certificate —
-so a denominator only they empty is no loss. Which gate the caller
-selected plays no part: this is what the run measured, and every output
-reads it, and the build fails on VariantsLost and NothingAssessed.
-
-**Verified behaviors:**
-
-- **Measurement loss** _[verified]_
-  - `(unassessed: 0, noIndependentOracle: 0, denominator: 0, derived: 0)` == MutationLoss.NothingDerived
-  - `(unassessed: 0, noIndependentOracle: 0, denominator: 1, derived: 1)` == MutationLoss.NoLoss
-  - `(unassessed: 1, noIndependentOracle: 0, denominator: 0, derived: 1)` == MutationLoss.VariantsLost
-  - `(unassessed: 0, noIndependentOracle: 1, denominator: 0, derived: 1)` == MutationLoss.NothingAssessed
-  - `(unassessed: 0, noIndependentOracle: 1, denominator: 1, derived: 2)` == MutationLoss.NoLoss
-  - `(unassessed: 1, noIndependentOracle: 1, denominator: 0, derived: 2)` == MutationLoss.VariantsLost
-  - `(unassessed: 0, noIndependentOracle: 0, denominator: 0, derived: 1)` == MutationLoss.NoLoss
-
-**Evidence:** 10 outcomes · 10 by rows · CC 5
-
-**Mutation:** 12 variants · 12 by rows
-
-### `pure SurfacesContractDiagnostic(outcome: MutationOutcome, isLibraryInternalExtern: Boolean): Boolean`
-
-Whether an assessed variant surfaces the per-declaration contract
-diagnostic (TRULIC3017): only an indistinguishable variant, the
-under-constraint finding, and not on a library-internal extern (a bare
-`extern`, exempt from the exported surface's obligations). A private
-function's survivors surface: its callers' rows are its oracle (#1278).
-Distinguished variants are the oracle working; no-oracle, unassessed,
-and proved-equivalent variants carry no under-constraint claim.
-
-**Verified behaviors:**
-
-- **Contract diagnostic surface** _[verified]_
-  - `(MutationOutcome.Indistinguishable, false)` == true
-  - `(MutationOutcome.Indistinguishable, true)` == false
-  - `(MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), false)` == false
-  - `(MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis), false)` == false
-  - `(MutationOutcome.NoIndependentOracle, false)` == false
-  - `(MutationOutcome.Unassessed, false)` == false
-  - `(MutationOutcome.Equivalent(EquivalenceEvidence.Proved), false)` == false
-
-**Evidence:** 2 outcomes · 2 by rows · CC 2
-
-**Mutation:** 2 variants · 2 by rows
-
-### `pure CountsInDenominator(outcome: MutationOutcome): Boolean`
-
-Whether an outcome enters the distinguishing-power denominator.
-Analysis-rejected variants are evidence about the type system, not the
-rows; equivalent variants carry proof or sampled evidence; a variant
-with no independent oracle, or one lost to infrastructure, asserts
-nothing either way.
-
-**Verified behaviors:**
-
-- **Denominator membership** _[verified]_
-  - `MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)` == true
-  - `MutationOutcome.Distinguished(DistinguishedBy.ByDefect)` == true
-  - `MutationOutcome.Distinguished(DistinguishedBy.ByProof)` == true
-  - `MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)` == false
-  - `MutationOutcome.Indistinguishable` == true
-  - `MutationOutcome.NoIndependentOracle` == false
-  - `MutationOutcome.Unassessed` == false
-  - `MutationOutcome.Equivalent(EquivalenceEvidence.Proved)` == false
-
-**Evidence:** 3 outcomes · 3 by rows · CC 3
-
-**Mutation:** 2 variants · 2 by rows
-
-### `pure ExecutedRowReason(noOutcome: Boolean, operationalFailure: Boolean): RowReason`
-
-Operational failure and missing outcomes carry no mutation evidence.
-
-**Verified behaviors:**
-
-- **all executed row loss states** _[verified]_
-  - `(noOutcome: false, operationalFailure: false)` == RowReason.Defect
-  - `(noOutcome: true, operationalFailure: false)` == RowReason.Infrastructure
-  - `(noOutcome: false, operationalFailure: true)` == RowReason.Infrastructure
-  - `(noOutcome: true, operationalFailure: true)` == RowReason.Infrastructure
-
-**Evidence:** 6 outcomes · 6 by rows · CC 3
-
-**Mutation:** 4 variants · 3 by rows · 1 equivalent (Z3)
-
-### `pure ReuseEvidence(catalogMatches: Boolean, sourceMatches: Boolean, currentMeasurement: Boolean, complete: Boolean): Boolean`
-
-Reuse requires current producer evidence, matching source and a complete assessment.
-
-**Verified behaviors:**
-
-- **all reuse states** _[verified]_
-  - `(catalogMatches: false, sourceMatches: false, currentMeasurement: false, complete: false)` == false
-  - `(catalogMatches: false, sourceMatches: false, currentMeasurement: false, complete: true)` == false
-  - `(catalogMatches: false, sourceMatches: false, currentMeasurement: true, complete: false)` == false
-  - `(catalogMatches: false, sourceMatches: false, currentMeasurement: true, complete: true)` == false
-  - `(catalogMatches: false, sourceMatches: true, currentMeasurement: false, complete: false)` == false
-  - `(catalogMatches: false, sourceMatches: true, currentMeasurement: false, complete: true)` == false
-  - `(catalogMatches: false, sourceMatches: true, currentMeasurement: true, complete: false)` == false
-  - `(catalogMatches: false, sourceMatches: true, currentMeasurement: true, complete: true)` == false
-  - `(catalogMatches: true, sourceMatches: false, currentMeasurement: false, complete: false)` == false
-  - `(catalogMatches: true, sourceMatches: false, currentMeasurement: false, complete: true)` == false
-  - `(catalogMatches: true, sourceMatches: false, currentMeasurement: true, complete: false)` == false
-  - `(catalogMatches: true, sourceMatches: false, currentMeasurement: true, complete: true)` == false
-  - `(catalogMatches: true, sourceMatches: true, currentMeasurement: false, complete: false)` == false
-  - `(catalogMatches: true, sourceMatches: true, currentMeasurement: false, complete: true)` == false
-  - `(catalogMatches: true, sourceMatches: true, currentMeasurement: true, complete: false)` == false
-  - `(catalogMatches: true, sourceMatches: true, currentMeasurement: true, complete: true)` == true
-
-**Evidence:** no decision · CC 1
-
-**Mutation:** 6 variants · 3 by rows · 3 equivalent (Z3)
 
 ## Module evidence
 

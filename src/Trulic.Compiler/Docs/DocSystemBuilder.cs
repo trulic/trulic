@@ -296,7 +296,7 @@ public static partial class DocSystemBuilder
             alias.BaseType.Format(),
             Checks(alias.Checks, "/types/" + alias.Name, alias.Name),
             [.. alias.VerifyBlocks.Select(block => Verification(
-                scope, block, new RowHost(target, alias.Name, VerifyEntryNaming.AliasEntryName), redaction: null, notAllowed: null))]);
+                scope, block, new RowHost(target, alias.Name, VerifyEntryNaming.AliasEntryName, TransitionRows: false), redaction: null, notAllowed: null))]);
     }
 
     private static DocVariant Variant(UnionVariant variant, bool injected) =>
@@ -448,7 +448,7 @@ public static partial class DocSystemBuilder
         var verifications = function.VerifyBlocks.Select(block =>
         {
             CheckTrackers(scope.Context, block.Fulfills, block.Location, diagnostics);
-            return Verification(scope, block, new RowHost(target, function.Name, VerifyEntryNaming.EntryName), redaction, notAllowed: null);
+            return Verification(scope, block, new RowHost(target, function.Name, VerifyEntryNaming.EntryName, TransitionRows: false), redaction, notAllowed: null);
         }).ToList();
         var foralls = function.ForallBlocks.Select(block =>
         {

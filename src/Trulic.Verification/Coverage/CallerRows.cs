@@ -178,7 +178,7 @@ public static class CallerRows
         var analysis = ModuleAnalysis.Build(at.Module, modules);
         var inputs = DocRowDisclosure.RedactedInputs(function, secrets.RedactingTagNames, at.Row, function is null ? null : analysis.Typed.RowSlotOf);
         var shown = DocRowDisclosure.Shown(
-            secrets.TaggedFields.Redact(at.Row, call => DocRowDisclosure.ProtectedArguments(call, analysis, secrets.RedactingTagNames)),
+            secrets.TaggedFields.Redact(at.Row, DocRowDisclosure.ProtectedArguments(at.Row, at.TransitionRows, analysis, secrets.RedactingTagNames)),
             inputs, DocRowDisclosure.RedactsResult(function, secrets.RedactingTagNames));
         return Formatter.FormatVerifyRow(shown, at.Function);
     }
@@ -242,7 +242,7 @@ public static class CallerRows
     /// <summary>The verify block and row a result reports, by the row's
     /// position, and whether it is a function's row (rather than a
     /// transition's).</summary>
-    private static (VerifyBlock Block, VerifyAssertion Row, bool Function, ModuleDecl Module)? Locate(
+    private static (VerifyBlock Block, VerifyAssertion Row, bool Function, bool TransitionRows, ModuleDecl Module)? Locate(
         IReadOnlyList<ModuleDecl> modules, VerificationResult row)
     {
         var target = CheckOwners.DeclarationTarget(row.TargetFunction);
@@ -254,20 +254,20 @@ public static class CallerRows
         {
             foreach (var declaration in module.Declarations)
             {
-                var (name, blocks, function) = declaration switch
+                var (name, blocks, function, transitionRows) = declaration switch
                 {
-                    FunctionDecl f when !row.TargetFunction.StartsWith("check:", StringComparison.Ordinal) => (f.Name, f.VerifyBlocks, true),
-                    TypeAliasDecl a when row.TargetFunction.StartsWith("check:", StringComparison.Ordinal) => (a.Name, a.VerifyBlocks, false),
-                    ShapeDecl { Transitions: { } t } s => (s.Name, t.VerifyBlocks, false),
-                    EntityDecl { Transitions: { } t } e => (e.Name, t.VerifyBlocks, false),
-                    UnionDecl { Transitions: { } t } u => (u.Name, t.VerifyBlocks, false),
-                    _ => (null, (IReadOnlyList<VerifyBlock>)[], false),
+                    FunctionDecl f when !row.TargetFunction.StartsWith("check:", StringComparison.Ordinal) => (f.Name, f.VerifyBlocks, true, false),
+                    TypeAliasDecl a when row.TargetFunction.StartsWith("check:", StringComparison.Ordinal) => (a.Name, a.VerifyBlocks, false, false),
+                    ShapeDecl { Transitions: { } t } s => (s.Name, t.VerifyBlocks, false, true),
+                    EntityDecl { Transitions: { } t } e => (e.Name, t.VerifyBlocks, false, true),
+                    UnionDecl { Transitions: { } t } u => (u.Name, t.VerifyBlocks, false, true),
+                    _ => (null, (IReadOnlyList<VerifyBlock>)[], false, false),
                 };
                 if (name != owner) continue;
                 foreach (var block in blocks)
                     foreach (var assertion in block.Assertions)
                         if (assertion.Location.Line == row.Line && assertion.Location.Column == row.Column)
-                            return (block, assertion, function, module);
+                            return (block, assertion, function, transitionRows, module);
             }
         }
         return null;

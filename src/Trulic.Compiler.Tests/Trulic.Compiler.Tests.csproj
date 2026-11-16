@@ -22,7 +22,7 @@
     <ProjectReference Include="Runtime\CollationChild\CollationChild.csproj" />
   </ItemGroup>
   <!-- Codegen snapshot goldens carry a `.cs` extension for editor support
-       but are golden artifacts, not project source — exclude them from
+       but are golden artifacts, not project source â€” exclude them from
        compilation (each is namespace-wrapped emitter output, not a unit). -->
   <ItemGroup>
     <Compile Remove="CodeGen/Snapshots/**/*.cs" />
@@ -38,6 +38,10 @@
     <Content Include="CodeGen/Fixtures/full-coverage.doc.json" CopyToOutputDirectory="PreserveNewest" Condition="Exists('CodeGen/Fixtures/full-coverage.doc.json')" />
     <Content Include="CodeGen/Fixtures/full-coverage.doc.md" CopyToOutputDirectory="PreserveNewest" Condition="Exists('CodeGen/Fixtures/full-coverage.doc.md')" />
     <Content Include="CodeGen/Fixtures/full-coverage.doc.html" CopyToOutputDirectory="PreserveNewest" Condition="Exists('CodeGen/Fixtures/full-coverage.doc.html')" />
+    <Content Include="../Trulic.Compiler.Tests.E2E/probes/1408-transition-forall-owner-union/App.trulic" Link="RowRoots/union.trulic" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../Trulic.Compiler.Tests.E2E/probes/1408-transition-forall-owner-shape/App.trulic" Link="RowRoots/shape.trulic" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../Trulic.Compiler.Tests.E2E/probes/1408-transition-forall-owner-entity/App.trulic" Link="RowRoots/entity.trulic" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="CodeGen/Fixtures/row-root.*" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="CodeGen/Fixtures/pipe-*" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="CodeGen/Fixtures/degenerate.trulic" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="CodeGen/Fixtures/degenerate.doc.json" CopyToOutputDirectory="PreserveNewest" Condition="Exists('CodeGen/Fixtures/degenerate.doc.json')" />
