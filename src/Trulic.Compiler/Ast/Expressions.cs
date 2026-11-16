@@ -35,6 +35,11 @@ public record QualifiedIdentifierExpr(
     /// <summary>Whether a rewrite qualified a bare name into this path. The
     /// path then keeps that name's location and end.</summary>
     internal bool QualifiesABareName { get; init; }
+    /// <summary>Whether the rewriter re-rooted this pattern on the union of
+    /// its match's subject (<c>Owner.Variants.Kind</c>) after checking that
+    /// its qualifier names that union. An author who writes the same
+    /// spelling gets no such check.</summary>
+    internal bool ReRootedOnTheSubjectUnion { get; init; }
     /// <summary>Where each part is written; null for a path no parser wrote.</summary>
     internal IReadOnlyList<NameSpan>? PartSpans { get; init; }
 

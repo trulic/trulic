@@ -273,7 +273,9 @@ internal static class RejectionSites
     /// or for a bare arm the one owner that declares the kind (#751). A
     /// qualifier that names no owner answers to every owner's kinds, under
     /// the name of the type whose call it is. Null for a bare arm two owners
-    /// declare, which TRULIC2170 reports. Over one error union, that union.
+    /// declare, which TRULIC2170 reports, and for a qualifier two owners
+    /// share, which only a module refused for the clash can hold. Over one
+    /// error union, that union.
     /// </summary>
     public static VariantDomain? ErrorDomainOfArm(
         RejectionHandling handling,
@@ -284,7 +286,9 @@ internal static class RejectionSites
             return ErrorDomainOf(handling, moduleLookup);
         if (ArmOwner(handling, pattern) is { } owner)
             return ErrorDomainOf(owner, moduleLookup);
-        return QualifierOf(pattern) is null ? null : ErrorDomainOf(handling, moduleLookup);
+        return QualifierOf(pattern) is not { } qualifier || OwnersNamed(handling, qualifier) > 1
+            ? null
+            : ErrorDomainOf(handling, moduleLookup);
     }
 
     /// <summary>
@@ -292,17 +296,24 @@ internal static class RejectionSites
     /// its qualifier names, as written (<c>Low.Bad</c>) or as the rewriter
     /// re-rooted it (<c>Low.Variants.Bad</c>), else for a bare arm the one
     /// owner that declares the kind. Null for a qualifier that names no
-    /// owner, a bare name two owners declare, and a call of one owner.
+    /// owner, a qualifier two owners share (two declarations of one name, a
+    /// clash TRULIC2003 or TRULIC2082 refuses), a bare name two owners
+    /// declare, and a call of one owner.
     /// </summary>
     public static RejectionHandling? ArmOwner(RejectionHandling handling, AstNode pattern)
     {
         if (handling.Owners is not { } owners || MatchArmSubsumption.VariantName(pattern) is not { } variant)
             return null;
         if (QualifierOf(pattern) is { } qualifier)
-            return owners.FirstOrDefault(o => string.Equals(o.Errors.Name, qualifier, StringComparison.Ordinal));
+            return OwnersNamed(handling, qualifier) == 1
+                ? owners.First(o => string.Equals(o.Errors.Name, qualifier, StringComparison.Ordinal))
+                : null;
         var declaring = owners.Where(o => o.Kinds.Contains(variant)).ToList();
         return declaring.Count == 1 ? declaring[0] : null;
     }
+
+    private static int OwnersNamed(RejectionHandling handling, string name) =>
+        handling.Owners?.Count(o => string.Equals(o.Errors.Name, name, StringComparison.Ordinal)) ?? 0;
 
     /// <summary>
     /// The owners of a call of several owners that declare
@@ -374,15 +385,17 @@ internal static class RejectionSites
     /// <summary>
     /// The owner and kind a re-rooted kind arm names: the spelling
     /// <c>Owner.Variants.Kind</c> the rewriter writes once the arm's qualifier
-    /// names the owner, with the owner read in the module that declares it
+    /// names the owner (<see cref="QualifiedIdentifierExpr.ReRootedOnTheSubjectUnion"/>),
+    /// with the owner read in the module that declares it
     /// (<see cref="ErrorDomainOfArm"/>). The module of the <c>match</c> need
-    /// not see that owner: an import list may leave it out. Null for any other
-    /// spelling, and for a kind the owner does not declare.
+    /// not see that owner: an import list may leave it out. Null for a
+    /// spelling the rewriter did not write, even one an author wrote alike,
+    /// and for a kind the owner does not declare.
     /// </summary>
     public static (VariantDomain Owner, string Kind)? RerootedKind(
         RejectionHandling handling, AstNode pattern, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
     {
-        if (pattern is not QualifiedIdentifierExpr { Parts.Count: >= 3 } path
+        if (pattern is not QualifiedIdentifierExpr { Parts.Count: >= 3, ReRootedOnTheSubjectUnion: true } path
             || !string.Equals(path.Parts[^2], "Variants", StringComparison.Ordinal)
             || ErrorDomainOfArm(handling, pattern, moduleLookup) is not { } owner
             || !string.Equals(QualifierOf(pattern), owner.Name, StringComparison.Ordinal)

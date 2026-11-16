@@ -318,9 +318,14 @@ public sealed class ForeignRejectionOwnerGridTests
     /// <summary>How the module of the <c>match</c> imports the module that
     /// declares the alias and the owner its check names. A whole import lets
     /// the arm name the owner bare; an import that leaves the owner out
-    /// names it through the import's qualifier.</summary>
+    /// names it through the import's qualifier. The owner may also come from
+    /// a third module that the module of the <c>match</c> does not import;
+    /// the arm then names the kind bare.</summary>
     private static readonly string[] CrossModuleImports =
-        ["whole import", "import that hides the owner", "import that hides the owner, one owner"];
+        [
+            "whole import", "import that hides the owner", "import that hides the owner, one owner",
+            "owner from a module the consumer does not import",
+        ];
 
     public static TheoryData<string, string> CrossModuleCells()
     {
@@ -333,7 +338,7 @@ public sealed class ForeignRejectionOwnerGridTests
 
     [Fact]
     public void TheCrossModulePopulation_IsEveryOwnerUnderEveryImport() =>
-        Assert.Equal(9, CrossModuleCells().Count);
+        Assert.Equal(12, CrossModuleCells().Count);
 
     /// <summary>
     /// The handling form over an alias of another module: the alias's check
@@ -370,9 +375,13 @@ public sealed class ForeignRejectionOwnerGridTests
                   }
 
                 """;
-        var (importLine, arm) = import == "whole import"
-            ? ("import Fro.Lib", $"{name}.Low")
-            : ("import Fro.Lib as L { Other }", $"L.{name}.Low");
+        var thirdModule = import == "owner from a module the consumer does not import";
+        var (importLine, arm) = import switch
+        {
+            "whole import" => ("import Fro.Lib", $"{name}.Low"),
+            _ when thirdModule => ("import Fro.Lib { Other }", "Low"),
+            _ => ("import Fro.Lib as L { Other }", $"L.{name}.Low"),
+        };
         var g = twoOwners
             ? $$"""
                 pure G(i: Integer): Integer
@@ -402,8 +411,15 @@ public sealed class ForeignRejectionOwnerGridTests
                   };
                 }
                 """;
-        var (_, rows) = CompileAndRun(
-            [$"module Fro.An\n\n{importLine}\n\n{g}\n", $"module Fro.Lib\n\n{OwnerDeclarations(owner)}{other}"]);
+        List<string> sources = thirdModule
+            ?
+            [
+                $"module Fro.An\n\n{importLine}\n\n{g}\n",
+                $"module Fro.Lib\n\nimport Fro.Base {{ {name} }}\n\n{other}",
+                $"module Fro.Base\n\n{OwnerDeclarations(owner)}",
+            ]
+            : [$"module Fro.An\n\n{importLine}\n\n{g}\n", $"module Fro.Lib\n\n{OwnerDeclarations(owner)}{other}"];
+        var (_, rows) = CompileAndRun(sources);
         Assert.Equal(
             Enumerable.Repeat("Pass", (owner == "declared error" ? 0 : 2) + (twoOwners ? 6 : 4)), rows);
     }
@@ -501,6 +517,163 @@ public sealed class ForeignRejectionOwnerGridTests
         Assert.Equal(
             [("TRULIC2098", "Pattern 'Low' is a variant of 'Code', not of 'Shape' — the declared union of match "
                 + "subject 's'. The arm can never match; qualify it with 'Shape' or remove it.")],
+            errors);
+    }
+
+    /// <summary>
+    /// A kind arm spelled <c>Owner.Variants.Kind</c> by its author names
+    /// nothing (TRULIC2157): only the spelling the rewriter writes, once the
+    /// arm's qualifier names the owner, is read against the owner the
+    /// handling form carries. Over a function call, an alias call of this
+    /// module, and an alias call of another module whose owner the import
+    /// leaves out.
+    /// </summary>
+    [Theory]
+    [InlineData("function call")]
+    [InlineData("alias call")]
+    [InlineData("alias call of another module")]
+    public void AKindArmItsAuthorSpellsThroughVariants_NamesNothing(string subject)
+    {
+        var sources = subject switch
+        {
+            "function call" => new List<string>
+            {
+                """
+                module Fro.An
+
+                error MathError {
+                  Bad
+                }
+
+                pure F(i: Integer): Integer
+                  rejects MathError.Bad
+                  verify "f" {
+                    (1) == 1
+                    (0) rejects MathError.Bad
+                  }
+                {
+                  if (i == 0) { reject MathError.Bad; }
+                  return i;
+                }
+
+                pure G(i: Integer): Integer
+                  verify "g" {
+                    (5) == 5
+                    (0) == -1
+                  }
+                {
+                  return match F(i) {
+                    Junk.MathError.Variants.Bad => -1
+                    o => o
+                  };
+                }
+                """,
+            },
+            "alias call" => new List<string>
+            {
+                $$"""
+                module Fro.An
+
+                {{Code}}pure G(i: Integer): Integer
+                  verify "g" {
+                    (5) == 5
+                    (0) == -1
+                  }
+                {
+                  return match Code(i) {
+                    Junk.Code.Variants.Low => -1
+                    o => o.Value
+                  };
+                }
+                """,
+            },
+            _ => new List<string>
+            {
+                """
+                module Fro.An
+
+                import Fro.Lib as L { Other }
+
+                pure G(i: Integer): Integer
+                  verify "g" {
+                    (5) == 5
+                    (0) == -1
+                    (100) == -2
+                  }
+                {
+                  return match Other(i) {
+                    Junk.Code.Variants.Low => -1
+                    Other.Big => -2
+                    o => o.Value
+                  };
+                }
+                """,
+                $"module Fro.Lib\n\n{Code}{CrossModuleOther}",
+            },
+        };
+        var written = subject == "function call" ? "Junk.MathError.Variants.Bad" : "Junk.Code.Variants.Low";
+        var errors = SemanticAnalyzer.Analyze([.. sources.Select(TrulicParser.Parse)]).Diagnostics
+            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => (d.Code, d.Message))
+            .ToList();
+        Assert.Equal([("TRULIC2157", $"`{written}` names nothing here")], errors);
+    }
+
+    /// <summary>
+    /// A local alias beside an import of a same-named one is TRULIC2003. When
+    /// the alias's checks then name both, the handling form has two owners
+    /// of one name; an arm qualified by that name is judged against neither,
+    /// so it draws no second refusal that would name its own owner as
+    /// foreign.
+    /// </summary>
+    [Fact]
+    public void TwoOwnersOfOneName_InAModuleTheConflictRefuses_AddNoRefusalAtTheArm()
+    {
+        var sources = new List<string>
+        {
+            """
+            module Fro.An
+
+            import Fro.Lib as L
+
+            type Code: Integer
+              check value < 100 rejects High
+              verify "c" {
+                (1) == 1
+                (100) rejects High
+              }
+
+            type Mine: Integer
+              check value < 100 rejects Code.High
+              check value > 0 rejects L.Code.Low
+              verify "m" {
+                (1) == 1
+                (100) rejects Code.High
+                (0) rejects L.Code.Low
+              }
+
+            pure G(i: Integer): Integer
+              verify "g" {
+                (5) == 5
+                (0) == -1
+                (100) == -2
+              }
+            {
+              return match Mine(i) {
+                L.Code.Low => -1
+                Code.High => -2
+                o => o.Value
+              };
+            }
+            """,
+            $"module Fro.Lib\n\n{Code}",
+        };
+        var errors = SemanticAnalyzer.Analyze([.. sources.Select(TrulicParser.Parse)]).Diagnostics
+            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => (d.Code, d.Message, d.Location.Line))
+            .ToList();
+        Assert.Equal(
+            [("TRULIC2003", "Imported type 'Code' conflicts with an existing declaration", 3)],
             errors);
     }
 
