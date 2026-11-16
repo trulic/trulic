@@ -1582,7 +1582,7 @@ public sealed partial class TypeChecker
     private void CheckInlineRejectionNames(TypeAliasDecl alias) =>
         CheckInlineRejectionNames("Alias", alias.Name, alias.Checks,
             [.. Trulic.Compiler.CodeGen.TypeEmitter.ReservedNames,
-             .. Trulic.Compiler.CodeGen.TypeEmitter.GeneratedTypeNames(alias.Name, alias.Checks),
+             .. Trulic.Compiler.CodeGen.TypeEmitter.GeneratedTypeNames(alias.Name, alias.Checks, DeclaredOwner),
              .. Trulic.Compiler.CodeGen.TypeEmitter.InlineRejectionRecordMembers],
             "is a name the alias already has as a type");
 
@@ -1606,7 +1606,7 @@ public sealed partial class TypeChecker
             _ => throw new InvalidOperationException(),
         };
         var taken = new HashSet<string>(reserved, StringComparer.Ordinal) { "CompareTo" };
-        taken.UnionWith(Trulic.Compiler.CodeGen.TypeEmitter.GeneratedTypeNames(owner.Name, owner.Checks));
+        taken.UnionWith(Trulic.Compiler.CodeGen.TypeEmitter.GeneratedTypeNames(owner.Name, owner.Checks, DeclaredOwner));
         taken.UnionWith(Trulic.Compiler.CodeGen.TypeEmitter.InlineRejectionRecordMembers);
         foreach (var field in owner.Fields)
             taken.Add(field.Name);
@@ -1964,6 +1964,13 @@ public sealed partial class TypeChecker
     /// <summary>The functions the checked module calls by their bare name
     /// (<see cref="ModuleAnalysis.BareFunctionNames"/>).</summary>
     private HashSet<string> BareFunctionNames() => _activeAnalysis!.BareFunctionNames;
+
+    /// <summary>The rejection a check names, where its owner resolves
+    /// (<see cref="RejectionForms.DeclaredOwner"/>); without an analysis, as written.</summary>
+    private (RejectionForm Form, string Owner)? DeclaredOwner(CheckClause check) =>
+        _activeAnalysis is { } analysis
+            ? RejectionForms.DeclaredOwner(check, analysis.RejectionScope)
+            : RejectionForms.Resolve(check.RejectsExpr) is { } form ? (form, form.OwnerType ?? string.Empty) : null;
 
     // -----------------------------------------------------------------------
     // Rejection call-graph analysis

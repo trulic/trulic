@@ -33,7 +33,10 @@ internal static class HostMemberNameAnalyzer
     /// <param name="governedUnions">The key (<see cref="TransitionOwnership.Key"/>)
     /// of every union a shape's or an entity's block governs, across the
     /// compilation: such a union with no payload is a status column.</param>
-    public static IEnumerable<Diagnostic> Analyze(ModuleDecl module, IReadOnlyCollection<string> governedUnions)
+    /// <param name="scope">The scope the module resolves a written rejection
+    /// owner in: an owner it does not resolve is no owner of a nested type.</param>
+    public static IEnumerable<Diagnostic> Analyze(
+        ModuleDecl module, IReadOnlyCollection<string> governedUnions, RejectionScope scope)
     {
         foreach (var declaration in module.Declarations)
         {
@@ -51,7 +54,13 @@ internal static class HostMemberNameAnalyzer
             };
             if (kind is null || name is null || reserved is null)
                 continue;
-            var nested = GeneratedByChecks(declaration).ToList();
+            var nested = GeneratedByChecks(declaration, scope).ToList();
+            var generic = declaration switch
+            {
+                ShapeDecl shape => shape.TypeParams.Count > 0,
+                EntityDecl entity => entity.TypeParams.Count > 0,
+                _ => false,
+            };
             if (reserved.Contains(name) || GeneratedByTransitions(module, declaration, governedUnions).Contains(name))
                 yield return new Diagnostic(
                     DiagnosticCodes.HostMemberName,
@@ -71,10 +80,11 @@ internal static class HostMemberNameAnalyzer
                     declaration.Location);
             // A field is a member of the record too, so it may not take a name
             // the record declares (review N2: a field `Create` beside a check),
-            // or a nested type its checks generate. The table holds `Create`
-            // for a record without a check, so a check added later cannot
-            // break the field.
-            IReadOnlyCollection<string> declared = [.. reserved, .. nested];
+            // or a nested type its checks generate there. The table holds
+            // `Create` for a record without a check, so a check added later
+            // cannot break the field. A generic record's nested types sit on
+            // its companion class, apart from its fields.
+            IReadOnlyCollection<string> declared = generic ? reserved : [.. reserved, .. nested];
             foreach (var field in fields ?? [])
             {
                 if (string.Equals(field.Name, name, StringComparison.Ordinal))
@@ -85,17 +95,20 @@ internal static class HostMemberNameAnalyzer
                     yield return refusal;
             }
             // An example is a static member of the record's class, beside its
-            // fields and the members the record declares. A generic record's
-            // examples sit on its companion class, with the nested types.
-            var (examples, generic) = declaration switch
+            // fields, the members the record declares and the nested types its
+            // checks and its block generate. A generic record's examples sit on
+            // its companion class, with the nested types its checks generate; a
+            // generic block generates no `Command`.
+            var examples = declaration switch
             {
-                ShapeDecl shape => (shape.Examples, shape.TypeParams.Count > 0),
-                EntityDecl entity => (entity.Examples, entity.TypeParams.Count > 0),
-                _ => ((IReadOnlyList<ExampleBlock>)[], false),
+                ShapeDecl shape => shape.Examples,
+                EntityDecl entity => entity.Examples,
+                _ => (IReadOnlyList<ExampleBlock>)[],
             };
+            var byBlock = GeneratedByTransitions(module, declaration, governedUnions);
             IReadOnlyCollection<string> beside = generic
-                ? nested
-                : [.. declared, .. (fields ?? []).Select(f => f.Name)];
+                ? [.. nested, .. byBlock]
+                : [.. declared, .. byBlock, .. (fields ?? []).Select(f => f.Name)];
             foreach (var example in examples)
             {
                 if (string.Equals(example.Name, name, StringComparison.Ordinal))
@@ -187,14 +200,19 @@ internal static class HostMemberNameAnalyzer
         };
 
     /// <summary>The nested types the checks of an alias, a shape or an entity
-    /// add to the type it emits as (<see cref="TypeEmitter.GeneratedTypeNames"/>).</summary>
-    private static IEnumerable<string> GeneratedByChecks(AstNode declaration) => declaration switch
+    /// add to the type it emits as (<see cref="TypeEmitter.GeneratedTypeNames"/>),
+    /// counting only the owners <paramref name="scope"/> resolves.</summary>
+    private static IEnumerable<string> GeneratedByChecks(AstNode declaration, RejectionScope scope)
     {
-        TypeAliasDecl alias => TypeEmitter.GeneratedTypeNames(alias.Name, alias.Checks),
-        ShapeDecl shape => TypeEmitter.GeneratedTypeNames(shape.Name, shape.Checks),
-        EntityDecl entity => TypeEmitter.GeneratedTypeNames(entity.Name, entity.Checks),
-        _ => [],
-    };
+        (RejectionForm Form, string Owner)? Named(CheckClause check) => RejectionForms.DeclaredOwner(check, scope);
+        return declaration switch
+        {
+            TypeAliasDecl alias => TypeEmitter.GeneratedTypeNames(alias.Name, alias.Checks, Named),
+            ShapeDecl shape => TypeEmitter.GeneratedTypeNames(shape.Name, shape.Checks, Named),
+            EntityDecl entity => TypeEmitter.GeneratedTypeNames(entity.Name, entity.Checks, Named),
+            _ => [],
+        };
+    }
 
     /// <summary>The members a declaration's <c>transitions</c> block, or a
     /// block that governs it, adds to the type it emits as.</summary>

@@ -209,7 +209,7 @@ public sealed class GeneratedMemberNameGridTests
         [("entity", "field")] = (23, 6),
         [("shape", "example")] = (25, 8),
         [("entity", "example")] = (26, 8),
-        [("shape with a block", "example")] = (0, 0),
+        [("shape with a block", "example")] = (17, 5),
     };
 
     /// <summary>

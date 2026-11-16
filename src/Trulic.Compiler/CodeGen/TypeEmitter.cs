@@ -82,16 +82,15 @@ public static class TypeEmitter
     /// for checks of more than one owner. A type may not declare a member of
     /// its own name, so the owner may not take one of these (TRULIC2169).
     /// </summary>
-    internal static IEnumerable<string> GeneratedTypeNames(string owner, IReadOnlyList<CheckClause> checks)
+    internal static IEnumerable<string> GeneratedTypeNames(
+        string owner, IReadOnlyList<CheckClause> checks, Func<CheckClause, (RejectionForm Form, string Owner)?> read)
     {
         if (InlineRejectionsOf(owner, checks) is not null)
         {
             yield return InlineRejectionType;
             yield return InlineVariantsHolder;
         }
-        if (AliasRejectionKinds.CreateRejectionOwners(owner, checks,
-                check => RejectionForms.Resolve(check.RejectsExpr) is { } form ? (form, form.OwnerType ?? string.Empty) : null)
-            is { Owners.Count: > 1, Unnamed: false })
+        if (AliasRejectionKinds.CreateRejectionOwners(owner, checks, read) is { Owners.Count: > 1, Unnamed: false })
             yield return CreateRejectionName;
     }
 
@@ -303,15 +302,11 @@ public static class TypeEmitter
                 : null);
         if (unnamed)
             return named.Count == 0 ? "string" : "object";
-        var owners = new List<RejectionUnionEmitter.Group>();
-        foreach (var (key, form) in named)
-        {
-            var group = key.Length == 0
+        var owners = named
+            .Select(entry => entry.Key.Length == 0
                 ? new RejectionUnionEmitter.Group(owner, InlineRejectionType)
-                : new RejectionUnionEmitter.Group(form.OwnerType!, key);
-            if (!owners.Any(o => string.Equals(o.Type, group.Type, StringComparison.Ordinal)))
-                owners.Add(group);
-        }
+                : new RejectionUnionEmitter.Group(entry.Form.OwnerType!, entry.Key))
+            .ToList();
         if (owners.Count == 1)
             return owners[0].Type;
         // An error named `Rejection` is a variant record beside the owner's

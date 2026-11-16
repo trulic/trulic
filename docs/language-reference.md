@@ -722,15 +722,19 @@ that names the owner's own rejection under the owner's name (`rejects
 Zed.Small` in `Zed`) names no second owner. Without the nested type the name is
 free: `type Rejection: Integer` whose checks name only `Fault.Low` compiles. A
 field of a shape or an entity may not take a nested type's name either,
-`TRULIC2169` at the field.
+`TRULIC2169` at the field. A generic record keeps the nested types on its
+non-generic companion class, apart from its fields, so there a field may take
+one of these names.
 
 An example is a static member of its record's class. A shape's or an entity's
 example may not take the record's own name, a field's name, a name the
-record's row of the table above lists, or a nested type's name: each is
-`TRULIC2169` at the example, and a second example of one name is `TRULIC2003`.
-A generic record keeps its examples on a non-generic companion class beside
-the nested types, so there only the record's name and the nested types are
-refused: `example K` beside a field `K` compiles. An example may take the name
+record's row of the table above lists (`Create` too, with or without a
+check), a nested type's name, or the `Command` its `transitions` block
+generates: each is `TRULIC2169` at the example, and a second example of one
+name is `TRULIC2003`. An example named like a transition (`example Go`)
+compiles. A generic record keeps its examples on a non-generic companion class
+beside the nested types, so there only the record's name and the nested types
+are refused: `example K` beside a field `K` compiles. An example may take the name
 of a member `object` gives, such as `GetType`.
 
 A shape's or an entity's field, a case's payload field, and a transition

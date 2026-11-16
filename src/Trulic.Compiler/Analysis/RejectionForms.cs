@@ -414,6 +414,19 @@ internal static class RejectionForms
         return null;
     }
 
+    /// <summary>The rejection <paramref name="check"/> names and its owner's
+    /// identity, the declaration <see cref="WrittenOwner"/> resolves (the empty
+    /// string for an inline name), or null where the check names none or
+    /// writes an owner <paramref name="scope"/> does not resolve (already
+    /// TRULIC2001), so such a check names no owner a count can read.</summary>
+    internal static (RejectionForm Form, string Owner)? DeclaredOwner(CheckClause check, RejectionScope scope) =>
+        Resolve(check.RejectsExpr) switch
+        {
+            { Owner: null } inline => (inline, string.Empty),
+            { } form when WrittenOwner(form, scope) is { } owner => (form, $"{owner.DeclaringModule}.{owner.Name}"),
+            _ => null,
+        };
+
     /// <summary>
     /// The domain a rejection owner's NAME denotes: a declared error the
     /// module can see, a built-in error union, or the inline rejections of a

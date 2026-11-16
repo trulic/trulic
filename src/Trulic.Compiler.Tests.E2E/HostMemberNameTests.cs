@@ -41,7 +41,9 @@ public class HostMemberNameTests
                 _ => null,
             })
             .Single(c => c is not null)!;
-        return new(declaration, [.. reserved, .. TypeEmitter.GeneratedTypeNames("Sample", checks)], ownMembers);
+        var named = TypeEmitter.GeneratedTypeNames("Sample", checks,
+            check => RejectionForms.Resolve(check.RejectsExpr) is { } form ? (form, form.OwnerType ?? string.Empty) : null);
+        return new(declaration, [.. reserved, .. named], ownMembers);
     }
 
     private static readonly Dictionary<string, Kind> Kinds = new(StringComparer.Ordinal)
