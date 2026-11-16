@@ -6,12 +6,12 @@ module App
 //
 // The call is now a match over a rejecting call, which the emitter lowers as the
 // handling form (language reference §4.2), so the literal arms read the success
-// value and the row runs. The fallback arm stays, because a kind no arm names
-// still reaches it.
+// value in raw emission. Production analysis stops at the missing kind, so no row runs.
+// The raw emitter retains its fallback for that kind.
 //
 // Analysis reads `it(args)` as a call to the function under test too, so it
 // judges the same handling form: the arms leave the kind `Bad` uncovered, which
-// is the warning TRULIC2077. Over an emitting subject the call has no handling
+// is error TRULIC2077. Over an emitting subject the call has no handling
 // form and the row carries no intents, so it is TRULIC2141;
 // `SubjectApplicationEmissionPhaseE2ETests` holds that whole grid.
 
