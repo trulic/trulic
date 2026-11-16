@@ -1668,16 +1668,16 @@ internal sealed class DocumentSymbolWalker
                 var ctorKey = variantOf(targetId.Name);
                 if (ctorKey is not null)
                     AddRefAt(ctorKey, targetId.Location, targetId.Name, UsageKind.InPattern);
-                // Pattern args are bindings, not references — handled by CollectPatternLocals
+                WalkPayload(call.Arguments);
                 break;
 
             case CallExpr { Target: QualifiedIdentifierExpr qualified } call2:
                 WalkQualified(qualified, isCallTarget: true);
-                foreach (var arg in call2.Arguments)
-                {
-                    if (arg is not IdentifierExpr)
-                        WalkExpr(arg);
-                }
+                WalkPayload(call2.Arguments);
+                break;
+
+            case SomeExpr some:
+                WalkSubPattern(some.Value);
                 break;
 
             case QualifiedIdentifierExpr qualified2:
@@ -1686,6 +1686,12 @@ internal sealed class DocumentSymbolWalker
 
             case ConstructExpr { Type.Name.Length: > 0 } record:
                 WalkRecordPattern(record, variantOf);
+                break;
+
+            // A destructure with no head (`In: { A: 1 }`) reads the fields of
+            // its position's type, as the typing pass types it.
+            case ConstructExpr { Bare: true } headless:
+                WalkRecordPatternFields(headless, null, "", _analysis.Typed.TypeOf(headless));
                 break;
 
             default:
@@ -1730,42 +1736,65 @@ internal sealed class DocumentSymbolWalker
         WalkRecordPatternFields(record, variantKey, variantName, read);
     }
 
-    /// <summary>The fields a named-record pattern writes: of the inline case
+    /// <summary>The fields a record pattern writes: of the inline case
     /// <paramref name="variantKey"/> of the union <paramref name="read"/>, or,
-    /// with no case, of the shape or entity <paramref name="read"/> is. Each
+    /// with no case, of the shape or entity <paramref name="read"/> is. A path
+    /// (<c>In.A: 1</c>) names each segment where the source wrote it, so the
+    /// walk reads the fields as written and steps through each segment's
+    /// type; the parser's destructure for the path is not walked. Each
     /// sub-pattern is walked over its field's own type.</summary>
     private void WalkRecordPatternFields(
         ConstructExpr record, SymbolKey? variantKey, string variantName, BoundType? read)
     {
         var searchFrom = record.Type!.Location;
-        foreach (var assignment in record.Assignments)
+        foreach (var assignment in record.WrittenAssignments ?? record.Assignments)
         {
-            if (assignment.Path.Count != 1)
+            if (assignment.Path.Count == 0)
                 continue;
-            var field = assignment.Path[0];
-            var key = variantKey is not null
-                ? new SymbolKey(SymbolKind.Field, variantKey.Module, variantName, field)
-                : read is not null ? FieldKeyOf(read, field) : null;
-            if (FindNameSpan(searchFrom, field) is { } span)
+            var held = read;
+            for (var i = 0; i < assignment.Path.Count; i++)
             {
-                searchFrom = new SourceLocation(span.Line, span.Column + span.Length);
-                if (key is not null)
-                    _references.Add(new SymbolReference(key, span, UsageKind.InPattern));
+                var field = assignment.Path[i];
+                var ofCase = i == 0 && variantKey is not null;
+                var key = ofCase
+                    ? new SymbolKey(SymbolKind.Field, variantKey!.Module, variantName, field)
+                    : held is not null ? FieldKeyOf(held, field) : null;
+                var from = assignment.PartSpans is { } spans && i < spans.Count ? spans[i].Start : searchFrom;
+                if (FindNameSpan(from, field) is { } span)
+                {
+                    searchFrom = new SourceLocation(span.Line, span.Column + span.Length);
+                    if (key is not null)
+                        _references.Add(new SymbolReference(key, span, UsageKind.InPattern));
+                }
+                held = held is null ? null
+                    : ofCase ? PayloadSlot(record, field) ?? CaseFieldType(held, variantName, field)
+                    : FieldTypeOf(held, field);
             }
-            var fieldType = read is null ? null
-                : variantKey is not null ? CaseFieldType(read, variantName, field)
-                : FieldTypeOf(read, field);
+            var fieldType = held;
             WalkPattern(assignment.Value, name => fieldType is null ? null : VariantKeyOf(fieldType, name));
         }
     }
 
+    /// <summary>The type the typing pass records for the pattern at a case's
+    /// payload field <paramref name="field"/>, which a path's head shares
+    /// with the destructure the parser builds for it: the field's type at
+    /// the instance the arm matches.</summary>
+    private BoundType? PayloadSlot(ConstructExpr record, string field) =>
+        record.Assignments.FirstOrDefault(a => a.Path.Count == 1 && string.Equals(a.Path[0], field, StringComparison.Ordinal))
+            is { } assignment
+            ? _analysis.Typed.PatternSlotOf(assignment.Value)
+            : null;
+
     /// <summary>The type of a payload field of an inline case of
-    /// <paramref name="union"/>, read in the module that declares it.</summary>
+    /// <paramref name="union"/>, read in the module that declares it, at the
+    /// instance <paramref name="union"/> is (a generic union's <c>V: T</c> is
+    /// a <c>Box</c> over a <c>Gen&lt;Box&gt;</c>).</summary>
     private BoundType? CaseFieldType(BoundType union, string variantName, string field)
     {
         var (fields, module) = VariantFieldsOf(union, variantName);
         return fields?.FirstOrDefault(f => string.Equals(f.Name, field, StringComparison.Ordinal)) is { } declared
-            ? _analysis.BindTypeIn(declared.Type, module)
+            && _analysis.BindTypeIn(declared.Type, module) is { } bound
+            ? _analysis.Instantiated(bound, union)
             : null;
     }
 
@@ -1781,8 +1810,11 @@ internal sealed class DocumentSymbolWalker
     /// Returns false for a pattern that is not such a kind, which the general
     /// walk then takes.
     /// </summary>
-    private bool WalkHandlingKind(AstNode pattern, RejectionHandling handling, VariantDomain? errors)
+    private bool WalkHandlingKind(AstNode written, RejectionHandling handling, VariantDomain? errors)
     {
+        // `Bad b { … }` names the kind as `Bad { … }` does; the name is a
+        // local (CollectPatternLocals).
+        var pattern = ExpressionTypes.CaseOf(written);
         if (errors is not { DeclaringModule: { } module }
             || ExpressionTypes.IsWildcard(pattern)
             || RejectionSites.IsValueArm(handling, pattern)
@@ -1808,14 +1840,33 @@ internal sealed class DocumentSymbolWalker
             AddRefAt(variantKey, id.Location, id.Name, UsageKind.InPattern);
         else if (FindNameSpan(searchFrom, variant) is { } variantSpan)
             _references.Add(new SymbolReference(variantKey, variantSpan, UsageKind.InPattern));
-        // Positional arguments are bindings (CollectPatternLocals); any other
-        // sub-pattern is walked as an expression, as the general walk does.
         if (pattern is CallExpr positional)
-            foreach (var argument in positional.Arguments)
-                if (argument is not IdentifierExpr)
-                    WalkExpr(argument);
+            WalkPayload(positional.Arguments);
+        // A named kind's fields are the payload fields of the callee's error
+        // union, read in the module that declares it.
+        else if (pattern is ConstructExpr named)
+            WalkRecordPatternFields(named, variantKey, variant, _analysis.BindTypeIn(handling.Errors, handling.ErrorsModule));
         _inPattern = wasInPattern;
         return true;
+    }
+
+    /// <summary>The sub-patterns of a case's positional payload. A name
+    /// binds (CollectPatternLocals defines it); every other argument is a
+    /// pattern over its field.</summary>
+    private void WalkPayload(IReadOnlyList<AstNode> arguments)
+    {
+        foreach (var argument in arguments)
+            if (argument is not IdentifierExpr { Name: var name } || !ExpressionTypes.IsValueName(name))
+                WalkSubPattern(argument);
+    }
+
+    /// <summary>A sub-pattern walked over the type of the position it
+    /// matches, as the typing pass records it: a case it names is that
+    /// type's, and a record it destructures reads that type's fields.</summary>
+    private void WalkSubPattern(AstNode pattern)
+    {
+        var slot = _analysis.Typed.PatternSlotOf(pattern);
+        WalkPattern(pattern, name => slot is null ? null : VariantKeyOf(slot, name));
     }
 
     /// <summary>The variant of a handling form's error union that a kind
