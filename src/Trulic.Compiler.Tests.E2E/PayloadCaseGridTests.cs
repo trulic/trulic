@@ -141,24 +141,23 @@ public sealed class PayloadCaseGridTests
         Cells().Where(row => Cell(row) is { Dim: "positional", Payload: "two fields" } cell
             && PayloadCaseGrid.Expected(cell) is [{ Code: "TRULIC2067" }]);
 
-    /// <summary><c>compile fix</c> acts on each refused cell as the D45 subset
-    /// says (<see cref="PayloadCaseGrid.FixerRewrites"/>): every case here is
-    /// Right's, so it leaves the source as written.</summary>
+    /// <summary><c>compile fix</c> leaves each refused cell as written: every
+    /// case of these grids is Right's, another module's, so none is in the
+    /// D45 subset (<see cref="PayloadCaseGrid.FixerCell.Rewrites"/>).</summary>
     [Theory]
     [MemberData(nameof(PositionalRefusals))]
-    public void TheFixer_ActsOnAGridCell_AsTheSafeSubsetSays(
+    public void TheFixer_LeavesEveryRefusedGridCell_AsWritten(
         string dim, string spelling, string owners, string order, string slot, string payload, string kind)
     {
         var cell = new PayloadCaseGrid.Cell(spelling, owners, order, slot, payload, kind, dim);
         var (source, _) = PayloadCaseGrid.Consumer(cell);
         var system = new[] { PayloadCaseGrid.Left(cell), PayloadCaseGrid.Right(cell), source }.Select(TrulicParser.Parse).ToList();
-        Assert.False(PayloadCaseGrid.FixerRewrites(cell));
         Assert.Equal(source, VerifyGrammarRewriter.Rewrite(source, system).Output);
     }
 
     public static IEnumerable<object[]> FixerCells() =>
         PayloadCaseGrid.FixerCells().Select(cell =>
-            new object[] { cell.Spelling, cell.Declared, cell.TypeArguments, cell.Shape, cell.Other, cell.Slot });
+            new object[] { cell.Spelling, cell.Declared, cell.Generic, cell.TypeArguments, cell.Shape, cell.Other, cell.Slot });
 
     /// <summary>
     /// <c>compile fix</c> rewrites a positional two-field case exactly where the
@@ -169,9 +168,9 @@ public sealed class PayloadCaseGridTests
     [Theory]
     [MemberData(nameof(FixerCells))]
     public void TheFixer_RewritesExactlyTheSafeSubset(
-        string spelling, string declared, string typeArguments, bool shape, bool other, string slot)
+        string spelling, string declared, string generic, string typeArguments, bool shape, bool other, string slot)
     {
-        var cell = new PayloadCaseGrid.FixerCell(spelling, declared, typeArguments, shape, other, slot);
+        var cell = new PayloadCaseGrid.FixerCell(spelling, declared, generic, typeArguments, shape, other, slot);
         string[] sources = cell.Right is { } right ? [right, cell.Consumer] : [cell.Consumer];
         var result = VerifyGrammarRewriter.Rewrite(cell.Consumer, [.. sources.Select(TrulicParser.Parse)]);
 
@@ -271,7 +270,7 @@ public sealed class PayloadCaseGridTests
     })]
     [InlineData("Right.Status.Pair(1, 2)", new[]
     {
-        "TRULIC2067 (15,10) Variant 'Status.Pair' has 2 payload fields; write 'Status.Pair' by name, "
+        "TRULIC2067 (15,10) Variant 'Status.Pair' has 2 payload fields; write it by name, "
             + "with its fields X, Y, not positionally. A positional payload can silently swap two same-typed fields (ADR-0013).",
     })]
     [InlineData("Status.Pair { A: 1, B: 2 }", new string[0])]
@@ -460,7 +459,7 @@ public sealed class PayloadCaseGridTests
     /// <summary>The TRULIC2067 message for a two-field case: the case and its
     /// fields in prose, with no spelling to paste (D45).</summary>
     private static string Prose(string source, string marker, string variant, string fields) =>
-        $"TRULIC2067 {HeadAt(source, marker)} Variant '{variant}' has 2 payload fields; write '{variant}' by name, "
+        $"TRULIC2067 {HeadAt(source, marker)} Variant '{variant}' has 2 payload fields; write it by name, "
         + $"with its fields {fields}, not positionally. A positional payload can silently swap two same-typed fields (ADR-0013).";
 
     /// <summary><c>compile fix</c> leaves <paramref name="source"/> as written,
@@ -664,6 +663,44 @@ public sealed class PayloadCaseGridTests
         var source = GenericBox(value);
         Assert.Equal([Prose(source, "let p = ", "Box.Pair", "X, Y")], AnalysisErrors(source));
         TheFixerDeclines(source);
+    }
+
+    private static string BareGeneric(string cases, string value) => $$"""
+        module Probe.G
+
+        union Box<T> {
+          {{cases}}
+        }
+
+        pure F(): Integer
+          verify "ok" {
+            () == 1
+          }
+        {
+          let p = {{value}};
+          return 1;
+        }
+
+        """;
+
+    /// <summary>
+    /// A bare call of a generic union's case with no slot (R-R17, the review's
+    /// gph and gmix): the call and the brace infer the parameter differently,
+    /// so the bare brace the fixer would write is another error, TRULIC2157
+    /// where no field uses the parameter and TRULIC2115 where the brace takes
+    /// it from the first field. The message names the case in prose, and
+    /// <c>compile fix</c> leaves the call.
+    /// </summary>
+    [Theory]
+    [InlineData("Pair(X: Integer, Y: Integer)\n  Full(V: T)", "Pair(1, 2)", "Pair { X: 1, Y: 2 }", "TRULIC2157")]
+    [InlineData("Pair(X: T, Y: T)\n  Empty", "Pair(1, 2.5)", "Pair { X: 1, Y: 2.5 }", "TRULIC2115")]
+    public void ABareCallOfAGenericCase_IsNamedInProse_AndTheFixerDeclines(string cases, string value, string brace, string braceCode)
+    {
+        var source = BareGeneric(cases, value);
+        Assert.Equal([Prose(source, "let p = ", "Box.Pair", "X, Y")], AnalysisErrors(source));
+        TheFixerDeclines(source);
+
+        Assert.Contains(AnalysisErrors(BareGeneric(cases, brace)), error => error.StartsWith(braceCode, StringComparison.Ordinal));
     }
 
     private static string RowHead(string head) => $$"""

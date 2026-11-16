@@ -14,8 +14,9 @@ namespace Trulic.Compiler.Analysis;
 /// same-typed fields be silently swapped, the argument-order bug class named
 /// fields exist to remove. Positional stays legal at 0–1 fields, where nothing
 /// can be misordered. Produces <see cref="DiagnosticCodes.PositionalVariantConstruction"/>
-/// (TRULIC2067); <see cref="CollectSites"/> feeds the same locations to
-/// <c>compile fix</c>'s positional→named rewrite.
+/// (TRULIC2067); <see cref="CollectSites"/> feeds a subset of those
+/// locations, the ones D45 proves safe, to <c>compile fix</c>'s
+/// positional→named rewrite.
 /// </summary>
 public static class VariantConstructionAnalyzer
 {
@@ -191,7 +192,7 @@ public static class VariantConstructionAnalyzer
     /// </para>
     /// </summary>
     internal static string PositionalConstructionMessage(string owner, UnionVariant variant) =>
-        $"Variant '{owner}.{variant.Name}' has {variant.Fields.Count} payload fields; write '{owner}.{variant.Name}' "
+        $"Variant '{owner}.{variant.Name}' has {variant.Fields.Count} payload fields; write it "
         + $"by name, with its fields {string.Join(", ", variant.Fields.Select(f => f.Name))}, not positionally. "
         + "A positional payload can silently swap two same-typed fields (ADR-0013).";
 
@@ -338,8 +339,13 @@ public static class VariantConstructionAnalyzer
     /// with the case's field names, in declaration order over the module. It
     /// takes only the subset where that brace provably names the same case
     /// (D45): a bare call (which carries no type arguments) of a case its own
-    /// module declares, where no type of that name is in scope and no other
-    /// visible union or error declares the case. Given the modules of the
+    /// module declares, whose owner declares no type parameters, where no type
+    /// of that name is in scope and no other visible union or error declares
+    /// the case. A generic owner is left out because the call and the brace
+    /// infer its parameters differently: unslotted, a call of a case whose
+    /// fields do not use the parameter types, and its brace is TRULIC2157,
+    /// and a call that joins two field types is accepted where the brace takes
+    /// the first. Given the modules of the
     /// system, the case is the binder's (<see cref="PayloadCases"/>); without
     /// them, a module that imports another is left alone, since an imported
     /// union may declare the name. Every other site is left to its author,
@@ -359,6 +365,7 @@ public static class VariantConstructionAnalyzer
                     if (node is CallExpr { Target: IdentifierExpr bare } call
                         && cases.Of(call) is { Variant.Fields.Count: >= 2 } found
                         && string.Equals(found.Union.DeclaringModule, module.Name, StringComparison.Ordinal)
+                        && found.Union.TypeParameters.Count == 0
                         && analysis.BindType(TypeRef.Simple(bare.Name)) is null
                         && analysis.RejectionDomains.Domains.Count(domain =>
                             !string.Equals(domain.DeclaringModule, VariantDomains.BuiltInModule, StringComparison.Ordinal)
@@ -372,6 +379,11 @@ public static class VariantConstructionAnalyzer
         // Names a bare `Name(args)` could bind to instead of a variant: every
         // function and every type the module declares (Resolve declines them).
         var shadowing = BuildShadowingNames(module, null);
+        var generic = new HashSet<string>(
+            VariantDomains.BuildIndex([module]).Domains
+                .Where(domain => domain.TypeParameters.Count > 0)
+                .Select(domain => domain.Name),
+            StringComparer.Ordinal);
         foreach (var root in RootNodes(module))
         {
             foreach (var node in Descendants(root))
@@ -379,7 +391,7 @@ public static class VariantConstructionAnalyzer
                 if (node is not CallExpr { Target: IdentifierExpr } call)
                     continue;
                 var resolved = Resolve(call.Target, variants, shadowing);
-                if (resolved is null || resolved.Value.Variant.Fields.Count < 2)
+                if (resolved is null || resolved.Value.Variant.Fields.Count < 2 || generic.Contains(resolved.Value.Owner))
                     continue;
                 // A positional variant application always carries plain-expression
                 // arguments; the named record form parses as ConstructExpr, never

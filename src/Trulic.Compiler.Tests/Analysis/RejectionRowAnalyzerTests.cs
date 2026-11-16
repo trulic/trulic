@@ -301,7 +301,7 @@ public class RejectionRowAnalyzerTests
 
         Assert.Equal(construction.Code, expectation.Code);
         Assert.Equal(construction.Message, expectation.Message);
-        Assert.Contains("write 'MyErr.Boom' by name, with its fields X, Y", expectation.Message);
+        Assert.Contains("write it by name, with its fields X, Y", expectation.Message);
     }
 
     [Fact]

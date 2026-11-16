@@ -55,6 +55,28 @@ public class VerifyGrammarRewriterTests
         Assert.Equal(source, VerifyGrammarRewriter.Rewrite(source, [TrulicParser.Parse(source)]).Output);
     }
 
+    /// <summary>The fixer leaves a bare call of a generic union's case (D45,
+    /// R-R17): unslotted, the call and the brace infer the parameter
+    /// differently, so the brace may not build. With or without a system to
+    /// read.</summary>
+    [Fact]
+    public void ABarePositionalCaseOfAGenericUnion_IsLeftToItsAuthor()
+    {
+        var source = """
+            module Test
+            union Box<T> {
+              Pair(X: Integer, Y: Integer)
+              Full(V: T)
+            }
+            pure F(): Integer {
+              let p = Pair(1, 2);
+              return 1;
+            }
+            """;
+        Assert.Equal(source, VerifyGrammarRewriter.Rewrite(source).Output);
+        Assert.Equal(source, VerifyGrammarRewriter.Rewrite(source, [TrulicParser.Parse(source)]).Output);
+    }
+
     [Fact]
     public void ColonlessComparison_IsRewritten_WithInsertedColon()
     {
