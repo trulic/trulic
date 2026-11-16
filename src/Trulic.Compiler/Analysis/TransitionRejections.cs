@@ -21,21 +21,92 @@ internal static class TransitionRejections
     /// from the state (<c>rejects NotAllowed</c>).</summary>
     internal const string NotAllowed = "NotAllowed";
 
-    /// <summary>The distinct domain error union names a block's arrows reject,
-    /// in declaration order, after the union's a decorating block passes on
-    /// (<see cref="TransitionsBlock.LentErrorUnion"/>). Empty when the block
-    /// rejects nothing.</summary>
-    internal static IReadOnlyList<string> BlockErrorUnions(TransitionsBlock block)
+    /// <summary>
+    /// The distinct errors a block's channel carries, in declaration order:
+    /// the union's a decorating block passes on
+    /// (<see cref="TransitionsBlock.LentErrorUnion"/>), then the error of each
+    /// payload (<see cref="ErrorOf"/>). Empty when the block rejects nothing.
+    /// <paramref name="analysis"/> types the tree <paramref name="block"/>
+    /// belongs to, so a rewrite reads its own table.
+    /// </summary>
+    internal static IReadOnlyList<VariantDomain> BlockErrors(TransitionsBlock block, ModuleAnalysis analysis)
     {
-        // A decorating block passes on its union's channel (#744, Q5).
-        var unions = block.LentErrorUnion is { } lent ? new List<string> { lent } : new List<string>();
-        foreach (var payload in RejectionPayloads(block))
+        var errors = new List<VariantDomain>();
+        void Add(VariantDomain? error)
         {
-            var union = ErrorUnionOf(payload);
-            if (union is not null && !unions.Contains(union))
-                unions.Add(union);
+            if (error is not null && !errors.Any(known => known.SameAs(error)))
+                errors.Add(error);
         }
-        return unions;
+        // A decorating block passes on its union's channel (#744, Q5). The
+        // union's block writes static owners only, and TransitionDecoration
+        // refuses a block whose module sees another declaration by that name.
+        if (block.LentErrorUnion is { } lent)
+            Add(RejectionForms.ErrorDomainFor(lent, analysis.RejectionDomains));
+        foreach (var payload in RejectionPayloads(block))
+            Add(ErrorOf(payload, analysis));
+        return errors;
+    }
+
+    /// <summary>
+    /// The error a block's arrows reject, or null when it rejects nothing.
+    /// When the block rejects more than one (a TRULIC2056 error) the first is
+    /// chosen defensively: analysis has already failed the build.
+    /// </summary>
+    internal static VariantDomain? BlockError(TransitionsBlock block, ModuleAnalysis analysis) =>
+        BlockErrors(block, analysis) is { Count: > 0 } errors ? errors[0] : null;
+
+    /// <summary>
+    /// The error one rejection payload adds to its block's channel, judged on
+    /// the binder's typed table. A payload the binder reads as a value
+    /// (<see cref="ReadsAValue"/>, language reference "Qualified names") adds
+    /// the declared error its type is, through any alias chain and in the
+    /// module that declares it (<see cref="ValueError"/>); a value of any
+    /// other type adds none, and the type checker refuses it (TRULIC2103). A
+    /// static form adds the owner it writes, judged in the module's scope
+    /// (<see cref="RejectionForms.WrittenOwner"/>). Null where neither
+    /// answers; the owner or member rule then reports the payload.
+    /// </summary>
+    internal static VariantDomain? ErrorOf(AstNode payload, ModuleAnalysis analysis)
+    {
+        if (ReadsAValue(payload, analysis.Typed))
+            return analysis.Typed.TypeOf(payload) is { } value ? ValueError(value, analysis) : null;
+        return RejectionForms.Resolve(payload) is { Owner: not null } form
+            ? RejectionForms.WrittenOwner(form, analysis.RejectionScope)
+            : null;
+    }
+
+    /// <summary>The declared error a value of <paramref name="type"/> is,
+    /// through its alias chain, or null for any other type: a built-in error
+    /// has no declaration a transition can reject with.</summary>
+    internal static VariantDomain? ValueError(BoundType type, ModuleAnalysis analysis) =>
+        analysis.VariantDomainOf(type, analysis.VariantInjectionScope()) is { IsError: true, DeclaringModule: not null } error
+            ? error
+            : null;
+
+    /// <summary>Whether the binder reads <paramref name="payload"/> as a field's
+    /// value: a member path whose head the table binds to a field of the
+    /// record, or a call on one, rather than an owner and its member. An
+    /// emitting rewrite roots a field path on <c>self</c>. A path headed by a
+    /// parameter keeps the owner reading, which the transition rules refuse
+    /// (TRULIC2001, or TRULIC2165 for a parameter named like the error).</summary>
+    internal static bool ReadsAValue(AstNode payload, Binding.TypedModule typed) =>
+        (payload is CallExpr call ? call.Target : payload) switch
+        {
+            MemberAccessExpr => true,
+            QualifiedIdentifierExpr path => typed.PathHeadSymbolOf(path) is Binding.Symbol.Field,
+            _ => false,
+        };
+
+    /// <summary>The names the static payloads of a block write as their
+    /// owner, after the union's a decorating block passes on: what the
+    /// transition rules check names a declared error in scope.</summary>
+    internal static IReadOnlyList<string> WrittenOwnerNames(TransitionsBlock block, ModuleAnalysis analysis)
+    {
+        var names = block.LentErrorUnion is { } lent ? new List<string> { lent } : new List<string>();
+        foreach (var payload in RejectionPayloads(block))
+            if (!ReadsAValue(payload, analysis.Typed) && ErrorUnionOf(payload) is { } name && !names.Contains(name))
+                names.Add(name);
+        return names;
     }
 
     /// <summary>Every author rejection a block declares, in source order: each
@@ -52,18 +123,6 @@ internal static class TransitionRejections
             if (entry.OtherwiseRejects is { } otherwise)
                 yield return otherwise;
         }
-    }
-
-    /// <summary>
-    /// The author's error union a block's arrows reject, or null when it
-    /// rejects nothing. When the block rejects more than one union (a
-    /// TRULIC2056 error) the first is chosen defensively — analysis has
-    /// already failed the build.
-    /// </summary>
-    internal static string? BlockErrorType(TransitionsBlock block)
-    {
-        var unions = BlockErrorUnions(block);
-        return unions.Count == 0 ? null : unions[0];
     }
 
     /// <summary>Whether a <c>rejects</c> row names the block's own

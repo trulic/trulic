@@ -397,17 +397,17 @@ public sealed class SemanticAnalyzer
             foreach (var shape in module.Declarations.OfType<ShapeDecl>())
             {
                 if (shape.Transitions is not null)
-                    AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckExhaustiveness(shape, table, entered, calls));
+                    AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckExhaustiveness(shape, table, entered, calls, analyses.For(module)));
             }
             foreach (var entity in module.Declarations.OfType<EntityDecl>())
             {
                 if (entity.Transitions is not null)
-                    AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckExhaustiveness(entity, table, entered, calls));
+                    AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckExhaustiveness(entity, table, entered, calls, analyses.For(module)));
             }
             foreach (var union in module.Declarations.OfType<UnionDecl>())
             {
                 if (union.Transitions is not null)
-                    AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckExhaustiveness(union, table, entered, calls));
+                    AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckExhaustiveness(union, table, entered, calls, analyses.For(module)));
             }
         }
 
@@ -581,7 +581,7 @@ public sealed class SemanticAnalyzer
             // The PROJECT set, for the reason `RejectionRowAnalyzer.Analyze`
             // states; probes/989-injected-member-named-in-its-declaring-module
             // holds it.
-            AddModuleDiagnostics(module.Name, RejectionRowAnalyzer.Analyze(module, modules));
+            AddModuleDiagnostics(module.Name, RejectionRowAnalyzer.Analyze(module, modules, rewrittenAnalysis));
             AddModuleDiagnostics(module.Name, VerifyExpectationAnalyzer.Analyze(module));
             AddModuleDiagnostics(module.Name, SubjectKeywordAnalyzer.Analyze(module));
             AddModuleDiagnostics(module.Name, VerifyRowLabelAnalyzer.Analyze(

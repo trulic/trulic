@@ -1727,9 +1727,9 @@ public sealed partial class TypeChecker
     /// <paramref name="fields"/> are the record's whose check or block writes
     /// the heads: a head one of them names is that field ("Qualified names"),
     /// not an owner, and the member rule judges the path (TRULIC2123). A
-    /// transition may reject with a declared error a field holds, so
-    /// <paramref name="valueRejects"/> is set there; a record's check rejects
-    /// with a rejection only (<see cref="FieldHeadedRejection"/>).
+    /// transition may reject with a value of a declared error a field holds,
+    /// so <paramref name="valueRejects"/> is set there; a record's check
+    /// rejects with a rejection only (<see cref="FieldHeadedRejection"/>).
     /// </summary>
     private void CheckWrittenOwners(
         string subject, IEnumerable<AstNode> heads, bool ownerNamedElsewhere = false,
@@ -1781,27 +1781,41 @@ public sealed partial class TypeChecker
     private HashSet<SourceLocation>? _ownerReported;
 
     /// <summary>
-    /// A record check's rejection that reads a field
+    /// A rejection that reads a field
     /// (<see cref="RejectionForms.FieldHeaded"/>). Where a segment of the path
-    /// names no member, the member rule refuses it (TRULIC2123), as in a
-    /// transition, and this answers null. Where the whole path reads a value,
-    /// a record's check rejects with a rejection, not a value. A transition
-    /// accepts a value only when its type is a declared error.
+    /// names no member, the member rule refuses it (TRULIC2123), and this
+    /// answers null. Where the whole path reads a value, a record's check
+    /// rejects with a rejection, not a value (TRULIC2123). A transition
+    /// rejects with the value when its type is a declared error, through any
+    /// alias chain (<see cref="TransitionRejections.ValueError"/>), and any
+    /// other value is its non-error rejection, TRULIC2103.
     /// </summary>
     private static Diagnostic? FieldHeadedRejection(
-        RejectionForm form, FieldDecl field, string subject, AstNode head, ModuleAnalysis analysis, bool valueRejects) =>
-        analysis.Typed.TypeOf(head) is { } value
-        && (!valueRejects || analysis.DeclarationOf(value)?.Declaration is not ErrorDecl)
-            ? new Diagnostic(
+        RejectionForm form, FieldDecl field, string subject, AstNode head, ModuleAnalysis analysis, bool valueRejects)
+    {
+        if (analysis.Typed.TypeOf(head) is not { } value)
+            return null;
+        if (!valueRejects)
+            return new Diagnostic(
                 DiagnosticCodes.UndeclaredMember,
-                $"Rejection '{form.Spelling}' in {subject} reads its field '{field.Name}', a value; "
-                    + (valueRejects ? "a transition rejects with a declared error." : "a check rejects with a rejection."),
+                $"Rejection '{form.Spelling}' in {subject} reads its field '{field.Name}', a value; a check rejects with a rejection.",
                 DiagnosticSeverity.Error,
                 head.Location)
             {
                 Help = $"Rename the field or the error '{field.Name}'.",
-            }
-            : null;
+            };
+        if (TransitionRejections.ValueError(value, analysis) is not null)
+            return null;
+        return new Diagnostic(
+            DiagnosticCodes.NonErrorTransitionRejectionType,
+            $"Rejection '{form.Spelling}' in {subject} reads its field '{field.Name}', a value of type "
+                + $"'{value.Type.Format()}', which is not a declared error; a transition rejects with a declared error.",
+            DiagnosticSeverity.Error,
+            head.Location)
+        {
+            Help = $"Reject with a member of a declared error, or rename the field or the error '{field.Name}'.",
+        };
+    }
 
     /// <summary>
     /// A transitions block declares no error type: its error is the one its

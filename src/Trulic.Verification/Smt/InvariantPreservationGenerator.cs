@@ -102,7 +102,7 @@ internal static class InvariantPreservationGenerator
     {
         var targetField = transitions.TargetField;
         var record = CheckedType.OfRecord(host)!;
-        var blockError = TransitionRejections.BlockErrorType(transitions);
+        var blockError = TransitionRejections.BlockError(transitions, analysis)?.Name;
 
         // The arrows a transition's name has before each entry's, so the
         // overloads of one name (#744: a decorating block takes each overload

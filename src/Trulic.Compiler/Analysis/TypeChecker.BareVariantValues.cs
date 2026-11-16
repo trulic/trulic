@@ -484,7 +484,8 @@ public sealed partial class TypeChecker
     /// The expected side of a verify row: <c>== value</c> / <c>is value</c>
     /// against the row's result type, each <c>is { Field: value }</c> item
     /// against that field, a <c>rejects</c> payload against the fields of the
-    /// member it names in <paramref name="rejectsChannel"/>, and the
+    /// member it names in <paramref name="rejectsChannel"/> (resolved as
+    /// <paramref name="rejectsChannels"/> where the caller holds it), and the
     /// constructions nested in any of them or in an <c>emits</c> event. Read for
     /// the bare-variant rule alone; the foreign-variant rule declines this side
     /// (see <see cref="CheckVerifyRowInputs"/>).
@@ -500,7 +501,8 @@ public sealed partial class TypeChecker
         IReadOnlyDictionary<string, string>? rowScope = null,
         string rowKind = "verify",
         bool patternItemsChecked = false,
-        FunctionDecl? subject = null)
+        FunctionDecl? subject = null,
+        ChannelSet? rejectsChannels = null)
     {
         var emptyScope = rowScope ?? new Dictionary<string, string>(StringComparer.Ordinal);
         void CheckNested(AstNode value)
@@ -513,7 +515,7 @@ public sealed partial class TypeChecker
         {
             if (expected.RejectsValue is { } rejected)
             {
-                CheckRejectionPayload(rejected, rejectsChannel, emptyScope, subject);
+                CheckRejectionPayload(rejected, rejectsChannel, emptyScope, subject, rejectsChannels);
                 CheckNested(rejected);
             }
             if (expected.EmitsValues is { } emitted)
@@ -564,14 +566,17 @@ public sealed partial class TypeChecker
     /// — every channel of a function's clause, as the row's own check and its
     /// manifest read.</summary>
     private void CheckRejectionPayload(
-        AstNode rejected, string? channel, IReadOnlyDictionary<string, string> scope, FunctionDecl? subject)
+        AstNode rejected, string? channel, IReadOnlyDictionary<string, string> scope, FunctionDecl? subject,
+        ChannelSet? channels = null)
     {
         if (channel is null)
             return;
         _rejectionScope ??= RejectionScope.For(_currentModule!, _allModules ?? []);
         var target = subject is not null
             ? RejectionForms.ResolveTarget(rejected, RejectionChannels.Of(subject, _rejectionScope.Value.Domains), _rejectionScope.Value)
-            : RejectionForms.ResolveTarget(rejected, channel, _rejectionScope.Value);
+            : channels is not null
+                ? RejectionForms.ResolveTarget(rejected, channels, _rejectionScope.Value)
+                : RejectionForms.ResolveTarget(rejected, channel, _rejectionScope.Value);
         if (target.Kind is not (RejectionTargetKind.Resolved or RejectionTargetKind.ForeignOwner)
             || target.Domain is not { } domain
             || target.Member is not { } member)

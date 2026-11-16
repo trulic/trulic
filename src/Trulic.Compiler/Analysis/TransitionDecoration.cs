@@ -41,9 +41,10 @@ public static class TransitionDecoration
     /// graph, is TRULIC2002; a member adding to a creation transition is
     /// TRULIC2163; a shape parameter named as one of the union's is TRULIC2003.
     /// A type the union's transitions take or reject that the block's module
-    /// does not see as the union's module does is TRULIC2001, and a block
-    /// that rejects another error union than the union's transitions do is
-    /// TRULIC2056, both at the block.
+    /// does not see as the union's module does is TRULIC2001 at the block. A
+    /// block that rejects another error than the union's transitions do is
+    /// TransitionAnalyzer's TRULIC2056, judged once the typed table reads the
+    /// clauses.
     /// </summary>
     public static IReadOnlyList<ModuleDiagnostic> Check(IReadOnlyList<ModuleDecl> modules)
     {
@@ -210,25 +211,10 @@ public static class TransitionDecoration
                 $"import it: `import {declaring.Name} {{ {simple} }}`");
         }
 
-        // One error channel per block: the shape's entries pass on the
-        // union's, so the shape's clauses reject the error union the union's
-        // block rejects, when it rejects one.
-        var inherited = TransitionRejections.BlockErrorUnions(graph);
-        if (inherited.Count == 1)
-        {
-            foreach (var check in block.Entries.SelectMany(e => e.Clauses?.Checks ?? []))
-            {
-                if (TransitionRejections.ErrorUnionOf(check.RejectsExpr) is not { } own || own == inherited[0])
-                    continue;
-                yield return Error(DiagnosticCodes.MixedTransitionRejectionUnions,
-                    $"the `transitions on {block.TargetField}` block of {owner} rejects {own}, but union '{union.Name}' "
-                        + $"rejects {inherited[0]} in the transitions the block takes over; a transition block rejects a "
-                        + "single error union, so its helpers share one typed error channel",
-                    check.RejectsExpr.Location,
-                    $"reject a member of '{inherited[0]}' here, as the union's transitions do");
-                break;
-            }
-        }
+        // The shape's clauses reject the error the union's transitions do, so
+        // the block keeps one channel. A clause may reject with a field's
+        // value, whose error the typed table answers, so TransitionAnalyzer
+        // judges it on the expanded block (DecoratingChannel).
     }
 
     /// <summary>The type names the shape's entries take from the union's
@@ -326,7 +312,8 @@ public static class TransitionDecoration
                     // The union's entry, so the shape's graph has the union's
                     // final states (Replay stays the union's).
                     InitState = union.Transitions.InitState,
-                    LentErrorUnion = TransitionRejections.BlockErrorType(union.Transitions),
+                    LentErrorUnion = TransitionRejections.RejectionPayloads(union.Transitions)
+                        .Select(TransitionRejections.ErrorUnionOf).FirstOrDefault(name => name is not null),
                     Never = [],
                     Capabilities = [.. union.Transitions.Capabilities.Concat(block.Capabilities).Distinct(StringComparer.Ordinal)],
                     WrittenCapabilities = block.Capabilities,

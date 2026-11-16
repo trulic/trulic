@@ -185,15 +185,42 @@ public static class TransitionEmitter
 
     /// <summary>
     /// The author's error type inside a block's channel (#744): the one error
-    /// union its arrows reject, never with a member added, or
-    /// <c>NoRejection</c> for a block that rejects nothing.
+    /// its arrows reject, never with a member added, or <c>NoRejection</c>
+    /// for a block that rejects nothing. A name the module does not see as
+    /// that declaration, such as an error a field's value has, is spelled
+    /// from its module.
     /// </summary>
     internal static string AuthorErrorOf(TransitionsBlock transitions)
     {
-        var declaredErrorTypes = TransitionRejections.BlockErrorUnions(transitions);
-        return declaredErrorTypes.Count == 0
-            ? EmittedTypeNames.NoRejection
-            : CommonEmitter.ResolveTypeName(declaredErrorTypes[0]);
+        var analysis = EmittingAnalysis();
+        if (TransitionRejections.BlockError(transitions, analysis) is not { } error)
+            return EmittedTypeNames.NoRejection;
+        var seen = RejectionForms.DeclaredErrorDomainFor(error.Name, analysis.RejectionDomains);
+        return error.DeclaringModule is { } module && (seen is null || !seen.SameAs(error))
+            ? CommonEmitter.ResolveDeclaredTypeName(module, error.Name)
+            : CommonEmitter.ResolveTypeName(error.Name);
+    }
+
+    private static ModuleAnalysis EmittingAnalysis() =>
+        CommonEmitter.TypeAnalysis
+        ?? throw new InvalidOperationException("A transitions block's channel is emitted inside an emission, whose analysis types the block.");
+
+    /// <summary>
+    /// A rejection payload as the channel's error. A value of an alias of
+    /// the error reads down the alias chain (<c>.Value</c> per alias), since
+    /// C# applies at most one user-defined conversion.
+    /// </summary>
+    private static string RejectionValue(AstNode payload)
+    {
+        var emitted = ExpressionEmitter.Emit(payload);
+        var analysis = EmittingAnalysis();
+        if (!TransitionRejections.ReadsAValue(payload, analysis.Typed)
+            || analysis.Typed.TypeOf(payload) is not { } type
+            || analysis.ResolveBaseType(type) is not { AliasHops: > 0 } resolved)
+            return emitted;
+        for (var hop = 0; hop < resolved.AliasHops; hop++)
+            emitted = $"({emitted}).Value";
+        return emitted;
     }
 
     /// <summary>
@@ -1308,8 +1335,12 @@ public static class TransitionEmitter
         args.AddRange(entry.Params.Take(TransitionDecoration.LentParameterCount(entry, stateUnion))
             .Select(p => CommonEmitter.EscapeCSharpIdentifier(p.Name)));
         args.AddRange(unionBlock.Capabilities.Select(CommonEmitter.CapabilityReference));
-        var unionChannel = ChannelTypeOf(unionBlock, state.Type);
-        var passedOn = string.Equals(unionChannel, errorType, StringComparison.Ordinal)
+        // The union's channel is the one it lends the block, so a rejection
+        // passes on as it is; a union that rejects nothing says only
+        // NotAllowed, which the shape says in its own channel.
+        var lends = TransitionRejections.RejectionPayloads(unionBlock).Any();
+        var unionChannel = lends ? errorType : $"{EmittedTypeNames.TransitionRejection}<{state.Type}, {EmittedTypeNames.NoRejection}>";
+        var passedOn = lends
             ? "__moved.Error"
             : $"new {errorType}.NotAllowed({state.Read}, \"{entry.Name}\")";
         sb.AppendLine($"        {EmittedTypeNames.Result}<{state.Type}, {unionChannel}> __moved = {unionTransitions}.{entry.Name}{instance}({string.Join(", ", args)});");
@@ -1355,7 +1386,7 @@ public static class TransitionEmitter
     private static string Rejected(AstNode otherwise, string selfType, string errorType)
     {
         var id = OutcomeId(otherwise, BranchSiteKind.Otherwise);
-        return $"(((__line = {(_otherwiseLocation ?? otherwise.Location).Line}) >= 0 && {EmittedTypeNames.VerificationContext}.RecordBranchTaken({id}, 0)) ? {EmittedTypeNames.Result}.Error<{selfType}, {errorType}>(new {errorType}.Rejected({ExpressionEmitter.Emit(otherwise)})) : throw new global::System.InvalidOperationException())";
+        return $"(((__line = {(_otherwiseLocation ?? otherwise.Location).Line}) >= 0 && {EmittedTypeNames.VerificationContext}.RecordBranchTaken({id}, 0)) ? {EmittedTypeNames.Result}.Error<{selfType}, {errorType}>(new {errorType}.Rejected({RejectionValue(otherwise)})) : throw new global::System.InvalidOperationException())";
     }
 
     private static string LineValue(string value, SourceLocation at) =>
@@ -1452,7 +1483,7 @@ public static class TransitionEmitter
         foreach (var check in arrow.Checks)
         {
             var condition = Check(check.Condition);
-            var rejection = ExpressionEmitter.Emit(check.RejectsExpr);
+            var rejection = RejectionValue(check.RejectsExpr);
 
             if (check.Because is not null)
                 sb.AppendLine($"// {check.Because}").Append(indent);

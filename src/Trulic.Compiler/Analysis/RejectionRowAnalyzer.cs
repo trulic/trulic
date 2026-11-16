@@ -59,12 +59,22 @@ public static class RejectionRowAnalyzer
     /// another module injects <c>Unexpected</c>).
     /// </summary>
     public static IEnumerable<Diagnostic> Analyze(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> scopeModules)
+        ModuleDecl module, IReadOnlyList<ModuleDecl> scopeModules) =>
+        Analyze(module, scopeModules, analysis: null);
+
+    /// <remarks><paramref name="analysis"/> types <paramref name="module"/>
+    /// and answers a transitions block's error
+    /// (<see cref="TransitionRejections.BlockError"/>); without it the module
+    /// is typed over <paramref name="scopeModules"/>.</remarks>
+    internal static IEnumerable<Diagnostic> Analyze(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> scopeModules, ModuleAnalysis? analysis)
     {
         var names = RejectionScope.For(module, scopeModules);
         var slots = NumericNarrowingAnalyzer.VisibleAliases.For(module, scopeModules);
+        var typed = new Lazy<ModuleAnalysis>(() => analysis
+            ?? ModuleAnalysis.Build(module, scopeModules.Contains(module) ? scopeModules : [module, .. scopeModules]));
 
-        foreach (var row in Rows(module, scopeModules, names))
+        foreach (var row in Rows(module, scopeModules, names, typed))
         {
             // A spelling that LOOKS like a member application and is neither
             // of the two the language defines states a payload nothing reads.
@@ -411,7 +421,8 @@ public static class RejectionRowAnalyzer
     private static IEnumerable<Row> Rows(
         ModuleDecl module,
         IReadOnlyList<ModuleDecl> scopeModules,
-        RejectionScope names)
+        RejectionScope names,
+        Lazy<ModuleAnalysis> analysis)
     {
         foreach (var decl in module.Declarations)
         {
@@ -440,17 +451,17 @@ public static class RejectionRowAnalyzer
                 }
 
                 case ShapeDecl { Transitions: { } shapeTransitions } shape:
-                    foreach (var row in TransitionRows(shapeTransitions, shape.Name, TransitionFacts.UnionsIn(module, scopeModules)))
+                    foreach (var row in TransitionRows(shapeTransitions, shape.Name, TransitionFacts.UnionsIn(module, scopeModules), analysis))
                         yield return row;
                     break;
 
                 case EntityDecl { Transitions: { } entityTransitions } entity:
-                    foreach (var row in TransitionRows(entityTransitions, entity.Name, TransitionFacts.UnionsIn(module, scopeModules)))
+                    foreach (var row in TransitionRows(entityTransitions, entity.Name, TransitionFacts.UnionsIn(module, scopeModules), analysis))
                         yield return row;
                     break;
 
                 case UnionDecl { Transitions: { } unionTransitions } union:
-                    foreach (var row in TransitionRows(unionTransitions, union.Name, TransitionFacts.UnionsIn(module, scopeModules)))
+                    foreach (var row in TransitionRows(unionTransitions, union.Name, TransitionFacts.UnionsIn(module, scopeModules), analysis))
                         yield return row;
                     break;
 
@@ -490,7 +501,7 @@ public static class RejectionRowAnalyzer
     /// it is not a row of the author's error union.
     /// </summary>
     private static IEnumerable<Row> TransitionRows(
-        TransitionsBlock block, string ownerName, Func<string, UnionDecl?> unionNamed)
+        TransitionsBlock block, string ownerName, Func<string, UnionDecl?> unionNamed, Lazy<ModuleAnalysis> analysis)
     {
         foreach (var assertion in block.VerifyBlocks.SelectMany(b => b.Assertions))
         {
@@ -505,7 +516,12 @@ public static class RejectionRowAnalyzer
             }
             if (TransitionRejections.NamesNotAllowed(value) || TransitionRejections.NamesRetiredInvalidState(value))
                 continue;
-            yield return new Row(value, TransitionRejections.BlockErrorType(block), $"'{ownerName}' transitions") { TransitionRow = true };
+            // The block's error as the binder answers it, which a row's module
+            // may not name: the judgment reads the declaration, not its name.
+            var error = TransitionRejections.BlockError(block, analysis.Value);
+            yield return new Row(
+                value, error?.Name, $"'{ownerName}' transitions",
+                Channels: error is null ? null : RejectionHeads.SingleChannel(error)) { TransitionRow = true };
         }
     }
 

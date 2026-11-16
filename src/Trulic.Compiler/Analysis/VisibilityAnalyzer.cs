@@ -191,9 +191,10 @@ internal static class VisibilityAnalyzer
                 _ => null,
             };
             if (block is null) continue;
+            // A payload that reads a value names the error the value has, not
+            // the owner its spelling looks like.
             foreach (var payload in TransitionRejections.RejectionPayloads(block))
-                yield return new(declaration, payload, "transition rejection",
-                    RejectionForms.ResolveTarget(payload, TransitionRejections.BlockErrorType(block), scope).Domain);
+                yield return new(declaration, payload, "transition rejection", TransitionRejections.ErrorOf(payload, analysis));
             if (block.LentErrorUnion is { } lent)
                 yield return new(declaration, block, "transition rejection", RejectionForms.ErrorDomainFor(lent, scope.Domains));
             foreach (var group in block.Handles)

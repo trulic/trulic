@@ -125,24 +125,30 @@ public static class TransitionAnalyzer
     /// <remarks>As the public overload; <paramref name="calls"/> reads
     /// whether a target calls a function (<see cref="TransitionTargets.CallsBy"/>),
     /// so a call through a module's qualifier is not read as the state its
-    /// last segment names (Codex 4408041126).</remarks>
+    /// last segment names (Codex 4408041126). <paramref name="analysis"/>
+    /// types the module the declaration belongs to, and answers each
+    /// rejection's error (<see cref="TransitionRejections.BlockErrors"/>);
+    /// without it the symbol table's registered module is typed.</remarks>
     internal static IReadOnlyList<Diagnostic> CheckExhaustiveness(
-        ShapeDecl shape, SymbolTable symbols, Func<AstNode, string?>? entered, Func<AstNode, bool>? calls) =>
+        ShapeDecl shape, SymbolTable symbols, Func<AstNode, string?>? entered, Func<AstNode, bool>? calls,
+        ModuleAnalysis? analysis = null) =>
         CheckExhaustivenessCore(
             "shape", shape.Name, shape.TypeParams, shape.Fields, shape.Transitions, symbols,
-            shape.Location, entered: entered, calls: calls);
+            shape.Location, entered: entered, calls: calls, analysis: analysis);
 
     internal static IReadOnlyList<Diagnostic> CheckExhaustiveness(
-        EntityDecl entity, SymbolTable symbols, Func<AstNode, string?>? entered, Func<AstNode, bool>? calls) =>
+        EntityDecl entity, SymbolTable symbols, Func<AstNode, string?>? entered, Func<AstNode, bool>? calls,
+        ModuleAnalysis? analysis = null) =>
         CheckExhaustivenessCore(
             "entity", entity.Name, entity.TypeParams, entity.Fields, entity.Transitions, symbols,
-            entity.Location, entered: entered, calls: calls);
+            entity.Location, entered: entered, calls: calls, analysis: analysis);
 
     internal static IReadOnlyList<Diagnostic> CheckExhaustiveness(
-        UnionDecl union, SymbolTable symbols, Func<AstNode, string?>? entered, Func<AstNode, bool>? calls) =>
+        UnionDecl union, SymbolTable symbols, Func<AstNode, string?>? entered, Func<AstNode, bool>? calls,
+        ModuleAnalysis? analysis = null) =>
         CheckExhaustivenessCore(
             "union", union.Name, union.TypeParams, [], union.Transitions, symbols,
-            union.Location, hostUnion: union, entered: entered, calls: calls);
+            union.Location, hostUnion: union, entered: entered, calls: calls, analysis: analysis);
 
     /// <summary>
     /// The retired spellings (#744) a block still carries: the keyword
@@ -316,6 +322,46 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
+    /// A decorating block's clause that rejects another error than its union's
+    /// transitions do (#744, Q5): the shape's entries pass on the union's
+    /// channel, so the block keeps one. Judged here rather than on the block
+    /// as written because a clause may reject with a field's value, whose
+    /// error the typed table answers. Null for a block that decorates nothing.
+    /// </summary>
+    private static Diagnostic? DecoratingChannel(
+        string declKind, string declName, IReadOnlyList<FieldDecl> fields, TransitionsBlock transitions,
+        IReadOnlyList<VariantDomain> errors, ModuleAnalysis analysis)
+    {
+        if (!transitions.Decorating || transitions.LentErrorUnion is null)
+            return null;
+        var inherited = errors[0];
+        var union = fields.FirstOrDefault(f => f.Name == transitions.TargetField)?.Type.Name ?? transitions.TargetField;
+        foreach (var payload in TransitionRejections.RejectionPayloads(transitions))
+        {
+            if (TransitionRejections.ErrorOf(payload, analysis) is not { } own || own.SameAs(inherited))
+                continue;
+            return new Diagnostic(
+                DiagnosticCodes.MixedTransitionRejectionUnions,
+                $"the `transitions on {transitions.TargetField}` block of {declKind} '{declName}' rejects {own.Name}, but union '{union}' "
+                    + $"rejects {inherited.Name} in the transitions the block takes over; a transition block rejects a "
+                    + "single error union, so its helpers share one typed error channel",
+                DiagnosticSeverity.Error,
+                payload.Location)
+            {
+                Help = $"reject a member of '{inherited.Name}' here, as the union's transitions do",
+            };
+        }
+        return null;
+    }
+
+    /// <summary>The names of a channel's errors, each with its module where
+    /// two share a name.</summary>
+    private static IEnumerable<string> ErrorNames(IReadOnlyList<VariantDomain> errors) =>
+        errors.Select(error => errors.Count(other => other.Name == error.Name) > 1 && error.DeclaringModule is { } module
+            ? $"{module}.{error.Name}"
+            : error.Name);
+
+    /// <summary>
     /// A qualified rejection target whose union names nothing in scope (#713).
     /// The union resolves under its written qualifier or bare, as an import
     /// binds both. A bare target is TRULIC3004's.
@@ -358,12 +404,14 @@ public static class TransitionAnalyzer
         SourceLocation declLocation,
         UnionDecl? hostUnion = null,
         Func<AstNode, string?>? entered = null,
-        Func<AstNode, bool>? calls = null)
+        Func<AstNode, bool>? calls = null,
+        ModuleAnalysis? analysis = null)
     {
         var diagnostics = new List<Diagnostic>();
 
         if (transitions is null)
             return diagnostics;
+        analysis ??= symbols.BuildModuleAnalysis();
 
         diagnostics.AddRange(RetiredSpellings(transitions));
         diagnostics.AddRange(GeneratedMemberNames(declKind, declName, typeParams, transitions));
@@ -375,22 +423,26 @@ public static class TransitionAnalyzer
         // arrows may reject at most one domain error union. Mixing unions has no
         // single typed error channel — fail closed with a located diagnostic
         // rather than emitting C# that boxes or fails to compile.
-        var rejectionUnions = TransitionRejections.BlockErrorUnions(transitions);
-        if (rejectionUnions.Count > 1)
+        var errors = TransitionRejections.BlockErrors(transitions, analysis);
+        if (errors.Count > 1)
         {
-            diagnostics.Add(new Diagnostic(
-                DiagnosticCodes.MixedTransitionRejectionUnions,
-                $"Transitions in {declKind} '{declName}' reject more than one error union " +
-                $"({string.Join(", ", rejectionUnions)}); a transition block must reject a single " +
-                "error union so its helpers share one typed error channel",
-                DiagnosticSeverity.Error,
-                transitions.Location));
+            diagnostics.Add(DecoratingChannel(declKind, declName, fields, transitions, errors, analysis)
+                ?? new Diagnostic(
+                    DiagnosticCodes.MixedTransitionRejectionUnions,
+                    $"Transitions in {declKind} '{declName}' reject more than one error union " +
+                    $"({string.Join(", ", ErrorNames(errors))}); a transition block must reject a single " +
+                    "error union so its helpers share one typed error channel",
+                    DiagnosticSeverity.Error,
+                    transitions.Location));
         }
 
         diagnostics.AddRange(UnresolvedRejectionTargets(declKind, declName, transitions, symbols));
         diagnostics.AddRange(VerifyRowCalls(transitions));
 
-        foreach (var unionName in rejectionUnions)
+        // A value's error is a declared error by the type checker's rule
+        // (TypeChecker.FieldHeadedRejection); the owners static forms write
+        // are checked here by name.
+        foreach (var unionName in TransitionRejections.WrittenOwnerNames(transitions, analysis))
         {
             var rejected = symbols.ResolveType(unionName, includeErrorTypes: true)?.Declaration;
 
@@ -426,24 +478,23 @@ public static class TransitionAnalyzer
                 continue;
             }
 
-            // A row's bare `rejects NotAllowed` names the block's own refusal
-            // (#744), so a member of that name in the block's error union
-            // would be a second `NotAllowed` no row could name bare.
-            if (rejected is ErrorDecl
-                && DeclaredDomain(unionName, symbols) is { } domain
-                && domain.Declares(TransitionRejections.NotAllowed))
+        }
+
+        // A row's bare `rejects NotAllowed` names the block's own refusal
+        // (#744), so a member of that name in the block's error would be a
+        // second `NotAllowed` no row could name bare.
+        foreach (var error in errors.Where(error => error.IsError && error.Declares(TransitionRejections.NotAllowed)))
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.DuplicateDeclaration,
+                $"Error '{error.Name}' declares a member 'NotAllowed', and the transitions in {declKind} " +
+                    $"'{declName}' reject with '{error.Name}'; `NotAllowed` is the block's own refusal, " +
+                    "so the name is taken twice",
+                DiagnosticSeverity.Error,
+                transitions.Location)
             {
-                diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.DuplicateDeclaration,
-                    $"Error '{unionName}' declares a member 'NotAllowed', and the transitions in {declKind} " +
-                        $"'{declName}' reject with '{unionName}'; `NotAllowed` is the block's own refusal, " +
-                        "so the name is taken twice",
-                    DiagnosticSeverity.Error,
-                    transitions.Location)
-                {
-                    Help = $"rename the member of '{unionName}'",
-                });
-            }
+                Help = $"rename the member of '{error.Name}'",
+            });
         }
 
         if (transitions.WholeRecord)
@@ -469,7 +520,7 @@ public static class TransitionAnalyzer
             stateSource = $"the block governs union '{hostUnion.Name}'";
             diagnostics.AddRange(
                 CapturedEmittedTypeNames(
-                    declKind, declName, typeParams, hostUnion.Name, stateSource, transitions, declLocation));
+                    declKind, declName, typeParams, hostUnion.Name, stateSource, transitions, declLocation, analysis));
             // A row of a generic union's block runs the instantiation its
             // values pin (#744, C5); a row nothing pins is the Typer's
             // TRULIC2145, at the row.
@@ -490,7 +541,7 @@ public static class TransitionAnalyzer
         }
         else if (GovernedFieldUnion(
                      declKind, declName, typeParams, fields, transitions, symbols, declLocation,
-                     diagnostics, out stateSource) is { } fieldUnion)
+                     diagnostics, out stateSource, analysis) is { } fieldUnion)
         {
             unionDecl = fieldUnion;
         }
@@ -729,7 +780,8 @@ public static class TransitionAnalyzer
         SymbolTable symbols,
         SourceLocation declLocation,
         List<Diagnostic> diagnostics,
-        out string stateSource)
+        out string stateSource,
+        ModuleAnalysis analysis)
     {
         stateSource = "";
         var targetField = fields
@@ -754,7 +806,7 @@ public static class TransitionAnalyzer
         stateSource = $"field '{targetField.Name}' is declared '{targetField.Type.Name}'";
         diagnostics.AddRange(
             CapturedEmittedTypeNames(
-                declKind, declName, typeParams, targetField.Type.Name, stateSource, transitions, declLocation));
+                declKind, declName, typeParams, targetField.Type.Name, stateSource, transitions, declLocation, analysis));
 
         // Resolve the union type. An unresolvable type is already reported as
         // TRULIC2001 by the type checker, so only diagnose resolvable-but-wrong
@@ -859,7 +911,8 @@ public static class TransitionAnalyzer
         string stateUnion,
         string stateSource,
         TransitionsBlock transitions,
-        SourceLocation declLocation)
+        SourceLocation declLocation,
+        ModuleAnalysis analysis)
     {
 
         // Each name maps to WHERE the block takes it from, never to what it is.
@@ -873,8 +926,8 @@ public static class TransitionAnalyzer
         };
         // The channel spells the author's error union in member position; with
         // no `check ... rejects` it spells only runtime types, fully qualified.
-        foreach (var channel in TransitionRejections.BlockErrorUnions(transitions).Take(1))
-            spelled[channel] = $"the block returns rejections through '{channel}'";
+        foreach (var channel in TransitionRejections.BlockErrors(transitions, analysis).Take(1))
+            spelled[channel.Name] = $"the block returns rejections through '{channel.Name}'";
 
         foreach (var typeParam in typeParams)
         {
@@ -994,7 +1047,7 @@ public static class TransitionAnalyzer
     /// would report its reads a second time asks this rather than re-deriving
     /// the rule.
     /// </summary>
-    internal static IReadOnlyCollection<ParamDecl> CapturingParameters(ModuleDecl module)
+    internal static IReadOnlyCollection<ParamDecl> CapturingParameters(ModuleDecl module, ModuleAnalysis analysis)
     {
         var captured = new List<ParamDecl>();
         foreach (var decl in module.Declarations)
@@ -1016,8 +1069,8 @@ public static class TransitionAnalyzer
             else
                 continue;
             var spelled = new Dictionary<string, string>(StringComparer.Ordinal) { [stateUnion] = "" };
-            foreach (var channel in TransitionRejections.BlockErrorUnions(transitions).Take(1))
-                spelled[channel] = "";
+            foreach (var channel in TransitionRejections.BlockErrors(transitions, analysis).Take(1))
+                spelled[channel.Name] = "";
             captured.AddRange(CapturingParameters(spelled, typeParams, transitions).Select(c => c.Param));
         }
         return captured;

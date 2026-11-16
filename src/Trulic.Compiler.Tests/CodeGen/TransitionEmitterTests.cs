@@ -16,7 +16,16 @@ public class TransitionEmitterTests
         // reads the real graph.
         var stateType = decl.Fields.First(f => f.Name == decl.Transitions!.TargetField).Type.Name;
         var stateUnion = module.Declarations.OfType<UnionDecl>().FirstOrDefault(u => u.Name == stateType);
-        return TransitionEmitter.Emit(decl, EmitContext.Build([module]), stateUnion: stateUnion);
+        // The emission's analysis types the block, as CSharpEmitter sets it.
+        CommonEmitter.SetTypeAnalysis(ModuleAnalysis.Build(module));
+        try
+        {
+            return TransitionEmitter.Emit(decl, EmitContext.Build([module]), stateUnion: stateUnion);
+        }
+        finally
+        {
+            CommonEmitter.ClearEmissionContext();
+        }
     }
 
     private static void AssertEmittedEquals(string actual, [System.Runtime.CompilerServices.CallerMemberName] string name = "") =>
