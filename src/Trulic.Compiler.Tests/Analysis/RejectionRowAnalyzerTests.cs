@@ -273,7 +273,8 @@ public class RejectionRowAnalyzerTests
     /// <summary>One code, one wording: the positional rules read the
     /// construction analyzer's own messages. The wording has to fit BOTH
     /// positions, and one of them builds no value — a row states which fields
-    /// must match — so it says WRITTEN rather than CONSTRUCTED.</summary>
+    /// must match — so it says WRITTEN rather than CONSTRUCTED. Both heads are
+    /// written bare, so the remedy each quotes is the same.</summary>
     [Fact]
     public void ThePositionalMessages_AreTheConstructionAnalyzersOwn()
     {
@@ -285,7 +286,7 @@ public class RejectionRowAnalyzerTests
                 error MyErr { Boom(X: Integer, Y: Integer) }
                 pure F(n: Integer): Integer
                   rejects MyErr
-                  check n > 0 rejects MyErr.Boom(1, 2)
+                  check n > 0 rejects Boom(1, 2)
                   verify "v" {
                     (1) == 1
                     (0) rejects Boom { X: 1 }

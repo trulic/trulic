@@ -22,11 +22,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// and a valid cell that resolves is compiled and its rows run, comparing the
 /// value with one spelled through the import alias.
 /// <para>
-/// Two findings stay counted rather than fixed here. The namesake grid leaves
+/// One finding stays counted rather than fixed here. The namesake grid leaves
 /// TRULIC2099 out of its assertion: the slot rule reads the owner by its last
-/// name and refuses a module-qualified case beside a local namesake (F6). The
-/// positional grid's cells that <see cref="PayloadCaseGrid.KnownDefect"/>
-/// names (F7) assert the defect's TRULIC2002 at the head.
+/// name and refuses a module-qualified case beside a local namesake (F6).
 /// </para>
 /// </summary>
 public sealed class PayloadCaseGridTests
@@ -37,10 +35,10 @@ public sealed class PayloadCaseGridTests
             .Select(cell => new object[] { cell.Dim, cell.Spelling, cell.Owners, cell.Order, cell.Slot, cell.Payload, cell.Kind });
 
     /// <summary>The valid cells whose case resolves, run end to end. The
-    /// namesake grid's valid cells stop at F6, and F7's at their defect.</summary>
+    /// namesake grid's valid cells stop at F6.</summary>
     public static IEnumerable<object[]> RunCells() =>
         Cells().Where(row => Cell(row) is { Payload: "valid", Dim: not "namesake" } cell
-            && PayloadCaseGrid.Expected(cell).Count == 0 && PayloadCaseGrid.KnownDefect(cell) is null);
+            && PayloadCaseGrid.Expected(cell).Count == 0);
 
     /// <summary>
     /// The run's sample on a pull request (<see cref="GridSample"/>). The core is the
@@ -85,7 +83,7 @@ public sealed class PayloadCaseGridTests
                 .GroupBy(reason => reason).Select(g => (g.Key, g.Count()))
                 .OrderBy(g => g.Key, StringComparer.Ordinal));
 
-        // Each outcome family of each grid's admitted cells, and the F7 cells.
+        // Each outcome family of each grid's admitted cells.
         var admitted = Cells().Select(Cell).ToList();
         Assert.Equal(6804, admitted.Count);
         Assert.Equal(
@@ -95,11 +93,10 @@ public sealed class PayloadCaseGridTests
                     .Select(cell => PayloadCaseGrid.Expected(cell) is { Count: > 0 } errors ? errors[^1].Code : "clean")
                     .GroupBy(code => code).Select(g => $"{grid.Key}:{g.Key}={g.Count()}"))
                 .Order(StringComparer.Ordinal));
-        Assert.Equal(144, admitted.Count(cell => PayloadCaseGrid.KnownDefect(cell) is not null));
         Assert.Equal(RunSize, RunCells().Count());
     }
 
-    private const int RunSize = 1548;
+    private const int RunSize = 1588;
 
     /// <summary>Each grid's outcome families, keyed <c>grid:last code</c>
     /// (the main grid's key is empty), with their counts.</summary>
@@ -110,8 +107,8 @@ public sealed class PayloadCaseGridTests
         "generic:TRULIC2157=184", "generic:clean=180",
         "namesake:TRULIC2001=32", "namesake:TRULIC2010=48", "namesake:TRULIC2070=96", "namesake:clean=48",
         "owner-listed:TRULIC2010=272", "owner-listed:TRULIC2070=544", "owner-listed:TRULIC2133=32", "owner-listed:clean=272",
-        "positional:TRULIC2001=60", "positional:TRULIC2002=144", "positional:TRULIC2067=340", "positional:TRULIC2096=340",
-        "positional:TRULIC2133=24", "positional:TRULIC2157=12", "positional:clean=340",
+        "positional:TRULIC2001=60", "positional:TRULIC2002=24", "positional:TRULIC2067=380", "positional:TRULIC2096=380",
+        "positional:TRULIC2133=24", "positional:TRULIC2157=12", "positional:clean=380",
     ];
 
     [Theory]
@@ -135,10 +132,27 @@ public sealed class PayloadCaseGridTests
             .Order(StringComparer.Ordinal)
             .ToList();
 
-        if (PayloadCaseGrid.KnownDefect(cell) is not null)
-            Assert.Contains(Assert.Single(expected), errors);
-        else
-            Assert.Equal(expected, errors);
+        Assert.Equal(expected, errors);
+    }
+
+    /// <summary>The positional cells refused for a two-field case written by
+    /// position (TRULIC2067), whose message names a remedy.</summary>
+    public static IEnumerable<object[]> RemedyCells() =>
+        Cells().Where(row => Cell(row) is { Dim: "positional", Payload: "two fields" } cell
+            && PayloadCaseGrid.Expected(cell) is [{ Code: "TRULIC2067" }]);
+
+    /// <summary>The remedy each TRULIC2067 names, written in the cell's place,
+    /// compiles: a qualified call keeps its qualifier, a bare one beside a
+    /// visible namesake takes its owner, and a hidden owner is reached through
+    /// the import's qualifier, with or without a slot.</summary>
+    [Theory]
+    [MemberData(nameof(RemedyCells))]
+    public void APositionalCasesRemedy_Compiles(
+        string dim, string spelling, string owners, string order, string slot, string payload, string kind)
+    {
+        var cell = new PayloadCaseGrid.Cell(spelling, owners, order, slot, payload, kind, dim);
+        var (source, _) = PayloadCaseGrid.Consumer(cell, $"{PayloadCaseGrid.RemedyHead(cell)} {{ N: RInner {{ B: 7 }}, M: 1 }}");
+        Assert.Empty(AnalysisErrors(PayloadCaseGrid.Left(cell), PayloadCaseGrid.Right(cell), source));
     }
 
     /// <summary>A valid cell compiles and each row runs. A check no clause
@@ -227,7 +241,7 @@ public sealed class PayloadCaseGridTests
     [InlineData("Right.Status.Pair(1, 2)", new[]
     {
         "TRULIC2067 (15,10) Variant 'Status.Pair' has 2 payload fields and must be written by name: "
-            + "'Pair { X: …, Y: … }', not positionally. A positional payload can silently swap two same-typed fields (ADR-0013).",
+            + "'Right.Status.Pair { X: …, Y: … }', not positionally. A positional payload can silently swap two same-typed fields (ADR-0013).",
     })]
     [InlineData("Status.Pair { A: 1, B: 2 }", new string[0])]
     public void AModuleQualifiedCase_IsNeverALocalNamesake(string value, string[] expected)
@@ -413,18 +427,24 @@ public sealed class PayloadCaseGridTests
         """;
 
     /// <summary>
-    /// A bare positional case that a brace of the same name would not build,
-    /// because a shape shares the name, owes the owner-qualified remedy; the
-    /// remedy compiles and its row passes.
+    /// A positional case whose brace of the bare name would build the shape of
+    /// that name owes the owner in its remedy, whether the call is written bare
+    /// or under its owner; the message and <c>compile fix</c> write the same
+    /// head, and the result compiles and its row passes.
     /// </summary>
-    [Fact]
-    public void APositionalCaseBesideASameNamedShape_NamesTheQualifiedRemedy_WhichCompiles()
+    [Theory]
+    [InlineData("Rect(n, n)")]
+    [InlineData("Shape.Rect(n, n)")]
+    public void APositionalCaseBesideASameNamedShape_NamesTheQualifiedRemedy_WhichCompiles(string value)
     {
+        var source = ShapeRect.Replace("{{V}}", value);
         Assert.Equal(
-            [$"TRULIC2067 {HeadAt(ShapeRect, "return ")} Variant 'Shape.Rect' has 2 payload fields and must be written by name: "
+            [$"TRULIC2067 {HeadAt(source, "return ")} Variant 'Shape.Rect' has 2 payload fields and must be written by name: "
                 + "'Shape.Rect { W: …, H: … }', not positionally. A positional payload can silently swap two same-typed fields (ADR-0013)."],
-            AnalysisErrors(ShapeRect.Replace("{{V}}", "Rect(n, n)")));
-        CompilesAndRuns([], ("Rect.trulic", ShapeRect.Replace("{{V}}", "Shape.Rect { W: n, H: n }")));
+            AnalysisErrors(source));
+        var fixedSource = VerifyGrammarRewriter.Rewrite(source, [TrulicParser.Parse(source)]).Output!;
+        Assert.Contains("return Shape.Rect { W: n, H: n };", fixedSource, StringComparison.Ordinal);
+        CompilesAndRuns([], ("Rect.trulic", fixedSource));
     }
 
     private const string SharedRight = """
@@ -465,21 +485,118 @@ public sealed class PayloadCaseGridTests
         """;
 
     /// <summary>
-    /// A bare positional case two visible unions declare owes its owner where
-    /// the owner's name is visible; where an import list hides it, the bare
-    /// brace names the slot's case. Each remedy compiles and its row passes.
+    /// A positional case two visible unions declare owes its owner: the written
+    /// owner of a qualified call, or the owner of a bare one where its name is
+    /// visible; where an import list hides the owner, the owner under the
+    /// import's qualifier. The message and <c>compile fix</c> write the same
+    /// head, and the result compiles and its row passes.
     /// </summary>
     [Theory]
-    [InlineData("import Probe.Left\nimport Probe.Right", "RS.Pair { X: …, Y: … }", "RS.Pair { X: 1, Y: 2 }")]
-    [InlineData("import Probe.Left\nimport Probe.Right { SB }", "Pair { X: …, Y: … }", "Pair { X: 1, Y: 2 }")]
-    public void ASharedPositionalCase_NamesARemedy_ThatCompiles(string imports, string remedy, string fixedValue)
+    [InlineData("import Probe.Left\nimport Probe.Right", "Pair(1, 2)", "RS.Pair")]
+    [InlineData("import Probe.Left\nimport Probe.Right", "RS.Pair(1, 2)", "RS.Pair")]
+    [InlineData("import Probe.Left\nimport Probe.Right { SB }", "Pair(1, 2)", "Probe.Right.RS.Pair")]
+    [InlineData("import Probe.Left\nimport Probe.Right as Right { SB }", "RS.Pair(1, 2)", "Right.RS.Pair")]
+    public void ASharedPositionalCase_NamesARemedy_ThatCompiles(string imports, string value, string head)
+    {
+        var consumer = SharedConsumer(imports, value);
+        Assert.Equal(
+            [$"TRULIC2067 {HeadAt(consumer, "return ")} Variant 'RS.Pair' has 2 payload fields and must be written by name: "
+                + $"'{head} {{ X: …, Y: … }}', not positionally. A positional payload can silently swap two same-typed fields (ADR-0013)."],
+            AnalysisErrors(SharedLeft, SharedRight, consumer));
+        var system = new[] { TrulicParser.Parse(SharedLeft), TrulicParser.Parse(SharedRight), TrulicParser.Parse(consumer) };
+        var fixedSource = VerifyGrammarRewriter.Rewrite(consumer, system).Output!;
+        Assert.Contains($"return {head} {{ X: 1, Y: 2 }};", fixedSource, StringComparison.Ordinal);
+        CompilesAndRuns([], ("Left.trulic", SharedLeft), ("Right.trulic", SharedRight), ("Consumer.trulic", fixedSource));
+    }
+
+    private const string HiddenShapeRight = """
+        module Probe.Right
+
+        union Shape {
+          Rect(W: Integer, H: Integer)
+          Circle(R: Integer)
+        }
+
+        type SB: Shape
+
+        """;
+
+    private const string HiddenShapeConsumer = """
+        module Probe.Consumer
+
+        import Probe.Right as Right { SB }
+
+        shape Rect {
+          W: Integer
+          H: Integer
+        }
+
+        pure Make(n: Integer): SB
+          verify "builds" {
+            (2) == Right.Shape.Rect { W: 2, H: 2 }
+          }
+        {
+          return Rect(n, n);
+        }
+
+        """;
+
+    /// <summary>
+    /// An owner no import names, beside a shape of the case's name: a bare
+    /// brace would build the shape, so the remedy reaches the owner under the
+    /// import's qualifier. The fixer writes it, and the result compiles.
+    /// </summary>
+    [Fact]
+    public void AHiddenOwnerBesideASameNamedShape_NamesTheModuleQualifiedRemedy_WhichCompiles()
     {
         Assert.Equal(
-            [$"TRULIC2067 {HeadAt(SharedConsumer(imports, "Pair(1, 2)"), "return ")} Variant 'RS.Pair' has 2 payload fields and must be written by name: "
-                + $"'{remedy}', not positionally. A positional payload can silently swap two same-typed fields (ADR-0013)."],
-            AnalysisErrors(SharedLeft, SharedRight, SharedConsumer(imports, "Pair(1, 2)")));
-        CompilesAndRuns([], ("Left.trulic", SharedLeft), ("Right.trulic", SharedRight),
-            ("Consumer.trulic", SharedConsumer(imports, fixedValue)));
+            [$"TRULIC2067 {HeadAt(HiddenShapeConsumer, "return ")} Variant 'Shape.Rect' has 2 payload fields and must be written by name: "
+                + "'Right.Shape.Rect { W: …, H: … }', not positionally. A positional payload can silently swap two same-typed fields (ADR-0013)."],
+            AnalysisErrors(HiddenShapeRight, HiddenShapeConsumer));
+        var system = new[] { TrulicParser.Parse(HiddenShapeRight), TrulicParser.Parse(HiddenShapeConsumer) };
+        var fixedSource = VerifyGrammarRewriter.Rewrite(HiddenShapeConsumer, system).Output!;
+        Assert.Contains("return Right.Shape.Rect { W: n, H: n };", fixedSource, StringComparison.Ordinal);
+        CompilesAndRuns([], ("Right.trulic", HiddenShapeRight), ("Consumer.trulic", fixedSource));
+    }
+
+    private const string MidModule = """
+        module Probe.Mid
+
+        import Probe.Right
+
+        type MB: SB
+
+        """;
+
+    /// <summary>
+    /// An owner reached only through another module's alias has no qualifier
+    /// in the consumer, so no brace spelling names its case: the message names
+    /// the fields and no remedy, and <c>compile fix</c> leaves the call.
+    /// </summary>
+    [Fact]
+    public void AnOwnerNoImportReaches_HasNoRemedy_AndTheFixerLeavesTheCall()
+    {
+        const string consumer = """
+            module Probe.Consumer
+
+            import Probe.Mid { MB }
+
+            pure F(): MB
+              verify "builds" {
+                () == Pair { X: 1, Y: 2 }
+              }
+            {
+              return Pair(1, 2);
+            }
+
+            """;
+        Assert.Equal(
+            [$"TRULIC2067 {HeadAt(consumer, "return ")} Variant 'RS.Pair' has 2 payload fields and must be written by name, "
+                + "with its fields X, Y; no brace spelling here reaches 'RS', which no import names, not positionally. "
+                + "A positional payload can silently swap two same-typed fields (ADR-0013)."],
+            AnalysisErrors(SharedRight, MidModule, consumer));
+        var system = new[] { TrulicParser.Parse(SharedRight), TrulicParser.Parse(MidModule), TrulicParser.Parse(consumer) };
+        Assert.Contains("return Pair(1, 2);", VerifyGrammarRewriter.Rewrite(consumer, system).Output!, StringComparison.Ordinal);
     }
 
     private const string FixRight = """
@@ -517,16 +634,16 @@ public sealed class PayloadCaseGridTests
     /// <summary>
     /// <c>compile fix</c> writes the fields of the case the binder resolves:
     /// a bare positional case at an imported union's slot, beside a local
-    /// namesake, becomes the imported case's fields, and the output compiles.
-    /// With no system to read, it leaves a bare call in a module that imports
-    /// another to its author.
+    /// namesake, becomes the imported case, written under its module's qualifier
+    /// (its owner is hidden), and the output compiles. With no system to read,
+    /// it leaves a bare call in a module that imports another to its author.
     /// </summary>
     [Fact]
     public void CompileFix_WritesTheFieldsOfTheBindersCase_AndItsOutputCompiles()
     {
         var system = new[] { TrulicParser.Parse(FixRight), TrulicParser.Parse(FixConsumer) };
         var fixedSource = VerifyGrammarRewriter.Rewrite(FixConsumer, system).Output!;
-        Assert.Contains("return Pair { X: 1, Y: 2 };", fixedSource, StringComparison.Ordinal);
+        Assert.Contains("return Probe.Right.Status.Pair { X: 1, Y: 2 };", fixedSource, StringComparison.Ordinal);
         CompilesAndRuns([], ("Right.trulic", FixRight), ("Consumer.trulic", fixedSource));
 
         Assert.Contains("return Pair(1, 2);", VerifyGrammarRewriter.Rewrite(FixConsumer).Output!, StringComparison.Ordinal);

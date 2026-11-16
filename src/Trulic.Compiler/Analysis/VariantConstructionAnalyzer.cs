@@ -21,9 +21,11 @@ public static class VariantConstructionAnalyzer
 {
     /// <summary>One positional-construction violation: the offending call, the
     /// variant it targets (for the declared field order), and the variant's
-    /// owning union/error name. <paramref name="Qualified"/>: the rewrite
-    /// writes the owner (<see cref="QualifiedRemedy"/>).</summary>
-    public sealed record Site(CallExpr Call, UnionVariant Variant, string OwnerName, bool Qualified = false);
+    /// owning union/error name. <paramref name="Head"/>: the head the rewrite
+    /// writes (<see cref="RemedyHead"/>), the written target where null;
+    /// <paramref name="NoRemedy"/>: no spelling names the case, so the rewrite
+    /// leaves the call.</summary>
+    public sealed record Site(CallExpr Call, UnionVariant Variant, string OwnerName, string? Head = null, bool NoRemedy = false);
 
     /// <summary>The rules over <paramref name="module"/> alone or with the
     /// modules it imports, typed by an analysis of those modules.</summary>
@@ -48,7 +50,7 @@ public static class VariantConstructionAnalyzer
                     continue;
                 yield return new Diagnostic(
                     DiagnosticCodes.PositionalVariantConstruction,
-                    PositionalConstructionMessage(site.Owner, site.Variant, QualifiedRemedy(call, site, analysis)),
+                    PositionalConstructionMessage(site.Owner, site.Variant, RemedyHead(call, site, module, analysis)),
                     DiagnosticSeverity.Error,
                     call.Location);
             }
@@ -185,36 +187,60 @@ public static class VariantConstructionAnalyzer
     /// payload of two or more fields depends on an order the author cannot see.
     /// </para>
     /// </summary>
-    /// <param name="qualified">Whether the remedy writes the owner
-    /// (<c>Shape.Rect { … }</c>): <see cref="QualifiedRemedy"/>.</param>
-    internal static string PositionalConstructionMessage(string owner, UnionVariant variant, bool qualified = false)
+    internal static string PositionalConstructionMessage(string owner, UnionVariant variant) =>
+        PositionalConstructionMessage(owner, variant, variant.Name);
+
+    /// <param name="remedyHead">The head the named remedy writes
+    /// (<see cref="RemedyHead"/>); null where no spelling here names the case
+    /// in braces, and the message names its fields instead.</param>
+    internal static string PositionalConstructionMessage(string owner, UnionVariant variant, string? remedyHead)
     {
         var fieldList = string.Join(", ", variant.Fields.Select(f => $"{f.Name}: …"));
+        var remedy = remedyHead is null
+            ? $"by name, with its fields {string.Join(", ", variant.Fields.Select(f => f.Name))}; no brace spelling here "
+                + $"reaches '{owner}', which no import names"
+            : $"by name: '{remedyHead} {{ {fieldList} }}'";
         return $"Variant '{owner}.{variant.Name}' has {variant.Fields.Count} payload fields "
-            + $"and must be written by name: '{(qualified ? owner + "." : "")}{variant.Name} {{ {fieldList} }}', not positionally. "
+            + $"and must be written {remedy}, not positionally. "
             + "A positional payload can silently swap two same-typed fields (ADR-0013).";
     }
 
     /// <summary>
-    /// Whether a bare positional case's remedy must write its owner. A brace
-    /// spelled with a shape's or an entity's name builds that record (§3.15),
-    /// so <c>Rect(n, n)</c> at a <c>Shape</c> slot beside <c>shape Rect</c>
-    /// is written <c>Shape.Rect { … }</c>. A name two visible unions declare
-    /// is written with its owner too, where the owner's name is visible; a
-    /// bare brace at the same slot names the same case, so a hidden owner
-    /// keeps the bare remedy.
+    /// The head a positional case's named remedy writes, so the brace names the
+    /// case the binder resolved the call to; null where no spelling here does.
+    /// <list type="bullet">
+    ///   <item>A module or import qualifier reaches its module's owner
+    ///   (<c>Right.Status.Pair</c>): the written target.</item>
+    ///   <item>An owner whose name is visible here: the written
+    ///   <c>Status.Pair</c>; for a bare call, <c>Status.Pair</c> where a brace
+    ///   of the bare name would build a shape or an entity (§3.15) or another
+    ///   visible union declares it, else the bare name.</item>
+    ///   <item>An owner no import names (a brace of its name types nothing,
+    ///   TRULIC2157, and a bare brace may build a record of that name): the
+    ///   owner under the qualifier of the import of its module, else no
+    ///   remedy.</item>
+    /// </list>
     /// </summary>
-    private static bool QualifiedRemedy(CallExpr call, PayloadCase site, ModuleAnalysis analysis)
+    private static string? RemedyHead(CallExpr call, PayloadCase site, ModuleDecl module, ModuleAnalysis analysis)
     {
-        if (call.Target is not IdentifierExpr bare)
-            return false;
         var ownerVisible = analysis.BindType(TypeRef.Simple(site.Owner)) is { } named
             && analysis.VariantDomainOf(named, analysis.VariantInjectionScope()) is { } domain
             && domain.SameAs(site.Union);
-        if (!ownerVisible)
-            return false;
-        return analysis.ConstructType(TypeRef.Simple(bare.Name)) is not null
-            || analysis.RejectionDomains.Domains.Count(d => d.Declares(bare.Name)) > 1;
+        switch (call.Target)
+        {
+            case QualifiedIdentifierExpr written when written.Parts.Count > 2 || ownerVisible:
+                return string.Join(".", written.Parts);
+            case IdentifierExpr bare when ownerVisible:
+                return analysis.ConstructType(TypeRef.Simple(bare.Name)) is not null
+                       || analysis.RejectionDomains.Domains.Count(d => d.Declares(bare.Name)) > 1
+                    ? $"{site.Owner}.{site.Variant.Name}"
+                    : bare.Name;
+        }
+        return site.Union.DeclaringModule is { } declaring
+               && module.Imports.FirstOrDefault(import => string.Equals(import.ModulePath, declaring, StringComparison.Ordinal))
+                   is { } owning
+            ? $"{owning.Alias ?? owning.ModulePath}.{site.Owner}.{site.Variant.Name}"
+            : null;
     }
 
     /// <inheritdoc cref="PositionalConstructionMessage"/>
@@ -285,7 +311,9 @@ public static class VariantConstructionAnalyzer
     /// when <c>compile fix</c> has the system, and the emitter's construction
     /// (<c>ExpressionEmitter.TypedVariantFactory</c>); the emitter's call target
     /// of a hidden owner reads the same symbol
-    /// (<c>ExpressionEmitter.HiddenOwnerVariantTarget</c>).
+    /// (<c>ExpressionEmitter.HiddenOwnerVariantTarget</c>), and so does the
+    /// undefined-reference rule for a bare call target
+    /// (<c>UndefinedReferenceAnalyzer.CheckCallTarget</c>).
     /// <c>Binding.Typer.PayloadCase</c> derives the case while it builds the
     /// table, which no reader of the table can do.
     /// </para>
@@ -374,7 +402,9 @@ public static class VariantConstructionAnalyzer
             foreach (var root in RootNodes(module))
                 foreach (var node in Descendants(root))
                     if (node is CallExpr call && cases.Of(call) is { Variant.Fields.Count: >= 2 } found)
-                        sites.Add(new Site(call, found.Variant, found.Owner, QualifiedRemedy(call, found, analysis)));
+                        sites.Add(RemedyHead(call, found, module, analysis) is { } head
+                            ? new Site(call, found.Variant, found.Owner, head)
+                            : new Site(call, found.Variant, found.Owner, NoRemedy: true));
             return sites;
         }
         var variants = BuildVariantIndex(module, null);

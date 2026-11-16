@@ -231,7 +231,11 @@ internal static class PayloadCaseGrid
         "union Status {\n  Held(Q: Integer)\n  Done\n}\n\nerror Fault {\n  Bad(Q: Integer)\n  Spent\n}\n\n";
 
     /// <summary>The consumer module, and the offset of the value in it.</summary>
-    public static (string Source, int At) Consumer(Cell cell)
+    public static (string Source, int At) Consumer(Cell cell) => Consumer(cell, Value(cell));
+
+    /// <summary>The consumer with <paramref name="value"/> written where the
+    /// cell writes its value.</summary>
+    public static (string Source, int At) Consumer(Cell cell, string value)
     {
         var left = cell.Different ? "import Probe.Left as Left" : "import Probe.Left as Left { SA, FA, LInner }";
         var right = cell.Owners switch
@@ -273,7 +277,7 @@ internal static class PayloadCaseGrid
         var at = template.IndexOf("{V}", StringComparison.Ordinal);
         if (at < 0 || template.IndexOf("{V}", at + 1, StringComparison.Ordinal) >= 0)
             throw new InvalidOperationException($"The slot '{cell.Slot}' writes the value once.");
-        return (template.Remove(at, 3).Insert(at, Value(cell)), at);
+        return (template.Remove(at, 3).Insert(at, value), at);
     }
 
     private static string Function(string type, string expect, string body) =>
@@ -319,18 +323,27 @@ internal static class PayloadCaseGrid
             "two fields" =>
             [
                 ("TRULIC2067", 0, $"{label} has 2 payload fields and must be written by name: "
-                    + $"'{(QualifiedRemedy(cell) ? cell.Owner + "." : "")}{cell.Case} {{ N: …, M: … }}', not positionally. "
+                    + $"'{RemedyHead(cell)} {{ N: …, M: … }}', not positionally. "
                     + "A positional payload can silently swap two same-typed fields (ADR-0013)."),
             ],
             _ => [],
         };
     }
 
-    /// <summary>Whether the TRULIC2067 remedy writes the owner: a bare name
-    /// two visible owners declare, where the target's owner is visible by
-    /// name.</summary>
-    private static bool QualifiedRemedy(Cell cell) =>
-        cell.Spelling == "bare shared" && cell.Different;
+    /// <summary>The head the TRULIC2067 remedy writes, so the brace names
+    /// Right's case: a module or import qualifier as written; an owner whose
+    /// name is visible as written, or, for a bare name another visible union
+    /// declares, with its owner; an owner no import names under the import
+    /// qualifier <c>Right</c>.</summary>
+    public static string RemedyHead(Cell cell) => cell.Spelling switch
+    {
+        "module" => $"Probe.Right.{cell.Owner}.{cell.Case}",
+        "alias" => $"Right.{cell.Owner}.{cell.Case}",
+        _ when cell.Hidden => $"Right.{cell.Owner}.{cell.Case}",
+        "owner" => $"{cell.Owner}.{cell.Case}",
+        "bare shared" when cell.Different => $"{cell.Owner}.{cell.Case}",
+        _ => cell.Case,
+    };
 
     /// <summary>The value as the messages quote it.</summary>
     private static string Quoted(Cell cell) =>
@@ -371,7 +384,8 @@ internal static class PayloadCaseGrid
                 $"Rejection '{cell.Case}' in function 'G' names no visible union or error: {declares}, "
                 + "and no import brings it in by name.");
         }
-        if (KnownDefect(cell) is not null)
+        // A bare call with no slot names a visible case or nothing.
+        if (cell.Positional && cell.Hidden && bare && unslotted)
             return ("TRULIC2002", 0, $"Function '{cell.Case}' is not defined");
         // A call names a case of the slot's union by its owner's name, which a
         // brace with a hidden owner does not (finding F8).
@@ -397,18 +411,4 @@ internal static class PayloadCaseGrid
                 + $"Use the value where a slot states its type, such as a `let` written `: {cell.Owner}<…>`");
         return null;
     }
-
-    /// <summary>
-    /// The finding a cell's outcome is known to break the rule for, or null.
-    /// F7: a bare positional case at a slot, whose owner no import makes
-    /// visible by name, is TRULIC2002 ("Function '…' is not defined"), where the
-    /// brace form names the slot's case; the undefined-reference rule reads the
-    /// name, not the binder. The rule above states the defect so the cells stay
-    /// counted (<see cref="PayloadCaseGridTests.TheGrid_HasItsDeclaredSize"/>).
-    /// </summary>
-    public static string? KnownDefect(Cell cell) =>
-        cell.Positional && cell.Hidden && cell.Spelling.StartsWith("bare", StringComparison.Ordinal)
-        && cell.Slot != "check unclosed"
-            ? "F7"
-            : null;
 }
