@@ -6503,7 +6503,7 @@ match s {                      // s: Shape
 }
 ```
 
-An unresolved qualifier supplies no declaration to this rule. A resolved qualifier that names a type with no variants is refused with `TRULIC2100`. `PatternPositionGridTests` crosses this case with its subject kinds and pattern positions, including imported aliases and nested payloads.
+An unresolved qualifier supplies no declaration to this rule. A resolved qualifier that names a type with no variants is refused with `TRULIC2100`. An alias's or a record's own rejections (§3.3) are its variants here, so `Code.Low` over a subject of another union, or over a call whose check names another module's `Code`, is `TRULIC2098`. `PatternPositionGridTests` crosses this case with its subject kinds and pattern positions, including imported aliases and nested payloads.
 
 This arm is equally dead, and codegen lowered the name verbatim, so the author saw only a raw host error over generated code they never wrote. It is refused with `TRULIC2100` (error, non-overridable), naming the pattern and the union it answers to: its own qualifier when it carries one, the subject's union when it is bare. The two codes **partition** the space of patterns the subject's union does not declare — a name some visible union declares is `TRULIC2098`, a name none declares is `TRULIC2100` — so exactly one fires per pattern and neither ever states an ownership claim that is not backed by a declaration.
 

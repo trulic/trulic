@@ -371,6 +371,26 @@ internal static class RejectionSites
         }
     }
 
+    /// <summary>
+    /// The owner and kind a re-rooted kind arm names: the spelling
+    /// <c>Owner.Variants.Kind</c> the rewriter writes once the arm's qualifier
+    /// names the owner, with the owner read in the module that declares it
+    /// (<see cref="ErrorDomainOfArm"/>). The module of the <c>match</c> need
+    /// not see that owner: an import list may leave it out. Null for any other
+    /// spelling, and for a kind the owner does not declare.
+    /// </summary>
+    public static (VariantDomain Owner, string Kind)? RerootedKind(
+        RejectionHandling handling, AstNode pattern, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+    {
+        if (pattern is not QualifiedIdentifierExpr { Parts.Count: >= 3 } path
+            || !string.Equals(path.Parts[^2], "Variants", StringComparison.Ordinal)
+            || ErrorDomainOfArm(handling, pattern, moduleLookup) is not { } owner
+            || !string.Equals(QualifierOf(pattern), owner.Name, StringComparison.Ordinal)
+            || !owner.Declares(path.Parts[^1]))
+            return null;
+        return (owner, path.Parts[^1]);
+    }
+
     /// <summary>Each variant once, by name, first spelling kept: two owners
     /// may declare a member of one name (#751).</summary>
     internal static List<UnionVariant> DistinctByName(IEnumerable<UnionVariant> variants)

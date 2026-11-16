@@ -68,28 +68,47 @@ internal static class AliasRejectionKinds
     }
 
     /// <summary>
-    /// The owners the checks of <paramref name="alias"/> name, in the order
-    /// the checks first name them: the empty string for the alias's own inline
-    /// names, the owner's name for a member of a declared error or of another
-    /// type's inline rejections. Null when the alias
-    /// has no check, or when a check names no rejection (a bare text). Two
-    /// owners may declare a member of one name: a handling-form arm then
-    /// names its owner (<c>Low.Bad</c>), and a bare one is TRULIC2170.
+    /// The owners the checks of <paramref name="alias"/>, declared in
+    /// <paramref name="aliasModule"/>, name, in the order the checks first
+    /// name them, each narrowed to the kinds the checks name: the alias's own
+    /// inline rejections, or the domain a written owner denotes in the
+    /// alias's module (<see cref="RejectionForms.WrittenOwner"/>), one per
+    /// declaration. Null when the alias has no check, when a check names no
+    /// rejection (a bare text), or when an owner names no error domain. Two
+    /// owners may declare a member of one name: a handling-form arm then names
+    /// its owner (<c>Low.Bad</c>), and a bare one is TRULIC2170.
     /// </summary>
-    public static IReadOnlyList<string>? HandledOwners(TypeAliasDecl alias)
+    public static IReadOnlyList<VariantDomain>? HandledOwners(
+        TypeAliasDecl alias, ModuleDecl aliasModule, ModuleAnalysis analysis)
     {
         if (alias.Checks.Count == 0)
             return null;
-        var owners = new List<string>();
+        var scope = RejectionChannels.ScopeOf(aliasModule, analysis);
+        var owners = new List<VariantDomain>();
+        var named = new List<HashSet<string>>();
         foreach (var check in alias.Checks)
         {
             if (RejectionForms.Resolve(check.RejectsExpr) is not { } form)
                 return null;
-            var owner = form.OwnerType ?? string.Empty;
-            if (!owners.Contains(owner, StringComparer.Ordinal))
+            var owner = form.Owner is null
+                ? DomainOf(aliasModule.Name, alias)
+                : RejectionForms.WrittenOwner(form, scope);
+            if (owner is not { IsError: true })
+                return null;
+            var at = owners.FindIndex(o => o.SameAs(owner));
+            if (at < 0)
+            {
                 owners.Add(owner);
+                named.Add(new HashSet<string>(StringComparer.Ordinal));
+                at = owners.Count - 1;
+            }
+            named[at].Add(form.Variant);
         }
-        return owners;
+        return owners
+            .Select((owner, i) => owner.EffectiveVariants.All(v => named[i].Contains(v.Name))
+                ? owner
+                : owner with { EffectiveVariants = owner.EffectiveVariants.Where(v => named[i].Contains(v.Name)).ToList() })
+            .ToList();
     }
 
     /// <summary>Whether <paramref name="check"/> names a rejection of its own
@@ -519,7 +538,7 @@ internal static class RejectionChannels
 
     /// <summary>The rejection scope of <paramref name="module"/> as
     /// <paramref name="analysis"/> sees it, built once per pair.</summary>
-    private static RejectionScope ScopeOf(ModuleDecl module, ModuleAnalysis analysis)
+    internal static RejectionScope ScopeOf(ModuleDecl module, ModuleAnalysis analysis)
     {
         var byModule = Scopes.GetValue(analysis, _ => new Dictionary<ModuleDecl, RejectionScope>(RejectionSites.ReferenceComparer<ModuleDecl>.Instance));
         lock (byModule)

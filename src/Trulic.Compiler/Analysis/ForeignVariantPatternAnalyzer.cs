@@ -1463,13 +1463,15 @@ public static class ForeignVariantPatternAnalyzer
             // which declaration a spelling names.
             var bound = analysis.BindPatternQualifier(pattern);
             var owner = bound is not null ? analysis.VariantDomainOf(bound, injectionScope) : null;
-            // Over a call that rejects with an alias's own rejections (#751),
-            // the qualifier names the alias, and the alias owns the kinds.
-            if (owner is null && subjectUnion.IsAliasRejection
-                && bound?.Identity is BoundTypeIdentity.Declared { } aliasNamed
-                && string.Equals(aliasNamed.Name, subjectUnion.Name, StringComparison.Ordinal)
-                && string.Equals(aliasNamed.ModuleName, subjectUnion.DeclaringModule, StringComparison.Ordinal))
-                owner = subjectUnion;
+            // An alias or a record whose checks name rejections of its own
+            // (#751) owns those rejections: they are its variants here, so a
+            // same-spelled owner of another module is another declaration.
+            if (owner is null && bound?.Identity is BoundTypeIdentity.Declared { } aliasNamed)
+                owner = aliasNamed.ModuleName is { } declaring && analysis.DomainsOfModule(declaring) is { } index
+                    ? index.AliasRejections.FirstOrDefault(d =>
+                        string.Equals(d.Name, aliasNamed.Name, StringComparison.Ordinal)
+                        && string.Equals(d.DeclaringModule, declaring, StringComparison.Ordinal))
+                    : null;
             if (owner is null)
                 return bound is not null && analysis.ResolveBaseType(bound) is not null
                     ? Verdict.NonUnion(qualifier)

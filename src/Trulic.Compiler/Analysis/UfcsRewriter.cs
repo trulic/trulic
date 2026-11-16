@@ -2761,17 +2761,11 @@ internal static class UfcsRewriter
             || !LandingSites.IsHandledAliasCall(call, _moduleAnalysis)
             || _moduleAnalysis.AliasCall(call.Target) is not { } plan
             || _moduleAnalysis.DeclarationOf(plan.AliasType) is not { Declaration: TypeAliasDecl alias } declaration
-            || AliasRejectionKinds.HandledOwners(alias) is not { } owners)
+            || AliasRejectionKinds.HandledOwners(alias, declaration.Module, _moduleAnalysis) is not { } domains)
             return null;
 
-        var forms = alias.Checks.Select(check => RejectionForms.Resolve(check.RejectsExpr)!.Value).ToList();
-        var domains = new List<VariantDomain>();
-        foreach (var owner in owners)
-        {
-            if (OwnerDomain(owner) is not { } domain)
-                return null;
-            domains.Add(domain);
-        }
+        // Each part carries its owner's declaring module, so a reader binds
+        // the owner there, never by its name in this module.
         var parts = domains.Select(domain => new RejectionHandling(
             plan.AliasType.Type,
             TypeRef.Simple(domain.Name, call.Location),
@@ -2798,25 +2792,6 @@ internal static class UfcsRewriter
         {
             Owners = parts,
         };
-
-        // One owner's kinds: the alias's own inline names, or the members of a
-        // declared error or of another type's inline rejections the checks
-        // name, read in the alias's module.
-        VariantDomain? OwnerDomain(string owner)
-        {
-            if (owner.Length == 0)
-                return AliasRejectionKinds.DomainOf(declaration.Module.Name, alias);
-            if (_handlingScope is null
-                || !_handlingScope.TryGetValue(declaration.Module.Name, out var aliasModule))
-                return null;
-            var index = VariantDomains.BuildIndex(aliasModule, null, _handlingScope);
-            if ((index.DomainOf(owner) ?? index.AliasRejectionsOf(owner)) is not { IsError: true } whole)
-                return null;
-            var named = new HashSet<string>(
-                forms.Where(form => string.Equals(form.OwnerType, owner, StringComparison.Ordinal)).Select(form => form.Variant),
-                StringComparer.Ordinal);
-            return whole with { EffectiveVariants = whole.EffectiveVariants.Where(v => named.Contains(v.Name)).ToList() };
-        }
     }
 
     private static VariantSubjectDomain? SubjectDomainOf(VariantDomain? domain) =>

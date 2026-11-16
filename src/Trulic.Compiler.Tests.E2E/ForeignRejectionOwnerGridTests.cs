@@ -131,35 +131,39 @@ public sealed class ForeignRejectionOwnerGridTests
 
         """;
 
+    /// <summary>The declaration of the owner the head names, where the
+    /// module of the check declares it.</summary>
+    private static string OwnerDeclarations(string owner) => owner switch
+    {
+        "declared error" => "error E {\n  Low\n}\n\n",
+        "alias" => Code,
+        "record" => """
+            shape Acct {
+              B: Integer
+              check B > 0 rejects Low
+            }
+
+            pure MakeAcct(b: Integer): Integer
+              rejects Acct.Low
+              verify "acct" {
+                (1) == 1
+                (0) rejects Acct.Low
+              }
+            {
+              let a = Acct { B: b };
+              return a.B;
+            }
+
+            """,
+        _ => "",
+    };
+
     private static List<string> Sources(string owner, string position)
     {
         var head = Head(owner);
         var clause = Clause(owner);
         var imported = owner.StartsWith("imported", StringComparison.Ordinal);
-        var declarations = owner switch
-        {
-            "declared error" => "error E {\n  Low\n}\n\n",
-            "alias" => Code,
-            "record" => """
-                shape Acct {
-                  B: Integer
-                  check B > 0 rejects Low
-                }
-
-                pure MakeAcct(b: Integer): Integer
-                  rejects Acct.Low
-                  verify "acct" {
-                    (1) == 1
-                    (0) rejects Acct.Low
-                  }
-                {
-                  let a = Acct { B: b };
-                  return a.B;
-                }
-
-                """,
-            _ => "",
-        };
+        var declarations = OwnerDeclarations(owner);
         var import = owner switch
         {
             "imported alias" => "import Fro.Lib\n\n",
@@ -307,6 +311,246 @@ public sealed class ForeignRejectionOwnerGridTests
         if (imported)
             sources.Add($"module Fro.Lib\n\n{Code}");
         return sources;
+    }
+
+    private static readonly string[] CrossModuleOwners = ["declared error", "alias", "record"];
+
+    /// <summary>How the module of the <c>match</c> imports the module that
+    /// declares the alias and the owner its check names. A whole import lets
+    /// the arm name the owner bare; an import that leaves the owner out
+    /// names it through the import's qualifier.</summary>
+    private static readonly string[] CrossModuleImports =
+        ["whole import", "import that hides the owner", "import that hides the owner, one owner"];
+
+    public static TheoryData<string, string> CrossModuleCells()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var owner in CrossModuleOwners)
+            foreach (var import in CrossModuleImports)
+                data.Add(owner, import);
+        return data;
+    }
+
+    [Fact]
+    public void TheCrossModulePopulation_IsEveryOwnerUnderEveryImport() =>
+        Assert.Equal(9, CrossModuleCells().Count);
+
+    /// <summary>
+    /// The handling form over an alias of another module: the alias's check
+    /// names the owner in the alias's module, and the arm names the kind in
+    /// the module of the <c>match</c>, through any import of the alias's
+    /// module, also one that leaves the owner out ("Qualified names": an arm
+    /// of the handling form follows the general qualifier rule, as over a
+    /// function call). Every cell compiles and runs every row Pass.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(CrossModuleCells))]
+    public void AHandlingFormOverAnAliasOfAnotherModule_TakesTheKindItsCheckNames(string owner, string import)
+    {
+        var name = OwnerName(owner);
+        var twoOwners = import != "import that hides the owner, one owner";
+        var other = twoOwners
+            ? $$"""
+                type Other: Integer
+                  check value < 100 rejects Big
+                  check value > 0 rejects {{name}}.Low
+                  verify "other" {
+                    (1) == 1
+                    (0) rejects {{name}}.Low
+                    (100) rejects Big
+                  }
+
+                """
+            : $$"""
+                type Other: Integer
+                  check value > 0 rejects {{name}}.Low
+                  verify "other" {
+                    (1) == 1
+                    (0) rejects {{name}}.Low
+                  }
+
+                """;
+        var (importLine, arm) = import == "whole import"
+            ? ("import Fro.Lib", $"{name}.Low")
+            : ("import Fro.Lib as L { Other }", $"L.{name}.Low");
+        var g = twoOwners
+            ? $$"""
+                pure G(i: Integer): Integer
+                  verify "g" {
+                    (5) == 5
+                    (0) == -1
+                    (100) == -2
+                  }
+                {
+                  return match Other(i) {
+                    {{arm}} => -1
+                    Other.Big => -2
+                    o => o.Value
+                  };
+                }
+                """
+            : $$"""
+                pure G(i: Integer): Integer
+                  verify "g" {
+                    (5) == 5
+                    (0) == -1
+                  }
+                {
+                  return match Other(i) {
+                    {{arm}} => -1
+                    o => o.Value
+                  };
+                }
+                """;
+        var (_, rows) = CompileAndRun(
+            [$"module Fro.An\n\n{importLine}\n\n{g}\n", $"module Fro.Lib\n\n{OwnerDeclarations(owner)}{other}"]);
+        Assert.Equal(
+            Enumerable.Repeat("Pass", (owner == "declared error" ? 0 : 2) + (twoOwners ? 6 : 4)), rows);
+    }
+
+    private const string CrossModuleOther = """
+        type Other: Integer
+          check value < 100 rejects Big
+          check value > 0 rejects Code.Low
+          verify "other" {
+            (1) == 1
+            (0) rejects Code.Low
+            (100) rejects Big
+          }
+
+        """;
+
+    /// <summary>
+    /// An arm that names a same-spelled owner of the module of the
+    /// <c>match</c> names another declaration than the one the alias's check
+    /// names. An alias's own rejections are variants of the alias, so the
+    /// refusal is the one a declared error draws (TRULIC2098), naming both
+    /// declarations, never "a type with no variants".
+    /// </summary>
+    [Theory]
+    [InlineData("declared error")]
+    [InlineData("alias")]
+    public void AnArmNamingASameSpelledOwnerOfThisModule_NamesBothDeclarations(string owner)
+    {
+        var code = owner == "alias" ? Code : "error Code {\n  Low\n}\n\n";
+        var sources = new List<string>
+        {
+            $$"""
+            module Fro.An
+
+            import Fro.Lib { Other }
+
+            {{code}}pure G(i: Integer): Integer
+              verify "g" {
+                (5) == 5
+                (0) == -1
+                (100) == -2
+              }
+            {
+              return match Other(i) {
+                Code.Low => -1
+                Other.Big => -2
+                o => o.Value
+              };
+            }
+            """,
+            $"module Fro.Lib\n\n{code}{CrossModuleOther}",
+        };
+        var errors = SemanticAnalyzer.Analyze([.. sources.Select(TrulicParser.Parse)]).Diagnostics
+            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => (d.Code, d.Message))
+            .ToList();
+        Assert.Equal(
+            [("TRULIC2098", "Pattern 'Low' is a variant of 'Fro.An.Code', not of 'Fro.Lib.Code' — the declared union of "
+                + "match subject 'Other(i)'. The arm can never match; they are different declarations that share a name "
+                + "— the pattern must name a variant of 'Fro.Lib.Code' or remove it.")],
+            errors);
+    }
+
+    /// <summary>
+    /// Over a subject of a union, an arm qualified by an alias names one of
+    /// the alias's own rejections: a variant of the alias, not of the
+    /// subject's union (TRULIC2098), never "a type with no variants".
+    /// </summary>
+    [Fact]
+    public void AnArmNamingAnAliasRejection_OverAUnion_IsAVariantOfTheAlias()
+    {
+        var source = $$"""
+            module Fro.An
+
+            {{Code}}union Shape {
+              Low
+              High
+            }
+
+            pure G(s: Shape): Integer
+              verify "g" {
+                (Shape.High) == 0
+              }
+            {
+              return match s {
+                Code.Low => 1
+                _ => 0
+              };
+            }
+            """;
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => (d.Code, d.Message))
+            .ToList();
+        Assert.Equal(
+            [("TRULIC2098", "Pattern 'Low' is a variant of 'Code', not of 'Shape' — the declared union of match "
+                + "subject 's'. The arm can never match; qualify it with 'Shape' or remove it.")],
+            errors);
+    }
+
+    /// <summary>
+    /// A local alias beside an import of a same-named one is TRULIC2003, and
+    /// that is the one error: the handling form reads the owner the check
+    /// names through its qualifier, the imported alias, so its arm draws no
+    /// second refusal.
+    /// </summary>
+    [Fact]
+    public void ALocalAliasBesideAnImportedOne_IsTheOneConflict()
+    {
+        var sources = new List<string>
+        {
+            """
+            module Fro.An
+
+            import Fro.Lib as L
+
+            type Code: Integer
+              check value < 50 rejects Low
+              verify "local code" {
+                (1) == 1
+                (50) rejects Low
+              }
+
+            type Other: Integer
+              check value > 0 rejects L.Code.Low
+
+            pure G(i: Integer): Integer
+              verify "g" {
+                (5) == 5
+                (0) == -1
+              }
+            {
+              return match Other(i) {
+                L.Code.Low => -1
+                o => o.Value
+              };
+            }
+            """,
+            $"module Fro.Lib\n\n{Code}",
+        };
+        var errors = SemanticAnalyzer.Analyze([.. sources.Select(TrulicParser.Parse)]).Diagnostics
+            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => (d.Code, d.Message, d.Location.Line))
+            .ToList();
+        Assert.Equal(
+            [("TRULIC2003", "Imported type 'Code' conflicts with an existing declaration", 3)],
+            errors);
     }
 
     /// <summary>Analyses, emits, compiles and runs every row of the
