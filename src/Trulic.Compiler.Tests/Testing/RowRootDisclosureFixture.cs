@@ -81,4 +81,45 @@ internal static class RowRootDisclosureFixture
         }
     }
 
+    internal static IEnumerable<object[]> OwnerCases()
+    {
+        foreach (var host in new[] { "function", "union", "shape", "entity" })
+        foreach (var route in new[] { "absent", "local", "imported" })
+        foreach (var qualified in new[] { false, true })
+        foreach (var discriminator in new[] { "result", "slot", "arity" })
+        foreach (var form in new[] { "positional", "braced", "member" })
+        foreach (var payload in new[] { "literal", "ordinary", "receiver" })
+        foreach (var hidden in new[] { false, true })
+        {
+            if (form == "member" && (payload != "literal" || hidden)) continue;
+            if (payload == "literal" && hidden) continue;
+            yield return [host, route, qualified, discriminator, form, payload, hidden];
+        }
+    }
+
+    internal static string[] OwnerSources(string host, string route, bool qualified, string discriminator,
+        string form = "positional", string payload = "literal", bool hidden = false)
+    {
+        var parameters = discriminator == "slot" ? "pin: String" : discriminator == "arity" ? "pin: Integer, other: Integer" : "pin: Integer";
+        var inputs = discriminator == "slot" ? "\"x\"" : discriminator == "arity" ? "pin: 0, other: 1" : "0";
+        var competitor = "pure Bad(" + parameters + "): Boolean verify \"own\" { (" + inputs + ") == true } { return true; }";
+        var expression = payload == "literal" ? "0" : payload == "ordinary" ? "Keep(9151)" : "(9151).Keep()";
+        var head = qualified ? "Fault.Bad" : "Bad";
+        var expected = form == "member" ? head : form == "braced" ? head + " { N: " + expression + " }" : head + "(" + expression + ")";
+        var receiver = host == "union" ? "Door.Open" : "Seat { " + (host == "entity" ? "Id: 1, " : "") + "Status: Door.Open }";
+        var rows = "verify \"rows\" { Close(" + receiver + ", 0) rejects " + expected + "\n Close(" + receiver + ", 1) "
+            + (host == "union" ? "== Door.Shut" : "is { Status: Door.Shut }") + " }";
+        var block = "transitions" + (host == "union" ? " { init Open\n" : " on Status {\n")
+            + "Close(n: Integer): Open => Shut check n > 0 rejects Fault.Bad(0)\n" + rows + "\n}";
+        var subject = host == "function" ? "pure Subject(x: Integer): Integer rejects Fault\nverify \"rows\" { (0) rejects " + expected
+            + "\n (1) == 1 } { if (x > 0) { return 1; } reject Fault.Bad(0); }"
+            : host == "union" ? "union Door { Open\n Shut\n" + block + "\n}"
+            : "union Door { Open\n Shut }\n" + host + " Seat {\n" + (host == "entity" ? "Id: Integer\n" : "") + "Status: Door\n" + block + "\n}";
+        if (host == "fact") subject = "union Ev { Fired(N: Integer) }\nshape Seat { N: Integer\n transitions { init { N: 0 }\nEv { Fired evt: _ => with { N: evt.N } check evt.N > 0 rejects Fault.Bad(0) }\nverify \"rows\" { [Ev.Fired(0)] rejects " + expected + "\n [Ev.Fired(1)] is { N: 1 } }\n} }";
+        var source = "module Probe.Use\n" + (route == "imported" ? "import Probe.Library { Bad }\n" : "")
+            + "tag Secret propagates blocks [Logging]\nerror Fault { Bad(N: Integer) }\n"
+            + (route == "local" ? competitor + "\n" : "") + subject;
+        if (payload != "literal") source += "\npure Keep(pin: " + (hidden ? "@Secret " : "") + "Integer): Integer verify \"keep\" { (1) == 0 } { return 0; }";
+        return route == "imported" ? ["module Probe.Library\n" + competitor, source] : [source];
+    }
 }

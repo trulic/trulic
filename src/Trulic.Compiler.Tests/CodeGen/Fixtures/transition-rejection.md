@@ -1,0 +1,63 @@
+# Module: Probe.Use
+
+## Functions
+
+### `pure Bad(pin: Integer): Boolean`
+
+**Rule:** `true`
+
+**Verified behaviors:**
+
+- **own** _[not run]_
+  - `0` == true
+
+## Tags
+
+| Tag | Propagates | Blocks |
+|-----|:---------:|--------|
+| `@Secret` | yes | Logging |
+
+## Unions
+
+### `Door`
+
+- **`Open`**
+- **`Shut`**
+
+**Commands by state:**
+
+| State | `Close` |
+| --- | --- |
+| `Open` | → `Shut` |
+| `Shut` | not allowed |
+
+**State transitions:**
+
+```mermaid
+flowchart LR
+    Open
+    Shut
+    __start((" "))
+    __start --> Open
+    Open -->|"Close"| Shut
+```
+
+**Starts as:** `Open`
+
+**Final states:** `Shut`
+
+**Verified transitions:**
+
+- **rows** _[not run]_
+  - `Close(Door.Open, 0)` rejects Bad(0) — inferred: `Close(Door.Open, 0): Door`, `Bad(0): Fault`
+  - `Close(Door.Open, 1)` == Door.Shut — inferred: `Close(Door.Open, 1): Door`
+
+## Errors
+
+### `Fault`
+
+- **`Bad`(N: Integer)**
+
+## Trust
+
+No trust entries.

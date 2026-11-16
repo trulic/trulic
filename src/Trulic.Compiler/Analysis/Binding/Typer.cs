@@ -51,6 +51,7 @@ internal sealed partial class Typer
     /// §6.1.3); every other rejection target builds the rejection the caller
     /// receives.</summary>
     private readonly HashSet<AstNode> _expectedRejections = new(ByReference.Instance);
+    private readonly Dictionary<AstNode, string> _transitionExpectedChannels = new(ByReference.Instance);
 
     private readonly HashSet<AstNode> _variantTests = new(ByReference.Instance);
 
@@ -638,6 +639,9 @@ internal sealed partial class Typer
                     expectedSource: TransitionFacts.ExpectedValuePosition(name));
                 continue;
             }
+            if (assertion.Expected.RejectsValue is { } form
+                && TransitionRejections.BlockErrorUnions(transitions) is { Count: 1 } channels)
+                _transitionExpectedChannels[form] = channels[0];
             Expectation(assertion.Expected, owner, null, transitionRow: true,
                 expectedSource: TransitionFacts.ExpectedValuePosition(name));
         }
@@ -2591,7 +2595,8 @@ internal sealed partial class Typer
         {
             if (!typer._expectedRejections.Contains(form)) return false;
             var target = rowOwner is null
-                ? RejectionForms.ResolveTarget(form, channel?.Type.Name, _analysis.RejectionScope)
+                ? RejectionForms.ResolveTarget(form, channel?.Type.Name
+                    ?? (typer._transitionExpectedChannels.TryGetValue(form, out var transitionChannel) ? transitionChannel : null), _analysis.RejectionScope)
                 : RejectionForms.ResolveTarget(form, RejectionChannels.Of(rowOwner, _analysis.RejectionDomains), _analysis.RejectionScope);
             if (target.Kind is not (RejectionTargetKind.Resolved or RejectionTargetKind.ForeignOwner)
                 || target.Domain is not { IsAliasRejection: false, DeclaringModule: { } module } domain
