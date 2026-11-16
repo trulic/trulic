@@ -221,12 +221,14 @@ public class TransitionsCompileFixTests
     /// compiles (#744; local review N5 of c90d0c02): a target written
     /// <c>Checking { Rid: rid, Nights: n }</c> enters <c>Checking</c>, as the
     /// row's expected value of that form is the state. The fix never writes
-    /// code the next compile refuses.
+    /// code the next compile refuses. The fixer rewrites only a bare call
+    /// (D45): a target written under its owner, <c>Room.Checking(rid, n)</c>,
+    /// keeps its TRULIC2067 and is left to its author.
     /// </summary>
     [Theory]
-    [InlineData("Checking(rid, n)")]
-    [InlineData("Room.Checking(rid, n)")]
-    public void ATwoFieldPositionalTarget_IsFixedToTheRecordForm_WhichCompiles(string target)
+    [InlineData("Checking(rid, n)", true)]
+    [InlineData("Room.Checking(rid, n)", false)]
+    public void ATwoFieldPositionalTarget_IsFixedToTheRecordForm_WhichCompiles(string target, bool rewrites)
     {
         var source = $$"""
             module M
@@ -253,6 +255,11 @@ public class TransitionsCompileFixTests
         Assert.Contains(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics,
             d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.PositionalVariantConstruction);
 
+        if (!rewrites)
+        {
+            Assert.Equal(source, VerifyGrammarRewriter.Rewrite(source).Output);
+            return;
+        }
         var fixedOnce = Fix(source);
         Assert.Contains("=> " + target.Replace("(rid, n)", " { Rid: rid, Nights: n }", StringComparison.Ordinal), fixedOnce, StringComparison.Ordinal);
         Assert.Equal(fixedOnce, Fix(fixedOnce));

@@ -273,13 +273,16 @@ public class RejectionRowAnalyzerTests
     /// <summary>One code, one wording: the positional rules read the
     /// construction analyzer's own messages. The wording has to fit BOTH
     /// positions, and one of them builds no value — a row states which fields
-    /// must match — so it says WRITTEN rather than CONSTRUCTED. Both heads are
-    /// written bare, so the remedy each quotes is the same.</summary>
-    [Fact]
-    public void ThePositionalMessages_AreTheConstructionAnalyzersOwn()
+    /// must match — so it says WRITTEN rather than CONSTRUCTED. The message
+    /// names the case and its fields in prose and quotes no head, so a row
+    /// head written bare or under its owner draws the same words (D45).</summary>
+    [Theory]
+    [InlineData("Boom(1, 2)")]
+    [InlineData("MyErr.Boom(1, 2)")]
+    public void ThePositionalMessages_AreTheConstructionAnalyzersOwn(string head)
     {
         var expectation = Assert.Single(Analyze(Module(
-            "(1) rejects Boom(1, 2)", "error MyErr { Boom(X: Integer, Y: Integer) }")));
+            $"(1) rejects {head}", "error MyErr { Boom(X: Integer, Y: Integer) }")));
         var construction = Assert.Single(
             VariantConstructionAnalyzer.Analyze(TrulicParser.Parse("""
                 module Probe.Ctor
@@ -298,7 +301,7 @@ public class RejectionRowAnalyzerTests
 
         Assert.Equal(construction.Code, expectation.Code);
         Assert.Equal(construction.Message, expectation.Message);
-        Assert.Contains("must be written by name", expectation.Message);
+        Assert.Contains("write 'MyErr.Boom' by name, with its fields X, Y", expectation.Message);
     }
 
     [Fact]

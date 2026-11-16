@@ -149,10 +149,7 @@ public static class VerifyGrammarRewriter
         if (call.Target.End is not { } targetEnd || call.End is not { } callEnd)
             return null;
 
-        // A site no spelling here names in braces is left to its author.
-        if (site.NoRemedy)
-            return null;
-        var targetText = site.Head ?? Slice(source, lineStarts, call.Location, targetEnd);
+        var targetText = Slice(source, lineStarts, call.Location, targetEnd);
         var parts = new List<string>(fields.Count);
         for (int i = 0; i < fields.Count; i++)
         {

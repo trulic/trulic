@@ -21,11 +21,8 @@ public static class VariantConstructionAnalyzer
 {
     /// <summary>One positional-construction violation: the offending call, the
     /// variant it targets (for the declared field order), and the variant's
-    /// owning union/error name. <paramref name="Head"/>: the head the rewrite
-    /// writes (<see cref="RemedyHead"/>), the written target where null;
-    /// <paramref name="NoRemedy"/>: no spelling names the case, so the rewrite
-    /// leaves the call.</summary>
-    public sealed record Site(CallExpr Call, UnionVariant Variant, string OwnerName, string? Head = null, bool NoRemedy = false);
+    /// owning union/error name.</summary>
+    public sealed record Site(CallExpr Call, UnionVariant Variant, string OwnerName);
 
     /// <summary>The rules over <paramref name="module"/> alone or with the
     /// modules it imports, typed by an analysis of those modules.</summary>
@@ -50,7 +47,7 @@ public static class VariantConstructionAnalyzer
                     continue;
                 yield return new Diagnostic(
                     DiagnosticCodes.PositionalVariantConstruction,
-                    PositionalConstructionMessage(site.Owner, site.Variant, RemedyHead(call, site, module, analysis)),
+                    PositionalConstructionMessage(site.Owner, site.Variant),
                     DiagnosticSeverity.Error,
                     call.Location);
             }
@@ -186,62 +183,17 @@ public static class VariantConstructionAnalyzer
     /// match. The defect the rule guards is the same in both — a positional
     /// payload of two or more fields depends on an order the author cannot see.
     /// </para>
+    /// <para>
+    /// The message names the case and its fields in prose and writes no
+    /// spelling for the author to paste: which brace spelling names the case
+    /// depends on the module's imports, a record of the same name and the type
+    /// arguments, which the message does not judge.
+    /// </para>
     /// </summary>
     internal static string PositionalConstructionMessage(string owner, UnionVariant variant) =>
-        PositionalConstructionMessage(owner, variant, variant.Name);
-
-    /// <param name="remedyHead">The head the named remedy writes
-    /// (<see cref="RemedyHead"/>); null where no spelling here names the case
-    /// in braces, and the message names its fields instead.</param>
-    internal static string PositionalConstructionMessage(string owner, UnionVariant variant, string? remedyHead)
-    {
-        var fieldList = string.Join(", ", variant.Fields.Select(f => $"{f.Name}: …"));
-        var remedy = remedyHead is null
-            ? $"by name, with its fields {string.Join(", ", variant.Fields.Select(f => f.Name))}; no brace spelling here "
-                + $"reaches '{owner}', which no import names"
-            : $"by name: '{remedyHead} {{ {fieldList} }}'";
-        return $"Variant '{owner}.{variant.Name}' has {variant.Fields.Count} payload fields "
-            + $"and must be written {remedy}, not positionally. "
-            + "A positional payload can silently swap two same-typed fields (ADR-0013).";
-    }
-
-    /// <summary>
-    /// The head a positional case's named remedy writes, so the brace names the
-    /// case the binder resolved the call to; null where no spelling here does.
-    /// <list type="bullet">
-    ///   <item>A module or import qualifier reaches its module's owner
-    ///   (<c>Right.Status.Pair</c>): the written target.</item>
-    ///   <item>An owner whose name is visible here: the written
-    ///   <c>Status.Pair</c>; for a bare call, <c>Status.Pair</c> where a brace
-    ///   of the bare name would build a shape or an entity (§3.15) or another
-    ///   visible union declares it, else the bare name.</item>
-    ///   <item>An owner no import names (a brace of its name types nothing,
-    ///   TRULIC2157, and a bare brace may build a record of that name): the
-    ///   owner under the qualifier of the import of its module, else no
-    ///   remedy.</item>
-    /// </list>
-    /// </summary>
-    private static string? RemedyHead(CallExpr call, PayloadCase site, ModuleDecl module, ModuleAnalysis analysis)
-    {
-        var ownerVisible = analysis.BindType(TypeRef.Simple(site.Owner)) is { } named
-            && analysis.VariantDomainOf(named, analysis.VariantInjectionScope()) is { } domain
-            && domain.SameAs(site.Union);
-        switch (call.Target)
-        {
-            case QualifiedIdentifierExpr written when written.Parts.Count > 2 || ownerVisible:
-                return string.Join(".", written.Parts);
-            case IdentifierExpr bare when ownerVisible:
-                return analysis.ConstructType(TypeRef.Simple(bare.Name)) is not null
-                       || analysis.RejectionDomains.Domains.Count(d => d.Declares(bare.Name)) > 1
-                    ? $"{site.Owner}.{site.Variant.Name}"
-                    : bare.Name;
-        }
-        return site.Union.DeclaringModule is { } declaring
-               && module.Imports.FirstOrDefault(import => string.Equals(import.ModulePath, declaring, StringComparison.Ordinal))
-                   is { } owning
-            ? $"{owning.Alias ?? owning.ModulePath}.{site.Owner}.{site.Variant.Name}"
-            : null;
-    }
+        $"Variant '{owner}.{variant.Name}' has {variant.Fields.Count} payload fields; write '{owner}.{variant.Name}' "
+        + $"by name, with its fields {string.Join(", ", variant.Fields.Select(f => f.Name))}, not positionally. "
+        + "A positional payload can silently swap two same-typed fields (ADR-0013).";
 
     /// <inheritdoc cref="PositionalConstructionMessage"/>
     internal static string PositionalArityMessage(string owner, UnionVariant variant, int written)
@@ -322,8 +274,8 @@ public static class VariantConstructionAnalyzer
     /// the reason it stays:
     /// <list type="bullet">
     ///   <item><see cref="CollectSites"/> with no system: there is no analysis;
-    ///   it declines a bare call in a module that imports another, and a
-    ///   module-qualified call.</item>
+    ///   it rewrites only in a module that imports no other, where its own
+    ///   unions are every union in scope, and only a bare call.</item>
     ///   <item><see cref="VariantCallResolver"/>: the emitter's yes-or-no
     ///   fallback where the table records no symbol; it names no case.</item>
     ///   <item><c>ExpressionEmitter.ResolveVariantFactory</c> for calls and
@@ -381,14 +333,17 @@ public static class VariantConstructionAnalyzer
     }
 
     /// <summary>
-    /// Collects every positional construction / destructure of a variant with
-    /// two or more payload fields, in declaration order over the module, for
-    /// the <c>compile fix</c> rewriter. Given the modules of the system, each
-    /// call's case is the binder's (<see cref="PayloadCases"/> over an analysis
-    /// of the module), so the rewrite writes that case's fields. Without them
-    /// only the module's own unions are known, by name: a bare call in a module
-    /// that imports another may name an imported case, and a module-qualified
-    /// call names another module's, so both are left to their author.
+    /// The positional constructions and destructures of a variant with two or
+    /// more payload fields that <c>compile fix</c> rewrites to the bare brace
+    /// with the case's field names, in declaration order over the module. It
+    /// takes only the subset where that brace provably names the same case
+    /// (D45): a bare call (which carries no type arguments) of a case its own
+    /// module declares, where no type of that name is in scope and no other
+    /// visible union or error declares the case. Given the modules of the
+    /// system, the case is the binder's (<see cref="PayloadCases"/>); without
+    /// them, a module that imports another is left alone, since an imported
+    /// union may declare the name. Every other site is left to its author,
+    /// whom TRULIC2067 tells which fields to write.
     /// </summary>
     public static IReadOnlyList<Site> CollectSites(
         ModuleDecl module, IReadOnlyList<ModuleDecl>? system = null)
@@ -401,28 +356,29 @@ public static class VariantConstructionAnalyzer
             var cases = PayloadCases.For(analysis);
             foreach (var root in RootNodes(module))
                 foreach (var node in Descendants(root))
-                    if (node is CallExpr call && cases.Of(call) is { Variant.Fields.Count: >= 2 } found)
-                        sites.Add(RemedyHead(call, found, module, analysis) is { } head
-                            ? new Site(call, found.Variant, found.Owner, head)
-                            : new Site(call, found.Variant, found.Owner, NoRemedy: true));
+                    if (node is CallExpr { Target: IdentifierExpr bare } call
+                        && cases.Of(call) is { Variant.Fields.Count: >= 2 } found
+                        && string.Equals(found.Union.DeclaringModule, module.Name, StringComparison.Ordinal)
+                        && analysis.BindType(TypeRef.Simple(bare.Name)) is null
+                        && analysis.RejectionDomains.Domains.Count(domain =>
+                            !string.Equals(domain.DeclaringModule, VariantDomains.BuiltInModule, StringComparison.Ordinal)
+                            && domain.Declares(bare.Name)) == 1)
+                        sites.Add(new Site(call, found.Variant, found.Owner));
             return sites;
         }
+        if (module.Imports.Any(i => !string.Equals(i.ModulePath, module.Name, StringComparison.Ordinal)))
+            return sites;
         var variants = BuildVariantIndex(module, null);
-        // Names that a bare `Name(args)` call could resolve to instead of a
-        // variant: functions and non-variant types (shapes/entities/aliases/
-        // traits/unions/errors themselves). A bare name colliding with any of
-        // these is a real call/construction, not a positional variant — flagging
-        // it would false-positive and `compile fix` would destructively rewrite
-        // valid code (only the qualified `E.Variant(...)` form is unambiguous).
+        // Names a bare `Name(args)` could bind to instead of a variant: every
+        // function and every type the module declares (Resolve declines them).
         var shadowing = BuildShadowingNames(module, null);
-        var imports = module.Imports.Any(i => !string.Equals(i.ModulePath, module.Name, StringComparison.Ordinal));
         foreach (var root in RootNodes(module))
         {
             foreach (var node in Descendants(root))
             {
-                if (node is not CallExpr call || imports && call.Target is IdentifierExpr)
+                if (node is not CallExpr { Target: IdentifierExpr } call)
                     continue;
-                var resolved = Resolve(call.Target, variants, shadowing, moduleQualified: false);
+                var resolved = Resolve(call.Target, variants, shadowing);
                 if (resolved is null || resolved.Value.Variant.Fields.Count < 2)
                     continue;
                 // A positional variant application always carries plain-expression
@@ -449,7 +405,7 @@ public static class VariantConstructionAnalyzer
 
     /// <summary>
     /// Whether a call target is a VARIANT CONSTRUCTION rather than a real call,
-    /// answered by the same <see cref="Resolve(AstNode, VariantIndex, HashSet{string}, bool)"/>
+    /// answered by the same <see cref="Resolve(AstNode, VariantIndex, HashSet{string})"/>
     /// the <c>compile fix</c> sites use — qualified <c>Union.Variant(…)</c> resolves by owner;
     /// a bare <c>Name(…)</c> only when a single visible variant carries the name
     /// AND no function or type shares it, because such a name binds the
@@ -517,17 +473,12 @@ public static class VariantConstructionAnalyzer
     internal static bool? NamesAVariant(AstNode target, ModuleAnalysis analysis) =>
         analysis.Typed.SymbolOf(target) is { } symbol ? symbol is Binding.Symbol.Variant : null;
 
-    /// <param name="moduleQualified">Whether a module-qualified target
-    /// (<c>R.Status.Pair</c>) resolves by its last two segments. The
-    /// <c>compile fix</c> sites take only <c>Owner.Variant</c>: a name index
-    /// cannot tell which module's <c>Status</c> a qualifier names, and a local
-    /// namesake would give the rewrite its own field names.</param>
     private static VariantRef? Resolve(
-        AstNode target, VariantIndex index, HashSet<string> shadowing, bool moduleQualified = true)
+        AstNode target, VariantIndex index, HashSet<string> shadowing)
     {
         switch (target)
         {
-            case QualifiedIdentifierExpr q when q.Parts.Count == 2 || moduleQualified && q.Parts.Count > 2:
+            case QualifiedIdentifierExpr q when q.Parts.Count >= 2:
                 var key = $"{q.Parts[^2]}.{q.Parts[^1]}";
                 return index.ByQualified.TryGetValue(key, out var qref) ? qref : null;
 

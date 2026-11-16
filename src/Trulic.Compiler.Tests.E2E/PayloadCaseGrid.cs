@@ -322,28 +322,75 @@ internal static class PayloadCaseGrid
             "arity" => [("TRULIC2096", 0, $"{label} has 1 payload field (N: {(cell.Generic ? "T" : "RInner")}) but is applied to 0 arguments.")],
             "two fields" =>
             [
-                ("TRULIC2067", 0, $"{label} has 2 payload fields and must be written by name: "
-                    + $"'{RemedyHead(cell)} {{ N: …, M: … }}', not positionally. "
-                    + "A positional payload can silently swap two same-typed fields (ADR-0013)."),
+                ("TRULIC2067", 0, $"{label} has 2 payload fields; write '{cell.Owner}.{cell.Case}' by name, "
+                    + "with its fields N, M, not positionally. A positional payload can silently swap two same-typed fields (ADR-0013)."),
             ],
             _ => [],
         };
     }
 
-    /// <summary>The head the TRULIC2067 remedy writes, so the brace names
-    /// Right's case: a module or import qualifier as written; an owner whose
-    /// name is visible as written, or, for a bare name another visible union
-    /// declares, with its owner; an owner no import names under the import
-    /// qualifier <c>Right</c>.</summary>
-    public static string RemedyHead(Cell cell) => cell.Spelling switch
+    /// <summary>
+    /// Whether <c>compile fix</c> rewrites the cell's positional case (D45): only
+    /// a bare call of a case the consumer itself declares, with no type of that
+    /// name in scope and no other visible declarer. Every case of these grids
+    /// is Right's, so the fixer leaves each one; <see cref="FixerCells"/>
+    /// crosses the conditions where it does rewrite.
+    /// </summary>
+    public static bool FixerRewrites(Cell cell) =>
+        cell.Spelling.StartsWith("bare", StringComparison.Ordinal) && DeclaredByConsumer(cell);
+
+    /// <summary>The module that declares a cell's case: always Right.</summary>
+    private static bool DeclaredByConsumer(Cell cell) => false;
+
+    /// <summary>
+    /// The fixer grid: a positional two-field case crossed over each condition
+    /// of the D45 subset, with the case written bare or under its owner,
+    /// declared in the consumer or imported, with or without explicit type
+    /// arguments, beside a shape of the case's name or not, beside another
+    /// union that declares the case or not, and at a slot or with none. A bare
+    /// call carries no type arguments, so those cells are not written.
+    /// </summary>
+    public static IEnumerable<FixerCell> FixerCells() =>
+        from spelling in new[] { "bare", "owner" }
+        from declared in new[] { "consumer", "imported" }
+        from typeArguments in new[] { "none", "explicit" }
+        from shape in new[] { false, true }
+        from other in new[] { false, true }
+        from slot in new[] { "return", "unslotted" }
+        where !(spelling == "bare" && typeArguments == "explicit")
+        select new FixerCell(spelling, declared, typeArguments, shape, other, slot);
+
+    internal sealed record FixerCell(
+        string Spelling, string Declared, string TypeArguments, bool Shape, bool Other, string Slot)
     {
-        "module" => $"Probe.Right.{cell.Owner}.{cell.Case}",
-        "alias" => $"Right.{cell.Owner}.{cell.Case}",
-        _ when cell.Hidden => $"Right.{cell.Owner}.{cell.Case}",
-        "owner" => $"{cell.Owner}.{cell.Case}",
-        "bare shared" when cell.Different => $"{cell.Owner}.{cell.Case}",
-        _ => cell.Case,
-    };
+        /// <summary>The fixer's action by the D45 subset, stated here and not
+        /// read from the fixer.</summary>
+        public bool Rewrites => Spelling == "bare" && Declared == "consumer" && TypeArguments == "none" && !Shape && !Other;
+
+        private string Arguments => TypeArguments == "explicit" ? "<Integer>" : "";
+
+        private string Union => TypeArguments == "explicit"
+            ? "union Status<T> {\n  Pair(X: T, Y: Integer)\n  Done\n}\n\n"
+            : "union Status {\n  Pair(X: Integer, Y: Integer)\n  Done\n}\n\n";
+
+        public string Value => Spelling == "bare" ? "Pair(1, 2)" : $"Status{Arguments}.Pair(1, 2)";
+
+        /// <summary>The module that declares the case, when it is not the
+        /// consumer.</summary>
+        public string? Right => Declared == "imported" ? $"module Probe.Right\n\n{Union}" : null;
+
+        public string Consumer => "module Probe.Consumer\n\n"
+            + (Declared == "imported" ? "import Probe.Right\n\n" : "")
+            + (Declared == "consumer" ? Union : "")
+            + (Shape ? "shape Pair {\n  X: Integer\n  Y: Integer\n}\n\n" : "")
+            + (Other ? "union Other {\n  Pair(A: Integer, B: Integer)\n  Nil\n}\n\n" : "")
+            + (Slot == "return"
+                ? $"pure F(): Status{Arguments}\n  verify \"builds\" {{\n    () != Status{Arguments}.Done\n  }}\n{{\n  return {Value};\n}}\n"
+                : $"pure F(): Integer\n  verify \"builds\" {{\n    () == 1\n  }}\n{{\n  let s = {Value};\n  return 1;\n}}\n");
+
+        public override string ToString() =>
+            $"{Spelling} | {Declared} | {TypeArguments} | {(Shape ? "shape" : "no shape")} | {(Other ? "other" : "no other")} | {Slot}";
+    }
 
     /// <summary>The value as the messages quote it.</summary>
     private static string Quoted(Cell cell) =>
