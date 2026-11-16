@@ -1317,8 +1317,9 @@ public class DeclaredTypeSlotE2ETests
     /// whose map holds the alias's base, and the reverse, as a list and an
     /// option do: the emitter converts it entry by entry. Each cell holds
     /// one function per position (a return, an argument, a field, an
-    /// annotated <c>let</c>, a verify row's input and its expected value),
-    /// and each one's row passes.</summary>
+    /// annotated <c>let</c>, a verify row's input and its expected value,
+    /// a <c>Some</c> payload, a list element and a map entry), and each
+    /// one's row passes.</summary>
     [Theory]
     [MemberData(nameof(MapAliasCells))]
     public void AStoredMapOfAnAliasAtItsBasesSlot_Runs(string from, string fromValue, string to, string toValue) =>
@@ -1331,12 +1332,19 @@ public class DeclaredTypeSlotE2ETests
             + $"pure Field(m: {from}): {to}\n  verify \"field\" {{ ({fromValue}) == {toValue} }}\n{{\n  let h = Holder {{ Items: m }};\n  return h.Items;\n}}\n"
             + $"pure Let(m: {from}): {to}\n  verify \"let\" {{ ({fromValue}) == {toValue} }}\n{{\n  let v: {to} = m;\n  return v;\n}}\n"
             + $"pure Input(m: {to}): {to}\n  verify \"input\" {{ ({fromValue}) == {toValue} }}\n{{\n  return m;\n}}\n"
-            + $"pure Expected(m: {to}): {to}\n  verify \"expected\" {{ ({toValue}) == {fromValue} }}\n{{\n  return m;\n}}\n");
+            + $"pure Expected(m: {to}): {to}\n  verify \"expected\" {{ ({toValue}) == {fromValue} }}\n{{\n  return m;\n}}\n"
+            + $"pure InSome(m: {from}): Option<{to}>\n  verify \"some\" {{ ({fromValue}) == Some({toValue}) }}\n{{\n  return Some(m);\n}}\n"
+            + $"pure InList(m: {from}): List<{to}>\n  verify \"list\" {{ ({fromValue}) == [{toValue}] }}\n{{\n  return [m];\n}}\n"
+            + $"pure InEntry(m: {from}): Map<String, {to}>\n  verify \"entry\" {{ ({fromValue}) == Map<String, {to}> {{ \"o\": {toValue} }} }}\n"
+            + $"{{\n  return Map<String, {to}> {{ \"o\": m }};\n}}\n");
 
     /// <summary>A stored map of an alias beside one of its base joins at the
     /// base, in either order, as a list does, whether the alias is over a
-    /// shape or a built-in. The alias checks what the base value fails, so a
-    /// join at the alias throws in the row that takes the base branch.</summary>
+    /// shape or a built-in, in an <c>if</c>, a <c>match</c>, a <c>table</c>,
+    /// beside a literal of the base, as a receiver (where the outer
+    /// container has a <c>Length</c>) and as an operand of <c>==</c>. The
+    /// alias checks what the base value fails, so a join at the alias throws
+    /// in the row that takes the base branch.</summary>
     [Theory]
     [InlineData("Map<String, BA>", "Map<String, BA> { \"k\": BA(B { N: 1 }) }", "Map<String, B>", "Map<String, B> { \"k\": B { N: 0 } }")]
     [InlineData("Map<BA, Integer>", "Map<BA, Integer> { BA(B { N: 1 }): 1 }", "Map<B, Integer>", "Map<B, Integer> { B { N: 0 }: 1 }")]
@@ -1344,17 +1352,89 @@ public class DeclaredTypeSlotE2ETests
     [InlineData("Option<Map<String, BA>>", "Some(Map<String, BA> { \"k\": BA(B { N: 1 }) })", "Option<Map<String, B>>", "Some(Map<String, B> { \"k\": B { N: 0 } })")]
     [InlineData("List<Map<String, BA>>", "[Map<String, BA> { \"k\": BA(B { N: 1 }) }]", "List<Map<String, B>>", "[Map<String, B> { \"k\": B { N: 0 } }]")]
     [InlineData("Map<K, Integer>", "Map<K, Integer> { K(\"kk\"): 1 }", "Map<String, Integer>", "Map<String, Integer> { \"k\": 1 }")]
-    public void StoredMapsOfAnAliasAndItsBase_JoinAtTheBase(string alias, string aliasValue, string @base, string baseValue) =>
+    public void StoredMapsOfAnAliasAndItsBase_JoinAtTheBase(string alias, string aliasValue, string @base, string baseValue)
+    {
+        string Rows(string name, string aliasRow, string baseRow) =>
+            $"pure {name}(p: Boolean, n: Integer, a: {alias}, b: {@base}): Boolean\n"
+            + $"  verify \"alias\" {{ ({aliasRow}, {aliasValue}, {baseValue}) == true }}\n"
+            + $"  verify \"base\" {{ ({baseRow}, {aliasValue}, {baseValue}) == true }}\n";
+        var receiver = alias.StartsWith("Option<", StringComparison.Ordinal)
+            ? ""
+            : Rows("Receiver", "true, 0", "false, 0") + "{\n  return (if (p) { a } else { b }).Length == 1;\n}\n";
         AssertRowsPass("module App\nerror E {\n  Bad\n}\nshape B {\n  N: Integer\n}\n"
             + "type BA: B\n  check value.N > 0 rejects E.Bad\ntype K: String\n  check value.Length > 1 rejects E.Bad\n"
-            + $"pure F(p: Boolean, a: {alias}, b: {@base}): Boolean\n"
-            + $"  verify \"alias\" {{ (true, {aliasValue}, {baseValue}) == true }}\n"
-            + $"  verify \"base\" {{ (false, {aliasValue}, {baseValue}) == true }}\n"
+            + Rows("F", "true, 0", "false, 0") + "{\n  let v = if (p) { a } else { b };\n  return v == v;\n}\n"
+            + Rows("G", "false, 0", "true, 0") + "{\n  let v = if (p) { b } else { a };\n  return v == v;\n}\n"
+            + Rows("M", "true, 0", "true, 1") + "{\n  let v = match n {\n    0 => a\n    _ => b\n  };\n  return v == v;\n}\n"
+            + Rows("T", "true, 0", "false, 0") + "{\n  let v = table (p) {\n    (true) => a\n    (false) => b\n  };\n  return v == v;\n}\n"
+            + Rows("Literal", "true, 0", "false, 0") + $"{{\n  let v = if (p) {{ a }} else {{ {baseValue} }};\n  return v == v;\n}}\n"
+            + Rows("Operand", "true, 0", "false, 0") + "{\n  return (if (p) { a } else { b }) == (if (p) { a } else { b });\n}\n"
+            + receiver);
+    }
+
+    /// <summary>Stored maps of two aliases over one shape join at the shape,
+    /// in either order. One alias checks what the other's value fails, so a
+    /// join at that alias throws.</summary>
+    [Fact]
+    public void StoredMapsOfTwoAliasesOverOneShape_JoinAtTheShape()
+    {
+        const string values = "Map<String, BA> { \"k\": BA(B { N: 1 }) }, Map<String, BB> { \"k\": BB(B { N: 0 }) }";
+        AssertRowsPass("module App\nerror E {\n  Bad\n}\nshape B {\n  N: Integer\n}\n"
+            + "type BA: B\n  check value.N > 0 rejects E.Bad\ntype BB: B\n"
+            + "pure F(p: Boolean, a: Map<String, BA>, b: Map<String, BB>): Boolean\n"
+            + $"  verify \"a\" {{ (true, {values}) == true }}\n  verify \"b\" {{ (false, {values}) == true }}\n"
             + "{\n  let v = if (p) { a } else { b };\n  return v == v;\n}\n"
-            + $"pure G(p: Boolean, a: {alias}, b: {@base}): Boolean\n"
-            + $"  verify \"alias\" {{ (false, {aliasValue}, {baseValue}) == true }}\n"
-            + $"  verify \"base\" {{ (true, {aliasValue}, {baseValue}) == true }}\n"
+            + "pure G(p: Boolean, a: Map<String, BA>, b: Map<String, BB>): Boolean\n"
+            + $"  verify \"a\" {{ (false, {values}) == true }}\n  verify \"b\" {{ (true, {values}) == true }}\n"
             + "{\n  let v = if (p) { b } else { a };\n  return v == v;\n}\n");
+    }
+
+    /// <summary>A map of a shape beside a map of a trait the shape declares
+    /// has no common type, as a list of each has none: no container converts
+    /// to one of another element (§3.6). The refusal is at the second result,
+    /// in either order, for a map, a map in an <c>Option</c> or a
+    /// <c>List</c>, and a map of a list. <c>X</c> stands for the element.</summary>
+    [Theory]
+    [InlineData("Map<String, X>", "Map<String, X> { \"k\": Bill.Ex }")]
+    [InlineData("Option<Map<String, X>>", "Some(Map<String, X> { \"k\": Bill.Ex })")]
+    [InlineData("List<Map<String, X>>", "[Map<String, X> { \"k\": Bill.Ex }]")]
+    [InlineData("Map<String, List<X>>", "Map<String, List<X>> { \"k\": [Bill.Ex] }")]
+    public void StoredMapsOfAShapeAndOfItsTrait_AreRefused(string container, string value)
+    {
+        foreach (var (first, other) in new[] { ("Bill", "Totalled"), ("Totalled", "Bill") })
+        {
+            var (firstType, otherType) = (container.Replace("X", first, StringComparison.Ordinal), container.Replace("X", other, StringComparison.Ordinal));
+            AssertRefused("module App\ntrait Totalled {\n  Total: Integer\n}\n"
+                + "shape Bill : Totalled {\n  Total: Integer\n  example Ex { Total: 3 }\n}\n"
+                + $"pure F(p: Boolean, a: {firstType}, b: {otherType}): Integer\n"
+                + $"  verify \"v\" {{ (true, {value.Replace("X", first, StringComparison.Ordinal)}, {value.Replace("X", other, StringComparison.Ordinal)}) == 0 }}\n"
+                + "{\n  let v = if (p) { a } else { b };\n  return 0;\n}\n",
+                DiagnosticCodes.DeclaredTypeMismatch,
+                $"The branches of this `if` give `{firstType}` and `{otherType}`, which have no common type: "
+                + (first == "Totalled"
+                    ? "`Totalled` is a trait, and a trait value converts to no type that declares it. "
+                    : "`Bill` and `Totalled` are different declarations, and a declared type converts to no other. ")
+                + "Nothing here states the type the value fills. Make every branch give one type, or state the type, as `let v: T = …` does.",
+                (12, 31));
+        }
+    }
+
+    /// <summary>Two stored maps of built-ins that join at no type name the
+    /// layer where they part, as two lists do: the value where the keys
+    /// agree, else the key, read through aliases.</summary>
+    [Theory]
+    [InlineData("Map<String, Count>", "Map<String, Decimal>", "Integer", "Decimal", true)]
+    [InlineData("Map<String, Integer>", "Map<String, String>", "Integer", "String", false)]
+    [InlineData("Map<K, Integer>", "Map<Integer, Integer>", "String", "Integer", false)]
+    [InlineData("Map<String, List<Count>>", "Map<String, List<Decimal>>", "Integer", "Decimal", true)]
+    public void StoredMapsOfBuiltInsWithNoCommonType_NameTheLayerWhereTheyPart(
+        string first, string other, string left, string right, bool numeric) =>
+        AssertRefused("module App\ntype Count: Integer\ntype K: String\n"
+            + $"pure F(p: Boolean, a: {first}, b: {other}): Integer\n"
+            + $"  verify \"v\" {{ (true, {first} {{ }}, {other} {{ }}) == 0 }}\n"
+            + "{\n  let v = if (p) { a } else { b };\n  return 0;\n}\n",
+            DiagnosticCodes.ScalarSlotTypeMismatch,
+            BuiltInMessage("`if`", first, other, left, right, numeric), (7, 31));
 
     // ------------------------------------- built-in results no slot types (#1216)
 
