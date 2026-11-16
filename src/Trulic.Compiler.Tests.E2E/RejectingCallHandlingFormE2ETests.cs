@@ -1397,7 +1397,7 @@ public class RejectingCallHandlingFormE2ETests
     [InlineData("() == match it { Bad => 1\n      v => v }", "", "", "Pick")]
     [InlineData("() == match it { v => v }", "", "TRULIC2077", "Pick")]
     public void ASubjectApplicationInARow_IsTheHandlingForm(
-        string row, string error, string warning, string host = "Flip")
+        string row, string error, string coverageCode, string host = "Flip")
     {
         var app = $$"""
             module App
@@ -1436,16 +1436,17 @@ public class RejectingCallHandlingFormE2ETests
         // `Pick` only rejects, so it has no happy-path row (TRULIC3001).
         var errors = diagnostics
             .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
-            .Where(d => d.Code != "TRULIC3001" && d.Code != "TRULIC2077")
+            .Where(d => d.Code != "TRULIC3001")
             .Select(d => d.Code)
             .ToList();
-        Assert.Equal(error.Length == 0 ? [] : [error], errors);
+        Assert.Equal(new[] { error, coverageCode }.Where(code => code.Length > 0).Order(StringComparer.Ordinal),
+            errors.Order(StringComparer.Ordinal));
         var coverage = diagnostics.Where(d => d.Code == "TRULIC2077").ToList();
         Assert.All(coverage, d => Assert.Equal(Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error, d.Severity));
-        if (warning.Length == 0)
+        if (coverageCode.Length == 0)
             Assert.Empty(coverage);
         else
-            Assert.Contains(coverage, d => d.Message.Contains("does not cover variant 'Bad'"));
+            Assert.Contains("does not cover variant 'Bad'", Assert.Single(coverage).Message, StringComparison.Ordinal);
     }
 
     /// <summary>
