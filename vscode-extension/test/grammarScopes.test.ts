@@ -1566,3 +1566,10 @@ describe("an extern's `because` clause (#1046)", () => {
     expect(scopeOf(all, "Sum")).toBe("entity.name.function.trulic");
   });
 });
+
+
+it("paints else if chains in statement and expression bodies", () => {
+  const all = tokens("pure Pick(n: Integer): Integer {\n  if (n < 0) { return 1; } else if (n == 0) { return 2; } else { return 3; }\n  return if (n < 0) { 1 } else if (n == 0) { 2 } else { 3 };\n}");
+  expect(scopesOf(all, "if")).toEqual(Array(4).fill("keyword.control.trulic"));
+  expect(scopesOf(all, "else")).toEqual(Array(4).fill("keyword.control.trulic"));
+});

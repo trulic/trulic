@@ -18,6 +18,23 @@ namespace Trulic.Compiler.Tests.E2E;
 public class EmittedCodeExecutionTests
 {
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void ElseIf_BothSpellingsExecuteEveryBranch(bool expression, bool shortForm)
+    {
+        var body = "if (n < 0) { " + (expression ? "1" : "return 1;") + " } else "
+            + (shortForm ? "" : "{ ") + "if (n == 0) { " + (expression ? "2" : "return 2;")
+            + " } else { " + (expression ? "3" : "return 3;") + " }" + (shortForm ? "" : " }");
+        var function = LoadFunction("module Test.Chain\npure Pick(n: Integer): Integer { "
+            + (expression ? "return " : "") + body + (expression ? ";" : "") + " }",
+            "Test.Chain.ChainFunctions", "Pick");
+        Assert.Equal(new object?[] { 1L, 2L, 3L }, new long[] { -1, 0, 1 }
+            .Select(value => function.Invoke(null, [value])).ToArray());
+    }
+
+    [Theory]
     [InlineData("shape", "Decimal", "0.1234567890123456789012345678901")]
     [InlineData("entity", "Decimal", "0.1234567890123456789012345678901")]
     [InlineData("shape", "List<Decimal>", "[0.1234567890123456789012345678901]")]

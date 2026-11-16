@@ -230,6 +230,13 @@ public sealed partial class Parser
     // If statement: if (condition) { ... } [else { ... }]
     // -------------------------------------------------------------------------
 
+    private void ExpectElseBranch()
+    {
+        if (Kind is not (TokenKind.LBrace or TokenKind.If))
+            throw Error($"expected `{{` or `if` after `else`, found {DescribeActual(Current)}",
+                Current, expected: [TokenKind.LBrace.ToString(), TokenKind.If.ToString()]);
+    }
+
     private IfStatement ParseIfStatement()
     {
         var loc = Loc;
@@ -250,7 +257,17 @@ public sealed partial class Parser
         if (Kind == TokenKind.Else)
         {
             Advance();
-            elseBlock = ParseBlockInternal();
+            SkipNewlines();
+            if (Kind == TokenKind.If)
+            {
+                var inner = ParseIfStatement();
+                elseBlock = new Block([inner], null, inner.Location) { End = inner.End, IsElseIf = true };
+            }
+            else
+            {
+                ExpectElseBranch();
+                elseBlock = ParseBlockInternal();
+            }
         }
         else
         {

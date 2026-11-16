@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **`else if` parses in statements and expressions (#1361).** The formatter keeps both `else if` and `else { if ... }` as written.
+
 ### Added
 
 - **BREAKING: An `is { … }` item reads its subject's built-in members as fields, everywhere in the item (#1353).** Over `type Name: String`, `() is { Length: >= 2 }`, `!(Length >= 3)` and `2 <= Length` read the length of the name, as `Length: 2` does; before, each was `TRULIC2002`. A bare name resolves to an inner binder, then a declared field, then a member the value carries with no argument (`Length`, `Distinct`, `Year`, `Keys`, an alias's `Value`), then module scope. A member can be a call's receiver (`Length.Above(1)`), and a call such as `Year(1000)` still calls the function. Breaking: a shape, an entity or a trait has no implicit `Text`, so `is { Text: "x" }` over a record without a `Text` field is `TRULIC2010`. Where a bare name is both a member and a case of the union its slot asks for, the slot decides (§3.5.1); where both fit, it is the new error `TRULIC2187`, which names the qualified case to write. A comparison that reads the same member on both sides (`Text: == Text`) is the new error `TRULIC2188`. Renaming a field from a chain item (`Price: > 0`) now edits the name, not the operator after it, and covers `Value.Price` over an alias of a record. §6.3.1.

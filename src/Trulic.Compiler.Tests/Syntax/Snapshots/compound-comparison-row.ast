@@ -25,6 +25,7 @@ ModuleDecl @1:1-7:15
             Value: IdentifierExpr @7:10-7:11
               Name: "n"
         TrailingExpr: <null>
+        IsElseIf: false
       Doc: <null>
       Fulfills: []
       ForallBlocks: [1]

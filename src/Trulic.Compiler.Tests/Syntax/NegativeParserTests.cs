@@ -6,6 +6,26 @@ namespace Trulic.Compiler.Tests.Syntax;
 
 public class NegativeParserTests
 {
+    [Theory]
+    [InlineData("if (true) { return 1; } else 2")]
+    [InlineData("return if (true) { 1 } else 2;")]
+    public void ElseBranch_NamesBothAcceptedStarts(string body)
+    {
+        var (_, diagnostics) = TrulicParser.TryParse("module Test.Bad\npure F(): Integer { " + body + " }");
+        var diagnostic = Assert.Single(diagnostics, d => d.Message.Contains("after `else`", StringComparison.Ordinal));
+        Assert.Equal("TRULIC1001", diagnostic.Code);
+        Assert.Equal("expected `{` or `if` after `else`, found `2`", diagnostic.Message);
+        Assert.Equal(2, diagnostic.Location.Line);
+        Assert.True(diagnostic.Location.Column > 0);
+    }
+
+    [Fact]
+    public void ElseIfExpression_MissingFinalElseKeepsMessage()
+    {
+        var (_, diagnostics) = TrulicParser.TryParse("module Test.Bad\npure F(): Integer { return if (true) { 1 } else if (false) { 2 }; }");
+        Assert.Contains(diagnostics, d => d.Code == "TRULIC1001" && d.Message == "expected `else` after the `if` branch, found `;`");
+    }
+
     public static IEnumerable<object[]> NonAsciiNumericSpellings()
     {
         foreach (var digit in new[] { "٣", "３", "३" })

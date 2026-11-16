@@ -3230,6 +3230,7 @@ Trulic enforces a strict syntactic distinction between **definitions** (structur
 
 - `let`, `return`, `reject`, `emit`, and expression statements require a trailing `;`
 - `if` statements are block-terminated and do not require a trailing `;`
+- Statements and expressions accept `else if` chains; each link means a nested `if` in the `else` branch. The formatter keeps either spelling.
 - Newlines are insignificant whitespace inside function body blocks
 
 **Expressions and patterns use commas as separators:**

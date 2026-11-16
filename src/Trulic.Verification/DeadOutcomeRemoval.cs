@@ -272,7 +272,9 @@ public static class DeadOutcomeRemoval
                 var conditionStays = !CannotFail(ifs.Condition);
                 if (live is not null && EndsItsBlock(fn.Body!, ifs))
                     return !conditionStays && Inside(live) is var (from, to)
-                        ? new Removal(ifs.Location, ifEnd, Dedent(Slice(source, from, to).Trim(), live, ifs))
+                        ? new Removal(ifs.Location, ifEnd,
+                            IsShortLink(fn.Body!, ifs) ? "{" + Slice(source, from, to) + "}"
+                                : Dedent(Slice(source, from, to).Trim(), live, ifs))
                         : null;
                 if (key.OutcomeId == 0 && ifs.ThenBlock.End is { } thenEnd)
                     return new Removal(thenEnd, ifEnd, "");
@@ -383,9 +385,14 @@ public static class DeadOutcomeRemoval
 
     /// <summary>The text inside a block's braces, as a span.</summary>
     private static (SourceLocation From, SourceLocation To)? Inside(Block block) =>
-        block.End is { } end && end.Column > 1
+        block.IsElseIf ? (block.Location, block.End!)
+        : block.End is { } end && end.Column > 1
             ? (new SourceLocation(block.Location.Line, block.Location.Column + 1), new SourceLocation(end.Line, end.Column - 1))
             : null;
+
+    private static bool IsShortLink(AstNode node, IfStatement ifs) =>
+        node is Block { IsElseIf: true, Statements: [var inner] } && ReferenceEquals(inner, ifs)
+        || AstWalk.Children(node).Any(child => IsShortLink(child, ifs));
 
     /// <summary>Whether <paramref name="ifs"/> is the last statement of the
     /// block that holds it, with no trailing expression after it.</summary>
