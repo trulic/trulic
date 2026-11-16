@@ -36,6 +36,10 @@ public sealed class GeneratedMemberNameGridTests
         ["enum"] = ["Equals", "GetHashCode", "ToString", "GetType", "MemberwiseClone", "ReferenceEquals", "Finalize"],
         ["shape"] = ["Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract", "Deconstruct",
             "Parse", "ParseDraft", "ParseAt", "Create"],
+        ["entity"] = ["Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract", "Deconstruct",
+            "Parse", "ParseDraft", "ParseAt", "Create"],
+        ["type"] = ["Value", "Create", "CompareTo", "Equals", "GetHashCode", "ToString", "PrintMembers", "Deconstruct",
+            "Parse", "ParseDraft", "ParseAt", "Checked", "Validate"],
         ["union"] = ["Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract",
             "Parse", "ParseDraft", "ParseAt", "Variants", "GetType", "MemberwiseClone", "ReferenceEquals", "Finalize"],
         ["type union"] = ["Value", "Case", "TryGet", "Equals", "GetHashCode", "ToString",
@@ -49,15 +53,20 @@ public sealed class GeneratedMemberNameGridTests
         "member" or "pattern" => "enum",
         "type" when host == "injected error" => "union",
         "construction" or "type" => "shape",
-        "own" => host is "type union" or "enum" ? host : "union",
+        "own" => host switch
+        {
+            "type union" or "enum" or "shape" or "entity" => host,
+            "alias" => "type",
+            _ => "union",
+        },
         _ => throw new ArgumentOutOfRangeException(nameof(use), use, null),
     };
 
     private static readonly (string Host, string[] Uses)[] Hosts =
     [
-        ("alias", ["rejection", "member", "pattern", "construction"]),
-        ("shape", ["rejection", "member", "pattern", "construction", "type"]),
-        ("entity", ["rejection", "member", "pattern", "construction", "type"]),
+        ("alias", ["rejection", "member", "pattern", "construction", "own"]),
+        ("shape", ["rejection", "member", "pattern", "construction", "type", "own"]),
+        ("entity", ["rejection", "member", "pattern", "construction", "type", "own"]),
         ("union", ["type"]),
         ("error", ["type"]),
         ("function", ["rejection", "member", "pattern", "construction"]),
@@ -188,6 +197,9 @@ public sealed class GeneratedMemberNameGridTests
         [("union with a block", "own")] = (23, 5),
         [("status column", "own")] = (21, 4),
         [("shape with a block", "rejection")] = (17, 11),
+        [("alias", "own")] = (0, 0),
+        [("shape", "own")] = (0, 0),
+        [("entity", "own")] = (0, 0),
     };
 
     /// <summary>
@@ -208,7 +220,10 @@ public sealed class GeneratedMemberNameGridTests
     /// </summary>
     private static string? Refusal(string host, string use, string kind, string name) =>
         OwnNameRefusals.TryGetValue(kind, out var refused) && refused.Contains(name) ? "TRULIC2169"
-        : use == "rejection" && host is "alias" or "shape" or "entity" && name == "Low" ? "TRULIC2003"
+        : use is "rejection" or "own" && host is "alias" or "shape" or "entity" && name == "Low" ? "TRULIC2003"
+        // The nested types the checks of the type itself generate (§2.3).
+        : use == "own" && host is "alias" or "shape" or "entity" && name is "Rejection" or "Variants" or "CreateRejection"
+            ? "TRULIC2169"
         : use == "own" && host == "enum" && name is "Lo" or "Hi" ? "TRULIC2061"
         // A status column's members, and the commands a union's own block puts on it.
         : host is "union with a block" or "status column" && name == "Name" ? "TRULIC2169"
@@ -435,11 +450,11 @@ public sealed class GeneratedMemberNameGridTests
     /// <c>Variants</c>, <c>Low</c>) and a second owner (<c>CreateRejection</c>).</summary>
     private static string Alias(string use, string n)
     {
-        var (check, row) = UseCheck(use, n, "value");
+        var (check, row) = use == "own" ? ("", "") : UseCheck(use, n, "value");
         return $$"""
             {{Other}}
             {{Referenced(use, n)}}
-            type Amount: Integer
+            type {{(use == "own" ? n : "Amount")}}: Integer
               check value > 0 rejects Low("a count is positive")
               check value != 5 rejects Other.Worse
               {{check}}
@@ -472,6 +487,7 @@ public sealed class GeneratedMemberNameGridTests
             _ => ("", ""),
         };
         var entity = kind == "entity";
+        var box = use == "own" ? n : "Box";
         return $$"""
             {{Other}}
             enum Tone {
@@ -480,7 +496,7 @@ public sealed class GeneratedMemberNameGridTests
             }
 
             {{Referenced(use, n)}}
-            {{kind}} Box {
+            {{kind}} {{box}} {
             {{(entity ? "  Id: Integer\n" : "")}}  K: Integer
               T: {{fieldType}}
               check K > 0 rejects Low("a count is positive")
@@ -493,15 +509,15 @@ public sealed class GeneratedMemberNameGridTests
             }
 
             pure Make(a: Integer): Integer
-              rejects Box.Low | Other{{(use == "rejection" ? " | " + n : "")}}
+              rejects {{box}}.Low | Other{{(use == "rejection" ? " | " + n : "")}}
               verify "make" {
                 (1) == 1
-                (0) rejects Box.Low
+                (0) rejects {{box}}.Low
                 (5) rejects Other.Worse
                 {{row}}
               }
             {
-              let b = Box { {{(entity ? "Id: 1, " : "")}}K: a, T: {{value}} };
+              let b = {{box}} { {{(entity ? "Id: 1, " : "")}}K: a, T: {{value}} };
               return b.K;
             }
 
@@ -510,7 +526,7 @@ public sealed class GeneratedMemberNameGridTests
                 () == 1
               }
             {
-              return Box.One.K;
+              return {{box}}.One.K;
             }
             """;
     }
@@ -1315,8 +1331,8 @@ public sealed class GeneratedMemberNameGridTests
     /// control module.</summary>
     private static string[] HostClasses(string host, string use) => host switch
     {
-        "alias" => ["Amount"],
-        "shape" or "entity" => ["Box"],
+        "alias" => [use == "own" ? ControlName : "Amount"],
+        "shape" or "entity" => [use == "own" ? ControlName : "Box"],
         "union" => ["Pick"],
         "error" => ["Fault"],
         "function" => [EmittedTypeNames.FunctionsClass("Test.C0")],

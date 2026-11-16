@@ -27,6 +27,10 @@ public class HostMemberNameTests
 {
     private sealed record Kind(Func<string, string> Declaration, IReadOnlyCollection<string> Table, string[] OwnMembers);
 
+    /// <summary>The nested types the checks of a row with an inline rejection
+    /// and two owners generate, as the reference's §2.3 lists them.</summary>
+    private static readonly string[] InlineRejectionNames = ["Rejection", "Variants", "CreateRejection"];
+
     private static readonly Dictionary<string, Kind> Kinds = new(StringComparer.Ordinal)
     {
         ["shape"] = new(
@@ -50,6 +54,20 @@ public class HostMemberNameTests
         ["type"] = new(
             name => $"error Fault {{\n  Low\n}}\n\ntype {name}: Integer\n  check value > 0 rejects Fault.Low\n",
             TypeEmitter.ReservedNames, []),
+        // A rejection a check names inline adds `Rejection` and `Variants`,
+        // and checks of two owners add `CreateRejection`.
+        ["type with an inline rejection"] = new(
+            name => $"error Fault {{\n  Low\n}}\n\ntype {name}: Integer\n  check value > 0 rejects Small\n"
+                + "  check value != 5 rejects Fault.Low\n",
+            [.. TypeEmitter.ReservedNames, .. InlineRejectionNames], ["Small"]),
+        ["shape with an inline rejection"] = new(
+            name => $"error Fault {{\n  Low\n}}\n\nshape {name} {{\n  K: Integer\n  check K > 0 rejects Small\n"
+                + "  check K != 5 rejects Fault.Low\n}\n",
+            [.. ShapeEmitter.ReservedNames, .. InlineRejectionNames], ["K", "Small"]),
+        ["entity with an inline rejection"] = new(
+            name => $"error Fault {{\n  Low\n}}\n\nentity {name} {{\n  Id: Uuid\n  K: Integer\n  check K > 0 rejects Small\n"
+                + "  check K != 5 rejects Fault.Low\n}\n",
+            [.. EntityEmitter.ReservedNames, .. InlineRejectionNames], ["Id", "K", "Small"]),
         // A transitions block adds members to the type it governs (#744).
         ["union with a block"] = new(
             name => $"union {name} {{\n  Open(K: Integer)\n  Done\n\n  transitions {{\n    Finish: Open => Done\n  }}\n}}\n",
