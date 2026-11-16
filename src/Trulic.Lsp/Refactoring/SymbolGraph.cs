@@ -1767,7 +1767,7 @@ internal sealed class DocumentSymbolWalker
                         _references.Add(new SymbolReference(key, span, UsageKind.InPattern));
                 }
                 held = held is null ? null
-                    : ofCase ? CaseFieldType(held, variantName, field)
+                    : ofCase ? PayloadSlot(record, field) ?? CaseFieldType(held, variantName, field)
                     : FieldTypeOf(held, field);
             }
             var fieldType = held;
@@ -1775,13 +1775,26 @@ internal sealed class DocumentSymbolWalker
         }
     }
 
+    /// <summary>The type the typing pass records for the pattern at a case's
+    /// payload field <paramref name="field"/>, which a path's head shares
+    /// with the destructure the parser builds for it: the field's type at
+    /// the instance the arm matches.</summary>
+    private BoundType? PayloadSlot(ConstructExpr record, string field) =>
+        record.Assignments.FirstOrDefault(a => a.Path.Count == 1 && string.Equals(a.Path[0], field, StringComparison.Ordinal))
+            is { } assignment
+            ? _analysis.Typed.PatternSlotOf(assignment.Value)
+            : null;
+
     /// <summary>The type of a payload field of an inline case of
-    /// <paramref name="union"/>, read in the module that declares it.</summary>
+    /// <paramref name="union"/>, read in the module that declares it, at the
+    /// instance <paramref name="union"/> is (a generic union's <c>V: T</c> is
+    /// a <c>Box</c> over a <c>Gen&lt;Box&gt;</c>).</summary>
     private BoundType? CaseFieldType(BoundType union, string variantName, string field)
     {
         var (fields, module) = VariantFieldsOf(union, variantName);
         return fields?.FirstOrDefault(f => string.Equals(f.Name, field, StringComparison.Ordinal)) is { } declared
-            ? _analysis.BindTypeIn(declared.Type, module)
+            && _analysis.BindTypeIn(declared.Type, module) is { } bound
+            ? _analysis.Instantiated(bound, union)
             : null;
     }
 

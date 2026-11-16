@@ -313,6 +313,39 @@ public class PatternFieldRenameGridTests
         AssertCell("return 0;", field, "import", decoy: false, hostExtra: extra, ownerExtra: FormsOwner);
     }
 
+    public static TheoryData<string, Field, string> GenericPayloadCells()
+    {
+        var data = new TheoryData<string, Field, string>();
+        foreach (var spelling in GenericPayloadSpellings.Keys)
+            foreach (var field in new[] { Field.BoxIn, Field.InnerA })
+                foreach (var resolution in Resolutions)
+                    data.Add(spelling, field, resolution);
+        return data;
+    }
+
+    private static readonly Dictionary<string, string> GenericPayloadSpellings = new(StringComparer.Ordinal)
+    {
+        ["positional-path"] = "Held(Box { «IN».«A»: 1 })",
+        ["positional-nested"] = "Held(Box { «IN»: { «A»: 1 } })",
+        ["named-path"] = "Held { V.«IN».«A»: 1 }",
+        ["named-nested"] = "Held { V: Box { «IN»: { «A»: 1 } } }",
+        ["named-path-in-record"] = "Held { V: Box { «IN».«A»: 1 } }",
+    };
+
+    /// <summary>
+    /// A generic union's payload is read at the instance the arm matches: over
+    /// a <c>Gen&lt;Box&gt;</c>, the payload <c>V: T</c> is a <c>Box</c>, so a
+    /// path or a nested destructure through it renames <c>Box.In</c> and
+    /// <c>Inner.A</c>, positional and named, under each owner resolution.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(GenericPayloadCells))]
+    public void AGenericPayloadsField_IsRenamedAtTheInstance(string spelling, Field field, string resolution)
+    {
+        var extra = $"\n\npure Form(g: Gen<Box>): Integer {{\n  return match g {{\n    {GenericPayloadSpellings[spelling]} => 1\n    _ => 0\n  }};\n}}\n";
+        AssertCell("return 0;", field, resolution, decoy: false, hostExtra: extra, ownerExtra: FormsOwner, selectiveExtra: ", Gen");
+    }
+
     /// <summary>
     /// The routes beside a match pattern read the same fields: a transition's
     /// target construction and a guard over a source's whole binder or its
@@ -474,7 +507,7 @@ public class PatternFieldRenameGridTests
     }
 
     private static List<(string Uri, string Template)> Templates(
-        string body, string resolution, bool decoy, string hostExtra, string ownerExtra, string hostImport)
+        string body, string resolution, bool decoy, string hostExtra, string ownerExtra, string hostImport, string selectiveExtra)
     {
         var pick = "pure Pick(b: Box, h: Holder, o: Option<Box>, w: Wrap, ow: Option<Wrap>): Integer {\n  " + body + "\n}\n"
             + (decoy ? Decoy.ReplaceLineEndings("\n") : "") + hostExtra;
@@ -484,15 +517,15 @@ public class PatternFieldRenameGridTests
             "local" => [(HostUri, "module Rn.Host\n\n" + hostImport + owner + "\n\n" + pick)],
             "import" => [(OwnerUri, "module Rn.Lib\n\n" + owner + "\n"), (HostUri, "module Rn.Host\n\nimport Rn.Lib\n\n" + hostImport + pick)],
             _ => [(OwnerUri, "module Rn.Lib\n\n" + owner + "\n"),
-                (HostUri, "module Rn.Host\n\nimport Rn.Lib { Inner, Box, Holder, Wrap, Fault, Check }\n\n" + hostImport + pick)],
+                (HostUri, "module Rn.Host\n\nimport Rn.Lib { Inner, Box, Holder, Wrap, Fault, Check" + selectiveExtra + " }\n\n" + hostImport + pick)],
         };
     }
 
     private static void AssertCell(
         string body, Field field, string resolution, bool decoy, string hostExtra = "", string ownerExtra = "",
-        string hostImport = "", IReadOnlyList<(string Uri, string Text)>? extraDocs = null)
+        string hostImport = "", IReadOnlyList<(string Uri, string Text)>? extraDocs = null, string selectiveExtra = "")
     {
-        var templates = Templates(body, resolution, decoy, hostExtra, ownerExtra, hostImport);
+        var templates = Templates(body, resolution, decoy, hostExtra, ownerExtra, hostImport, selectiveExtra);
         templates.AddRange(extraDocs ?? []);
         AssertTemplates(templates, field);
     }
