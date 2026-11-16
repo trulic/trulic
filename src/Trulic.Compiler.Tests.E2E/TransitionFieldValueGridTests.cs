@@ -843,8 +843,11 @@ public sealed class TransitionFieldValueGridTests
         }
         if (StaticError(cell, host, library) is not { } other || other == value)
             return [];
+        // The decorating message spells each error as the module writes it:
+        // the hidden library's from its module (O-R12).
         if (cell.Position == "decorating")
-            return [$"TRULIC2056 the `transitions on St` block of shape 'Box' rejects {value.Name}, but union 'Phase' "
+            return [$"TRULIC2056 the `transitions on St` block of shape 'Box' rejects "
+                + $"{(cell.Identity == "hidden" ? $"{value.Module}.{value.Name}" : value.Name)}, but union 'Phase' "
                 + $"rejects {other.Name} in the transitions the block takes over; a transition block rejects a single "
                 + "error union, so its helpers share one typed error channel"];
         string Named((string Module, string Name) error) =>
