@@ -38,6 +38,11 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <c>arm-body</c>, <c>nested-arm-body</c>, <c>if-branch</c> and
 /// <c>forall-arm-body</c> positions the application is the whole value; a bare
 /// <c>it</c> as an arm body was <c>TRULIC2050</c>, which named it a statement.
+/// In the four <c>…pattern</c> positions the application is a match pattern.
+/// A pattern compares with a constant and every application is a call, so each
+/// application there, control or mistake, is <c>TRULIC2158</c> at the
+/// <c>it</c> (§3.15.12). It reached the emitter un-lowered before and stopped
+/// <c>trulic compile</c> with an internal error.
 /// </para>
 /// </summary>
 public class SubjectApplicationArityGridTests
@@ -90,8 +95,9 @@ public class SubjectApplicationArityGridTests
     ];
 
     /// <summary>A row position: the row with <c>X</c> for the application, or
-    /// null where the host has no such row. Each control row passes.</summary>
-    public sealed record Position(string Id, Func<Host, string?> Row, bool Forall = false);
+    /// null where the host has no such row. Each control row passes, except in
+    /// a <paramref name="Pattern"/> position, which refuses every application.</summary>
+    public sealed record Position(string Id, Func<Host, string?> Row, bool Forall = false, bool Pattern = false);
 
     private static readonly Position[] Positions =
     [
@@ -108,6 +114,10 @@ public class SubjectApplicationArityGridTests
         new("with-field", h => $"{h.Lead} == (R {{ N: 0 }} with {{ N: X }}).N"),
         new("forall", h => h.Claim, Forall: true),
         new("forall-arm-body", h => h.Claim.Replace("X", "(match true { true => X, false => 0 })", StringComparison.Ordinal), Forall: true),
+        new("pattern", h => $"{h.Lead} == match {h.Result} {{ X => {h.Result}, _ => {h.Result} }}", Pattern: true),
+        new("nested-pattern", h => $"{h.Lead} == match true {{ true => match {h.Result} {{ X => {h.Result}, _ => {h.Result} }}, false => 0 }}", Pattern: true),
+        new("forall-pattern", h => h.Claim.Replace("X", $"(match {h.Result} {{ X => {h.Result}, _ => {h.Result} }})", StringComparison.Ordinal), Forall: true, Pattern: true),
+        new("is-pattern", h => $"{h.Lead} is {{ match {h.Result} {{ X => true, _ => true }} }}", Pattern: true),
     ];
 
     public static TheoryData<string, string> Cells()
@@ -120,7 +130,8 @@ public class SubjectApplicationArityGridTests
         return cells;
     }
 
-    /// <summary>Every cell has its exact outcome: one TRULIC2128 at the <c>it</c>, or clean, compiled and run.</summary>
+    /// <summary>Every cell has its exact outcome: one TRULIC2128 or TRULIC2158 at
+    /// the <c>it</c>, or clean, lowered with no <c>it</c> left, compiled and run.</summary>
     [Theory]
     [MemberData(nameof(Cells))]
     public void EveryCell_HasItsExactOutcome(string applicationId, string positionId)
@@ -130,15 +141,24 @@ public class SubjectApplicationArityGridTests
         var template = position.Row(application.Host)!;
         var source = Program(application.Host, template.Replace("X", application.Text, StringComparison.Ordinal), position.Forall);
 
-        if (application.Refusal is null)
+        if (application.Refusal is null && !position.Pattern)
         {
+            AssertLoweringLeavesNoIt(source);
             VerifyPredicateEmitGridTests.AssertCleanAndEveryRowPasses(source);
             return;
         }
         var refusal = Assert.Single(Errors(source));
-        Assert.Equal(DiagnosticCodes.FunctionCallArity, refusal.Code);
-        var name = application.Host.Header.Split(' ', '(')[1];
-        Assert.Equal($"'{name}' takes {application.Host.Takes}, {application.Refusal}", refusal.Message);
+        if (position.Pattern)
+        {
+            Assert.Equal(DiagnosticCodes.PatternOperandNotConstant, refusal.Code);
+            Assert.Equal($"a pattern compares with a constant, and `{application.Text}` is not one", refusal.Message);
+        }
+        else
+        {
+            Assert.Equal(DiagnosticCodes.FunctionCallArity, refusal.Code);
+            var name = application.Host.Header.Split(' ', '(')[1];
+            Assert.Equal($"'{name}' takes {application.Host.Takes}, {application.Refusal}", refusal.Message);
+        }
         var row = source.IndexOf(
             template.Replace("X", application.Text, StringComparison.Ordinal),
             source.IndexOf(HostMarker, StringComparison.Ordinal),
@@ -154,12 +174,12 @@ public class SubjectApplicationArityGridTests
         var outcomes = Applications
             .SelectMany(application => Positions
                 .Where(position => position.Row(application.Host) is not null)
-                .Select(_ => application.Refusal is null ? "clean" : "refused"))
+                .Select(position => application.Refusal is null && !position.Pattern ? "clean" : "refused"))
             .GroupBy(outcome => outcome)
             .ToDictionary(group => group.Key, group => group.Count());
         Assert.Equal(11, Applications.Length);
-        Assert.Equal(13, Positions.Length);
-        Assert.Equal(new Dictionary<string, int> { ["clean"] = 46, ["refused"] = 85 }, outcomes);
+        Assert.Equal(17, Positions.Length);
+        Assert.Equal(new Dictionary<string, int> { ["clean"] = 46, ["refused"] = 129 }, outcomes);
     }
 
     /// <summary>
@@ -200,6 +220,22 @@ public class SubjectApplicationArityGridTests
             : $"  verify \"rows\" {{\n    {host.Lead} == {host.Result}\n    {row}\n  }}";
         return $"module Rows.Arity\n\n/// A record of a number.\nshape R {{\n  N: Integer\n}}\n\n"
             + $"{HostMarker}\n{host.Header}\n{rows}\n{{\n  {host.Body}\n}}\n";
+    }
+
+    /// <summary>
+    /// No <c>it</c> survives either lowering of an analysis-clean module: the
+    /// one codegen reads (the <c>verify</c> rows) and the one the proof tier
+    /// reads (those rows and the <c>forall</c> claims). The emitter throws on a
+    /// raw <c>it</c>, so a position the lowering skips must be refused first.
+    /// </summary>
+    private static void AssertLoweringLeavesNoIt(string source)
+    {
+        var module = Assert.Single(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Modules);
+        var emitted = SubjectApplicationLowerer.LowerModuleForEmission(module, "Functions")
+            .Declarations.OfType<FunctionDecl>().SelectMany(fn => fn.VerifyBlocks.SelectMany(b => b.Assertions));
+        var proved = SubjectApplicationLowerer.LowerModuleForProperties(module).Declarations.OfType<FunctionDecl>()
+            .SelectMany(fn => fn.VerifyBlocks.SelectMany(b => b.Assertions).Concat(fn.ForallBlocks.SelectMany(b => b.Assertions)));
+        Assert.All(emitted.Concat(proved), row => Assert.False(SubjectApplicationLowerer.ContainsIt(row), "an `it` survived lowering"));
     }
 
     private static List<Diagnostic> Errors(string source) =>

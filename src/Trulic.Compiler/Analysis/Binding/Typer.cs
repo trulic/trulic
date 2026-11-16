@@ -3820,6 +3820,12 @@ internal sealed partial class Typer
                 case ListExpr:
                     Operand(pattern, subject);
                     return;
+                // The subject keyword applies the function under test (§6.1.2),
+                // bare or with arguments: a call, so no constant to compare with.
+                case ItExpr or CallExpr { Target: ItExpr }:
+                    Hole(pattern, $"a pattern compares with a constant, and `{TrulicExpressionFormatter.Format(pattern)}` is not one",
+                        DiagnosticCodes.PatternOperandNotConstant);
+                    return;
                 case CallExpr { Target: IdentifierExpr callee } called
                     when _analysis.FunctionsByName.ContainsKey(callee.Name)
                          && typer.ResolvePattern(callee, subject) is Symbol.Declaration
