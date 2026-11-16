@@ -978,8 +978,9 @@ public class RefusalCensusTests
             new[]
             {
                 "src/Trulic.Compiler.Tests.E2E/probes/704-bare-call-foreign-rejecting-namesake/App2.trulic",
-                // `Bump` rejects the imported `E` and only hands on its callee's
-                // `Bad`, with no row that witnesses it: probe 704's local case.
+                // `Bump` rejects the imported `E`, and its callee raises `Bad`, so
+                // `Bad` is live but handed on, and no row witnesses it. In probe
+                // 704 the member is dead: its callee rejects nothing.
                 "src/Trulic.Compiler.Tests.E2E/probes/718-namespace-using-ignores-import-list/Z.Consumer.trulic",
                 // Its two error variants are each declared and never produced by
                 // one of the two functions; the qualified spelling fails the same
