@@ -58,6 +58,8 @@ public class RejectsClauseQualifiedOwnerE2ETests
         shape Other {
           N: Integer
         }
+
+        union U { A }
         """;
 
     /// <summary>Each owner kind, with the member the cells name.</summary>
@@ -129,6 +131,8 @@ public class RejectsClauseQualifiedOwnerE2ETests
     [InlineData(Import, "", "L.Code", "TRULIC2171",
         "Function 'F' rejects 'L.Code', which is a type with checks, not an error type. A rejects clause names each rejection of the type it can reject with.",
         "Write L.Code.Small.")]
+    [InlineData(Import, "", "L.U", "TRULIC2004", "Function 'F' rejects type 'L.U' which is not an error declaration", null)]
+    [InlineData(Import, "union V { A }", "P.An.V", "TRULIC2004", "Function 'F' rejects type 'P.An.V' which is not an error declaration", null)]
     public void AClauseOwnerTheQualifierDoesNotName_IsRefusedAtTheClause(
         string import, string local, string clause, string code, string message, string? help)
     {

@@ -1282,9 +1282,14 @@ public sealed partial class TypeChecker
                 break;
 
             case ChannelProblem.NotAnError:
-                CheckTypeRef(channel, includeErrorTypes: true);
-                var resolved = _symbols.ResolveType(channel.Name, includeErrorTypes: true);
-                if (resolved is not null
+                // A qualified name is NotAnError only where its owner resolved
+                // to a declaration that is no error.
+                var qualified = channel.Name.Contains('.');
+                if (!qualified)
+                    CheckTypeRef(channel, includeErrorTypes: true);
+                var resolved = qualified ? null : _symbols.ResolveType(channel.Name, includeErrorTypes: true);
+                if (qualified
+                    || resolved is not null
                     && resolved.Declaration is not ErrorDecl
                     && !IsBuiltInErrorType(resolved))
                 {
