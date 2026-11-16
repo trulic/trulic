@@ -532,13 +532,15 @@ internal static class RejectionChannels
             };
         }
 
+        var unresolved = new[] { form, wholeForm };
+
         // A qualifier that binds the type while its import leaves it out.
-        foreach (var hidden in new[] { form, wholeForm })
+        foreach (var hidden in unresolved)
             if (hidden.OwnerPrefix is { } prefix && scope.Bindings.Hides(prefix, hidden.OwnerType!))
                 return new ChannelEntry(written, null, null, ChannelProblem.UnknownOwner, []) { Owner = hidden };
 
         // A qualifier that names a module whose declarations hold no such type.
-        foreach (var typo in new[] { form, wholeForm })
+        foreach (var typo in unresolved)
             if (typo.OwnerPrefix is { } prefix && scope.Bindings.ModuleOf(prefix) is { } named
                 && scope.Bindings.Bind(prefix, typo.OwnerType!) is null)
                 return new ChannelEntry(written, null, null, ChannelProblem.UnknownType, [])

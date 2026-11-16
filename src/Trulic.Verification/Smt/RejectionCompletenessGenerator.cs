@@ -111,20 +111,18 @@ internal static class RejectionCompletenessGenerator
                 case ShapeDecl s: shapeEntityNames.Add(s.Name); break;
                 case EntityDecl e: shapeEntityNames.Add(e.Name); break;
             }
-        var collector = new VariantConstructionCollector(constructed, constructions, shapeEntityNames);
-
         foreach (var clause in fn.Checks)
         {
             // `check cond rejects Variant` produces Variant only when `cond`
             // is false at runtime. A literal-`true` condition never fires, so
             // it is not a construction site (the symbolic tier below never
             // sees it either).
-            if (IsLiteralTrue(clause.Condition)) continue;
-            collector.Visit(clause.RejectsExpr);
+            if (TryAsBooleanLiteral(clause.Condition) == true) continue;
+            CollectConstructions(clause.RejectsExpr, constructions, shapeEntityNames, constructed);
         }
         if (fn.Body is not null)
         {
-            collector.Visit(fn.Body);
+            CollectConstructions(fn.Body, constructions, shapeEntityNames, constructed);
         }
 
         var target = $"{module.Name}.{fn.Name}";
@@ -228,156 +226,61 @@ internal static class RejectionCompletenessGenerator
         return null;
     }
 
-    private static bool IsLiteralTrue(AstNode node)
-        => node is LiteralExpr { Kind: LiteralKind.Boolean } lit
-            && lit.RawValue is "true";
-
-    /// <summary>
-    /// Walks an AST collecting the declaring identity of every rejection
-    /// construction it encounters, as the function's channels judge it
-    /// (<see cref="RejectionConstructions"/>). A qualified identifier that
-    /// addresses no declared member (<c>Math.Abs(x)</c>, a module-qualified
-    /// call) never enters the set.
-    /// </summary>
-    private sealed class VariantConstructionCollector
+    /// <summary>Collects each rejection construction that
+    /// <see cref="RejectionConstructions"/> resolves.</summary>
+    private static void CollectConstructions(
+        AstNode? node,
+        RejectionConstructions constructions,
+        IReadOnlySet<string> shapeEntityNames,
+        HashSet<string> constructed)
     {
-        private readonly HashSet<string> _constructed;
-        private readonly RejectionConstructions _constructions;
-        private readonly HashSet<string> _shapeEntityNames;
+        if (node is null)
+            return;
 
-        public VariantConstructionCollector(
-            HashSet<string> constructed,
-            RejectionConstructions constructions,
-            HashSet<string> shapeEntityNames)
+        if ((node is QualifiedIdentifierExpr { Parts.Count: >= 2 }
+                || node is ConstructExpr construct
+                    && (construct.Type.Name.Contains('.') || !shapeEntityNames.Contains(construct.Type.Name)))
+            && constructions.IdentityOf(node) is { } identity)
         {
-            _constructed = constructed;
-            _constructions = constructions;
-            _shapeEntityNames = shapeEntityNames;
+            constructed.Add(identity);
         }
 
-        private void Record(AstNode node)
+        if (node is IfStatement statement)
         {
-            if (_constructions.IdentityOf(node) is { } identity)
-                _constructed.Add(identity);
+            CollectConstructions(statement.Condition, constructions, shapeEntityNames, constructed);
+            var constant = TryAsBooleanLiteral(statement.Condition);
+            if (constant != false)
+                CollectConstructions(statement.ThenBlock, constructions, shapeEntityNames, constructed);
+            if (statement.ElseBlock is not null && constant != true)
+                CollectConstructions(statement.ElseBlock, constructions, shapeEntityNames, constructed);
+            return;
         }
 
-        public void Visit(AstNode? node)
+        if (node is IfExpr expression)
         {
-            if (node is null) return;
-            switch (node)
-            {
-                case QualifiedIdentifierExpr q when q.Parts.Count >= 2:
-                    Record(q);
-                    break;
-                case CallExpr call:
-                    Visit(call.Target);
-                    foreach (var arg in call.Arguments) Visit(arg);
-                    break;
-                case Block block:
-                    foreach (var stmt in block.Statements) Visit(stmt);
-                    if (block.TrailingExpr is not null) Visit(block.TrailingExpr);
-                    break;
-                case IfStatement ifs:
-                    Visit(ifs.Condition);
-                    // Skip the branch a constant-Boolean guard makes
-                    // statically unreachable. The full SMT-based
-                    // reachability upgrade (ADR-0003 §Rejection
-                    // completeness — natural follow-up) handles arbitrary
-                    // conditions; this narrow pre-pass closes the most
-                    // common false-positive without it.
-                    var ifsConstant = TryAsBooleanLiteral(ifs.Condition);
-                    if (ifsConstant != false) Visit(ifs.ThenBlock);
-                    if (ifs.ElseBlock is not null && ifsConstant != true) Visit(ifs.ElseBlock);
-                    break;
-                case ReturnStatement ret:
-                    Visit(ret.Value);
-                    break;
-                case RejectStatement rej:
-                    Visit(rej.Error);
-                    break;
-                case LetStatement let:
-                    Visit(let.Value);
-                    break;
-                case BinaryExpr b:
-                    Visit(b.Left); Visit(b.Right); break;
-                case UnaryExpr u:
-                    Visit(u.Operand); break;
-                case IfExpr ife:
-                    Visit(ife.Condition);
-                    var ifeConstant = TryAsBooleanLiteral(ife.Condition);
-                    if (ifeConstant != false) Visit(ife.ThenBranch);
-                    if (ifeConstant != true) Visit(ife.ElseBranch);
-                    break;
-                case MemberAccessExpr m:
-                    Visit(m.Object); break;
-                case MatchExpr me:
-                    Visit(me.Subject);
-                    foreach (var arm in me.Arms)
-                    {
-                        if (arm.Guard is not null) Visit(arm.Guard);
-                        Visit(arm.Body);
-                    }
-                    break;
-                case ExprStatement es:
-                    Visit(es.Expression); break;
-                case EmitStatement em:
-                    Visit(em.Event); break;
-                // Compound expression containers — a variant construction
-                // nested inside any of these would otherwise be invisible
-                // to the reachability set and the variant falsely reported
-                // dead.
-                case ListExpr le:
-                    foreach (var e in le.Elements) Visit(e);
-                    break;
-                case IndexExpr ix:
-                    Visit(ix.Collection); Visit(ix.Index); break;
-                case WithExpr we:
-                    Visit(we.Base);
-                    foreach (var asn in we.Assignments) Visit(asn);
-                    break;
-                case FieldAssignment fa:
-                    Visit(fa.Value);
-                    break;
-                case ConstructExpr ce:
-                    // Named-record variant construction `E.Variant { … }`
-                    // (ADR-0013) reaches the variant just as the positional
-                    // `E.Variant(…)` form does. A bare name shared with a
-                    // shape or an entity builds that type, not the variant.
-                    if (ce.Type.Name.Contains('.') || !_shapeEntityNames.Contains(ce.Type.Name))
-                        Record(ce);
-                    foreach (var asn in ce.Assignments) Visit(asn);
-                    break;
-                case SomeExpr se:
-                    Visit(se.Value); break;
-                case LambdaExpr la:
-                    Visit(la.Body); break;
-                case RoundedExpr rounded:
-                    Visit(rounded.Operand); break;
-                case TableExpr te:
-                    foreach (var iv in te.InputVars) Visit(iv);
-                    foreach (var row in te.Rows)
-                    {
-                        foreach (var p in row.Patterns) Visit(p);
-                        Visit(row.Result);
-                    }
-                    break;
-                // Other node forms (identifier, literal, NoneExpr) cannot
-                // contribute a variant construction; falling through is
-                // intentional.
-            }
+            CollectConstructions(expression.Condition, constructions, shapeEntityNames, constructed);
+            var constant = TryAsBooleanLiteral(expression.Condition);
+            if (constant != false)
+                CollectConstructions(expression.ThenBranch, constructions, shapeEntityNames, constructed);
+            if (constant != true)
+                CollectConstructions(expression.ElseBranch, constructions, shapeEntityNames, constructed);
+            return;
         }
 
-        /// <summary>
-        /// Returns the Boolean value if <paramref name="node"/> is a
-        /// Boolean literal; null otherwise. Lets the if-arm walker drop
-        /// statically-dead branches without invoking the SMT engine, which
-        /// would be the full ADR-0003 reachability upgrade.
-        /// </summary>
-        private static bool? TryAsBooleanLiteral(AstNode? node)
+        IEnumerable<AstNode> children = node switch
         {
-            if (node is not LiteralExpr lit) return null;
-            if (lit.Kind != LiteralKind.Boolean) return null;
-            return lit.RawValue is "true";
-        }
+            MatchExpr => AstWalk.EvaluatedChildren(node),
+            RoundedExpr rounded => [rounded.Operand],
+            FieldAssignment field => [field.Value],
+            BindingPattern or IndexedFieldAssignment => [],
+            _ => AstWalk.Children(node),
+        };
+        foreach (var child in children)
+            CollectConstructions(child, constructions, shapeEntityNames, constructed);
     }
+
+    private static bool? TryAsBooleanLiteral(AstNode? node) =>
+        node is LiteralExpr { Kind: LiteralKind.Boolean } literal
+            ? literal.RawValue is "true"
+            : null;
 }
