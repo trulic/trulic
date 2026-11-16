@@ -279,7 +279,7 @@ public static class DeadOutcomeRemoval
                 if (key.OutcomeId == 0 && ifs.ThenBlock.End is { } thenEnd)
                     return new Removal(thenEnd, ifEnd, "");
                 if (key.OutcomeId == 1 && ifs.ElseBlock is null && !conditionStays)
-                    return new Removal(ifs.Location, ifEnd, "");
+                    return new Removal(ifs.Location, ifEnd, IsShortLink(fn.Body!, ifs) ? "{}" : "");
                 return null;
             }
             case BranchSiteKind.Match when sites.Matches.TryGetValue(at, out var match)

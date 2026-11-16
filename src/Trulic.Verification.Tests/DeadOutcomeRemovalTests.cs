@@ -13,21 +13,26 @@ namespace Trulic.Verification.Tests;
 public sealed class DeadOutcomeRemovalTests
 {
     [Theory]
-    [InlineData("n < 0", "n >= 0", "if (n < 0) { return -1; } else { return 1; }")]
-    [InlineData("n < 0", "n < 0", "if (n < 0) { return -1; } else { return 1; }")]
-    [InlineData("n < -10", "n < 0", "if (n < 0) { return -1; } else { return 1; }")]
-    public void ShortElseIf_DeadSidesProduceEquivalentValidEdits(string outer, string inner, string expected)
+    [InlineData("n < 0", "n >= 0", "if (n < 0) { return -1; } else { return 1; }", true, 1)]
+    [InlineData("n < 0", "n < 0", "if (n < 0) { return -1; } else { return 1; }", true, 1)]
+    [InlineData("n < -10", "n < 0", "if (n < 0) { return -1; } else { return 1; }", true, 1)]
+    [InlineData("n < 0", "n < 0", "if (n < 0) { return -1; } else {} return 1;", false, 1)]
+    [InlineData("n < 0", "n >= 0", "if (n < 0) { return -1; } else if (n >= 0) { return 1; } return 1;", false, 0)]
+    [InlineData("n < -10", "n < 0", "if (n < -10) { return 0; } else if (n < 0) { return -1; } return 1;", false, 0)]
+    public void ShortElseIf_DeadSidesProduceEquivalentValidEdits(string outer, string inner, string expected, bool hasFinalElse, int expectedApplied)
     {
         string Source(string body) => "module Test.Short\npure Sign(n: Integer): Integer "
             + "check n >= -10 rejects E.Bad\nverify \"signs\" { (-3) == -1\n (4) == 1 } { " + body + " }\nerror E { Bad }";
         var body = outer == "n < -10"
-            ? "if (" + outer + ") { return 0; } else if (" + inner + ") { return -1; } else { return 1; }"
-            : "if (" + outer + ") { return -1; } else if (" + inner + ") { return " + (inner == "n < 0" ? "0" : "1") + "; } else { return " + (inner == "n < 0" ? "1" : "0") + "; }";
+            ? "if (" + outer + ") { return 0; } else if (" + inner + ") { return -1; }"
+                + (hasFinalElse ? " else { return 1; }" : " return 1;")
+            : "if (" + outer + ") { return -1; } else if (" + inner + ") { return " + (inner == "n < 0" ? "0" : "1") + "; }"
+                + (hasFinalElse ? " else { return " + (inner == "n < 0" ? "1" : "0") + "; }" : " return 1;");
         var module = Compiler.Syntax.TrulicParser.Parse(Source(body));
         Assert.DoesNotContain(Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics,
             d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
         var result = Fix(Source(body));
-        Assert.Equal(1, result.Applied);
+        Assert.Equal(expectedApplied, result.Applied);
         Assert.Equal(Formatted(Source(expected)), result.Output);
         Assert.Equal(0, Fix(result.Output).Applied);
     }

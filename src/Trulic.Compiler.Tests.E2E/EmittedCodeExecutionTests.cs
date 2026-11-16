@@ -18,15 +18,18 @@ namespace Trulic.Compiler.Tests.E2E;
 public class EmittedCodeExecutionTests
 {
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public void ElseIf_BothSpellingsExecuteEveryBranch(bool expression, bool shortForm)
+    [InlineData(false, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, true)]
+    public void ElseIf_BothSpellingsExecuteEveryBranch(bool expression, bool shortForm, bool hasFinalElse)
     {
         var body = "if (n < 0) { " + (expression ? "1" : "return 1;") + " } else "
             + (shortForm ? "" : "{ ") + "if (n == 0) { " + (expression ? "2" : "return 2;")
-            + " } else { " + (expression ? "3" : "return 3;") + " }" + (shortForm ? "" : " }");
+            + " }" + (hasFinalElse ? " else { " + (expression ? "3" : "return 3;") + " }" : "")
+            + (shortForm ? "" : " }") + (hasFinalElse ? "" : " return 3;");
         var function = LoadFunction("module Test.Chain\npure Pick(n: Integer): Integer "
             + "verify \"signs\" { (-1) == 1\n (0) == 2\n (1) == 3 } { "
             + (expression ? "return " : "") + body + (expression ? ";" : "") + " }",

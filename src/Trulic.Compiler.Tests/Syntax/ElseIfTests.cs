@@ -12,16 +12,18 @@ namespace Trulic.Compiler.Tests.Syntax;
 public class ElseIfTests
 {
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ElseIf_EqualsNestedAnalysisEmitAndMeasures(bool expression)
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void ElseIf_EqualsNestedAnalysisEmitAndMeasures(bool expression, bool hasFinalElse)
     {
         string Source(bool shortForm) => "module Test.Chain\npure Pick(n: Integer): Integer "
             + "verify \"signs\" { (-1) == 1\n (0) == 2\n (1) == 3 } { "
             + (expression ? "return " : "")
             + "if (n < 0) { " + (expression ? "1" : "return 1;") + " } else "
             + (shortForm ? "" : "{ ") + "if (n == 0) { " + (expression ? "2" : "return 2;")
-            + " } else { " + (expression ? "3" : "return 3;") + " }" + (shortForm ? "" : " }")
+            + " }" + (hasFinalElse ? " else { " + (expression ? "3" : "return 3;") + " }" : "")
+            + (shortForm ? "" : " }") + (hasFinalElse ? "" : " return 3;")
             + (expression ? ";" : "") + " }";
         var modules = new[] { false, true }.Select(shortForm => TrulicParser.Parse(Source(shortForm))).ToArray();
         foreach (var module in modules)
@@ -33,7 +35,7 @@ public class ElseIfTests
             var function = Assert.Single(FunctionMeasures.In(module));
             Assert.Equal(2, FunctionMeasures.Sites(function).Count());
             Assert.Equal(3, FunctionMeasures.Complexity(function));
-            Assert.Equal(2, MutationVariantGenerator.Generate(module).Count);
+            Assert.Equal(hasFinalElse ? 2 : 3, MutationVariantGenerator.Generate(module).Count);
         }
     }
 
