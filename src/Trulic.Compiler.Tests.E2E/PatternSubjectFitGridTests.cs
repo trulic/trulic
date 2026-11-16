@@ -466,6 +466,82 @@ public class PatternSubjectFitGridTests
     }
 
     /// <summary>
+    /// The further pattern forms the editor grid renames through
+    /// (<c>PatternFieldRenameGridTests.AFurtherPatternForm_IsRenamedAtEveryWrittenPlace</c>)
+    /// have illegal neighbours, each refused with one diagnostic: a payload of
+    /// another record at a generic payload's instance, a payload on an enum
+    /// case that has none, and a type case spelled through its union with
+    /// fields. A named head over an alias of the record (<c>BoxA { … }</c>)
+    /// and a type case's positional payload (<c>Box(Inner { … })</c>) are
+    /// legal and are grid rows there; a path or a nested destructure in a
+    /// transition source is TRULIC1014
+    /// (<c>RetiredTransitionSpellingTests.SourcePathOrNestedDestructure_Produces_TRULIC1014_WithItsReason</c>).
+    /// </summary>
+    [Theory]
+    [InlineData("payload-of-another-record", "x: Gen<Box>", "Held(Inner { A: 1 })", "TRULIC2147",
+        "the arm head `Inner` is not the type of the position it matches, `Box`, so it can never match; "
+        + "write `_`, which matches any value at this position and so broadens the arm")]
+    [InlineData("payload-on-a-case-without-one", "x: Tag", "Via(Email(1))", "TRULIC2096",
+        "Variant 'Channel.Email' has no payload but is applied to 1 argument.")]
+    [InlineData("type-case-spelled-through-its-union", "x: Hold", "Hold.Box { In.A: 1 }", "TRULIC2070",
+        "Variant 'Hold.Box' has no field 'In'. Declared fields: .")]
+    public void AnIllegalFurtherForm_IsOneDiagnostic(string id, string parameter, string arm, string code, string message)
+    {
+        var source = $$"""
+            module K.Forms
+
+            /// Inner.
+            shape Inner {
+              A: Integer
+            }
+
+            /// Box.
+            shape Box {
+              In: Inner
+            }
+
+            /// Other.
+            shape Other {
+              Z: Integer
+            }
+
+            /// Generic.
+            union Gen<T> {
+              Held(V: T)
+              Empty
+            }
+
+            /// Type cases.
+            union Hold(Box, Other)
+
+            /// Channel.
+            enum Channel {
+              Email
+              Sms
+            }
+
+            /// Tag.
+            union Tag {
+              Via(C: Channel)
+            }
+
+            /// A form.
+            pure Form({{parameter}}): Integer {
+              return match x {
+                {{arm}} => 1
+                _ => 0
+              };
+            }
+            """;
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
+                && d.Code != Trulic.Compiler.Diagnostics.DiagnosticCodes.MissingHappyPathVerification)
+            .ToList();
+        var error = Assert.Single(errors);
+        Assert.True((error.Code, error.Message) == (code, message), $"{id}: {error.Code} {error.Message}");
+    }
+
+    /// <summary>
     /// The help names no case, only the wildcard, and the wildcard fits the
     /// position: in the complete module, `_` in place of the refused `3`
     /// compiles and its arm answers both colours. It broadens the arm, so it

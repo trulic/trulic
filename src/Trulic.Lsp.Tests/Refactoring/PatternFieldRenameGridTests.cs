@@ -15,14 +15,16 @@ namespace Trulic.Lsp.Tests.Refactoring;
 /// edits, the rewritten modules and the definition of every written
 /// occurrence come from the template, never from the symbol graph.
 /// <para>
-/// GENERAL axes: eight contexts a record pattern stands in (an arm, a table
+/// GENERAL axes: ten contexts a record pattern stands in (an arm, a table
 /// cell, a record field, <c>Some(…)</c>, a union case's positional payload
 /// bare and qualified, a handling kind's positional payload bare and
+/// qualified, and the same kind bound whole, <c>Bad e(…)</c>, bare and
 /// qualified) × four spellings (an explicit nested record, a headless nested
 /// record, a path, and paths that share a head around a same-named field of
 /// the outer record) × the two renamed fields. NAMED axes: a named handling
-/// kind, bare and qualified, × three spellings of its record field × the
-/// three renamed fields. Both are crossed with where the owner is declared
+/// kind, bare, qualified, and bound whole (<c>Bad e { … }</c>) bare and
+/// qualified, × three spellings of its record field × the three renamed
+/// fields. Both are crossed with where the owner is declared
 /// (this module, a normal import, a selective import) and with a same-named
 /// decoy (absent, or a local record whose fields share the renamed names,
 /// used in a pattern of the same module). Every cell: the modules analyse
@@ -54,6 +56,8 @@ public class PatternFieldRenameGridTests
         ("qualified-union-payload", "return match w {\n    Wrap.Boxed(«P») => 1\n    _ => 0\n  };"),
         ("handling-payload", "return match Check(b) {\n    Bad(«P») => 1\n    Worse => 2\n    v => v\n  };"),
         ("qualified-handling-payload", "return match Check(b) {\n    Fault.Bad(«P») => 1\n    Fault.Worse => 2\n    v => v\n  };"),
+        ("bound-handling-payload", "return match Check(b) {\n    Bad e(«P») => 1\n    Worse => 2\n    v => v\n  };"),
+        ("bound-qualified-handling-payload", "return match Check(b) {\n    Fault.Bad e(«P») => 1\n    Fault.Worse => 2\n    v => v\n  };"),
     ];
 
     private static readonly (string Id, string Pattern)[] Spellings =
@@ -72,6 +76,12 @@ public class PatternFieldRenameGridTests
         ("qualified-explicit", "Fault.Bad", "Fault.Worse", "Fault.Bad { «ITEM»: Box { «IN»: { «A»: 1 } } }"),
         ("qualified-path-in-record", "Fault.Bad", "Fault.Worse", "Fault.Bad { «ITEM»: Box { «IN».«A»: 1 } }"),
         ("qualified-path", "Fault.Bad", "Fault.Worse", "Fault.Bad { «ITEM».«IN».«A»: 1 }"),
+        ("bound-explicit", "Bad e", "Worse", "Bad e { «ITEM»: Box { «IN»: { «A»: 1 } } }"),
+        ("bound-path-in-record", "Bad e", "Worse", "Bad e { «ITEM»: Box { «IN».«A»: 1 } }"),
+        ("bound-path", "Bad e", "Worse", "Bad e { «ITEM».«IN».«A»: 1 }"),
+        ("bound-qualified-explicit", "Fault.Bad e", "Fault.Worse", "Fault.Bad e { «ITEM»: Box { «IN»: { «A»: 1 } } }"),
+        ("bound-qualified-path-in-record", "Fault.Bad e", "Fault.Worse", "Fault.Bad e { «ITEM»: Box { «IN».«A»: 1 } }"),
+        ("bound-qualified-path", "Fault.Bad e", "Fault.Worse", "Fault.Bad e { «ITEM».«IN».«A»: 1 }"),
     ];
 
     private static readonly string[] Resolutions = ["local", "import", "selective-import"];
@@ -97,6 +107,7 @@ public class PatternFieldRenameGridTests
 
         error Fault {
           Bad(«ITEM»: Box)
+          Lost(Opt: Option<Box>)
           Worse
         }
 
@@ -106,6 +117,7 @@ public class PatternFieldRenameGridTests
             (Box { «IN»: Inner { «A»: 1, B: 1 }, A: 1 }) == 1
             (Box { «IN»: Inner { «A»: 1, B: 1 }, A: 0 }) rejects Fault.Bad
             (Box { «IN»: Inner { «A»: 1, B: 1 }, A: -1 }) rejects Fault.Worse
+            (Box { «IN»: Inner { «A»: 1, B: 1 }, A: 9 }) rejects Fault.Lost
           }
         {
           if (b.A == 0) {
@@ -113,6 +125,9 @@ public class PatternFieldRenameGridTests
           }
           if (b.A < 0) {
             reject Fault.Worse;
+          }
+          if (b.A == 9) {
+            reject Fault.Lost(Some(b));
           }
           return b.A;
         }
@@ -182,21 +197,41 @@ public class PatternFieldRenameGridTests
     /// grid's wrapper depth is one; these hold that a walk does not stop at
     /// the second wrapper.</summary>
     [Theory]
-    [InlineData("return match Check(b) {\n    Bad { «ITEM»: Box { «IN».«A»: 1 } } => 1\n    v => v\n  };", Field.InnerA)]
+    [InlineData("return match Check(b) {\n    Lost { Opt: Some(Box { «IN».«A»: 1 }) } => 1\n    Worse => 2\n    v => v\n  };", Field.InnerA)]
     [InlineData("return match ow {\n    Some(Wrap.Boxed { B: Box { «IN».«A»: 1 } }) => 1\n    _ => 0\n  };", Field.InnerA)]
     [InlineData("return match ow {\n    Some(Boxed(Box { «IN».«A»: 1 })) => 1\n    _ => 0\n  };", Field.BoxIn)]
     public void MixedDepth_RenamesThroughBothWrappers(string body, Field field) =>
         AssertCell(body, field, "import", decoy: false);
 
-    /// <summary>A record of this module that shares a name with no imported
-    /// one, beside a selectively imported owner: renaming the imported
-    /// <c>Inner.A</c> leaves the local <c>Local.A</c> and its pattern alone,
-    /// and renaming the local field leaves the imported paths alone.</summary>
+    /// <summary>A record of this module with a field of the renamed name,
+    /// beside a selectively imported owner: renaming the imported
+    /// <c>Inner.A</c> leaves the local <c>Local.A</c> and its pattern
+    /// alone.</summary>
     [Fact]
     public void ASameNamedLocalRecord_IsNotTheImportedOne()
     {
         const string extra = "\n\nshape Local {\n  A: Integer\n}\n\npure Near(l: Local): Integer {\n  return match l {\n    Local { A: 4 } => 1\n    _ => 0\n  };\n}\n";
         AssertCell("return match b {\n    Box { «IN».«A»: 1 } => 1\n    _ => 0\n  };", Field.InnerA, "selective-import", decoy: false, hostExtra: extra);
+    }
+
+    /// <summary>
+    /// The owner declared in this module outranks a same-named type of an
+    /// imported module that the import does not name: <c>Rn.Decoy</c>
+    /// declares its own <c>Inner</c> and <c>Box</c> and is imported only for
+    /// <c>Spare</c>. Renaming this module's <c>Inner.A</c> edits only this
+    /// module's places; the decoy module's declaration and patterns stay as
+    /// they were. A normal import of the decoy is TRULIC2003 (an imported
+    /// type conflicts with a local declaration), and a selective import of
+    /// its <c>Inner</c> beside a local one changes what an explicit head
+    /// names, so neither is a cell of the grid.
+    /// </summary>
+    [Fact]
+    public void ALocalOwner_OutranksADecoyModuleTheImportDoesNotName()
+    {
+        const string decoyModule = "module Rn.Decoy\n\nshape Inner {\n  A: Integer\n}\n\nshape Box {\n  In: Inner\n}\n\nshape Spare {\n  Z: Integer\n}\n\npure Far(b: Box): Integer {\n  return match b {\n    Box { In.A: 5 } => 1\n    _ => 0\n  };\n}\n";
+        AssertCell("return match b {\n    Box { «IN».«A»: 1 } => 1\n    _ => 0\n  };", Field.InnerA, "local", decoy: true,
+            hostExtra: "\n\npure Spared(s: Spare): Integer {\n  return s.Z;\n}\n", hostImport: "import Rn.Decoy { Spare }\n\n",
+            extraDocs: [("file:///decoy.trulic", decoyModule)]);
     }
 
     private const string FormsOwner = """
@@ -243,6 +278,8 @@ public class PatternFieldRenameGridTests
     [InlineData("type-case-path", "match hd {\n    Box { «IN».«A»: 1 } => 1\n    _ => 0\n  }", "hd: Hold", Field.InnerA)]
     [InlineData("type-case-nested", "match hd {\n    Box { «IN»: { «A»: 1 } } => 1\n    _ => 0\n  }", "hd: Hold", Field.BoxIn)]
     [InlineData("enum-case-in-payload", "match t {\n    Via(«EMAIL») => 1\n    _ => 0\n  }", "t: Tag", Field.ChannelEmail)]
+    [InlineData("alias-position-named-head", "match ba {\n    BoxA { «IN».«A»: 1 } => 1\n    _ => 0\n  }", "ba: BoxA", Field.InnerA)]
+    [InlineData("type-case-positional", "match hd {\n    Box(Inner { «A»: 1 }) => 1\n    _ => 0\n  }", "hd: Hold", Field.InnerA)]
     public void AFurtherPatternForm_IsRenamedAtEveryWrittenPlace(string id, string match, string parameter, Field field)
     {
         Assert.False(string.IsNullOrEmpty(id));
@@ -252,12 +289,74 @@ public class PatternFieldRenameGridTests
 
     /// <summary>
     /// The routes beside a match pattern read the same fields: a transition's
-    /// target construction and a guard over a source's binder, an ordinary
-    /// construction, and a verify row's <c>is { … }</c> expectation with a
-    /// path. A path or a nested destructure in a source is refused
+    /// target construction and a guard over a source's whole binder or its
+    /// record binding, a fact head that binds a record field, a type-case fact
+    /// head that destructures its held record, an ordinary construction, and a
+    /// verify row's <c>is { … }</c> expectation with a path. A path or a
+    /// nested destructure in a source or a head is refused
     /// (<c>RetiredTransitionSpellingTests.SourcePathOrNestedDestructure_Produces_TRULIC1014_WithItsReason</c>).
     /// </summary>
     [Theory]
+    [InlineData("record-binding-source", """
+
+
+        union Door {
+          Open(Room: Inner)
+          Shut
+
+          transitions {
+            Close {
+              Open { Room: r } => Shut when r.«A» > 0
+              Open => Shut
+            }
+          }
+        }
+        """, Field.InnerA)]
+    [InlineData("fact-heads", """
+
+
+        union Ev(Box) {
+          Moved(Room: Inner)
+          Stop
+        }
+
+        union Machine {
+          Idle
+          Running
+
+          transitions {
+            init Idle
+            Ev {
+              Moved { Room: r }: Idle => Running when r.«A» > 0
+              Moved { Room: r }: _ => unchanged
+              Box { «IN»: i }: Idle => Running when i.«A» > 0
+              Box { «IN»: i }: _ => unchanged
+              Stop: _ => unchanged
+            }
+          }
+        }
+        """, Field.InnerA)]
+    [InlineData("type-case-fact-head", """
+
+
+        union Ev(Box) {
+          Stop
+        }
+
+        union Machine {
+          Idle
+          Running
+
+          transitions {
+            init Idle
+            Ev {
+              Box { «IN»: i }: Idle => Running when i.«A» > 0
+              Box { «IN»: i }: _ => unchanged
+              Stop: _ => unchanged
+            }
+          }
+        }
+        """, Field.BoxIn)]
     [InlineData("transition", """
 
 
@@ -273,7 +372,7 @@ public class PatternFieldRenameGridTests
             Reopen: Shut => Open(Inner { «A»: 1, B: 2 })
           }
         }
-        """)]
+        """, Field.InnerA)]
     [InlineData("construction-and-expectation", """
 
 
@@ -284,11 +383,11 @@ public class PatternFieldRenameGridTests
         {
           return Box { «IN»: Inner { «A»: n, B: 2 }, A: 3 };
         }
-        """)]
-    public void AnAdjacentRoute_ReadsTheSameField(string id, string ownerExtra)
+        """, Field.InnerA)]
+    public void AnAdjacentRoute_ReadsTheSameField(string id, string ownerExtra, Field field)
     {
         Assert.False(string.IsNullOrEmpty(id));
-        AssertCell("return 0;", Field.InnerA, "import", decoy: false, ownerExtra: ownerExtra.ReplaceLineEndings("\n"));
+        AssertCell("return 0;", field, "import", decoy: false, ownerExtra: ownerExtra.ReplaceLineEndings("\n"));
     }
 
     // -----------------------------------------------------------------------
@@ -347,24 +446,26 @@ public class PatternFieldRenameGridTests
     }
 
     private static List<(string Uri, string Template)> Templates(
-        string body, string resolution, bool decoy, string hostExtra, string ownerExtra)
+        string body, string resolution, bool decoy, string hostExtra, string ownerExtra, string hostImport)
     {
         var pick = "pure Pick(b: Box, h: Holder, o: Option<Box>, w: Wrap, ow: Option<Wrap>): Integer {\n  " + body + "\n}\n"
             + (decoy ? Decoy.ReplaceLineEndings("\n") : "") + hostExtra;
         var owner = Owner.ReplaceLineEndings("\n") + ownerExtra.ReplaceLineEndings("\n");
         return resolution switch
         {
-            "local" => [(HostUri, "module Rn.Host\n\n" + owner + "\n\n" + pick)],
-            "import" => [(OwnerUri, "module Rn.Lib\n\n" + owner + "\n"), (HostUri, "module Rn.Host\n\nimport Rn.Lib\n\n" + pick)],
+            "local" => [(HostUri, "module Rn.Host\n\n" + hostImport + owner + "\n\n" + pick)],
+            "import" => [(OwnerUri, "module Rn.Lib\n\n" + owner + "\n"), (HostUri, "module Rn.Host\n\nimport Rn.Lib\n\n" + hostImport + pick)],
             _ => [(OwnerUri, "module Rn.Lib\n\n" + owner + "\n"),
-                (HostUri, "module Rn.Host\n\nimport Rn.Lib { Inner, Box, Holder, Wrap, Fault, Check }\n\n" + pick)],
+                (HostUri, "module Rn.Host\n\nimport Rn.Lib { Inner, Box, Holder, Wrap, Fault, Check }\n\n" + hostImport + pick)],
         };
     }
 
     private static void AssertCell(
-        string body, Field field, string resolution, bool decoy, string hostExtra = "", string ownerExtra = "")
+        string body, Field field, string resolution, bool decoy, string hostExtra = "", string ownerExtra = "",
+        string hostImport = "", IReadOnlyList<(string Uri, string Text)>? extraDocs = null)
     {
-        var templates = Templates(body, resolution, decoy, hostExtra, ownerExtra);
+        var templates = Templates(body, resolution, decoy, hostExtra, ownerExtra, hostImport);
+        templates.AddRange(extraDocs ?? []);
         var before = templates.Select(t => Render(t.Uri, t.Template, field, apply: false)).ToList();
         var after = templates.Select(t => Render(t.Uri, t.Template, field, apply: true)).ToList();
         AssertClean(before.Select(d => d.Text), "before the rename");
