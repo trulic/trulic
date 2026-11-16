@@ -194,9 +194,9 @@ public static class TransitionDecoration
         // guards and checks are not read on the shape: its entry runs them
         // through the union's.) A value the union rejects with lends the
         // declared error its type is, which the shape's entries spell from
-        // its module, so no import is owed; a type of that name in the
-        // shape's module would still read as it, and is refused as for a
-        // static owner (D42).
+        // its module, so no import is owed; a type of that name the shape's
+        // module declares or imports would still read as it, and is refused
+        // as for a static owner (D42).
         var reported = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (entry, what, typeName, lentFrom) in LentTypeNames(graph.Entries, analyses.For(governor.UnionModule)))
         {
@@ -216,7 +216,9 @@ public static class TransitionDecoration
                 block.Location,
                 lentFrom is null
                     ? $"import it: `import {declaringName} {{ {simple} }}`"
-                    : $"rename the '{simple}' module '{governor.Module.Name}' declares");
+                    : seenThere!.Name == governor.Module.Name
+                        ? $"rename the '{simple}' module '{governor.Module.Name}' declares"
+                        : $"import only the names you use from '{seenThere.Name}', leaving out '{simple}'");
         }
 
         // The shape's clauses reject the error the union's transitions do, so

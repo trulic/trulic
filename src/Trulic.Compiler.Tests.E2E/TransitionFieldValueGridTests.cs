@@ -593,7 +593,9 @@ public sealed class TransitionFieldValueGridTests
     /// rejects with a field value of the same error). A type of its name in
     /// the decorator (a private or a public error, a shape, an enum) would
     /// read as it, so it is TRULIC2001 at the block, as it is for a static
-    /// lend (the two static rows).
+    /// lend (the two static rows). A type of its name the decorator imports
+    /// (P.D's <c>shape Fault</c> through <c>import P.D</c>) is refused the
+    /// same way, and the help names where it comes from (O-R15).
     /// </summary>
     [Theory]
     [InlineData("value", "none")]
@@ -602,6 +604,7 @@ public sealed class TransitionFieldValueGridTests
     [InlineData("value", "public error")]
     [InlineData("value", "shape")]
     [InlineData("value", "enum")]
+    [InlineData("value", "imported shape")]
     [InlineData("static", "shape")]
     [InlineData("static", "public error")]
     public void AUnionLend_AcrossModules_FollowsOneCollisionRule(string lend, string decorator)
@@ -626,7 +629,8 @@ public sealed class TransitionFieldValueGridTests
         const string holder = "Holder { Bad: Cx.Fault.Worse }";
         var lines = new List<string>
         {
-            "module P.B", "", "import P.A { Phase }", decorator == "clause" ? "import P.C as Cx" : "import P.C as Cx { Holder }", "", own,
+            "module P.B", "", "import P.A { Phase }", decorator == "clause" ? "import P.C as Cx" : "import P.C as Cx { Holder }",
+            decorator == "imported shape" ? "import P.D" : "", "", own,
             "shape Order {", "  St: Phase", "  H: Holder", "  Paid: Integer", "", "  transitions on St {",
         };
         if (decorator == "clause")
@@ -648,15 +652,22 @@ public sealed class TransitionFieldValueGridTests
             Row($"      Pay({order}, {holder}, 1) is {{ St: Phase.Paid }}");
         lines.AddRange(["    }", "  }", "}", ""]);
         var decorating = string.Join("\n", lines);
-        var analysed = SemanticAnalyzer.Analyze([TrulicParser.Parse(library), TrulicParser.Parse(union), TrulicParser.Parse(decorating)]);
+        List<string> sources = [library, union, decorating];
+        if (decorator == "imported shape")
+            sources.Add(string.Join("\n", ["module P.D", "", "shape Fault {", "  X: Integer", "}", ""]));
+        var analysed = SemanticAnalyzer.Analyze(sources.Select(TrulicParser.Parse).ToList());
         var errors = analysed.Diagnostics.Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
-            .Select(d => $"{d.Code} {d.Message}").ToList();
+            .Select(d => $"{d.Code} {d.Message} | {d.Help}").ToList();
         if (decorator is not ("none" or "clause"))
         {
+            var from = decorator == "imported shape" ? "P.D" : "P.B";
+            var help = lend == "static" ? "import it: `import P.C { Fault }`"
+                : from == "P.B" ? "rename the 'Fault' module 'P.B' declares"
+                : "import only the names you use from 'P.D', leaving out 'Fault'";
             Assert.Equal(
                 [$"TRULIC2001 the `transitions on St` block of shape 'Order' takes over transition 'Pay' of union 'Phase', whose "
                     + $"`rejects {written}` {(lend == "value" ? "rejects with" : "names")} 'Fault' of module 'P.C'; in module 'P.B' "
-                    + "'Fault' is the one module 'P.B' declares"],
+                    + $"'Fault' is the one module '{from}' declares | {help}"],
                 errors);
             return;
         }
