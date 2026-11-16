@@ -3769,7 +3769,7 @@ public static partial class ExpressionEmitter
     /// variable at a <c>List&lt;B&gt;</c> or a <c>Map&lt;String, B&gt;</c>, at any depth.
     /// The host types are distinct, so each element converts
     /// (<see cref="ConvertContainerValue"/>). Null for a builder, a
-    /// <c>Some</c> or a branch, which land their parts at the slot
+    /// <c>Some</c>, a <c>None</c> or a branch, which land their parts at the slot
     /// themselves, for a <c>fold</c> whose seed takes the slot, and for any
     /// other pair.
     /// </summary>
@@ -3778,7 +3778,7 @@ public static partial class ExpressionEmitter
         if (_typeAnalysis is not { } analysis
             || IsListBuilder(value)
             || IsFoldSeededAtItsSlot(value)
-            || value is SomeExpr
+            || value is SomeExpr || IsUntypedNone(value)
             || Analysis.Binding.ResultFlow.Branches(value)
             || SourceTypeOf(value) is not { } source
             || Analysis.ModuleAnalysis.SameType(source, target)
