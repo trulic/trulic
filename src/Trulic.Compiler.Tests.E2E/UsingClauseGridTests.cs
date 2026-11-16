@@ -48,8 +48,7 @@ public class UsingClauseGridTests
 
     /// <summary>
     /// The refused cells, by kind and shape, with every diagnostic in order.
-    /// <c>{U}</c> is the line of the <c>using</c> clause and <c>{F}</c> the
-    /// line of the function. A <c>call</c> to a contextual function over
+    /// <c>{U}</c> is the line of the <c>using</c> clause. A <c>call</c> to a contextual function over
     /// <c>unknown</c> also draws <c>TRULIC2119</c>, since the caller cannot
     /// hold <c>Seed</c>; a pure callee requires no capability at a call.
     /// </summary>
@@ -76,7 +75,7 @@ public class UsingClauseGridTests
         [(FunctionKind.Pure, "unknown")] =
         [
             "TRULIC2008 ({U},3): Function 'F' is pure and declares `using [Seed]`, but only a contextual function takes capabilities.",
-            "TRULIC2008 ({F},1): Unknown capability 'Seed' in function 'F'",
+            "TRULIC2008 ({U},3): Unknown capability 'Seed' in function 'F'",
         ],
         [(FunctionKind.Contextual, "dup-adjacent")] =
         [
@@ -88,7 +87,7 @@ public class UsingClauseGridTests
         ],
         [(FunctionKind.Contextual, "unknown")] =
         [
-            "TRULIC2008 ({F},1): Unknown capability 'Seed' in function 'F'",
+            "TRULIC2008 ({U},3): Unknown capability 'Seed' in function 'F'",
         ],
     };
 
@@ -119,7 +118,6 @@ public class UsingClauseGridTests
         }
 
         var module = TrulicParser.Parse(source);
-        var function = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "F");
         var usingLine = source.Split('\n').TakeWhile(line => !line.StartsWith("  using [", StringComparison.Ordinal)).Count() + 1;
         var wanted = expected
             .Concat(use == "call" && shapeName == "unknown" && kind == FunctionKind.Contextual
@@ -127,7 +125,6 @@ public class UsingClauseGridTests
                 : [])
             .Select(line => line
                 .Replace("{U}", usingLine.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
-                .Replace("{F}", function.Location.Line.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
                 .Replace("{C}", CallLine(source).ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal))
             .ToList();
         var actual = Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics
@@ -180,31 +177,48 @@ public class UsingClauseGridTests
     /// A <c>transitions</c> block's <c>using</c> clause is checked as a
     /// function's: a repeated or unknown capability is refused at analysis on
     /// each host, and a clause that lists known capabilities once compiles and
-    /// its row passes. Before the fix, neither refusal fired, and both failed
-    /// in the host.
+    /// its rows pass. Before the fix, neither refusal fired, and both failed in
+    /// the host; a decorating block's repeat built, because decoration joins
+    /// the union's list with the block's and drops repeats. Each refusal
+    /// stands at the block that writes the clause, and only there: a union's
+    /// unknown capability is not reported again on the block that decorates
+    /// it. <c>decorated</c> writes the clause on the union and decorates it
+    /// with an empty block; <c>decorating</c> writes it on the decorating block.
     /// </summary>
     [Theory]
     [InlineData("shape", "using [Moment]", null)]
     [InlineData("shape", "using [Moment, Moment]", "Transitions on 'Door' name capability 'Moment' more than once in their `using` clause.")]
     [InlineData("shape", "using [Moment, CauseId, Moment]", "Transitions on 'Door' name capability 'Moment' more than once in their `using` clause.")]
     [InlineData("shape", "using [Seed]", "Unknown capability 'Seed' in transitions on 'Door'")]
+    [InlineData("whole", "using [Moment]", null)]
+    [InlineData("whole", "using [Moment, Moment]", "Transitions on 'Door' name capability 'Moment' more than once in their `using` clause.")]
     [InlineData("entity", "using [Moment]", null)]
     [InlineData("entity", "using [Moment, Moment]", "Transitions on 'Door' name capability 'Moment' more than once in their `using` clause.")]
     [InlineData("entity", "using [Seed]", "Unknown capability 'Seed' in transitions on 'Door'")]
     [InlineData("union", "using [Moment]", null)]
     [InlineData("union", "using [Moment, Moment]", "Transitions on 'Light' name capability 'Moment' more than once in their `using` clause.")]
     [InlineData("union", "using [Seed]", "Unknown capability 'Seed' in transitions on 'Light'")]
+    [InlineData("decorated", "using [Moment]", null)]
+    [InlineData("decorated", "using [Moment, Moment]", "Transitions on 'S' name capability 'Moment' more than once in their `using` clause.")]
+    [InlineData("decorated", "using [Seed]", "Unknown capability 'Seed' in transitions on 'S'")]
+    [InlineData("decorating", "using [Moment]", null)]
+    [InlineData("decorating", "using [Moment, Moment]", "Transitions on 'Door' name capability 'Moment' more than once in their `using` clause.")]
+    [InlineData("decorating", "using [Seed]", "Unknown capability 'Seed' in transitions on 'Door'")]
     public void TransitionsClause_RefusesExactlyTheBrokenClauses(string host, string clause, string? message)
     {
         var source = TransitionsSource(host, clause);
         if (message is null)
         {
-            Assert.Equal(["go: Pass"], ListSlotElementGridTests.RunRows([source], withActual: true));
+            Assert.Equal(
+                host == "decorating" ? ["go: Pass", "go: Pass"] : ["go: Pass"],
+                ListSlotElementGridTests.RunRows([source], withActual: true));
             return;
         }
 
         var module = TrulicParser.Parse(source);
-        var line = source.Split('\n').TakeWhile(l => !l.TrimStart().StartsWith("transitions", StringComparison.Ordinal)).Count() + 1;
+        // The error stands at the `transitions` keyword of the block that
+        // writes the clause, the line above it.
+        var line = source.Split('\n').TakeWhile(l => !l.Contains(clause, StringComparison.Ordinal)).Count();
         var actual = Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .Select(d => $"{d.Code} ({d.Location.Line}): {d.Message}")
@@ -281,8 +295,13 @@ public class UsingClauseGridTests
 
     private static string TransitionsSource(string host, string clause)
     {
-        var block = host == "union"
-            ? $$"""
+        var entityId = host == "entity" ? $"Id: {Id}, " : "";
+        var decoratingRows = host == "decorating"
+            ? "    verify \"go\" {\n      Go(Door { St: S.Open }) is { St: S.Shut }\n    }"
+            : "";
+        var block = host switch
+        {
+            "union" => $$"""
                 union Light {
                   Off
                   On
@@ -296,8 +315,48 @@ public class UsingClauseGridTests
                     }
                   }
                 }
-                """
-            : $$"""
+                """,
+            "whole" => $$"""
+                /// A door.
+                shape Door {
+                  N: Integer
+
+                  transitions {
+                    {{clause}}
+                    Go: _ => with { N: N + 1 }
+
+                    verify "go" {
+                      Go(Door { N: 1 }) is { N: 2 }
+                    }
+                  }
+                }
+                """,
+            "decorated" or "decorating" => $$"""
+                union S {
+                  Open
+                  Shut
+
+                  transitions {
+                    {{(host == "decorated" ? clause : "")}}
+                    Go: Open => Shut
+
+                    verify "go" {
+                      Go(Open) is Shut
+                    }
+                  }
+                }
+
+                /// A door.
+                shape Door {
+                  St: S
+
+                  transitions on St {
+                    {{(host == "decorating" ? clause : "")}}
+                {{decoratingRows}}
+                  }
+                }
+                """,
+            _ => $$"""
                 union S {
                   Open
                   Shut
@@ -312,11 +371,12 @@ public class UsingClauseGridTests
                     Go: Open => Shut
 
                     verify "go" {
-                      Go(Door { {{(host == "entity" ? $"Id: {Id}, " : "")}}St: S.Open }) is { St: S.Shut }
+                      Go(Door { {{entityId}}St: S.Open }) is { St: S.Shut }
                     }
                   }
                 }
-                """;
+                """,
+        };
         return ("module Test.Using\n\n" + block + "\n").Replace("\r\n", "\n", StringComparison.Ordinal);
     }
 }

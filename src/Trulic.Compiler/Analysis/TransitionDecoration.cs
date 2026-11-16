@@ -329,6 +329,7 @@ public static class TransitionDecoration
                     LentErrorUnion = TransitionRejections.BlockErrorType(union.Transitions),
                     Never = [],
                     Capabilities = [.. union.Transitions.Capabilities.Concat(block.Capabilities).Distinct(StringComparer.Ordinal)],
+                    WrittenCapabilities = block.Capabilities,
                     // Each transition of the union, overloads apart, linked
                     // to its own by index. The shape's clauses name a
                     // transition, so they decorate every overload of it.

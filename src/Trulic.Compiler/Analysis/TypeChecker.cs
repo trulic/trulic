@@ -1044,7 +1044,6 @@ public sealed partial class TypeChecker
             func.Capabilities,
             $"in function '{func.Name}'",
             cap => $"Function '{func.Name}' names capability '{cap}' more than once in its `using` clause.",
-            func.Location,
             clause);
 
         // Check with-expressions in body (skip for bodiless stdlib functions)
@@ -1061,7 +1060,6 @@ public sealed partial class TypeChecker
         IReadOnlyList<string> capabilities,
         string owner,
         Func<string, string> repeated,
-        SourceLocation unknownLocation,
         SourceLocation clauseLocation)
     {
         foreach (var cap in capabilities.Where(cap => !Capabilities.Declared.Contains(cap)))
@@ -1069,7 +1067,7 @@ public sealed partial class TypeChecker
                 DiagnosticCodes.InvalidCapability,
                 $"Unknown capability '{cap}' {owner}",
                 DiagnosticSeverity.Error,
-                unknownLocation));
+                clauseLocation));
 
         foreach (var cap in capabilities
             .Where(Capabilities.Declared.Contains)
@@ -1091,11 +1089,12 @@ public sealed partial class TypeChecker
         if (transitions is null)
             return;
 
+        // A decorating block's Capabilities holds the union's too; each is
+        // checked in the clause that writes it.
         CheckCapabilityList(
-            transitions.Capabilities,
+            transitions.WrittenCapabilities ?? transitions.Capabilities,
             $"in transitions on '{host}'",
             cap => $"Transitions on '{host}' name capability '{cap}' more than once in their `using` clause.",
-            transitions.Location,
             transitions.Location);
     }
 
