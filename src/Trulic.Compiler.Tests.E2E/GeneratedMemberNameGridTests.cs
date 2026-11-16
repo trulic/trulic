@@ -79,7 +79,7 @@ public sealed class GeneratedMemberNameGridTests
         ("imported injected error", ["type"]),
         ("union with a block", ["own"]),
         ("status column", ["own"]),
-        ("shape with a block", ["rejection"]),
+        ("shape with a block", ["rejection", "example"]),
     ];
 
     public static TheoryData<string, string> HostUses()
@@ -209,6 +209,7 @@ public sealed class GeneratedMemberNameGridTests
         [("entity", "field")] = (23, 6),
         [("shape", "example")] = (25, 8),
         [("entity", "example")] = (26, 8),
+        [("shape with a block", "example")] = (0, 0),
     };
 
     /// <summary>
@@ -275,6 +276,10 @@ public sealed class GeneratedMemberNameGridTests
     /// </summary>
     private static string? MemberRefusal(string host, string use, string name)
     {
+        // The block puts the nested `Command` union on the record beside its
+        // field `Q`; its other members sit on the transitions class.
+        if (host == "shape with a block")
+            return OwnNameRefusals["shape"].Append("Q").Append("Command").Contains(name) ? "TRULIC2169" : null;
         var fields = host == "entity" ? new[] { "Id", "K", "T" } : ["K", "T"];
         return use switch
         {
@@ -334,7 +339,7 @@ public sealed class GeneratedMemberNameGridTests
             "type union" => TypeUnion(use, name),
             "union with a block" => UnionWithABlock(name),
             "status column" => StatusColumn(name),
-            "shape with a block" => ShapeWithABlock(name),
+            "shape with a block" => ShapeWithABlock(use, name),
             _ => throw new ArgumentOutOfRangeException(nameof(host), host, null),
         };
         return new CellSource(id, name, module, [($"{id}.trulic", $"module {module}\n\n{body}".ReplaceLineEndings("\n"))]);
@@ -448,12 +453,17 @@ public sealed class GeneratedMemberNameGridTests
         """;
 
     /// <summary>A shape whose block puts <c>Command</c> on its record, and
-    /// whose check rejects with the type.</summary>
-    private static string ShapeWithABlock(string n) => $$"""
-        {{Referenced("rejection", n)}}
+    /// whose check rejects with the type, or which holds an example of the
+    /// name and rejects with another error.</summary>
+    private static string ShapeWithABlock(string use, string n)
+    {
+        var (owner, member) = use == "example" ? ("Other", "Worse") : (n, "Bad");
+        return $$"""
+        {{(use == "example" ? Other : Referenced("rejection", n))}}
         shape Door {
           Q: Integer
-          check Q != 7 rejects {{n}}.Bad
+          check Q != 7 rejects {{owner}}.{{member}}
+        {{(use == "example" ? $"  example {n} {{\n    Q: 1\n  }}\n" : "")}}
 
           transitions {
             init { Q: 0 }
@@ -469,16 +479,17 @@ public sealed class GeneratedMemberNameGridTests
         }
 
         pure Make(a: Integer): Integer
-          rejects {{n}}
+          rejects {{owner}}
           verify "make" {
             (1) == 1
-            (7) rejects {{n}}.Bad
+            (7) rejects {{owner}}.{{member}}
           }
         {
           let d = Door { Q: a };
           return d.Q;
         }
         """;
+    }
 
     /// <summary>The declaration a use names: an error to reject with, an enum
     /// to read or match, a checked shape to build, a shape to hold.</summary>
@@ -1393,7 +1404,7 @@ public sealed class GeneratedMemberNameGridTests
         Assert.All(run.Rows[cell.Id], r => Assert.Equal(VerificationState.Verified, r));
     }
 
-    public static TheoryData<string> CheckedKinds() => ["alias", "shape", "entity"];
+    public static TheoryData<string> CheckedKinds() => ["alias", "shape", "entity", "generic shape"];
 
     /// <summary>
     /// A type of each nested type's name is refused exactly where its checks
@@ -1456,16 +1467,134 @@ public sealed class GeneratedMemberNameGridTests
         var checks = $"  check {subject} > 0 rejects {first}\n"
             + (owners == "one" ? "" : $"  check {subject} != 5 rejects {second}\n")
             + (owners == "two and text" ? $"  check {subject} != 6 rejects \"not six\"\n" : "");
+        var generic = kind == "generic shape";
         var body = kind == "alias"
             ? $"type {n}: Integer\n{checks}  verify \"v\" {{\n    (1) == 1\n    (0) rejects {first}\n"
               + (owners == "one" ? "" : $"    (5) rejects {second}\n") + "  }\n"
-            : $"{kind} {n} {{\n{(kind == "entity" ? "  Id: Integer\n" : "")}  K: Integer\n{checks}"
-              + $"  example One {{\n{(kind == "entity" ? "    Id: 1\n" : "")}    K: 1\n  }}\n}}\n\n"
+            : $"{(generic ? "shape" : kind)} {n}{(generic ? "<T>" : "")} {{\n{(kind == "entity" ? "  Id: Integer\n" : "")}  K: Integer\n"
+              + $"{(generic ? "  V: T\n" : "")}{checks}"
+              + $"  example One{(generic ? $": {n}<Integer>" : "")} {{\n{(kind == "entity" ? "    Id: 1\n" : "")}    K: 1\n"
+              + $"{(generic ? "    V: 2\n" : "")}  }}\n}}\n\n"
               + $"pure Sample(): Integer\n  verify \"sample\" {{\n    () == 1\n  }}\n{{\n  return {n}.One.K;\n}}\n";
         var id = $"N{index}";
         var module = $"Test.{id}";
         var source = $"module {module}\n\nerror Fault {{\n  Low\n}}\n\nerror Other {{\n  Worse\n}}\n\n{body}";
         return new CellSource(id, $"{n} (inline: {inline}, owners: {owners})", module, [($"{id}.trulic", source)]);
+    }
+
+    /// <summary>
+    /// A generic shape's fields sit on the generic record and its nested types
+    /// on the non-generic companion, so a field may take a nested type's name
+    /// there; on a non-generic shape it is refused at the field (TRULIC2169).
+    /// </summary>
+    [Theory]
+    [InlineData("Rejection")]
+    [InlineData("Variants")]
+    [InlineData("CreateRejection")]
+    public void AGenericShapesField_MayTakeANestedTypesName(string n)
+    {
+        var source = $$"""
+            module Test.F0
+
+            error Fault {
+              Low
+            }
+
+            shape Box<T> {
+              K: Integer
+              V: T
+              {{n}}: Integer
+              check K > 0 rejects Small
+              check K != 5 rejects Fault.Low
+              example One: Box<Integer> {
+                K: 1
+                V: 2
+                {{n}}: 3
+              }
+            }
+
+            pure Sample(): Integer
+              verify "sample" {
+                () == 3
+              }
+            {
+              return Box.One.{{n}};
+            }
+            """.ReplaceLineEndings("\n");
+        var cell = new CellSource("F0", n, "Test.F0", [("F0.trulic", source)]);
+        Assert.Empty(Analyse(cell).Errors);
+        var run = CompileAndRun([cell]);
+        Assert.Empty(run.Errors);
+        Assert.Equal([VerificationState.Verified], run.Rows[cell.Id]);
+    }
+
+    public static TheoryData<string, string, bool> BlockExampleCells() => new()
+    {
+        { "shape", "Command", true },
+        { "entity", "Command", true },
+        { "shape", "Go", false },
+        { "entity", "Go", false },
+    };
+
+    /// <summary>
+    /// A record's block that generates commands puts the nested union
+    /// <c>Command</c> on the record, so an example of that name is refused at
+    /// the example (TRULIC2169) and fails C# past analysis; an example named
+    /// like a command (<c>Go</c>) compiles and runs.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(BlockExampleCells))]
+    public void AnExampleNamedLikeTheBlocksCommandUnion_IsRefused(string kind, string n, bool refused)
+    {
+        var entity = kind == "entity";
+        var source = $$"""
+            module Test.B0
+
+            {{kind}} Door {
+            {{(entity ? "  Id: Integer\n" : "")}}  Q: Integer
+
+              transitions {
+                init { {{(entity ? "Id: 1, " : "")}}Q: 0 }
+
+                Go(x: Integer) {
+                  _ => with { Q: x }
+                }
+
+                verify "door" {
+                  Go(Door { {{(entity ? "Id: 1, " : "")}}Q: 0 }, 1) is { Q: 1 }
+                }
+              }
+
+              example {{n}} {
+            {{(entity ? "    Id: 1\n" : "")}}    Q: 1
+              }
+            }
+
+            pure Make(): Integer
+              verify "make" {
+                () == 1
+              }
+            {
+              return Door.{{n}}.Q;
+            }
+            """.ReplaceLineEndings("\n");
+        var cell = new CellSource("B0", n, "Test.B0", [("B0.trulic", source)]);
+        var errors = SemanticAnalyzer.Analyze(Modules(cell)).Diagnostics
+            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error).ToList();
+        var run = CompileAndRun([cell]);
+        if (refused)
+        {
+            var refusal = Assert.Single(errors);
+            Assert.Equal("TRULIC2169", refusal.Code);
+            Assert.Contains($"the example `{n}` of {kind} `Door`", refusal.Message, StringComparison.Ordinal);
+            Assert.Equal((entity ? 19 : 18, 3), (refusal.Location.Line, refusal.Location.Column));
+            Assert.True(run.Errors.ContainsKey(cell.Id), "the refused module compiles past analysis");
+            return;
+        }
+        Assert.Empty(errors);
+        Assert.Empty(run.Errors);
+        Assert.Equal(2, run.Rows[cell.Id].Count);
+        Assert.All(run.Rows[cell.Id], row => Assert.Equal(VerificationState.Verified, row));
     }
 
     /// <summary>

@@ -246,6 +246,19 @@ public class HostMemberNameAnalyzerTests
         Assert.Equal((line, 3), (error.Location.Line, error.Location.Column));
     }
 
+    /// <summary>An owner nothing declares is TRULIC2001 alone: it is no second
+    /// owner, so a record named <c>CreateRejection</c> gets no refusal for a
+    /// union its checks would not generate.</summary>
+    [Fact]
+    public void AnUndeclaredOwner_CountsNoSecondOwner()
+    {
+        var error = Assert.Single(Errors(
+            "error Fault {\n  Low\n}\n\nshape CreateRejection {\n  K: Integer\n  check K > 0 rejects AdHoc.Bad(\"no\")\n"
+            + "  check K != 5 rejects Fault.Low\n  example One {\n    K: 1\n  }\n}\n"));
+
+        Assert.Equal(DiagnosticCodes.UndefinedType, error.Code);
+    }
+
     /// <summary>A parameter named after another transition is accepted: its
     /// field hides the other transition's record.</summary>
     [Fact]
