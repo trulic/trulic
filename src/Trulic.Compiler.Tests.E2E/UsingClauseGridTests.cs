@@ -19,6 +19,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <c>nested</c>) is crossed only with the shapes that declare <c>Moment</c>,
 /// the capability those rows pass: over any other shape the row names a
 /// capability the function does not declare, which is a different refusal.
+/// A body that reads a capability is not a use: the refusal stands at the
+/// clause whatever the body reads.
 /// </para>
 /// </summary>
 public class UsingClauseGridTests
