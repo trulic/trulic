@@ -22,7 +22,7 @@
     <ProjectReference Include="Runtime\CollationChild\CollationChild.csproj" />
   </ItemGroup>
   <!-- Codegen snapshot goldens carry a `.cs` extension for editor support
-       but are golden artifacts, not project source â€” exclude them from
+       but are golden artifacts, not project source — exclude them from
        compilation (each is namespace-wrapped emitter output, not a unit). -->
   <ItemGroup>
     <Compile Remove="CodeGen/Snapshots/**/*.cs" />
