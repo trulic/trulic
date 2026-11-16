@@ -586,6 +586,11 @@ internal static class GateProvenanceAudit
                 + "they hold against every statement kind the AST namespace declares, found by "
                 + "reflection; emit is declined by name because a pure function cannot write it",
                 Owner.Filling("src/Trulic.Compiler/Ast/Statements.cs")),
+            ["UsingClauseGridTests"] = new(
+                StatedUnowned, "Cell_RefusesExactlyTheBrokenClauses",
+                "the kind axis is closed against FunctionKind by KindAxis_IsEveryFunctionKind; the "
+                + "clause shapes and the uses are hand-kept, and the class says so and names the "
+                + "cells it leaves out"),
             ["BuiltInImportLocationGridTests"] = new(
                 Unowned, "EveryCell_HasItsExactGrammarOrReservationOutcome",
                 "the declaration-kind and built-in-name axes come from the invariant sweep, but "
