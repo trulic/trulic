@@ -2176,11 +2176,7 @@ public static class ManifestEmitter
                     Target = target,
                     // A labelled argument is a capability a subject
                     // application passes (`SubjectApplicationLowerer`).
-                    Arguments = call.Arguments
-                        .Select(a => a is FieldAssignment labelled
-                            ? labelled with { Value = RootSubjectMembers(labelled.Value, ctx) }
-                            : RootSubjectMembers(a, ctx))
-                        .ToList(),
+                    Arguments = call.Arguments.Select(RootAssignment).ToList(),
                 };
 
             case MemberAccessExpr ma:
@@ -2313,8 +2309,8 @@ public static class ManifestEmitter
                     + "predicate; it is not a predicate-position expression node.");
         }
 
-        // Roots the value position of a with/construct assignment, leaving the
-        // field path (and any index expressions) to be handled per node kind.
+        // Roots the value position of an assignment, leaving the field path
+        // (and any index expressions) to be handled per node kind.
         AstNode RootAssignment(AstNode assignment) => assignment switch
         {
             FieldAssignment fa => fa with { Value = RootSubjectMembers(fa.Value, ctx) },
