@@ -175,31 +175,55 @@ public class FieldNameAnalyzerTests
         Assert.Equal([error], Errors(declarations));
     }
 
-    /// <summary>A variant's or an error's payload is not a list this rule
-    /// judges: its path keeps the payload rule's error, and two names that set
-    /// one field there are still a repeat.</summary>
+    private const string Payloads = "union Status {\n  Held(H: Inner)\n  Pair(H: Inner, N: Integer)\n  Done\n}\n"
+        + "error E {\n  Bad(In: Inner, Code: Integer)\n}\n";
+
+    /// <summary>A variant's and an error's payload builds its case too: a
+    /// path there is one TRULIC2010, and its head counts as written, so only
+    /// a field the payload truly leaves out is missing. An unknown head is the
+    /// payload's unknown field, and a field set whole and through a path is
+    /// the path's one error.</summary>
     [Theory]
     [InlineData("pure Make(): Status {\n  return Status.Held { H.A: 1 };\n}",
-        new[] { "TRULIC2070 (18,10) Variant 'Status.Held' construction is missing field 'H'." })]
+        new[] { "TRULIC2010 (22,24) This construction sets 'H.A', a path; it builds the record, so it sets each field whole." })]
+    [InlineData("pure Make(): Status {\n  return Status.Pair { H.A: 1 };\n}",
+        new[] { "TRULIC2070 (22,10) Variant 'Status.Pair' construction is missing field 'N'.",
+            "TRULIC2010 (22,24) This construction sets 'H.A', a path; it builds the record, so it sets each field whole." })]
+    [InlineData("pure Make(): Status {\n  return Status.Held { Hx.A: 1 };\n}",
+        new[] { "TRULIC2070 (22,10) Variant 'Status.Held' construction is missing field 'H'.",
+            "TRULIC2070 (22,24) Variant 'Status.Held' has no field 'Hx'. Declared fields: H." })]
+    [InlineData("pure Make(): Status {\n  return Status.Held { H.Zz: 1 };\n}",
+        new[] { "TRULIC2010 (22,24) This construction sets 'H.Zz', a path; it builds the record, so it sets each field whole." })]
     [InlineData("pure Make(): Status {\n  return Status.Held { H: Inner { A: 1, B: 2 }, H.A: 1 };\n}",
-        new[] { "TRULIC2036 (18,49) This construction sets 'H' twice, whole and through 'H.A'; the first is at line 18, column 24." })]
-    public void APathInAPayload_KeepsTheRulesItHadBefore(string declarations, string[] errors)
+        new[] { "TRULIC2010 (22,49) This construction sets 'H.A', a path; it builds the record, so it sets each field whole." })]
+    [InlineData("pure Check(n: Integer): Integer\n  rejects E\n{\n  if (n < 0) {\n    reject E.Bad { In.A: 1, Code: 1 };\n  }\n  return n;\n}",
+        new[] { "TRULIC2010 (25,20) This construction sets 'In.A', a path; it builds the record, so it sets each field whole." })]
+    [InlineData("shape M {\n  S: Status\n\n  transitions on S {\n    Go: Done => Held { H.A: 1 }\n  }\n}",
+        new[] { "TRULIC2010 (25,24) This construction sets 'H.A', a path; it builds the record, so it sets each field whole." })]
+    public void APathInAPayload_IsOneError(string declarations, string[] errors)
     {
-        Assert.Equal(errors, Errors("union Status {\n  Held(H: Inner)\n  Done\n}\n" + declarations));
+        Assert.Equal(errors, Errors(Payloads + declarations));
     }
 
-    /// <summary>A payload path's value is typed as before, by the path's
-    /// head: the leaf typing of a path is a record build's only.</summary>
+    /// <summary>A payload in a pattern destructures and builds nothing, so
+    /// it keeps the payload's own words.</summary>
     [Fact]
-    public void APayloadPathsValue_IsTypedAsBefore()
+    public void APayloadInAPattern_IsNoBuild()
     {
         Assert.Equal(
-            [
-                "TRULIC2070 (18,10) Variant 'Status.Held' construction is missing field 'I'.",
-                "TRULIC2153 (18,30) Construction of 'Item' does not assign fields 'Qty', 'In', 'Lines'; a construction builds the full record, so every field must be assigned",
-                "TRULIC2010 (18,32) Field 'A' does not exist on 'Item'.",
-                "TRULIC2010 (18,38) Field 'B' does not exist on 'Item'.",
-            ],
+            ["TRULIC2070 (26,15) Variant 'Status.Held' construction is missing field 'H'."],
+            Errors(Payloads + "shape Wrap {\n  S: Status\n}\n"
+                + "pure One(w: Wrap): Boolean {\n  return match w {\n    Wrap { S: Status.Held { H.A: 1 } } => true\n    _ => false\n  };\n}"));
+    }
+
+    /// <summary>The value of a payload path is typed at the field at its
+    /// end, as in a record build: `{ A: 1, B: 2 }` is an `Inner`, so the path
+    /// is the one error.</summary>
+    [Fact]
+    public void APayloadPathsValue_IsTypedAtItsLeaf()
+    {
+        Assert.Equal(
+            ["TRULIC2010 (18,24) This construction sets 'I.In', a path; it builds the record, so it sets each field whole."],
             Errors("union Status {\n  Held(I: Item)\n  Done\n}\npure Make(): Status {\n  return Status.Held { I.In: { A: 1, B: 2 } };\n}"));
     }
 

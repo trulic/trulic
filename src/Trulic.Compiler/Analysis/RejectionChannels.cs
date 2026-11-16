@@ -451,6 +451,58 @@ internal static class RejectionHeads
             : new HeadJudgment(HeadVerdict.Outside, form, kind, [], written);
     }
 
+    /// <summary>
+    /// The judgment of a bare head that no <c>rejects</c> clause closes: a
+    /// function's <c>check</c> when the function declares no clause (language
+    /// reference §4.2). The emitter builds the head as a value, so it names the
+    /// one visible union or error that declares the case: one resolves it, two
+    /// are ambiguous (TRULIC2133), none is outside every declaration. A type
+    /// case is its type's constructor and a built-in union is no declaration,
+    /// so neither is a candidate. A qualified head names the member of the
+    /// owner it writes (<see cref="RejectionForms.WrittenOwner"/>): no set
+    /// leaves it outside, and an owner or a member no declaration has stays
+    /// unknown.
+    /// </summary>
+    public static HeadJudgment JudgeUnclosed(RejectionForm form, RejectionScope scope)
+    {
+        if (form.Owner is not null)
+        {
+            var judged = Judge(form, ChannelSet.Empty, scope);
+            return judged is { Verdict: HeadVerdict.Outside, Kind: not null }
+                ? judged with { Verdict = HeadVerdict.Resolved }
+                : judged;
+        }
+        var named = new List<RejectionKind>();
+        foreach (var domain in scope.Domains.Domains)
+            if (domain.DeclaringModule is { } declaring
+                && !string.Equals(declaring, VariantDomains.BuiltInModule, StringComparison.Ordinal)
+                && domain.Variant(form.Variant) is { } variant
+                && UnionCases.TypeOf(variant) is null
+                && !named.Any(kind => kind.Group.SameAs(domain)))
+                named.Add(new RejectionKind(domain, variant));
+        return named.Count switch
+        {
+            1 => new HeadJudgment(HeadVerdict.Resolved, form, named[0], [], null),
+            0 => new HeadJudgment(HeadVerdict.Outside, form, null, [], null),
+            _ => new HeadJudgment(HeadVerdict.Ambiguous, form, null, named, null),
+        };
+    }
+
+    /// <summary>The heads of <paramref name="function"/>'s checks that no
+    /// clause closes (<see cref="JudgeUnclosed"/>): none when the function
+    /// declares one. A bare call whose name is also a function the module
+    /// calls bare is that call.</summary>
+    public static IEnumerable<(AstNode Head, RejectionForm Form)> UnclosedHeads(
+        FunctionDecl function, ISet<string> bareFunctionNames)
+    {
+        if (ExternContracts.GetEffectiveRejects(function) is not null)
+            yield break;
+        foreach (var check in function.Checks)
+            if (RejectionForms.Resolve(check.RejectsExpr) is { } form
+                && !(form.Owner is null && check.RejectsExpr is CallExpr && bareFunctionNames.Contains(form.Variant)))
+                yield return (check.RejectsExpr, form);
+    }
+
     /// <summary>The channel set of one written channel — a transitions
     /// block's error type, a fact group's union, the owner a check wrote — or
     /// null when the name denotes no error domain.</summary>

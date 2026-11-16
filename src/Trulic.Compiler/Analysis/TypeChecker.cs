@@ -133,6 +133,7 @@ public sealed partial class TypeChecker
                 case FunctionDecl f:
                     CheckFunction(f);
                     CheckBareHeadsThatCall(f);
+                    CheckUnclosedHeads(f);
                     break;
                 case TagDecl t:
                     CheckTag(t);
@@ -1906,6 +1907,52 @@ public sealed partial class TypeChecker
             });
         }
     }
+
+    /// <summary>
+    /// A head of a check that no <c>rejects</c> clause closes
+    /// (<see cref="RejectionHeads.JudgeUnclosed"/>, language reference §4.2).
+    /// A bare head two visible unions or errors declare names no single case,
+    /// since the emitter would build one of them by its name (TRULIC2133). A
+    /// qualified head names the owner it writes, judged as a command's is
+    /// (<see cref="CheckWrittenOwners"/>).
+    /// </summary>
+    private void CheckUnclosedHeads(FunctionDecl function)
+    {
+        if (_checkedModule is null)
+            return;
+        var heads = RejectionHeads.UnclosedHeads(function, BareFunctionNames()).ToList();
+        CheckWrittenOwners($"function '{function.Name}'", heads.Where(h => h.Form.Owner is not null).Select(h => h.Head));
+        foreach (var (head, form) in heads.Where(h => h.Form.Owner is null))
+        {
+            var judged = RejectionHeads.JudgeUnclosed(form, _activeAnalysis!.RejectionScope);
+            if (judged.Verdict == HeadVerdict.Ambiguous)
+                ReportBareVariantWithoutUnion(
+                    head, form.Variant, [.. judged.Candidates.Select(kind => kind.Group)],
+                    $"function '{function.Name}' declares no `rejects` clause, so its check takes no union from one");
+            else if (judged.Verdict == HeadVerdict.Outside && HiddenOwners(form.Variant) is { Count: > 0 } hidden)
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.UndefinedType,
+                    $"Rejection '{form.Variant}' in function '{function.Name}' names no visible union or error: "
+                        + $"{JoinLabels([.. hidden.Select(owner => $"{owner.DeclaringModule}.{owner.Name}").OrderBy(label => label, StringComparer.Ordinal)])} "
+                        + $"{(hidden.Count == 1 ? "declares" : "each declare")} it, "
+                        + "and no import brings it in by name.",
+                    DiagnosticSeverity.Error,
+                    BareVariantNameLocation(head))
+                {
+                    Help = "the emitter builds the case by its visible name: import its union or error by name, "
+                        + "or declare a `rejects` clause",
+                });
+        }
+    }
+
+    /// <summary>The unions and errors of the import closure that declare
+    /// <paramref name="name"/>, which no import makes visible by name.</summary>
+    private List<VariantDomain> HiddenOwners(string name) =>
+        VariantDomains.BuildIndex(_activeAnalysis!.VisibleModules.ToList()).Domains
+            .Where(domain => domain.DeclaringModule is { } declaring
+                && !string.Equals(declaring, VariantDomains.BuiltInModule, StringComparison.Ordinal)
+                && domain.Variant(name) is { } variant && UnionCases.TypeOf(variant) is null)
+            .ToList();
 
     /// <summary>The functions the checked module calls by their bare name
     /// (<see cref="ModuleAnalysis.BareFunctionNames"/>).</summary>

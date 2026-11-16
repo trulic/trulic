@@ -3465,8 +3465,13 @@ internal static class UfcsRewriter
     /// name reaches it there.
     /// </summary>
     private static bool HiddenOnEmission(string unionName, string? declaringModule) =>
-        _codeGenPath
-        && declaringModule is not null
+        _codeGenPath && HiddenHere(unionName, declaringModule);
+
+    /// <summary>Whether this module's import list leaves out the union
+    /// <paramref name="unionName"/> of <paramref name="declaringModule"/>: the
+    /// name names another declaration here, or none.</summary>
+    private static bool HiddenHere(string unionName, string? declaringModule) =>
+        declaringModule is not null
         && !string.Equals(declaringModule, _rewrittenModuleName, StringComparison.Ordinal)
         && !string.Equals(
             _variantDomains?.DomainOf(unionName)?.DeclaringModule, declaringModule, StringComparison.Ordinal);
@@ -5059,12 +5064,17 @@ internal static class UfcsRewriter
         && value.RejectionHead;
 
     /// <summary>The union a bare variant value resolved to, or null — see
-    /// <see cref="_bareVariantValues"/>.</summary>
+    /// <see cref="_bareVariantValues"/>. The analysis path writes a union in
+    /// by its name, so a union this module cannot name (one an alias reaches,
+    /// `type SB: Status` behind `import R { SB }`) stays bare there, and the
+    /// typing pass reads its slot again. The code-gen path writes its global
+    /// name (<see cref="EmittedUnionName"/>).</summary>
     private static VariantDomain? BareVariantUnion(AstNode node) =>
         _bareVariantValues is { Count: > 0 } resolved
         && TypeChecker.BareVariantSpelling(node) is { } name
         && resolved.TryGetValue(TypeChecker.BareVariantNameLocation(node), out var value)
         && string.Equals(value.Variant, name, StringComparison.Ordinal)
+        && (_codeGenPath || !HiddenHere(value.Union.Name, value.Union.DeclaringModule))
             ? value.Union
             : null;
 }

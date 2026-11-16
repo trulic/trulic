@@ -57,14 +57,19 @@ internal static class FieldNameAnalyzer
     /// <param name="Builds">Whether the list builds its record from its
     /// names, so each name sets one field whole: a shape's or an entity's
     /// construction, an <c>example</c>, an <c>init { … }</c> and a tag's
-    /// arguments. Only a <c>with</c> has a base a path can rebuild. A variant's
-    /// or an error's payload is not judged here.</param>
+    /// arguments, and a variant's or an error's payload where it is built
+    /// (<see cref="Case"/>). Only a <c>with</c> has a base a path can
+    /// rebuild.</param>
     /// <param name="Heads">The fields of the record an <c>example</c> or an
     /// <c>init</c> builds, whose names this rule does not judge
     /// (<see cref="Written.Owner"/> is null there).</param>
+    /// <param name="Case">The case a payload builds
+    /// (<see cref="VariantConstructionAnalyzer.PayloadCases"/>). Its names are
+    /// <see cref="DiagnosticCodes.InvalidVariantConstructionField"/>'s, so
+    /// only a path through a field it declares is judged here.</param>
     private sealed record FieldList(
         string Where, IReadOnlyList<Written> Names, bool Paths, bool Reads = false,
-        bool Builds = false, IReadOnlyList<FieldDecl>? Heads = null);
+        bool Builds = false, IReadOnlyList<FieldDecl>? Heads = null, BoundType? Case = null);
 
     /// <summary>One name of a list: the node that writes it, its path, and
     /// the record whose field its first segment names, or null where the
@@ -84,6 +89,7 @@ internal static class FieldNameAnalyzer
     private static IEnumerable<FieldList> Lists(ModuleDecl module, SymbolTable table, ModuleAnalysis analysis)
     {
         var typed = analysis.Typed;
+        var cases = VariantConstructionAnalyzer.PayloadCases.For(analysis);
         var visited = new HashSet<AstNode>(ByReference.Instance);
         var patterns = new HashSet<AstNode>(ByReference.Instance);
         // The payload of a `rejects` or `emits` expectation names what a
@@ -103,11 +109,13 @@ internal static class FieldNameAnalyzer
                 case ConstructExpr construct:
                     var record = inPattern ? null : RecordOf(construct, typed, analysis);
                     var expected = expectations.Contains(construct);
+                    var payload = inPattern || expected || record is not null ? null : cases.Of(construct)?.Case;
                     yield return new FieldList(
                         expected ? "this expectation" : inPattern ? "this pattern" : "this construction",
                         [.. (construct.WrittenAssignments ?? construct.Assignments).Where(a => !a.IsMapEntry)
                             .Select(a => Name(a, record is null ? null : new Owner(record)))],
-                        Paths: true, Reads: expected || inPattern, Builds: record is not null && !expected);
+                        Paths: true, Reads: expected || inPattern, Builds: (record is not null || payload is not null) && !expected,
+                        Case: payload);
                     break;
                 case WithExpr with:
                     var copied = typed.TypeOf(with.Base) is { } baseType ? new Owner(baseType) : null;
@@ -384,12 +392,16 @@ internal static class FieldNameAnalyzer
             return unknown;
         var path = name.Path.Select(segment => segment.Name).ToList();
         var declared = list.Heads?.FirstOrDefault(field => string.Equals(field.Name, path[0], StringComparison.Ordinal));
-        if (name.Owner is null && declared is null)
+        var payloadHead = list.Case is { } payload
+            && FieldsOf(payload, analysis)?.Contains(path[0], StringComparer.Ordinal) == true;
+        if (name.Owner is null && declared is null && !payloadHead)
             return null;
         // The short form `H: { … }` builds a record; a head of another type is set whole as its value.
         var head = name.Owner is { Type: { } record }
             ? analysis.MemberTypeOf(record, path[0])
-            : declared is null ? null : analysis.BindType(declared.Type);
+            : payloadHead
+                ? analysis.MemberTypeOf(list.Case!, path[0])
+                : declared is null ? null : analysis.BindType(declared.Type);
         var shortForm = "…";
         for (var i = path.Count - 1; i > 0; i--)
             shortForm = $"{{ {path[i]}: {shortForm} }}";

@@ -24,27 +24,34 @@ public static class VariantConstructionAnalyzer
     /// owning union/error name.</summary>
     public sealed record Site(CallExpr Call, UnionVariant Variant, string OwnerName);
 
-    /// <param name="named">What the typing pass resolves a call target to
-    /// (#733, D15): false for a target it resolves to anything but a variant,
-    /// which then constructs none, whatever variant its last two segments
-    /// spell; null where it records no symbol.</param>
+    /// <summary>The rules over <paramref name="module"/> alone or with the
+    /// modules it imports, typed by an analysis of those modules.</summary>
     public static IEnumerable<Diagnostic> Analyze(
-        ModuleDecl module, IReadOnlyList<ModuleDecl>? importedModules = null, Func<AstNode, bool?>? named = null)
+        ModuleDecl module, IReadOnlyList<ModuleDecl>? importedModules = null) =>
+        Analyze(module, ModuleAnalysis.Build(module, [module, .. importedModules ?? []]));
+
+    /// <param name="analysis">The analysis whose typed table resolves each
+    /// construction's case (<see cref="PayloadCases"/>). It may type a
+    /// rewrite of <paramref name="module"/>: the table is read by place.</param>
+    internal static IEnumerable<Diagnostic> Analyze(ModuleDecl module, ModuleAnalysis analysis)
     {
         var (expectationHeads, rejectionHeads) = ExpectationHeads(module);
-        foreach (var site in CollectSites(module, importedModules, named))
-        {
-            if (rejectionHeads.Contains(site.Call))
-                continue;
-            yield return new Diagnostic(
-                DiagnosticCodes.PositionalVariantConstruction,
-                PositionalConstructionMessage(site.OwnerName, site.Variant),
-                DiagnosticSeverity.Error,
-                site.Call.Location);
-        }
+        var cases = PayloadCases.For(analysis);
+        foreach (var root in RootNodes(module))
+            foreach (var node in Descendants(root))
+            {
+                if (node is not CallExpr call
+                    || rejectionHeads.Contains(call)
+                    || cases.Of(call) is not { } site
+                    || site.Variant.Fields.Count < 2)
+                    continue;
+                yield return new Diagnostic(
+                    DiagnosticCodes.PositionalVariantConstruction,
+                    PositionalConstructionMessage(site.Owner, site.Variant),
+                    DiagnosticSeverity.Error,
+                    call.Location);
+            }
 
-        var variants = BuildVariantIndex(module, importedModules);
-        var shadowing = BuildShadowingNames(module, importedModules);
         // A pattern over a type case is the typing pass's: a positional one
         // is refused there, and a record one reads the type's fields.
         var patterns = PatternNodes(module);
@@ -60,7 +67,7 @@ public static class VariantConstructionAnalyzer
             {
                 if (node is not CallExpr call
                     || rejectionHeads.Contains(call)
-                    || Resolve(call.Target, variants, shadowing, named) is not { } target
+                    || cases.Of(call) is not { } target
                     || target.Variant.Fields.Count >= 2
                     || target.Variant.Fields.Count == call.Arguments.Count
                        && UnionCases.TypeOf(target.Variant) is null)
@@ -95,12 +102,7 @@ public static class VariantConstructionAnalyzer
             {
                 if (node is not ConstructExpr ctor
                     || rejectionHeads.Contains(ctor)
-                    || Resolve(ctor.Type.Name, variants) is not { } vr)
-                    continue;
-                // A bare name shared with a shape/entity/type builds that type,
-                // not the variant (same disambiguation as codegen) — don't
-                // validate its fields against the variant.
-                if (!ctor.Type.Name.Contains('.') && shadowing.Contains(ctor.Type.Name))
+                    || cases.Of(ctor) is not { } vr)
                     continue;
                 // A type case holds a value of its type and declares no field
                 // of its own (§3.5.3). A pattern reads the type's fields; a
@@ -120,9 +122,13 @@ public static class VariantConstructionAnalyzer
                 var declared = new HashSet<string>(vr.Variant.Fields.Select(f => f.Name), System.StringComparer.Ordinal);
                 var assigned = new HashSet<string>(System.StringComparer.Ordinal);
                 var isExpectation = expectationHeads.Contains(ctor);
+                // A payload that builds sets each field whole: a path there is
+                // the path rule's one error, and its head counts as written
+                // (FieldNameAnalyzer.PathInBuild).
+                var builds = !isExpectation && !patterns.Contains(ctor);
                 foreach (var a in ctor.Assignments)
                 {
-                    var name = a.Path.Count == 1 ? a.Path[0] : null;
+                    var name = a.Path.Count == 1 || builds && a.Path.Count > 1 ? a.Path[0] : null;
                     // AN EXPECTATION MAY NOT ADMIT WHAT NO ANALYZER READS. The
                     // totality exemption below lets a partial payload through,
                     // and a multi-segment path would then travel to the
@@ -225,34 +231,83 @@ public static class VariantConstructionAnalyzer
         foreach (var a in fn.ForallBlocks.SelectMany(b => b.Assertions)) yield return a;
     }
 
-    /// <summary>Resolves a construct type name (qualified or bare) to a variant,
-    /// preferring a qualified match; a bare name resolves only when unambiguous.</summary>
-    private static VariantRef? Resolve(string typeName, VariantIndex index)
+    /// <summary>
+    /// The case one payload construction names, as the binder resolved it: the
+    /// union or error that declares it, by its declaring module, the member,
+    /// and the case's type, whose fields are the payload read where the union
+    /// is declared (null for an enum's member). <see cref="Owner"/> is the
+    /// union's name, for a message.
+    /// </summary>
+    internal sealed record PayloadCase(VariantDomain Union, UnionVariant Variant, BoundType? Case)
     {
-        var parts = typeName.Split('.');
-        if (parts.Length >= 2)
+        public string Owner => Union.Name;
+    }
+
+    /// <summary>
+    /// The single reader of which case a construction names (#1374). A
+    /// construction's case is the one its head's typed owner declares
+    /// (<see cref="Binding.TypedModule.TypeOf"/> of the head: the slot's union
+    /// for a bare case, the owner a qualifier and type resolve to together for
+    /// a qualified one, the case <see cref="RejectionHeads.JudgeUnclosed"/>
+    /// resolves for a check's head no clause closes), and a positional call's
+    /// is the variant its target resolves to
+    /// (<see cref="Binding.Symbol.Variant"/>). No spelling is looked up again:
+    /// a name two unions declare and nothing resolves has no case, and its own
+    /// rule refuses it (TRULIC2133). <see cref="FieldNameAnalyzer"/> reads the
+    /// same answer for the path rule.
+    /// </summary>
+    internal sealed class PayloadCases
+    {
+        private readonly ModuleAnalysis _analysis;
+
+        private PayloadCases(ModuleAnalysis analysis) => _analysis = analysis;
+
+        /// <summary>The cases of a module's constructions: the original tree
+        /// or its rewrite, which <paramref name="analysis"/> types and is read
+        /// by place.</summary>
+        public static PayloadCases For(ModuleAnalysis analysis) => new(analysis);
+
+        public PayloadCase? Of(ConstructExpr construct) =>
+            _analysis.Typed.TypeOf(construct.Type) is { } owner
+            && CaseOf(owner, RejectionForms.LastSegment(construct.Type.Name)) is { } found
+            && UnionCases.TypeOf(found.Variant) is null
+                ? found
+                : null;
+
+        public PayloadCase? Of(CallExpr call) =>
+            _analysis.Typed.SymbolOf(call.Target) is Binding.Symbol.Variant variant
+                ? CaseOf(variant.Owner, variant.Name)
+                : null;
+
+        /// <summary>The case <paramref name="name"/> of the declared union,
+        /// error or enum <paramref name="owner"/> names, through its aliases;
+        /// null for a built-in owner or a name it does not declare.</summary>
+        private PayloadCase? CaseOf(BoundType owner, string name)
         {
-            var key = $"{parts[^2]}.{parts[^1]}";
-            return index.ByQualified.TryGetValue(key, out var qref) ? qref : null;
+            var scope = _analysis.VariantInjectionScope();
+            if (_analysis.ResolveBaseType(owner)?.Base is not { } resolved
+                || _analysis.DeclarationOf(resolved) is null
+                || _analysis.VariantDomainOf(resolved, scope) is not { } domain
+                || domain.Variant(name) is not { } variant)
+                return null;
+            return new PayloadCase(domain, variant,
+                _analysis.CaseTypeOf(resolved, variant.Name, scope) is { Identity: BoundTypeIdentity.Case } @case ? @case : null);
         }
-        return index.ByName.TryGetValue(typeName, out var list) && list.Count == 1 ? list[0] : (VariantRef?)null;
     }
 
     /// <summary>
     /// Collects every positional construction / destructure of a variant with
-    /// two or more payload fields, in declaration order over the module. Shared
-    /// by <see cref="Analyze"/> and the <c>compile fix</c> rewriter. Imported
+    /// two or more payload fields, in declaration order over the module, for
+    /// the <c>compile fix</c> rewriter, which has no analysis: the variants are
+    /// found by name in the module and the imports given. <see cref="Analyze"/>
+    /// reads the binder's case instead (<see cref="PayloadCases"/>). Imported
     /// modules are indexed too (ADR-0013 covers every <em>visible</em> variant),
     /// so a positionally-constructed imported variant is still flagged; when they
     /// are unavailable (a single-file <c>compile fix</c>) only local variants are
     /// resolved.
     /// </summary>
     public static IReadOnlyList<Site> CollectSites(
-        ModuleDecl module, IReadOnlyList<ModuleDecl>? importedModules = null) =>
-        CollectSites(module, importedModules, null);
-
-    private static List<Site> CollectSites(
-        ModuleDecl module, IReadOnlyList<ModuleDecl>? importedModules, Func<AstNode, bool?>? named)
+        ModuleDecl module, IReadOnlyList<ModuleDecl>? importedModules = null)
     {
         var variants = BuildVariantIndex(module, importedModules);
         // Names that a bare `Name(args)` call could resolve to instead of a
@@ -269,7 +324,7 @@ public static class VariantConstructionAnalyzer
             {
                 if (node is not CallExpr call)
                     continue;
-                var resolved = Resolve(call.Target, variants, shadowing, named);
+                var resolved = Resolve(call.Target, variants, shadowing, moduleQualified: false);
                 if (resolved is null || resolved.Value.Variant.Fields.Count < 2)
                     continue;
                 // A positional variant application always carries plain-expression
@@ -296,8 +351,8 @@ public static class VariantConstructionAnalyzer
 
     /// <summary>
     /// Whether a call target is a VARIANT CONSTRUCTION rather than a real call,
-    /// answered by the same <see cref="Resolve(AstNode, VariantIndex, HashSet{string}, Func{AstNode, bool?})"/>
-    /// this analyzer uses — qualified <c>Union.Variant(…)</c> resolves by owner;
+    /// answered by the same <see cref="Resolve(AstNode, VariantIndex, HashSet{string}, bool)"/>
+    /// the <c>compile fix</c> sites use — qualified <c>Union.Variant(…)</c> resolves by owner;
     /// a bare <c>Name(…)</c> only when a single visible variant carries the name
     /// AND no function or type shares it, because such a name binds the
     /// function. Codegen asks this instead of re-deriving the question from a
@@ -364,14 +419,17 @@ public static class VariantConstructionAnalyzer
     internal static bool? NamesAVariant(AstNode target, ModuleAnalysis analysis) =>
         analysis.Typed.SymbolOf(target) is { } symbol ? symbol is Binding.Symbol.Variant : null;
 
+    /// <param name="moduleQualified">Whether a module-qualified target
+    /// (<c>R.Status.Pair</c>) resolves by its last two segments. The
+    /// <c>compile fix</c> sites take only <c>Owner.Variant</c>: a name index
+    /// cannot tell which module's <c>Status</c> a qualifier names, and a local
+    /// namesake would give the rewrite its own field names.</param>
     private static VariantRef? Resolve(
-        AstNode target, VariantIndex index, HashSet<string> shadowing, Func<AstNode, bool?>? named = null)
+        AstNode target, VariantIndex index, HashSet<string> shadowing, bool moduleQualified = true)
     {
-        if (named?.Invoke(target) == false)
-            return null;
         switch (target)
         {
-            case QualifiedIdentifierExpr q when q.Parts.Count >= 2:
+            case QualifiedIdentifierExpr q when q.Parts.Count == 2 || moduleQualified && q.Parts.Count > 2:
                 var key = $"{q.Parts[^2]}.{q.Parts[^1]}";
                 return index.ByQualified.TryGetValue(key, out var qref) ? qref : null;
 
@@ -518,7 +576,8 @@ public static class VariantConstructionAnalyzer
 
     /// <summary>Every node in a pattern position: below a pattern edge of a
     /// <c>match</c> or a <c>table</c> (<see cref="AstWalk.PatternChildren"/>),
-    /// and in a fact's head or an arrow's source.</summary>
+    /// and in a fact's head or an arrow's source. A construction there
+    /// destructures, so it builds nothing.</summary>
     private static HashSet<AstNode> PatternNodes(ModuleDecl module)
     {
         var patterns = new HashSet<AstNode>(RejectionSites.ReferenceComparer<AstNode>.Instance);

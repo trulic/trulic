@@ -1576,7 +1576,11 @@ public static partial class ExpressionEmitter
         return map;
     }
 
-    private static VariantFactory? ResolveVariantFactory(string typeName)
+    private static VariantFactory? ResolveVariantFactory(string typeName) =>
+        ResolveSpelledVariantFactory(typeName) ?? ResolveBareVariantFactory(typeName);
+
+    /// <summary>The factory a written or rewritten spelling keys exactly.</summary>
+    private static VariantFactory? ResolveSpelledVariantFactory(string typeName)
     {
         if (_variantFactories is null) return null;
         if (_variantFactories.TryGetValue(typeName, out var byFull)) return byFull;
@@ -1587,6 +1591,33 @@ public static partial class ExpressionEmitter
             if (_variantFactories.TryGetValue(emittedKey, out var byEmittedIdentity))
                 return byEmittedIdentity;
         }
+        return null;
+    }
+
+    /// <summary>
+    /// The factory of the case the typing pass resolved a construction to
+    /// (its head's typed owner, by declaring module), and that owner's
+    /// spelling in this file; null where the table gives no declared union or error. A
+    /// module- or import-qualified spelling (<c>Right.Status.Held</c>) has no
+    /// registry key, and its bare name may be another union's.
+    /// </summary>
+    private static (VariantFactory Factory, string Owner)? TypedVariantFactory(ConstructExpr ctor)
+    {
+        if (_typeAnalysis is not { } analysis
+            || analysis.Typed.TypeOf(ctor.Type) is not { } owner
+            || analysis.ResolveBaseType(owner)?.Base is not { } resolved
+            || analysis.DeclarationOf(resolved) is null
+            || analysis.VariantDomainOf(resolved, analysis.VariantInjectionScope()) is not { DeclaringModule: { } module } domain
+            || domain.Variant(ctor.Type.Name.Split('.')[^1]) is not { } variant
+            || Analysis.UnionCases.TypeOf(variant) is not null)
+            return null;
+        return (new VariantFactory(domain.Name, variant.Name, variant.Fields),
+            CommonEmitter.ResolveEmissionTypeName(module, domain.Name));
+    }
+
+    private static VariantFactory? ResolveBareVariantFactory(string typeName)
+    {
+        if (_variantFactories is null) return null;
         // Only a qualified name has a distinct bare form worth a second lookup;
         // for a bare name the first lookup already covered it.
         var lastDot = typeName.LastIndexOf('.');
@@ -7041,7 +7072,12 @@ public static partial class ExpressionEmitter
             : _typeAnalysis?.ConstructFields(ctor.Type);
         var isKnownShapeOrEntity = resolvedFields is not null
             || (_constructFieldTypes?.ContainsKey(ctor.Type.Name) ?? false);
-        if (!isKnownShapeOrEntity && ResolveVariantFactory(ctor.Type.Name) is { } vf)
+        // A spelling with no key of its own builds the case the typing pass
+        // resolved, before its bare name, which another union may share.
+        var spelledFactory = isKnownShapeOrEntity || !ctor.Type.Name.Contains('.') ? null : ResolveSpelledVariantFactory(ctor.Type.Name);
+        var typedFactory = isKnownShapeOrEntity || spelledFactory is not null ? null : TypedVariantFactory(ctor);
+        if (!isKnownShapeOrEntity
+            && (spelledFactory ?? typedFactory?.Factory ?? ResolveBareVariantFactory(ctor.Type.Name)) is { } vf)
         {
             var byName = new Dictionary<string, AstNode>(StringComparer.Ordinal);
             foreach (var a in ctor.Assignments)
@@ -7063,10 +7099,19 @@ public static partial class ExpressionEmitter
                 if (!byName.TryGetValue(f.Name, out var value)) { allFound = false; break; }
                 ordered.Add(emitValue(value, FieldTypeAt(ctor, f.Name, f.Type)));
             }
+            // A bare case the rewrite qualified under its union's global name
+            // (`global::M.Status.Variants.Held`) is spelled by that name: the
+            // factory's owner is a short name, which here may be hidden or
+            // another module's union.
+            var holder = ctor.Type.Name.IndexOf(".Variants.", StringComparison.Ordinal);
             if (allFound)
-                return (unionInstance is null
-                        ? MapVariantOwner(vf.OwnerName)
-                        : CommonEmitter.SpellBoundType(unionInstance, BoundTypeNamespace))
+                return (unionInstance is not null
+                        ? CommonEmitter.SpellBoundType(unionInstance, BoundTypeNamespace)
+                        : typedFactory is { Owner: var typedOwner }
+                            ? typedOwner
+                        : holder > 0 && ctor.Type.Name.StartsWith("global::", StringComparison.Ordinal)
+                            ? ctor.Type.Name[..holder]
+                            : MapVariantOwner(vf.OwnerName))
                     + $".{vf.VariantName}({string.Join(", ", ordered)})";
         }
 

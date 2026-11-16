@@ -5572,6 +5572,7 @@ record's `CreateRejection` names its variants the same way.
 | Position | The bare head names | Refused |
 | --- | --- | --- |
 | A function's `check`, and a `reject` in its body | the member of the one channel of the `rejects` clause that carries it | two channels carry it: **`TRULIC2170`**; none: **`TRULIC3004`**; a call whose name is also a function's: **`TRULIC2003`** |
+| The `check` of a function with no `rejects` clause | the case of the one visible union or error that declares it, which the emitter builds | two declare it: **`TRULIC2133`**; only a declaration an import list leaves out: **`TRULIC2001`** |
 | An extern's `check` | the member of the type its `Result<T, E>` names | that type does not carry it, written bare or under another type: **`TRULIC3004`**; a call whose name is also a function's: **`TRULIC2003`** |
 | A command's `check` or `otherwise rejects`, and a fact's `check` | nothing, whatever the name: a transitions block declares no channel, because its channel is the one its checks name. In a command's `check` or `otherwise rejects`, a name a value in scope binds, such as a field or a parameter, is that value ("Qualified names") | **`TRULIC2095`** |
 | A constrained alias's or a record's `check` | a rejection of its own (§3.3) | the name of a declared member: **`TRULIC2003`** |
@@ -5592,8 +5593,9 @@ type resolve to together, in the module that writes it, as a row does
 outside the clause is `TRULIC3004`, naming both owners; an owner the qualifier
 does not bring in, such as a type its import list leaves out, is `TRULIC2001`
 at the head. Where no clause closes the set, in a command's `check` or
-`otherwise rejects`, a decorating block's `check` and an alias's or a record's
-`check`, the owner the head names is the error it raises: an owner the
+`otherwise rejects`, a decorating block's `check`, an alias's or a record's
+`check`, and the `check` of a function with no `rejects` clause, the owner the
+head names is the error it raises: an owner the
 qualifier does not bring in is `TRULIC2001` at the head there too, and a
 member the owner does not declare is `TRULIC3004` at the head. A head that
 reads a value, such as a field's member, names no owner ("Qualified names"):
@@ -7041,11 +7043,17 @@ paths that share only a prefix (`In.A: 1, In.B: 2`) set two fields, as above,
 and so do two indexes the rule reads as different values (`Lines[0].A`,
 `Lines[1].A`). In an `is { … }` two conditions on one field are one condition
 joined with `&&` (`Qty: > 0 && < 5`, §6.3.1). A shape's or an entity's
-construction, an `example`, an `init { … }` and a tag's arguments build a
-record from nothing, so no value holds the other fields a path would keep: a
+construction, an `example`, an `init { … }`, a tag's arguments, and a variant's
+or an error's payload where it is built (not in a pattern or an expectation)
+build a record from nothing, so no value holds the other fields a path would keep: a
 path there (`H.P: 1`) whose head is a field is **`TRULIC2010`** at the path,
 whatever its tail names. Set the field whole: a shape or an entity with the short form
-`H: { P: 1 }` (§3.15.11), any other value as itself. A head the record does not declare is the unknown
+`H: { P: 1 }` (§3.15.11), any other value as itself. In a payload the head
+counts as written, so the path is its one error, and the path's value is typed
+at the field it ends at. A payload is judged against the case the binder
+resolved, by its declaring module: the case of the slot's union for a bare name,
+and the owner a qualifier and type name resolve to together for a qualified
+one, never a namesake that another module declares (`PayloadCaseGridTests`). A head the record does not declare is the unknown
 name below. A path into a list or a map (`Items[0]: 1`) is no field name there
 and does not parse. A name the record does not
 declare is **`TRULIC2010`** at the name, and in a `with` or an `is { … }` at each segment of a path, and the

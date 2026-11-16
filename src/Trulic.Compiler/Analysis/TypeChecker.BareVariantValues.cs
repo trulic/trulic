@@ -64,8 +64,12 @@ public sealed partial class TypeChecker
         // whether it reaches the binder.
         if (slotted.Count > 0)
             return true;
+        // A slot reaches a union the import list leaves out, through an alias
+        // (`type SB: Status`) or a field, so the names are those of every
+        // union the import closure declares, as the binder reads a slot.
         var variantNames = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var domain in VariantDomains.BuildIndex(module, scope, lookup).Domains)
+        foreach (var domain in VariantDomains.BuildIndex(module, scope, lookup).Domains
+                     .Concat(VariantDomains.BuildIndex(ImportClosure(module, scope, lookup)).Domains))
             foreach (var variant in domain.EffectiveVariants)
                 variantNames.Add(variant.Name);
         if (variantNames.Count == 0)
@@ -89,6 +93,29 @@ public sealed partial class TypeChecker
             if (Visit(root.Node))
                 return true;
         return false;
+    }
+
+    /// <summary><paramref name="module"/> and every module it imports,
+    /// directly or through another, found in <paramref name="lookup"/> or
+    /// else in <paramref name="scope"/>.</summary>
+    private static List<ModuleDecl> ImportClosure(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> scope, IReadOnlyDictionary<string, ModuleDecl>? lookup)
+    {
+        var closure = new List<ModuleDecl>();
+        var seen = new HashSet<string>(StringComparer.Ordinal) { module.Name };
+        var queue = new Queue<ModuleDecl>();
+        queue.Enqueue(module);
+        while (queue.Count > 0)
+        {
+            var next = queue.Dequeue();
+            closure.Add(next);
+            foreach (var import in next.Imports)
+                if (seen.Add(import.ModulePath)
+                    && (lookup is not null && lookup.TryGetValue(import.ModulePath, out var found)
+                        || (found = scope.FirstOrDefault(m => string.Equals(m.Name, import.ModulePath, StringComparison.Ordinal))) is not null))
+                    queue.Enqueue(found!);
+        }
+        return closure;
     }
 
     /// <summary>
@@ -417,7 +444,8 @@ public sealed partial class TypeChecker
         }
     }
 
-    private void ReportBareVariantWithoutUnion(AstNode value, string name, List<VariantDomain> owners)
+    private void ReportBareVariantWithoutUnion(
+        AstNode value, string name, List<VariantDomain> owners, string? help = null)
     {
         var labels = OwnerLabels(owners);
         var qualified = string.Join(" or ", labels.Select(label => $"'{label}.{name}'"));
@@ -443,7 +471,7 @@ public sealed partial class TypeChecker
                      && end.Line == written.Location.Line
                 ? end.Column - written.Location.Column
                 : name.Length,
-            Help = "a bare variant takes its union from a declared type: a return type, an annotated " +
+            Help = help ?? "a bare variant takes its union from a declared type: a return type, an annotated " +
                 "`let`, a parameter, a field, a variant payload, or the other operand of `==` or `!=`",
         });
     }
