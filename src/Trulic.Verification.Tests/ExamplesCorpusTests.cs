@@ -98,7 +98,7 @@ public class ExamplesCorpusTests
             .ToArray();
 
         Assert.Equal(baselineVerdicts.Length, optedInVerdicts.Length);
-        Assert.Equal(249, baselineVerdicts.Length);
+        Assert.Equal(251, baselineVerdicts.Length);
         Assert.Equal(baselineVerdicts, optedInVerdicts);
         var expectedCounts = new Dictionary<VerificationState, int>
         {
@@ -148,6 +148,6 @@ public class ExamplesCorpusTests
 
         Assert.Equal(sequential.Results, parallel.Results);
         Assert.Equal(sequential.Diagnostics, parallel.Diagnostics);
-        Assert.Equal(249, sequential.Results.Count);
+        Assert.Equal(251, sequential.Results.Count);
     }
 }

@@ -1418,11 +1418,12 @@ pure Read(w: Wrapper): Integer {
     }
 
     [Fact]
-    public void RejectionCompleteness_UnionRejects_Resolved()
+    public void RejectionCompleteness_UnionRejects_OwesNothing()
     {
-        // Exercises the UnionDecl branch of BuildVariantLookup (the
-        // existing tests all use ErrorDecl-typed rejects unions).
-        var output = Run(@"
+        // A clause names an error, never a value union: analysis refuses
+        // `rejects DivError` (TRULIC2004), so no build reaches completeness for
+        // it, and the generator, which reads the resolved clause, owes none.
+        const string source = @"
 module Test.Rejection
 
 union DivError {
@@ -1435,10 +1436,14 @@ pure SafeDiv(a: Integer, b: Integer): Integer
 {
   return a / b;
 }
-");
-        var rcVcs = output.Results.Where(r => r.Claim == ModuleVcClaim.RejectionCompleteness).ToList();
-        Assert.Single(rcVcs);
-        Assert.Equal(VerificationState.Verified, rcVcs[0].State);
+";
+        var refused = Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => d.Code)
+            .ToList();
+        Assert.Contains(DiagnosticCodes.TypeMismatch, refused);
+
+        Assert.DoesNotContain(Run(source).Results, r => r.Claim == ModuleVcClaim.RejectionCompleteness);
     }
 
     [Fact]

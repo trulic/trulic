@@ -64,7 +64,8 @@ internal static class RejectionCompletenessGenerator
 
         foreach (var decl in module.Declarations)
         {
-            if (decl is not FunctionDecl fn) continue;
+            // An extern's channel is its host's, which no body produces.
+            if (decl is not FunctionDecl { Rejects: not null } fn) continue;
             // Each channel of `rejects A | B` that names a whole error owes
             // its declared variants (#751), whichever module declares the
             // error and however the clause spells it. A channel that names one
