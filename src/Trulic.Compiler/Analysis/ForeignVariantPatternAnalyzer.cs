@@ -1466,12 +1466,11 @@ public static class ForeignVariantPatternAnalyzer
             // An alias or a record whose checks name rejections of its own
             // (#751) owns those rejections: they are its variants here, so a
             // same-spelled owner of another module is another declaration.
-            if (owner is null && bound?.Identity is BoundTypeIdentity.Declared { } aliasNamed)
-                owner = aliasNamed.ModuleName is { } declaring && analysis.DomainsOfModule(declaring) is { } index
-                    ? index.AliasRejections.FirstOrDefault(d =>
-                        string.Equals(d.Name, aliasNamed.Name, StringComparison.Ordinal)
-                        && string.Equals(d.DeclaringModule, declaring, StringComparison.Ordinal))
-                    : null;
+            if (owner is null
+                && bound?.Identity is BoundTypeIdentity.Declared { ModuleName: { } declaring } declared
+                && analysis.DomainsOfModule(declaring)?.AliasRejectionsOf(declared.Name) is { } rejections
+                && string.Equals(rejections.DeclaringModule, declaring, StringComparison.Ordinal))
+                owner = rejections;
             if (owner is null)
                 return bound is not null && analysis.ResolveBaseType(bound) is not null
                     ? Verdict.NonUnion(qualifier)

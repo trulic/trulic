@@ -84,8 +84,7 @@ internal static class AliasRejectionKinds
         if (alias.Checks.Count == 0)
             return null;
         var scope = RejectionChannels.ScopeOf(aliasModule, analysis);
-        var owners = new List<VariantDomain>();
-        var named = new List<HashSet<string>>();
+        var owners = new List<(VariantDomain Domain, HashSet<string> Named)>();
         foreach (var check in alias.Checks)
         {
             if (RejectionForms.Resolve(check.RejectsExpr) is not { } form)
@@ -95,19 +94,21 @@ internal static class AliasRejectionKinds
                 : RejectionForms.WrittenOwner(form, scope);
             if (owner is not { IsError: true })
                 return null;
-            var at = owners.FindIndex(o => o.SameAs(owner));
+            var at = owners.FindIndex(entry => entry.Domain.SameAs(owner));
             if (at < 0)
             {
-                owners.Add(owner);
-                named.Add(new HashSet<string>(StringComparer.Ordinal));
+                owners.Add((owner, new HashSet<string>(StringComparer.Ordinal)));
                 at = owners.Count - 1;
             }
-            named[at].Add(form.Variant);
+            owners[at].Named.Add(form.Variant);
         }
         return owners
-            .Select((owner, i) => owner.EffectiveVariants.All(v => named[i].Contains(v.Name))
-                ? owner
-                : owner with { EffectiveVariants = owner.EffectiveVariants.Where(v => named[i].Contains(v.Name)).ToList() })
+            .Select(entry => entry.Domain.EffectiveVariants.All(v => entry.Named.Contains(v.Name))
+                ? entry.Domain
+                : entry.Domain with
+                {
+                    EffectiveVariants = entry.Domain.EffectiveVariants.Where(v => entry.Named.Contains(v.Name)).ToList(),
+                })
             .ToList();
     }
 
