@@ -199,27 +199,31 @@ takes the value-headed reading. A member that its bound type does not declare is
 `Color Color` form such as `Tier: Tier` retains the static `Tier.Gold` reading,
 in a `check` as in a body, and every tier reads it so: `check Phase == Phase.Open`
 over `Phase: Phase` is the field on the left and the case on the right.
-A `rejects` owner in a check reads a field the same way, in a shape's or an
-entity's check as in a transition: beside a field `Kind: Integer` and an
-`error Kind`, `rejects Kind.Bad` is the field's member `Bad`, which is
-`TRULIC2123`. This code also refuses a field-headed value where a rejection
-is due, even when the member exists: a record's check rejects with a
-rejection, not a value. The rule includes a call to an intrinsic the field's
-type declares, such as `Kind.contains("a")` over `Kind: String`.
-A transition may reject with a value: the member of a field, as here, or of
-a parameter (`rejects k.Bad` over `k: Holder`). The value's type decides it,
-not the owner its spelling looks like. A declared error, through any alias
-chain, is the error the block rejects with, as the module that declares it
-declares it: over `shape Holder { Bad: Fault }`, `rejects Kind.Bad` rejects
-with `Fault`, and its row names the `Fault` member the value holds. That
-error need not be imported by name. Any other type is **`TRULIC2103`** at
-the rejection. A record's check has no such reading: its value is
-`TRULIC2123`, as above. (`TransitionFieldValueGridTests`)
-An alias whose checks name rejections of its own counts as an error owner
-here. An owner that a field names and that is neither an error nor
-such an alias is an unknown owner, `TRULIC2001`, as any undeclared owner is
-(§4.2). A named construction (`rejects Kind.Bad { X: 1 }`) always names its
-owner, which judges its member (`TRULIC3004`).
+A `rejects` head reads a field the same way, in a shape's or an entity's
+check as in a transition: beside a field `Kind: Integer`, `rejects Kind.Bad`
+is the field's member `Bad`, which is `TRULIC2123`. The head is the field
+whatever else is named like it: an `error Kind`, an alias `Kind` whose checks
+name rejections of their own, a `shape` or an `enum Kind`, or nothing at all.
+This code also refuses a field-headed value where a rejection is due, even
+when the member exists: a record's check rejects with a rejection, not a
+value. The rule includes a call to an intrinsic the field's type declares,
+such as `Kind.contains("a")` over `Kind: String`.
+A transition may reject with a value: the member of a field, as here, at any
+depth (`Kind.Inner.Bad`), the member of a parameter (`rejects k.Bad` over
+`k: Holder`), or a parameter itself (`rejects why` over `why: Fault`). The
+value's type decides it, not the owner its spelling looks like. A declared
+error, through any alias chain, is the error the block rejects with, as the
+module that declares it declares it: over `shape Holder { Bad: Fault }`,
+`rejects Kind.Bad` rejects with `Fault`, and its row names the `Fault`
+member the value holds. That error need not be imported by name. A value of
+a built-in error such as `ExternFault` is **`TRULIC2059`**, as a built-in
+owner is, and a value of any other type is **`TRULIC2103`** at the
+rejection. A record's check has no such reading: its value is `TRULIC2123`,
+as above. The docs and the hover show the error beside the spelling
+(`Kind.Bad: Fault`). (`TransitionFieldValueGridTests`)
+A head that names no value is an owner, and an owner nothing declares is
+`TRULIC2001` (§4.2). A named construction (`rejects Kind.Bad { X: 1 }`)
+always names its owner, which judges its member (`TRULIC3004`).
 A value whose type wraps a union of its name, such as `Status: Option<Status>`,
 `Status: List<Status>` or an alias over either, reads a variant of that union
 the same way: `Status.Draft`, `Status.Ready(2)` and the pattern
@@ -3193,7 +3197,7 @@ union DeletionStatus {
 4. **`init`**: the entry. Declare it as a value (`init Draft`), or use it as the source of creation arrows (`Write: init => Draft`), never both in one block (`TRULIC2161`). A creation transition takes no state, so it lists no other source, and it has one arrow, `init => State`, or a guarded chain of them (see **Guarded arrows**); a creation chain that an unguarded arrow closes before its last arrow, so that the arrows after it are never taken, and `init => unchanged`, which keeps nothing, are `TRULIC2163`. Only a union can create its state from nothing; on a field machine the record is built by construction, so `init =>` is `TRULIC2163` there too. `init` gives the diagram its start node and reachability its entry. Without `init`, a state is unreachable when it is neither a source nor a target of an arrow.
 5. **Capabilities**: `using [...]` lets the arrows read capabilities (such as `Moment` or `CauseId`) without host arguments in the domain signature.
 6. **Updates**: on a field machine, `with { … }` lists the other fields the arrow updates. An empty `with { }` is refused; leave the clause out. A union's own block has no fields, so a `with` there is `TRULIC2010`; put the data in the target state's payload.
-7. **Validation**: `check … rejects` adds a business rule to an arrow. The rejection type must be a declared `error` union, and one block rejects with one union (`TRULIC2103`). A `check` or an `otherwise` that rejects with a value, such as a field's member, rejects with the value's type ("Qualified names"), so that type counts toward the one union, a decorating block's clause included. A target whose union names nothing in scope is `TRULIC2001`. An `error` cannot declare type parameters, so the channel is free of them.
+7. **Validation**: `check … rejects` adds a business rule to an arrow. The rejection type must be a declared `error` union (`TRULIC2103`; a built-in error is `TRULIC2059`), and one block rejects with one union (`TRULIC2056`). A `check` or an `otherwise` that rejects with a value, such as a field's member, rejects with the value's type ("Qualified names"): a value of another type is `TRULIC2103` at the rejection, and the value's error counts toward the one union, in a decorating block's clause and in the union's block a decorating block takes over. A target whose union names nothing in scope is `TRULIC2001`. An `error` cannot declare type parameters, so the channel is free of them.
 8. **The channel**: each block owns its rejection channel, `TransitionRejection<State, E>`. It has two members: `NotAllowed(State, Command)`, the refusal of a state the transition lists no arrow from, and `Rejected(E)`, the member a `check … rejects` clause or an `otherwise rejects` names. `E` is the author's error union, unchanged: nothing is added to it. A block with neither a `check … rejects` clause nor an `otherwise rejects` has `E = NoRejection`, so it refuses only with `NotAllowed`. A verify row asserts the refusal by name, `Approve(Draft) rejects NotAllowed`, and the docs read "`Approve` is not allowed while `Draft`". A row that names a member of an `error` the block does not reject with is `TRULIC3004`. The name `NotAllowed` is the block's, so an `E` that declares a member of that name declares it twice (`TRULIC2003`).
 9. **Verify blocks**: a block declares any number of named `verify` blocks. On a union machine the row subject is a bare state of that union (`Submit(Draft)`), and a bare state on the right of `is` or `==` names a state of the same union. On a field machine the subject is an example of the record. A row passes the state (none for a creation transition), one argument for each parameter, then any of the block's capabilities; a row that passes another count is `TRULIC2128` at the row, naming the counts the transition takes. Where a transition's name is overloaded, a row runs the overload its arguments select. The state and the parameters are matched first: an overload whose state and parameters take every positional argument wins over one that would read the last of them as capabilities, and only when none does is an overload chosen whose capabilities take the rest. Overloads that take the same count are not told apart, so the row's arguments are typed by neither. A verify row of a generic union's block runs the instantiation its values pin, by the inference a construction has (§3.15): in `Fill(Empty, 1) is Full(1)` over `union Box<T>` the `1` passed at `v: T` makes `T` an `Integer`, so the state and the expected value are `Box<Integer>`, and the host calls `BoxTransitions.Fill<long>(…)`. A value at a slot built over `T` pins it as well (`[1]` at `xs: List<T>`), a creation transition's argument does (`MakeWith(1) is Full(1)` calls `BoxTransitions.MakeWith<long>(1)`), and so does a state whose payload holds a value (`Fill(Full(3), 4)`, `Reset(Full { V: 2 })`). A payload the pinned instance does not hold (`Fill(Empty, 1) is Full("x")`) is `TRULIC2115`. A row that nothing pins, such as `Make() is Empty` for a creation transition with no parameter or `Reset(Empty) is Empty` from a state with no payload, is `TRULIC2145` at the row, naming each parameter still unpinned, and a bare state that only the row could pin adds nothing beside it; pass a value of that parameter to fix it.
 10. **Reserved Names**: the generated entry method reads members off two types. It reaches the state machine through the state type. It returns rejections through the channel above. A transition parameter, or a type parameter of the host, must not take either name (`TRULIC2104`). The name would otherwise refer to the parameter. A parameter declared with that same type stays legal, because the member access still resolves against the type. An alias of it does not, because it emits as a different type. Rename the type parameter to fix it on the host. A field declared with that name then no longer refers to the parameter.
@@ -5546,7 +5550,7 @@ record's `CreateRejection` names its variants the same way.
 | --- | --- | --- |
 | A function's `check`, and a `reject` in its body | the member of the one channel of the `rejects` clause that carries it | two channels carry it: **`TRULIC2170`**; none: **`TRULIC3004`**; a call whose name is also a function's: **`TRULIC2003`** |
 | An extern's `check` | the member of the type its `Result<T, E>` names | that type does not carry it, written bare or under another type: **`TRULIC3004`**; a call whose name is also a function's: **`TRULIC2003`** |
-| A command's `check` or `otherwise rejects`, and a fact's `check` | nothing, whatever the name: a transitions block declares no channel, because its channel is the one its checks name | **`TRULIC2095`** |
+| A command's `check` or `otherwise rejects`, and a fact's `check` | nothing, whatever the name: a transitions block declares no channel, because its channel is the one its checks name. A name a value in scope binds, such as a parameter, is that value ("Qualified names") | **`TRULIC2095`** |
 | A constrained alias's or a record's `check` | a rejection of its own (§3.3) | the name of a declared member: **`TRULIC2003`** |
 | A `rejects` row | the member of the one channel of the subject that carries it (§6.1.3) | two channels carry it: **`TRULIC2170`**; none: **`TRULIC3004`** |
 
