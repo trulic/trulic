@@ -1,0 +1,17 @@
+module Test.C
+pure SInline(n: Integer): Integer {
+if (n < 0) { return 1; } else { /* keep inline */ if (n == 0) { return 2; } else { return 3; } }
+}
+pure SLine(n: Integer): Integer {
+if (n < 0) { return 1; } else {
+// keep line
+if (n == 0) { return 2; } else { return 3; } }
+}
+pure EInline(n: Integer): Integer {
+return if (n < 0) { 1 } else { /* keep inline */ if (n == 0) { 2 } else { 3 } };
+}
+pure ELine(n: Integer): Integer {
+return if (n < 0) { 1 } else {
+// keep line
+if (n == 0) { 2 } else { 3 } };
+}

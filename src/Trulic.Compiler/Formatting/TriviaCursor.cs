@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Formatting;
 
@@ -44,11 +45,20 @@ internal sealed class TriviaCursor
     // more than one (e.g. `X: Integer // a /* b */`), kept in source order.
     private readonly Dictionary<int, List<TriviaToken>> _trailing = new();
 
+    // An else prefix belongs inside its braces even when outer code shares its line.
+    private readonly Dictionary<SourceLocation, List<TriviaToken>> _elseLeading = new();
+
     public TriviaCursor(IReadOnlyList<TriviaToken> trivia, IReadOnlyList<Token> tokens)
     {
         foreach (var t in trivia)
         {
-            if (t.Kind != TriviaKind.BlankLine && HasCodeBefore(t, tokens))
+            if (t.Kind != TriviaKind.BlankLine && ElsePrefix(t, tokens) is { } inner)
+            {
+                if (!_elseLeading.TryGetValue(inner, out var prefix))
+                    _elseLeading[inner] = prefix = new List<TriviaToken>();
+                prefix.Add(t);
+            }
+            else if (t.Kind != TriviaKind.BlankLine && HasCodeBefore(t, tokens))
             {
                 // trailing: real code precedes it on the same line
                 if (!_trailing.TryGetValue(t.Line, out var onLine))
@@ -58,6 +68,33 @@ internal sealed class TriviaCursor
             else
                 _leading.Add(t);
         }
+    }
+
+    private static SourceLocation? ElsePrefix(TriviaToken trivia, IReadOnlyList<Token> tokens)
+    {
+        var previous = trivia.NextTokenIndex - 1;
+        while (previous >= 0 && tokens[previous].Kind == TokenKind.Newline)
+            previous--;
+        if (previous < 0 || tokens[previous].Kind != TokenKind.LBrace)
+            return null;
+        previous--;
+        while (previous >= 0 && tokens[previous].Kind == TokenKind.Newline)
+            previous--;
+        if (previous < 0 || tokens[previous].Kind != TokenKind.Else)
+            return null;
+        var next = trivia.NextTokenIndex;
+        while (next < tokens.Count && tokens[next].Kind == TokenKind.Newline)
+            next++;
+        return next < tokens.Count && tokens[next].Kind == TokenKind.If
+            ? new SourceLocation(tokens[next].Line, tokens[next].Column) : null;
+    }
+
+    public List<LeadingLine> TakeElseLeading(SourceLocation inner)
+    {
+        if (!_elseLeading.TryGetValue(inner, out var prefix))
+            return new List<LeadingLine>();
+        _elseLeading.Remove(inner);
+        return Render(prefix);
     }
 
     /// <summary>
@@ -105,6 +142,10 @@ internal sealed class TriviaCursor
         foreach (var line in _trailing.Keys)
             if (line >= fromLine && line <= toLine)
                 return true;
+        foreach (var prefix in _elseLeading.Values)
+            foreach (var comment in prefix)
+                if (comment.Line >= fromLine && comment.Line <= toLine)
+                    return true;
         return false;
     }
 

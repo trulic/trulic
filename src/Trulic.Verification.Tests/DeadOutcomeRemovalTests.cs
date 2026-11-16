@@ -13,6 +13,25 @@ namespace Trulic.Verification.Tests;
 public sealed class DeadOutcomeRemovalTests
 {
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ShortElseIf_DeadMiddleThenKeepsTheRemainingShortLinks(bool fourthLink)
+    {
+        string Source(string body) => "module Test.Links\npure Pick(n: Integer): Integer "
+            + "verify \"branches\" { (-1) == 1\n (0) == 2\n (5) == " + (fourthLink ? "4" : "3")
+            + "\n (8) == 3 } { " + body + " }";
+        var tail = "else if (n == 0) { return 2; } " + (fourthLink ? "else if (n == 5) { return 4; } " : "") + "return 3;";
+        var source = Source("if (n < 0) { return 1; } else if (n < -5) { return 99; } " + tail);
+        var module = Compiler.Syntax.TrulicParser.Parse(source);
+        Assert.DoesNotContain(Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var result = Fix(source);
+        Assert.Equal(1, result.Applied);
+        Assert.Equal(Formatted(Source("if (n < 0) { return 1; } " + tail)), result.Output);
+        Assert.Equal(0, Fix(result.Output).Applied);
+    }
+
+    [Theory]
     [InlineData("n < 0", "n >= 0", "if (n < 0) { return -1; } else { return 1; }", true, 1)]
     [InlineData("n < 0", "n < 0", "if (n < 0) { return -1; } else { return 1; }", true, 1)]
     [InlineData("n < -10", "n < 0", "if (n < 0) { return -1; } else { return 1; }", true, 1)]

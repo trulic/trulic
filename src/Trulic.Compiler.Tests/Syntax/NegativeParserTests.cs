@@ -7,6 +7,21 @@ namespace Trulic.Compiler.Tests.Syntax;
 public class NegativeParserTests
 {
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Else_NewlineBeforeEitherBranchStartIsRejected(bool expression, bool nextIf)
+    {
+        var body = expression
+            ? "return if (true) { 1 } else\n" + (nextIf ? "if (false) { 2 } else { 3 };" : "{ 3 };")
+            : "if (true) { return 1; } else\n" + (nextIf ? "if (false) { return 2; } else { return 3; }" : "{ return 3; }");
+        var (_, diagnostics) = TrulicParser.TryParse("module Test.Newline\npure F(): Integer { " + body + " }");
+        Assert.Contains(diagnostics, d => d.Code == "TRULIC1001" && d.Location.Line == 2
+            && d.Message.Contains("after `else`", StringComparison.Ordinal));
+    }
+
+    [Theory]
     [InlineData("if (true) { return 1; } else 2")]
     [InlineData("return if (true) { 1 } else 2;")]
     public void ElseBranch_NamesBothAcceptedStarts(string body)
@@ -17,6 +32,9 @@ public class NegativeParserTests
         Assert.Equal("expected `{` or `if` after `else`, found `2`", diagnostic.Message);
         Assert.Equal(2, diagnostic.Location.Line);
         Assert.True(diagnostic.Location.Column > 0);
+        Assert.Equal("expected `{` or `if` here", diagnostic.Label);
+        Assert.Equal("write `else { … }` or `else if (condition) { … }`", diagnostic.Help);
+        Assert.Equal(new[] { nameof(TokenKind.LBrace), nameof(TokenKind.If) }, diagnostic.Expected);
     }
 
     [Fact]

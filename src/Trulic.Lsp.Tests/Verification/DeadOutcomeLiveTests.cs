@@ -251,6 +251,59 @@ public class DeadOutcomeLiveTests
     }
 
     [Fact]
+    public async Task QuickFix_RemovesDeadMiddleThen_WithoutNestingTheRemainingChain()
+    {
+        var source = """
+            module M
+
+            pure Pick(n: Integer): Integer
+                verify "signs" {
+                    (-1) == 1
+                    (0) == 2
+                    (8) == 3
+                }
+            {
+                if (n < 0) {
+                    return 1;
+                } else if (n < -5) {
+                    return 99;
+                } else if (n == 0) {
+                    return 2;
+                }
+                return 3;
+            }
+            """.ReplaceLineEndings("\n");
+        var expected = """
+            module M
+
+            pure Pick(n: Integer): Integer
+                verify "signs" {
+                    (-1) == 1
+                    (0) == 2
+                    (8) == 3
+                }
+            {
+                if (n < 0) {
+                    return 1;
+                } else if (n == 0) {
+                    return 2;
+                }
+                return 3;
+            }
+            """.ReplaceLineEndings("\n");
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, source);
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
+        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentModule(Uri)!);
+        await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(Uri).Count > 0);
+        var diagnostic = Assert.Single(TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, Uri),
+            d => d.Code?.String == DiagnosticCodes.UnreachableOutcome);
+        var action = Assert.Single(await DeadOutcomeActionsAsync(workspace, coordinator, Uri, diagnostic));
+        var edit = Assert.Single(action.Edit!.Changes![DocumentUri.From(Uri)]);
+        Assert.Equal(expected, Apply(source, edit));
+    }
+
+    [Fact]
     public async Task QuickFix_IsNotOffered_OnceTheFunctionChangedSinceZ3Answered()
     {
         var workspace = new TrulicWorkspace();

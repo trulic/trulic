@@ -42,15 +42,17 @@ public class ElseIfTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void ElseIf_CommentIsPreservedOrDeclined(bool expression)
+    public void ElseIf_InlineCommentHasPinnedPosition(bool expression)
     {
-        var source = "module Test.Comment\npure Pick(n: Integer): Integer { "
+        var source = "module Test.Comment\npure Pick(n: Integer): Integer {\n"
             + (expression ? "return " : "") + "if (n < 0) { " + (expression ? "1" : "return 1;")
             + " } else /* keep */ if (n == 0) { " + (expression ? "2" : "return 2;")
             + " } else { " + (expression ? "3" : "return 3;") + " }" + (expression ? ";" : "") + " }";
-        var result = Formatter.Format(source);
-        Assert.True(result.Output?.Contains("/* keep */", StringComparison.Ordinal) == true
-            || result.Diagnostics.Any(d => d.Code == "TRULIC9002"));
+        var body = expression
+            ? "    return if (n < 0) { 1 } else if (n == 0) { 2 } else { 3 };  /* keep */\n"
+            : "    if (n < 0) {  /* keep */\n        return 1;\n    } else if (n == 0) {\n        return 2;\n    } else {\n        return 3;\n    }\n";
+        var expected = "module Test.Comment\n\npure Pick(n: Integer): Integer\n{\n" + body + "}\n";
+        Assert.Equal(expected, Formatter.FormatOrThrow(source).ReplaceLineEndings("\n"));
     }
 
     [Fact]

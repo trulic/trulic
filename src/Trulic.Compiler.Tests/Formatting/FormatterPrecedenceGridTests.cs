@@ -1255,6 +1255,7 @@ public class FormatterPrecedenceGridTests
             ["ParenIf"] = NoCell + "it writes the parentheses this whole grid measures",
             ["BuildBinary"] = "left of +",
             ["BuildRounded"] = "rounded operand",
+            ["BuildIfExpr"] = "if condition",
             ["BuildList"] = "list element",
             ["BuildMatch"] = "match subject",
             ["BuildMatchArm"] = "match arm body",

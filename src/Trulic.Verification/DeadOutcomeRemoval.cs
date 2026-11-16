@@ -18,9 +18,9 @@ namespace Trulic.Verification;
 /// compiles.
 /// <list type="bullet">
 /// <item>An <c>if</c> that ends its block, with one side dead, becomes its
-/// live side's statements. When it is the whole of an outer <c>else</c>
-/// (Trulic's <c>else if</c>), the last <c>else if</c> so reads as
-/// <c>else</c>.</item>
+/// live side's statements. Both nested and short <c>else if</c> chains retain
+/// their spelling when the live side is another link. A final short link
+/// becomes <c>else { … }</c> when its live side is a block.</item>
 /// <item>Elsewhere a dead <c>else</c> is dropped, and a dead <c>then</c> of an
 /// <c>if</c> without an <c>else</c> takes the whole statement.</item>
 /// <item>A dead match arm is dropped.</item>
@@ -273,7 +273,7 @@ public static class DeadOutcomeRemoval
                 if (live is not null && EndsItsBlock(fn.Body!, ifs))
                     return !conditionStays && Inside(live) is var (from, to)
                         ? new Removal(ifs.Location, ifEnd,
-                            IsShortLink(fn.Body!, ifs) ? "{" + Slice(source, from, to) + "}"
+                            IsShortLink(fn.Body!, ifs) && !live.IsElseIf ? "{" + Slice(source, from, to) + "}"
                                 : Dedent(Slice(source, from, to).Trim(), live, ifs))
                         : null;
                 if (key.OutcomeId == 0 && ifs.ThenBlock.End is { } thenEnd)
