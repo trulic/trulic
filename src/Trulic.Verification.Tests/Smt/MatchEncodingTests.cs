@@ -1005,6 +1005,51 @@ public class MatchEncodingTests
         Assert.Equal(expected, result.State);
     }
 
+    /// <summary>
+    /// The arms the emitter keeps are the typed live set, not only the arms
+    /// before an unguarded <c>_</c>: an arm after a numeric cover, and a case
+    /// an earlier unguarded arm already took (TRULIC2086), are dropped too, so
+    /// a pattern there this tier cannot state does not refuse the claim.
+    /// </summary>
+    [Theory]
+    [InlineData("n: Integer", "n", "(3) == 1", ">= 0 => 1|< 0 => 2|Sink(3) => 99", "if (n >= 0) { 1 } else { 2 }", VerificationState.Verified)]
+    [InlineData("n: Integer", "n", "(3) == 1", ">= 0 => 1|< 0 => 2|Sink(3) => 99", "1", VerificationState.Failed)]
+    [InlineData("s: Slot", "s", "(Slot.Free) == 2", "Hold(k) => 1|Hold(Sink(3)) => 99|Free => 2", "match s { Free => 2, _ => 1 }", VerificationState.Verified)]
+    [InlineData("s: Slot", "s", "(Slot.Free) == 2", "Hold(k) => 1|Hold(Sink(3)) => 99|Free => 2", "1", VerificationState.Failed)]
+    public void AnArmTheTypedLiveSetDrops_IsNotEncoded(
+        string parameter, string input, string row, string arms, string value, VerificationState expected)
+    {
+        var run = Verify($$"""
+            module Match.DroppedByType
+
+            union Slot {
+              Hold(N: Integer)
+              Free
+            }
+
+            pure Sink(k: Integer): Integer
+              verify "identity" { (1) == 1 }
+            {
+              return k;
+            }
+
+            pure Pick({{parameter}}): Integer
+              verify "row" { {{row}} }
+              verify "every input" forall ({{input}}) {
+                ({{input}}) == {{value}}
+              }
+            {
+              return match {{input}} {
+                {{arms.Replace("|", Environment.NewLine + "    ", StringComparison.Ordinal)}}
+              };
+            }
+            """);
+
+        var result = Assert.Single(run.Results, r =>
+            r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
+        Assert.Equal(expected, result.State);
+    }
+
     // ---- harness ------------------------------------------------------------
 
     /// <summary>
