@@ -533,8 +533,12 @@ public sealed class SemanticAnalyzer
         // Phase 11c: a declaration named after a member of the C# type it
         // emits as, or a field named after its own type (#1241, TRULIC2169).
         foreach (var module in rewrittenModules)
+        {
+            var scope = analyses.For(module).RejectionScope;
             AddModuleDiagnostics(
-                module.Name, HostMemberNameAnalyzer.Analyze(module, governedUnions, analyses.For(module).RejectionScope));
+                module.Name,
+                HostMemberNameAnalyzer.Analyze(module, governedUnions, check => RejectionForms.DeclaredOwner(check, scope)));
+        }
 
         // Phase 12: property-based verification — validate forall
         // bindings resolve to a parameter or carry an explicit type annotation

@@ -33,10 +33,12 @@ internal static class HostMemberNameAnalyzer
     /// <param name="governedUnions">The key (<see cref="TransitionOwnership.Key"/>)
     /// of every union a shape's or an entity's block governs, across the
     /// compilation: such a union with no payload is a status column.</param>
-    /// <param name="scope">The scope the module resolves a written rejection
-    /// owner in: an owner it does not resolve is no owner of a nested type.</param>
+    /// <param name="named">The rejection a check names where the module
+    /// resolves its owner (<see cref="RejectionForms.DeclaredOwner"/>): an owner
+    /// it does not resolve is no owner of a nested type. The caller resolves
+    /// it, so this analyzer judges names and classifies no expression.</param>
     public static IEnumerable<Diagnostic> Analyze(
-        ModuleDecl module, IReadOnlyCollection<string> governedUnions, RejectionScope scope)
+        ModuleDecl module, IReadOnlyCollection<string> governedUnions, Func<CheckClause, (RejectionForm Form, string Owner)?> named)
     {
         foreach (var declaration in module.Declarations)
         {
@@ -54,7 +56,7 @@ internal static class HostMemberNameAnalyzer
             };
             if (kind is null || name is null || reserved is null)
                 continue;
-            var nested = GeneratedByChecks(declaration, scope).ToList();
+            var nested = GeneratedByChecks(declaration, named).ToList();
             var generic = declaration switch
             {
                 ShapeDecl shape => shape.TypeParams.Count > 0,
@@ -201,18 +203,15 @@ internal static class HostMemberNameAnalyzer
 
     /// <summary>The nested types the checks of an alias, a shape or an entity
     /// add to the type it emits as (<see cref="TypeEmitter.GeneratedTypeNames"/>),
-    /// counting only the owners <paramref name="scope"/> resolves.</summary>
-    private static IEnumerable<string> GeneratedByChecks(AstNode declaration, RejectionScope scope)
-    {
-        (RejectionForm Form, string Owner)? Named(CheckClause check) => RejectionForms.DeclaredOwner(check, scope);
-        return declaration switch
+    /// counting the owners <paramref name="named"/> reads.</summary>
+    private static IEnumerable<string> GeneratedByChecks(AstNode declaration, Func<CheckClause, (RejectionForm Form, string Owner)?> named) =>
+        declaration switch
         {
-            TypeAliasDecl alias => TypeEmitter.GeneratedTypeNames(alias.Name, alias.Checks, Named),
-            ShapeDecl shape => TypeEmitter.GeneratedTypeNames(shape.Name, shape.Checks, Named),
-            EntityDecl entity => TypeEmitter.GeneratedTypeNames(entity.Name, entity.Checks, Named),
+            TypeAliasDecl alias => TypeEmitter.GeneratedTypeNames(alias.Name, alias.Checks, named),
+            ShapeDecl shape => TypeEmitter.GeneratedTypeNames(shape.Name, shape.Checks, named),
+            EntityDecl entity => TypeEmitter.GeneratedTypeNames(entity.Name, entity.Checks, named),
             _ => [],
         };
-    }
 
     /// <summary>The members a declaration's <c>transitions</c> block, or a
     /// block that governs it, adds to the type it emits as.</summary>
