@@ -45,8 +45,8 @@ public static class TypeEmitter
     {
         if (InlineRejectionsOf(owner, checks) is { } inline)
         {
-            yield return "Rejection";
-            yield return "Variants";
+            yield return InlineRejectionType;
+            yield return InlineVariantsHolder;
             foreach (var variant in inline.EffectiveVariants)
                 yield return variant.Name;
         }
@@ -54,7 +54,26 @@ public static class TypeEmitter
             yield return CreateRejectionName;
     }
 
+    /// <summary>The nested record the values of an owner's inline rejections share.</summary>
+    private const string InlineRejectionType = "Rejection";
+
+    /// <summary>The nested class that holds one record per inline rejection.</summary>
+    private const string InlineVariantsHolder = "Variants";
+
+    /// <summary>The union <c>Create</c> rejects with for checks of several owners.</summary>
     private const string CreateRejectionName = "CreateRejection";
+
+    /// <summary>The member each inline rejection's record overrides with the
+    /// message its check states.</summary>
+    private const string MessageMember = "Message";
+
+    /// <summary>
+    /// The members each inline rejection's record declares: its message and
+    /// the members of a record. A rejection of one of these names cannot be
+    /// its record's name (CS0542), so analysis refuses it (TRULIC2003).
+    /// </summary>
+    internal static readonly IReadOnlyCollection<string> InlineRejectionRecordMembers =
+        [MessageMember, .. CommonEmitter.PositionalRecordMembers];
 
     /// <summary>
     /// The nested types the checks of <paramref name="owner"/> (an alias, a
@@ -67,10 +86,12 @@ public static class TypeEmitter
     {
         if (InlineRejectionsOf(owner, checks) is not null)
         {
-            yield return "Rejection";
-            yield return "Variants";
+            yield return InlineRejectionType;
+            yield return InlineVariantsHolder;
         }
-        if (AliasRejectionKinds.HandledOwners(checks) is { Count: > 1 })
+        if (AliasRejectionKinds.CreateRejectionOwners(owner, checks,
+                check => RejectionForms.Resolve(check.RejectsExpr) is { } form ? (form, form.OwnerType ?? string.Empty) : null)
+            is { Owners.Count: > 1, Unnamed: false })
             yield return CreateRejectionName;
     }
 
@@ -271,36 +292,33 @@ public static class TypeEmitter
     /// </summary>
     internal static string EmitCreateRejection(StringBuilder sb, string owner, IReadOnlyList<CheckClause> checks)
     {
-        // The owners the checks name, in order: the type itself for an
-        // inline name, the owner the head writes for a member.
+        // A bare text rejection names no kind: Create returns its text. So
+        // does a form whose owner nothing declares (a record's check may name
+        // one, `rejects AdHoc.Bad("…")`). A foreign owner is the type its head
+        // writes (ExpressionEmitter.WrittenOwnerTypeName), so two owners are
+        // two types.
+        var (named, unnamed) = AliasRejectionKinds.CreateRejectionOwners(owner, checks,
+            check => NamedRejectionOf(check) is { } form
+                ? (form, form.Owner is null ? string.Empty : ExpressionEmitter.WrittenOwnerTypeName(form))
+                : null);
+        if (unnamed)
+            return named.Count == 0 ? "string" : "object";
         var owners = new List<RejectionUnionEmitter.Group>();
-        var unnamed = false;
-        foreach (var check in checks)
+        foreach (var (key, form) in named)
         {
-            // A bare text rejection names no kind: Create returns its text.
-            // So does a form whose owner nothing declares (a record's check
-            // may name one, `rejects AdHoc.Bad("…")`).
-            if (NamedRejectionOf(check) is not { } form)
-            {
-                unnamed = true;
-                continue;
-            }
-            var group = form.Owner is null
-                ? new RejectionUnionEmitter.Group(owner, "Rejection")
-                : new RejectionUnionEmitter.Group(
-                    form.OwnerType!, ExpressionEmitter.WrittenOwnerTypeName(form));
+            var group = key.Length == 0
+                ? new RejectionUnionEmitter.Group(owner, InlineRejectionType)
+                : new RejectionUnionEmitter.Group(form.OwnerType!, key);
             if (!owners.Any(o => string.Equals(o.Type, group.Type, StringComparison.Ordinal)))
                 owners.Add(group);
         }
-        if (unnamed)
-            return owners.Count == 0 ? "string" : "object";
         if (owners.Count == 1)
             return owners[0].Type;
         // An error named `Rejection` is a variant record beside the owner's
         // own one in `Variants`, where it hides the owner's `Rejection`.
-        if (owners.Any(o => o.Variant == "Rejection"))
-            owners = owners.Select(o => o.Type == "Rejection"
-                ? o with { Type = $"{ExpressionEmitter.QualifiedInEmittingModule(owner)}.Rejection" }
+        if (owners.Any(o => o.Variant == InlineRejectionType))
+            owners = owners.Select(o => o.Type == InlineRejectionType
+                ? o with { Type = $"{ExpressionEmitter.QualifiedInEmittingModule(owner)}.{InlineRejectionType}" }
                 : o).ToList();
 
         sb.Append(RejectionUnionEmitter.Emit(
@@ -331,42 +349,42 @@ public static class TypeEmitter
                 messages[form.Variant] = AliasRejectionKinds.MessageOf(check);
 
         sb.AppendLine($"    /// <summary>The rejections {owner}'s checks name.</summary>");
-        sb.AppendLine($"    public abstract record Rejection : {EmittedFrameworkTypeNames.IComparable}<Rejection>");
+        sb.AppendLine($"    public abstract record {InlineRejectionType} : {EmittedFrameworkTypeNames.IComparable}<{InlineRejectionType}>");
         sb.AppendLine("    {");
-        sb.AppendLine("        private protected Rejection() { }");
+        sb.AppendLine($"        private protected {InlineRejectionType}() {{ }}");
         sb.AppendLine();
         sb.AppendLine("        /// <summary>The message the check states, or null.</summary>");
-        sb.AppendLine("        public abstract string? Message { get; }");
+        sb.AppendLine($"        public abstract string? {MessageMember} {{ get; }}");
         sb.AppendLine();
-        sb.AppendLine($"        int {EmittedFrameworkTypeNames.IComparable}<Rejection>.CompareTo(Rejection? other) =>");
+        sb.AppendLine($"        int {EmittedFrameworkTypeNames.IComparable}<{InlineRejectionType}>.CompareTo({InlineRejectionType}? other) =>");
         sb.AppendLine("            other is null ? 1 : RankOf(this) == RankOf(other) ? 0 : RankOf(this) < RankOf(other) ? -1 : 1;");
         sb.AppendLine();
-        sb.AppendLine("        private static long RankOf(Rejection rejection) => rejection switch");
+        sb.AppendLine($"        private static long RankOf({InlineRejectionType} rejection) => rejection switch");
         sb.AppendLine("        {");
         for (var i = 0; i < inline.EffectiveVariants.Count; i++)
-            sb.AppendLine($"            Variants.{inline.EffectiveVariants[i].Name} => {i},");
+            sb.AppendLine($"            {InlineVariantsHolder}.{inline.EffectiveVariants[i].Name} => {i},");
         sb.AppendLine($"            _ => throw new {EmittedFrameworkTypeNames.InvalidOperationException}(),");
         sb.AppendLine("        };");
         sb.AppendLine("    }");
         sb.AppendLine();
         sb.AppendLine("    /// <summary>One record per rejection the checks name.</summary>");
-        sb.AppendLine("    public static class Variants");
+        sb.AppendLine($"    public static class {InlineVariantsHolder}");
         sb.AppendLine("    {");
         foreach (var variant in inline.EffectiveVariants)
         {
             var message = messages[variant.Name] is { } text
                 ? $"\"{CommonEmitter.EscapeStringLiteral(text)}\""
                 : "null";
-            sb.AppendLine($"        public sealed record {variant.Name}() : Rejection");
+            sb.AppendLine($"        public sealed record {variant.Name}() : {InlineRejectionType}");
             sb.AppendLine("        {");
-            sb.AppendLine($"            public override string? Message => {message};");
+            sb.AppendLine($"            public override string? {MessageMember} => {message};");
             sb.AppendLine($"            public override string ToString() => \"{variant.Name}\";");
             sb.AppendLine("        }");
         }
         sb.AppendLine("    }");
         sb.AppendLine();
         foreach (var variant in inline.EffectiveVariants)
-            sb.AppendLine($"    public static readonly Rejection {variant.Name} = new Variants.{variant.Name}();");
+            sb.AppendLine($"    public static readonly {InlineRejectionType} {variant.Name} = new {InlineVariantsHolder}.{variant.Name}();");
         sb.AppendLine();
     }
 

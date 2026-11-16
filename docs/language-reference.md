@@ -717,11 +717,21 @@ The checks of an alias, a shape or an entity add nested types too (§3.3,
 §4.2), and a declaration that generates one may not take its name, also
 `TRULIC2169`: one whose checks name a rejection inline (`rejects Low`)
 holds `Rejection` and `Variants`, and one whose checks name more than one
-owner holds `CreateRejection`. Without the nested type the name is free:
-`type Rejection: Integer` whose checks name only `Fault.Low` compiles. An
-example is a member of its record too, so a shape or an entity may not
-name an example after itself (`shape One { … example One { … } }`), also
-`TRULIC2169` at the example.
+owner, and no check rejects with text only, holds `CreateRejection`. A check
+that names the owner's own rejection under the owner's name (`rejects
+Zed.Small` in `Zed`) names no second owner. Without the nested type the name is
+free: `type Rejection: Integer` whose checks name only `Fault.Low` compiles. A
+field of a shape or an entity may not take a nested type's name either,
+`TRULIC2169` at the field.
+
+An example is a static member of its record's class. A shape's or an entity's
+example may not take the record's own name, a field's name, a name the
+record's row of the table above lists, or a nested type's name: each is
+`TRULIC2169` at the example, and a second example of one name is `TRULIC2003`.
+A generic record keeps its examples on a non-generic companion class beside
+the nested types, so there only the record's name and the nested types are
+refused: `example K` beside a field `K` compiles. An example may take the name
+of a member `object` gives, such as `GetType`.
 
 A shape's or an entity's field, a case's payload field, and a transition
 parameter (a field of its `Command` record, named in PascalCase: `toString`
@@ -1963,8 +1973,8 @@ and so does a host `alias with { Value = … }`:
   failed check. `E` is `Alias.Rejection` when each check names an inline
   rejection, the error type when each check names a member of one declared
   `error`, and the generated union `Alias.CreateRejection` when the checks
-  name rejections of more than one owner. When each check rejects with text
-  only, `E` is `String`.
+  name rejections of more than one owner and no check rejects with text only.
+  When each check rejects with text only, `E` is `String`.
 - The constructor `new Alias(baseValue)` and the implicit conversion from the
   base type throw `AliasValidationException` for a failed check (below).
 
@@ -2012,11 +2022,16 @@ of a declared error: `rejects WireId.OutOfRange`. The bare name `OutOfRange` is
 legal when exactly one visible alias declares it; when two do, the bare name is
 **`TRULIC2170`**. The clause names each rejection of an alias, so the alias name
 alone (`rejects WireId`) is **`TRULIC2171`**. An inline name is a real error
-member, so a name that is also an error type, a member of a visible `error`, or
-a member the alias's generated type has (`Value`, `Create`, `Rejection` and the
-others) or a function the module calls by its bare name (`rejects Neg("…")`
+member, so a name that is also an error type, a member of a visible `error`, a
+member the alias's generated type has (`Value`, `Create`, `Rejection` and the
+others), a member its own record declares (`Message`, `Equals`, `GetHashCode`,
+`ToString`, `PrintMembers`, `EqualityContract` or `Deconstruct`), the alias
+itself, or a function the module calls by its bare name (`rejects Neg("…")`
 beside `pure Neg`, which reads as a call to it) is **`TRULIC2003`** at the
-check.
+check, and only that: the text a call spelling passes is not reported again.
+A check may name the alias's own rejection under the alias's name
+(`rejects Zed.Small` beside `rejects Small` in `Zed`); it names the same
+rejection, of the same owner.
 
 A `shape`'s or an `entity`'s check names its rejection the same way. In
 `shape Account { Balance: Integer  check Balance >= 0 rejects Negative("a balance is never negative") }`
@@ -2026,12 +2041,12 @@ a row and an arm name it as they name an alias's. The generated record holds
 `Account.Rejection`, `Account.Variants` and a static member for each name; a
 generic record holds them on its non-generic companion, so `Box.Empty` names a
 rejection of `Box<T>`. The name may not be one the record already has (a field,
-an example, the record itself or a member of its generated type such as
-`Parse`, `Create`, `Rejection` or `Variants`), an error type, a member of a
-visible `error` or a function the module calls by its bare name: each is
-**`TRULIC2003`** at the check. A record whose checks
-name an inline rejection may not have a field named `Rejection` or `Variants`
-either, which is **`TRULIC2003`** at the first such check.
+an example, the record itself, a member of its generated type such as
+`Parse`, `Create`, `Rejection` or `Variants`, or a member of its own record
+such as `Message`), an error type, a member of a visible `error` or a function
+the module calls by its bare name: each is **`TRULIC2003`** at the check. A
+field named like a nested type the checks generate is the field's refusal,
+**`TRULIC2169`** (§2.3).
 
 **Landings.** A landing is a position where a base value becomes an alias value
 and the alias's checks run (§3.3.1): an annotated `let`, a `return`, an

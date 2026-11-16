@@ -112,23 +112,37 @@ internal static class AliasRejectionKinds
             .ToList();
     }
 
-    /// <summary>The owners <paramref name="checks"/> name, as written, in the
-    /// order the checks first name them: the empty string for an inline name.
-    /// Null when there is no check or a check names no rejection.</summary>
-    public static IReadOnlyList<string>? HandledOwners(IReadOnlyList<CheckClause> checks)
+    /// <summary>
+    /// The owners the checks of <paramref name="owner"/> (an alias, a shape or
+    /// an entity) name, in the order the checks first name them, each with the
+    /// first form that names it. The owner's own inline rejections, written
+    /// bare or under the owner's bare name (<c>Zed.Small</c> in <c>Zed</c>'s
+    /// checks), key as the empty string; any other owner keys as the identity
+    /// <paramref name="read"/> gives it. <paramref name="read"/> gives a check's
+    /// rejection and its owner's identity, or null where the check names no
+    /// owner it resolves (a text, or an owner nothing declares), which sets
+    /// <c>Unnamed</c>. The one reading of the owners <c>Create</c> rejects
+    /// with: the one owner's type, or the <c>CreateRejection</c> union of several.
+    /// </summary>
+    public static (IReadOnlyList<(string Key, RejectionForm Form)> Owners, bool Unnamed) CreateRejectionOwners(
+        string owner, IReadOnlyList<CheckClause> checks, Func<CheckClause, (RejectionForm Form, string Owner)?> read)
     {
-        if (checks.Count == 0)
-            return null;
-        var owners = new List<string>();
+        var owners = new List<(string Key, RejectionForm Form)>();
+        var unnamed = false;
         foreach (var check in checks)
         {
-            if (RejectionForms.Resolve(check.RejectsExpr) is not { } form)
-                return null;
-            var owner = form.OwnerType ?? string.Empty;
-            if (!owners.Contains(owner, StringComparer.Ordinal))
-                owners.Add(owner);
+            if (read(check) is not { } named)
+            {
+                unnamed = true;
+                continue;
+            }
+            var own = named.Form.Owner is null
+                || (named.Form.OwnerPrefix is null && string.Equals(named.Form.OwnerType, owner, StringComparison.Ordinal));
+            var key = own ? string.Empty : named.Owner;
+            if (!owners.Any(o => string.Equals(o.Key, key, StringComparison.Ordinal)))
+                owners.Add((key, named.Form));
         }
-        return owners;
+        return (owners, unnamed);
     }
 
     /// <summary>Whether <paramref name="check"/> names a rejection of its own

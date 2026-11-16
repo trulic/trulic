@@ -505,6 +505,20 @@ public sealed partial class TypeChecker
             }
         }
 
+        // A second example of one name is a second member of that name.
+        var seenExamples = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var example in examples)
+        {
+            if (!seenExamples.Add(example.Name))
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.DuplicateDeclaration,
+                    $"{capitalizedKind} '{name}' declares the example '{example.Name}' twice.",
+                    DiagnosticSeverity.Error,
+                    example.Location));
+            }
+        }
+
         // Check field types
         foreach (var field in fields)
             CheckTypeRef(field.Type);
@@ -1443,14 +1457,6 @@ public sealed partial class TypeChecker
         }
     }
 
-    /// <summary>The members an alias's emitted type already has, which an
-    /// inline rejection of the same name would collide with (#751).</summary>
-    private static readonly HashSet<string> AliasMemberNames = new(StringComparer.Ordinal)
-    {
-        "Value", "Create", "Checked", "Validate", "Parse", "ParseDraft", "ParseAt",
-        "Rejection", "Variants", "Deconstruct", "Equals", "GetHashCode", "ToString", "CompareTo",
-    };
-
     /// <summary>
     /// TRULIC2172 (#751): an alias's own rejection is named, never built. The
     /// text a check writes after the name is the check's message, so a verify
@@ -1570,19 +1576,24 @@ public sealed partial class TypeChecker
     /// An inline rejection name is a real error member (#751), so it may not
     /// share its name with an error type, an error member the module can see,
     /// or a member the alias's emitted type already has: a bare spelling would
-    /// name two things (TRULIC2003).
+    /// name two things (TRULIC2003). Its own record may not take the name of a
+    /// member it declares either (<see cref="Trulic.Compiler.CodeGen.TypeEmitter.InlineRejectionRecordMembers"/>).
     /// </summary>
     private void CheckInlineRejectionNames(TypeAliasDecl alias) =>
-        CheckInlineRejectionNames("Alias", alias.Name, alias.Checks, AliasMemberNames, [],
+        CheckInlineRejectionNames("Alias", alias.Name, alias.Checks,
+            [.. Trulic.Compiler.CodeGen.TypeEmitter.ReservedNames,
+             .. Trulic.Compiler.CodeGen.TypeEmitter.GeneratedTypeNames(alias.Name, alias.Checks),
+             .. Trulic.Compiler.CodeGen.TypeEmitter.InlineRejectionRecordMembers],
             "is a name the alias already has as a type");
 
     /// <summary>
     /// A shape's or an entity's inline rejection is scoped to the record as an
     /// alias's is to the alias (<c>Account.Negative</c>), so the same rule
     /// holds, against the names the record already has: its fields, its
-    /// examples, the members its emitted type holds and the record itself.
-    /// The record's rejections take the names <c>Rejection</c> and
-    /// <c>Variants</c> in it, so a field of either name is refused too.
+    /// examples, the members its emitted type holds, the nested types its
+    /// checks generate, the members of the rejection's own record and the
+    /// record itself. A field named like a nested type is the field's
+    /// refusal (<see cref="HostMemberNameAnalyzer"/>).
     /// </summary>
     private void CheckInlineRejectionNames(AstNode record)
     {
@@ -1594,7 +1605,9 @@ public sealed partial class TypeChecker
             EntityDecl entity => (entity.Examples, Trulic.Compiler.CodeGen.EntityEmitter.ReservedNames, entity.Transitions),
             _ => throw new InvalidOperationException(),
         };
-        var taken = new HashSet<string>(reserved, StringComparer.Ordinal) { "Rejection", "Variants", "CompareTo", "CreateRejection" };
+        var taken = new HashSet<string>(reserved, StringComparer.Ordinal) { "CompareTo" };
+        taken.UnionWith(Trulic.Compiler.CodeGen.TypeEmitter.GeneratedTypeNames(owner.Name, owner.Checks));
+        taken.UnionWith(Trulic.Compiler.CodeGen.TypeEmitter.InlineRejectionRecordMembers);
         foreach (var field in owner.Fields)
             taken.Add(field.Name);
         foreach (var example in examples)
@@ -1602,17 +1615,12 @@ public sealed partial class TypeChecker
         if (transitions is not null)
             taken.Add(TransitionOwnership.CommandUnion);
         var kind = owner.Kind == "shape" ? "Shape" : "Entity";
-        var typeNames = owner.Fields
-            .Select(f => f.Name)
-            .Where(n => n is "Rejection" or "Variants")
-            .ToList();
-        CheckInlineRejectionNames(kind, owner.Name, owner.Checks, taken, typeNames,
+        CheckInlineRejectionNames(kind, owner.Name, owner.Checks, taken,
             $"is a name the {owner.Kind} already has");
     }
 
     private void CheckInlineRejectionNames(
-        string kind, string owner, IReadOnlyList<CheckClause> checks, HashSet<string> taken,
-        List<string> fieldsTakingTypeNames, string takenClause)
+        string kind, string owner, IReadOnlyList<CheckClause> checks, HashSet<string> taken, string takenClause)
     {
         if (_checkedModule is null)
             return;
@@ -1635,19 +1643,6 @@ public sealed partial class TypeChecker
                     check.RejectsExpr.Location)
                 {
                     Help = $"Rename the rejection, for example `{owner}{form.Variant}`.",
-                });
-                continue;
-            }
-            if (reported.Count == 1 && fieldsTakingTypeNames.Count > 0)
-            {
-                _diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.DuplicateDeclaration,
-                    $"{kind} '{owner}' names the rejection '{form.Variant}', but its field "
-                    + $"'{fieldsTakingTypeNames[0]}' is the name its rejections' types take.",
-                    DiagnosticSeverity.Error,
-                    check.RejectsExpr.Location)
-                {
-                    Help = $"Rename the field, or name a declared error member in the check.",
                 });
                 continue;
             }

@@ -51,6 +51,7 @@ internal static class HostMemberNameAnalyzer
             };
             if (kind is null || name is null || reserved is null)
                 continue;
+            var nested = GeneratedByChecks(declaration).ToList();
             if (reserved.Contains(name) || GeneratedByTransitions(module, declaration, governedUnions).Contains(name))
                 yield return new Diagnostic(
                     DiagnosticCodes.HostMemberName,
@@ -58,7 +59,7 @@ internal static class HostMemberNameAnalyzer
                     + $"that type the member would hide the type's own name. Rename the {kind}.",
                     DiagnosticSeverity.Error,
                     declaration.Location);
-            else if (GeneratedByChecks(declaration).Contains(name))
+            else if (nested.Contains(name))
                 yield return new Diagnostic(
                     DiagnosticCodes.HostMemberName,
                     $"{kind} `{name}` emits as a C# {form} that declares the nested type `{name}` "
@@ -68,33 +69,48 @@ internal static class HostMemberNameAnalyzer
                     + $", and a type cannot declare a member of its own name. Rename the {kind}.",
                     DiagnosticSeverity.Error,
                     declaration.Location);
+            // A field is a member of the record too, so it may not take a name
+            // the record declares (review N2: a field `Create` beside a check),
+            // or a nested type its checks generate. The table holds `Create`
+            // for a record without a check, so a check added later cannot
+            // break the field.
+            IReadOnlyCollection<string> declared = [.. reserved, .. nested];
             foreach (var field in fields ?? [])
             {
                 if (string.Equals(field.Name, name, StringComparison.Ordinal))
                     yield return SelfNamedField(field, $"{kind} `{name}`");
-                // A field is a member of the record too, so it may not take a
-                // name the record declares (review N2: a field `Create` beside
-                // a check). The table holds `Create` for a record without a
-                // check, so a check added later cannot break the field.
                 else if (RecordFieldRefusal(
                              field.Name, $"the field `{field.Name}` of {kind} `{name}`", "field", $"C# {form} it emits as",
-                             reserved, field.Location) is { } refusal)
+                             declared, field.Location) is { } refusal)
                     yield return refusal;
             }
-            // An example is a static member of the record's class.
-            var examples = declaration switch
+            // An example is a static member of the record's class, beside its
+            // fields and the members the record declares. A generic record's
+            // examples sit on its companion class, with the nested types.
+            var (examples, generic) = declaration switch
             {
-                ShapeDecl shape => shape.Examples,
-                EntityDecl entity => entity.Examples,
-                _ => (IReadOnlyList<ExampleBlock>)[],
+                ShapeDecl shape => (shape.Examples, shape.TypeParams.Count > 0),
+                EntityDecl entity => (entity.Examples, entity.TypeParams.Count > 0),
+                _ => ((IReadOnlyList<ExampleBlock>)[], false),
             };
-            foreach (var example in examples.Where(e => string.Equals(e.Name, name, StringComparison.Ordinal)))
-                yield return new Diagnostic(
-                    DiagnosticCodes.HostMemberName,
-                    $"the example `{example.Name}` of {kind} `{name}` has its owner's name, and on the host a member "
-                    + "may not share its type's name. Rename the example.",
-                    DiagnosticSeverity.Error,
-                    example.Location);
+            IReadOnlyCollection<string> beside = generic
+                ? nested
+                : [.. declared, .. (fields ?? []).Select(f => f.Name)];
+            foreach (var example in examples)
+            {
+                if (string.Equals(example.Name, name, StringComparison.Ordinal))
+                    yield return new Diagnostic(
+                        DiagnosticCodes.HostMemberName,
+                        $"the example `{example.Name}` of {kind} `{name}` has its owner's name, and on the host a member "
+                        + "may not share its type's name. Rename the example.",
+                        DiagnosticSeverity.Error,
+                        example.Location);
+                else if (RecordFieldRefusal(
+                             example.Name, $"the example `{example.Name}` of {kind} `{name}`", "example",
+                             generic ? "class that holds its examples" : $"C# {form} it emits as",
+                             beside, example.Location, reserveObjectMembers: false) is { } refusal)
+                    yield return refusal;
+            }
             // An inline case emits as a record of its own, whose payload
             // fields are its members.
             var cases = declaration switch
@@ -136,12 +152,13 @@ internal static class HostMemberNameAnalyzer
     /// <summary>
     /// The refusal of a field of a positional record (TRULIC2169): a name the
     /// record declares cannot sit beside it, and a member of <c>object</c>
-    /// (<see cref="CommonEmitter.ReservedObjectMembers"/>) is reserved. Null
-    /// for any other name.
+    /// (<see cref="CommonEmitter.ReservedObjectMembers"/>) is reserved where
+    /// <paramref name="reserveObjectMembers"/>: an example, a static member,
+    /// hides no member a host calls on a value. Null for any other name.
     /// </summary>
     private static Diagnostic? RecordFieldRefusal(
         string field, string subject, string noun, string record, IReadOnlyCollection<string> declared,
-        SourceLocation at)
+        SourceLocation at, bool reserveObjectMembers = true)
     {
         if (declared.Contains(field))
             return new Diagnostic(
@@ -150,7 +167,7 @@ internal static class HostMemberNameAnalyzer
                 + $"both. Rename the {noun}.",
                 DiagnosticSeverity.Error,
                 at);
-        if (CommonEmitter.ReservedObjectMembers.Contains(field))
+        if (reserveObjectMembers && CommonEmitter.ReservedObjectMembers.Contains(field))
             return new Diagnostic(
                 DiagnosticCodes.HostMemberName,
                 $"{subject} has the name `{field}`, which is reserved: the {record} inherits `{field}` from "

@@ -202,13 +202,13 @@ public sealed class GeneratedMemberNameGridTests
         [("alias", "own")] = (25, 8),
         [("shape", "own")] = (25, 8),
         [("entity", "own")] = (26, 8),
-        [("alias", "variant")] = (0, 0),
-        [("shape", "variant")] = (0, 0),
-        [("entity", "variant")] = (0, 0),
-        [("shape", "field")] = (0, 0),
-        [("entity", "field")] = (0, 0),
-        [("shape", "example")] = (0, 0),
-        [("entity", "example")] = (0, 0),
+        [("alias", "variant")] = (24, 6),
+        [("shape", "variant")] = (24, 7),
+        [("entity", "variant")] = (25, 7),
+        [("shape", "field")] = (23, 6),
+        [("entity", "field")] = (23, 6),
+        [("shape", "example")] = (25, 8),
+        [("entity", "example")] = (26, 8),
     };
 
     /// <summary>
@@ -1510,6 +1510,43 @@ public sealed class GeneratedMemberNameGridTests
         var run = CompileAndRun([cell]);
         Assert.Empty(run.Errors);
         Assert.Equal(6, run.Rows[cell.Id].Count);
+        Assert.All(run.Rows[cell.Id], row => Assert.Equal(VerificationState.Verified, row));
+    }
+
+    /// <summary>
+    /// An inline rejection may take the name <c>CreateRejection</c> where the
+    /// checks name one owner, since no union of that name is generated, and
+    /// may not beside a second owner (TRULIC2003).
+    /// </summary>
+    [Theory]
+    [InlineData("alias", false)]
+    [InlineData("alias", true)]
+    [InlineData("shape", false)]
+    [InlineData("shape", true)]
+    public void AnInlineRejectionNamedCreateRejection_IsFreeBesideOneOwner(string kind, bool second)
+    {
+        var extra = second ? "  check K != 5 rejects Fault.Low\n" : "";
+        var rows = second ? "    (5) rejects Fault.Low\n" : "";
+        var body = kind == "alias"
+            ? $"type Amount: Integer\n{extra.Replace("K", "value")}  check value > 0 rejects CreateRejection\n"
+              + $"  verify \"amount\" {{\n    (1) == 1\n    (0) rejects CreateRejection\n{rows}  }}\n"
+            : $"shape Box {{\n  K: Integer\n{extra}  check K > 0 rejects CreateRejection\n  example One {{\n    K: 1\n  }}\n}}\n\n"
+              + "pure Sample(): Integer\n  verify \"sample\" {\n    () == 1\n  }\n{\n  return Box.One.K;\n}\n";
+        var cell = new CellSource("R0", kind, "Test.R0",
+            [("R0.trulic", $"module Test.R0\n\nerror Fault {{\n  Low\n}}\n\n{body}")]);
+        var errors = Analyse(cell).Errors;
+        if (second)
+        {
+            var clash = Assert.Single(errors);
+            Assert.Equal("TRULIC2003", clash.Code);
+            Assert.Contains("'CreateRejection'", clash.Message, StringComparison.Ordinal);
+            Assert.True(CompileAndRun([cell]).Errors.ContainsKey(cell.Id), "the refused module compiles past analysis");
+            return;
+        }
+        Assert.Empty(errors);
+        var run = CompileAndRun([cell]);
+        Assert.Empty(run.Errors);
+        Assert.NotEmpty(run.Rows[cell.Id]);
         Assert.All(run.Rows[cell.Id], row => Assert.Equal(VerificationState.Verified, row));
     }
 
