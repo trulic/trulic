@@ -871,6 +871,20 @@ public class ManifestEmitterTests
                 $"global::Trulic.Runtime.Verification.VerificationContext.Disposing(global::Trulic.Runtime.Collation.For(\"{locale}\"), "));
         Assert.DoesNotContain("collation: global::Trulic.Runtime.Collation.For(", code);
         Assert.Equal(1, Count(code, "collation: ctx.Collation)"));
+
+        // An application inside another's argument owns its own value, and
+        // the outer one owns its own again once the inner one is written.
+        var nested = EmitManifest("""
+            module Test.NestedCollationInside
+
+            contextual Rank(value: String): String
+              using [Collation]
+              verify "inside" { ("a", "en") == it(it("a", "en"), "de") }
+            { return value; }
+            """);
+
+        Assert.Equal(2, Count(nested, "global::Trulic.Runtime.Verification.VerificationContext.Disposing("));
+        Assert.DoesNotContain("collation: global::Trulic.Runtime.Collation.For(", nested);
     }
 
     private static int Count(string text, string value) =>
