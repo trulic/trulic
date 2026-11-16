@@ -174,6 +174,26 @@ public class SubjectApplicationCapabilityGridTests
     }
 
     /// <summary>
+    /// A failing <c>is { … }</c> predicate names itself as the author wrote it:
+    /// the capability an application leaves out is not shown as a value it
+    /// never had, and the one it passes keeps its position.
+    /// </summary>
+    [Theory]
+    [InlineData("One", "it(1) == 3")]
+    [InlineData("Ranked", "it(1) == 4")]
+    [InlineData("Ranked", "it(1, \"en\") == 4")]
+    public void AFailingPredicate_NamesTheApplicationAsWritten(string hostName, string predicate)
+    {
+        var host = hostName == "One" ? One : Ranked;
+        var rows = VerifyPredicateEmitGridTests.RunVerifyRows(Program(host, $"{host.Lead} is {{ {predicate} }}"));
+
+        var failed = Assert.Single(rows, row => row.Outcome != VerifyOutcome.Pass);
+        Assert.Equal(VerifyOutcome.Fail, failed.Outcome);
+        Assert.Equal($"mismatch at {predicate}", failed.Context.Actual);
+        Assert.Equal("<pattern>", failed.Context.Expected);
+    }
+
+    /// <summary>
     /// The capability value an application passes reaches the call: with
     /// January in place of March, or the default cause in place of the row's,
     /// the host takes its other branch and exactly that row fails.
