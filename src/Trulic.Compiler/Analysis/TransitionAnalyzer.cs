@@ -1920,7 +1920,7 @@ public static class TransitionAnalyzer
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.NonExhaustiveVariantMatch,
                 $"Match on '{union.Name}' does not cover variant '{kind}'",
-                DiagnosticSeverity.Warning,
+                DiagnosticSeverity.Error,
                 match.Location)
             {
                 Help = PartialCoverageHelp(match, kind),
@@ -1932,7 +1932,7 @@ public static class TransitionAnalyzer
                 DiagnosticCodes.NonExhaustiveVariantMatch,
                 $"Match on '{subjectText}' does not cover its success value: add an arm that binds it "
                 + "(`v => …`) or an unguarded wildcard (_)",
-                DiagnosticSeverity.Warning,
+                DiagnosticSeverity.Error,
                 match.Location));
         }
 
@@ -2048,12 +2048,8 @@ public static class TransitionAnalyzer
         // shadowed — an owner in name only, with the real decision duplicated
         // here. The owner decides, and the wildcard guard below
         // governs only what it actually owns.
-        // The union this match is OVER, and the one answer both rules below
-        // read — TRULIC2097 through the payload closures, TRULIC2077 through
-        // the variant list and the name it prints. TRULIC2097 is an error and
-        // TRULIC2077 a warning, so two answers here refuse a program the
-        // coverage rule calls total, or report a variant of a union the match
-        // never mentions.
+        // Both coverage rules must read the same union and payload domains;
+        // different answers can reject a match the coverage owner calls total.
         var modeledSubject = binderSite is { } ownedSite
                              && analysis is not null
                              && ModeledSubjectOf(match.Subject, ownedSite, analysis);
@@ -2067,7 +2063,7 @@ public static class TransitionAnalyzer
         // type, which a catch-all does not repair.
         CheckLiteralPatternTyping(match, Domain, analysis, symbols, diagnostics);
 
-        if (hasUnguardedWildcard)
+        if (hasUnguardedWildcard || leftToProof)
             return Domain;
 
         if (matchedUnion() is not { } union) return Domain;
@@ -2094,7 +2090,7 @@ public static class TransitionAnalyzer
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.NonExhaustiveVariantMatch,
                     $"Match on '{union.Name}' does not cover variant '{variant.Name}'",
-                    DiagnosticSeverity.Warning,
+                    DiagnosticSeverity.Error,
                     match.Location)
                 {
                     Help = PartialCoverageHelp(match, variant.Name),

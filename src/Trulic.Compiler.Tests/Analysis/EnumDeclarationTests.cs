@@ -219,7 +219,7 @@ public sealed class EnumDeclarationTests
     [Fact]
     public void Match_MissingAMember_IsNotExhaustive()
     {
-        // The same coverage rule a union has: TRULIC2077, a warning naming the
+        // The same coverage rule a union has: TRULIC2077, an error naming the
         // uncovered member.
         var diagnostics = Analyze("""
             module Test.Enums
@@ -237,6 +237,7 @@ public sealed class EnumDeclarationTests
             """);
 
         var d = Assert.Single(diagnostics, x => x.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
+        Assert.Equal(DiagnosticSeverity.Error, d.Severity);
         Assert.Equal("Match on 'Channel' does not cover variant 'Phone'", d.Message);
     }
 
@@ -258,6 +259,7 @@ public sealed class EnumDeclarationTests
             """);
 
         var d = Assert.Single(diagnostics, x => x.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
+        Assert.Equal(DiagnosticSeverity.Error, d.Severity);
         Assert.Contains("'Store'", d.Message, StringComparison.Ordinal);
     }
 

@@ -164,7 +164,7 @@ public sealed class ExampleRootAmbiguityTests
         string[] expected = binder switch
         {
             "parameter" or "lambda" => ["TRULIC2165"],
-            "payload" => ["TRULIC2100", "TRULIC2130"],
+            "payload" => ["TRULIC2077", "TRULIC2100", "TRULIC2130"],
             _ => ["TRULIC2131", "TRULIC2165"],
         };
         Assert.Equal(expected, errors.Select(e => e.Split(' ')[0]).Order(StringComparer.Ordinal).ToArray());

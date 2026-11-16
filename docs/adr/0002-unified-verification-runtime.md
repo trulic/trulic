@@ -55,8 +55,9 @@ amended: 2026-11-05
 > removed. A universal claim has one spelling, `verify "label" forall (…) [where
 > …] { … }`, allowed only on a function's `verify` block. Z3 answers it first.
 > Only when Z3 refuses does the sampler answer it, and the refusal still warns
-> (`TRULIC3006`). The claim carries one of four badges: `proven`, `sampled(N)`,
-> `failed` or `refused`. Below, read "`proof`" as the Z3 tier of a `verify …
+> (`TRULIC3006`). The claim carries `proven`, `sampled(N)`,
+> `failed`, `unverified` or `refused`; the language reference §6.9.3 defines
+> the states. Below, read "`proof`" as the Z3 tier of a `verify …
 > forall` claim and "`conjecture`" as the sampler tier that answers after a Z3
 > refusal. The verification kinds are now three: `verify`, `verify … forall`,
 > and whole-module VCs. In the state table, `refused` for a claim means Z3

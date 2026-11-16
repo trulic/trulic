@@ -258,7 +258,7 @@ public class MutationMatchArmTests
     {
         // A PascalCase name in a pattern is a case (#1241, D16): `Held(Won)`
         // binds nothing, and the body's `Won` is the variant, which steps.
-        var steps = Steps(Generate(ShadowedArm("Held(Won) => Won")));
+        var steps = Steps(Generate(ShadowedArm("Held(Won) => Won").Replace("Empty => Medal.Missed", "_ => Medal.Missed", StringComparison.Ordinal)));
         Assert.Equal(2, steps.Count);
         Assert.Contains(steps, s => s.Original == "Won" && s.Replacement == "Missed");
     }

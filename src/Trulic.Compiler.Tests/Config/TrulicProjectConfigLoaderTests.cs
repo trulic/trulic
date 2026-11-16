@@ -654,6 +654,24 @@ public class TrulicProjectConfigLoaderTests
     }
 
     [Theory]
+    [InlineData("error")]
+    [InlineData("warning")]
+    [InlineData("info")]
+    [InlineData("none")]
+    public void ApplyOverrides_VariantCoverage_RemainsAnError(string severity)
+    {
+        var (config, diagnostics) = TrulicProjectConfigLoader.Parse(
+            $$"""{ "diagnostics": { "TRULIC2077": "{{severity}}" } }""", "trulic.json");
+        Assert.Single(diagnostics);
+        Assert.Empty(config.Diagnostics);
+        var error = new Diagnostic(DiagnosticCodes.NonExhaustiveVariantMatch,
+            "missing", DiagnosticSeverity.Error, new Trulic.Compiler.Ast.SourceLocation(1, 1));
+        Assert.Same(error, Assert.Single(TrulicProjectConfigLoader.ApplyOverrides([error], config)));
+    }
+
+    [Theory]
+    [InlineData("warning")]
+    [InlineData("error")]
     [InlineData("none")]
     [InlineData("info")]
     public void Load_NonOverridableCode_TRULIC2077_VariantMatch_EmitsWarning(string severity)

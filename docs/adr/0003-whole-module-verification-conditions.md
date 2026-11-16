@@ -261,8 +261,9 @@ structural analyzers that ship today:
 - Closed-rejection-set enforcement and syntactic dead variants —
   `ContractValidator`.
 - Variant-coverage match exhaustiveness — `TransitionAnalyzer.CheckMatch`
-  (TRULIC2030). Match exhaustiveness *under guards* fires only when this
-  structural check already passes; it covers the remaining gap.
+  (TRULIC2077, a locked error). The existing guard-cover fragment defers
+  coverage to the proof, including variant coverage; arm typing and
+  reachability still run. See the language reference §4.7.6.
   `MatchArmSubsumption.ClosedByUnguardedArms` is the one definition of "what
   closes a match", and the VC is raised only for a match it does not close —
   so a structurally derived cover leaves no obligation for this tier. A

@@ -319,7 +319,7 @@ public class VerifySubjectKeywordTests : IDisposable
               return match s {
                 Rect { Width: 1, Height: 1 } => 1,
                 Rect { Width: > 0, Height: h } => 2,
-                Dot => 0,
+                _ => 0,
               };
             }
             """);

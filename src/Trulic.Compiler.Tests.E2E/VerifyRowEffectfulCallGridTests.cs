@@ -220,7 +220,7 @@ public class VerifyRowEffectfulCallGridTests
                 "A `verify` row of 'Host'", "a row", false),
             ["expected-lambda"] = (FunctionHost("List<Integer>", "(2) == [2]", "(3) == [3].map(x => CALL(x) - x)", "return [n];"),
                 "A `verify` row of 'Host'", "a row", false),
-            ["expected-match-subject"] = (FunctionHost("Integer", "(2) == 2", "(6) == match CALL(3) { v => v }"),
+            ["expected-match-subject"] = (FunctionHost("Integer", "(2) == 2", "(6) == match CALL(3) { v => v\n_ => 0 }"),
                 "A `verify` row of 'Host'", "a row", true),
             ["is-field"] = (FunctionHost("R", "(2) == R { N: 2 }", "(6) is { N: CALL(3) }", "return R { N: n };"),
                 "A `verify` row of 'Host'", "a row", false),
@@ -315,7 +315,7 @@ public class VerifyRowEffectfulCallGridTests
     [InlineData("one-owner", "(3) == it(3)", false)]
     [InlineData("one-owner", "(3) == it(3) - 0", false)]
     [InlineData("one-owner", "(it(3)) == 3", false)]
-    [InlineData("one-owner", "(3) == match it(3) { v => v }", true)]
+    [InlineData("one-owner", "(3) == match it(3) { v => v\n_ => 0 }", true)]
     [InlineData("one-owner", "(3) == match it(3) {\n      E.Zero => 0\n      E.Bad(w) => 1\n      v => v\n    }", true)]
     [InlineData("two-owners", "(3) == it(3)", false)]
     [InlineData("two-owners", "(3) == it(3) - 0", false)]
@@ -324,8 +324,8 @@ public class VerifyRowEffectfulCallGridTests
     [InlineData("zero-arguments-rejects", "() == it - 0", false)]
     [InlineData("zero-arguments-rejects", "() == it", false)]
     [InlineData("zero-arguments-rejects", "() == it() - 0", false)]
-    [InlineData("zero-arguments-rejects", "() == match it { v => v }", true)]
-    [InlineData("zero-arguments-rejects", "() == match it {\n      E.Zero => 0\n      v => v\n    }", true)]
+    [InlineData("zero-arguments-rejects", "() == match it { v => v\n_ => 0 }", true)]
+    [InlineData("zero-arguments-rejects", "() == match it {\n      E.Zero => 0\n      v => v\n      _ => 0\n    }", true)]
     [InlineData("zero-arguments-emits", "() == it emits [Ping.Pinged { N: 3 }]", false)]
     [InlineData("zero-arguments-emits", "() == it - 0 emits [Ping.Pinged { N: 3 }]", false)]
     [InlineData("zero-arguments-emits", "() == match it { v => v } emits [Ping.Pinged { N: 3 }]", false)]
@@ -525,7 +525,7 @@ public class VerifyRowEffectfulCallGridTests
         Assert.Equal(LocationOf(refused, "Lib.One("), refusal.Location);
 
         var analysis = SemanticAnalyzer.Analyze(
-            [TrulicParser.Parse(lib), TrulicParser.Parse(App("(6) == match Lib.One(3) { v => v }"))]);
+            [TrulicParser.Parse(lib), TrulicParser.Parse(App("(6) == match Lib.One(3) { v => v\n_ => 0 }"))]);
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var emitted = CodeGenPipeline.EmitProject(analysis.Modules, ["Lib.trulic", "Use.trulic"], config: null).ToList();
         var compilation = Microsoft.CodeAnalysis.CSharp.CSharpCompilation.Create(

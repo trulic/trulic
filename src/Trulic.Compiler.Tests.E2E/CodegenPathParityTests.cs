@@ -203,6 +203,27 @@ public partial class CodegenPathParityTests
     }
 
     [Fact]
+    public void AnIncompleteVariantMatch_StopsBothGenerators()
+    {
+        const string source = """
+            module Incomplete
+            union State { A, B }
+            pure Pick(s: State): Integer
+              verify "a" { (State.A) == 1 }
+            { return match s { A => 1 }; }
+            """;
+        var input = new[] { (Path: "/g/Incomplete.trulic", Source: source) };
+        var (cli, cliDiagnostics) = RunCliEmit(input, TrulicProjectConfig.Empty);
+        Assert.Empty(cli);
+        Assert.Equal(new[] { ("TRULIC2077", CompilerSeverity.Error) },
+            cliDiagnostics.Select(d => (d.Code, d.Severity)).ToArray());
+        var (generated, diagnostics) = RunGenerator(input, configFile: null);
+        Assert.Empty(generated);
+        Assert.Equal(new[] { ("TRULIC2077", RoslynSeverity.Error) },
+            diagnostics.Select(d => (d.Id, d.Severity)).ToArray());
+    }
+
+    [Fact]
     public void Hint_Names_Are_Qualified_Only_When_They_Collide_Across_Modules()
     {
         // Two modules each declare a `Status` union (a legal cross-module name

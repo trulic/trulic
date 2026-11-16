@@ -26,13 +26,13 @@ namespace Trulic.Compiler.Tests.E2E;
 /// return type stays wrapped, and no single observable shows that.
 /// </para>
 /// <para>
-/// Three of the four wrapped cells are refused by analysis: a nested
+/// All four wrapped cells are refused by analysis: a nested
 /// <c>it(args)</c> over an emitting subject has no handling form, and a row
 /// carries no intents, so the call is <c>TRULIC2141</c> (language reference
 /// §4.3). It reached the host before, where the C# constant patterns faced a
 /// <c>DomainOutcome&lt;&gt;</c> scrutinee (CS0029). The emitted shape and the
 /// fallback are still pinned, because the emitter lowers the row whatever
-/// analysis says. The <c>rejects</c> cell is clean:
+/// analysis says. The <c>rejects</c> cell reports TRULIC2077:
 /// its lowered call is a match over a rejecting call, which the emitter lowers
 /// as the handling form (language reference §4.2), so a literal arm reads the
 /// success value. Analysis reads <c>it(args)</c> as the same call, so it judges
@@ -96,7 +96,7 @@ public class SubjectApplicationEmissionPhaseE2ETests
                     """),
             ]),
             // An effective `rejects` wraps the success type in Result<T, E>.
-            ["rejects"] = new("global::Trulic.Runtime.Result<bool, Err>", 1, "clean",
+            ["rejects"] = new("global::Trulic.Runtime.Result<bool, Err>", 1, "rejected TRULIC2077",
             [
                 ("App.trulic", $$"""
                     module App
