@@ -27,7 +27,8 @@ public class EmittedCodeExecutionTests
         var body = "if (n < 0) { " + (expression ? "1" : "return 1;") + " } else "
             + (shortForm ? "" : "{ ") + "if (n == 0) { " + (expression ? "2" : "return 2;")
             + " } else { " + (expression ? "3" : "return 3;") + " }" + (shortForm ? "" : " }");
-        var function = LoadFunction("module Test.Chain\npure Pick(n: Integer): Integer { "
+        var function = LoadFunction("module Test.Chain\npure Pick(n: Integer): Integer "
+            + "verify \"signs\" { (-1) == 1\n (0) == 2\n (1) == 3 } { "
             + (expression ? "return " : "") + body + (expression ? ";" : "") + " }",
             "Test.Chain.ChainFunctions", "Pick");
         Assert.Equal(new object?[] { 1L, 2L, 3L }, new long[] { -1, 0, 1 }
