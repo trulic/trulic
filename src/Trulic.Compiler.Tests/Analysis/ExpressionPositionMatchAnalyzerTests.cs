@@ -1,4 +1,5 @@
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
@@ -146,5 +147,32 @@ public class ExpressionPositionMatchAnalyzerTests
 
         Assert.Single(errors);
         Assert.Contains("`reject`", errors[0].Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A bare <c>it</c> is an expression body wherever it stands. Outside a
+    /// row the one refusal is the scope rule's TRULIC2069 at the <c>it</c>;
+    /// the rows themselves are crossed in <c>SubjectApplicationArityGridTests</c>.
+    /// </summary>
+    [Fact]
+    public void ABareItArm_OutsideARow_IsRefusedOnlyByTheScopeRule()
+    {
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+            module Test.M
+            pure Fn(x: Integer): Integer
+              verify "rows" {
+                (2) == 1
+              }
+            {
+              return (match x {
+                1 => it
+                _ => 0
+              }) + 1;
+            }
+            """)]).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+
+        var error = Assert.Single(errors);
+        Assert.Equal(DiagnosticCodes.SubjectKeywordOutsideVerify, error.Code);
+        Assert.Equal(new SourceLocation(8, 10), error.Location);
     }
 }

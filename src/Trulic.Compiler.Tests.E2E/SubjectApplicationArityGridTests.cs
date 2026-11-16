@@ -34,7 +34,10 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <para>
 /// <b>The two axes are hand-kept.</b> The positions are the row forms that
 /// carry an <c>it</c> other than the leading application, which the parser
-/// takes as the row's inputs and the row-input rules judge.
+/// takes as the row's inputs and the row-input rules judge. In the
+/// <c>arm-body</c>, <c>nested-arm-body</c>, <c>if-branch</c> and
+/// <c>forall-arm-body</c> positions the application is the whole value; a bare
+/// <c>it</c> as an arm body was <c>TRULIC2050</c>, which named it a statement.
 /// </para>
 /// </summary>
 public class SubjectApplicationArityGridTests
@@ -97,10 +100,14 @@ public class SubjectApplicationArityGridTests
         new("nested-application", h => h.Nested),
         new("match-subject", h => $"{h.Lead} == match X {{ v => v }}"),
         new("match-arm", h => $"{h.Lead} == match true {{\n      true => X + 0\n      false => 0\n    }}"),
+        new("arm-body", h => $"{h.Lead} == match true {{\n      true => X\n      false => 0\n    }}"),
+        new("nested-arm-body", h => $"{h.Lead} == match true {{ true => match false {{ true => 0, false => X }}, false => 0 }}"),
+        new("if-branch", h => $"{h.Lead} == if (true) {{ X }} else {{ 0 }}"),
         new("lambda", h => $"{h.Lead} == [3].map(x => X).Length + {h.Result} - 1"),
         new("is-predicate", h => $"{h.Lead} is {{ X - 0 == {h.Result} }}"),
         new("with-field", h => $"{h.Lead} == (R {{ N: 0 }} with {{ N: X }}).N"),
         new("forall", h => h.Claim, Forall: true),
+        new("forall-arm-body", h => h.Claim.Replace("X", "(match true { true => X, false => 0 })", StringComparison.Ordinal), Forall: true),
     ];
 
     public static TheoryData<string, string> Cells()
@@ -151,8 +158,8 @@ public class SubjectApplicationArityGridTests
             .GroupBy(outcome => outcome)
             .ToDictionary(group => group.Key, group => group.Count());
         Assert.Equal(11, Applications.Length);
-        Assert.Equal(9, Positions.Length);
-        Assert.Equal(new Dictionary<string, int> { ["clean"] = 30, ["refused"] = 57 }, outcomes);
+        Assert.Equal(13, Positions.Length);
+        Assert.Equal(new Dictionary<string, int> { ["clean"] = 46, ["refused"] = 85 }, outcomes);
     }
 
     /// <summary>
