@@ -1705,6 +1705,38 @@ public sealed partial class TypeChecker
             CheckWrittenOwners($"transition '{entry.Name}'",
                 raised.Concat(entry.Clauses?.Checks.Select(check => check.RejectsExpr) ?? []), ownerNamedElsewhere: true,
                 fields: fields, valueRejects: true);
+            CheckRejectedValues($"transition '{entry.Name}'", raised);
+        }
+    }
+
+    /// <summary>
+    /// A transition's rejection that reads a member of a value other than a
+    /// field, such as a parameter (<c>rejects k.Bad</c>): no owner is written,
+    /// so the value's type alone decides it, as a field's does
+    /// (<see cref="FieldHeadedRejection"/>). A declared error is the block's
+    /// error (<see cref="TransitionRejections.ErrorOf"/>); any other type is
+    /// TRULIC2103. A value the table could not type is the member rule's.
+    /// </summary>
+    private void CheckRejectedValues(string subject, IEnumerable<AstNode> heads)
+    {
+        if (_checkedModule is null || (_activeAnalysis ?? _analysis) is not { } analysis)
+            return;
+        foreach (var head in heads)
+        {
+            if ((head is CallExpr call ? call.Target : head) is not MemberAccessExpr
+                || analysis.Typed.TypeOf(head) is not { } value
+                || TransitionRejections.ValueError(value, analysis) is not null
+                || !(_ownerReported ??= []).Add(head.Location))
+                continue;
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.NonErrorTransitionRejectionType,
+                $"Rejection '{CodeGen.TrulicExpressionFormatter.Format(head)}' in {subject} reads a value of type "
+                    + $"'{value.Type.Format()}', which is not a declared error; a transition rejects with a declared error.",
+                DiagnosticSeverity.Error,
+                head.Location)
+            {
+                Help = "Reject with a member of a declared error.",
+            });
         }
     }
 

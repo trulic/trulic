@@ -83,12 +83,12 @@ internal static class TransitionRejections
             ? error
             : null;
 
-    /// <summary>Whether the binder reads <paramref name="payload"/> as a field's
-    /// value: a member path whose head the table binds to a field of the
-    /// record, or a call on one, rather than an owner and its member. An
-    /// emitting rewrite roots a field path on <c>self</c>. A path headed by a
-    /// parameter keeps the owner reading, which the transition rules refuse
-    /// (TRULIC2001, or TRULIC2165 for a parameter named like the error).</summary>
+    /// <summary>Whether the binder reads <paramref name="payload"/> as a value,
+    /// or a call on one, rather than an owner and its member: a dotted path
+    /// whose head the table binds to a field of the record, or a member of a
+    /// value name (a parameter, or the <c>self</c> an emitting rewrite roots
+    /// a field path on). A value name written in PascalCase, which keeps the
+    /// dotted spelling, is refused on its own (TRULIC2165).</summary>
     internal static bool ReadsAValue(AstNode payload, Binding.TypedModule typed) =>
         (payload is CallExpr call ? call.Target : payload) switch
         {
