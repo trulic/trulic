@@ -1092,7 +1092,7 @@ public sealed partial class TypeChecker
         // A decorating block's Capabilities holds the union's too; each is
         // checked in the clause that writes it.
         CheckCapabilityList(
-            transitions.WrittenCapabilities,
+            transitions.WrittenCapabilities ?? transitions.Capabilities,
             $"in transitions on '{host}'",
             cap => $"Transitions on '{host}' name capability '{cap}' more than once in their `using` clause.",
             transitions.Location);
