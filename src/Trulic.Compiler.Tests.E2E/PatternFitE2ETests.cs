@@ -155,4 +155,35 @@ public class PatternFitE2ETests
         Assert.Equal(DiagnosticCodes.PatternOperandNotConstant, error.Code);
         Assert.Equal("a pattern compares with a constant, and `Sink(3)` is not one", error.Message);
     }
+
+    /// <summary>
+    /// An arm after an unguarded wildcard never runs and the emitter drops it,
+    /// so nothing in it is checked (§3.15.12): a call, a list and a comparison
+    /// with a parameter there, which a live arm refuses with TRULIC2158, run.
+    /// </summary>
+    [Theory]
+    [InlineData("Sink(3) => 1")]
+    [InlineData("[3] => 1")]
+    [InlineData("> limit => 1")]
+    public void ANonConstantPatternInADeadArm_IsNotChecked(string arm)
+    {
+        var subject = arm.StartsWith('[') ? "[n]" : "n";
+        var rows = ListSlotElementGridTests.RunRows([$$"""
+            module Test.Fit
+            pure Sink(k: Integer): Integer
+              verify "identity" { (1) == 1 }
+            {
+              return k;
+            }
+            pure Grade(n: Integer, limit: Integer): Integer
+              verify "any" { (3, 1) == 0 }
+            {
+              return match {{subject}} {
+                _ => 0
+                {{arm}}
+              };
+            }
+            """], withActual: true);
+        Assert.Equal(["identity: Pass", "any: Pass"], rows);
+    }
 }

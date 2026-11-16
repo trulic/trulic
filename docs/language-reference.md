@@ -7256,9 +7256,10 @@ capability it declares, in `using` order
 ([Available Capabilities](#available-capabilities)). A bare `it` applies a
 subject that takes no argument, wherever a row takes an expression, a `match`
 arm body among them; only the row-leading application keeps its parentheses,
-`()` or `it()`. A pattern compares with a constant, so `it` there, bare or
-applied, is **`TRULIC2158`** at the `it` (§3.15.12); compare with it in a
-guard, `v when v == it => …`. Another count, or a bare `it` over a function
+`()` or `it()`. A pattern compares with a constant, so `it` in a pattern,
+bare or applied, at the top of an arm, in a payload, a list, a table cell or
+after a comparison operator, is **`TRULIC2158`** at the `it` (§3.15.12);
+compare with it in a guard, `v when v == it => …`. Another count, or a bare `it` over a function
 that takes arguments, is **`TRULIC2128`** at the `it`; write `it(…)` with the
 arguments (`SubjectApplicationArityGridTests`). `it(…)` takes its arguments by
 position only (a label does not parse there), and each binds as the row's

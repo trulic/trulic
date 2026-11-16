@@ -3823,8 +3823,7 @@ internal sealed partial class Typer
                 // The subject keyword applies the function under test (§6.1.2),
                 // bare or with arguments: a call, so no constant to compare with.
                 case ItExpr or CallExpr { Target: ItExpr }:
-                    Hole(pattern, $"a pattern compares with a constant, and `{TrulicExpressionFormatter.Format(pattern)}` is not one",
-                        DiagnosticCodes.PatternOperandNotConstant);
+                    NotAConstant(pattern);
                     return;
                 case CallExpr { Target: IdentifierExpr callee } called
                     when _analysis.FunctionsByName.ContainsKey(callee.Name)
@@ -3839,8 +3838,7 @@ internal sealed partial class Typer
                     for (var i = start; i < _holes.Count; i++)
                         _followers.Add(_holes[i].Node);
                     Retract(start, _holes.Count);
-                    Hole(called, $"a pattern compares with a constant, and `{TrulicExpressionFormatter.Format(called)}` is not one",
-                        DiagnosticCodes.PatternOperandNotConstant);
+                    NotAConstant(called);
                     return;
                 }
                 case NoneExpr:
@@ -4319,8 +4317,31 @@ internal sealed partial class Typer
         /// only (#880).</summary>
         private void Operand(AstNode operand, BoundType? subject)
         {
+            var start = _holes.Count;
             Value(operand, _patternEnv, subject);
-            if (NotConstant(operand) is { } part)
+            if (NotConstant(operand) is not { } part)
+                return;
+            // The subject keyword is the one cause, as a named call is: what
+            // it cannot type, such as a bare `it` over a function that takes
+            // arguments, follows from it.
+            if (part is ItExpr or CallExpr { Target: ItExpr })
+                for (var i = _holes.Count - 1; i >= start; i--)
+                    if (ReferenceEquals(_holes[i].Node, part) || Beneath(part, _holes[i].Node))
+                    {
+                        _followers.Add(_holes[i].Node);
+                        Retract(i, i + 1);
+                    }
+            NotAConstant(part);
+
+            static bool Beneath(AstNode holder, AstNode node) =>
+                AstWalk.Children(holder).Any(child => ReferenceEquals(child, node) || Beneath(child, node));
+        }
+
+        /// <summary>A part of a pattern that is no constant (#880), refused
+        /// unless its arm is one the emitter drops (§3.15.12).</summary>
+        private void NotAConstant(AstNode part)
+        {
+            if (!_deadArm)
                 Hole(part, $"a pattern compares with a constant, and `{TrulicExpressionFormatter.Format(part)}` is not one",
                     DiagnosticCodes.PatternOperandNotConstant);
         }
@@ -4331,6 +4352,8 @@ internal sealed partial class Typer
             UnaryExpr unary => NotConstant(unary.Operand),
             BinaryExpr binary => NotConstant(binary.Left) ?? NotConstant(binary.Right),
             IdentifierExpr or QualifiedIdentifierExpr when _typed.SymbolOf(node) is Symbol.Variant => null,
+            // A list is no constant; name the element that is not one either.
+            ListExpr list => list.Elements.Select(NotConstant).FirstOrDefault(part => part is not null) ?? list,
             _ => node,
         };
 

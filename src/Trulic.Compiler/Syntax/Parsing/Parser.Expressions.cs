@@ -656,6 +656,11 @@ public sealed partial class Parser
                 }
             case TokenKind.Identifier:
                 return Spanned(new IdentifierExpr(Advance().Value, loc));
+            case TokenKind.It:
+                // The subject keyword is a value as it is in an expression; the
+                // pattern typer refuses it as no constant (TRULIC2158).
+                Advance();
+                return Spanned(new ItExpr(loc));
             default:
                 if (IsTypeNameStart(Kind))
                     return ParseTypeIdentExpr();

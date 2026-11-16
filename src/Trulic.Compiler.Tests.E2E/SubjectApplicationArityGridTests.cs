@@ -38,11 +38,15 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <c>arm-body</c>, <c>nested-arm-body</c>, <c>if-branch</c> and
 /// <c>forall-arm-body</c> positions the application is the whole value; a bare
 /// <c>it</c> as an arm body was <c>TRULIC2050</c>, which named it a statement.
-/// In the four <c>…pattern</c> positions the application is a match pattern.
+/// In the live <c>…pattern</c> positions the application is a pattern: at the
+/// top of an arm, nested, in a payload, a table cell, a list and a comparison.
 /// A pattern compares with a constant and every application is a call, so each
 /// application there, control or mistake, is <c>TRULIC2158</c> at the
 /// <c>it</c> (§3.15.12). It reached the emitter un-lowered before and stopped
-/// <c>trulic compile</c> with an internal error.
+/// <c>trulic compile</c> with an internal error. The <c>dead-…</c> positions put
+/// the same patterns after an unguarded <c>_</c>: the emitter drops that arm and
+/// nothing in it is checked, so each cell there is clean, compiles and runs,
+/// with the one <c>TRULIC2049</c> warning for the dead arm.
 /// </para>
 /// </summary>
 public class SubjectApplicationArityGridTests
@@ -96,8 +100,10 @@ public class SubjectApplicationArityGridTests
 
     /// <summary>A row position: the row with <c>X</c> for the application, or
     /// null where the host has no such row. Each control row passes, except in
-    /// a <paramref name="Pattern"/> position, which refuses every application.</summary>
-    public sealed record Position(string Id, Func<Host, string?> Row, bool Forall = false, bool Pattern = false);
+    /// a <paramref name="Pattern"/> position, which refuses every application,
+    /// and a <paramref name="Dead"/> one, an arm the emitter drops, which
+    /// accepts every application.</summary>
+    public sealed record Position(string Id, Func<Host, string?> Row, bool Forall = false, bool Pattern = false, bool Dead = false);
 
     private static readonly Position[] Positions =
     [
@@ -118,7 +124,18 @@ public class SubjectApplicationArityGridTests
         new("nested-pattern", h => $"{h.Lead} == match true {{ true => match {h.Result} {{ X => {h.Result}, _ => {h.Result} }}, false => 0 }}", Pattern: true),
         new("forall-pattern", h => h.Claim.Replace("X", $"(match {h.Result} {{ X => {h.Result}, _ => {h.Result} }})", StringComparison.Ordinal), Forall: true, Pattern: true),
         new("is-pattern", h => $"{h.Lead} is {{ match {h.Result} {{ X => true, _ => true }} }}", Pattern: true),
+        new("payload-pattern", h => $"{h.Lead} == match Some({h.Result}) {{ Some(X) => {h.Result}, _ => {h.Result} }}", Pattern: true),
+        new("table-pattern", h => $"{h.Lead} == match {h.Result} {{ x => table (x) {{ (X) => {h.Result}, (_) => {h.Result} }} }}", Pattern: true),
+        new("list-pattern", h => $"{h.Lead} == match [{h.Result}] {{ [X] => {h.Result}, _ => {h.Result} }}", Pattern: true),
+        new("comparison-pattern", h => $"{h.Lead} == match {h.Result} {{ > X => {h.Result}, _ => {h.Result} }}", Pattern: true),
+        new("dead-pattern", h => $"{h.Lead} == match {h.Result} {{ _ => {h.Result}, X => {h.Result} }}", Pattern: true, Dead: true),
+        new("dead-payload-pattern", h => $"{h.Lead} == match Some({h.Result}) {{ _ => {h.Result}, Some(X) => {h.Result} }}", Pattern: true, Dead: true),
+        new("dead-list-pattern", h => $"{h.Lead} == match [{h.Result}] {{ _ => {h.Result}, [X] => {h.Result} }}", Pattern: true, Dead: true),
+        new("dead-comparison-pattern", h => $"{h.Lead} == match {h.Result} {{ _ => {h.Result}, > X => {h.Result} }}", Pattern: true, Dead: true),
     ];
+
+    private static bool IsClean(Application application, Position position) =>
+        position.Dead || (application.Refusal is null && !position.Pattern);
 
     public static TheoryData<string, string> Cells()
     {
@@ -141,9 +158,14 @@ public class SubjectApplicationArityGridTests
         var template = position.Row(application.Host)!;
         var source = Program(application.Host, template.Replace("X", application.Text, StringComparison.Ordinal), position.Forall);
 
-        if (application.Refusal is null && !position.Pattern)
+        if (IsClean(application, position))
         {
-            AssertLoweringLeavesNoIt(source);
+            if (position.Dead)
+                Assert.Equal(
+                    [DiagnosticCodes.UnreachableMatchArm],
+                    Diagnostics(source).Where(d => d.Severity == DiagnosticSeverity.Warning && d.Code == DiagnosticCodes.UnreachableMatchArm).Select(d => d.Code));
+            else
+                AssertLoweringLeavesNoIt(source);
             VerifyPredicateEmitGridTests.AssertCleanAndEveryRowPasses(source);
             return;
         }
@@ -174,12 +196,12 @@ public class SubjectApplicationArityGridTests
         var outcomes = Applications
             .SelectMany(application => Positions
                 .Where(position => position.Row(application.Host) is not null)
-                .Select(position => application.Refusal is null && !position.Pattern ? "clean" : "refused"))
+                .Select(position => IsClean(application, position) ? "clean" : "refused"))
             .GroupBy(outcome => outcome)
             .ToDictionary(group => group.Key, group => group.Count());
         Assert.Equal(11, Applications.Length);
-        Assert.Equal(17, Positions.Length);
-        Assert.Equal(new Dictionary<string, int> { ["clean"] = 46, ["refused"] = 129 }, outcomes);
+        Assert.Equal(25, Positions.Length);
+        Assert.Equal(new Dictionary<string, int> { ["clean"] = 90, ["refused"] = 173 }, outcomes);
     }
 
     /// <summary>
@@ -238,8 +260,11 @@ public class SubjectApplicationArityGridTests
         Assert.All(emitted.Concat(proved), row => Assert.False(SubjectApplicationLowerer.ContainsIt(row), "an `it` survived lowering"));
     }
 
+    private static IReadOnlyList<Diagnostic> Diagnostics(string source) =>
+        SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
+
     private static List<Diagnostic> Errors(string source) =>
-        SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+        Diagnostics(source)
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .ToList();
 
