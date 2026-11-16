@@ -355,7 +355,7 @@ internal static class RejectionSites
     /// <summary>The owner segment a kind pattern writes, or null for a bare
     /// one: <c>Low</c> for <c>Low.Bad</c> and for the re-rooted
     /// <c>global::Ns.Low.Variants.Bad</c>.</summary>
-    private static string? QualifierOf(AstNode pattern)
+    internal static string? QualifierOf(AstNode pattern)
     {
         switch (pattern)
         {

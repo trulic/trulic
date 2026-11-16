@@ -623,32 +623,35 @@ public sealed class ForeignRejectionOwnerGridTests
     /// A local alias beside an import of a same-named one is TRULIC2003. When
     /// the alias's checks then name both, the handling form has two owners
     /// of one name; an arm qualified by that name is judged against neither,
-    /// so it draws no second refusal that would name its own owner as
-    /// foreign.
+    /// so it draws no second refusal: none that names its own owner as
+    /// foreign (TRULIC2098), and, where both owners declare the arm's kind,
+    /// none that calls the qualified arm ambiguous (TRULIC2170).
     /// </summary>
-    [Fact]
-    public void TwoOwnersOfOneName_InAModuleTheConflictRefuses_AddNoRefusalAtTheArm()
+    [Theory]
+    [InlineData("High")]
+    [InlineData("Low")]
+    public void TwoOwnersOfOneName_InAModuleTheConflictRefuses_AddNoRefusalAtTheArm(string localKind)
     {
         var sources = new List<string>
         {
-            """
+            $$"""
             module Fro.An
 
             import Fro.Lib as L
 
             type Code: Integer
-              check value < 100 rejects High
+              check value < 100 rejects {{localKind}}
               verify "c" {
                 (1) == 1
-                (100) rejects High
+                (100) rejects {{localKind}}
               }
 
             type Mine: Integer
-              check value < 100 rejects Code.High
+              check value < 100 rejects Code.{{localKind}}
               check value > 0 rejects L.Code.Low
               verify "m" {
                 (1) == 1
-                (100) rejects Code.High
+                (100) rejects Code.{{localKind}}
                 (0) rejects L.Code.Low
               }
 
@@ -661,7 +664,7 @@ public sealed class ForeignRejectionOwnerGridTests
             {
               return match Mine(i) {
                 L.Code.Low => -1
-                Code.High => -2
+                Code.{{localKind}} => -2
                 o => o.Value
               };
             }
