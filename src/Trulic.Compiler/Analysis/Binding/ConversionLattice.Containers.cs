@@ -10,8 +10,9 @@ internal static partial class ConversionLattice
     /// <summary>
     /// Whether a stored value of <paramref name="type"/> lands at
     /// <paramref name="join"/>: the same type; one the host maps to the same
-    /// type (<c>TypeMappingPolicy</c>); a <c>List</c> or an <c>Option</c> on
-    /// both sides, through aliases, whose element lands; and at the innermost
+    /// type (<c>TypeMappingPolicy</c>); a <c>List</c>, an <c>Option</c> or a
+    /// <c>Map</c> on both sides, through aliases, whose element, or key and
+    /// value, lands; and at the innermost
     /// layer a value that converts (<see cref="Between"/>): as a whole value,
     /// by widening or through aliases or a trait; inside a stored container,
     /// only through aliases over one type or to a trait the element declares,
@@ -40,7 +41,9 @@ internal static partial class ConversionLattice
                 && !IsContainerOrAlias(typeBase.TypeArguments[0], analysis);
             return IsStoredContainer(typeBase) && IsStoredContainer(joinBase)
                 && string.Equals(ContainerName(typeBase), ContainerName(joinBase), StringComparison.Ordinal)
-                && StoredLands(typeBase.TypeArguments[0], joinBase.TypeArguments[0], analysis, payloadAsWhole ? 0 : depth + 1);
+                && typeBase.TypeArguments.Zip(joinBase.TypeArguments, (argument, joined) =>
+                        StoredLands(argument, joined, analysis, payloadAsWhole ? 0 : depth + 1))
+                    .All(lands => lands);
         }
         if (type.Identity is BoundTypeIdentity.TypeParameter || join.Identity is BoundTypeIdentity.TypeParameter)
             return true;
@@ -97,5 +100,6 @@ internal static partial class ConversionLattice
         type.Identity is BoundTypeIdentity.BuiltIn { Name: var name } ? name : null;
 
     private static bool IsStoredContainer(BoundType type) =>
-        type is { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Option" }, TypeArguments.Count: 1 };
+        type is { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Option" }, TypeArguments.Count: 1 }
+            or { Identity: BoundTypeIdentity.BuiltIn { Name: "Map" }, TypeArguments.Count: 2 };
 }

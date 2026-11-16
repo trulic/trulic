@@ -1282,6 +1282,78 @@ public class DeclaredTypeSlotE2ETests
             + "pure G(ys: List<B>): Integer\n  verify \"g\" { ([B.Ex]) == 1 }\n{\n  return ys.Length;\n}\n"
             + $"pure F(xba: List<BA>): {returns}\n  verify \"v\" {{ ([BA(B.Ex)]) == {expected} }}\n{{\n  {body}\n}}\n");
 
+    /// <summary>The containers of the grid below: a <c>Map</c> whose key or
+    /// value differs by an alias, over a shape or over a built-in, nested in
+    /// a <c>List</c> or an <c>Option</c> or holding one, each as
+    /// (alias-side type, its value, base-side type, its value).</summary>
+    private static readonly (string Alias, string AliasValue, string Base, string BaseValue)[] MapAliasContainers =
+    [
+        ("Map<String, BA>", "Map<String, BA> { \"k\": BA(B.Ex) }", "Map<String, B>", "Map<String, B> { \"k\": B.Ex }"),
+        ("Map<BA, Integer>", "Map<BA, Integer> { BA(B.Ex): 1 }", "Map<B, Integer>", "Map<B, Integer> { B.Ex: 1 }"),
+        ("Map<K, Integer>", "Map<K, Integer> { K(\"k\"): 1 }", "Map<String, Integer>", "Map<String, Integer> { \"k\": 1 }"),
+        ("Map<String, List<BA>>", "Map<String, List<BA>> { \"k\": [BA(B.Ex)] }", "Map<String, List<B>>", "Map<String, List<B>> { \"k\": [B.Ex] }"),
+        ("Option<Map<String, BA>>", "Some(Map<String, BA> { \"k\": BA(B.Ex) })", "Option<Map<String, B>>", "Some(Map<String, B> { \"k\": B.Ex })"),
+        ("List<Map<String, BA>>", "[Map<String, BA> { \"k\": BA(B.Ex) }]", "List<Map<String, B>>", "[Map<String, B> { \"k\": B.Ex }]"),
+    ];
+
+    /// <summary>Each container above in both directions (alias to base,
+    /// base to alias), and a map of a shape at a map of a trait it declares,
+    /// which converts in that direction only (§3.8).</summary>
+    public static TheoryData<string, string, string, string> MapAliasCells()
+    {
+        var cells = new TheoryData<string, string, string, string>();
+        foreach (var (alias, aliasValue, @base, baseValue) in MapAliasContainers)
+        {
+            cells.Add(alias, aliasValue, @base, baseValue);
+            cells.Add(@base, baseValue, alias, aliasValue);
+        }
+        cells.Add("Map<String, Bill>", "Map<String, Bill> { \"k\": Bill.Ex }", "Map<String, Totalled>", "Map<String, Totalled> { \"k\": Bill.Ex }");
+        return cells;
+    }
+
+    /// <summary>A stored map whose key or value is an alias fills a slot
+    /// whose map holds the alias's base, and the reverse, as a list and an
+    /// option do: the emitter converts it entry by entry. Each cell holds
+    /// one function per position (a return, an argument, a field, an
+    /// annotated <c>let</c>, a verify row's input and its expected value),
+    /// and each one's row passes.</summary>
+    [Theory]
+    [MemberData(nameof(MapAliasCells))]
+    public void AStoredMapOfAnAliasAtItsBasesSlot_Runs(string from, string fromValue, string to, string toValue) =>
+        AssertRowsPass("module App\nshape B {\n  N: Integer\n  example Ex { N: 1 }\n}\ntype BA: B\ntype K: String\n"
+            + "trait Totalled {\n  Total: Integer\n}\nshape Bill : Totalled {\n  Total: Integer\n  example Ex { Total: 3 }\n}\n"
+            + $"shape Holder {{\n  Items: {to}\n}}\n"
+            + $"pure G(m: {to}): {to}\n  verify \"g\" {{ ({toValue}) == {toValue} }}\n{{\n  return m;\n}}\n"
+            + $"pure Ret(m: {from}): {to}\n  verify \"ret\" {{ ({fromValue}) == {toValue} }}\n{{\n  return m;\n}}\n"
+            + $"pure Arg(m: {from}): {to}\n  verify \"arg\" {{ ({fromValue}) == {toValue} }}\n{{\n  return G(m);\n}}\n"
+            + $"pure Field(m: {from}): {to}\n  verify \"field\" {{ ({fromValue}) == {toValue} }}\n{{\n  let h = Holder {{ Items: m }};\n  return h.Items;\n}}\n"
+            + $"pure Let(m: {from}): {to}\n  verify \"let\" {{ ({fromValue}) == {toValue} }}\n{{\n  let v: {to} = m;\n  return v;\n}}\n"
+            + $"pure Input(m: {to}): {to}\n  verify \"input\" {{ ({fromValue}) == {toValue} }}\n{{\n  return m;\n}}\n"
+            + $"pure Expected(m: {to}): {to}\n  verify \"expected\" {{ ({toValue}) == {fromValue} }}\n{{\n  return m;\n}}\n");
+
+    /// <summary>A stored map of an alias beside one of its base joins at the
+    /// base, in either order, as a list does, whether the alias is over a
+    /// shape or a built-in. The alias checks what the base value fails, so a
+    /// join at the alias throws in the row that takes the base branch.</summary>
+    [Theory]
+    [InlineData("Map<String, BA>", "Map<String, BA> { \"k\": BA(B { N: 1 }) }", "Map<String, B>", "Map<String, B> { \"k\": B { N: 0 } }")]
+    [InlineData("Map<BA, Integer>", "Map<BA, Integer> { BA(B { N: 1 }): 1 }", "Map<B, Integer>", "Map<B, Integer> { B { N: 0 }: 1 }")]
+    [InlineData("Map<String, List<BA>>", "Map<String, List<BA>> { \"k\": [BA(B { N: 1 })] }", "Map<String, List<B>>", "Map<String, List<B>> { \"k\": [B { N: 0 }] }")]
+    [InlineData("Option<Map<String, BA>>", "Some(Map<String, BA> { \"k\": BA(B { N: 1 }) })", "Option<Map<String, B>>", "Some(Map<String, B> { \"k\": B { N: 0 } })")]
+    [InlineData("List<Map<String, BA>>", "[Map<String, BA> { \"k\": BA(B { N: 1 }) }]", "List<Map<String, B>>", "[Map<String, B> { \"k\": B { N: 0 } }]")]
+    [InlineData("Map<K, Integer>", "Map<K, Integer> { K(\"kk\"): 1 }", "Map<String, Integer>", "Map<String, Integer> { \"k\": 1 }")]
+    public void StoredMapsOfAnAliasAndItsBase_JoinAtTheBase(string alias, string aliasValue, string @base, string baseValue) =>
+        AssertRowsPass("module App\nerror E {\n  Bad\n}\nshape B {\n  N: Integer\n}\n"
+            + "type BA: B\n  check value.N > 0 rejects E.Bad\ntype K: String\n  check value.Length > 1 rejects E.Bad\n"
+            + $"pure F(p: Boolean, a: {alias}, b: {@base}): Boolean\n"
+            + $"  verify \"alias\" {{ (true, {aliasValue}, {baseValue}) == true }}\n"
+            + $"  verify \"base\" {{ (false, {aliasValue}, {baseValue}) == true }}\n"
+            + "{\n  let v = if (p) { a } else { b };\n  return v == v;\n}\n"
+            + $"pure G(p: Boolean, a: {alias}, b: {@base}): Boolean\n"
+            + $"  verify \"alias\" {{ (false, {aliasValue}, {baseValue}) == true }}\n"
+            + $"  verify \"base\" {{ (true, {aliasValue}, {baseValue}) == true }}\n"
+            + "{\n  let v = if (p) { b } else { a };\n  return v == v;\n}\n");
+
     // ------------------------------------- built-in results no slot types (#1216)
 
     private static readonly string BuiltIns = Stored

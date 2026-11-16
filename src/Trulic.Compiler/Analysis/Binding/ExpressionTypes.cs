@@ -89,15 +89,17 @@ internal static class ExpressionTypes
             : null;
 
     /// <summary>A type with every alias read through, inside each
-    /// <c>Option</c> and <c>List</c> layer, built-ins included; null where an
-    /// alias does not resolve or names itself through a container.</summary>
+    /// <c>Option</c>, <c>List</c> and <c>Map</c> layer, built-ins included;
+    /// null where an alias does not resolve or names itself through a
+    /// container.</summary>
     internal static BoundType? UnaliasedType(BoundType type, ModuleAnalysis analysis) =>
         Unaliased(type, analysis, 0);
 
-    /// <summary>Whether a type is a <c>List</c> or an <c>Option</c> through
-    /// its aliases.</summary>
-    internal static bool IsListOrOption(BoundType type, ModuleAnalysis analysis) =>
-        analysis.ResolveBaseType(type)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Option" } };
+    /// <summary>Whether a type is a <c>List</c>, an <c>Option</c> or a
+    /// <c>Map</c> through its aliases: a container the emitter converts
+    /// element by element, or entry by entry.</summary>
+    internal static bool IsStoredContainer(BoundType type, ModuleAnalysis analysis) =>
+        analysis.ResolveBaseType(type)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Option" or "Map" } };
 
     private static BoundType Innermost(BoundType type) =>
         type is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" or "List" }, TypeArguments: [var argument] }
@@ -112,6 +114,12 @@ internal static class ExpressionTypes
         {
             return Unaliased(argument, analysis, depth + 1) is { } inner
                 ? analysis.BuiltInType(container.Name, [inner], baseType.Type.Location)
+                : null;
+        }
+        if (baseType is { Identity: BoundTypeIdentity.BuiltIn { Name: "Map" }, TypeArguments: [var key, var value] })
+        {
+            return Unaliased(key, analysis, depth + 1) is { } innerKey && Unaliased(value, analysis, depth + 1) is { } innerValue
+                ? analysis.BuiltInType("Map", [innerKey, innerValue], baseType.Type.Location)
                 : null;
         }
         return baseType;

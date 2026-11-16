@@ -3762,9 +3762,10 @@ public static partial class ExpressionEmitter
     };
 
     /// <summary>
-    /// A stored list or option at a slot whose element or payload differs
-    /// from its own only by aliases over one declaration (#1216): a
-    /// <c>List&lt;BA&gt;</c> variable at a <c>List&lt;B&gt;</c>, at any depth.
+    /// A stored list, option or map at a slot whose element, payload, key or
+    /// value differs from its own only by aliases over one declaration
+    /// (#1216): a <c>List&lt;BA&gt;</c> or a <c>Map&lt;String, BA&gt;</c>
+    /// variable at a <c>List&lt;B&gt;</c> or a <c>Map&lt;String, B&gt;</c>, at any depth.
     /// The host types are distinct, so each element converts
     /// (<see cref="ConvertContainerValue"/>). Null for a builder, a
     /// <c>Some</c> or a branch, which land their parts at the slot
@@ -3780,7 +3781,7 @@ public static partial class ExpressionEmitter
             || Analysis.Binding.ResultFlow.Branches(value)
             || SourceTypeOf(value) is not { } source
             || Analysis.ModuleAnalysis.SameType(source, target)
-            || !Analysis.Binding.ExpressionTypes.IsListOrOption(source, analysis)
+            || !Analysis.Binding.ExpressionTypes.IsStoredContainer(source, analysis)
             || !Analysis.Binding.ConversionLattice.StoredLands(source, target, analysis))
         {
             return null;
