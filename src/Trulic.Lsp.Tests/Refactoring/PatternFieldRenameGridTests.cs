@@ -49,6 +49,10 @@ public class PatternFieldRenameGridTests
 {
     public enum Field { BoxIn, InnerA, BadItem, ChannelEmail, LocalA }
 
+    private static readonly Field[] PatternFields = [Field.BoxIn, Field.InnerA];
+    private static readonly Field[] MarkedFields =
+        [.. PatternFields, Field.BadItem, Field.ChannelEmail, Field.LocalA];
+
     private static readonly (string Id, string Body)[] Contexts =
     [
         ("arm", "return match b {\n    «P» => 1\n    _ => 0\n  };"),
@@ -158,7 +162,7 @@ public class PatternFieldRenameGridTests
         var data = new TheoryData<string, string, Field, string, bool>();
         foreach (var (context, _) in Contexts)
             foreach (var (spelling, _) in Spellings)
-                foreach (var field in new[] { Field.BoxIn, Field.InnerA })
+                foreach (var field in PatternFields)
                     foreach (var resolution in Resolutions)
                         foreach (var decoy in new[] { false, true })
                             data.Add(context, spelling, field, resolution, decoy);
@@ -317,7 +321,7 @@ public class PatternFieldRenameGridTests
     {
         var data = new TheoryData<string, Field, string>();
         foreach (var spelling in GenericPayloadSpellings.Keys)
-            foreach (var field in new[] { Field.BoxIn, Field.InnerA })
+            foreach (var field in PatternFields)
                 foreach (var resolution in Resolutions)
                     data.Add(spelling, field, resolution);
         return data;
@@ -487,7 +491,7 @@ public class PatternFieldRenameGridTests
         var column = 1;
         for (var i = 0; i < template.Length;)
         {
-            var marker = new[] { Field.BoxIn, Field.InnerA, Field.BadItem, Field.ChannelEmail, Field.LocalA }
+            var marker = MarkedFields
                 .FirstOrDefault(f => string.CompareOrdinal(template, i, Marker(f), 0, Marker(f).Length) == 0, (Field)(-1));
             if ((int)marker >= 0)
             {

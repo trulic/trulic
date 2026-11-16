@@ -3719,7 +3719,7 @@ internal sealed partial class Typer
                         Hole(literal, $"the pattern `{TrulicExpressionFormatter.Format(literal)}` is `{literalType.Type.Format()}`, "
                             + $"and the position it matches is `{subject!.Type.Format()}`, so it can never match",
                             DiagnosticCodes.LiteralPatternTypeMismatch);
-                    else if (!_deadArm && NoLiteralSpells(subject, literal) is { } remedy)
+                    else if (!_deadArm && NoLiteralSpells(subject) is { } remedy)
                         Hole(literal, $"the pattern `{TrulicExpressionFormatter.Format(literal)}` is `{literalType.Type.Format()}`, "
                             + $"and the position it matches is `{subject!.Type.Format()}`, which no literal spells, "
                             + $"so it can never match; {remedy}",
@@ -4106,14 +4106,14 @@ internal sealed partial class Typer
         private const string Wildcard = "write `_`, which matches any value at this position and so broadens the arm";
 
         /// <summary>
-        /// The help for <paramref name="literal"/> at a position whose type no
-        /// literal spells: a union, an enum, an error or an <c>Option</c>, whose
+        /// The help at a position whose type no literal spells: a union, an
+        /// enum, an error or an <c>Option</c>, whose
         /// values are its cases, and a list or a map. Null for any other
         /// position: a scalar is <see cref="ScalarMisfit"/>'s, a shape or an
         /// entity is <c>ForeignVariantPatternAnalyzer</c>'s, and a type
         /// parameter or an untyped position declines.
         /// </summary>
-        private string? NoLiteralSpells(BoundType? subject, LiteralExpr literal)
+        private string? NoLiteralSpells(BoundType? subject)
         {
             if (subject is null || _analysis.ResolveBaseType(subject)?.Base is not { } position)
                 return null;
