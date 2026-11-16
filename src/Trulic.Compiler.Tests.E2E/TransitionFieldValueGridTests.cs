@@ -34,7 +34,7 @@ namespace Trulic.Compiler.Tests.E2E;
 public sealed class TransitionFieldValueGridTests
 {
     private static readonly string[] Positions = ["check", "otherwise", "decorating"];
-    private static readonly string[] Results = ["Integer", "Mood", "AliasInt", "Fault", "Alias", "Alias2", "Kind"];
+    private static readonly string[] Results = ["Integer", "Mood", "AliasInt", "Record", "Option<Fault>", "Fault", "Alias", "Alias2", "Kind"];
     private static readonly string[] Identities = ["local", "imported", "hidden"];
     private static readonly string[] Contributions = ["alone", "same", "other", "again"];
 
@@ -67,19 +67,21 @@ public sealed class TransitionFieldValueGridTests
     }
 
     /// <summary>The population and its outcomes, counted by hand from the
-    /// axes: 3 positions × 7 types × 3 identities × 4 contributions, less the
-    /// 12 cells of the library's Kind imported by name, the 21 hidden cells
+    /// axes: 3 positions × 9 types × 3 identities × 4 contributions, less the
+    /// 12 cells of the library's Kind imported by name, the 27 hidden cells
     /// whose static owner would name the hidden error, and the 3 cells whose
-    /// static owner would name the shadowed local Kind.</summary>
+    /// static owner would name the shadowed local Kind. Each of the 5 types
+    /// that is no error gives 11 refused cells in each position, and those
+    /// that reject the value twice give two refusals.</summary>
     [Fact]
     public void Population_IsComplete()
     {
         var cells = Cells().Select(row => new Cell((string)row[0], (string)row[1], (string)row[2], (string)row[3])).ToList();
-        Assert.Equal(216, cells.Count);
+        Assert.Equal(282, cells.Count);
         Assert.Equal(84, cells.Count(cell => Expected(cell).Count == 0));
-        Assert.Equal(99, cells.Count(cell => Expected(cell) is [var first, ..] && first.StartsWith("TRULIC2103", StringComparison.Ordinal)));
+        Assert.Equal(165, cells.Count(cell => Expected(cell) is [var first, ..] && first.StartsWith("TRULIC2103", StringComparison.Ordinal)));
         Assert.Equal(33, cells.Count(cell => Expected(cell) is [var first] && first.StartsWith("TRULIC2056", StringComparison.Ordinal)));
-        Assert.Equal(27, cells.Count(cell => Expected(cell).Count == 2));
+        Assert.Equal(45, cells.Count(cell => Expected(cell).Count == 2));
     }
 
     /// <summary>
@@ -447,12 +449,15 @@ public sealed class TransitionFieldValueGridTests
             "type Alias: Fault",
             "type Alias2: Alias",
             "type AliasInt: Integer",
+            "shape Record {\n  N: Integer\n}",
             $"shape Holder {{\n  Bad: {cell.Result}\n}}",
         };
         var member = cell.Result switch
         {
             "Integer" or "AliasInt" => "3",
             "Mood" => "Mood.Calm",
+            "Record" => "Record { N: 1 }",
+            "Option<Fault>" => "Some(Fault.Worse)",
             "Kind" => "Kind.Worse",
             _ => "Fault.Worse",
         };

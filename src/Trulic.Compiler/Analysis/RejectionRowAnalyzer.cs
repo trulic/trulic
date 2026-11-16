@@ -518,12 +518,20 @@ public static class RejectionRowAnalyzer
                 continue;
             // The block's error as the binder answers it, which a row's module
             // may not name: the judgment reads the declaration, not its name.
+            // A block whose rejections resolve to no declared error is refused
+            // where they are written, so its row meets a channel that names no
+            // domain and is not judged a second time.
             var error = TransitionRejections.BlockError(block, analysis.Value);
             yield return new Row(
-                value, error?.Name, $"'{ownerName}' transitions",
+                value, error?.Name ?? (TransitionRejections.Rejects(block) ? UnresolvedChannel : null), $"'{ownerName}' transitions",
                 Channels: error is null ? null : RejectionHeads.SingleChannel(error)) { TransitionRow = true };
         }
     }
+
+    /// <summary>The channel of a block that rejects with nothing a declared
+    /// error answers: a name no domain carries
+    /// (<see cref="RejectionTargetKind.UnknownChannel"/>).</summary>
+    private const string UnresolvedChannel = "";
 
     private static IEnumerable<Row> RowsIn(
         IReadOnlyList<VerifyBlock> blocks, string? channel, string subject)

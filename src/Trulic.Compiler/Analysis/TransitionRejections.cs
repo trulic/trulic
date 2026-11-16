@@ -63,8 +63,10 @@ internal static class TransitionRejections
     /// module that declares it (<see cref="ValueError"/>); a value of any
     /// other type adds none, and the type checker refuses it (TRULIC2103). A
     /// static form adds the owner it writes, judged in the module's scope
-    /// (<see cref="RejectionForms.WrittenOwner"/>). Null where neither
-    /// answers; the owner or member rule then reports the payload.
+    /// (<see cref="RejectionForms.WrittenOwner"/>). An owner the qualifier
+    /// does not bring in is refused at the head (TRULIC2001) and keeps the
+    /// domain of its name, so a row that writes it is refused alike. Null
+    /// where none answers; the owner or member rule then reports the payload.
     /// </summary>
     internal static VariantDomain? ErrorOf(AstNode payload, ModuleAnalysis analysis)
     {
@@ -72,8 +74,14 @@ internal static class TransitionRejections
             return analysis.Typed.TypeOf(payload) is { } value ? ValueError(value, analysis) : null;
         return RejectionForms.Resolve(payload) is { Owner: not null } form
             ? RejectionForms.WrittenOwner(form, analysis.RejectionScope)
+              ?? RejectionForms.ErrorDomainFor(form.OwnerType!, analysis.RejectionDomains)
             : null;
     }
+
+    /// <summary>Whether the block rejects at all: a payload or a channel its
+    /// union lends, whether or not it resolves to a declared error.</summary>
+    internal static bool Rejects(TransitionsBlock block) =>
+        block.LentErrorUnion is not null || RejectionPayloads(block).Any();
 
     /// <summary>The declared error a value of <paramref name="type"/> is,
     /// through its alias chain, or null for any other type: a built-in error
