@@ -1646,7 +1646,7 @@ public static class TransitionAnalyzer
 
     /// <summary>
     /// Checks match expressions in a function body for missing union variants.
-    /// Emits a warning for each variant not covered when no wildcard arm is present.
+    /// Emits an error for each variant not covered when no wildcard arm is present.
     /// </summary>
     public static IReadOnlyList<Diagnostic> CheckMatchExhaustiveness(
         FunctionDecl func, SymbolTable symbols)
