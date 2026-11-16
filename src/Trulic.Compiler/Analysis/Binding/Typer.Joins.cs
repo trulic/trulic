@@ -347,10 +347,6 @@ internal sealed partial class Typer
     private static string? ContainerName(BoundType type) =>
         type.Identity is BoundTypeIdentity.BuiltIn { Name: var name } ? name : null;
 
-    private static bool IsContainer(BoundType type) =>
-        type is { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Option" }, TypeArguments.Count: 1 }
-            or { Identity: BoundTypeIdentity.BuiltIn { Name: "Map" }, TypeArguments.Count: 2 };
-
     /// <summary>Why two built-in results have no common type, naming the
     /// layer where they part; null where either holds a declaration there.</summary>
     private static string? BuiltInReason(BoundType earlier, BoundType other, ModuleAnalysis analysis)
@@ -361,7 +357,7 @@ internal sealed partial class Typer
             return null;
         }
         var nested = false;
-        while (IsContainer(left) && IsContainer(right)
+        while (ConversionLattice.IsStoredContainer(left) && ConversionLattice.IsStoredContainer(right)
                && string.Equals(ContainerName(left), ContainerName(right), StringComparison.Ordinal))
         {
             // A map parts at its key where the keys differ, else at its value.

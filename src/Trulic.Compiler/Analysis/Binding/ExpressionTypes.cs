@@ -99,7 +99,8 @@ internal static class ExpressionTypes
     /// <c>Map</c> through its aliases: a container the emitter converts
     /// element by element, or entry by entry.</summary>
     internal static bool IsStoredContainer(BoundType type, ModuleAnalysis analysis) =>
-        analysis.ResolveBaseType(type)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Option" or "Map" } };
+        analysis.ResolveBaseType(type)?.Base is { } resolved
+        && ConversionLattice.IsStoredContainer(resolved);
 
     private static BoundType Innermost(BoundType type) =>
         type is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" or "List" }, TypeArguments: [var argument] }

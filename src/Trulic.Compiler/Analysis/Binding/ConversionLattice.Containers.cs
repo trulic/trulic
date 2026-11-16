@@ -99,7 +99,7 @@ internal static partial class ConversionLattice
     private static string? ContainerName(BoundType type) =>
         type.Identity is BoundTypeIdentity.BuiltIn { Name: var name } ? name : null;
 
-    private static bool IsStoredContainer(BoundType type) =>
+    internal static bool IsStoredContainer(BoundType type) =>
         type is { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Option" }, TypeArguments.Count: 1 }
             or { Identity: BoundTypeIdentity.BuiltIn { Name: "Map" }, TypeArguments.Count: 2 };
 }
