@@ -383,7 +383,7 @@ public static class DeadOutcomeRemoval
         return string.Join('\n', lines);
     }
 
-    /// <summary>The text inside a block's braces, as a span.</summary>
+    /// <summary>The block's contents, excluding any written braces, as a span.</summary>
     private static (SourceLocation From, SourceLocation To)? Inside(Block block) =>
         block.IsElseIf ? (block.Location, block.End!)
         : block.End is { } end && end.Column > 1
