@@ -226,6 +226,36 @@ public class UsingClauseGridTests
         Assert.Equal([$"{DiagnosticCodes.InvalidCapability} ({line}): {message}"], actual);
     }
 
+    /// <summary>
+    /// The union and the block that decorates it each write a clause. Each
+    /// clause is checked on its own: naming the union's capability again on
+    /// the decorating block is not a repeat, and an unknown capability in both
+    /// clauses is one error at each.
+    /// </summary>
+    [Fact]
+    public void BothClauses_AreEachCheckedInTheirOwnClause()
+    {
+        Assert.Equal(
+            ["go: Pass", "go: Pass"],
+            ListSlotElementGridTests.RunRows([TransitionsSource("both", "using [Moment]")], withActual: true));
+
+        var source = TransitionsSource("both", "using [Seed]");
+        var lines = source.Split('\n');
+        var clauses = Enumerable.Range(0, lines.Length).Where(i => lines[i].Contains("using [Seed]", StringComparison.Ordinal)).ToList();
+        var actual = Analysis.SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code} ({d.Location.Line}): {d.Message}")
+            .ToList();
+        // Each error stands at the `transitions` keyword above its clause;
+        // the index of the clause line is that keyword's 1-based line.
+        Assert.Equal(
+            [
+                $"TRULIC2008 ({clauses[0]}): Unknown capability 'Seed' in transitions on 'S'",
+                $"TRULIC2008 ({clauses[1]}): Unknown capability 'Seed' in transitions on 'Door'",
+            ],
+            actual);
+    }
+
     private static string Source(FunctionKind kind, string? clause, string[] capabilities, string use)
     {
         var rows = "(1) == 1" + use switch
@@ -296,7 +326,7 @@ public class UsingClauseGridTests
     private static string TransitionsSource(string host, string clause)
     {
         var entityId = host == "entity" ? $"Id: {Id}, " : "";
-        var decoratingRows = host == "decorating"
+        var decoratingRows = host is "decorating" or "both"
             ? "    verify \"go\" {\n      Go(Door { St: S.Open }) is { St: S.Shut }\n    }"
             : "";
         var block = host switch
@@ -331,13 +361,13 @@ public class UsingClauseGridTests
                   }
                 }
                 """,
-            "decorated" or "decorating" => $$"""
+            "decorated" or "decorating" or "both" => $$"""
                 union S {
                   Open
                   Shut
 
                   transitions {
-                    {{(host == "decorated" ? clause : "")}}
+                    {{(host is "decorated" or "both" ? clause : "")}}
                     Go: Open => Shut
 
                     verify "go" {
@@ -351,7 +381,7 @@ public class UsingClauseGridTests
                   St: S
 
                   transitions on St {
-                    {{(host == "decorating" ? clause : "")}}
+                    {{(host is "decorating" or "both" ? clause : "")}}
                 {{decoratingRows}}
                   }
                 }
