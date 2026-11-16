@@ -119,9 +119,11 @@ public sealed class GeneratedMemberNameGridTests
             var analysis = Analyse(cell);
             if (Refusal(host, use, kind, name) is { } code)
             {
-                if (analysis.Errors.Count != 1 || analysis.Errors[0].Code != code
+                var after = FollowOn(host, use, name);
+                if (analysis.Errors.Count != 1 + after.Length || analysis.Errors[0].Code != code
+                    || !analysis.Errors.Skip(1).Select(e => e.Code).SequenceEqual(after)
                     || !analysis.Errors[0].Message.Contains(code == "TRULIC2123" ? (use == "member" ? "'Hi'" : "'Bad'") : name, StringComparison.Ordinal))
-                    failures.Add($"{name}: expected one {code} naming it, got {string.Join("; ", analysis.Errors)}");
+                    failures.Add($"{name}: expected one {code} naming it{string.Concat(after.Select(c => " and " + c))}, got {string.Join("; ", analysis.Errors)}");
                 continue;
             }
             if (analysis.Errors.Count > 0)
@@ -197,9 +199,9 @@ public sealed class GeneratedMemberNameGridTests
         [("union with a block", "own")] = (23, 5),
         [("status column", "own")] = (21, 4),
         [("shape with a block", "rejection")] = (17, 11),
-        [("alias", "own")] = (0, 0),
-        [("shape", "own")] = (0, 0),
-        [("entity", "own")] = (0, 0),
+        [("alias", "own")] = (25, 8),
+        [("shape", "own")] = (25, 8),
+        [("entity", "own")] = (26, 8),
     };
 
     /// <summary>
@@ -221,8 +223,11 @@ public sealed class GeneratedMemberNameGridTests
     private static string? Refusal(string host, string use, string kind, string name) =>
         OwnNameRefusals.TryGetValue(kind, out var refused) && refused.Contains(name) ? "TRULIC2169"
         : use is "rejection" or "own" && host is "alias" or "shape" or "entity" && name == "Low" ? "TRULIC2003"
-        // The nested types the checks of the type itself generate (§2.3).
+        // The nested types the checks of the type itself generate, and a
+        // record named after its own field or example (§2.3).
         : use == "own" && host is "alias" or "shape" or "entity" && name is "Rejection" or "Variants" or "CreateRejection"
+            ? "TRULIC2169"
+        : use == "own" && host is "shape" or "entity" && (name is "K" or "T" or "One" || (host == "entity" && name == "Id"))
             ? "TRULIC2169"
         : use == "own" && host == "enum" && name is "Lo" or "Hi" ? "TRULIC2061"
         // A status column's members, and the commands a union's own block puts on it.
@@ -232,6 +237,14 @@ public sealed class GeneratedMemberNameGridTests
         // An entry named after its union heads that union's facts (§3.5.1).
         : host is "union with a block" or "status column" && name is "Close" or "Unlock" ? "TRULIC2003"
         : FieldHeadRefusal(host, use, name);
+
+    /// <summary>
+    /// The errors a refused cell reports after its refusal. An alias named
+    /// like its own inline rejection reads <c>Low("…")</c> as a call to the
+    /// alias as well, so the text it passes is also TRULIC2115.
+    /// </summary>
+    private static string[] FollowOn(string host, string use, string name) =>
+        host == "alias" && use == "own" && name == "Low" ? ["TRULIC2115"] : [];
 
     /// <summary>
     /// A record's field is a value in its checks ("Qualified names"), so a
@@ -447,7 +460,8 @@ public sealed class GeneratedMemberNameGridTests
     };
 
     /// <summary>An alias with a rejection named inline (<c>Rejection</c>,
-    /// <c>Variants</c>, <c>Low</c>) and a second owner (<c>CreateRejection</c>).</summary>
+    /// <c>Variants</c>, <c>Low</c>) and a second owner (<c>CreateRejection</c>);
+    /// an own cell gives the alias the name.</summary>
     private static string Alias(string use, string n)
     {
         var (check, row) = use == "own" ? ("", "") : UseCheck(use, n, "value");
@@ -469,7 +483,8 @@ public sealed class GeneratedMemberNameGridTests
 
     /// <summary>A shape or an entity with a rejection named inline, a second
     /// owner and an example; the use is in a check, or in the field <c>T</c>
-    /// its example and its construction fill.</summary>
+    /// its example and its construction fill; an own cell gives the record
+    /// the name.</summary>
     private static string Record(string kind, string use, string n)
     {
         var (fieldType, value) = use switch

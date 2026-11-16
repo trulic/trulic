@@ -112,6 +112,25 @@ internal static class AliasRejectionKinds
             .ToList();
     }
 
+    /// <summary>The owners <paramref name="checks"/> name, as written, in the
+    /// order the checks first name them: the empty string for an inline name.
+    /// Null when there is no check or a check names no rejection.</summary>
+    public static IReadOnlyList<string>? HandledOwners(IReadOnlyList<CheckClause> checks)
+    {
+        if (checks.Count == 0)
+            return null;
+        var owners = new List<string>();
+        foreach (var check in checks)
+        {
+            if (RejectionForms.Resolve(check.RejectsExpr) is not { } form)
+                return null;
+            var owner = form.OwnerType ?? string.Empty;
+            if (!owners.Contains(owner, StringComparer.Ordinal))
+                owners.Add(owner);
+        }
+        return owners;
+    }
+
     /// <summary>Whether <paramref name="check"/> names a rejection of its own
     /// rather than a member of a declared error.</summary>
     public static bool IsInline(CheckClause check) =>

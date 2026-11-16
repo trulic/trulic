@@ -713,6 +713,16 @@ named `Name` or `Parse`. Without the member the name is free: `union Command { �
 with no block, or a union a shape decorates, whose `Command` is the
 shape's.
 
+The checks of an alias, a shape or an entity add nested types too (§3.3,
+§4.2), and a declaration that generates one may not take its name, also
+`TRULIC2169`: one whose checks name a rejection inline (`rejects Low`)
+holds `Rejection` and `Variants`, and one whose checks name more than one
+owner holds `CreateRejection`. Without the nested type the name is free:
+`type Rejection: Integer` whose checks name only `Fault.Low` compiles. An
+example is a member of its record too, so a shape or an entity may not
+name an example after itself (`shape One { … example One { … } }`), also
+`TRULIC2169` at the example.
+
 A shape's or an entity's field, a case's payload field, and a transition
 parameter (a field of its `Command` record, named in PascalCase: `toString`
 is the field `ToString`) are fields of a positional record, and one rule
@@ -5565,9 +5575,13 @@ qualifier ("Qualified names"): under `import Finance.Errors as F`,
 than one owner, the generated C# error type is one union for each function,
 `<Function>Rejection`, with one variant for each owner. A variant record takes
 its owner's name, except where the record declares a member of that name
-(`Value`, `Kind`, `Deconstruct`): it then takes a trailing `_`, and one more
+(`Value`, `Kind`, and the members of a positional record such as
+`Deconstruct` and `EqualityContract`): it then takes a trailing `_`, and one more
 while another variant holds the name (`Value_`, `Value__`). An alias's or a
-record's `CreateRejection` names its variants the same way.
+record's `CreateRejection` names its variants the same way. The type that
+holds `CreateRejection`, or the `Rejection` and `Variants` of its inline
+rejections, may not take one of those names (`TRULIC2169`, §2.3). A name
+of a member it inherits from `object`, such as `GetType`, compiles.
 
 **A bare rejection head.** A `check … rejects`, a `reject` and an
 `otherwise rejects` may write a member without its owner: `Zero`, `Neg(a)`,

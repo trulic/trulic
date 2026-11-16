@@ -56,6 +56,24 @@ public static class TypeEmitter
 
     private const string CreateRejectionName = "CreateRejection";
 
+    /// <summary>
+    /// The nested types the checks of <paramref name="owner"/> (an alias, a
+    /// shape or an entity) generate in its type: <c>Rejection</c> and
+    /// <c>Variants</c> for rejections named inline, and <c>CreateRejection</c>
+    /// for checks of more than one owner. A type may not declare a member of
+    /// its own name, so the owner may not take one of these (TRULIC2169).
+    /// </summary>
+    internal static IEnumerable<string> GeneratedTypeNames(string owner, IReadOnlyList<CheckClause> checks)
+    {
+        if (InlineRejectionsOf(owner, checks) is not null)
+        {
+            yield return "Rejection";
+            yield return "Variants";
+        }
+        if (AliasRejectionKinds.HandledOwners(checks) is { Count: > 1 })
+            yield return CreateRejectionName;
+    }
+
     /// <summary>The rejections the checks of <paramref name="owner"/> name inline, or null.</summary>
     private static VariantDomain? InlineRejectionsOf(string owner, IReadOnlyList<CheckClause> checks) =>
         AliasRejectionKinds.DomainOf(string.Empty, owner, checks);
@@ -216,7 +234,8 @@ public static class TypeEmitter
     /// member for an inline name, the declared member otherwise.</summary>
     internal static string RejectionValueOf(CheckClause check, string name) =>
         RejectionForms.Resolve(check.RejectsExpr) is { Owner: null } form
-            ? $"{name}.{CommonEmitter.EscapeCSharpIdentifier(form.Variant)}"
+            ? $"{(CommonEmitter.MemberHides(name) ? ExpressionEmitter.QualifiedInEmittingModule(name) : name)}"
+              + $".{CommonEmitter.EscapeCSharpIdentifier(form.Variant)}"
             : ExpressionEmitter.Emit(check.RejectsExpr);
 
     /// <summary>

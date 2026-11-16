@@ -23,7 +23,9 @@ namespace Trulic.Compiler.Analysis;
 /// (<see cref="TransitionEmitter.ReservedCommandNames"/>), and a status
 /// column's <c>Name</c> and <c>Parse</c>
 /// (<see cref="UnionEmitter.ReservedStatusColumnNames"/>), so those names are
-/// held only by a declaration that generates them.
+/// held only by a declaration that generates them. So are the nested types
+/// the checks of an alias, a shape or an entity generate
+/// (<see cref="TypeEmitter.GeneratedTypeNames"/>).
 /// </summary>
 internal static class HostMemberNameAnalyzer
 {
@@ -56,6 +58,16 @@ internal static class HostMemberNameAnalyzer
                     + $"that type the member would hide the type's own name. Rename the {kind}.",
                     DiagnosticSeverity.Error,
                     declaration.Location);
+            else if (GeneratedByChecks(declaration).Contains(name))
+                yield return new Diagnostic(
+                    DiagnosticCodes.HostMemberName,
+                    $"{kind} `{name}` emits as a C# {form} that declares the nested type `{name}` "
+                    + (name == "CreateRejection"
+                        ? "because its checks name more than one owner"
+                        : "for the rejections its checks name inline")
+                    + $", and a type cannot declare a member of its own name. Rename the {kind}.",
+                    DiagnosticSeverity.Error,
+                    declaration.Location);
             foreach (var field in fields ?? [])
             {
                 if (string.Equals(field.Name, name, StringComparison.Ordinal))
@@ -69,6 +81,20 @@ internal static class HostMemberNameAnalyzer
                              reserved, field.Location) is { } refusal)
                     yield return refusal;
             }
+            // An example is a static member of the record's class.
+            var examples = declaration switch
+            {
+                ShapeDecl shape => shape.Examples,
+                EntityDecl entity => entity.Examples,
+                _ => (IReadOnlyList<ExampleBlock>)[],
+            };
+            foreach (var example in examples.Where(e => string.Equals(e.Name, name, StringComparison.Ordinal)))
+                yield return new Diagnostic(
+                    DiagnosticCodes.HostMemberName,
+                    $"the example `{example.Name}` of {kind} `{name}` has its owner's name, and on the host a member "
+                    + "may not share its type's name. Rename the example.",
+                    DiagnosticSeverity.Error,
+                    example.Location);
             // An inline case emits as a record of its own, whose payload
             // fields are its members.
             var cases = declaration switch
@@ -142,6 +168,16 @@ internal static class HostMemberNameAnalyzer
             UnionDecl union => (union.TypeParams, union.Transitions),
             _ => ([], null),
         };
+
+    /// <summary>The nested types the checks of an alias, a shape or an entity
+    /// add to the type it emits as (<see cref="TypeEmitter.GeneratedTypeNames"/>).</summary>
+    private static IEnumerable<string> GeneratedByChecks(AstNode declaration) => declaration switch
+    {
+        TypeAliasDecl alias => TypeEmitter.GeneratedTypeNames(alias.Name, alias.Checks),
+        ShapeDecl shape => TypeEmitter.GeneratedTypeNames(shape.Name, shape.Checks),
+        EntityDecl entity => TypeEmitter.GeneratedTypeNames(entity.Name, entity.Checks),
+        _ => [],
+    };
 
     /// <summary>The members a declaration's <c>transitions</c> block, or a
     /// block that governs it, adds to the type it emits as.</summary>
