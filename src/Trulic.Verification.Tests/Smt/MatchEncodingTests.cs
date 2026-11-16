@@ -937,6 +937,74 @@ public class MatchEncodingTests
                 .OrderBy(n => n, StringComparer.Ordinal).ToArray());
     }
 
+    /// <summary>
+    /// An arm the emitter drops as unreachable is not encoded (§3.15.12): a
+    /// pattern no rule checks there, or a table this tier does not read, cannot
+    /// refuse the claim, and the claim is proved or refuted on the live arms.
+    /// </summary>
+    [Theory]
+    [InlineData("Sink(3) => 1", "7", VerificationState.Verified)]
+    [InlineData("Sink(3) => 1", "8", VerificationState.Failed)]
+    [InlineData("> limit => 1", "7", VerificationState.Verified)]
+    [InlineData("> limit => 1", "8", VerificationState.Failed)]
+    [InlineData("> (match n { _ => n }) => 1", "7", VerificationState.Verified)]
+    [InlineData("> (match n { _ => n }) => 1", "8", VerificationState.Failed)]
+    [InlineData("> (table (n) { (_) => n }) => 1", "7", VerificationState.Verified)]
+    [InlineData("> (table (n) { (_) => n }) => 1", "8", VerificationState.Failed)]
+    public void ADeadArmInTheBody_IsNotEncoded(string arm, string value, VerificationState expected)
+    {
+        var run = Verify($$"""
+            module Match.DeadBody
+
+            pure Sink(k: Integer): Integer
+              verify "identity" { (1) == 1 }
+            {
+              return k;
+            }
+
+            pure Grade(n: Integer, limit: Integer): Integer
+              verify "any" { (3, 1) == 7 }
+              verify "every input" forall (n, limit) {
+                (n, limit) == {{value}}
+              }
+            {
+              return match n {
+                _ => 7
+                {{arm}}
+              };
+            }
+            """);
+
+        var result = Assert.Single(run.Results, r =>
+            r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
+        Assert.Equal(expected, result.State);
+    }
+
+    /// <summary>The same in the claim's own match: a dead arm whose pattern is
+    /// the subject keyword, which no live pattern may be (TRULIC2158).</summary>
+    [Theory]
+    [InlineData("+ k - k", VerificationState.Verified)]
+    [InlineData("+ k", VerificationState.Failed)]
+    public void ADeadArmInTheClaimsOwnMatch_IsNotEncoded(string tail, VerificationState expected)
+    {
+        var run = Verify($$"""
+            module Match.DeadClaim
+
+            pure Seed(): Integer
+              verify "rows" { () == 7 }
+              verify "claim" forall (k: Integer) where k >= 0 && k <= 1000 {
+                () == match 7 { _ => 7, it => 7 } {{tail}}
+              }
+            {
+              return 7;
+            }
+            """);
+
+        var result = Assert.Single(run.Results, r =>
+            r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
+        Assert.Equal(expected, result.State);
+    }
+
     // ---- harness ------------------------------------------------------------
 
     /// <summary>

@@ -128,6 +128,8 @@ public class SubjectApplicationArityGridTests
         new("table-pattern", h => $"{h.Lead} == match {h.Result} {{ x => table (x) {{ (X) => {h.Result}, (_) => {h.Result} }} }}", Pattern: true),
         new("list-pattern", h => $"{h.Lead} == match [{h.Result}] {{ [X] => {h.Result}, _ => {h.Result} }}", Pattern: true),
         new("comparison-pattern", h => $"{h.Lead} == match {h.Result} {{ > X => {h.Result}, _ => {h.Result} }}", Pattern: true),
+        new("list-with-match-pattern", h => $"{h.Lead} == match [{h.Result}] {{ [X, (match 1 {{ _ => 1 }})] => {h.Result}, _ => {h.Result} }}", Pattern: true),
+        new("dead-list-with-match-pattern", h => $"{h.Lead} == match [{h.Result}] {{ _ => {h.Result}, [X, (match 1 {{ _ => 1 }})] => {h.Result} }}", Pattern: true, Dead: true),
         new("dead-pattern", h => $"{h.Lead} == match {h.Result} {{ _ => {h.Result}, X => {h.Result} }}", Pattern: true, Dead: true),
         new("dead-payload-pattern", h => $"{h.Lead} == match Some({h.Result}) {{ _ => {h.Result}, Some(X) => {h.Result} }}", Pattern: true, Dead: true),
         new("dead-list-pattern", h => $"{h.Lead} == match [{h.Result}] {{ _ => {h.Result}, [X] => {h.Result} }}", Pattern: true, Dead: true),
@@ -200,8 +202,8 @@ public class SubjectApplicationArityGridTests
             .GroupBy(outcome => outcome)
             .ToDictionary(group => group.Key, group => group.Count());
         Assert.Equal(11, Applications.Length);
-        Assert.Equal(25, Positions.Length);
-        Assert.Equal(new Dictionary<string, int> { ["clean"] = 90, ["refused"] = 173 }, outcomes);
+        Assert.Equal(27, Positions.Length);
+        Assert.Equal(new Dictionary<string, int> { ["clean"] = 101, ["refused"] = 184 }, outcomes);
     }
 
     /// <summary>

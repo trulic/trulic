@@ -2321,9 +2321,13 @@ internal sealed class SmtExprEncoder
         // arm's pattern (unless it matches every subject) and its guard.
         var conditionLines = new List<int>(match.Arms.Count);
 
-        for (var armIndex = 0; armIndex < match.Arms.Count; armIndex++)
+        // The arms the emitter keeps: an arm it drops as unreachable never
+        // runs, so nothing in it is encoded or refused (§3.15.12).
+        var liveArms = PatternAnalysis?.AnalysisOwning(match) is { } owner
+            ? MatchArmSubsumption.LiveArms(match, owner)
+            : MatchArmSubsumption.LiveArms(match);
+        foreach (var (arm, armIndex) in liveArms)
         {
-            var arm = match.Arms[armIndex];
             var bindings = new Dictionary<string, Expr>(StringComparer.Ordinal);
             var pattern = PatternPredicate(arm.Pattern, subject, bindings);
             var armEnv = bindings.Count == 0 ? env : ChildEnvironment(env, bindings);

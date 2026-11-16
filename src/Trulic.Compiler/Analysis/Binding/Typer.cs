@@ -3487,6 +3487,8 @@ internal sealed partial class Typer
 
         private void Match(MatchExpr match, ImmutableDictionary<string, Symbol> env, BoundType? expected)
         {
+            // A match inside a dead arm is dead as a whole; restore that state on the way out.
+            var outerDead = _deadArm;
             typer._keepsOption.Add(match.Subject);
             var subject = Value(match.Subject, env, null);
             // Over a call that can reject (§4.2), an arm names a kind of the
@@ -3555,7 +3557,7 @@ internal sealed partial class Typer
                 Pattern(context.Arm.Pattern, context.Subject, context.Binders, context.Site);
                 _kindArmOf = null;
             }
-            _deadArm = false;
+            _deadArm = outerDead;
             foreach (var context in contexts)
             {
                 var arm = context.Arm;
@@ -3623,6 +3625,7 @@ internal sealed partial class Typer
 
         private void Table(TableExpr table, ImmutableDictionary<string, Symbol> env, BoundType? expected)
         {
+            var outerDead = _deadArm;
             var columns = table.InputVars.Select(input => Value(input, env, null)).ToList();
             var holeSlot = expected;
             var untyped = new List<(AstNode, ImmutableDictionary<string, Symbol>, int, int)>();
@@ -3657,7 +3660,7 @@ internal sealed partial class Typer
                 _deadArm = true;
                 CellPatterns(row, context.Binders, context.Site);
             }
-            _deadArm = false;
+            _deadArm = outerDead;
             foreach (var row in table.Rows.OrderBy(row => HoleShaped(row.Result)))
             {
                 if (expected is null && HoleShaped(row.Result))

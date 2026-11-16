@@ -165,6 +165,8 @@ public class PatternFitE2ETests
     [InlineData("Sink(3) => 1")]
     [InlineData("[3] => 1")]
     [InlineData("> limit => 1")]
+    [InlineData("> (match n { _ => n }) => 1")]
+    [InlineData("> (table (n) { (_) => n }) => 1")]
     public void ANonConstantPatternInADeadArm_IsNotChecked(string arm)
     {
         var subject = arm.StartsWith('[') ? "[n]" : "n";
@@ -185,5 +187,30 @@ public class PatternFitE2ETests
             }
             """], withActual: true);
         Assert.Equal(["identity: Pass", "any: Pass"], rows);
+    }
+
+    /// <summary>
+    /// The same operands in a live arm are one TRULIC2158, at the operand: the
+    /// nested <c>match</c> or <c>table</c> they hold types its own dead arms and
+    /// leaves the enclosing arm's state as it found it.
+    /// </summary>
+    [Theory]
+    [InlineData("> (match n { _ => n }) => 1")]
+    [InlineData("> (table (n) { (_) => n }) => 1")]
+    public void ANonConstantOperandInALiveArm_IsOneErrorAtIt(string arm)
+    {
+        var error = Assert.Single(Errors($$"""
+            module Test.Fit
+            pure Grade(n: Integer): Integer
+              verify "any" { (3) == 0 }
+            {
+              return match n {
+                {{arm}}
+                _ => 0
+              };
+            }
+            """));
+        Assert.Equal(DiagnosticCodes.PatternOperandNotConstant, error.Code);
+        Assert.Equal((6, 8), (error.Location.Line, error.Location.Column));
     }
 }
