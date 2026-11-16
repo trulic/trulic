@@ -1393,31 +1393,47 @@ public class DeclaredTypeSlotE2ETests
     /// has no common type, as a list of each has none: no container converts
     /// to one of another element (§3.6). The refusal is at the second result,
     /// in either order, for a map, a map in an <c>Option</c> or a
-    /// <c>List</c>, and a map of a list. <c>X</c> stands for the element.</summary>
+    /// <c>List</c>, and a map of a list. <c>X</c> stands for the element.
+    /// An untyped map literal of the shape is a map of it too
+    /// (<paramref name="literal"/>, in the first branch): it built before
+    /// this rule reached maps, and stating the type keeps it building.</summary>
     [Theory]
-    [InlineData("Map<String, X>", "Map<String, X> { \"k\": Bill.Ex }")]
-    [InlineData("Option<Map<String, X>>", "Some(Map<String, X> { \"k\": Bill.Ex })")]
-    [InlineData("List<Map<String, X>>", "[Map<String, X> { \"k\": Bill.Ex }]")]
-    [InlineData("Map<String, List<X>>", "Map<String, List<X>> { \"k\": [Bill.Ex] }")]
-    public void StoredMapsOfAShapeAndOfItsTrait_AreRefused(string container, string value)
+    [InlineData("Map<String, X>", "Map<String, X> { \"k\": Bill.Ex }", null)]
+    [InlineData("Option<Map<String, X>>", "Some(Map<String, X> { \"k\": Bill.Ex })", null)]
+    [InlineData("List<Map<String, X>>", "[Map<String, X> { \"k\": Bill.Ex }]", null)]
+    [InlineData("Map<String, List<X>>", "Map<String, List<X>> { \"k\": [Bill.Ex] }", null)]
+    [InlineData("Map<String, X>", "Map<String, X> { \"k\": Bill.Ex }", "Map { \"k\": Bill.Ex }")]
+    public void StoredMapsOfAShapeAndOfItsTrait_AreRefused(string container, string value, string? literal)
     {
-        foreach (var (first, other) in new[] { ("Bill", "Totalled"), ("Totalled", "Bill") })
+        var orders = literal is null ? new[] { ("Bill", "Totalled"), ("Totalled", "Bill") } : new[] { ("Bill", "Totalled") };
+        foreach (var (first, other) in orders)
         {
             var (firstType, otherType) = (container.Replace("X", first, StringComparison.Ordinal), container.Replace("X", other, StringComparison.Ordinal));
             AssertRefused("module App\ntrait Totalled {\n  Total: Integer\n}\n"
                 + "shape Bill : Totalled {\n  Total: Integer\n  example Ex { Total: 3 }\n}\n"
                 + $"pure F(p: Boolean, a: {firstType}, b: {otherType}): Integer\n"
                 + $"  verify \"v\" {{ (true, {value.Replace("X", first, StringComparison.Ordinal)}, {value.Replace("X", other, StringComparison.Ordinal)}) == 0 }}\n"
-                + "{\n  let v = if (p) { a } else { b };\n  return 0;\n}\n",
+                + $"{{\n  let v = if (p) {{ {literal ?? "a"} }} else {{ b }};\n  return 0;\n}}\n",
                 DiagnosticCodes.DeclaredTypeMismatch,
                 $"The branches of this `if` give `{firstType}` and `{otherType}`, which have no common type: "
                 + (first == "Totalled"
                     ? "`Totalled` is a trait, and a trait value converts to no type that declares it. "
                     : "`Bill` and `Totalled` are different declarations, and a declared type converts to no other. ")
                 + "Nothing here states the type the value fills. Make every branch give one type, or state the type, as `let v: T = …` does.",
-                (12, 31));
+                (12, 30 + (literal ?? "a").Length));
         }
     }
+
+    /// <summary>The literal form refused above builds where a <c>let</c>
+    /// states the trait map: each result lands at that slot.</summary>
+    [Fact]
+    public void AnUntypedMapLiteralOfAShapeAtAStatedMapOfItsTrait_Runs() =>
+        AssertRowsPass("module App\ntrait Totalled {\n  Total: Integer\n}\n"
+            + "shape Bill : Totalled {\n  Total: Integer\n  example Ex { Total: 3 }\n}\n"
+            + "pure F(p: Boolean, t: Map<String, Totalled>): Integer\n"
+            + "  verify \"literal\" { (true, Map<String, Totalled> { }) == 1 }\n"
+            + "  verify \"stored\" { (false, Map<String, Totalled> { }) == 0 }\n"
+            + "{\n  let v: Map<String, Totalled> = if (p) { Map { \"k\": Bill.Ex } } else { t };\n  return v.Length;\n}\n");
 
     /// <summary>Two stored maps of built-ins that join at no type name the
     /// layer where they part, as two lists do: the value where the keys
