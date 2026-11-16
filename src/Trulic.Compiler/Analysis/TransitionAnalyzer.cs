@@ -341,13 +341,14 @@ public static class TransitionAnalyzer
                 continue;
             return new Diagnostic(
                 DiagnosticCodes.MixedTransitionRejectionUnions,
-                $"the `transitions on {transitions.TargetField}` block of {declKind} '{declName}' rejects {own.Name}, but union '{union}' "
-                    + $"rejects {inherited.Name} in the transitions the block takes over; a transition block rejects a "
-                    + "single error union, so its helpers share one typed error channel",
+                $"the `transitions on {transitions.TargetField}` block of {declKind} '{declName}' rejects "
+                    + $"{TransitionRejections.Spelling(own, analysis)}, but union '{union}' rejects "
+                    + $"{TransitionRejections.Spelling(inherited, analysis)} in the transitions the block takes over; a transition "
+                    + "block rejects a single error union, so its helpers share one typed error channel",
                 DiagnosticSeverity.Error,
                 payload.Location)
             {
-                Help = $"reject a member of '{inherited.Name}' here, as the union's transitions do",
+                Help = $"reject a member of '{TransitionRejections.Spelling(inherited, analysis)}' here, as the union's transitions do",
             };
         }
         return null;

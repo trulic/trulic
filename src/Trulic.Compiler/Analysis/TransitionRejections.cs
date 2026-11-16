@@ -160,11 +160,15 @@ internal static class TransitionRejections
     };
 
     /// <summary>The names the static payloads of a block write as their
-    /// owner, after the union's a decorating block passes on: what the
-    /// transition rules check names a declared error in scope.</summary>
+    /// owner: what the transition rules check names a declared error in
+    /// scope. A channel its union lends is a declaration the union's module
+    /// judged (<see cref="LentError"/>), so its name is checked only where no
+    /// declaration answered it.</summary>
     internal static IReadOnlyList<string> WrittenOwnerNames(TransitionsBlock block, ModuleAnalysis analysis)
     {
-        var names = block.LentErrorUnion is { } lent ? new List<string> { lent } : new List<string>();
+        var names = block.LentErrorUnion is { Length: > 0 } lent && block.LentErrorModule is null
+            ? new List<string> { lent }
+            : new List<string>();
         foreach (var payload in RejectionPayloads(block))
             if (!ReadsAValue(payload, analysis.Typed) && ErrorUnionOf(payload) is { } name && !names.Contains(name))
                 names.Add(name);

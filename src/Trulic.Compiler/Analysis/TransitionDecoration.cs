@@ -49,7 +49,7 @@ public static class TransitionDecoration
     public static IReadOnlyList<ModuleDiagnostic> Check(IReadOnlyList<ModuleDecl> modules)
     {
         var diagnostics = new List<ModuleDiagnostic>(
-            Refusals(modules).Select(refusal => new ModuleDiagnostic(refusal.Governor.Module.Name, refusal.Diagnostic)));
+            Refusals(modules, new UnionAnalyses(modules)).Select(refusal => new ModuleDiagnostic(refusal.Governor.Module.Name, refusal.Diagnostic)));
 
         // A clauses-only member where no union declares the graph has no
         // arrows to add to.
@@ -78,7 +78,7 @@ public static class TransitionDecoration
     /// the block's governor. <see cref="Expand"/> leaves a refused block out,
     /// so a refusal is the only diagnostic it raises.</summary>
     private static IEnumerable<(TransitionOwnership.Governor Governor, Diagnostic Diagnostic)> Refusals(
-        IReadOnlyList<ModuleDecl> modules)
+        IReadOnlyList<ModuleDecl> modules, UnionAnalyses analyses)
     {
         var lookup = UfcsRewriter.BuildModuleLookup(modules);
         foreach (var (union, governors) in Decorations(modules))
@@ -88,7 +88,7 @@ public static class TransitionDecoration
             if (union.Transitions!.Decorated)
                 continue;
             for (var index = 0; index < governors.Count; index++)
-                foreach (var diagnostic in Refusals(union, governors, index, lookup))
+                foreach (var diagnostic in Refusals(union, governors, index, lookup, analyses))
                     yield return (governors[index], diagnostic);
         }
     }
@@ -97,7 +97,8 @@ public static class TransitionDecoration
         UnionDecl union,
         IReadOnlyList<TransitionOwnership.Governor> governors,
         int index,
-        IReadOnlyDictionary<string, ModuleDecl> lookup)
+        IReadOnlyDictionary<string, ModuleDecl> lookup,
+        UnionAnalyses analyses)
     {
         static Diagnostic Error(string code, string message, SourceLocation location, string? help = null) =>
             new(code, message, DiagnosticSeverity.Error, location) { Help = help };
@@ -191,24 +192,31 @@ public static class TransitionDecoration
         // union's rejections, so the shape's module spells their types: each
         // must name there what it names in the union's module. (The union's
         // guards and checks are not read on the shape: its entry runs them
-        // through the union's.)
+        // through the union's.) A value the union rejects with lends the
+        // declared error its type is, which the shape's entries spell from
+        // its module, so no import is owed; a type of that name in the
+        // shape's module would still read as it, and is refused as for a
+        // static owner (D42).
         var reported = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var (entry, what, typeName) in LentTypeNames(graph.Entries))
+        foreach (var (entry, what, typeName, lentFrom) in LentTypeNames(graph.Entries, analyses.For(governor.UnionModule)))
         {
             var simple = typeName.Contains('.') ? typeName[(typeName.LastIndexOf('.') + 1)..] : typeName;
-            if (VariantDomains.TypeDeclaringModule(governor.UnionModule, simple, lookup) is not { } declaring)
+            var declaringName = lentFrom ?? VariantDomains.TypeDeclaringModule(governor.UnionModule, simple, lookup)?.Name;
+            if (declaringName is null)
                 continue;
             var seenThere = VariantDomains.TypeDeclaringModule(governor.Module, simple, lookup);
-            if (seenThere?.Name == declaring.Name || !reported.Add(simple))
+            if (seenThere?.Name == declaringName || lentFrom is not null && seenThere is null || !reported.Add(simple))
                 continue;
             yield return Error(DiagnosticCodes.UndefinedType,
                 $"the `transitions on {block.TargetField}` block of {owner} takes over transition '{entry.Name}' of union '{union.Name}', "
-                    + $"whose {what} names '{simple}' of module '{declaring.Name}'; "
+                    + $"whose {what} {(lentFrom is null ? "names" : "rejects with")} '{simple}' of module '{declaringName}'; "
                     + (seenThere is null
                         ? $"module '{governor.Module.Name}' does not import it, and the shape's entries name it"
                         : $"in module '{governor.Module.Name}' '{simple}' is the one module '{seenThere.Name}' declares"),
                 block.Location,
-                $"import it: `import {declaring.Name} {{ {simple} }}`");
+                lentFrom is null
+                    ? $"import it: `import {declaringName} {{ {simple} }}`"
+                    : $"rename the '{simple}' module '{governor.Module.Name}' declares");
         }
 
         // The shape's clauses reject the error the union's transitions do, so
@@ -219,10 +227,13 @@ public static class TransitionDecoration
 
     /// <summary>The type names the shape's entries take from the union's
     /// block: a parameter's type and its arguments (creation transitions
-    /// excepted, which the shape does not take) and the error union of each
-    /// rejection, with the clause that names each.</summary>
-    private static IEnumerable<(TransitionEntry Entry, string What, string TypeName)> LentTypeNames(
-        IReadOnlyList<TransitionEntry> entries)
+    /// excepted, which the shape does not take) and the error of each
+    /// rejection, with the clause that names each. A static owner is its
+    /// name; a value the binder reads in the union's module
+    /// (<paramref name="unionAnalysis"/>) is the declared error its type is,
+    /// with the module that declares it.</summary>
+    private static IEnumerable<(TransitionEntry Entry, string What, string TypeName, string? LentFrom)> LentTypeNames(
+        IReadOnlyList<TransitionEntry> entries, Func<ModuleAnalysis> unionAnalysis)
     {
         static IEnumerable<string> Names(TypeRef type) => type.TypeArgs.SelectMany(Names).Prepend(type.Name);
         foreach (var entry in entries)
@@ -230,12 +241,38 @@ public static class TransitionDecoration
             if (!entry.IsCreation)
                 foreach (var parameter in entry.Params)
                     foreach (var name in Names(parameter.Type))
-                        yield return (entry, $"parameter '{parameter.Name}'", name);
+                        yield return (entry, $"parameter '{parameter.Name}'", name, null);
             var payloads = entry.Arrows.SelectMany(a => a.Checks.Select(c => c.RejectsExpr))
                 .Concat(entry.OtherwiseRejects is { } otherwise ? [otherwise] : []);
             foreach (var payload in payloads)
+            {
+                var what = $"`rejects {CodeGen.TrulicExpressionFormatter.Format(payload)}`";
                 if (TransitionRejections.ErrorUnionOf(payload) is { } name)
-                    yield return (entry, $"`rejects {CodeGen.TrulicExpressionFormatter.Format(payload)}`", name);
+                    yield return (entry, what, name, null);
+                else if (TransitionRejections.ErrorOf(payload, unionAnalysis()) is { DeclaringModule: { } module } error)
+                    yield return (entry, what, error.Name, module);
+            }
+        }
+    }
+
+    /// <summary>The analysis of each union module one pass reads, built once
+    /// and only for a union whose block is read.</summary>
+    private sealed class UnionAnalyses(IReadOnlyList<ModuleDecl> modules)
+    {
+        private readonly Dictionary<ModuleDecl, ModuleAnalysis> _built = new(ModuleReference.Instance);
+
+        public Func<ModuleAnalysis> For(ModuleDecl module) => () =>
+        {
+            if (!_built.TryGetValue(module, out var analysis))
+                _built[module] = analysis = ModuleAnalysis.Build(module, modules);
+            return analysis;
+        };
+
+        private sealed class ModuleReference : IEqualityComparer<ModuleDecl>
+        {
+            public static readonly ModuleReference Instance = new();
+            public bool Equals(ModuleDecl? x, ModuleDecl? y) => ReferenceEquals(x, y);
+            public int GetHashCode(ModuleDecl obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
         }
     }
 
@@ -291,7 +328,8 @@ public static class TransitionDecoration
     /// </summary>
     public static IReadOnlyList<ModuleDecl> Expand(IReadOnlyList<ModuleDecl> modules)
     {
-        var refused = new HashSet<AstNode>(Refusals(modules).Select(r => r.Governor.Host), ByReference.Instance);
+        var analyses = new UnionAnalyses(modules);
+        var refused = new HashSet<AstNode>(Refusals(modules, analyses).Select(r => r.Governor.Host), ByReference.Instance);
         var replacements = new Dictionary<AstNode, AstNode>(ByReference.Instance);
         foreach (var (union, governors) in Decorations(modules))
         {
@@ -300,10 +338,10 @@ public static class TransitionDecoration
             replacements[union] = union with { Transitions = union.Transitions with { Decorated = true } };
             // The union's block is judged where it is written, so a value it
             // rejects with lends the declared error its type is.
-            var lent = TransitionRejections.RejectionPayloads(union.Transitions).Any()
-                ? TransitionRejections.BlockError(union.Transitions, ModuleAnalysis.Build(governors[0].UnionModule, modules))
-                : null;
             var lends = TransitionRejections.RejectionPayloads(union.Transitions).Any();
+            var lent = lends
+                ? TransitionRejections.BlockError(union.Transitions, analyses.For(governors[0].UnionModule)())
+                : null;
             foreach (var governor in governors)
             {
                 var block = TransitionOwnership.BlockOf(governor.Host)!;

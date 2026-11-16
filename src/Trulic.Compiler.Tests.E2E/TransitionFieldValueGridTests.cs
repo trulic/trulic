@@ -586,6 +586,172 @@ public sealed class TransitionFieldValueGridTests
     }
 
     /// <summary>
+    /// A union in one module whose block rejects with a parameter's value lends
+    /// the declared error its type is (P.C's <c>Fault</c>) to a decorating
+    /// shape in another module (O-R9, D42). The decorator owes no import of
+    /// it: the generated code spells it from its module (none; a clause that
+    /// rejects with a field value of the same error). A type of its name in
+    /// the decorator (a private or a public error, a shape, an enum) would
+    /// read as it, so it is TRULIC2001 at the block, as it is for a static
+    /// lend (the two static rows).
+    /// </summary>
+    [Theory]
+    [InlineData("value", "none")]
+    [InlineData("value", "clause")]
+    [InlineData("value", "private error")]
+    [InlineData("value", "public error")]
+    [InlineData("value", "shape")]
+    [InlineData("value", "enum")]
+    [InlineData("static", "shape")]
+    [InlineData("static", "public error")]
+    public void AUnionLend_AcrossModules_FollowsOneCollisionRule(string lend, string decorator)
+    {
+        const string library = "module P.C\n\nerror Fault {\n  Bad\n  Worse\n}\n\nshape Holder {\n  Bad: Fault\n}\n";
+        var written = lend == "value" ? "k.Bad" : "Fault.Bad";
+        var rejected = lend == "value" ? "Fault.Worse" : "Fault.Bad";
+        var union = string.Join("\n", [
+            "module P.A", "", "import P.C", "", "union Phase {", "  Draft", "  Paid", "", "  transitions {", "    init Draft",
+            "    Pay(k: Holder, at: Integer) {", "      Draft => Paid when at > 0", $"      otherwise rejects {written}", "    }", "",
+            "    verify \"u\" {", "      Pay(Draft, Holder { Bad: Fault.Worse }, 1) is Paid",
+            $"      Pay(Draft, Holder {{ Bad: Fault.Worse }}, 0) rejects {rejected}", "    }", "  }", "}", ""]);
+        var own = decorator switch
+        {
+            "private error" => "private error Fault {\n  X\n}\n",
+            "public error" => "error Fault {\n  X\n}\n",
+            "shape" => "shape Fault {\n  X: Integer\n}\n",
+            "enum" => "enum Fault { A, B }\n",
+            _ => "",
+        };
+        const string order = "Order { St: Phase.Draft, H: Holder { Bad: Cx.Fault.Bad }, Paid: 0 }";
+        const string holder = "Holder { Bad: Cx.Fault.Worse }";
+        var lines = new List<string>
+        {
+            "module P.B", "", "import P.A { Phase }", decorator == "clause" ? "import P.C as Cx" : "import P.C as Cx { Holder }", "", own,
+            "shape Order {", "  St: Phase", "  H: Holder", "  Paid: Integer", "", "  transitions on St {",
+        };
+        if (decorator == "clause")
+            lines.AddRange(["    Pay(amount: Integer)", "      check amount != 7 rejects H.Bad", "      with { Paid: amount }", ""]);
+        lines.Add("    verify \"o\" {");
+        var rows = new Dictionary<int, VerificationState>();
+        void Row(string text)
+        {
+            lines.Add(text);
+            rows[lines.Count] = VerificationState.Verified;
+        }
+        if (decorator == "clause")
+        {
+            Row($"      Pay({order}, {holder}, 1, 5) is {{ St: Phase.Paid, Paid: 5 }}");
+            Row($"      Pay({order}, {holder}, 0, 5) rejects Cx.Fault.Worse");
+            Row($"      Pay({order}, {holder}, 1, 7) rejects Cx.Fault.Bad");
+        }
+        else
+            Row($"      Pay({order}, {holder}, 1) is {{ St: Phase.Paid }}");
+        lines.AddRange(["    }", "  }", "}", ""]);
+        var decorating = string.Join("\n", lines);
+        var analysed = SemanticAnalyzer.Analyze([TrulicParser.Parse(library), TrulicParser.Parse(union), TrulicParser.Parse(decorating)]);
+        var errors = analysed.Diagnostics.Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code} {d.Message}").ToList();
+        if (decorator is not ("none" or "clause"))
+        {
+            Assert.Equal(
+                [$"TRULIC2001 the `transitions on St` block of shape 'Order' takes over transition 'Pay' of union 'Phase', whose "
+                    + $"`rejects {written}` {(lend == "value" ? "rejects with" : "names")} 'Fault' of module 'P.C'; in module 'P.B' "
+                    + "'Fault' is the one module 'P.B' declares"],
+                errors);
+            return;
+        }
+        Assert.Empty(errors);
+        var trees = CodeGenPipeline.EmitProject(analysed.Modules, ["C.trulic", "A.trulic", "B.trulic"], config: null)
+            .Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)).ToList();
+        var ran = CompileAndRun(trees, "TransitionUnionLendAcross_");
+        Assert.Equal(["2 Verified"], ran["A"].Values.GroupBy(v => v).Select(g => $"{g.Count()} {g.Key}"));
+        Assert.Equal(
+            rows.OrderBy(r => r.Key).Select(r => $"{r.Key} {r.Value}"),
+            ran["B"].OrderBy(r => r.Key).Select(r => $"{r.Key} {r.Value}"));
+    }
+
+    /// <summary>
+    /// A decorating clause that rejects with another module's error of the
+    /// lent error's name (O-R12): neither is a name the decorator writes, so
+    /// the TRULIC2056 message spells each from its module and the two read
+    /// apart.
+    /// </summary>
+    [Fact]
+    public void TwoErrorsOfOneName_ReadApartInTheDecoratingMessage()
+    {
+        var modules = new[]
+        {
+            "module P.C\n\nerror Fault {\n  Bad\n  Worse\n}\n\nshape Holder {\n  Bad: Fault\n}\n",
+            "module P.D\n\nerror Fault {\n  X\n}\n\nshape Box2 {\n  Bad: Fault\n}\n",
+            string.Join("\n", [
+                "module P.A", "", "import P.C", "", "union Phase {", "  Draft", "  Paid", "", "  transitions {", "    init Draft",
+                "    Pay(k: Holder, at: Integer): Draft => Paid", "      check at > 0 rejects k.Bad", "  }", "}", ""]),
+            string.Join("\n", [
+                "module P.B", "", "import P.A { Phase }", "import P.C as Cx { Holder }", "import P.D as Dy { Box2 }", "",
+                "shape Order {", "  St: Phase", "  H: Box2", "  Paid: Integer", "", "  transitions on St {",
+                "    Pay(amount: Integer)", "      check amount != 7 rejects H.Bad", "      with { Paid: amount }", "  }", "}", ""]),
+        };
+        var errors = SemanticAnalyzer.Analyze(modules.Select(TrulicParser.Parse).ToList()).Diagnostics
+            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error).Select(d => $"{d.Code} {d.Message}").ToList();
+        Assert.Equal(
+            ["TRULIC2056 the `transitions on St` block of shape 'Order' rejects P.D.Fault, but union 'Phase' rejects P.C.Fault "
+                + "in the transitions the block takes over; a transition block rejects a single error union, so its helpers "
+                + "share one typed error channel"],
+            errors);
+    }
+
+    /// <summary>
+    /// A field itself is a value (O-R11): <c>otherwise rejects Err</c> over
+    /// <c>Err: Fault</c> rejects with the <c>Fault</c> it holds and runs; over
+    /// <c>Err: Integer</c> it is TRULIC2103.
+    /// </summary>
+    [Theory]
+    [InlineData("Fault", "Fault.Worse")]
+    [InlineData("Integer", "3")]
+    public void AFieldItself_IsJudgedByItsType(string type, string held)
+    {
+        var lines = new List<string>
+        {
+            "module P.Bare", "", "error Fault {", "  Bad", "  Worse", "}", "",
+            "shape Box {", $"  Err: {type}", "  N: Integer", "", "  transitions {", $"    init {{ Err: {held}, N: 0 }}", "",
+            "    Go(n: Integer) {", "      _ => with { N: n } when n != 7", "      otherwise rejects Err", "    }", "",
+            "    verify \"go\" {",
+        };
+        var rows = new Dictionary<int, VerificationState>();
+        void Row(string text, VerificationState state)
+        {
+            lines.Add(text);
+            rows[lines.Count] = state;
+        }
+        var legal = type == "Fault";
+        if (legal)
+        {
+            Row($"      Go(Box {{ Err: {held}, N: 0 }}, 1) is {{ N: 1 }}", VerificationState.Verified);
+            Row($"      Go(Box {{ Err: {held}, N: 0 }}, 7) rejects Fault.Worse", VerificationState.Verified);
+            Row($"      Go(Box {{ Err: {held}, N: 0 }}, 7) rejects Fault.Bad", VerificationState.Failed);
+        }
+        lines.AddRange(["    }", "  }", "}", ""]);
+        var analysed = SemanticAnalyzer.Analyze([TrulicParser.Parse(string.Join("\n", lines))]);
+        var errors = analysed.Diagnostics.Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code} {d.Message}").ToList();
+        if (!legal)
+        {
+            Assert.Equal(
+                ["TRULIC2103 Rejection 'Err' in transition 'Go' reads its field 'Err', a value of type 'Integer', which is not a "
+                    + "declared error; a transition rejects with a declared error."],
+                errors);
+            return;
+        }
+        Assert.Empty(errors);
+        var trees = CodeGenPipeline.EmitProject(analysed.Modules, ["Bare.trulic"], config: null)
+            .Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)).ToList();
+        var ran = CompileAndRun(trees, "TransitionBareField_");
+        Assert.Equal(
+            rows.OrderBy(r => r.Key).Select(r => $"{r.Key} {r.Value}"),
+            ran["Bare"].OrderBy(r => r.Key).Select(r => $"{r.Key} {r.Value}"));
+    }
+
+    /// <summary>
     /// The H-R12 repros as their authors spelled them: a holder and its error
     /// in a library imported for the holder alone, the value written through
     /// the import alias or the library's path. The block's error is the
