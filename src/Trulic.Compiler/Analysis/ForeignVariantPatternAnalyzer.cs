@@ -1216,7 +1216,7 @@ public static class ForeignVariantPatternAnalyzer
         var claimed = verdict.Owners[0];
         var claimText = verdict.ClaimIsSubjectUnion
             ? $"'{claimed}' — the declared union of {subjectText}"
-            : $"'{claimed}', the union the pattern names";
+            : $"'{claimed}', the {(verdict.ClaimIsAType ? "type" : "union")} the pattern names";
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.UnknownVariantPattern,
             $"Pattern '{variant}' is not a variant of {claimText}. " +
@@ -1407,6 +1407,11 @@ public static class ForeignVariantPatternAnalyzer
         /// re-qualifying cannot help.</summary>
         public bool NameCollision { get; }
 
+        /// <summary>Whether the owner an UNKNOWN pattern claims is an alias's
+        /// or a record's own rejections, so the message calls it a type, not
+        /// a union.</summary>
+        public bool ClaimIsAType { get; private init; }
+
         public static readonly Verdict Silent =
             new(VerdictKind.Silent, [], string.Empty, claimIsSubjectUnion: false, nameCollision: false);
 
@@ -1414,8 +1419,12 @@ public static class ForeignVariantPatternAnalyzer
             IReadOnlyList<string> owners, string subjectLabel, bool nameCollision) =>
             new(VerdictKind.Foreign, owners, subjectLabel, claimIsSubjectUnion: false, nameCollision);
 
-        public static Verdict Unknown(string claimedUnion, string subjectLabel, bool claimIsSubjectUnion) =>
-            new(VerdictKind.Unknown, [claimedUnion], subjectLabel, claimIsSubjectUnion, nameCollision: false);
+        public static Verdict Unknown(
+            string claimedUnion, string subjectLabel, bool claimIsSubjectUnion, bool claimIsAType = false) =>
+            new(VerdictKind.Unknown, [claimedUnion], subjectLabel, claimIsSubjectUnion, nameCollision: false)
+            {
+                ClaimIsAType = claimIsAType,
+            };
 
         public static Verdict NonUnion(string qualifier) =>
             new(VerdictKind.NonUnionQualifier, [qualifier], string.Empty, claimIsSubjectUnion: false, nameCollision: false);
@@ -1494,7 +1503,7 @@ public static class ForeignVariantPatternAnalyzer
                     : Verdict.Foreign(
                         [Label(owner, collision)], Label(subjectUnion, collision), collision);
             return Verdict.Unknown(
-                Label(owner, collision), Label(subjectUnion, collision), sameDeclaration);
+                Label(owner, collision), Label(subjectUnion, collision), sameDeclaration, owner.IsAliasRejection);
         }
 
         if (subjectUnion.Declares(variant))

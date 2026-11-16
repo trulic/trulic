@@ -680,6 +680,131 @@ public sealed class ForeignRejectionOwnerGridTests
             errors);
     }
 
+    private const string CodeOfTwoRejections = """
+        type Code: Integer
+          check value > 0 rejects Low
+          check value < 1000 rejects High
+          verify "code" {
+            (1) == 1
+            (0) rejects Low
+            (1000) rejects High
+          }
+
+        type Other: Integer
+          check value < 100 rejects Big
+          check value > 0 rejects Code.Low
+          verify "other" {
+            (1) == 1
+            (0) rejects Code.Low
+            (100) rejects Big
+          }
+
+        """;
+
+    /// <summary>
+    /// An owner that declares more rejections than the alias's checks name
+    /// is narrowed to the ones they name: the handling form over the alias
+    /// takes <c>Code.Low</c> and runs.
+    /// </summary>
+    [Fact]
+    public void AnOwnerOfMoreRejections_IsHandledForTheOnesTheChecksName()
+    {
+        var (_, rows) = CompileAndRun(
+        [
+            $$"""
+            module Fro.An
+
+            {{CodeOfTwoRejections}}pure G(i: Integer): Integer
+              verify "g" {
+                (5) == 5
+                (0) == -1
+                (100) == -2
+              }
+            {
+              return match Other(i) {
+                Code.Low => -1
+                Other.Big => -2
+                o => o.Value
+              };
+            }
+            """,
+        ]);
+        Assert.Equal(Enumerable.Repeat("Pass", 9), rows);
+    }
+
+    /// <summary>
+    /// An arm that names a rejection the owner declares and the alias's
+    /// checks never name can never match (TRULIC2100), and the message names
+    /// the ones the checks name.
+    /// </summary>
+    [Fact]
+    public void AnArmNamingARejectionTheChecksNeverName_CanNeverMatch()
+    {
+        var source = $$"""
+            module Fro.An
+
+            {{CodeOfTwoRejections}}pure G(i: Integer): Integer
+              verify "g" {
+                (5) == 5
+                (0) == -1
+                (100) == -2
+              }
+            {
+              return match Other(i) {
+                Code.Low => -1
+                Code.High => -3
+                Other.Big => -2
+                o => o.Value
+              };
+            }
+            """;
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => (d.Code, d.Message))
+            .ToList();
+        Assert.Equal(
+            [("TRULIC2100", "Pattern 'High' names a member of 'Code' that match subject 'Other(i)' never rejects with; "
+                + "it rejects with Low. The arm can never match; name one of those or remove it.")],
+            errors);
+    }
+
+    /// <summary>
+    /// A kind an alias's own rejections do not hold, named through the alias
+    /// over a subject of a union, is TRULIC2100, and the message calls the
+    /// alias the type the pattern names, not a union.
+    /// </summary>
+    [Fact]
+    public void AnArmNamingAKindTheAliasDoesNotReject_CallsTheAliasAType()
+    {
+        var source = $$"""
+            module Fro.An
+
+            {{Code}}union Shape {
+              Low
+              High
+            }
+
+            pure G(s: Shape): Integer
+              verify "g" {
+                (Shape.Low) == 0
+              }
+            {
+              return match s {
+                Code.High => 1
+                _ => 0
+              };
+            }
+            """;
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => (d.Code, d.Message))
+            .ToList();
+        Assert.Equal(
+            [("TRULIC2100", "Pattern 'High' is not a variant of 'Code', the type the pattern names. "
+                + "The arm can never match; check the spelling or name a variant of 'Code'.")],
+            errors);
+    }
+
     /// <summary>
     /// A local alias beside an import of a same-named one is TRULIC2003, and
     /// that is the one error: the handling form reads the owner the check
