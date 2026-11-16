@@ -5572,7 +5572,7 @@ record's `CreateRejection` names its variants the same way.
 | Position | The bare head names | Refused |
 | --- | --- | --- |
 | A function's `check`, and a `reject` in its body | the member of the one channel of the `rejects` clause that carries it | two channels carry it: **`TRULIC2170`**; none: **`TRULIC3004`**; a call whose name is also a function's: **`TRULIC2003`** |
-| The `check` of a function with no `rejects` clause | the case of the one visible union or error that declares it, which the emitter builds | two declare it: **`TRULIC2133`**; only a declaration an import list leaves out: **`TRULIC2001`** |
+| The `check` of a function with no `rejects` clause | the case of the one visible union or error that declares it, which the emitter builds from that case, written bare, as a call or with braces | two declare it: **`TRULIC2133`**; only a declaration an import list leaves out: **`TRULIC2001`**; none declares it: **`TRULIC2001`** |
 | An extern's `check` | the member of the type its `Result<T, E>` names | that type does not carry it, written bare or under another type: **`TRULIC3004`**; a call whose name is also a function's: **`TRULIC2003`** |
 | A command's `check` or `otherwise rejects`, and a fact's `check` | nothing, whatever the name: a transitions block declares no channel, because its channel is the one its checks name. In a command's `check` or `otherwise rejects`, a name a value in scope binds, such as a field or a parameter, is that value ("Qualified names") | **`TRULIC2095`** |
 | A constrained alias's or a record's `check` | a rejection of its own (§3.3) | the name of a declared member: **`TRULIC2003`** |

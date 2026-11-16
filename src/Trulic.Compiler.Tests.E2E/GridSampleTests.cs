@@ -17,7 +17,7 @@ public class GridSampleTests
             ["ListSlotElementGridTests.ACell_PassesAndItsCounterpartFails"] =
                 (ListSlotElementGridTests.Cells, ListSlotElementGridTests.Axes, 392),
             ["PayloadCaseGridTests.AValidCell_CompilesAndItsRowsRun"] =
-                (PayloadCaseGridTests.RunCells, PayloadCaseGridTests.RunAxes, 78),
+                (PayloadCaseGridTests.RunCells, PayloadCaseGridTests.RunAxes, 185),
             ["OperandTypeGridTests.Cell_MatchesItsExpectedClassification"] =
                 (OperandTypeGridTests.Cells, OperandTypeGridTests.Axes, 2025),
         };

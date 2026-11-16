@@ -1920,7 +1920,7 @@ public sealed partial class TypeChecker
     {
         if (_checkedModule is null)
             return;
-        var heads = RejectionHeads.UnclosedHeads(function, BareFunctionNames()).ToList();
+        var heads = RejectionHeads.UnclosedHeads(function, BareFunctionNames(), _activeAnalysis!.RejectionDomains).ToList();
         CheckWrittenOwners($"function '{function.Name}'", heads.Where(h => h.Form.Owner is not null).Select(h => h.Head));
         foreach (var (head, form) in heads.Where(h => h.Form.Owner is null))
         {
@@ -1942,13 +1942,25 @@ public sealed partial class TypeChecker
                     Help = "the emitter builds the case by its visible name: import its union or error by name, "
                         + "or declare a `rejects` clause",
                 });
+            // A braced head no declaration declares is TRULIC2001 at its type
+            // (CheckConstruction); a bare name or call is refused here alike.
+            else if (judged.Verdict == HeadVerdict.Outside && head is not ConstructExpr)
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.UndefinedType,
+                    $"Rejection '{form.Variant}' in function '{function.Name}' names no union or error: "
+                        + "no declaration the module can reach declares it.",
+                    DiagnosticSeverity.Error,
+                    BareVariantNameLocation(head))
+                {
+                    Help = $"declare '{form.Variant}' in an error, or declare a `rejects` clause",
+                });
         }
     }
 
     /// <summary>The unions and errors of the import closure that declare
     /// <paramref name="name"/>, which no import makes visible by name.</summary>
     private List<VariantDomain> HiddenOwners(string name) =>
-        VariantDomains.BuildIndex(_activeAnalysis!.VisibleModules.ToList()).Domains
+        VariantDomains.BuildIndex(ImportClosure(_checkedModule!, [.. _activeAnalysis!.VisibleModules], null)).Domains
             .Where(domain => domain.DeclaringModule is { } declaring
                 && !string.Equals(declaring, VariantDomains.BuiltInModule, StringComparison.Ordinal)
                 && domain.Variant(name) is { } variant && UnionCases.TypeOf(variant) is null)

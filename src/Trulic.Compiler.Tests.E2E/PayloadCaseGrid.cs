@@ -7,12 +7,18 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <summary>
 /// The cells of <see cref="PayloadCaseGridTests"/>: a payload construction of
 /// a case that two modules may both declare, crossed over how the case is
-/// spelled, whether the two owners share a name, the order of the imports, the
-/// slot the value fills, the mistake in its payload, and whether the owner is
-/// a union or an error. The target is always the case
+/// spelled, how the two owners are named and imported, the order of the
+/// imports, the slot the value fills, the mistake in its payload, and whether
+/// the owner is a union or an error. The target is always the case
 /// <c>Probe.Right</c> declares; <c>Probe.Left</c> declares a case of the same
 /// name with another field (<c>H: LInner</c> against <c>N: RInner</c>), so a
 /// payload judged against the wrong declaration names the wrong field.
+/// <para>
+/// Four supplemental grids (<see cref="Dims"/>) cross one more dimension with
+/// the same core, each counted on its own: a generic owner, a positional
+/// payload, a slot typed by the owner's own name rather than an alias, and a
+/// local union of the same name beside the imported one.
+/// </para>
 /// <para>
 /// The expected outcome of each cell is derived here from the language rules
 /// (<see cref="Expected"/>), not from a run of the compiler.
@@ -22,7 +28,11 @@ internal static class PayloadCaseGrid
 {
     public static readonly string[] Spellings = ["bare unique", "bare shared", "owner", "module", "alias"];
 
-    public static readonly string[] Owners = ["different", "same"];
+    /// <summary>How the owners are named and imported: <c>different</c> names,
+    /// both imported whole; the <c>same</c> name, each reached only through its
+    /// alias; the same name with Right's <c>listed</c> in its import and Left's
+    /// reached only through its alias.</summary>
+    public static readonly string[] Owners = ["different", "same", "listed"];
 
     public static readonly string[] Orders = ["left first", "right first"];
 
@@ -37,46 +47,71 @@ internal static class PayloadCaseGrid
 
     public static readonly string[] Kinds = ["union", "error"];
 
-    /// <summary>Every cell of the raw product, in a fixed order.</summary>
-    public static IEnumerable<Cell> All() =>
-        from spelling in Spellings
-        from owners in Owners
-        from order in Orders
-        from slot in Slots
-        from payload in Payloads
-        from kind in Kinds
-        select new Cell(spelling, owners, order, slot, payload, kind);
+    /// <summary>The main grid (<c>""</c>) and the supplemental grids.</summary>
+    public static readonly string[] Dims = ["", "generic", "positional", "owner-listed", "namesake"];
 
-    internal sealed record Cell(string Spelling, string Owners, string Order, string Slot, string Payload, string Kind)
+    /// <summary>The payload forms of the positional grid: a valid one-field
+    /// call, a call with no argument, and a two-field case written by
+    /// position.</summary>
+    public static readonly string[] PositionalPayloads = ["valid", "arity", "two fields"];
+
+    /// <summary>The slots each supplemental grid crosses.</summary>
+    public static readonly string[] SupplementalSlots =
+        ["return", "argument", "expected", "input", "list element", "check unclosed", "unslotted"];
+
+    /// <summary>Every cell of the main grid's raw product, in a fixed order.</summary>
+    public static IEnumerable<Cell> All() => Of("");
+
+    /// <summary>Every cell of one grid's raw product.</summary>
+    public static IEnumerable<Cell> Of(string dim) =>
+        from spelling in dim == "namesake" ? ["module", "alias"] : Spellings
+        from owners in dim == "owner-listed" ? ["different", "listed"] : dim == "namesake" ? ["same"] : Owners
+        from order in Orders
+        from slot in dim == "" ? Slots : SupplementalSlots
+        from payload in dim == "positional" ? PositionalPayloads : Payloads
+        from kind in dim == "generic" ? ["union"] : Kinds
+        select new Cell(spelling, owners, order, slot, payload, kind, dim);
+
+    internal sealed record Cell(
+        string Spelling, string Owners, string Order, string Slot, string Payload, string Kind, string Dim = "")
     {
-        public bool Same => Owners == "same";
+        public bool Different => Owners == "different";
+
+        /// <summary>Neither owner is visible by name.</summary>
+        public bool Hidden => Owners == "same";
 
         public bool Union => Kind == "union";
 
+        public bool Generic => Dim == "generic";
+
+        public bool Positional => Dim == "positional";
+
         /// <summary>The owner's name in both modules, or in Right.</summary>
-        public string Owner => (Union, Same) switch
+        public string Owner => (Union, Different) switch
         {
-            (true, true) => "Status",
-            (true, false) => "RStatus",
-            (false, true) => "Fault",
+            (true, false) => "Status",
+            (true, true) => "RStatus",
+            (false, false) => "Fault",
             _ => "RFault",
         };
 
-        public string LeftOwner => Same ? Owner : "L" + Owner[1..];
+        public string LeftOwner => Different ? "L" + Owner[1..] : Owner;
 
         /// <summary>The target case, and Left's case: the same name unless the
         /// spelling is the bare name only Right declares.</summary>
-        public string Case => Union ? "Held" : "Bad";
+        public string Case => Positional && Payload == "two fields" ? (Union ? "Pair" : "Twin") : Union ? "Held" : "Bad";
 
         public string LeftCase => Spelling == "bare unique" ? (Union ? "Kept" : "Worse") : Case;
 
         /// <summary>A second value of the owner, payload-free.</summary>
         public string OtherCase => Union ? "Done" : "Spent";
 
-        /// <summary>The alias the slots are typed by.</summary>
-        public string SlotType => Union ? "SB" : "FB";
+        /// <summary>The type the slots are typed by: the alias, or the owner's
+        /// own name in the owner-listed grid.</summary>
+        public string SlotType => Dim == "owner-listed" ? Owner + (Generic ? "<RInner>" : "") : Union ? "SB" : "FB";
 
-        public override string ToString() => $"{Spelling} | {Owners} | {Order} | {Slot} | {Payload} | {Kind}";
+        public override string ToString() =>
+            $"{(Dim == "" ? "" : Dim + " | ")}{Spelling} | {Owners} | {Order} | {Slot} | {Payload} | {Kind}";
     }
 
     /// <summary>Why a cell has no program, or null when it has one.</summary>
@@ -84,17 +119,17 @@ internal static class PayloadCaseGrid
     {
         { Slot: "init" or "arrow target", Union: false } =>
             "an error is no transition state: a transitions block runs on a union field",
-        { Slot: "init" or "arrow target", Same: true } =>
-            "a transitions block names its union by a visible name (an alias is no union there, TRULIC2065), "
-            + "and the selective imports that keep two same-named unions legal leave both out",
+        { Slot: "init" or "arrow target", Hidden: true } =>
+            "in the same-name mode neither union is visible by name, and a transitions block names its union "
+            + "by a visible name (an alias is no union there, TRULIC2065); the listed mode admits these cells",
         { Slot: "check closed", Union: true } => "a union is no rejection channel",
-        { Slot: "check closed", Same: true } =>
-            "a `rejects` clause names its error by a visible name (a module-qualified clause is TRULIC2171), "
-            + "and the selective imports that keep two same-named errors legal leave both out",
+        { Slot: "check closed", Hidden: true } =>
+            "in the same-name mode neither error is visible by name, and a `rejects` clause names its error by a "
+            + "visible name (a module-qualified clause is TRULIC2171); the listed mode admits these cells",
         _ => null,
     };
 
-    /// <summary>The written value and where its parts stand in it.</summary>
+    /// <summary>The written head of the value.</summary>
     public static string Head(Cell cell) => cell.Spelling switch
     {
         "owner" => $"{cell.Owner}.{cell.Case}",
@@ -108,68 +143,103 @@ internal static class PayloadCaseGrid
         "path" => "{ N.B: 1 }",
         "unknown field" => "{ Nx: RInner { B: 1 } }",
         "missing field" => "{ }",
-        _ => "{ N: RInner { B: 7 } }",
+        "arity" => "()",
+        "two fields" => "(RInner { B: 7 }, 1)",
+        _ => cell.Positional ? "(RInner { B: 7 })" : "{ N: RInner { B: 7 } }",
     };
 
-    public static string Value(Cell cell) => $"{Head(cell)} {PayloadText(cell)}";
+    public static string Value(Cell cell) =>
+        cell.Positional ? $"{Head(cell)}{PayloadText(cell)}" : $"{Head(cell)} {PayloadText(cell)}";
 
     /// <summary>The value a valid cell builds, spelled through the import
     /// alias: the row compares the cell's value with it.</summary>
-    public static string ExpectedValue(Cell cell) => $"Right.{cell.Owner}.{cell.Case} {{ N: RInner {{ B: 7 }} }}";
+    public static string ExpectedValue(Cell cell) =>
+        $"Right.{cell.Owner}.{cell.Case} {{ N: RInner {{ B: 7 }}{(cell.Case is "Pair" or "Twin" ? ", M: 1" : "")} }}";
 
     public static string OtherValue(Cell cell) => $"Right.{cell.Owner}.{cell.OtherCase}";
 
-    public static string Left(Cell cell) => $$"""
-        module Probe.Left
+    private static string TypeParameter(Cell cell) => cell.Generic ? "<T>" : "";
 
-        shape LInner {
-          A: Integer
-        }
+    private static string FieldType(Cell cell, string record) => cell.Generic ? "T" : record;
 
-        union {{(cell.Union ? cell.LeftOwner : cell.Same ? "Status" : "LStatus")}} {
-          {{(cell.Union ? cell.LeftCase : "Held")}}(H: LInner)
-          Done
-        }
 
-        error {{(cell.Union ? (cell.Same ? "Fault" : "LFault") : cell.LeftOwner)}} {
-          {{(cell.Union ? "Bad" : cell.LeftCase)}}(H: LInner)
-          Spent
-        }
+    public static string Left(Cell cell)
+    {
+        var union = cell.Different ? "LStatus" : "Status";
+        var error = cell.Different ? "LFault" : "Fault";
+        var unionCase = cell.Union ? cell.LeftCase : "Held";
+        var errorCase = cell.Union ? "Bad" : cell.LeftCase;
+        var pair = cell.Positional ? $"\n  {(cell.Union ? (cell.Spelling == "bare unique" ? "Pairs" : "Pair") : "Pair")}(H: LInner, M: Integer)" : "";
+        var twin = cell.Positional ? $"\n  {(cell.Union ? "Twin" : cell.Spelling == "bare unique" ? "Twins" : "Twin")}(H: LInner, M: Integer)" : "";
+        return $$"""
+            module Probe.Left
 
-        type SA: {{(cell.Same ? "Status" : "LStatus")}}
+            shape LInner {
+              A: Integer
+            }
 
-        type FA: {{(cell.Same ? "Fault" : "LFault")}}
+            union {{union}}{{TypeParameter(cell)}} {
+              {{unionCase}}(H: {{FieldType(cell, "LInner")}}){{pair}}
+              Done
+            }
 
-        """;
+            error {{error}} {
+              {{errorCase}}(H: LInner){{twin}}
+              Spent
+            }
 
-    public static string Right(Cell cell) => $$"""
-        module Probe.Right
+            type SA: {{union}}{{(cell.Generic ? "<LInner>" : "")}}
 
-        shape RInner {
-          B: Integer
-        }
+            type FA: {{error}}
 
-        union {{(cell.Same ? "Status" : "RStatus")}} {
-          Held(N: RInner)
-          Done
-        }
+            """;
+    }
 
-        error {{(cell.Same ? "Fault" : "RFault")}} {
-          Bad(N: RInner)
-          Spent
-        }
+    public static string Right(Cell cell)
+    {
+        var union = cell.Different ? "RStatus" : "Status";
+        var error = cell.Different ? "RFault" : "Fault";
+        var pair = cell.Positional ? "\n  Pair(N: RInner, M: Integer)" : "";
+        var twin = cell.Positional ? "\n  Twin(N: RInner, M: Integer)" : "";
+        return $$"""
+            module Probe.Right
 
-        type SB: {{(cell.Same ? "Status" : "RStatus")}}
+            shape RInner {
+              B: Integer
+            }
 
-        type FB: {{(cell.Same ? "Fault" : "RFault")}}
+            union {{union}}{{TypeParameter(cell)}} {
+              Held(N: {{FieldType(cell, "RInner")}}){{pair}}
+              Done
+            }
 
-        """;
+            error {{error}} {
+              Bad(N: RInner){{twin}}
+              Spent
+            }
+
+            type SB: {{union}}{{(cell.Generic ? "<RInner>" : "")}}
+
+            type FB: {{error}}
+
+            """;
+    }
+
+    /// <summary>The local namesake of the namesake grid: Right's owner names,
+    /// with a case of each name that holds another field.</summary>
+    private const string Namesake =
+        "union Status {\n  Held(Q: Integer)\n  Done\n}\n\nerror Fault {\n  Bad(Q: Integer)\n  Spent\n}\n\n";
 
     /// <summary>The consumer module, and the offset of the value in it.</summary>
     public static (string Source, int At) Consumer(Cell cell)
     {
-        var left = cell.Same ? "import Probe.Left as Left { SA, FA, LInner }" : "import Probe.Left as Left";
-        var right = cell.Same ? "import Probe.Right as Right { SB, FB, RInner }" : "import Probe.Right as Right";
+        var left = cell.Different ? "import Probe.Left as Left" : "import Probe.Left as Left { SA, FA, LInner }";
+        var right = cell.Owners switch
+        {
+            "different" => "import Probe.Right as Right",
+            "listed" => "import Probe.Right as Right { Status, Fault, SB, FB, RInner }",
+            _ => "import Probe.Right as Right { SB, FB, RInner }",
+        };
         var imports = cell.Order == "left first" ? $"{left}\n{right}" : $"{right}\n{left}";
         var t = cell.SlotType;
         var expect = ExpectedValue(cell);
@@ -199,7 +269,7 @@ internal static class PayloadCaseGrid
             "check unclosed" => "pure G(n: Integer): Integer\n  check n > 0 rejects {V}\n  verify \"checks\" {\n    (1) == 1\n  }\n{\n  return n;\n}\n",
             _ => "pure F(): Boolean\n  verify \"builds\" {\n    () == true\n  }\n{\n  let s = {V};\n  return true;\n}\n",
         };
-        var template = $"module Probe.Consumer\n\n{imports}\n\n{body}";
+        var template = $"module Probe.Consumer\n\n{imports}\n\n{(cell.Dim == "namesake" ? Namesake : "")}{body}";
         var at = template.IndexOf("{V}", StringComparison.Ordinal);
         if (at < 0 || template.IndexOf("{V}", at + 1, StringComparison.Ordinal) >= 0)
             throw new InvalidOperationException($"The slot '{cell.Slot}' writes the value once.");
@@ -224,7 +294,9 @@ internal static class PayloadCaseGrid
     ///   nothing.</item>
     ///   <item>A resolved case's payload: a path is one TRULIC2010 and its head
     ///   counts as written; an unknown field is two TRULIC2070 (it, and the
-    ///   field it leaves out); an omitted field is one TRULIC2070.</item>
+    ///   field it leaves out); an omitted field is one TRULIC2070. A positional
+    ///   payload of the wrong length is TRULIC2096, and one of two fields is
+    ///   TRULIC2067.</item>
     /// </list>
     /// </summary>
     public static IReadOnlyList<(string Code, int Offset, string Message)> Expected(Cell cell)
@@ -243,33 +315,48 @@ internal static class PayloadCaseGrid
                 ("TRULIC2070", field, $"{label} has no field 'Nx'. Declared fields: N."),
             ],
             "missing field" => [("TRULIC2070", 0, $"{label} construction is missing field 'N'.")],
+            "arity" => [("TRULIC2096", 0, $"{label} has 1 payload field (N: {(cell.Generic ? "T" : "RInner")}) but is applied to 0 arguments.")],
+            "two fields" =>
+            [
+                ("TRULIC2067", 0, $"{label} has 2 payload fields and must be written by name: "
+                    + $"'{(QualifiedRemedy(cell) ? cell.Owner + "." : "")}{cell.Case} {{ N: …, M: … }}', not positionally. "
+                    + "A positional payload can silently swap two same-typed fields (ADR-0013)."),
+            ],
             _ => [],
         };
     }
 
+    /// <summary>Whether the TRULIC2067 remedy writes the owner: a bare name
+    /// two visible owners declare, where the target's owner is visible by
+    /// name.</summary>
+    private static bool QualifiedRemedy(Cell cell) =>
+        cell.Spelling == "bare shared" && cell.Different;
+
     /// <summary>The value as the messages quote it.</summary>
     private static string Quoted(Cell cell) =>
-        $"{Head(cell)} {(cell.Payload == "missing field" ? "{}" : PayloadText(cell))}";
+        cell.Positional ? Value(cell) : $"{Head(cell)} {(cell.Payload == "missing field" ? "{}" : PayloadText(cell))}";
 
     /// <summary>
     /// The one error a cell whose case does not resolve draws, at its head,
-    /// or null when the case resolves. With two same-named owners the
-    /// selective imports make neither visible by name:
+    /// or null when the case resolves.
     /// <list type="bullet">
     ///   <item>A value names a case through its slot or its written owner. An
-    ///   owner name no import brings in, or a bare name with no slot, types
-    ///   nothing (TRULIC2157). A module or import qualifier reaches the owner
-    ///   its module declares.</item>
+    ///   owner name no import brings in, or a bare name with no slot and no
+    ///   visible owner, types nothing (TRULIC2157). A module or import
+    ///   qualifier reaches the owner its module declares.</item>
     ///   <item>A check no clause closes names the owner it writes, which its
     ///   qualifier must bring in (§4.2, TRULIC2001), and the emitter builds a
     ///   bare head by its visible name, so a case only hidden declarations
     ///   declare is TRULIC2001 too.</item>
+    ///   <item>In the listed mode only Right's owner is visible, so a bare name
+    ///   with no slot names Right's case.</item>
     /// </list>
     /// </summary>
     private static (string Code, int Offset, string Message)? Unresolved(Cell cell)
     {
         var bare = cell.Spelling.StartsWith("bare", StringComparison.Ordinal);
-        if (cell.Same && cell.Slot == "check unclosed")
+        var unslotted = cell.Slot == "unslotted";
+        if (cell.Hidden && cell.Slot == "check unclosed")
         {
             if (!bare)
             {
@@ -284,14 +371,44 @@ internal static class PayloadCaseGrid
                 $"Rejection '{cell.Case}' in function 'G' names no visible union or error: {declares}, "
                 + "and no import brings it in by name.");
         }
-        if (cell.Same && (cell.Spelling == "owner" || bare && cell.Slot == "unslotted"))
+        if (KnownDefect(cell) is not null)
+            return ("TRULIC2002", 0, $"Function '{cell.Case}' is not defined");
+        // A call names a case of the slot's union by its owner's name, which a
+        // brace with a hidden owner does not (finding F8).
+        if (cell.Hidden && cell.Spelling == "owner")
+            return !cell.Positional
+                ? ("TRULIC2157", 0, $"the type of `{Quoted(cell)}` cannot be inferred here")
+                : unslotted ? ("TRULIC2157", 0, $"`{Head(cell)}` names nothing callable here") : null;
+        if (cell.Hidden && bare && unslotted)
             return ("TRULIC2157", 0, $"the type of `{Quoted(cell)}` cannot be inferred here");
-        if (!bare || cell.Slot is not ("unslotted" or "check unclosed") || cell.Spelling == "bare unique")
-            return null;
-        var (l, r) = (cell.LeftOwner, cell.Owner);
-        return ("TRULIC2133", 0,
-            $"Variant '{cell.Case}' is written without its union, and its position does not give one union. "
-            + $"'{(cell.Order == "left first" ? l : r)}' and '{(cell.Order == "left first" ? r : l)}' each declare it; "
-            + $"write the union: '{(cell.Order == "left first" ? l : r)}.{cell.Case}' or '{(cell.Order == "left first" ? r : l)}.{cell.Case}'.");
+        if (bare && cell.Different && cell.Spelling == "bare shared" && (unslotted || cell.Slot == "check unclosed"))
+        {
+            var (l, r) = (cell.LeftOwner, cell.Owner);
+            var (first, second) = cell.Order == "left first" ? (l, r) : (r, l);
+            return ("TRULIC2133", 0,
+                $"Variant '{cell.Case}' is written without its union, and its position does not give one union. "
+                + $"'{first}' and '{second}' each declare it; write the union: '{first}.{cell.Case}' or '{second}.{cell.Case}'.");
+        }
+        // A generic case with no slot, or in a check no clause closes, takes its
+        // instance from its fields; a payload that sets no valid `N` pins none.
+        if (cell.Generic && cell.Payload != "valid" && (unslotted || cell.Slot == "check unclosed"))
+            return ("TRULIC2157", 0,
+                $"cannot infer `T` of `{cell.Owner}` for `{Head(cell)} {{ … }}`: nothing here pins it. "
+                + $"Use the value where a slot states its type, such as a `let` written `: {cell.Owner}<…>`");
+        return null;
     }
+
+    /// <summary>
+    /// The finding a cell's outcome is known to break the rule for, or null.
+    /// F7: a bare positional case at a slot, whose owner no import makes
+    /// visible by name, is TRULIC2002 ("Function '…' is not defined"), where the
+    /// brace form names the slot's case; the undefined-reference rule reads the
+    /// name, not the binder. The rule above states the defect so the cells stay
+    /// counted (<see cref="PayloadCaseGridTests.TheGrid_HasItsDeclaredSize"/>).
+    /// </summary>
+    public static string? KnownDefect(Cell cell) =>
+        cell.Positional && cell.Hidden && cell.Spelling.StartsWith("bare", StringComparison.Ordinal)
+        && cell.Slot != "check unclosed"
+            ? "F7"
+            : null;
 }

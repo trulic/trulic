@@ -2082,7 +2082,14 @@ internal static class UfcsRewriter
             case ConstructExpr construct:
                 var typeParts = construct.Type.Name.Split('.');
                 var aliasVariantDomain = AliasVariantValue(typeParts, scope);
-                var bareConstructUnion = BareVariantUnion(construct);
+                // A generic union an import list hides is left bare on the code-gen
+                // path: its global name carries no instance, which the emitter
+                // reads from the typing pass (EmitConstruct).
+                var bareConstructUnion = BareVariantUnion(construct) is { } constructUnion
+                    && !(_codeGenPath && constructUnion.TypeParameters.Count > 0
+                         && HiddenHere(constructUnion.Name, constructUnion.DeclaringModule))
+                    ? constructUnion
+                    : null;
                 return construct with
                 {
                     // A rejection head is written as its author could write
@@ -2388,7 +2395,11 @@ internal static class UfcsRewriter
             || _variantDomains?.DomainOf(owner) is { DeclaringModule: var visible }
                && string.Equals(visible, declaring, StringComparison.Ordinal)
             || !_moduleLookup.TryGetValue(declaring, out var declaringModule)
-            || LookupDomain(declaringModule, owner)?.Owner?.PayloadOf(parts[^1]) is not { } fields
+            || LookupDomain(declaringModule, owner)?.Owner is not { } domain
+            // A generic union's case is built at the instance the typing pass
+            // gave it, which a new call node no longer carries (EmitConstruct).
+            || domain.TypeParameters.Count > 0
+            || domain.PayloadOf(parts[^1]) is not { } fields
             || construct.Assignments.Count != fields.Count
             || construct.Assignments.Any(a => a.Path.Count != 1 || a.IsMapEntry))
             return null;

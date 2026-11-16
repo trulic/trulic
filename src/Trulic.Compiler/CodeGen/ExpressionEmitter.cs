@@ -1596,23 +1596,24 @@ public static partial class ExpressionEmitter
 
     /// <summary>
     /// The factory of the case the typing pass resolved a construction to
-    /// (its head's typed owner, by declaring module), and that owner's
-    /// spelling in this file; null where the table gives no declared union or error. A
+    /// (<see cref="Analysis.VariantConstructionAnalyzer.PayloadCases"/>), and
+    /// that owner's spelling in this file: the instance the typing pass gave a
+    /// generic union (<c>Box&lt;long&gt;</c>), else its name by its declaring
+    /// module. Null where the table gives no declared union or error. A
     /// module- or import-qualified spelling (<c>Right.Status.Held</c>) has no
     /// registry key, and its bare name may be another union's.
     /// </summary>
     private static (VariantFactory Factory, string Owner)? TypedVariantFactory(ConstructExpr ctor)
     {
         if (_typeAnalysis is not { } analysis
-            || analysis.Typed.TypeOf(ctor.Type) is not { } owner
-            || analysis.ResolveBaseType(owner)?.Base is not { } resolved
-            || analysis.DeclarationOf(resolved) is null
-            || analysis.VariantDomainOf(resolved, analysis.VariantInjectionScope()) is not { DeclaringModule: { } module } domain
-            || domain.Variant(ctor.Type.Name.Split('.')[^1]) is not { } variant
-            || Analysis.UnionCases.TypeOf(variant) is not null)
+            || Analysis.VariantConstructionAnalyzer.PayloadCases.For(analysis).Of(ctor) is not { } found
+            || found.Union.DeclaringModule is not { } module)
             return null;
-        return (new VariantFactory(domain.Name, variant.Name, variant.Fields),
-            CommonEmitter.ResolveEmissionTypeName(module, domain.Name));
+        var owner = analysis.Typed.TypeOf(ctor.Type) is { } typed
+                    && analysis.ResolveBaseType(typed)?.Base is { TypeArguments.Count: > 0 } instance
+            ? CommonEmitter.SpellBoundType(instance, BoundTypeNamespace)
+            : CommonEmitter.ResolveEmissionTypeName(module, found.Union.Name);
+        return (new VariantFactory(found.Union.Name, found.Variant.Name, found.Variant.Fields), owner);
     }
 
     private static VariantFactory? ResolveBareVariantFactory(string typeName)
@@ -3470,12 +3471,38 @@ public static partial class ExpressionEmitter
         _callTargetDepth++;
         try
         {
-            return Emit(target);
+            return HiddenOwnerVariantTarget(target) ?? Emit(target);
         }
         finally
         {
             _callTargetDepth--;
         }
+    }
+
+    /// <summary>
+    /// The target of an owner-qualified case call (<c>Status.Held(x)</c>) whose
+    /// owner name names no visible declaration here, an import list leaving it
+    /// out: the binder resolved it through the slot's union, so the target is
+    /// that union, spelled by its declaring module (at its instance for a
+    /// generic one). Null for every other target, which <see cref="Emit"/>
+    /// spells as written.
+    /// </summary>
+    private static string? HiddenOwnerVariantTarget(AstNode target)
+    {
+        if (target is not QualifiedIdentifierExpr { Parts.Count: 2 } qualified
+            || _typeAnalysis is not { } analysis
+            || analysis.Typed.SymbolOf(qualified) is not Analysis.Binding.Symbol.Variant variant
+            || analysis.ResolveBaseType(variant.Owner)?.Base is not { } owner
+            || analysis.DeclarationOf(owner) is null
+            || analysis.VariantDomainOf(owner, analysis.VariantInjectionScope()) is not { DeclaringModule: { } module, IsEnum: false } domain
+            || _variantOwnerCSharpNames is null
+            || _variantOwnerCSharpNames.TryGetValue(qualified.Parts[0], out var visible)
+               && string.Equals(visible, CommonEmitter.ResolveEmissionTypeName(module, domain.Name), StringComparison.Ordinal))
+            return null;
+        var spelled = owner.TypeArguments.Count > 0
+            ? CommonEmitter.SpellBoundType(owner, BoundTypeNamespace)
+            : CommonEmitter.ResolveEmissionTypeName(module, domain.Name);
+        return $"{spelled}.{CommonEmitter.EscapeCSharpIdentifier(variant.Name)}";
     }
 
     /// <summary>

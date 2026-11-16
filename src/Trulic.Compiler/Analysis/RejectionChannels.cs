@@ -491,17 +491,30 @@ internal static class RejectionHeads
     /// <summary>The heads of <paramref name="function"/>'s checks that no
     /// clause closes (<see cref="JudgeUnclosed"/>): none when the function
     /// declares one. A bare call whose name is also a function the module
-    /// calls bare is that call.</summary>
+    /// calls bare is that call, and the name of a constrained alias's own
+    /// rejection keeps its spelling (#751, <see cref="NamesAliasRejection"/>).</summary>
     public static IEnumerable<(AstNode Head, RejectionForm Form)> UnclosedHeads(
-        FunctionDecl function, ISet<string> bareFunctionNames)
+        FunctionDecl function, ISet<string> bareFunctionNames, VariantDomainIndex index)
     {
         if (ExternContracts.GetEffectiveRejects(function) is not null)
             yield break;
         foreach (var check in function.Checks)
             if (RejectionForms.Resolve(check.RejectsExpr) is { } form
-                && !(form.Owner is null && check.RejectsExpr is CallExpr && bareFunctionNames.Contains(form.Variant)))
+                && !(form.Owner is null && check.RejectsExpr is CallExpr && bareFunctionNames.Contains(form.Variant))
+                && !NamesAliasRejection(form, index))
                 yield return (check.RejectsExpr, form);
     }
+
+    /// <summary>Whether <paramref name="written"/> names a constrained
+    /// alias's own rejection, bare or under its alias (#751), and no declared
+    /// variant of that name is visible.</summary>
+    public static bool NamesAliasRejection(RejectionForm written, VariantDomainIndex index) =>
+        written.Owner is null
+            ? !index.Domains.Any(d => d.Declares(written.Variant))
+              && index.AliasRejections.Any(d => d.Declares(written.Variant))
+            : index.AliasRejectionsOf(written.OwnerType!) is { } alias
+              && alias.Declares(written.Variant)
+              && RejectionForms.DeclaredErrorDomainFor(written.OwnerType!, index) is null;
 
     /// <summary>The channel set of one written channel — a transitions
     /// block's error type, a fact group's union, the owner a check wrote — or

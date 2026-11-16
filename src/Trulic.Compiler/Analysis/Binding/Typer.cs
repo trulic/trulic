@@ -38,6 +38,10 @@ internal sealed partial class Typer
     private readonly Dictionary<AstNode, FunctionDecl> _rowOwners = new(ByReference.Instance);
     private readonly Dictionary<AstNode, TransitionHead> _transitionHeads = new(ByReference.Instance);
     private readonly HashSet<AstNode> _opaqueRejections = new(ByReference.Instance);
+    /// <summary>The heads of checks no clause closes that the typing pass
+    /// slots at a case (<see cref="UnclosedCase"/>): the emitter builds them,
+    /// so a generic case whose instance nothing pins is refused there.</summary>
+    private readonly HashSet<AstNode> _unclosedHeads = new(ByReference.Instance);
 
     /// <summary>The calls arrows' targets make, by their bare heads: a head
     /// that names a state of the block's union builds it there, whatever
@@ -344,7 +348,11 @@ internal sealed partial class Typer
         {
             Condition(check.Condition, "a `check` condition");
             if (function is not null && ExternContracts.GetEffectiveRejects(function) is null)
-                Rejection(check.RejectsExpr, UnclosedCase(function, check.RejectsExpr));
+            {
+                var unclosed = UnclosedCase(function, check.RejectsExpr);
+                if (unclosed is not null) _unclosedHeads.Add(check.RejectsExpr);
+                Rejection(check.RejectsExpr, unclosed);
+            }
             else if (function is not null && BareMember(check.RejectsExpr) is { } member)
                 Rejection(check.RejectsExpr, ChannelOf(function, check.RejectsExpr, member));
             else
@@ -397,12 +405,11 @@ internal sealed partial class Typer
 
     /// <summary>The slot of a check's head that no clause closes: the union or
     /// error <see cref="RejectionHeads.JudgeUnclosed"/> resolves it to, which
-    /// the emitter builds. A head it leaves unresolved is an opaque rejection,
-    /// and an alias's own rejection keeps its spelling (#751).</summary>
+    /// the emitter builds. A head it leaves unresolved is an opaque rejection.
+    /// <see cref="RejectionHeads.UnclosedHeads"/> leaves out an alias's own rejection.</summary>
     private BoundType? UnclosedCase(FunctionDecl function, AstNode form) =>
-        RejectionHeads.UnclosedHeads(function, _analysis.BareFunctionNames)
+        RejectionHeads.UnclosedHeads(function, _analysis.BareFunctionNames, _analysis.RejectionDomains)
             .FirstOrDefault(head => ReferenceEquals(head.Head, form)) is { Head: not null } unclosed
-        && !NamesAliasRejection(form)
         && RejectionHeads.JudgeUnclosed(unclosed.Form, _analysis.RejectionScope)
             is { Verdict: HeadVerdict.Resolved, Kind.Group: { IsAliasRejection: false } group }
             ? _analysis.BindTypeIn(TypeRef.Simple(group.Name), group.DeclaringModule)
@@ -428,18 +435,9 @@ internal sealed partial class Typer
     /// <summary>Whether <paramref name="form"/> names a constrained alias's
     /// own rejection, bare or under its alias (#751), and no declared variant
     /// of that name is visible.</summary>
-    private bool NamesAliasRejection(AstNode form)
-    {
-        if (RejectionForms.Resolve(form) is not { } written)
-            return false;
-        var index = _analysis.RejectionDomains;
-        return written.Owner is null
-            ? !index.Domains.Any(d => d.Declares(written.Variant))
-              && index.AliasRejections.Any(d => d.Declares(written.Variant))
-            : index.AliasRejectionsOf(written.OwnerType!) is { } alias
-              && alias.Declares(written.Variant)
-              && RejectionForms.DeclaredErrorDomainFor(written.OwnerType!, index) is null;
-    }
+    private bool NamesAliasRejection(AstNode form) =>
+        RejectionForms.Resolve(form) is { } written
+        && RejectionHeads.NamesAliasRejection(written, _analysis.RejectionDomains);
 
     private void Target(AstNode form)
     {
@@ -1873,7 +1871,8 @@ internal sealed partial class Typer
                     // refusal (TRULIC2145, raised at the row); a hole here
                     // would stand beneath it and hide it.
                     if (!typer._unpinnedRowValues.Contains(node))
-                        Hole(node, typer._rejectionTargets.Contains(node) || typer._unpinnedRowValues.Contains(typer._root!) ? null : unpinned);
+                        Hole(node, typer._rejectionTargets.Contains(node) && !typer._unclosedHeads.Contains(node)
+                            || typer._unpinnedRowValues.Contains(typer._root!) ? null : unpinned);
                 }
                 // A refused path's value has its slot as context only (BuildSlot).
                 else if (typer._pathValues.Contains(node) && type is not null)

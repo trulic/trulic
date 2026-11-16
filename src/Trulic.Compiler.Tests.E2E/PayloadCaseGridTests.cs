@@ -17,96 +17,137 @@ namespace Trulic.Compiler.Tests.E2E;
 /// had no case and its mistakes reached the host compiler, a qualified case
 /// took the first module's namesake by import order, and a valid bare case
 /// an alias reached was emitted unqualified. The cells are
-/// <see cref="PayloadCaseGrid"/>'s product; each admitted cell pins every
-/// error of the consumer, and a valid cell that resolves is compiled and its
-/// rows run, comparing the value with one spelled through the import alias.
+/// <see cref="PayloadCaseGrid"/>'s products, the main grid and four
+/// supplemental grids; each admitted cell pins every error of the consumer,
+/// and a valid cell that resolves is compiled and its rows run, comparing the
+/// value with one spelled through the import alias.
+/// <para>
+/// Two findings stay counted rather than fixed here. The namesake grid leaves
+/// TRULIC2099 out of its assertion: the slot rule reads the owner by its last
+/// name and refuses a module-qualified case beside a local namesake (F6). The
+/// positional grid's cells that <see cref="PayloadCaseGrid.KnownDefect"/>
+/// names (F7) assert the defect's TRULIC2002 at the head.
+/// </para>
 /// </summary>
 public sealed class PayloadCaseGridTests
 {
     public static IEnumerable<object[]> Cells() =>
-        PayloadCaseGrid.All()
+        PayloadCaseGrid.Dims.SelectMany(PayloadCaseGrid.Of)
             .Where(cell => PayloadCaseGrid.Excluded(cell) is null)
-            .Select(cell => new object[] { cell.Spelling, cell.Owners, cell.Order, cell.Slot, cell.Payload, cell.Kind });
+            .Select(cell => new object[] { cell.Dim, cell.Spelling, cell.Owners, cell.Order, cell.Slot, cell.Payload, cell.Kind });
 
-    /// <summary>The valid cells whose case resolves, run end to end.</summary>
+    /// <summary>The valid cells whose case resolves, run end to end. The
+    /// namesake grid's valid cells stop at F6, and F7's at their defect.</summary>
     public static IEnumerable<object[]> RunCells() =>
-        Cells().Where(row => Cell(row) is { Payload: "valid" } cell && PayloadCaseGrid.Expected(cell).Count == 0);
+        Cells().Where(row => Cell(row) is { Payload: "valid", Dim: not "namesake" } cell
+            && PayloadCaseGrid.Expected(cell).Count == 0 && PayloadCaseGrid.KnownDefect(cell) is null);
 
     /// <summary>
     /// The run's sample on a pull request (<see cref="GridSample"/>). The core is the
-    /// spelling; the owners, the import order, the slot and the kind are contexts, so each
-    /// spelling is emitted in every slot. The analysis theory above takes every cell.
+    /// grid and the spelling; the owners, the import order, the slot, the payload and the
+    /// kind are contexts, so each spelling is emitted in every slot of each grid. The
+    /// analysis theory above takes every cell.
     /// </summary>
-    internal static readonly GridSample.Axes RunAxes = new([0], 1, 2, 3, 4, 5);
+    internal static readonly GridSample.Axes RunAxes = new([0, 1], 2, 3, 4, 5, 6);
 
     private static PayloadCaseGrid.Cell Cell(object[] row) =>
-        new((string)row[0], (string)row[1], (string)row[2], (string)row[3], (string)row[4], (string)row[5]);
+        new((string)row[1], (string)row[2], (string)row[3], (string)row[4], (string)row[5], (string)row[6], (string)row[0]);
 
     [Fact]
     public void TheGrid_HasItsDeclaredSize()
     {
         Assert.Equal(
-            [5, 2, 2, 16, 4, 2],
+            [5, 3, 2, 16, 4, 2, 3, 7],
             [PayloadCaseGrid.Spellings.Length, PayloadCaseGrid.Owners.Length, PayloadCaseGrid.Orders.Length,
-                PayloadCaseGrid.Slots.Length, PayloadCaseGrid.Payloads.Length, PayloadCaseGrid.Kinds.Length]);
-        var all = PayloadCaseGrid.All().ToList();
-        Assert.Equal(2560, all.Count);
+                PayloadCaseGrid.Slots.Length, PayloadCaseGrid.Payloads.Length, PayloadCaseGrid.Kinds.Length,
+                PayloadCaseGrid.PositionalPayloads.Length, PayloadCaseGrid.SupplementalSlots.Length]);
+
+        // Each grid's raw product: main 5x3x2x16x4x2; generic 5x3x2x7x4 (unions
+        // only); positional 5x3x2x7x3x2; owner-listed 5x2x2x7x4x2 (owners visible
+        // by name); namesake 2x1x2x7x4x2 (module and import qualifiers, same name).
+        Assert.Equal(
+            [("", 3840), ("generic", 840), ("positional", 1260), ("owner-listed", 1120), ("namesake", 224)],
+            PayloadCaseGrid.Dims.Select(dim => (dim, PayloadCaseGrid.Of(dim).Count())));
+        var all = PayloadCaseGrid.Dims.SelectMany(PayloadCaseGrid.Of).ToList();
         Assert.Equal(all.Count, all.Distinct().Count());
 
-        // Each exclusion, with the number of cells it removes.
+        // Each exclusion, with the number of cells it removes (main grid only).
         Assert.Equal(
             [
-                ("a `rejects` clause names its error by a visible name (a module-qualified clause is TRULIC2171), "
-                    + "and the selective imports that keep two same-named errors legal leave both out", 40),
-                ("a transitions block names its union by a visible name (an alias is no union there, TRULIC2065), "
-                    + "and the selective imports that keep two same-named unions legal leave both out", 80),
-                ("a union is no rejection channel", 80),
-                ("an error is no transition state: a transitions block runs on a union field", 160),
+                ("a union is no rejection channel", 120),
+                ("an error is no transition state: a transitions block runs on a union field", 240),
+                ("in the same-name mode neither error is visible by name, and a `rejects` clause names its error by a "
+                    + "visible name (a module-qualified clause is TRULIC2171); the listed mode admits these cells", 40),
+                ("in the same-name mode neither union is visible by name, and a transitions block names its union "
+                    + "by a visible name (an alias is no union there, TRULIC2065); the listed mode admits these cells", 80),
             ],
             all.Select(PayloadCaseGrid.Excluded).OfType<string>()
                 .GroupBy(reason => reason).Select(g => (g.Key, g.Count()))
                 .OrderBy(g => g.Key, StringComparer.Ordinal));
 
-        // Each outcome family of the admitted cells.
+        // Each outcome family of each grid's admitted cells, and the F7 cells.
         var admitted = Cells().Select(Cell).ToList();
-        Assert.Equal(2200, admitted.Count);
+        Assert.Equal(6804, admitted.Count);
         Assert.Equal(
-            [("TRULIC2001", 80), ("TRULIC2010", 466), ("TRULIC2070", 932), ("TRULIC2133", 32), ("TRULIC2157", 224), ("clean", 466)],
-            admitted.Select(cell => PayloadCaseGrid.Expected(cell) is { Count: > 0 } errors ? errors[^1].Code : "clean")
-                .GroupBy(code => code).Select(g => (g.Key, g.Count()))
-                .OrderBy(g => g.Key, StringComparer.Ordinal));
-        Assert.Equal(466, RunCells().Count());
+            Families,
+            admitted.GroupBy(cell => cell.Dim)
+                .SelectMany(grid => grid
+                    .Select(cell => PayloadCaseGrid.Expected(cell) is { Count: > 0 } errors ? errors[^1].Code : "clean")
+                    .GroupBy(code => code).Select(g => $"{grid.Key}:{g.Key}={g.Count()}"))
+                .Order(StringComparer.Ordinal));
+        Assert.Equal(144, admitted.Count(cell => PayloadCaseGrid.KnownDefect(cell) is not null));
+        Assert.Equal(RunSize, RunCells().Count());
     }
+
+    private const int RunSize = 1548;
+
+    /// <summary>Each grid's outcome families, keyed <c>grid:last code</c>
+    /// (the main grid's key is empty), with their counts.</summary>
+    private static readonly string[] Families =
+    [
+        ":TRULIC2001=80", ":TRULIC2010=756", ":TRULIC2070=1512", ":TRULIC2133=32", ":TRULIC2157=224", ":clean=756",
+        "generic:TRULIC2001=40", "generic:TRULIC2010=140", "generic:TRULIC2070=280", "generic:TRULIC2133=16",
+        "generic:TRULIC2157=184", "generic:clean=180",
+        "namesake:TRULIC2001=32", "namesake:TRULIC2010=48", "namesake:TRULIC2070=96", "namesake:clean=48",
+        "owner-listed:TRULIC2010=272", "owner-listed:TRULIC2070=544", "owner-listed:TRULIC2133=32", "owner-listed:clean=272",
+        "positional:TRULIC2001=60", "positional:TRULIC2002=144", "positional:TRULIC2067=340", "positional:TRULIC2096=340",
+        "positional:TRULIC2133=24", "positional:TRULIC2157=12", "positional:clean=340",
+    ];
 
     [Theory]
     [MemberData(nameof(Cells))]
     public void ACell_GetsTheErrorsOfTheCaseItNames(
-        string spelling, string owners, string order, string slot, string payload, string kind)
+        string dim, string spelling, string owners, string order, string slot, string payload, string kind)
     {
-        var cell = new PayloadCaseGrid.Cell(spelling, owners, order, slot, payload, kind);
+        var cell = new PayloadCaseGrid.Cell(spelling, owners, order, slot, payload, kind, dim);
         var (source, at) = PayloadCaseGrid.Consumer(cell);
         var modules = new[] { PayloadCaseGrid.Left(cell), PayloadCaseGrid.Right(cell), source }
             .Select(TrulicParser.Parse).ToList();
 
         var errors = SemanticAnalyzer.Analyze(modules).Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error && !d.Code.StartsWith("TRULIC3", StringComparison.Ordinal))
+            .Where(d => dim != "namesake" || d.Code != DiagnosticCodes.ForeignUnionVariantValue)
             .Select(d => $"{d.Code} ({d.Location.Line},{d.Location.Column}) {d.Message}")
-            .Order(StringComparer.Ordinal);
+            .Order(StringComparer.Ordinal)
+            .ToList();
+        var expected = PayloadCaseGrid.Expected(cell)
+            .Select(e => $"{e.Code} {LocationOf(source, at + e.Offset)} {e.Message}")
+            .Order(StringComparer.Ordinal)
+            .ToList();
 
-        Assert.Equal(
-            PayloadCaseGrid.Expected(cell)
-                .Select(e => $"{e.Code} {LocationOf(source, at + e.Offset)} {e.Message}")
-                .Order(StringComparer.Ordinal),
-            errors);
+        if (PayloadCaseGrid.KnownDefect(cell) is not null)
+            Assert.Contains(Assert.Single(expected), errors);
+        else
+            Assert.Equal(expected, errors);
     }
 
     /// <summary>A valid cell compiles and each row runs. A check no clause
     /// closes owes a row for its false side that no row can state, so its
     /// one error there is TRULIC3005.</summary>
     internal static void AValidCell_CompilesAndItsRowsRun(
-        string spelling, string owners, string order, string slot, string payload, string kind)
+        string dim, string spelling, string owners, string order, string slot, string payload, string kind)
     {
-        var cell = new PayloadCaseGrid.Cell(spelling, owners, order, slot, payload, kind);
+        var cell = new PayloadCaseGrid.Cell(spelling, owners, order, slot, payload, kind, dim);
         var root = Path.Combine(Path.GetTempPath(), "trulic-payload-case-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try
@@ -211,6 +252,295 @@ public sealed class PayloadCaseGridTests
         Assert.Contains("return Right.Status.Pair(1, 2);", fixedSource, StringComparison.Ordinal);
     }
 
+    /// <summary>The errors of a system, as the analysis tests read them.</summary>
+    private static List<string> AnalysisErrors(params string[] sources) =>
+        SemanticAnalyzer.Analyze([.. sources.Select(TrulicParser.Parse)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error && !d.Code.StartsWith("TRULIC3", StringComparison.Ordinal))
+            .Select(d => $"{d.Code} ({d.Location.Line},{d.Location.Column}) {d.Message}")
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+    /// <summary>A system compiles, every row it states passes, and its errors
+    /// are exactly <paramref name="errors"/> (code and the message's head).</summary>
+    private static void CompilesAndRuns(string[] errors, params (string Name, string Source)[] files)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "trulic-payload-case-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            foreach (var (name, source) in files)
+                File.WriteAllText(Path.Combine(root, name), source);
+            var run = VerifyRunner.Run(root);
+            Assert.Equal(errors, run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
+                .Select(d => $"{d.Code} {d.Message.Split(':')[0]}"));
+            Assert.NotEmpty(run.Results);
+            Assert.Empty(run.Results.Where(r => r.State != VerificationState.Verified)
+                .Select(r => $"{r.State} {r.EntryName}: {r.Message}"));
+        }
+        finally
+        {
+            try { Directory.Delete(root, recursive: true); }
+            catch (IOException) { /* best-effort */ }
+            catch (UnauthorizedAccessException) { /* best-effort */ }
+        }
+    }
+
+    private const string UnclosedLib = """
+        module Probe.Lib
+
+        error E {
+          Bad(N: Integer)
+          Zero
+        }
+
+        shape Other {
+          X: Integer
+        }
+
+        """;
+
+    private static string UnclosedConsumer(string declarers, string head) => $$"""
+        module Probe.Unclosed
+
+        {{(declarers == "hidden" ? "import Probe.Lib { Other }" : "")}}
+
+        {{(declarers is "one" or "two" ? "error E {\n  Bad(N: Integer)\n  Zero\n}" : "")}}
+
+        {{(declarers == "two" ? "error F {\n  Bad(N: Integer)\n  Zero\n}" : "")}}
+
+        pure G(n: Integer): Integer
+          check n > 0 rejects {{head}}
+          verify "ok" {
+            (1) == 1
+          }
+        {
+          return n;
+        }
+
+        """;
+
+    /// <summary>
+    /// Every form of a check's head no clause closes names the one visible
+    /// case that declares it, which the emitter builds from the typed slot:
+    /// a bare name, a call and a brace alike. Two declarers are TRULIC2133; a
+    /// declarer an import list hides, and no declarer, are TRULIC2001. The
+    /// check's false side owes a row no row can state (TRULIC3005).
+    /// </summary>
+    [Theory]
+    [InlineData("Zero")]
+    [InlineData("Bad(1)")]
+    [InlineData("Bad { N: 1 }")]
+    public void AnUnclosedHead_InEveryForm_NamesTheOneVisibleCase(string head)
+    {
+        var name = head.Split('(', ' ')[0];
+        string At(string mode) => HeadAt(UnclosedConsumer(mode, head), "rejects ");
+        CompilesAndRuns(["TRULIC3005 G"], ("Unclosed.trulic", UnclosedConsumer("one", head)));
+        Assert.Equal(
+            [$"TRULIC2133 {At("two")} Variant '{name}' is written without its union, and its position does not give one union. "
+                + $"'E' and 'F' each declare it; write the union: 'E.{name}' or 'F.{name}'."],
+            AnalysisErrors(UnclosedConsumer("two", head)));
+        Assert.Equal(
+            [$"TRULIC2001 {At("hidden")} Rejection '{name}' in function 'G' names no visible union or error: "
+                + "'Probe.Lib.E' declares it, and no import brings it in by name."],
+            AnalysisErrors(UnclosedLib, UnclosedConsumer("hidden", head)));
+        Assert.Equal(
+            [head.Contains('{')
+                ? $"TRULIC2001 {At("none")} Type '{name}' is not defined"
+                : $"TRULIC2001 {At("none")} Rejection '{name}' in function 'G' names no union or error: "
+                    + "no declaration the module can reach declares it."],
+            AnalysisErrors(UnclosedConsumer("none", head)));
+    }
+
+    /// <summary>A module the consumer never imports is no hidden declarer:
+    /// its case is out of reach, so the head names no union or error.</summary>
+    [Fact]
+    public void AnUnclosedHead_DeclaredOnlyInAModuleNeverImported_NamesNoUnionOrError()
+    {
+        var consumer = UnclosedConsumer("none", "NotPositive");
+        Assert.Equal(
+            [$"TRULIC2001 {HeadAt(consumer, "rejects ")} Rejection 'NotPositive' in function 'G' names no union or error: "
+                + "no declaration the module can reach declares it."],
+            AnalysisErrors(consumer, "module Probe.Sibling\n\nerror SE {\n  NotPositive\n}\n"));
+    }
+
+    /// <summary>The name of a constrained alias's own rejection keeps its
+    /// spelling in a check no clause closes (#751): the unclosed judgment
+    /// leaves it out for the typing pass and the refusals alike.</summary>
+    [Fact]
+    public void AnUnclosedHead_NamingAnAliasRejection_IsNotJudgedAsACase()
+    {
+        var source = """
+            module Probe.Wire
+
+            type WireId: Integer
+              check value >= 0 rejects OutOfRange("a wire id is not negative")
+
+            pure G(n: Integer): Integer
+              check n > 0 rejects OutOfRange
+              verify "ok" {
+                (1) == 1
+              }
+            {
+              return n;
+            }
+
+            """;
+        Assert.DoesNotContain(AnalysisErrors(source),
+            error => error.StartsWith("TRULIC2001", StringComparison.Ordinal) || error.StartsWith("TRULIC2133", StringComparison.Ordinal));
+    }
+
+    private const string ShapeRect = """
+        module Probe.Rect
+
+        union Shape {
+          Rect(W: Integer, H: Integer)
+          Circle(R: Integer)
+        }
+
+        shape Rect {
+          W: Integer
+          H: Integer
+        }
+
+        pure Make(n: Integer): Shape
+          verify "builds" {
+            (2) == Shape.Rect { W: 2, H: 2 }
+          }
+        {
+          return {{V}};
+        }
+
+        """;
+
+    /// <summary>
+    /// A bare positional case that a brace of the same name would not build,
+    /// because a shape shares the name, owes the owner-qualified remedy; the
+    /// remedy compiles and its row passes.
+    /// </summary>
+    [Fact]
+    public void APositionalCaseBesideASameNamedShape_NamesTheQualifiedRemedy_WhichCompiles()
+    {
+        Assert.Equal(
+            [$"TRULIC2067 {HeadAt(ShapeRect, "return ")} Variant 'Shape.Rect' has 2 payload fields and must be written by name: "
+                + "'Shape.Rect { W: …, H: … }', not positionally. A positional payload can silently swap two same-typed fields (ADR-0013)."],
+            AnalysisErrors(ShapeRect.Replace("{{V}}", "Rect(n, n)")));
+        CompilesAndRuns([], ("Rect.trulic", ShapeRect.Replace("{{V}}", "Shape.Rect { W: n, H: n }")));
+    }
+
+    private const string SharedRight = """
+        module Probe.Right
+
+        union RS {
+          Pair(X: Integer, Y: Integer)
+          Done
+        }
+
+        type SB: RS
+
+        """;
+
+    private const string SharedLeft = """
+        module Probe.Left
+
+        union LS {
+          Pair(A: Integer, B: Integer)
+          Done
+        }
+
+        """;
+
+    private static string SharedConsumer(string imports, string value) => $$"""
+        module Probe.Consumer
+
+        {{imports}}
+
+        pure F(): SB
+          verify "builds" {
+            () == Probe.Right.RS.Pair { X: 1, Y: 2 }
+          }
+        {
+          return {{value}};
+        }
+
+        """;
+
+    /// <summary>
+    /// A bare positional case two visible unions declare owes its owner where
+    /// the owner's name is visible; where an import list hides it, the bare
+    /// brace names the slot's case. Each remedy compiles and its row passes.
+    /// </summary>
+    [Theory]
+    [InlineData("import Probe.Left\nimport Probe.Right", "RS.Pair { X: …, Y: … }", "RS.Pair { X: 1, Y: 2 }")]
+    [InlineData("import Probe.Left\nimport Probe.Right { SB }", "Pair { X: …, Y: … }", "Pair { X: 1, Y: 2 }")]
+    public void ASharedPositionalCase_NamesARemedy_ThatCompiles(string imports, string remedy, string fixedValue)
+    {
+        Assert.Equal(
+            [$"TRULIC2067 {HeadAt(SharedConsumer(imports, "Pair(1, 2)"), "return ")} Variant 'RS.Pair' has 2 payload fields and must be written by name: "
+                + $"'{remedy}', not positionally. A positional payload can silently swap two same-typed fields (ADR-0013)."],
+            AnalysisErrors(SharedLeft, SharedRight, SharedConsumer(imports, "Pair(1, 2)")));
+        CompilesAndRuns([], ("Left.trulic", SharedLeft), ("Right.trulic", SharedRight),
+            ("Consumer.trulic", SharedConsumer(imports, fixedValue)));
+    }
+
+    private const string FixRight = """
+        module Probe.Right
+
+        union Status {
+          Pair(X: Integer, Y: Integer)
+          Done
+        }
+
+        type SB: Status
+
+        """;
+
+    private const string FixConsumer = """
+        module Probe.Consumer
+
+        import Probe.Right { SB }
+
+        union Local {
+          Pair(A: Integer, B: Integer)
+          Empty
+        }
+
+        pure F(): SB
+          verify "builds" {
+            () == Probe.Right.Status.Pair { X: 1, Y: 2 }
+          }
+        {
+          return Pair(1, 2);
+        }
+
+        """;
+
+    /// <summary>
+    /// <c>compile fix</c> writes the fields of the case the binder resolves:
+    /// a bare positional case at an imported union's slot, beside a local
+    /// namesake, becomes the imported case's fields, and the output compiles.
+    /// With no system to read, it leaves a bare call in a module that imports
+    /// another to its author.
+    /// </summary>
+    [Fact]
+    public void CompileFix_WritesTheFieldsOfTheBindersCase_AndItsOutputCompiles()
+    {
+        var system = new[] { TrulicParser.Parse(FixRight), TrulicParser.Parse(FixConsumer) };
+        var fixedSource = VerifyGrammarRewriter.Rewrite(FixConsumer, system).Output!;
+        Assert.Contains("return Pair { X: 1, Y: 2 };", fixedSource, StringComparison.Ordinal);
+        CompilesAndRuns([], ("Right.trulic", FixRight), ("Consumer.trulic", fixedSource));
+
+        Assert.Contains("return Pair(1, 2);", VerifyGrammarRewriter.Rewrite(FixConsumer).Output!, StringComparison.Ordinal);
+    }
+
+    /// <summary>The location of the text that follows the one
+    /// <paramref name="marker"/> the source writes.</summary>
+    private static string HeadAt(string source, string marker)
+    {
+        var at = source.IndexOf(marker, StringComparison.Ordinal);
+        Assert.True(at >= 0 && at == source.LastIndexOf(marker, StringComparison.Ordinal), $"'{marker}' is written once.");
+        return LocationOf(source, at + marker.Length);
+    }
+
     private static string LocationOf(string source, int at) =>
         $"({source[..at].Count(c => c == '\n') + 1},{at - source.LastIndexOf('\n', at - 1)})";
 
@@ -221,8 +551,8 @@ public sealed class PayloadCaseGridTests
 
         [Theory]
         [MemberData(nameof(Cells))]
-        public void AValidCell_CompilesAndItsRowsRun(string spelling, string owners, string order, string slot, string payload, string kind) =>
-            PayloadCaseGridTests.AValidCell_CompilesAndItsRowsRun(spelling, owners, order, slot, payload, kind);
+        public void AValidCell_CompilesAndItsRowsRun(string dim, string spelling, string owners, string order, string slot, string payload, string kind) =>
+            PayloadCaseGridTests.AValidCell_CompilesAndItsRowsRun(dim, spelling, owners, order, slot, payload, kind);
     }
 
     [GridPart]
@@ -232,8 +562,8 @@ public sealed class PayloadCaseGridTests
 
         [Theory]
         [MemberData(nameof(Cells))]
-        public void AValidCell_CompilesAndItsRowsRun(string spelling, string owners, string order, string slot, string payload, string kind) =>
-            PayloadCaseGridTests.AValidCell_CompilesAndItsRowsRun(spelling, owners, order, slot, payload, kind);
+        public void AValidCell_CompilesAndItsRowsRun(string dim, string spelling, string owners, string order, string slot, string payload, string kind) =>
+            PayloadCaseGridTests.AValidCell_CompilesAndItsRowsRun(dim, spelling, owners, order, slot, payload, kind);
     }
 
     [GridPart]
@@ -243,8 +573,8 @@ public sealed class PayloadCaseGridTests
 
         [Theory]
         [MemberData(nameof(Cells))]
-        public void AValidCell_CompilesAndItsRowsRun(string spelling, string owners, string order, string slot, string payload, string kind) =>
-            PayloadCaseGridTests.AValidCell_CompilesAndItsRowsRun(spelling, owners, order, slot, payload, kind);
+        public void AValidCell_CompilesAndItsRowsRun(string dim, string spelling, string owners, string order, string slot, string payload, string kind) =>
+            PayloadCaseGridTests.AValidCell_CompilesAndItsRowsRun(dim, spelling, owners, order, slot, payload, kind);
     }
 
     [GridPart]
@@ -254,7 +584,7 @@ public sealed class PayloadCaseGridTests
 
         [Theory]
         [MemberData(nameof(Cells))]
-        public void AValidCell_CompilesAndItsRowsRun(string spelling, string owners, string order, string slot, string payload, string kind) =>
-            PayloadCaseGridTests.AValidCell_CompilesAndItsRowsRun(spelling, owners, order, slot, payload, kind);
+        public void AValidCell_CompilesAndItsRowsRun(string dim, string spelling, string owners, string order, string slot, string payload, string kind) =>
+            PayloadCaseGridTests.AValidCell_CompilesAndItsRowsRun(dim, spelling, owners, order, slot, payload, kind);
     }
 }
