@@ -243,6 +243,11 @@ internal enum ChannelProblem
     /// rejection, or names nothing that declares rejections.</summary>
     UnknownMember,
 
+    /// <summary>A qualified owner, <c>L.E.Low</c>, whose qualifier binds the
+    /// type and whose import does not bring it in (TRULIC2001, as for a
+    /// check's head).</summary>
+    UnknownOwner,
+
     /// <summary>A bare name more than one visible alias declares.</summary>
     Ambiguous,
 }
@@ -257,6 +262,11 @@ internal sealed record ChannelEntry(
     ChannelProblem Problem,
     IReadOnlyList<VariantDomain> Candidates)
 {
+    /// <summary>For <see cref="ChannelProblem.UnknownOwner"/>, the owner the
+    /// clause wrote behind its qualifier: <see cref="RejectionForm.Owner"/>
+    /// holds the qualifier and the type.</summary>
+    public RejectionForm? Owner { get; init; }
+
     /// <summary>The kinds this channel carries.</summary>
     public IEnumerable<RejectionKind> Kinds =>
         Group is null
@@ -490,13 +500,34 @@ internal static class RejectionChannels
             };
         }
 
-        var ownerName = name.Substring(0, dot);
-        var memberName = name.Substring(dot + 1);
-        var owner = RejectionForms.ErrorDomainFor(ownerName, index);
-        if (owner is not { IsError: true } || owner.Variant(memberName) is not { } member)
-            return new ChannelEntry(
-                written, null, null, ChannelProblem.UnknownMember, owner is null ? [] : [owner]);
-        return new ChannelEntry(written, owner, member, ChannelProblem.None, []);
+        // The owner resolves as a check's does (language reference, "Qualified
+        // names"): a module qualifier and the type as a pair, in the module
+        // that writes the clause.
+        var form = new RejectionForm(name.Substring(dot + 1), name.Substring(0, dot), null, null);
+        var scope = new RejectionScope(index, index.Bindings ?? ImportBindings.Empty);
+        var owner = RejectionForms.WrittenOwner(form, scope);
+        if (owner is { IsError: true } && owner.Variant(form.Variant) is { } member)
+            return new ChannelEntry(written, owner, member, ChannelProblem.None, []);
+        if (owner is not null)
+            return new ChannelEntry(written, null, null, ChannelProblem.UnknownMember, [owner]);
+
+        // A whole type behind a module qualifier: `rejects L.MathError`.
+        var wholeForm = new RejectionForm(string.Empty, name, null, null);
+        if (RejectionForms.WrittenOwner(wholeForm, scope) is { } qualified)
+        {
+            return qualified switch
+            {
+                { IsAliasRejection: true } => new ChannelEntry(written, null, null, ChannelProblem.AliasAsWhole, [qualified]),
+                { IsError: true } => new ChannelEntry(written, qualified, null, ChannelProblem.None, []),
+                _ => new ChannelEntry(written, null, null, ChannelProblem.NotAnError, []),
+            };
+        }
+
+        // A qualifier that binds the type while its import leaves it out.
+        foreach (var hidden in new[] { form, wholeForm })
+            if (hidden.OwnerPrefix is { } prefix && scope.Bindings.Hides(prefix, hidden.OwnerType!))
+                return new ChannelEntry(written, null, null, ChannelProblem.UnknownOwner, []) { Owner = hidden };
+        return new ChannelEntry(written, null, null, ChannelProblem.UnknownMember, []);
     }
 
     /// <summary>

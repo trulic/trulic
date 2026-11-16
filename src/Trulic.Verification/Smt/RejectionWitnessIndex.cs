@@ -51,7 +51,7 @@ internal static class RejectionWitnessIndex
             foreach (var decl in module.Declarations)
             {
                 if (decl is not FunctionDecl fn || fn.Rejects is null) continue;
-                var channels = fn.RejectsChannels.Select(c => c.Name).ToList();
+                var channels = fn.RejectsChannels.Select(c => ChannelKey(c.Name, module.Name)).ToList();
                 var target = $"{module.Name}.{fn.Name}";
 
                 foreach (var block in fn.VerifyBlocks)
@@ -74,6 +74,15 @@ internal static class RejectionWitnessIndex
         }
         return witnessed;
     }
+
+    /// <summary>The key <see cref="RejectionCompletenessGenerator"/> gives a
+    /// channel: a whole error behind the module's own name (<c>M.E</c>) is the
+    /// module's <c>E</c>.</summary>
+    private static string ChannelKey(string channel, string module) =>
+        channel.StartsWith(module + ".", StringComparison.Ordinal)
+        && channel.IndexOf('.', module.Length + 1) < 0
+            ? channel.Substring(module.Length + 1)
+            : channel;
 
     /// <summary>
     /// The `{rejectsName}.{Variant}` key a row addresses, or null when it

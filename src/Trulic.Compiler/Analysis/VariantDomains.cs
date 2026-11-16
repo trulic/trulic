@@ -132,9 +132,18 @@ internal sealed class VariantDomainIndex
     private readonly Dictionary<string, VariantDomain> _byName;
     private readonly List<VariantDomain> _aliasRejections;
     private readonly Dictionary<string, VariantDomain> _aliasRejectionsByName;
+    private readonly ModuleDecl? _module;
+    private readonly IReadOnlyDictionary<string, ModuleDecl>? _moduleLookup;
+    private ImportBindings? _bindings;
 
-    internal VariantDomainIndex(List<VariantDomain> domains, List<VariantDomain>? aliasRejections = null)
+    internal VariantDomainIndex(
+        List<VariantDomain> domains,
+        List<VariantDomain>? aliasRejections = null,
+        ModuleDecl? module = null,
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup = null)
     {
+        _module = module;
+        _moduleLookup = moduleLookup;
         _domains = domains;
         _byName = new Dictionary<string, VariantDomain>(domains.Count, StringComparer.Ordinal);
         foreach (var domain in domains)
@@ -168,6 +177,13 @@ internal sealed class VariantDomainIndex
     /// (the module's own declaration shadows a same-named import), or null.</summary>
     public VariantDomain? DomainOf(string ownerName) =>
         _byName.TryGetValue(ownerName, out var domain) ? domain : null;
+
+    /// <summary>The module prefixes the index's module binds, built from the
+    /// same module and lookup as its domains, so a qualified owner resolves
+    /// against one scope (<see cref="RejectionScope"/>). Null for an index
+    /// built over a flat module list, which no module's imports shape.</summary>
+    public ImportBindings? Bindings =>
+        _module is null ? null : _bindings ??= ImportBindings.For(_module, _moduleLookup);
 }
 
 /// <summary>
@@ -213,9 +229,16 @@ internal sealed class ImportBindings
     /// — because that is the granularity the binding actually has.</summary>
     private readonly Dictionary<(string Prefix, string Member), string> _declaringModuleByQualifiedName;
 
-    private ImportBindings(Dictionary<(string Prefix, string Member), string> byQualifiedName)
+    /// <summary>The spellings a qualifier binds only to a type its import
+    /// list leaves out.</summary>
+    private readonly HashSet<(string Prefix, string Member)> _hidden;
+
+    private ImportBindings(
+        Dictionary<(string Prefix, string Member), string> byQualifiedName,
+        HashSet<(string Prefix, string Member)>? hidden = null)
     {
         _declaringModuleByQualifiedName = byQualifiedName;
+        _hidden = hidden ?? [];
     }
 
     /// <summary>
@@ -323,13 +346,17 @@ internal sealed class ImportBindings
                 }
             }
         }
+        var hiddenOnly = new HashSet<(string, string)>();
         foreach (var entry in hidden)
         {
             if (!bound.ContainsKey(entry.Key))
+            {
                 bound[entry.Key] = entry.Value;
+                hiddenOnly.Add(entry.Key);
+            }
         }
 
-        return new ImportBindings(bound);
+        return new ImportBindings(bound, hiddenOnly);
     }
 
     /// <summary>
@@ -373,6 +400,12 @@ internal sealed class ImportBindings
         && !string.Equals(target, Ambiguous, StringComparison.Ordinal)
             ? target
             : null;
+
+    /// <summary>Whether <c>prefix.member</c> binds a type the import list
+    /// leaves out, which a rejection owner's qualifier does not reach
+    /// (language reference, "Qualified names").</summary>
+    internal bool Hides(string prefix, string member) =>
+        Bind(prefix, member) is not null && _hidden.Contains((prefix, member));
 }
 
 /// <summary>
@@ -1266,7 +1299,7 @@ internal static class VariantDomains
             }
         }
         AddBuiltIns(domains, scope);
-        return new VariantDomainIndex(domains, aliasRejections);
+        return new VariantDomainIndex(domains, aliasRejections, module, lookup);
     }
 
     /// <summary>

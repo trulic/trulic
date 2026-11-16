@@ -1275,7 +1275,9 @@ public sealed partial class TypeChecker
         switch (entry.Problem)
         {
             case ChannelProblem.None:
-                if (entry.Member is null)
+                // A qualified owner resolved as a rejection owner, whose
+                // qualifier may be the module's own name.
+                if (entry.Member is null && !channel.Name.Contains('.'))
                     CheckTypeRef(channel, includeErrorTypes: true);
                 break;
 
@@ -1304,7 +1306,22 @@ public sealed partial class TypeChecker
                     DiagnosticSeverity.Error,
                     channel.Location)
                 {
-                    Help = "Write " + string.Join(" | ", alias.EffectiveVariants.Select(v => $"{alias.Name}.{v.Name}")) + ".",
+                    Help = "Write " + string.Join(" | ", alias.EffectiveVariants.Select(v => $"{channel.Name}.{v.Name}")) + ".",
+                });
+                break;
+            }
+
+            case ChannelProblem.UnknownOwner:
+            {
+                var hidden = entry.Owner!.Value;
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.UndefinedType,
+                    $"Function '{func.Name}' rejects '{channel.Name}', but '{hidden.OwnerPrefix}' does not bring "
+                    + $"'{hidden.OwnerType}' into scope.",
+                    DiagnosticSeverity.Error,
+                    channel.Location)
+                {
+                    Help = "A qualifier reaches only the names its import brings in.",
                 });
                 break;
             }

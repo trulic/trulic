@@ -75,8 +75,14 @@ internal static class RejectionCompletenessGenerator
             // checks and the semantic analyzer handle those.
             foreach (var channel in fn.RejectsChannels)
             {
-                if (variantsByErrorOrUnion.TryGetValue(channel.Name, out var variants))
-                    CollectFunction(module, sourceFile, fn, channel.Name, variants, variantsByErrorOrUnion, analysis, subjects);
+                // A whole error behind the module's own name (`rejects M.E`)
+                // is the module's `E`.
+                var name = RejectionChannels.Resolve(channel, analysis.RejectionDomains) is
+                    { Group: { } whole, Member: null } && whole.DeclaringModule == module.Name
+                    ? whole.Name
+                    : channel.Name;
+                if (variantsByErrorOrUnion.TryGetValue(name, out var variants))
+                    CollectFunction(module, sourceFile, fn, name, variants, variantsByErrorOrUnion, analysis, subjects);
             }
         }
 
