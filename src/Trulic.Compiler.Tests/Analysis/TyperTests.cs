@@ -1229,6 +1229,44 @@ public class TyperTests
     public void ARecordHeadAtAnotherPosition_SaysToWriteAWildcard(string parameter, string subject, string arm, string message) =>
         Assert.Equal(message, Assert.Single(RemedyErrors(parameter, subject, arm)).Message);
 
+    /// <summary>Two records of one short name from two modules: the message
+    /// names each with its module, so it does not say a type is not
+    /// itself.</summary>
+    [Fact]
+    public void ARecordHeadOfAnotherModulesSameNamedType_NamesBothModules()
+    {
+        var errors = Errors("""
+            module Test.Lib
+
+            shape Inner {
+              A: Integer
+            }
+
+            shape Box {
+              In: Inner
+            }
+            """, """
+            module Test.Host
+
+            import Test.Lib { Box }
+
+            shape Inner {
+              A: Integer
+            }
+
+            pure F(b: Box): Integer {
+              return match b {
+                Box { In: Inner { A: 1 } } => 1
+                _ => 0
+              };
+            }
+            """);
+        Assert.Equal(
+            "the arm head `Test.Host.Inner` is not the type of the position it matches, `Test.Lib.Inner`, so it can never match; "
+            + Wildcard,
+            Assert.Single(errors).Message);
+    }
+
     private static List<Diagnostic> RemedyErrors(string parameter, string subject, string arm) => Errors($$"""
         module Test.Fit
 

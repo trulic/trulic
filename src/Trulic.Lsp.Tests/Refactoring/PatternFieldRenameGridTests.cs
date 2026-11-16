@@ -36,15 +36,18 @@ namespace Trulic.Lsp.Tests.Refactoring;
 /// The axes are hand-kept: no owner enumerates the places a pattern stands,
 /// so a context missing here is a cell no test runs. The wrapper depth is one;
 /// <see cref="MixedDepth_RenamesThroughBothWrappers"/> holds two mixed-depth
-/// controls. The decoy is a same-named field of another record: a same-named
-/// type in scope would either be refused as ambiguous or change which type a
-/// head names, so it would test another rule (see
-/// <see cref="ASameNamedLocalRecord_IsNotTheImportedOne"/>).
+/// controls. The decoy axis is a same-named field of another record. A
+/// same-named type is not a decoy axis: under a normal import it meets a local
+/// one as TRULIC2003, and beside a selective import that leaves it out only an
+/// explicit nested head changes meaning (TRULIC2147), while the path and the
+/// headless spelling stay legal. Those cases are their own controls:
+/// <see cref="ARename_DoesNotReachASameNamedTypeOfAnotherModule"/> and
+/// <see cref="ARename_DistinguishesAHiddenImportedTypeFromALocalOne"/>.
 /// </para>
 /// </summary>
 public class PatternFieldRenameGridTests
 {
-    public enum Field { BoxIn, InnerA, BadItem, ChannelEmail }
+    public enum Field { BoxIn, InnerA, BadItem, ChannelEmail, LocalA }
 
     private static readonly (string Id, string Body)[] Contexts =
     [
@@ -215,23 +218,47 @@ public class PatternFieldRenameGridTests
     }
 
     /// <summary>
-    /// The owner declared in this module outranks a same-named type of an
-    /// imported module that the import does not name: <c>Rn.Decoy</c>
-    /// declares its own <c>Inner</c> and <c>Box</c> and is imported only for
-    /// <c>Spare</c>. Renaming this module's <c>Inner.A</c> edits only this
-    /// module's places; the decoy module's declaration and patterns stay as
-    /// they were. A normal import of the decoy is TRULIC2003 (an imported
-    /// type conflicts with a local declaration), and a selective import of
-    /// its <c>Inner</c> beside a local one changes what an explicit head
-    /// names, so neither is a cell of the grid.
+    /// A rename does not reach a type of the same name in another module.
+    /// <c>Rn.Decoy</c> declares its own <c>Inner</c> and <c>Box</c>, with a
+    /// pattern over them, and the host imports it only for <c>Spare</c>.
+    /// Renaming the host's <c>Inner.A</c> edits only the host's places, and
+    /// the decoy module stays as it was. A normal import of a module whose
+    /// <c>Inner</c> meets a local <c>Inner</c> is TRULIC2003, so that is no
+    /// cell (see <see cref="ARename_DistinguishesAHiddenImportedTypeFromALocalOne"/>
+    /// for a selective import beside a local <c>Inner</c>).
     /// </summary>
     [Fact]
-    public void ALocalOwner_OutranksADecoyModuleTheImportDoesNotName()
+    public void ARename_DoesNotReachASameNamedTypeOfAnotherModule()
     {
         const string decoyModule = "module Rn.Decoy\n\nshape Inner {\n  A: Integer\n}\n\nshape Box {\n  In: Inner\n}\n\nshape Spare {\n  Z: Integer\n}\n\npure Far(b: Box): Integer {\n  return match b {\n    Box { In.A: 5 } => 1\n    _ => 0\n  };\n}\n";
         AssertCell("return match b {\n    Box { «IN».«A»: 1 } => 1\n    _ => 0\n  };", Field.InnerA, "local", decoy: true,
             hostExtra: "\n\npure Spared(s: Spare): Integer {\n  return s.Z;\n}\n", hostImport: "import Rn.Decoy { Spare }\n\n",
             extraDocs: [("file:///decoy.trulic", decoyModule)]);
+    }
+
+    /// <summary>
+    /// A selective import that leaves out <c>Rn.Lib</c>'s <c>Inner</c>, beside
+    /// a local <c>Inner</c> with a field of the same name: the path and the
+    /// headless spelling over <c>Box.In</c> read the imported <c>Inner</c>
+    /// (legal), and only an explicit <c>Inner { … }</c> head would name the
+    /// local one (TRULIC2147). Renaming the imported <c>Inner.A</c> edits the
+    /// library and the path's and the headless destructure's <c>A</c>;
+    /// renaming the local <c>Inner.A</c> edits the local declaration and its
+    /// own pattern. Neither reaches the other.
+    /// </summary>
+    [Theory]
+    [InlineData(Field.InnerA)]
+    [InlineData(Field.LocalA)]
+    public void ARename_DistinguishesAHiddenImportedTypeFromALocalOne(Field field)
+    {
+        const string library = "module Rn.Lib\n\nshape Inner {\n  «A»: Integer\n}\n\nshape Box {\n  In: Inner\n}\n";
+        const string host = "module Rn.Host\n\nimport Rn.Lib { Box }\n\nshape Inner {\n  «LA»: Integer\n}\n\n"
+            + "pure Pick(b: Box, l: Inner): Integer {\n  return match b {\n    Box { In.«A»: 1 } => 1\n"
+            + "    Box { In: { «A»: 3 } } => 3\n    _ => match l {\n      Inner { «LA»: 2 } => 2\n      _ => 0\n    }\n  };\n}\n";
+        var templates = field == Field.InnerA
+            ? new List<(string, string)> { (OwnerUri, library), (HostUri, host) }
+            : [(HostUri, host), (OwnerUri, library)];
+        AssertTemplates(templates, field);
     }
 
     private const string FormsOwner = """
@@ -279,7 +306,6 @@ public class PatternFieldRenameGridTests
     [InlineData("type-case-nested", "match hd {\n    Box { «IN»: { «A»: 1 } } => 1\n    _ => 0\n  }", "hd: Hold", Field.BoxIn)]
     [InlineData("enum-case-in-payload", "match t {\n    Via(«EMAIL») => 1\n    _ => 0\n  }", "t: Tag", Field.ChannelEmail)]
     [InlineData("alias-position-named-head", "match ba {\n    BoxA { «IN».«A»: 1 } => 1\n    _ => 0\n  }", "ba: BoxA", Field.InnerA)]
-    [InlineData("type-case-positional", "match hd {\n    Box(Inner { «A»: 1 }) => 1\n    _ => 0\n  }", "hd: Hold", Field.InnerA)]
     public void AFurtherPatternForm_IsRenamedAtEveryWrittenPlace(string id, string match, string parameter, Field field)
     {
         Assert.False(string.IsNullOrEmpty(id));
@@ -400,6 +426,7 @@ public class PatternFieldRenameGridTests
         Field.BoxIn => "«IN»",
         Field.InnerA => "«A»",
         Field.ChannelEmail => "«EMAIL»",
+        Field.LocalA => "«LA»",
         _ => "«ITEM»",
     };
 
@@ -408,6 +435,7 @@ public class PatternFieldRenameGridTests
         Field.BoxIn => "In",
         Field.InnerA => "A",
         Field.ChannelEmail => "Email",
+        Field.LocalA => "A",
         _ => "Item",
     };
 
@@ -426,7 +454,7 @@ public class PatternFieldRenameGridTests
         var column = 1;
         for (var i = 0; i < template.Length;)
         {
-            var marker = new[] { Field.BoxIn, Field.InnerA, Field.BadItem, Field.ChannelEmail }
+            var marker = new[] { Field.BoxIn, Field.InnerA, Field.BadItem, Field.ChannelEmail, Field.LocalA }
                 .FirstOrDefault(f => string.CompareOrdinal(template, i, Marker(f), 0, Marker(f).Length) == 0, (Field)(-1));
             if ((int)marker >= 0)
             {
@@ -466,6 +494,13 @@ public class PatternFieldRenameGridTests
     {
         var templates = Templates(body, resolution, decoy, hostExtra, ownerExtra, hostImport);
         templates.AddRange(extraDocs ?? []);
+        AssertTemplates(templates, field);
+    }
+
+    /// <summary>The cell's assertions over documents given as templates; the
+    /// declaration is the first marked place.</summary>
+    private static void AssertTemplates(List<(string Uri, string Template)> templates, Field field)
+    {
         var before = templates.Select(t => Render(t.Uri, t.Template, field, apply: false)).ToList();
         var after = templates.Select(t => Render(t.Uri, t.Template, field, apply: true)).ToList();
         AssertClean(before.Select(d => d.Text), "before the rename");

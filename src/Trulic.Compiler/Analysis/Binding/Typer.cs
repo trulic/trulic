@@ -4165,6 +4165,16 @@ internal sealed partial class Typer
         {
             var spelled = written.Format();
             var at = position.Type.Format();
+            // Two types of one short name from two modules are named with
+            // their modules, or the message says a type is not itself.
+            if (string.Equals(spelled, at, StringComparison.Ordinal)
+                && _analysis.DeclaringModuleOf(head)?.Name is { } headModule
+                && _analysis.DeclaringModuleOf(position)?.Name is { } positionModule
+                && !string.Equals(headModule, positionModule, StringComparison.Ordinal))
+            {
+                spelled = $"{headModule}.{spelled}";
+                at = $"{positionModule}.{at}";
+            }
             if (_analysis.ResolveBaseType(head)?.Base is not { } headBase
                 || _analysis.DeclarationOf(headBase) is not { Declaration: ShapeDecl or EntityDecl })
                 return $"the arm head `{spelled}` is not the subject's type `{at}`, so it can never match";
