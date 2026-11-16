@@ -198,7 +198,7 @@ public static class TransitionDecoration
         // module declares or imports would still read as it, and is refused
         // as for a static owner (D42).
         var reported = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var (entry, what, typeName, lentFrom) in LentTypeNames(graph.Entries, analyses.For(governor.UnionModule)))
+        foreach (var (entry, what, typeName, lentFrom) in LentTypeNames(graph.Entries, analyses, governor.UnionModule))
         {
             var simple = typeName.Contains('.') ? typeName[(typeName.LastIndexOf('.') + 1)..] : typeName;
             var declaringName = lentFrom ?? VariantDomains.TypeDeclaringModule(governor.UnionModule, simple, lookup)?.Name;
@@ -231,11 +231,10 @@ public static class TransitionDecoration
     /// block: a parameter's type and its arguments (creation transitions
     /// excepted, which the shape does not take) and the error of each
     /// rejection, with the clause that names each. A static owner is its
-    /// name; a value the binder reads in the union's module
-    /// (<paramref name="unionAnalysis"/>) is the declared error its type is,
-    /// with the module that declares it.</summary>
+    /// name; a value the binder reads in <paramref name="unionModule"/> is
+    /// the declared error its type is, with the module that declares it.</summary>
     private static IEnumerable<(TransitionEntry Entry, string What, string TypeName, string? LentFrom)> LentTypeNames(
-        IReadOnlyList<TransitionEntry> entries, Func<ModuleAnalysis> unionAnalysis)
+        IReadOnlyList<TransitionEntry> entries, UnionAnalyses analyses, ModuleDecl unionModule)
     {
         static IEnumerable<string> Names(TypeRef type) => type.TypeArgs.SelectMany(Names).Prepend(type.Name);
         foreach (var entry in entries)
@@ -251,7 +250,7 @@ public static class TransitionDecoration
                 var what = $"`rejects {CodeGen.TrulicExpressionFormatter.Format(payload)}`";
                 if (TransitionRejections.ErrorUnionOf(payload) is { } name)
                     yield return (entry, what, name, null);
-                else if (TransitionRejections.ErrorOf(payload, unionAnalysis()) is { DeclaringModule: { } module } error)
+                else if (TransitionRejections.ErrorOf(payload, analyses.For(unionModule)) is { DeclaringModule: { } module } error)
                     yield return (entry, what, error.Name, module);
             }
         }
@@ -263,12 +262,12 @@ public static class TransitionDecoration
     {
         private readonly Dictionary<ModuleDecl, ModuleAnalysis> _built = new(ModuleReference.Instance);
 
-        public Func<ModuleAnalysis> For(ModuleDecl module) => () =>
+        public ModuleAnalysis For(ModuleDecl module)
         {
             if (!_built.TryGetValue(module, out var analysis))
                 _built[module] = analysis = ModuleAnalysis.Build(module, modules);
             return analysis;
-        };
+        }
 
         private sealed class ModuleReference : IEqualityComparer<ModuleDecl>
         {
@@ -340,9 +339,9 @@ public static class TransitionDecoration
             replacements[union] = union with { Transitions = union.Transitions with { Decorated = true } };
             // The union's block is judged where it is written, so a value it
             // rejects with lends the declared error its type is.
-            var lends = TransitionRejections.RejectionPayloads(union.Transitions).Any();
+            var lends = TransitionRejections.Rejects(union.Transitions);
             var lent = lends
-                ? TransitionRejections.BlockError(union.Transitions, analyses.For(governors[0].UnionModule)())
+                ? TransitionRejections.BlockError(union.Transitions, analyses.For(governors[0].UnionModule))
                 : null;
             foreach (var governor in governors)
             {

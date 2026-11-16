@@ -145,15 +145,7 @@ public sealed class TransitionFieldValueGridTests
             foreach (var (hint, text) in CodeGenPipeline.EmitProject(modules, source.Files.Select(f => f.File).ToList(), config: null))
                 trees.Add(CSharpSyntaxTree.ParseText(text, path: $"{source.Id}/{hint}"));
         }
-        var compilation = CSharpCompilation.Create(
-            "TransitionFieldValue_" + Guid.NewGuid().ToString("N"), trees, RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-        using var stream = new MemoryStream();
-        var emitted = compilation.Emit(stream);
-        Assert.True(emitted.Success, string.Join("\n", emitted.Diagnostics
-            .Where(d => d.Severity == DiagnosticSeverity.Error).Take(20)
-            .Select(d => $"{d.Location.SourceTree?.FilePath}{d.Location.GetLineSpan().StartLinePosition}: {d.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}")));
-        var assembly = Assembly.Load(stream.ToArray());
+        var assembly = Compile(trees, "TransitionFieldValue_");
         var rows = VerificationExecutor.Run(EmittedManifest.EntriesIn(assembly))
             .Where(r => r.Claim == ModuleVcClaim.None)
             .GroupBy(r => Path.GetFileNameWithoutExtension(r.SourceFile))
@@ -383,6 +375,15 @@ public sealed class TransitionFieldValueGridTests
     /// file name of the module each row stands in.</summary>
     private static Dictionary<string, Dictionary<int, VerificationState>> CompileAndRun(List<SyntaxTree> trees, string name)
     {
+        var assembly = Compile(trees, name);
+        return VerificationExecutor.Run(EmittedManifest.EntriesIn(assembly))
+            .Where(r => r.Claim == ModuleVcClaim.None)
+            .GroupBy(r => Path.GetFileNameWithoutExtension(r.SourceFile))
+            .ToDictionary(g => g.Key, g => g.ToDictionary(r => r.Line, r => r.State));
+    }
+
+    private static Assembly Compile(IEnumerable<SyntaxTree> trees, string name)
+    {
         var compilation = CSharpCompilation.Create(
             name + Guid.NewGuid().ToString("N"), trees, RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
@@ -391,10 +392,7 @@ public sealed class TransitionFieldValueGridTests
         Assert.True(emitted.Success, string.Join("\n", emitted.Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error).Take(20)
             .Select(d => $"{d.Location.SourceTree?.FilePath}{d.Location.GetLineSpan().StartLinePosition}: {d.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}")));
-        return VerificationExecutor.Run(EmittedManifest.EntriesIn(Assembly.Load(stream.ToArray())))
-            .Where(r => r.Claim == ModuleVcClaim.None)
-            .GroupBy(r => Path.GetFileNameWithoutExtension(r.SourceFile))
-            .ToDictionary(g => g.Key, g => g.ToDictionary(r => r.Line, r => r.State));
+        return Assembly.Load(stream.ToArray());
     }
 
     /// <summary>
@@ -786,13 +784,7 @@ public sealed class TransitionFieldValueGridTests
         Assert.DoesNotContain(analysed.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
         var trees = CodeGenPipeline.EmitProject(analysed.Modules, ["Imp.trulic", "Lib.trulic"], config: null)
             .Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)).ToList();
-        var compilation = CSharpCompilation.Create(
-            "TransitionFieldValueImport_" + Guid.NewGuid().ToString("N"), trees, RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-        using var stream = new MemoryStream();
-        var emitted = compilation.Emit(stream);
-        Assert.True(emitted.Success, string.Join("\n", emitted.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
-        var assembly = Assembly.Load(stream.ToArray());
+        var assembly = Compile(trees, "TransitionFieldValueImport_");
         var transitions = assembly.GetType("P.Imp.BoxTransitions")!;
         var go = transitions.GetMethod("Go", BindingFlags.Public | BindingFlags.Static)!;
         Assert.Equal("P.Lib.Fault", go.ReturnType.GetGenericArguments()[1].GetGenericArguments()[1].FullName);

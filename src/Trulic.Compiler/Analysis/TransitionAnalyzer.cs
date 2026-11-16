@@ -444,9 +444,6 @@ public static class TransitionAnalyzer
         diagnostics.AddRange(UnresolvedRejectionTargets(declKind, declName, transitions, symbols, analysis));
         diagnostics.AddRange(VerifyRowCalls(transitions));
 
-        // A value's error is a declared error by the type checker's rule
-        // (TypeChecker.FieldHeadedRejection); the owners static forms write
-        // are checked here by name.
         foreach (var unionName in TransitionRejections.WrittenOwnerNames(transitions, analysis))
         {
             var rejected = symbols.ResolveType(unionName, includeErrorTypes: true)?.Declaration;

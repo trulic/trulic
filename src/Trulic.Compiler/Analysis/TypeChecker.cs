@@ -1845,7 +1845,6 @@ public sealed partial class TypeChecker
         var analysis = _activeAnalysis ?? _analysis;
         foreach (var head in forms)
         {
-            // A bare name bound to a value is that value (D38), judged as one.
             if (RejectionForms.Resolve(head) is not { Owner: null } bare
                 || analysis is not null && TransitionRejections.ReadsAValue(head, analysis.Typed))
                 continue;

@@ -107,7 +107,9 @@ internal static class TransitionRejections
     /// a static form or a value that names no declared error. The docs and
     /// the hover show it beside the spelling.</summary>
     internal static string? ValueErrorSpelling(AstNode payload, ModuleAnalysis analysis) =>
-        ReadsAValue(payload, analysis.Typed) && ErrorOf(payload, analysis) is { } error
+        ReadsAValue(payload, analysis.Typed)
+        && analysis.Typed.TypeOf(payload) is { } type
+        && ValueError(type, analysis) is { } error
             ? Spelling(error, analysis)
             : null;
 

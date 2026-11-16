@@ -393,21 +393,22 @@ public sealed class SemanticAnalyzer
             // A target's call is a function's as the typed table resolved its
             // head (Codex 4408041126); an inherited arrow's target is checked
             // in its union's module.
-            var calls = TransitionTargets.CallsBy(analyses.For(module));
+            var analysis = analyses.For(module);
+            var calls = TransitionTargets.CallsBy(analysis);
             foreach (var shape in module.Declarations.OfType<ShapeDecl>())
             {
                 if (shape.Transitions is not null)
-                    AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckExhaustiveness(shape, table, entered, calls, analyses.For(module)));
+                    AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckExhaustiveness(shape, table, entered, calls, analysis));
             }
             foreach (var entity in module.Declarations.OfType<EntityDecl>())
             {
                 if (entity.Transitions is not null)
-                    AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckExhaustiveness(entity, table, entered, calls, analyses.For(module)));
+                    AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckExhaustiveness(entity, table, entered, calls, analysis));
             }
             foreach (var union in module.Declarations.OfType<UnionDecl>())
             {
                 if (union.Transitions is not null)
-                    AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckExhaustiveness(union, table, entered, calls, analyses.For(module)));
+                    AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckExhaustiveness(union, table, entered, calls, analysis));
             }
         }
 
