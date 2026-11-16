@@ -5279,8 +5279,8 @@ of another scalar there can never match and is `TRULIC2101`, at any depth
 and whatever module declares the field's type. So is a literal at a position
 no literal spells: a union, an enum or an error, whose values are its cases,
 an `Option`, whose value a literal matches inside `Some(…)`, and a list or a
-map. Over a union with a type case the literal fills (§3.5.3), the literal is
-a value inside that case, and a pattern matches a case of the union, not a
+map. A union with a type case (§3.5.3) holds its values inside its cases,
+which a literal may fill, and a pattern matches a case of the union, not a
 value inside one: over `union Num(Integer, String)`, write the case,
 `Integer i when i == 3`, not `3`. A destructuring head that names another shape or entity than the
 subject's, or that stands at a position holding no record at all (a number,

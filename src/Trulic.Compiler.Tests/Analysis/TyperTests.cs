@@ -1168,9 +1168,9 @@ public class TyperTests
         $"the pattern `{literal}` is `{type}`, and the position it matches is `{position}`, which no literal spells, "
         + $"so it can never match; {help}";
 
-    /// <summary>A literal over a union with a type case it fills (§3.5.3):
-    /// the literal is a value inside that case, and a pattern matches a case
-    /// of the union.</summary>
+    /// <summary>A literal over a union with a type case (§3.5.3), whether or
+    /// not it fills one: a pattern matches a case of the union, not a value
+    /// inside a case.</summary>
     private static string FilledCase(string literal, string type, string position, string help) =>
         $"the pattern `{literal}` is `{type}`, and the position it matches is `{position}`, a union of types: a pattern "
         + $"matches one of its cases, not a value inside a case, so it can never match; {help}";
@@ -1193,7 +1193,8 @@ public class TyperTests
     [InlineData("u: Mail", "u", "\"x\"", "String", "Mail", true)]
     [InlineData("u: MailR", "u", "\"x\"", "String", "MailR", true)]
     [InlineData("u: OnlyMail", "u", "\"x\"", "String", "OnlyMail", true)]
-    [InlineData("h: Hold", "h", "3", "Integer", "Hold", false)]
+    [InlineData("v: Num", "v", "true", "Boolean", "Num", true)]
+    [InlineData("h: Hold", "h", "3", "Integer", "Hold", true)]
     [InlineData("c: Color", "c", "3", "Integer", "Color", false)]
     [InlineData("ch: Channel", "ch", "0", "Integer", "Channel", false)]
     [InlineData("e: Oops", "e", "true", "Boolean", "Oops", false)]
