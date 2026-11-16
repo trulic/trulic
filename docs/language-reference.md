@@ -7212,7 +7212,8 @@ capability it declares, in `using` order
 ([Available Capabilities](#available-capabilities)). A bare `it` applies a
 subject that takes no argument. Another count, or a bare `it` over a function
 that takes arguments, is **`TRULIC2128`** at the `it`; write `it(…)` with the
-arguments (`SubjectApplicationArityGridTests`). Each argument binds as the row's
+arguments (`SubjectApplicationArityGridTests`). `it(…)` takes its arguments by
+position only (a label does not parse there), and each binds as the row's
 input at the same position does: a value past the parameters is a capability,
 checked and converted at that capability's type, and a capability `it` leaves
 out takes the canonical default the run supplies

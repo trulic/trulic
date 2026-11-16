@@ -65,8 +65,10 @@ internal sealed partial class Typer
     /// The slot a function verify row's positional input at
     /// <paramref name="position"/> binds into: the declared parameters in
     /// order, then the declaration's capabilities in declaration order. Null
-    /// past both. A reader with no typed module (the trust report) asks here;
-    /// every other reader asks the table.
+    /// past both. A row's leading inputs are read from the table. A subject
+    /// application <c>it(…)</c> pairs its arguments here too: the typing pass,
+    /// the two analyzers that judge them, the lowerer and the trust report ask
+    /// with the function under test and the argument's position.
     /// </summary>
     internal static (TypeRef? Type, string Name, RowSlotKind Kind)? PositionalRowSlot(FunctionDecl fn, int position)
     {

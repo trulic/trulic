@@ -5188,6 +5188,26 @@ public static partial class ExpressionEmitter
     /// where nothing gives a slot, so no argument is emitted twice.</summary>
     private static string EmitDeclaredCall(CallExpr call, string target, Func<string> plainArgs)
     {
+        // A `Collation` the row writes is the row's to dispose, as a leading
+        // input's is (`ManifestEmitter.CoerceOwnedCapabilityValue`). An
+        // application can sit in a lambda, so it owns the value for as long as
+        // the call runs, each time it runs, rather than through a statement.
+        if (OwnedCollation(call) is { } owned && !ReferenceEquals(_ownedArgument?.Node, owned))
+        {
+            var value = EmitCoerced(owned.Value, Analysis.Capabilities.DeclaredType(OwnedCapability));
+            var name = $"__collationArg{_seqTempCounter++}";
+            var outer = _ownedArgument;
+            _ownedArgument = (owned, name);
+            try
+            {
+                return $"{EmittedTypeNames.VerificationContext}.Disposing({value}, {name} => {EmitDeclaredCall(call, target, plainArgs)})";
+            }
+            finally
+            {
+                _ownedArgument = outer;
+            }
+        }
+
         // The explicit spelling of a type case, `Payment.Card(card)`, is the
         // wrapper's constructor over the value (#1241, D8).
         if (call.Arguments.Count == 1
@@ -5275,10 +5295,28 @@ public static partial class ExpressionEmitter
         argument is FieldAssignment { Path: [var label] } labelled
         && Analysis.Capabilities.Resolve(label) is { } capability
             ? $"{CommonEmitter.CapabilityReference(capability)}: "
-              + (labelled.Value is NoneExpr && ManifestEmitter.CapabilityContextAccess(capability) is { } supplied
-                  ? supplied
-                  : EmitCoerced(labelled.Value, Analysis.Capabilities.DeclaredType(capability)))
+              + (_ownedArgument is { } owned && ReferenceEquals(owned.Node, argument)
+                  ? owned.Name
+                  : labelled.Value is NoneExpr && ManifestEmitter.CapabilityContextAccess(capability) is { } supplied
+                      ? supplied
+                      : EmitCoerced(labelled.Value, Analysis.Capabilities.DeclaredType(capability)))
             : Emit(argument);
+
+    /// <summary>The capability whose written value the row owns: a
+    /// <c>Collation</c> owns the comparer it builds.</summary>
+    private const string OwnedCapability = "Collation";
+
+    /// <summary>The labelled <c>Collation</c> a subject application writes,
+    /// or null where it writes none or leaves it to the run.</summary>
+    private static FieldAssignment? OwnedCollation(CallExpr call) =>
+        call.Arguments.OfType<FieldAssignment>().FirstOrDefault(argument =>
+            argument is { Path: [var label], Value: not NoneExpr }
+            && Analysis.Capabilities.Resolve(label) == OwnedCapability);
+
+    /// <summary>The owned argument of the call being emitted, and the name its
+    /// value is bound to (<see cref="EmitDeclaredCall"/>).</summary>
+    [System.ThreadStatic]
+    private static (FieldAssignment Node, string Name)? _ownedArgument;
 
     /// <summary>
     /// Emits <c>Aggregate</c> arguments, uncurrying the trailing lambda.

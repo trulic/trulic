@@ -18,15 +18,17 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <para>
 /// The grid crosses the capability shape with the position the application
 /// sits in. The hosts are <c>One(n)</c> over <c>Moment</c>, <c>Two(n)</c> over
-/// <c>Moment</c> and <c>CauseId</c>, and the zero-parameter <c>Zero()</c> over
-/// <c>Moment</c>. Each host returns more when every capability holds the
-/// value the leading row passes than when it holds the canonical default, so
-/// a clean cell's row passes only when the application receives the
-/// capability the cell names. A zero-parameter host has no input cell.
+/// <c>Moment</c> and <c>CauseId</c>, the zero-parameter <c>Zero()</c> over
+/// <c>Moment</c>, <c>Ranked(n)</c> over <c>Collation</c>, whose value a locale
+/// text spells, and the <c>pure</c> <c>At(t: Instant)</c>, whose parameter
+/// takes the instant rules too. Each host returns more when every capability
+/// holds the value the leading row passes than when it holds the canonical
+/// default, so a clean cell's row passes only when the application receives
+/// the capability the cell names. A host whose parameter is not its result's
+/// type has no input cell.
 /// </para>
 /// <para>
-/// <b>The two axes are hand-kept.</b> A <c>Collation</c> value has no literal
-/// spelling, so no shape passes one.
+/// <b>The two axes are hand-kept.</b>
 /// </para>
 /// </summary>
 public class SubjectApplicationCapabilityGridTests
@@ -59,6 +61,20 @@ public class SubjectApplicationCapabilityGridTests
         $"(\"{March}\")", ["() == 1"],
         Input: null);
 
+    /// <summary>A linguistic order puts <c>a</c> before <c>B</c>; the default
+    /// code-point order does not.</summary>
+    private static readonly Host Ranked = new(
+        "contextual Ranked(n: Integer): Integer\n  using [Collation]",
+        "return if ([\"B\", \"a\"].sort(x => x, Collation) == [\"a\", \"B\"]) { n + 2 } else { n };",
+        "(1, \"en\")", ["(1) == 1"],
+        value => $"(X, \"en\") == {value + 2}");
+
+    private static readonly Host At = new(
+        "pure At(t: Instant): Integer",
+        "return if (t > Instant(\"2026-02-01T00:00:00Z\")) { 3 } else { 1 };",
+        $"(\"{March}\")", ["(\"2026-01-01T00:00:00Z\") == 1"],
+        Input: null);
+
     /// <param name="Value">What the application returns, or null for a mistake.</param>
     /// <param name="Arguments">For a mistake, the arguments the leading inputs refuse in the same way.</param>
     public sealed record Shape(string Id, Host Host, string Text, int? Value, string? Arguments = null);
@@ -82,6 +98,9 @@ public class SubjectApplicationCapabilityGridTests
         new("unreadable-literal", One, "it(1, \"2026-01-20T12:00:00\")", null, "1, \"2026-01-20T12:00:00\""),
         new("wrong-parameter", One, $"it(\"x\", Instant(\"{March}\"))", null, $"\"x\", Instant(\"{March}\")"),
         new("declared-value", One, "it(1, R { N: 0 })", null, "1, R { N: 0 }"),
+        new("unreadable-parameter", At, "it(\"2026-01-20T12:00:00\")", null, "\"2026-01-20T12:00:00\""),
+        new("collation-left-out", Ranked, "it(1)", 1),
+        new("collation-text", Ranked, "it(1, \"en\")", 3),
     ];
 
     /// <summary>A row position: the row with <c>X</c> for the application, given
@@ -149,9 +168,9 @@ public class SubjectApplicationCapabilityGridTests
                 .Select(_ => shape.Value is null ? "refused" : "clean"))
             .GroupBy(outcome => outcome)
             .ToDictionary(group => group.Key, group => group.Count());
-        Assert.Equal(16, Shapes.Length);
+        Assert.Equal(19, Shapes.Length);
         Assert.Equal(5, Positions.Length);
-        Assert.Equal(new Dictionary<string, int> { ["clean"] = 51, ["refused"] = 25 }, outcomes);
+        Assert.Equal(new Dictionary<string, int> { ["clean"] = 61, ["refused"] = 29 }, outcomes);
     }
 
     /// <summary>

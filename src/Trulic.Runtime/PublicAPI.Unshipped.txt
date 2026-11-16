@@ -101,6 +101,7 @@ static Trulic.Runtime.Verification.VerificationContext.RecordBindingPii<T>(int b
 static Trulic.Runtime.Verification.VerificationContext.RecordBranch(int branchId, int outcomeId) -> void
 static Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(int branchId, int outcomeId) -> bool
 static Trulic.Runtime.Verification.VerificationContext.RecordGuard(int branchId, int falseOutcomeId, int trueOutcomeId, bool value) -> bool
+static Trulic.Runtime.Verification.VerificationContext.Disposing<TResource, T>(TResource resource, System.Func<TResource, T>! use) -> T
 static Trulic.Runtime.Verification.VerificationContext.IsActive.get -> bool
 static Trulic.Runtime.Verification.VerificationContext.SetCurrent(Trulic.Runtime.Verification.IVerificationRunContext? context) -> void
 static Trulic.Runtime.Verification.VerificationContext.WithBinding<T>(int bindingId, string! name, T value) -> T
