@@ -3721,8 +3721,11 @@ internal sealed partial class Typer
                             DiagnosticCodes.LiteralPatternTypeMismatch);
                     else if (!_deadArm && NoLiteralSpells(subject) is { } remedy)
                         Hole(literal, $"the pattern `{TrulicExpressionFormatter.Format(literal)}` is `{literalType.Type.Format()}`, "
-                            + $"and the position it matches is `{subject!.Type.Format()}`, which no literal spells, "
-                            + $"so it can never match; {remedy}",
+                            + $"and the position it matches is `{subject!.Type.Format()}`, "
+                            + (ATypeCaseHolds(subject, literal)
+                                ? "a union of types: a pattern matches one of its cases, not a value inside a case"
+                                : "which no literal spells")
+                            + $", so it can never match; {remedy}",
                             DiagnosticCodes.LiteralPatternTypeMismatch);
                     return;
                 }
@@ -4122,6 +4125,22 @@ internal sealed partial class Typer
             if (cases)
                 return $"match a case of `{subject.Type.Format()}`, or {Wildcard}";
             return position.Identity is BoundTypeIdentity.BuiltIn { Name: "List" or "Map" } ? Wildcard : null;
+        }
+
+        /// <summary>Whether a type case of the union at <paramref name="subject"/>
+        /// takes <paramref name="literal"/> as its value (§3.5.3): the literal
+        /// is then a value inside a case, which a pattern does not match.</summary>
+        private bool ATypeCaseHolds(BoundType subject, LiteralExpr literal)
+        {
+            if (_analysis.ResolveBaseType(subject)?.Base is not { } position
+                || _analysis.VariantDomainOf(position, typer.InjectionScope) is not { } domain)
+                return false;
+            return domain.EffectiveVariants.Any(variant =>
+                domain.TypeCaseOf(variant.Name) is not null
+                && _analysis.CaseTypeOf(position, variant.Name, typer.InjectionScope) is { } held
+                && _analysis.ResolveBaseType(held)?.Base is { Identity: BoundTypeIdentity.BuiltIn, TypeArguments.Count: 0 }
+                && LiteralType(literal, held) is { } type
+                && !ScalarMisfit(type, held, literal));
         }
 
         /// <summary>

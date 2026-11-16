@@ -1168,6 +1168,13 @@ public class TyperTests
         $"the pattern `{literal}` is `{type}`, and the position it matches is `{position}`, which no literal spells, "
         + $"so it can never match; {help}";
 
+    /// <summary>A literal over a union with a type case it fills (§3.5.3):
+    /// the literal is a value inside that case, and a pattern matches a case
+    /// of the union.</summary>
+    private static string FilledCase(string literal, string type, string position, string help) =>
+        $"the pattern `{literal}` is `{type}`, and the position it matches is `{position}`, a union of types: a pattern "
+        + $"matches one of its cases, not a value inside a case, so it can never match; {help}";
+
     /// <summary>
     /// The help names no case and writes no field template: which case holds
     /// a value, and whether an arm spelled for it compiles and matches, is
@@ -1181,21 +1188,53 @@ public class TyperTests
     /// wildcard is said to broaden the arm. Whole messages.
     /// </summary>
     [Theory]
-    [InlineData("v: Num", "v", "3", "Integer", "Num")]
-    [InlineData("v: NumR", "v", "3", "Integer", "NumR")]
-    [InlineData("u: Mail", "u", "\"x\"", "String", "Mail")]
-    [InlineData("u: MailR", "u", "\"x\"", "String", "MailR")]
-    [InlineData("u: OnlyMail", "u", "\"x\"", "String", "OnlyMail")]
-    [InlineData("h: Hold", "h", "3", "Integer", "Hold")]
-    [InlineData("c: Color", "c", "3", "Integer", "Color")]
-    [InlineData("e: Oops", "e", "true", "Boolean", "Oops")]
-    [InlineData("o: Option<Integer>", "o", "3", "Integer", "Option<Integer>")]
-    [InlineData("o: Option<String>", "o", "3", "Integer", "Option<String>")]
+    [InlineData("v: Num", "v", "3", "Integer", "Num", true)]
+    [InlineData("v: NumR", "v", "3", "Integer", "NumR", true)]
+    [InlineData("u: Mail", "u", "\"x\"", "String", "Mail", true)]
+    [InlineData("u: MailR", "u", "\"x\"", "String", "MailR", true)]
+    [InlineData("u: OnlyMail", "u", "\"x\"", "String", "OnlyMail", true)]
+    [InlineData("h: Hold", "h", "3", "Integer", "Hold", false)]
+    [InlineData("c: Color", "c", "3", "Integer", "Color", false)]
+    [InlineData("ch: Channel", "ch", "0", "Integer", "Channel", false)]
+    [InlineData("e: Oops", "e", "true", "Boolean", "Oops", false)]
+    [InlineData("o: Option<Integer>", "o", "3", "Integer", "Option<Integer>", false)]
+    [InlineData("o: Option<String>", "o", "3", "Integer", "Option<String>", false)]
     public void ALiteralOverAPositionWithCases_SaysToMatchACaseOrWriteAWildcard(
-        string parameter, string subject, string arm, string type, string position) =>
+        string parameter, string subject, string arm, string type, string position, bool filled) =>
         Assert.Equal(
-            Literal(arm, type, position, $"match a case of `{position}`, or {Wildcard}"),
+            (filled ? FilledCase(arm, type, position, $"match a case of `{position}`, or {Wildcard}")
+                : Literal(arm, type, position, $"match a case of `{position}`, or {Wildcard}")),
             Assert.Single(RemedyErrors(parameter, subject, arm)).Message);
+
+    /// <summary>
+    /// A `0` over an enum, at the top of an arm and in a table cell, is
+    /// refused like any literal over an enum. Before #1374 the host took it:
+    /// C# converts the constant 0 to any enum, so the arm matched the enum's
+    /// first case, a meaning Trulic does not give a literal. Whole messages.
+    /// </summary>
+    [Theory]
+    [InlineData("match c {\n    0 => 1\n    _ => 0\n  }", 10, 5)]
+    [InlineData("table (c, n) {\n    (0, 1) => 1\n    (_, _) => 0\n  }", 10, 6)]
+    public void AZeroOverAnEnum_IsRefusedInAnArmAndATableCell(string decision, int line, int column)
+    {
+        var errors = Errors($$"""
+            module Test.Zero
+
+            enum Channel {
+              Email
+              Sms
+            }
+
+            pure F(c: Channel, n: Integer): Integer {
+              return {{decision}};
+            }
+            """);
+        var error = Assert.Single(errors);
+        Assert.Equal(
+            (DiagnosticCodes.LiteralPatternTypeMismatch,
+                Literal("0", "Integer", "Channel", $"match a case of `Channel`, or {Wildcard}"), line, column),
+            (error.Code, error.Message, error.Location!.Line, error.Location.Column));
+    }
 
     [Theory]
     [InlineData("xs: List<Integer>", "xs", "3", "List<Integer>")]
@@ -1279,6 +1318,11 @@ public class TyperTests
         union Color {
           Red
           Blue
+        }
+
+        enum Channel {
+          Post
+          Sms
         }
 
         union Kind {
