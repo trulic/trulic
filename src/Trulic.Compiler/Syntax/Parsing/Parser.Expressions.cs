@@ -549,7 +549,7 @@ public sealed partial class Parser
                 SkipNewlines();
                 Advance(); // {
                 SkipNewlines();
-                var fields = ParseConstructFields(isMap: false, out var trailingComma);
+                var fields = ParseConstructFields(isMap: false, out var trailingComma, out var written);
                 SkipNewlines();
                 ExpectMemberListClose(TokenKind.RBrace, "to close the case's payload", "payload fields");
                 // The head is one of the three the branch admits.
@@ -558,7 +558,12 @@ public sealed partial class Parser
                     : head is IdentifierExpr id
                         ? new TypeRef(id.Name, [], id.Location) { End = id.End }
                         : new TypeRef(string.Join(".", ((QualifiedIdentifierExpr)head).Parts), [], head.Location) { End = head.End };
-                matched = new ConstructExpr(typeRef, fields, head.Location) { TrailingComma = trailingComma, End = PrevEnd };
+                matched = new ConstructExpr(typeRef, fields, head.Location)
+                {
+                    TrailingComma = trailingComma,
+                    WrittenAssignments = written,
+                    End = PrevEnd,
+                };
             }
         }
         return new BindingPattern(matched, binder, head.Location) { End = PrevEnd };
@@ -770,14 +775,14 @@ public sealed partial class Parser
             Advance(); // {
             SkipNewlines();
             var fields = ParseConstructFields(
-                isMapLiteral, out var trailingComma);
+                isMapLiteral, out var trailingComma, out var written);
             SkipNewlines();
             ExpectMemberListClose(TokenKind.RBrace, "to close the constructor", "constructor fields");
             return Spanned(new ConstructExpr(
                 new TypeRef(string.Join(".", parts), typeArgs, loc) { End = typeEnd },
                 fields,
                 loc)
-            { TrailingComma = trailingComma });
+            { TrailingComma = trailingComma, WrittenAssignments = written });
         }
 
         // Call suffix: QualifiedName(args)
@@ -815,17 +820,19 @@ public sealed partial class Parser
         var loc = Loc;
         Advance(); // {
         SkipNewlines();
-        var fields = ParseConstructFields(isMap: false, out var trailingComma);
+        var fields = ParseConstructFields(isMap: false, out var trailingComma, out var written);
         SkipNewlines();
         ExpectMemberListClose(TokenKind.RBrace, "to close the constructor", "constructor fields");
         return Spanned(new ConstructExpr(new TypeRef("", [], loc) { End = new SourceLocation(loc.Line, loc.Column + 1) }, fields, loc)
         {
             TrailingComma = trailingComma,
             Bare = true,
+            WrittenAssignments = written,
         });
     }
 
-    private List<FieldAssignment> ParseConstructFields(bool isMap, out bool trailingComma)
+    private List<FieldAssignment> ParseConstructFields(
+        bool isMap, out bool trailingComma, out List<FieldAssignment>? written)
     {
         var fields = ParseCommaSepTrailing(
             () => isMap
@@ -855,7 +862,65 @@ public sealed partial class Parser
                     + $"`Type {{ {string.Join(".", offender.Path)}: value }}` — not both in one block");
         }
 
+        // A record pattern reads the field at the end of a path through the
+        // destructures it abbreviates, so every reader of a pattern reads one
+        // form. An `is { … }` item's value is a construction, where a path is
+        // no field (TRULIC2010).
+        written = null;
+        if (_armPatternDepth > 0 && _patternContextDepth > 0 && fields.Exists(field => field.Path.Count > 1))
+        {
+            written = fields;
+            return ThroughPaths(fields);
+        }
         return fields;
+    }
+
+    /// <summary>
+    /// The fields of a record pattern with each path read as the destructure
+    /// it abbreviates: <c>In.A: 3, In.B: 2</c> is <c>In: { A: 3, B: 2 }</c>.
+    /// Paths that share a head share one destructure; a field written whole
+    /// beside them stays a field of its own.
+    /// </summary>
+    private static List<FieldAssignment> ThroughPaths(List<FieldAssignment> fields)
+    {
+        var result = new List<FieldAssignment>();
+        var heads = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var field in fields)
+        {
+            if (field.Path.Count < 2)
+            {
+                result.Add(field);
+                continue;
+            }
+            var head = field.Path[0];
+            if (!heads.Add(head))
+                continue;
+            var tails = fields
+                .Where(other => other.Path.Count > 1 && string.Equals(other.Path[0], head, StringComparison.Ordinal))
+                .Select(other => new FieldAssignment(other.Path.Skip(1).ToList(), other.Value, other.PartSpans![1].Start)
+                {
+                    PartSpans = other.PartSpans.Skip(1).ToList(),
+                    End = other.End,
+                })
+                .ToList();
+            // Paths that share a head may stand apart, with other fields
+            // between them, so the destructure they share spans no source:
+            // a position lookup passes through it to the tails.
+            var end = tails.Count == 1 ? tails[0].End : null;
+            var brace = field.PartSpans![0].End;
+            var destructure = new ConstructExpr(new TypeRef("", [], brace) { End = brace }, ThroughPaths(tails), brace)
+            {
+                Bare = true,
+                FromPath = true,
+                End = end,
+            };
+            result.Add(new FieldAssignment([head], destructure, field.Location)
+            {
+                PartSpans = [field.PartSpans[0]],
+                End = end,
+            });
+        }
+        return result;
     }
 
     private FieldAssignment ParseMapEntry()

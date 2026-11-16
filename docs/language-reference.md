@@ -5276,14 +5276,31 @@ A pattern takes the type of the position it matches: the subject at the
 top of an arm, a field's type inside `V { N: … }`, the payload of an
 `Option` inside `Some(…)`, a column inside a decision-table row. A literal
 of another scalar there can never match and is `TRULIC2101`, at any depth
-and whatever module declares the field's type. A destructuring head that
-names another shape or entity than the subject's is `TRULIC2147`. A
-pattern compares with a constant, so a list literal or a function call in
-a pattern position is `TRULIC2158`; compare with it in a guard instead,
-`_ when … == …`. A built-in constructor such as `Instant("…")` is a call
-too, since no time value is a constant. A comparison pattern orders
-numbers, so `> "m"` over a `String` subject is `TRULIC2101`. An arm after an unguarded wildcard never runs and the
-emitter drops it, so nothing in it is checked.
+and whatever module declares the field's type. So is a literal at a position
+no literal spells: a union, an enum or an error, whose values are its cases,
+an `Option`, whose value a literal matches inside `Some(…)`, and a list or a
+map. A union with a type case (§3.5.3) holds its values inside its cases,
+which a literal may fill, and a pattern matches a case of the union, not a
+value inside one: over `union Num(Integer, String)`, write the case,
+`Integer i when i == 3`, not `3`. A destructuring head that names another shape or entity than the
+subject's, or that stands at a position holding no record at all (a number,
+a text, an `Option`, a list), is `TRULIC2147`; over a union it names no case
+of it (`TRULIC2100`, §4.7.6). A pattern compares with a constant, so a list
+literal or a function call in a pattern position is `TRULIC2158`; compare
+with it in a guard instead, `_ when … == …`. A built-in constructor such as
+`Instant("…")` is a call too, since no time value is a constant. A
+comparison pattern orders numbers, so `> "m"` over a `String` subject is
+`TRULIC2101`. An arm after an unguarded wildcard never runs and the emitter
+drops it, so nothing in it is checked.
+
+The help of these refusals names no case and writes no pattern for one:
+which case holds the value, and whether an arm written for it matches, is the
+author's to decide. Over a position with cases it says to match a case of the
+position's type, or to write `_`; over a list, a map, a record or a built-in
+it says to write `_`. A field read off a declaration with cases says to match
+a case that holds the field first, or that no case holds it (§4.7.6). `_`
+matches any value at the position, so it broadens the arm, and an arm after
+it can stop being reachable.
 
 `TyperTests` holds each rule here, both the case it types and the case it
 refuses.
@@ -6065,9 +6082,22 @@ pure DiscountTier(amount: Money): String {
 **A lowercase name binds; a PascalCase name is a case.** The case of a name in a pattern decides what it is (#1241, [ADR-0040](adr/0040-one-pattern-grammar-read-by-case.md)). The grammar of a pattern is:
 
 ```text
-pattern := _ | literal | > v | name | Case [name] [payload] | { Field: pattern }
+pattern := _ | literal | > v | name | Case [name] [payload] | { path: pattern }
 literal := unsigned-literal | - numeric-literal
+path    := Field | Field . path
 ```
+
+A field of a record pattern may be a path. `Box { In.A: 3 }` reads the field
+at the end of the path, as the nested destructure `Box { In: { A: 3 } }`
+does, in a record's pattern, a case's payload and a table cell alike. Paths
+that share a head read one value: `In.A: 3, In.B: 2` is `In: { A: 3, B: 2 }`.
+A segment that the record before it does not declare is `TRULIC2123` at
+that segment, and so is a segment after a union, whose fields its cases
+hold. A pattern reads a value that exists, so a path reads through it. A
+construction, an `example`, an `init { … }` and a tag's arguments build a
+record from nothing, so no value holds the other fields a path would keep,
+and a path there is `TRULIC2010` (§5.6). A transition's source reads no
+nested destructure, so it reads no path either (`TRULIC1014`).
 
 A signed numeric literal is one literal pattern whose value includes the sign.
 The fold applies at the top of a `match` arm or `table` cell and in every nested
