@@ -2050,6 +2050,28 @@ public class TrulicCoverageTests : IDisposable
         }
         """;
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void CodeAfterChain_HasTheSameDeadEvidenceAsTheDiagnostic(bool shortForm, bool reachable)
+    {
+        var source = "module Test.ChainCoverage\npure Pick(n: Integer): Integer\n"
+            + "verify \"rows\" { (-1) == 1\n(1) == 2" + (reachable ? "\n(0) == 99" : "") + " }\n{\n"
+            + "if (n < 0) { return 1; } else " + (shortForm ? "" : "{ ")
+            + "if (n " + (reachable ? ">" : ">=") + " 0) { return 2; }" + (shortForm ? "" : " }") + "\nreturn 99;\n}";
+        var run = RunSource("Chain.trulic", source);
+        Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));
+        Assert.Equal(reachable ? 0 : 1, run.Diagnostics.Count(d => d.Code == "TRULIC3022"));
+        var line = Array.FindIndex(source.Split('\n'), l => l == "return 99;") + 1;
+        var coverage = Assert.Single(TrulicCoverage.Compute(run));
+        var entry = Assert.Single(coverage.Lines, l => l.Line == line);
+        Assert.Equal((reachable ? 1 : 0, reachable ? CoverageEvidence.ByExample : CoverageEvidence.Dead,
+                reachable, reachable, 0, 0),
+            (entry.Hits, entry.Evidence, entry.CountsInReport, entry.MeetsObligation, entry.ExampleOutcomes, entry.TotalOutcomes));
+    }
+
     [Fact]
     public void DeadOutcome_IsCountedOutOfTheTotals_AndItsLineIsDead()
     {

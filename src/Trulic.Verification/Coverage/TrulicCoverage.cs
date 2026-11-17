@@ -852,7 +852,8 @@ public static class TrulicCoverage
         IReadOnlyDictionary<(int Line, int Column, BranchSiteKind Kind), EmittedBranchSite> SiteByLocation,
         IReadOnlyList<RowRun> Rows,
         ClaimEvidence Evidence,
-        LineAccumulator Lines);
+        LineAccumulator Lines,
+        DecisionSites Decisions);
 
     private static List<LineCoverage> CollectLines(
         FunctionDecl fn,
@@ -868,7 +869,7 @@ public static class TrulicCoverage
         foreach (var site in sites)
             siteByLocation[(site.Location.Line, site.Location.Column, site.Kind)] = site;
 
-        var state = new WalkState(siteByLocation, rows, evidence, new LineAccumulator());
+        var state = new WalkState(siteByLocation, rows, evidence, new LineAccumulator(), DecisionSites.Of(fn));
         var chain = new List<Step>();
 
         // `check` clauses evaluate in order before the body: a clause's line
@@ -986,6 +987,10 @@ public static class TrulicCoverage
                             currentChain = Extend(currentChain, guardSite, 0);
                         if (elseExits)
                             currentChain = Extend(currentChain, guardSite, 1);
+                        foreach (var continuation in state.Decisions.ElseContinuations(guard))
+                            if (state.SiteByLocation.TryGetValue(
+                                (continuation.Location.Line, continuation.Location.Column, BranchSiteKind.If), out var site))
+                                currentChain = Extend(currentChain, site, 0);
                     }
                 }
                 if (block.TrailingExpr is not null)

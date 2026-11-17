@@ -78,7 +78,7 @@ public class DeadOutcomeLiveTests
         Assert.Equal((at, 2, lines.Length - 1, 0),
             (dead.Range.Start.Line, dead.Range.Start.Character, dead.Range.End.Line, dead.Range.End.Character));
         Assert.Equal($"Pick: code after the `if` on line {outer} (line {at + 1}) is unreachable: "
-            + $"the conditions on lines {outer} and {inner} leave no input for it. Remove it.", dead.Message);
+            + $"the conditions on lines {outer} and {inner} leave no input for it. Make the last `if` unconditional, then remove the dead code.", dead.Message);
         Assert.Equal(OmniSharp.Extensions.LanguageServer.Protocol.Models.DiagnosticSeverity.Error, dead.Severity);
         Assert.Equal(new[] { DiagnosticTag.Unnecessary }, dead.Tags);
         Assert.Empty(await DeadOutcomeActionsAsync(workspace, coordinator, Uri, dead));

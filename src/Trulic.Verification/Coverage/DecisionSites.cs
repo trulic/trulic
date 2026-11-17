@@ -41,6 +41,16 @@ internal sealed class DecisionSites
         return (statement, Following.GetValueOrDefault(statement));
     }
 
+    /// <summary>The implicit false outcomes carried out of nested else blocks
+    /// into <paramref name="owner"/>'s continuation; see <see cref="After"/>.</summary>
+    public IEnumerable<IfStatement> ElseContinuations(IfStatement owner)
+    {
+        foreach (var node in Ifs.Values)
+            if (node is IfStatement { ElseBlock: null } statement
+                && !ReferenceEquals(statement, owner) && ReferenceEquals(After(statement).Owner, owner))
+                yield return statement;
+    }
+
     public static DecisionSites Of(FunctionDecl fn)
     {
         var sites = new DecisionSites();
