@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using Trulic.Compiler.Syntax;
-using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Formatting;
 
@@ -45,20 +44,11 @@ internal sealed class TriviaCursor
     // more than one (e.g. `X: Integer // a /* b */`), kept in source order.
     private readonly Dictionary<int, List<TriviaToken>> _trailing = new();
 
-    // An else prefix belongs inside its braces even when outer code shares its line.
-    private readonly Dictionary<SourceLocation, List<TriviaToken>> _elseLeading = new();
-
     public TriviaCursor(IReadOnlyList<TriviaToken> trivia, IReadOnlyList<Token> tokens)
     {
         foreach (var t in trivia)
         {
-            if (t.Kind != TriviaKind.BlankLine && ElsePrefix(t, tokens) is { } opening)
-            {
-                if (!_elseLeading.TryGetValue(opening, out var prefix))
-                    _elseLeading[opening] = prefix = new List<TriviaToken>();
-                prefix.Add(t);
-            }
-            else if (t.Kind != TriviaKind.BlankLine && HasCodeBefore(t, tokens))
+            if (t.Kind != TriviaKind.BlankLine && HasCodeBefore(t, tokens))
             {
                 // trailing: real code precedes it on the same line
                 if (!_trailing.TryGetValue(t.Line, out var onLine))
@@ -69,43 +59,6 @@ internal sealed class TriviaCursor
                 _leading.Add(t);
         }
     }
-
-    private static SourceLocation? ElsePrefix(TriviaToken trivia, IReadOnlyList<Token> tokens)
-    {
-        var previous = trivia.NextTokenIndex - 1;
-        while (previous >= 0 && tokens[previous].Kind == TokenKind.Newline)
-            previous--;
-        if (previous < 0 || tokens[previous].Kind != TokenKind.LBrace)
-            return null;
-        var opening = tokens[previous--];
-        while (previous >= 0 && tokens[previous].Kind == TokenKind.Newline)
-            previous--;
-        return previous >= 0 && tokens[previous].Kind == TokenKind.Else
-            ? new SourceLocation(opening.Line, opening.Column) : null;
-    }
-
-    public List<LeadingLine> TakeElseLeading(SourceLocation opening)
-    {
-        if (!_elseLeading.TryGetValue(opening, out var prefix))
-            return new List<LeadingLine>();
-        _elseLeading.Remove(opening);
-        return Render(prefix);
-    }
-
-    /// <summary>
-    /// Parentheses have no AST node, so find the written opening brace between
-    /// the branches rather than at the else expression's first token.
-    /// </summary>
-    public List<LeadingLine> TakeElseLeadingBetween(SourceLocation after, SourceLocation before)
-    {
-        foreach (var opening in _elseLeading.Keys)
-            if (Before(after, opening) && Before(opening, before))
-                return TakeElseLeading(opening);
-        return new List<LeadingLine>();
-    }
-
-    private static bool Before(SourceLocation left, SourceLocation right) =>
-        left.Line < right.Line || (left.Line == right.Line && left.Column < right.Column);
 
     /// <summary>
     /// True when real code precedes the trivia on its own line — the token
@@ -152,10 +105,6 @@ internal sealed class TriviaCursor
         foreach (var line in _trailing.Keys)
             if (line >= fromLine && line <= toLine)
                 return true;
-        foreach (var prefix in _elseLeading.Values)
-            foreach (var comment in prefix)
-                if (comment.Line >= fromLine && comment.Line <= toLine)
-                    return true;
         return false;
     }
 

@@ -191,13 +191,10 @@ internal sealed partial class DocBuilder
         List<MemberItem> items,
         int closingLine,
         bool blankBetween = false,
-        bool spaceBeforeBrace = true,
-        List<LeadingLine>? openingLeading = null)
+        bool spaceBeforeBrace = true)
     {
         var headerTrailing = headerLine > 0 ? _trivia.TakeTrailing(headerLine) : null;
         var entries = new List<Doc>();
-        if (openingLeading is not null)
-            AppendMemberLeading(entries, openingLeading, isFirst: true);
         for (var i = 0; i < items.Count; i++)
         {
             var item = items[i];

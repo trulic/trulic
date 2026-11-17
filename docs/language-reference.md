@@ -5666,8 +5666,7 @@ judged by the same rules as a named call
 
 An `if` statement selects a block; an `if` expression selects a value.
 Both forms accept `else if` chains. Each link means a nested `if` inside
-an `else` block. The formatter preserves either spelling, including comments
-inside a written `else` block. The `{` or `if` after `else` must be on the same line.
+an `else` block. The formatter preserves either spelling. The `{` or `if` after `else` must be on the same line.
 
 A statement chain can omit its final `else`. An expression chain must end
 in `else { … }` so that every path produces a value.

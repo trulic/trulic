@@ -23,8 +23,7 @@ internal sealed partial class DocBuilder
                 () => Doc.Concat(Expr(trailing), T(";"))));
         }
         return BracedMembers(
-            Doc.Nil, block.Location.Line, items, block.End?.Line ?? block.Location.Line, spaceBeforeBrace: false,
-            openingLeading: _trivia.TakeElseLeading(block.Location));
+            Doc.Nil, block.Location.Line, items, block.End?.Line ?? block.Location.Line, spaceBeforeBrace: false);
     }
 
     private Doc BuildStatement(AstNode node, bool semicolon)
@@ -83,7 +82,7 @@ internal sealed partial class DocBuilder
         BindingPattern binding => BindingPatternDoc(binding),
         TypeCasePattern typeCase => T(typeCase.Type.Format()),
         NoneExpr => T("None"),
-        IfExpr ife => BuildIfExpr(ife),
+        IfExpr ife => Doc.Concat(T("if ("), Expr(ife.Condition), T(") { "), Expr(ife.ThenBranch), T(ife.IsElseIf ? " } else " : " } else { "), Expr(ife.ElseBranch), T(ife.IsElseIf ? "" : " }")),
         ListExpr list => BuildList(list),
         LambdaExpr lam => Doc.Concat(T(lam.Parameter + " => "), Expr(lam.Body)),
         MatchExpr mt => BuildMatch(mt),
@@ -104,20 +103,6 @@ internal sealed partial class DocBuilder
             BraceFields((ce.WrittenAssignments ?? ce.Assignments).Select(BuildFieldAssignment).ToList(), ce.TrailingComma)),
         _ => Doc.Concat(Expr(binding.Case), T(" " + binding.Name.Name)),
     };
-
-    private Doc BuildIfExpr(IfExpr ife)
-    {
-        var prefix = Doc.Concat(T("if ("), Expr(ife.Condition), T(") { "), Expr(ife.ThenBranch));
-        var leading = ife.IsElseIf ? null : _trivia.TakeElseLeadingBetween(
-            ife.ThenBranch.End ?? ife.ThenBranch.Location, ife.ElseBranch.Location);
-        if (leading is { Count: > 0 })
-            return Doc.Concat(prefix, T(" } else "), BracedMembers(
-                Doc.Nil, 0,
-                [new MemberItem(ife.ElseBranch.Location.Line, ife.ElseBranch.Location.Line, () => Expr(ife.ElseBranch))],
-                ife.End?.Line ?? ife.Location.Line, spaceBeforeBrace: false, openingLeading: leading));
-        return Doc.Concat(prefix, T(ife.IsElseIf ? " } else " : " } else { "),
-            Expr(ife.ElseBranch), T(ife.IsElseIf ? "" : " }"));
-    }
 
     private static string Literal(LiteralExpr l) => l.Kind switch
     {
