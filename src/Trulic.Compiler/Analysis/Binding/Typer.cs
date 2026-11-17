@@ -1114,7 +1114,9 @@ internal sealed partial class Typer
         // slot's are known, so only an error inside the value, or inside the
         // list, option or branch that holds it, causes it.
         List<AstNode> Causes(AstNode node) =>
-            walker.RefusesAsAnotherDeclaration(node) ? [OutermostHolder(node, parents)] : CausesOf(node, root.Node, parents);
+            walker.IsItsOwnCause(node) ? [node]
+            : walker.RefusesAsAnotherDeclaration(node) ? [OutermostHolder(node, parents)]
+            : CausesOf(node, root.Node, parents);
         foreach (var (node, message, code) in walker.Causes())
             _typed.ReportHole(new Diagnostic(code, message, DiagnosticSeverity.Error, node.Location), root.Node,
                 Causes(node));
@@ -1605,6 +1607,13 @@ internal sealed partial class Typer
         /// <summary>Whether the hole at <paramref name="node"/> refuses a
         /// value of another declaration (<see cref="DeclaredSlotMisfit"/>).</summary>
         public bool RefusesAsAnotherDeclaration(AstNode node) => _declarationHoles.Contains(node);
+
+        /// <summary>Whether the hole at <paramref name="node"/> is caused by
+        /// nothing outside it: a pattern no reading of the arm makes
+        /// legal.</summary>
+        public bool IsItsOwnCause(AstNode node) => _ownCauses.Contains(node);
+
+        private readonly HashSet<AstNode> _ownCauses = new(ByReference.Instance);
 
         private readonly HashSet<AstNode> _declarationHoles = new(ByReference.Instance);
 
@@ -3853,6 +3862,40 @@ internal sealed partial class Typer
                     if (head is not null) _typed.RecordSymbol(call.Target, head);
                     else Hole(call.Target, typer.UnboundHeadArgument(call.Target) ? null
                         : $"`{TrulicExpressionFormatter.Format(call.Target)}` names nothing here");
+                    // A type case holds a value of its type, which no
+                    // positional pattern destructures (§3.5.3). One name is
+                    // read as the `Box b` the refusal names, so the arm is
+                    // checked as that; anything else written inside follows
+                    // from the head. The head is its own cause: an error the
+                    // arm's body takes from that reading does not hide it.
+                    if (head is Symbol.Variant variant && typer.IsTypeCase(variant))
+                    {
+                        void Follow(AstNode node)
+                        {
+                            if (node is IdentifierExpr binder && binders.Contains(binder))
+                                _typed.RecordSymbol(binder, new Symbol.ArmBinder(binder.Name, binder));
+                            _followers.Add(node);
+                            foreach (var child in AstWalk.Children(node))
+                                Follow(child);
+                        }
+                        if (call.Arguments is [IdentifierExpr named] && binders.Contains(named)
+                            && _analysis.CaseTypeOf(variant.Owner, variant.Name, typer.InjectionScope) is { } held)
+                        {
+                            _typed.RecordPatternSlot(named, held);
+                            _typed.RecordSymbol(named, new Symbol.ArmBinder(named.Name, named));
+                            _typed.RecordType(named, held);
+                        }
+                        else
+                            foreach (var argument in call.Arguments)
+                                Follow(argument);
+                        if (!_deadArm)
+                        {
+                            Hole(call, PositionalTypeCaseMessage(call, variant), DiagnosticCodes.PositionalVariantArity);
+                            _ownCauses.Add(call);
+                        }
+                        _typed.RecordType(call, subject);
+                        return;
+                    }
                     var payload = PayloadTypes(call, head, subject);
                     for (var i = 0; i < call.Arguments.Count; i++)
                     {
@@ -4275,16 +4318,10 @@ internal sealed partial class Typer
         {
             var spelled = written.Format();
             var at = position.Type.Format();
-            // Two types of one short name from two modules are named with
-            // their modules, or the message says a type is not itself.
-            if (string.Equals(spelled, at, StringComparison.Ordinal)
-                && _analysis.DeclaringModuleOf(head)?.Name is { } headModule
-                && _analysis.DeclaringModuleOf(position)?.Name is { } positionModule
-                && !string.Equals(headModule, positionModule, StringComparison.Ordinal))
-            {
-                spelled = $"{headModule}.{spelled}";
-                at = $"{positionModule}.{at}";
-            }
+            // Two types that spell alike are named with the module of each
+            // declared layer, or the message says a type is not itself.
+            if (string.Equals(spelled, at, StringComparison.Ordinal))
+                (spelled, at) = TypeProse.Spellings(head, position);
             if (_analysis.ResolveBaseType(head)?.Base is not { } headBase
                 || _analysis.DeclarationOf(headBase) is not { Declaration: ShapeDecl or EntityDecl })
                 return $"the arm head `{spelled}` is not the subject's type `{at}`, so it can never match";
@@ -4292,6 +4329,27 @@ internal sealed partial class Typer
                 return $"the arm head `{spelled}` is not the type of the position it matches, `{at}`, so it can never match; {Wildcard}";
             return $"the arm head `{spelled}` names a record, and the position it matches is `{at}`, "
                 + $"which is not a record, so it can never match; {Wildcard}";
+        }
+
+        /// <summary>
+        /// The refusal of a positional pattern on a type case (§3.5.3). It
+        /// names the forms that match the case: the case with a name, its
+        /// fields where its type is a record, and a guard over the name. The
+        /// name is the one the pattern wrote, where it wrote one.
+        /// </summary>
+        private string PositionalTypeCaseMessage(CallExpr call, Symbol.Variant variant)
+        {
+            var head = TrulicExpressionFormatter.Format(call.Target);
+            var name = call.Arguments is [IdentifierExpr { Name: [>= 'a' and <= 'z', ..] } binder]
+                ? binder.Name
+                : char.ToLowerInvariant(variant.Name[0]).ToString();
+            var record = _analysis.CaseTypeOf(variant.Owner, variant.Name, typer.InjectionScope) is { } caseType
+                && _analysis.DeclarationOf(_analysis.ResolveBaseType(caseType)?.Base ?? caseType)
+                    is { Declaration: ShapeDecl or EntityDecl };
+            return $"`{head}` is a type case of `{variant.Owner.Type.Format()}`, and a type case has no positional pattern; "
+                + $"write `{head} {name}` to bind its value, "
+                + (record ? $"`{head} {{ … }}` to match its fields, " : "")
+                + $"or `{head} {name} when …` to test it";
         }
 
         /// <summary>A base-spelled scalar head or aggregate head that cannot

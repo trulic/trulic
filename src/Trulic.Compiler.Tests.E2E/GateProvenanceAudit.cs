@@ -1524,6 +1524,11 @@ internal static class GateProvenanceAudit
                 "the pattern-kind and subject axes are hand-kept, and the class says so beside the "
                 + "grid: nothing enumerates the ways a value reaches an arm, so a missing one is a "
                 + "cell no test runs"),
+            ["TypeCasePatternFormGridTests"] = new(
+                StatedUnowned, "APositionalPatternOnATypeCase_IsOneRefusal",
+                "the form, position and union axes are hand-kept, and the class says so beside the "
+                + "grid: nothing enumerates the positions a pattern holds or the spellings of a "
+                + "case, so a missing one is a cell no test runs"),
             ["RejectingCallHandlingFormE2ETests"] = new(
                 StatedUnowned, "EveryCell_IsCleanCompilesAndAnswers",
                 "the subject, arm-shape, host and refusal axes are hand-kept, and the class says "

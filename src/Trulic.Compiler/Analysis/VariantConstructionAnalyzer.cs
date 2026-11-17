@@ -45,6 +45,9 @@ public static class VariantConstructionAnalyzer
 
         var variants = BuildVariantIndex(module, importedModules);
         var shadowing = BuildShadowingNames(module, importedModules);
+        // A pattern over a type case is the typing pass's: a positional one
+        // is refused there, and a record one reads the type's fields.
+        var patterns = PatternNodes(module);
 
         // Argument count where the positional form IS sanctioned (0–1 payload
         // fields; arity ≥ 2 already reported above, and repeating the count
@@ -68,7 +71,7 @@ public static class VariantConstructionAnalyzer
                 // `Payment.Card(card)` (#1241, D8).
                 if (UnionCases.TypeOf(target.Variant) is not null)
                 {
-                    if (call.Arguments.Count != 1)
+                    if (call.Arguments.Count != 1 && !patterns.Contains(call))
                         yield return new Diagnostic(
                             DiagnosticCodes.PositionalVariantArity,
                             $"Case '{target.Owner}.{target.Variant.Name}' holds one value of type '{target.Variant.Name}' but is applied to {call.Arguments.Count} argument(s); "
@@ -99,6 +102,21 @@ public static class VariantConstructionAnalyzer
                 // validate its fields against the variant.
                 if (!ctor.Type.Name.Contains('.') && shadowing.Contains(ctor.Type.Name))
                     continue;
+                // A type case holds a value of its type and declares no field
+                // of its own (§3.5.3). A pattern reads the type's fields; a
+                // construction builds the value first.
+                if (UnionCases.TypeOf(vr.Variant) is not null)
+                {
+                    if (!patterns.Contains(ctor))
+                        yield return new Diagnostic(
+                            DiagnosticCodes.InvalidVariantConstructionField,
+                            $"`{vr.Owner}.{vr.Variant.Name}` is a type case, which holds one value of type `{vr.Variant.Name}` "
+                            + "and declares no field of its own; build that value and write it alone, "
+                            + $"or as `{vr.Owner}.{vr.Variant.Name}(value)`",
+                            DiagnosticSeverity.Error,
+                            ctor.Location);
+                    continue;
+                }
                 var declared = new HashSet<string>(vr.Variant.Fields.Select(f => f.Name), System.StringComparer.Ordinal);
                 var assigned = new HashSet<string>(System.StringComparer.Ordinal);
                 var isExpectation = expectationHeads.Contains(ctor);
@@ -496,6 +514,28 @@ public static class VariantConstructionAnalyzer
                     break;
             }
         }
+    }
+
+    /// <summary>Every node in a pattern position: below a pattern edge of a
+    /// <c>match</c> or a <c>table</c> (<see cref="AstWalk.PatternChildren"/>),
+    /// and in a fact's head or an arrow's source.</summary>
+    private static HashSet<AstNode> PatternNodes(ModuleDecl module)
+    {
+        var patterns = new HashSet<AstNode>(RejectionSites.ReferenceComparer<AstNode>.Instance);
+        void Mark(AstNode node)
+        {
+            if (patterns.Add(node))
+                foreach (var child in AstWalk.Children(node))
+                    Mark(child);
+        }
+        foreach (var root in RootNodes(module))
+            foreach (var node in Descendants(root))
+                foreach (var pattern in AstWalk.PatternChildren(node))
+                    Mark(pattern);
+        foreach (var declaration in module.Declarations)
+            foreach (var pattern in TransitionPatterns.AllPatterns(declaration))
+                Mark(pattern);
+        return patterns;
     }
 
     private static IEnumerable<AstNode> Descendants(AstNode root)
