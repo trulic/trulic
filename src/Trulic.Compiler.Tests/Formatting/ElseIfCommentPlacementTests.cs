@@ -14,13 +14,18 @@ public class ElseIfCommentPlacementTests
         var lex = Lexer.Tokenize(source);
         var cursor = new TriviaCursor(lex.Trivia, lex.Tokens);
         Assert.True(cursor.HasCommentBetween(1, 3));
-        var inner = Assert.Single(lex.Tokens, t => t.Kind == TokenKind.If);
-        Assert.Single(cursor.TakeElseLeading(new SourceLocation(inner.Line, inner.Column)));
+        Assert.Single(cursor.TakeElseLeading(new SourceLocation(1, 6)));
         Assert.False(cursor.HasCommentBetween(1, 3));
     }
 
     public static IEnumerable<object[]> Layouts() =>
         from name in new[] { "SInline", "SLine", "EInline", "ELine" }
+        from width in new[] { 40, 100 }
+        from style in Enum.GetValues<IndentStyle>()
+        select new object[] { name, width, style };
+
+    public static IEnumerable<object[]> ExpressionStartLayouts() =>
+        from name in new[] { "EInserted", "EAuthored", "EValue", "EValueParen", "SInserted", "SAuthored", "SValue", "SValueParen" }
         from width in new[] { 40, 100 }
         from style in Enum.GetValues<IndentStyle>()
         select new object[] { name, width, style };
@@ -35,7 +40,15 @@ public class ElseIfCommentPlacementTests
 
     [Theory]
     [MemberData(nameof(Layouts))]
-    public void NestedElse_CommentsStayInsideTheWrittenBlock(string name, int width, IndentStyle style)
+    public void NestedElse_CommentsStayInsideTheWrittenBlock(string name, int width, IndentStyle style) =>
+        AssertFormattedFunction(name, width, style);
+
+    [Theory]
+    [MemberData(nameof(ExpressionStartLayouts))]
+    public void ElseBlock_CommentsStayInsideAcrossExpressionStarts(string name, int width, IndentStyle style) =>
+        AssertFormattedFunction(name, width, style);
+
+    private static void AssertFormattedFunction(string name, int width, IndentStyle style)
     {
         const string fixture = "else-comment-prefix.input.trulic";
         var options = new FormattingOptions(width, style);

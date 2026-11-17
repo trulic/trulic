@@ -24,7 +24,7 @@ internal sealed partial class DocBuilder
         }
         return BracedMembers(
             Doc.Nil, block.Location.Line, items, block.End?.Line ?? block.Location.Line, spaceBeforeBrace: false,
-            openingLeading: block.Statements.Count > 0 ? _trivia.TakeElseLeading(block.Statements[0].Location) : null);
+            openingLeading: _trivia.TakeElseLeading(block.Location));
     }
 
     private Doc BuildStatement(AstNode node, bool semicolon)
@@ -108,7 +108,8 @@ internal sealed partial class DocBuilder
     private Doc BuildIfExpr(IfExpr ife)
     {
         var prefix = Doc.Concat(T("if ("), Expr(ife.Condition), T(") { "), Expr(ife.ThenBranch));
-        var leading = ife.IsElseIf ? null : _trivia.TakeElseLeading(ife.ElseBranch.Location);
+        var leading = ife.IsElseIf ? null : _trivia.TakeElseLeadingBetween(
+            ife.ThenBranch.End ?? ife.ThenBranch.Location, ife.ElseBranch.Location);
         if (leading is { Count: > 0 })
             return Doc.Concat(prefix, T(" } else "), BracedMembers(
                 Doc.Nil, 0,
