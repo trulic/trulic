@@ -987,9 +987,12 @@ public static class TrulicCoverage
                             currentChain = Extend(currentChain, guardSite, 0);
                         if (elseExits)
                             currentChain = Extend(currentChain, guardSite, 1);
-                        foreach (var continuation in state.Decisions.ElseContinuations(guard))
-                            if (state.SiteByLocation.TryGetValue(
-                                (continuation.Location.Line, continuation.Location.Column, BranchSiteKind.If), out var site))
+                        foreach (var decision in state.Decisions.Ifs.Values)
+                            if (decision is IfStatement { ElseBlock: null } continuation
+                                && !ReferenceEquals(continuation, guard)
+                                && ReferenceEquals(state.Decisions.After(continuation).Owner, guard)
+                                && state.SiteByLocation.TryGetValue(
+                                    (continuation.Location.Line, continuation.Location.Column, BranchSiteKind.If), out var site))
                                 currentChain = Extend(currentChain, site, 0);
                     }
                 }
