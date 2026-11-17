@@ -16,6 +16,32 @@ namespace Trulic.Verification.Tests;
 /// </summary>
 public class VerificationContextFlowTests
 {
+    private sealed class Counted : System.IDisposable
+    {
+        public int Disposed { get; private set; }
+
+        public void Dispose() => Disposed++;
+    }
+
+    /// <summary>A resource a row owns inside an expression is disposed once,
+    /// after the call that uses it, whether the call returns or throws.</summary>
+    [Fact]
+    public void Disposing_DisposesTheResourceOnceAfterTheCall()
+    {
+        var returned = new Counted();
+        Assert.Equal(7, VerificationContext.Disposing(returned, r =>
+        {
+            Assert.Equal(0, r.Disposed);
+            return 7;
+        }));
+        Assert.Equal(1, returned.Disposed);
+
+        var thrown = new Counted();
+        Assert.Throws<System.InvalidOperationException>(() =>
+            VerificationContext.Disposing<Counted, int>(thrown, _ => throw new System.InvalidOperationException()));
+        Assert.Equal(1, thrown.Disposed);
+    }
+
     [Fact]
     public void Current_Is_Null_By_Default()
     {

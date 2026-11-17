@@ -188,6 +188,7 @@ public static class ManifestEmitter
         // resolver runs in must not change its answer (#651). The single owner
         // of the lowering is `SubjectApplicationLowerer`; nothing downstream
         // lowers `it` a second time.
+        _authoredPredicates = AuthoredPredicates(module);
         module = UfcsRewriter.RewriteModule(
             SubjectApplicationLowerer.LowerModuleForEmission(module, functionsClass),
             allModules: rewriteScope,
@@ -2083,7 +2084,8 @@ public static class ManifestEmitter
                 ExpressionEmitter.AddBytesMemberShapes(
                     Analysis.BytesMembers.Collect(rootedExpression, analysis));
                 var predicateCode = EmitValue(rooted);
-                var label = TrulicExpressionFormatter.Format(item.Predicate!);
+                var label = TrulicExpressionFormatter.Format(
+                    _authoredPredicates?.TryGetValue(item.Location, out var authored) == true ? authored : item.Predicate!);
                 sb.AppendLine($"                    if (__mismatch is null && !({predicateCode}))");
                 sb.AppendLine($"                        __mismatch = \"{Escape(label)}\";");
             }
@@ -2174,7 +2176,9 @@ public static class ManifestEmitter
                 return call with
                 {
                     Target = target,
-                    Arguments = call.Arguments.Select(a => RootSubjectMembers(a, ctx)).ToList(),
+                    // A labelled argument is a capability a subject
+                    // application passes (`SubjectApplicationLowerer`).
+                    Arguments = call.Arguments.Select(RootAssignment).ToList(),
                 };
 
             case MemberAccessExpr ma:
@@ -2307,8 +2311,8 @@ public static class ManifestEmitter
                     + "predicate; it is not a predicate-position expression node.");
         }
 
-        // Roots the value position of a with/construct assignment, leaving the
-        // field path (and any index expressions) to be handled per node kind.
+        // Roots the value position of an assignment, leaving the field path
+        // (and any index expressions) to be handled per node kind.
         AstNode RootAssignment(AstNode assignment) => assignment switch
         {
             FieldAssignment fa => fa with { Value = RootSubjectMembers(fa.Value, ctx) },
@@ -2343,10 +2347,32 @@ public static class ManifestEmitter
     {
         _names = null;
         _aliases = null;
+        _authoredPredicates = null;
     }
 
     internal static bool EmissionContextCleared =>
-        _names is null && _aliases is null;
+        _names is null && _aliases is null && _authoredPredicates is null;
+
+    /// <summary>
+    /// Each <c>is { … }</c> predicate of a function's rows as the author wrote
+    /// it, by the location of its item. A failing row names the predicate it
+    /// missed, and the emitted one is lowered: its <c>it(1)</c> reads
+    /// <c>Functions.One(1, Moment: None)</c> (<c>SubjectApplicationLowerer</c>).
+    /// </summary>
+    [System.ThreadStatic]
+    private static Dictionary<SourceLocation, AstNode>? _authoredPredicates;
+
+    private static Dictionary<SourceLocation, AstNode> AuthoredPredicates(ModuleDecl module)
+    {
+        var predicates = new Dictionary<SourceLocation, AstNode>();
+        foreach (var item in module.Declarations.OfType<FunctionDecl>()
+                     .SelectMany(function => function.VerifyBlocks)
+                     .SelectMany(block => block.Assertions)
+                     .SelectMany(assertion => assertion.Expected.PatternItems ?? []))
+            if (item.Predicate is { } predicate)
+                predicates[item.Location] = predicate;
+        return predicates;
+    }
 
     /// <summary>
     /// Drops bound names from the local-function set so a lexical binding named

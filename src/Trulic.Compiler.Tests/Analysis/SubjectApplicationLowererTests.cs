@@ -172,4 +172,41 @@ public class SubjectApplicationLowererTests
         var call = Assert.IsType<CallExpr>(applied.Expected.EqualityValue);
         Assert.IsType<IdentifierExpr>(call.Target);
     }
+
+    /// <summary>
+    /// For the manifest, a subject application of a <c>contextual</c>
+    /// function passes every capability by its name: a written value past
+    /// the parameters is the capability in <c>using</c> order, and one left
+    /// out is <c>None</c>, the run's value. The property tier keeps the
+    /// arguments as written.
+    /// </summary>
+    [Theory]
+    [InlineData("it(1)", "1 | Moment: None | CauseId: None")]
+    [InlineData("it(1, At)", "1 | Moment: At | CauseId: None")]
+    [InlineData("it(1, At, Cause)", "1 | Moment: At | CauseId: Cause")]
+    public void LowerForEmission_PassesEveryCapabilityByName(string application, string arguments)
+    {
+        var module = TrulicParser.Parse(
+            "module Test.Stamp\n\ncontextual Stamp(n: Integer): Integer\n  using [Moment, CauseId]\n"
+            + $"  verify \"rows\" {{\n    (1) == {application}\n  }}\n{{\n  return n;\n}}\n");
+
+        Assert.Equal(arguments, Arguments(SubjectApplicationLowerer.LowerModuleForEmission(module, "Functions")));
+        Assert.Equal(
+            string.Join(" | ", ((CallExpr)Expected(module)).Arguments.Select(Spelled)),
+            Arguments(SubjectApplicationLowerer.LowerModuleForProperties(module)));
+
+        static AstNode Expected(ModuleDecl lowered) =>
+            lowered.Declarations.OfType<FunctionDecl>().Single().VerifyBlocks.Single().Assertions.Single()
+                .Expected.EqualityValue!;
+        static string Arguments(ModuleDecl lowered) =>
+            string.Join(" | ", Assert.IsType<CallExpr>(Expected(lowered)).Arguments.Select(Spelled));
+        static string Spelled(AstNode argument) => argument switch
+        {
+            FieldAssignment { Path: [var label], Value: var value } => $"{label}: {Spelled(value)}",
+            NoneExpr => "None",
+            IdentifierExpr { Name: var name } => name,
+            LiteralExpr { RawValue: var raw } => raw,
+            _ => argument.GetType().Name,
+        };
+    }
 }

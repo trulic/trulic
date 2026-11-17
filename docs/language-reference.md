@@ -366,7 +366,7 @@ Capabilities are:
 Verifications must be deterministic, so a row observes frozen capability values rather than a live clock. A row supplies them by **label** or **positionally**, both described above.
 
 - **Implicit injection:** a row that supplies nothing observes the canonical defaults — `Moment` is `2026-01-01T00:00:00Z`, `CauseId` is `00000000-0000-0000-0000-000000000001`, and `Collation` is the Unicode code-point order. `CanonicalCapabilityDefaultsTests` pins them, and changing one changes a shipped verification outcome.
-- **Explicit override:** a labelled input, or an input past the declared parameters, replaces the default for that row alone.
+- **Explicit override:** a labelled input, or an input past the declared parameters, replaces the default for that application alone: the row's leading inputs, or one `it(…)` in the row ([§6.1.2](#612-the-it-subject-adr-0012)).
 
 ```trulic emit
 module Docs.ContextualVerification
@@ -7250,8 +7250,20 @@ capability it declares, in `using` order
 ([Available Capabilities](#available-capabilities)). A bare `it` applies a
 subject that takes no argument. Another count, or a bare `it` over a function
 that takes arguments, is **`TRULIC2128`** at the `it`; write `it(…)` with the
-arguments (`SubjectApplicationArityGridTests`). The row-leading application is
-the row's inputs, judged by the rules of §6.1.
+arguments (`SubjectApplicationArityGridTests`). `it(…)` takes its arguments by
+position only (a label does not parse there), and each binds as the row's
+input at the same position does: a value past the parameters is a capability,
+checked and converted at that capability's type, and a capability `it` leaves
+out takes the canonical default the run supplies
+([Handling Contextual Logic in Verifications](#handling-contextual-logic-in-verifications)),
+not the value the leading inputs pass. So over
+`contextual Now(): Instant using [Moment]`, the row
+`("2026-03-01T00:00:00Z") == it` fails: the bare `it` observes
+`2026-01-01T00:00:00Z` (`SubjectApplicationCapabilityGridTests`). Naming the
+function under test is an ordinary call (§4.4): its arguments are the
+parameters alone, and a row holds no capability to pass
+([Where the rule stops](#where-the-rule-stops)), so write `it`. The row-leading
+application is the row's inputs, judged by the rules of §6.1.
 
 Alias construction rows have the separate, restricted form in
 [§6.1.4](#614-alias-construction-verification); `it` is not in scope there.

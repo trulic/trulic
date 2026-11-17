@@ -157,6 +157,53 @@ public class TrustReportTests
             entries);
     }
 
+    /// <summary>
+    /// A subject application past a row's leading inputs observes the
+    /// canonical default of each capability it leaves out, as the leading
+    /// inputs do; the capability it passes is no default. A zero-parameter
+    /// function's <c>it()</c> is one application, not also a bare <c>it</c>.
+    /// </summary>
+    [Fact]
+    public void ContextualDefaults_CountTheCapabilitiesASubjectApplicationLeavesOut()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.SubjectDefaults
+
+            contextual Two(n: Integer): Instant using [Moment, CauseId]
+              verify "leaves both out" {
+                (1, "2026-01-01T00:00:00Z", "00000000-0000-0000-0000-000000000001") == it(1)
+              }
+              verify "leaves one out" {
+                (1, "2026-01-01T00:00:00Z", "00000000-0000-0000-0000-000000000001") == it(1, "2026-01-01T00:00:00Z")
+              }
+              verify "passes both" {
+                (1, "2026-01-01T00:00:00Z", "00000000-0000-0000-0000-000000000001") == it(1, "2026-01-01T00:00:00Z", "00000000-0000-0000-0000-000000000001")
+              }
+            { return Moment; }
+
+            contextual Now(): Instant using [Moment]
+              verify "passes it" {
+                ("2026-01-01T00:00:00Z") == it("2026-01-01T00:00:00Z")
+              }
+              verify "bare" {
+                ("2026-01-01T00:00:00Z") == it
+              }
+            { return Moment; }
+            """);
+
+        var entries = TrustReport.For(module, [module], ExternTaintAnalyzer.Analyze([module]), buildEntries: null);
+
+        Assert.Equal(
+            [
+                new TrustEntry(TrustKind.ContextualDefault, "Now", "bare", "a row observes the canonical Moment default"),
+                new TrustEntry(TrustKind.ContextualDefault, "Two", "leaves both out",
+                    "a row observes the canonical CauseId, Moment default"),
+                new TrustEntry(TrustKind.ContextualDefault, "Two", "leaves one out",
+                    "a row observes the canonical CauseId default"),
+            ],
+            entries);
+    }
+
     [Fact]
     public void TheMarkdownPage_EndsWithTheTrustSection()
     {

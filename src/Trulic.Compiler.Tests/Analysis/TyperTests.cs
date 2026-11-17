@@ -1586,4 +1586,37 @@ public class TyperTests
         var plus = Nodes(module).OfType<BinaryExpr>().Single(binary => binary.Operator == "+");
         Assert.Equal(type, Name(typed.TypeOf(plus)));
     }
+
+    /// <summary>
+    /// A subject application's arguments fill the slots a row's inputs fill
+    /// (<see cref="Typer.PositionalRowSlot(FunctionDecl, int)"/>): the
+    /// parameter, then each capability in <c>using</c> order. A text there is
+    /// the capability's value, an <c>Instant</c> and a <c>Uuid</c>; past the
+    /// capabilities there is no slot.
+    /// </summary>
+    [Fact]
+    public void ASubjectApplication_TypesItsCapabilityArguments()
+    {
+        var result = Analyze("""
+            module Test.Stamp
+
+            contextual Stamp(n: Integer): Integer
+              using [Moment, CauseId]
+              verify "rows" {
+                (1) == it(1, "2026-03-01T00:00:00Z", "00000000-0000-0000-0000-000000000002")
+              }
+            {
+              return n;
+            }
+            """);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var (typed, module) = Table(result, "Test.Stamp");
+        var application = Nodes(module).OfType<CallExpr>().Single(call => call.Target is ItExpr);
+        Assert.Equal(
+            ["Integer", "Instant", "Uuid"],
+            application.Arguments.Select(argument => Name(typed.SlotAt(argument))));
+        Assert.Equal(
+            ["Integer", "Instant", "Uuid"],
+            application.Arguments.Select(argument => Name(typed.TypeOf(argument))));
+    }
 }

@@ -1483,6 +1483,19 @@ public static class NumericNarrowingAnalyzer
                 break;
             }
 
+            // A subject application fills the slots a row's inputs fill: the
+            // parameters, then the capabilities in `using` order.
+            case CallExpr { Target: ItExpr } application
+                when ctx.Analysis?.Typed.SymbolOf(application.Target) is Binding.Symbol.Declaration subject
+                     && ctx.Analysis.FunctionsByName.TryGetValue(subject.Name, out var underTest):
+            {
+                for (var i = 0; i < application.Arguments.Count; i++)
+                    if (Binding.Typer.PositionalRowSlot(underTest, i) is ({ } type, var name, var kind))
+                        CheckValue(application.Arguments[i], type, ctx,
+                            Binding.RowSlot.SourceIn(kind, name, $"function '{underTest.Name}'"));
+                break;
+            }
+
             // A function call, a variant construction, an error form, a record
             // construction and a pattern destructuring share one syntax
             // (ADR-0030), so "is this node a call" is not a question about the
