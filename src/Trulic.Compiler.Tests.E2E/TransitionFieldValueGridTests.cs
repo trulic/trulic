@@ -798,6 +798,140 @@ public sealed class TransitionFieldValueGridTests
                 && r.SourceFile == "Imp.trulic").Select(r => r.State));
     }
 
+    /// <summary>
+    /// A block whose error its module does not import by name (O5-S1), run
+    /// as <c>trulic compile</c> runs it, so the rows the verification tier
+    /// owes are met. The generated code needs no import. The check's
+    /// rejection is owed a row (TRULIC3005 with none). A row that names the
+    /// error (<c>Fault.Worse</c>, <c>L.Fault.Worse</c>) needs it in scope, and
+    /// its refusal spells the block's error from its module and names the
+    /// import. A bare member (<c>Worse</c>) is read in the block's error and
+    /// needs none, and an imported name builds too. A check the arrow owes
+    /// (TRULIC3020) is remedied with the name the import brings in. A
+    /// decorating shape owes none of the union's rejections, so it builds
+    /// without the import.
+    /// </summary>
+    [Theory]
+    [InlineData("no row")]
+    [InlineData("named row")]
+    [InlineData("qualified row")]
+    [InlineData("bare row")]
+    [InlineData("imported row")]
+    [InlineData("landing")]
+    [InlineData("decorating")]
+    public void AnErrorTheImportLeavesOut_IsOwedRowsItsModuleCanWrite(string cell)
+    {
+        const string library = """
+            module P.L
+
+            error Fault {
+              Bad
+              Worse
+            }
+
+            shape Holder {
+              Bad: Fault
+            }
+
+            pure MakeHolder(): Holder
+              verify "make" {
+                () is { Bad: Fault.Worse }
+              }
+            {
+              return Holder { Bad: Fault.Worse };
+            }
+
+            """;
+        var files = new List<(string File, string Text)> { ("L.trulic", library) };
+        if (cell == "decorating")
+        {
+            files.Add(("A.trulic", string.Join("\n", [
+                "module P.A", "", "import P.L { Holder, MakeHolder, Fault }", "", "union Phase {", "  Draft", "  Paid", "",
+                "  transitions {", "    init Draft", "", "    Pay(h: Holder, at: Integer): Draft => Paid", "      check at > 0 rejects h.Bad", "",
+                "    verify \"u\" {", "      Pay(Draft, MakeHolder(), 1) is Paid", "      Pay(Draft, MakeHolder(), 0) rejects Fault.Worse",
+                "    }", "  }", "}", ""])));
+            files.Add(("S.trulic", string.Join("\n", [
+                "module P.S", "", "import P.A { Phase }", "import P.L as L { Holder, MakeHolder }", "",
+                "shape Order {", "  St: Phase", "  Paid: Integer", "", "  transitions on St {",
+                "    verify \"o\" {", "      Pay(Order { St: Phase.Draft, Paid: 0 }, MakeHolder(), 1) is { St: Phase.Paid }",
+                "    }", "  }", "}", ""])));
+        }
+        else
+        {
+            var row = cell switch
+            {
+                "named row" or "imported row" => "Fault.Worse",
+                "qualified row" => "L.Fault.Worse",
+                "bare row" or "landing" => "Worse",
+                _ => null,
+            };
+            var lines = new List<string>
+            {
+                "module P.M", "", cell == "imported row" ? "import P.L as L { Holder, MakeHolder, Fault }" : "import P.L as L { Holder, MakeHolder }", "",
+                "error Kind {", "  Bad", "}", "",
+            };
+            if (cell == "landing")
+                lines.AddRange(["error Inv {", "  Low", "}", ""]);
+            lines.AddRange(["shape Box {", "  Kind: Holder", "  N: Integer"]);
+            if (cell == "landing")
+                lines.Add("  check N != 7 rejects Inv.Low");
+            lines.AddRange([
+                "", "  transitions {", "    init { Kind: MakeHolder(), N: 0 }", "",
+                "    Go(n: Integer): _ => with { N: n }", "      check n != 3 rejects Kind.Bad", "",
+                "    verify \"go\" {", "      Go(Box { Kind: MakeHolder(), N: 0 }, 1) is { N: 1 }"]);
+            if (row is not null)
+                lines.Add($"      Go(Box {{ Kind: MakeHolder(), N: 0 }}, 3) rejects {row}");
+            lines.AddRange(["    }", "  }", "}", ""]);
+            files.Add(("M.trulic", string.Join("\n", lines)));
+        }
+
+        var directory = Directory.CreateTempSubdirectory("trulic-hidden-error-");
+        try
+        {
+            foreach (var (file, text) in files)
+                File.WriteAllText(Path.Combine(directory.FullName, file), text);
+            var run = VerifyRunner.Run(directory.FullName);
+            var found = run.Diagnostics.Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+                .Select(d => $"{d.Code} {d.Message} | {d.Help}")
+                .Concat(run.Results.Where(r => r.State != VerificationState.Verified).Select(r => $"{r.State} {r.EntryName}: {r.Message}"))
+                .ToList();
+            const string import = "'Fault' is declared in 'P.L', and this module does not import it by name. A row that names "
+                + "the block's error needs it in scope: `import P.L { Fault }`. A row that writes the member alone "
+                + "(`rejects Worse`) is read in the block's error and needs no import.";
+            const string owedRow = "TRULIC3005 P.M.Box.Go: Check outcome 0 is reached by no verify row. The verifier could not "
+                + "name inputs a row can write that reach it, so no row is suggested | ";
+            IReadOnlyList<string> expected = cell switch
+            {
+                "no row" => [owedRow],
+                "named row" =>
+                [
+                    "TRULIC2001 Verify row rejects 'Fault.Worse', but 'Fault' is not a declared error type; "
+                        + $"'Box' transitions rejects 'P.L.Fault'. | {import}",
+                ],
+                "qualified row" =>
+                [
+                    "TRULIC2001 Verify row rejects 'L.Fault.Worse', but 'L.Fault' is not a declared error type; "
+                        + "'Box' transitions rejects 'P.L.Fault'. | 'L' does not bring 'Fault' into scope. "
+                        + $"A qualifier reaches only the names its import brings in. {import}",
+                ],
+                _ => [],
+            };
+            if (cell == "landing")
+            {
+                var landing = Assert.Single(found, line => line.StartsWith("TRULIC3020 ", StringComparison.Ordinal));
+                Assert.Contains(
+                    "2) check it on the arrow: `check n != 7 rejects Fault.<Member>`, with a member of Fault, the error type "
+                    + "the block rejects with, once this module imports it: `import P.L { Fault }`.",
+                    landing, StringComparison.Ordinal);
+                return;
+            }
+            Assert.Equal(expected, found);
+            if (expected.Count == 0)
+                Assert.NotEmpty(run.Results);
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
     private static object Property(object value, string name) =>
         value.GetType().GetProperty(name)!.GetValue(value)!;
 
