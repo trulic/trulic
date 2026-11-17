@@ -27,8 +27,13 @@ internal static class TransitionRejections
     /// then the error of each payload (<see cref="ErrorOf"/>). Empty when the
     /// block rejects nothing. <paramref name="analysis"/> types the tree
     /// <paramref name="block"/> belongs to, so a rewrite reads its own table.
+    /// <paramref name="typed"/> is the table a value payload is read on,
+    /// <paramref name="analysis"/>'s own when null; the typing pass passes
+    /// the table it is building, where a row's rejection reads the block's
+    /// channel before that table is shared.
     /// </summary>
-    internal static IReadOnlyList<VariantDomain> BlockErrors(TransitionsBlock block, ModuleAnalysis analysis)
+    internal static IReadOnlyList<VariantDomain> BlockErrors(
+        TransitionsBlock block, ModuleAnalysis analysis, Binding.TypedModule? typed = null)
     {
         var errors = new List<VariantDomain>();
         void Add(VariantDomain? error)
@@ -38,7 +43,7 @@ internal static class TransitionRejections
         }
         Add(LentError(block, analysis));
         foreach (var payload in RejectionPayloads(block))
-            Add(ErrorOf(payload, analysis));
+            Add(ErrorOf(payload, analysis, typed));
         return errors;
     }
 
@@ -77,10 +82,11 @@ internal static class TransitionRejections
     /// domain of its name, so a row that writes it is refused alike. Null
     /// where none answers; the owner or member rule then reports the payload.
     /// </summary>
-    internal static VariantDomain? ErrorOf(AstNode payload, ModuleAnalysis analysis)
+    internal static VariantDomain? ErrorOf(AstNode payload, ModuleAnalysis analysis, Binding.TypedModule? typed = null)
     {
-        if (ReadsAValue(payload, analysis.Typed))
-            return analysis.Typed.TypeOf(payload) is { } value ? ValueError(value, analysis) : null;
+        typed ??= analysis.Typed;
+        if (ReadsAValue(payload, typed))
+            return typed.TypeOf(payload) is { } value ? ValueError(value, analysis) : null;
         return RejectionForms.Resolve(payload) is { Owner: not null } form
             ? RejectionForms.WrittenOwner(form, analysis.RejectionScope)
               ?? RejectionForms.ErrorDomainFor(form.OwnerType!, analysis.RejectionDomains)
