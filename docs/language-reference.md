@@ -3231,8 +3231,8 @@ Trulic enforces a strict syntactic distinction between **definitions** (structur
 **Statements in function bodies use semicolons (like C#):**
 
 - `let`, `return`, `reject`, `emit`, and expression statements require a trailing `;`
-- `if` statements are block-terminated and do not require a trailing `;`
-- Newlines are insignificant whitespace inside function body blocks
+- `if` statements are block-terminated and do not require a trailing `;` (see [§4.2.1](#421-conditional-statements-and-expressions))
+- Newlines can separate statements inside function bodies. Keep `{` after `if (…)`, and `{` or `if` after `else`, on the same line.
 
 **Expressions and patterns use commas as separators:**
 
@@ -5663,6 +5663,44 @@ function under test: `it(args)`, or a bare `it` when that function takes no
 arguments. Over a function that rejects, a `match` on it is the handling form,
 judged by the same rules as a named call
 (`probes/651-nested-it-on-a-wrapped-subject`).
+
+### 4.2.1 Conditional statements and expressions
+
+An `if` statement selects a block; an `if` expression selects a value.
+Both forms accept `else if` chains. Each link means a nested `if` inside
+an `else` block. The formatter preserves either spelling. The `{` or `if` after `else` must be on the same line.
+
+A statement chain can omit its final `else`. An expression chain must end
+in `else { … }` so that every path produces a value.
+
+```trulic emit
+module Docs.IfChains
+
+pure StatementSign(n: Integer): Integer
+    verify "signs" {
+        (-1) == -1
+        (0) == 0
+        (1) == 1
+    }
+{
+    if (n < 0) {
+        return -1;
+    } else if (n == 0) {
+        return 0;
+    }
+    return 1;
+}
+
+pure ExpressionSign(n: Integer): Integer
+    verify "signs" {
+        (-1) == -1
+        (0) == 0
+        (1) == 1
+    }
+{
+    return if (n < 0) { -1 } else if (n == 0) { 0 } else { 1 };
+}
+```
 
 ## 4.3 Operators See Plain Values
 

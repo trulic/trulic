@@ -1052,7 +1052,13 @@ public sealed partial class Parser
         SkipNewlines();
         Expect(TokenKind.Else, "after the `if` branch",
             help: "`if` expressions must have an `else` branch so they always produce a value");
-        Expect(TokenKind.LBrace, "to open the `else` branch");
+        ExpectElseBranch();
+        if (Kind == TokenKind.If)
+        {
+            var inner = ParseIfExpr();
+            return Spanned(new IfExpr(condition, thenBody, inner, loc) { IsElseIf = true });
+        }
+        Advance(); // {, checked by ExpectElseBranch
         SkipNewlines();
         var elseBody = ParseExpr();
         SkipNewlines();

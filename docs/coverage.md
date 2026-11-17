@@ -398,8 +398,10 @@ offered there either
 `DeadOutcomeLiveTests.QuickFix_IsNotOffered_OnceTheModuleDeclaresTheFunctionTwice`).
 A dead `else` goes, and an `if` that ends its block with
 one side dead becomes its live side, so the last `else { if … }` reads as
-`else`; a dead `then` of an `if` without an `else` takes the statement; a
-dead match arm goes. A removal that would add an error is left to the author,
+`else`; a short `else if` link stays short when a later link is removed;
+removing a dead last link without an `else` leaves an empty `else { }` in
+both spellings; a dead `then` of an `if` without an `else` takes the
+statement; a dead match arm goes. A removal that would add an error is left to the author,
 and the diagnostic stays without a fix
 (`DeadOutcomeRemovalTests`, `CompileFixCommandTests.Default_RemovesADeadOutcome_AndTheLastElseIfBecomesElse`).
 A removal never changes what the function does. An outcome is dead for the

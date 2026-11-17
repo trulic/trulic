@@ -97,6 +97,7 @@ ModuleDecl @1:1-38:3
                 Name: "café"
               MemberName: "Total"
         TrailingExpr: <null>
+        IsElseIf: false
       Doc: <null>
       Fulfills: []
       ForallBlocks: []
@@ -154,6 +155,7 @@ ModuleDecl @1:1-38:3
               Right: IdentifierExpr @29:17-29:21
                 Name: "한한"
         TrailingExpr: <null>
+        IsElseIf: false
       Doc: <null>
       Fulfills: []
       ForallBlocks: []
@@ -207,6 +209,7 @@ ModuleDecl @1:1-38:3
             Value: IdentifierExpr @37:10-37:13
               Name: "q́x"
         TrailingExpr: <null>
+        IsElseIf: false
       Doc: <null>
       Fulfills: []
       ForallBlocks: []

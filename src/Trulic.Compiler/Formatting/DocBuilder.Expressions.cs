@@ -53,7 +53,9 @@ internal sealed partial class DocBuilder
     {
         var doc = Doc.Concat(T("if ("), Expr(ifs.Condition), T(") "), BuildBlock(ifs.ThenBlock));
         if (ifs.ElseBlock is not null)
-            doc = Doc.Concat(doc, T(" else "), BuildBlock(ifs.ElseBlock));
+            doc = Doc.Concat(doc, T(" else "), ifs.ElseBlock.IsElseIf
+                ? BuildIfStatement((IfStatement)ifs.ElseBlock.Statements[0])
+                : BuildBlock(ifs.ElseBlock));
         return doc;
     }
 
@@ -80,7 +82,7 @@ internal sealed partial class DocBuilder
         BindingPattern binding => BindingPatternDoc(binding),
         TypeCasePattern typeCase => T(typeCase.Type.Format()),
         NoneExpr => T("None"),
-        IfExpr ife => Doc.Concat(T("if ("), Expr(ife.Condition), T(") { "), Expr(ife.ThenBranch), T(" } else { "), Expr(ife.ElseBranch), T(" }")),
+        IfExpr ife => Doc.Concat(T("if ("), Expr(ife.Condition), T(") { "), Expr(ife.ThenBranch), T(ife.IsElseIf ? " } else " : " } else { "), Expr(ife.ElseBranch), T(ife.IsElseIf ? "" : " }")),
         ListExpr list => BuildList(list),
         LambdaExpr lam => Doc.Concat(T(lam.Parameter + " => "), Expr(lam.Body)),
         MatchExpr mt => BuildMatch(mt),

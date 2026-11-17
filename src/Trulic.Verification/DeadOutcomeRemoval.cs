@@ -18,9 +18,9 @@ namespace Trulic.Verification;
 /// compiles.
 /// <list type="bullet">
 /// <item>An <c>if</c> that ends its block, with one side dead, becomes its
-/// live side's statements. When it is the whole of an outer <c>else</c>
-/// (Trulic's <c>else if</c>), the last <c>else if</c> so reads as
-/// <c>else</c>.</item>
+/// live side's statements. Both nested and short <c>else if</c> chains retain
+/// their spelling when the live side is another link. A final short link
+/// becomes <c>else { … }</c> when its live side is a block.</item>
 /// <item>Elsewhere a dead <c>else</c> is dropped, and a dead <c>then</c> of an
 /// <c>if</c> without an <c>else</c> takes the whole statement.</item>
 /// <item>A dead match arm is dropped.</item>
@@ -272,12 +272,14 @@ public static class DeadOutcomeRemoval
                 var conditionStays = !CannotFail(ifs.Condition);
                 if (live is not null && EndsItsBlock(fn.Body!, ifs))
                     return !conditionStays && Inside(live) is var (from, to)
-                        ? new Removal(ifs.Location, ifEnd, Dedent(Slice(source, from, to).Trim(), live, ifs))
+                        ? new Removal(ifs.Location, ifEnd,
+                            IsShortLink(fn.Body!, ifs) && !live.IsElseIf ? "{" + Slice(source, from, to) + "}"
+                                : Dedent(Slice(source, from, to).Trim(), live, ifs))
                         : null;
                 if (key.OutcomeId == 0 && ifs.ThenBlock.End is { } thenEnd)
                     return new Removal(thenEnd, ifEnd, "");
                 if (key.OutcomeId == 1 && ifs.ElseBlock is null && !conditionStays)
-                    return new Removal(ifs.Location, ifEnd, "");
+                    return new Removal(ifs.Location, ifEnd, IsShortLink(fn.Body!, ifs) ? "{}" : "");
                 return null;
             }
             case BranchSiteKind.Match when sites.Matches.TryGetValue(at, out var match)
@@ -381,11 +383,16 @@ public static class DeadOutcomeRemoval
         return string.Join('\n', lines);
     }
 
-    /// <summary>The text inside a block's braces, as a span.</summary>
+    /// <summary>The block's contents, excluding any written braces, as a span.</summary>
     private static (SourceLocation From, SourceLocation To)? Inside(Block block) =>
-        block.End is { } end && end.Column > 1
+        block.IsElseIf ? (block.Location, block.End!)
+        : block.End is { } end && end.Column > 1
             ? (new SourceLocation(block.Location.Line, block.Location.Column + 1), new SourceLocation(end.Line, end.Column - 1))
             : null;
+
+    private static bool IsShortLink(AstNode node, IfStatement ifs) =>
+        node is Block { IsElseIf: true, Statements: [var inner] } && ReferenceEquals(inner, ifs)
+        || AstWalk.Children(node).Any(child => IsShortLink(child, ifs));
 
     /// <summary>Whether <paramref name="ifs"/> is the last statement of the
     /// block that holds it, with no trailing expression after it.</summary>
