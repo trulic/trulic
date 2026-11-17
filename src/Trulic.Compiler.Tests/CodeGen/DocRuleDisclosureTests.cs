@@ -14,7 +14,7 @@ namespace Trulic.Compiler.Tests.CodeGen;
 /// that show it. The sentinel <c>9137</c> is written only where the hidden
 /// value is, so its presence on a page is the leak.
 /// </summary>
-public class DocRuleDisclosureTests
+public partial class DocRuleDisclosureTests
 {
     private const string Sentinel = "9137";
 

@@ -199,6 +199,21 @@ takes the value-headed reading. A member that its bound type does not declare is
 `Color Color` form such as `Tier: Tier` retains the static `Tier.Gold` reading,
 in a `check` as in a body, and every tier reads it so: `check Phase == Phase.Open`
 over `Phase: Phase` is the field on the left and the case on the right.
+A `rejects` owner in a check reads a field the same way, in a shape's or an
+entity's check as in a transition: beside a field `Kind: Integer` and an
+`error Kind`, `rejects Kind.Bad` is the field's member `Bad`, which is
+`TRULIC2123`. This code also refuses a field-headed value where a rejection
+is due, even when the member exists: a record's check rejects with a
+rejection, not a value. The rule includes a call to an intrinsic the field's
+type declares, such as `Kind.contains("a")` over `Kind: String`.
+A transition may reject with a field value only when its type is a declared
+error. Its block's error channel is not yet taken from that type: a known
+limitation. An alias whose checks name rejections
+of its own counts as
+an error here. An owner that a field names and that is neither an error nor
+such an alias is an unknown owner, `TRULIC2001`, as any undeclared owner is
+(§4.2). A named construction (`rejects Kind.Bad { X: 1 }`) always names its
+owner, which judges its member (`TRULIC3004`).
 A value whose type wraps a union of its name, such as `Status: Option<Status>`,
 `Status: List<Status>` or an alias over either, reads a variant of that union
 the same way: `Status.Draft`, `Status.Ready(2)` and the pattern
@@ -658,7 +673,9 @@ non-overridable):
 `Create` (a shape's or an entity's) and `Validate` (an alias's) are held for a
 declaration without a `check` too, so adding a check later cannot break the
 name. A trait emits as an interface
-and holds none of these.
+and holds none of these. The table limits only a declaration's own name: a name
+another kind's row lists is free unless the declaration's own row lists it too
+(§3.5.1).
 
 A `transitions` block adds members to the type it governs (§3.6.1), and a
 declaration that generates one may not take its name either, also
@@ -2446,6 +2463,19 @@ assignment or annotation (`let v: X = a`), not by its call form. A transition
 row's head is its entry. A transition named after a union is `TRULIC2003`,
 because that name heads the union's facts (§3.6.1).
 (`SameNamedTypeAndFunctionGridTests`, `TransitionEntryNamedLikeAFunctionGridTests`)
+
+No name the generated code uses for one declaration restricts the name of
+another: only the own-name table of "Names the host type holds" (§2.3) does.
+These compile: an `error Parse` that an alias's check names, an
+`enum Format`, an `error Value` among the owners of a `rejects` clause, an
+enum named like a shape's field or example and read in that shape's
+example, a `shape Card` that the case `Card(C: Card)` holds, and a
+`shape Unexpected` that a case of an error holds where an `extern` adds
+`Unexpected` to that error. What a name means in Trulic does not change: in
+a check of a shape or an entity, a head that names a field of that record is
+the field ("Qualified names"), so `rejects Kind.Bad` beside a field `Kind`
+reads the field and is `TRULIC2123`.
+(`GeneratedMemberNameGridTests`)
 
 ### 3.5.2 Enums (Closed Constant Sets)
 
@@ -5248,14 +5278,31 @@ A pattern takes the type of the position it matches: the subject at the
 top of an arm, a field's type inside `V { N: … }`, the payload of an
 `Option` inside `Some(…)`, a column inside a decision-table row. A literal
 of another scalar there can never match and is `TRULIC2101`, at any depth
-and whatever module declares the field's type. A destructuring head that
-names another shape or entity than the subject's is `TRULIC2147`. A
-pattern compares with a constant, so a list literal or a function call in
-a pattern position is `TRULIC2158`; compare with it in a guard instead,
-`_ when … == …`. A built-in constructor such as `Instant("…")` is a call
-too, since no time value is a constant. A comparison pattern orders
-numbers, so `> "m"` over a `String` subject is `TRULIC2101`. An arm after an unguarded wildcard never runs and the
-emitter drops it, so nothing in it is checked.
+and whatever module declares the field's type. So is a literal at a position
+no literal spells: a union, an enum or an error, whose values are its cases,
+an `Option`, whose value a literal matches inside `Some(…)`, and a list or a
+map. A union with a type case (§3.5.3) holds its values inside its cases,
+which a literal may fill, and a pattern matches a case of the union, not a
+value inside one: over `union Num(Integer, String)`, write the case,
+`Integer i when i == 3`, not `3`. A destructuring head that names another shape or entity than the
+subject's, or that stands at a position holding no record at all (a number,
+a text, an `Option`, a list), is `TRULIC2147`; over a union it names no case
+of it (`TRULIC2100`, §4.7.6). A pattern compares with a constant, so a list
+literal or a function call in a pattern position is `TRULIC2158`; compare
+with it in a guard instead, `_ when … == …`. A built-in constructor such as
+`Instant("…")` is a call too, since no time value is a constant. A
+comparison pattern orders numbers, so `> "m"` over a `String` subject is
+`TRULIC2101`. An arm after an unguarded wildcard never runs and the emitter
+drops it, so nothing in it is checked.
+
+The help of these refusals names no case and writes no pattern for one:
+which case holds the value, and whether an arm written for it matches, is the
+author's to decide. Over a position with cases it says to match a case of the
+position's type, or to write `_`; over a list, a map, a record or a built-in
+it says to write `_`. A field read off a declaration with cases says to match
+a case that holds the field first, or that no case holds it (§4.7.6). `_`
+matches any value at the position, so it broadens the arm, and an arm after
+it can stop being reachable.
 
 `TyperTests` holds each rule here, both the case it types and the case it
 refuses.
@@ -5440,7 +5487,11 @@ channel is a whole declared error (`MathError`), one member of a declared error
 (`MathError.DivideByZero`), or one rejection of an alias (`WireId.OutOfRange`,
 §3.3). The clause is a closed set of rejections. When the channels name more
 than one owner, the generated C# error type is one union for each function,
-`<Function>Rejection`, with one variant for each owner.
+`<Function>Rejection`, with one variant for each owner. A variant record takes
+its owner's name, except where the record declares a member of that name
+(`Value`, `Kind`, `Deconstruct`): it then takes a trailing `_`, and one more
+while another variant holds the name (`Value_`, `Value__`). An alias's or a
+record's `CreateRejection` names its variants the same way.
 
 **A bare rejection head.** A `check … rejects`, a `reject` and an
 `otherwise rejects` may write a member without its owner: `Zero`, `Neg(a)`,
@@ -6033,9 +6084,22 @@ pure DiscountTier(amount: Money): String {
 **A lowercase name binds; a PascalCase name is a case.** The case of a name in a pattern decides what it is (#1241, [ADR-0040](adr/0040-one-pattern-grammar-read-by-case.md)). The grammar of a pattern is:
 
 ```text
-pattern := _ | literal | > v | name | Case [name] [payload] | { Field: pattern }
+pattern := _ | literal | > v | name | Case [name] [payload] | { path: pattern }
 literal := unsigned-literal | - numeric-literal
+path    := Field | Field . path
 ```
+
+A field of a record pattern may be a path. `Box { In.A: 3 }` reads the field
+at the end of the path, as the nested destructure `Box { In: { A: 3 } }`
+does, in a record's pattern, a case's payload and a table cell alike. Paths
+that share a head read one value: `In.A: 3, In.B: 2` is `In: { A: 3, B: 2 }`.
+A segment that the record before it does not declare is `TRULIC2123` at
+that segment, and so is a segment after a union, whose fields its cases
+hold. A pattern reads a value that exists, so a path reads through it. A
+construction, an `example`, an `init { … }` and a tag's arguments build a
+record from nothing, so no value holds the other fields a path would keep,
+and a path there is `TRULIC2010` (§5.6). A transition's source reads no
+nested destructure, so it reads no path either (`TRULIC1014`).
 
 A signed numeric literal is one literal pattern whose value includes the sign.
 The fold applies at the top of a `match` arm or `table` cell and in every nested
@@ -6864,8 +6928,15 @@ its elements, `Lines: …, Lines[0]: …`) is set twice too; two
 paths that share only a prefix (`In.A: 1, In.B: 2`) set two fields, as above,
 and so do two indexes the rule reads as different values (`Lines[0].A`,
 `Lines[1].A`). In an `is { … }` two conditions on one field are one condition
-joined with `&&` (`Qty: > 0 && < 5`, §6.3.1). A name the record does not
-declare is **`TRULIC2010`** at the name, at each segment of a path, and the
+joined with `&&` (`Qty: > 0 && < 5`, §6.3.1). A shape's or an entity's
+construction, an `example`, an `init { … }` and a tag's arguments build a
+record from nothing, so no value holds the other fields a path would keep: a
+path there (`H.P: 1`) whose head is a field is **`TRULIC2010`** at the path,
+whatever its tail names. Set the field whole: a shape or an entity with the short form
+`H: { P: 1 }` (§3.15.11), any other value as itself. A head the record does not declare is the unknown
+name below. A path into a list or a map (`Items[0]: 1`) is no field name there
+and does not parse. A name the record does not
+declare is **`TRULIC2010`** at the name, and in a `with` or an `is { … }` at each segment of a path, and the
 help lists the declared fields with a "did you mean" when one is close. The
 record is the base's type in a `with`, the shape or the entity a construction
 names, the result (or the record a transition row runs on) in a value item of
@@ -8633,6 +8704,9 @@ pure ExampleUsingAttachedExamples(order: Order, user: User): Receipt
   // ...
 }
 ```
+
+**An example sets each field whole.** It builds its record from nothing, so a
+path such as `H.P: 1` is `TRULIC2010`; write `H: { P: 1 }` (§5.6).
 
 **Examples of a generic declaration.** An example of a generic shape or entity
 is a value of one instantiation, so it spells its type arguments after its name:

@@ -1202,7 +1202,9 @@ public static class DiagnosticCodes
     /// than the subject (#642) — <c>match n { true =&gt; … }</c> over an
     /// <c>Integer</c>. The arm can never match, and its only other report is a
     /// Roslyn conversion error (CS0029) over generated C# the author never
-    /// wrote, which does not name the arm.
+    /// wrote, which does not name the arm. A literal at a position no literal
+    /// spells, a union, an enum, an error, an <c>Option</c>, a list or a map,
+    /// is the same refusal (#1374).
     /// <para>
     /// Both sides are positively determined and reduce to a scalar class through
     /// the dogfooded <c>MatchPatternPolicy</c> table, which declines whenever
@@ -1985,7 +1987,10 @@ public static class DiagnosticCodes
     /// the branch (CS0173). A declared value at a built-in slot, a built-in
     /// value at a declared slot, and <c>==</c> between the two are the same
     /// refusal (#1241), as is a declared value that is not an option at an
-    /// <c>Option</c> slot; the host saw CS0029 or CS1503.
+    /// <c>Option</c> slot; the host saw CS0029 or CS1503. A destructuring head
+    /// of a shape or an entity at a pattern position of another record, or of
+    /// a number, a text, an <c>Option</c> or a list (#1374), is the same
+    /// refusal; the host saw CS8121.
     /// </summary>
     public const string DeclaredTypeMismatch = "TRULIC2147";
 

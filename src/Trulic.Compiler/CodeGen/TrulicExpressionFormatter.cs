@@ -167,9 +167,10 @@ internal static class TrulicExpressionFormatter
     {
         // A bare `{ … }` names no type until the rewrite writes its slot's in.
         var typeName = ctor.Type.Name.Length == 0 ? "" : ctor.Type.Format() + " ";
-        if (ctor.Assignments.Count == 0)
+        var written = ctor.WrittenAssignments ?? ctor.Assignments;
+        if (written.Count == 0)
             return $"{typeName}{{}}";
-        var assignments = string.Join(", ", ctor.Assignments.Select(a => Format(a)));
+        var assignments = string.Join(", ", written.Select(a => Format(a)));
         return $"{typeName}{{ {assignments} }}";
     }
 

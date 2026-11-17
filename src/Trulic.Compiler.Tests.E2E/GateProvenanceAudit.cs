@@ -469,7 +469,8 @@ internal static class GateProvenanceAudit
                 "CoreCases uses hand-kept RowRootDisclosureFixture context, route and payload "
                 + "axes with explicit exclusions and protected variants. Its 36 selected cells "
                 + "cross no independent language owner; an omitted context, route or payload "
-                + "receives no execution coverage here"),
+                + "receives no execution coverage here. Forty-eight hand-kept path spelling/form/protection/use "
+                + "controls also execute both arms; an omitted spelling, form or use receives no coverage"),
             ["CompilationTelemetryTests"] = new(
                 NoClaim, "",
                 "each isolated child supplies one recorder boundary fixture; no population completeness claim"),
@@ -1010,6 +1011,10 @@ internal static class GateProvenanceAudit
             ["ExampleBlockQualifierShadowingE2ETests"] = new(
                 NoClaim, "",
                 "both polarities of one defect, each on its own module"),
+            ["ExamplePathGridTests"] = new(
+                StatedUnowned, "TheGrid_HasItsDeclaredSize",
+                "the path, host and value axes are hand-kept, and the class states that a kind the "
+                + "language adds is not crossed until a row names it"),
             ["ExternCallerPipelineTests"] = new(
                 NoClaim, "",
                 "one fixture and its control: the extern whose check clause calls a "
@@ -1080,6 +1085,12 @@ internal static class GateProvenanceAudit
                 Owner.Crossing(
                     "Trulic.Compiler.Tests.E2E.GateProvenanceAudit", "TestClassKeys",
                     typeof(GateProvenanceAudit), "Rows")),
+            ["GeneratedMemberNameGridTests"] = new(
+                StatedUnowned, "EachMemberName_OfAGeneratedClass_NamesATypeOfTheModule",
+                "each host's member names are read off the control module's compiled classes "
+                + "(declared, inherited and nested), so a member an emitter adds is a cell; the "
+                + "hosts and uses are hand-kept, and the class states that a class a new "
+                + "declaration emits is not checked until a host names it"),
             ["GenericParameterFieldCollisionE2ETests"] = new(
                 StatedUnowned, "Axes_BoundTheCoveredSourceExpressibleSubcube",
                 "the host axis comes from SweepAxes, while the scenario axis is hand-kept. "
@@ -1496,6 +1507,11 @@ internal static class GateProvenanceAudit
                 "the subject and spelling axes are hand-kept, and the class says so beside the "
                 + "grid: nothing enumerates the positions a pattern holds or the spellings of an "
                 + "error member, so a missing one is a cell no test runs"),
+            ["PatternSubjectFitGridTests"] = new(
+                StatedUnowned, "EveryCell_HasItsExactOutcome",
+                "the pattern-kind and subject axes are hand-kept, and the class says so beside the "
+                + "grid: nothing enumerates the ways a value reaches an arm, so a missing one is a "
+                + "cell no test runs"),
             ["RejectingCallHandlingFormE2ETests"] = new(
                 StatedUnowned, "EveryCell_IsCleanCompilesAndAnswers",
                 "the subject, arm-shape, host and refusal axes are hand-kept, and the class says "

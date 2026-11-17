@@ -237,8 +237,12 @@ internal static class MemberSurfaceAnalyzer
             if (firstValueCount == 0) return null;
         }
 
+        // An unanswered call's final segment is the call rule's; the mapped
+        // receiver still judges the value prefixes that call reads.
+        var mappedMemberCount = path.Parts.Count
+            - (called && symbols.ResolveFunction(path.Parts[^1])?.Declaration is not FunctionDecl ? 1 : 0);
         if (MappedReceiverRefusal(
-                path, site, analysis, temporalMembers, builtInNamesOwnedInCSharp) is { } refusal)
+                path, site, analysis, temporalMembers, builtInNamesOwnedInCSharp, mappedMemberCount) is { } refusal)
             return refusal;
         if (ExpressionTypes.Read(
                 path, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is not null)
@@ -332,9 +336,10 @@ internal static class MemberSurfaceAnalyzer
         BoundSite site,
         ModuleAnalysis analysis,
         IReadOnlyDictionary<TemporalMembers.Site, TemporalMembers.Member> temporalMembers,
-        IReadOnlyCollection<string> builtInNamesOwnedInCSharp)
+        IReadOnlyCollection<string> builtInNamesOwnedInCSharp,
+        int memberCount)
     {
-        for (var index = 1; index < path.Parts.Count; index++)
+        for (var index = 1; index < memberCount; index++)
         {
             if (IntrinsicMemberCalls.UniversalProjection(path.Parts[index]))
                 continue;

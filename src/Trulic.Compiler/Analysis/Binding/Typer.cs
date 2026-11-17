@@ -27,6 +27,11 @@ internal sealed partial class Typer
     private readonly Dictionary<AstNode, string> _declaringModules = new(ByReference.Instance);
     private readonly Dictionary<AstNode, BoundType?> _rootSlots = new(ByReference.Instance);
 
+    /// <summary>The values a path sets in a list that builds a record (an
+    /// <c>init</c> seed, an example, a shape's or an entity's construction):
+    /// see <see cref="BuildSlot"/>.</summary>
+    private readonly HashSet<AstNode> _pathValues = new(ByReference.Instance);
+
     /// <summary>The expected values of generic union rows nothing pins
     /// (#744, C5): the row's TRULIC2145 is their cause.</summary>
     private readonly HashSet<AstNode> _unpinnedRowValues = new(ByReference.Instance);
@@ -447,7 +452,7 @@ internal sealed partial class Typer
             var exampleType = example.Type is null ? owner : _analysis.BindType(example.Type) ?? owner;
             foreach (var assignment in example.Assignments)
                 if (assignment.Path.Count > 0 && exampleType is not null)
-                    FieldSlot(assignment.Value, exampleType, assignment.Path);
+                    BuildSlot(assignment.Value, exampleType, assignment.Path);
         }
         foreach (var check in checks)
             Self(check.Condition, owner);
@@ -510,12 +515,12 @@ internal sealed partial class Typer
                 }
             }
         }
-        // The record seed (#744): each value is its field's. A seed sets
-        // fields, never a path (TRULIC2010), so a path reads no slot.
+        // The record seed (#744): each value is its field's; a path's value
+        // has the field at its end as context only (BuildSlot).
         if (transitions.InitRecord is { } record && owner is not null)
             foreach (var assignment in record)
-                if (assignment.Path.Count == 1)
-                    FieldSlot(assignment.Value, owner, assignment.Path);
+                if (assignment.Path.Count > 0)
+                    BuildSlot(assignment.Value, owner, assignment.Path);
         // A fact (#744) reads the record, or the union value, and its
         // binding, which is its variant; a check rejects into its group's
         // channel.
@@ -917,6 +922,18 @@ internal sealed partial class Typer
     {
         Slot(value, PathSlot(owner, path));
         Source(value, FieldSource(owner, path));
+    }
+
+    /// <summary>
+    /// The slot of a field a list that builds a record sets. A whole field is
+    /// <see cref="FieldSlot"/>'s. A path is refused (TRULIC2010, its one
+    /// error), so its value takes the field at the path's end as its context
+    /// only: bare braces there are typed, and no slot rule judges the value.
+    /// </summary>
+    private void BuildSlot(AstNode value, BoundType owner, IReadOnlyList<string> path)
+    {
+        if (path.Count > 1) _pathValues.Add(value);
+        FieldSlot(value, owner, path);
     }
 
     private static string FieldSource(BoundType owner, IReadOnlyList<string> path) =>
@@ -1732,7 +1749,7 @@ internal sealed partial class Typer
                              _ => (IEnumerable<AstNode>)[],
                          })
                     typer._rowSlots.Add(part);
-            if (typer._opaqueRejections.Contains(node))
+            if (typer._opaqueRejections.Contains(node) && !ReadsAField(node, env))
             {
                 OpaqueRejection(node, env);
                 return _typed.TypeOf(node);
@@ -1832,6 +1849,10 @@ internal sealed partial class Typer
                     if (!typer._unpinnedRowValues.Contains(node))
                         Hole(node, typer._rejectionTargets.Contains(node) || typer._unpinnedRowValues.Contains(typer._root!) ? null : unpinned);
                 }
+                // A refused path's value has its slot as context only (BuildSlot).
+                else if (typer._pathValues.Contains(node) && type is not null)
+                {
+                }
                 else if (type is not null && expected is not null && AmbiguousCase(type, expected) is { } ambiguous)
                     Hole(node, ambiguous, DiagnosticCodes.AmbiguousUnionCase);
                 else if (type is not null && expected is not null && ScalarSlotMisfit(type, expected, node) is { } misfit)
@@ -1857,7 +1878,7 @@ internal sealed partial class Typer
                     // A value its slot's type does not take (#744 with
                     // #1241, D16): a reader that weighs two readings of a
                     // name asks where one of them does not fit.
-                    if (expected is not null && type is not null)
+                    if (expected is not null && type is not null && !typer._pathValues.Contains(node))
                         _typed.RecordMisfit(node, expected);
                 }
                 if (typer._conditions.TryGetValue(node, out var clause)) BooleanCondition(node, type, clause);
@@ -2632,6 +2653,22 @@ internal sealed partial class Typer
             return true;
         }
 
+        /// <summary>
+        /// Whether a record check's rejection <paramref name="form"/> reads a
+        /// field (<see cref="RejectionForms.FieldHeaded"/>). It is then typed
+        /// as a member path, as in a transition's rejection, which the member
+        /// rules judge.
+        /// </summary>
+        private bool ReadsAField(AstNode form, ImmutableDictionary<string, Symbol> env)
+        {
+            var site = sites.Find(form) ?? _current;
+            return RejectionForms.FieldHeaded(
+                form,
+                name => env.TryGetValue(name, out var head) && head is not Symbol.Capability,
+                name => site is { } bound ? ValueHeadedQualifiedNames.HeadType(bound, name) : null,
+                _analysis);
+        }
+
         /// <summary>An opaque rejection identity: its kind name resolves to a
         /// kind of <c>ValidationError</c>, and its payload is typed as written.</summary>
         private void OpaqueRejection(AstNode form, ImmutableDictionary<string, Symbol> env)
@@ -3326,7 +3363,9 @@ internal sealed partial class Typer
 
         private void Construct(ConstructExpr construct, ImmutableDictionary<string, Symbol> env, BoundType? type)
         {
-            _typed.RecordType(construct.Type, type ?? _analysis.ConstructType(construct.Type));
+            var record = type ?? _analysis.ConstructType(construct.Type);
+            _typed.RecordType(construct.Type, record);
+            var builds = _analysis.IsRecord(record);
             // A bare case of the slot's union, `Checking { Rid: rid, Nights: n }`
             // (#744, local recheck R2), fills its payload fields as the call
             // form fills its arguments.
@@ -3360,7 +3399,16 @@ internal sealed partial class Typer
                 var slot = name is null || type is null ? null : _analysis.MemberTypeOf(type, name);
                 if (slot is null && name is not null && fields?.FirstOrDefault(f => f.Name == name) is { } declared)
                     slot = _analysis.BindType(declared.Type);
-                if (name is not null && type is not null)
+                // In a shape's or an entity's construction a path's value has
+                // the field at its end as context only, as in an example
+                // (BuildSlot). A payload keeps its head's slot.
+                if (builds && assignment.Path.Count > 1)
+                {
+                    typer._pathValues.Add(assignment.Value);
+                    slot = typer.PathSlot(record, assignment.Path);
+                    typer.Source(assignment.Value, FieldSource(record!, assignment.Path));
+                }
+                else if (name is not null && type is not null)
                     typer.Source(assignment.Value, $"field '{name}' of '{type.Type.Name}'");
                 Value(assignment.Value, env, slot);
             }
@@ -3719,6 +3767,14 @@ internal sealed partial class Typer
                         Hole(literal, $"the pattern `{TrulicExpressionFormatter.Format(literal)}` is `{literalType.Type.Format()}`, "
                             + $"and the position it matches is `{subject!.Type.Format()}`, so it can never match",
                             DiagnosticCodes.LiteralPatternTypeMismatch);
+                    else if (!_deadArm && NoLiteralSpells(subject) is { } remedy)
+                        Hole(literal, $"the pattern `{TrulicExpressionFormatter.Format(literal)}` is `{literalType.Type.Format()}`, "
+                            + $"and the position it matches is `{subject!.Type.Format()}`, "
+                            + (IsAUnionOfTypes(subject)
+                                ? "a union of types: a pattern matches one of its cases, not a value inside a case"
+                                : "which no literal spells")
+                            + $", so it can never match; {remedy}",
+                            DiagnosticCodes.LiteralPatternTypeMismatch);
                     return;
                 }
                 case ListExpr:
@@ -3882,7 +3938,8 @@ internal sealed partial class Typer
                                         ? DiagnosticCodes.IntrinsicCallTypeMismatch
                                         : DiagnosticCodes.UndeclaredMember);
                             else
-                                Hole(assignment, $"`{owner!.Type.Name}` declares no field `{name}` to match",
+                                Hole(assignment, CasesFieldRefusal(owner!, name!)
+                                    ?? $"`{owner!.Type.Name}` declares no field `{name}` to match",
                                     DiagnosticCodes.UndeclaredMember);
                         }
                     }
@@ -3893,8 +3950,7 @@ internal sealed partial class Typer
                         for (var i = fieldsStart; i < _holes.Count; i++)
                             _followers.Add(_holes[i].Node);
                         Retract(fieldsStart, _holes.Count);
-                        Hole(construct.Type, $"the arm head `{construct.Type.Format()}` is not the subject's type "
-                            + $"`{subject!.Type.Format()}`, so it can never match",
+                        Hole(construct.Type, HeadMisfitMessage(construct.Type, owner!, subject!),
                             DiagnosticCodes.DeclaredTypeMismatch);
                     }
                     else if (scalar is not null && !scalarHeadFits && subject is not null)
@@ -4091,6 +4147,106 @@ internal sealed partial class Typer
             && literal.Identity is BoundTypeIdentity.BuiltIn
             && ConversionLattice.Between(literal, subject, _analysis) is null;
 
+        /// <summary>
+        /// What a pattern that cannot fit its position may write instead. It
+        /// names no case: which case holds a value, and whether an arm spelled
+        /// for it compiles and matches, is the author's to decide in context,
+        /// so the help states the structure and that a wildcard broadens the
+        /// arm (§3.15.12).
+        /// </summary>
+        private const string Wildcard = "write `_`, which matches any value at this position and so broadens the arm";
+
+        /// <summary>
+        /// The help at a position whose type no literal spells: a union, an
+        /// enum, an error or an <c>Option</c>, whose
+        /// values are its cases, and a list or a map. Null for any other
+        /// position: a scalar is <see cref="ScalarMisfit"/>'s, a shape or an
+        /// entity is <c>ForeignVariantPatternAnalyzer</c>'s, and a type
+        /// parameter or an untyped position declines.
+        /// </summary>
+        private string? NoLiteralSpells(BoundType? subject)
+        {
+            if (subject is null || _analysis.ResolveBaseType(subject)?.Base is not { } position)
+                return null;
+            var cases = position.Identity is BoundTypeIdentity.BuiltIn { Name: "Option" }
+                || _analysis.DeclarationOf(position)?.Declaration is UnionDecl or EnumDecl or ErrorDecl;
+            if (cases)
+                return $"match a case of `{subject.Type.Format()}`, or {Wildcard}";
+            return position.Identity is BoundTypeIdentity.BuiltIn { Name: "List" or "Map" } ? Wildcard : null;
+        }
+
+        /// <summary>Whether the union at <paramref name="subject"/> has a type
+        /// case (§3.5.3). Its values are then values inside its cases, which a
+        /// literal may fill, and a pattern matches a case, whatever this
+        /// literal is.</summary>
+        private bool IsAUnionOfTypes(BoundType subject)
+        {
+            if (_analysis.ResolveBaseType(subject)?.Base is not { } position
+                || _analysis.VariantDomainOf(position, typer.InjectionScope) is not { } domain)
+                return false;
+            return domain.HasTypeCases;
+        }
+
+        /// <summary>
+        /// The refusal of a field <paramref name="name"/> read off a union, an
+        /// enum or an error, whose fields its cases hold: this position has no
+        /// field to read directly, so a case is matched first. It names no
+        /// case, and says so when none holds the field. Null for any other
+        /// owner.
+        /// </summary>
+        private string? CasesFieldRefusal(BoundType owner, string name)
+        {
+            var resolved = _analysis.ResolveBaseType(owner)?.Base ?? owner;
+            var kind = _analysis.DeclarationOf(resolved)?.Declaration switch
+            {
+                UnionDecl => "a union",
+                ErrorDecl => "an error",
+                EnumDecl => "an enum",
+                _ => null,
+            };
+            if (kind is null)
+                return null;
+            var spelled = owner.Type.Name;
+            var domain = _analysis.VariantDomainOf(resolved, typer.InjectionScope);
+            var held = domain is not null && domain.EffectiveVariants.Any(variant =>
+                variant.Fields.Any(field => string.Equals(field.Name, name, StringComparison.Ordinal))
+                || domain.TypeCaseOf(variant.Name) is not null
+                && _analysis.CaseTypeOf(resolved, variant.Name, typer.InjectionScope) is { } caseType
+                && _analysis.MemberTypeOf(caseType, name) is not null);
+            return held
+                ? $"`{spelled}` is {kind}, so this position has no field `{name}` to read directly; "
+                  + $"match a case of `{spelled}` that holds `{name}` first, and read `{name}` in that case's pattern"
+                : $"`{spelled}` is {kind}, and no case of it holds a field `{name}` to match";
+        }
+
+        /// <summary>
+        /// The refusal of a record head at a position of another type: another
+        /// record's, or a built-in's, which is not a record. A scalar head over
+        /// another scalar keeps its own wording.
+        /// </summary>
+        private string HeadMisfitMessage(TypeRef written, BoundType head, BoundType position)
+        {
+            var spelled = written.Format();
+            var at = position.Type.Format();
+            // Two types of one short name from two modules are named with
+            // their modules, or the message says a type is not itself.
+            if (string.Equals(spelled, at, StringComparison.Ordinal)
+                && _analysis.DeclaringModuleOf(head)?.Name is { } headModule
+                && _analysis.DeclaringModuleOf(position)?.Name is { } positionModule
+                && !string.Equals(headModule, positionModule, StringComparison.Ordinal))
+            {
+                spelled = $"{headModule}.{spelled}";
+                at = $"{positionModule}.{at}";
+            }
+            if (_analysis.ResolveBaseType(head)?.Base is not { } headBase
+                || _analysis.DeclarationOf(headBase) is not { Declaration: ShapeDecl or EntityDecl })
+                return $"the arm head `{spelled}` is not the subject's type `{at}`, so it can never match";
+            if (_analysis.DeclarationOf(_analysis.ResolveBaseType(position)?.Base ?? position) is { Declaration: ShapeDecl or EntityDecl })
+                return $"the arm head `{spelled}` is not the type of the position it matches, `{at}`, so it can never match; {Wildcard}";
+            return $"the arm head `{spelled}` names a record, and the position it matches is `{at}`, "
+                + $"which is not a record, so it can never match; {Wildcard}";
+        }
+
         /// <summary>A base-spelled scalar head or aggregate head that cannot
         /// match the position's declared type (#680).</summary>
         private bool HeadMisfit(BoundType? head, BoundType? subject, bool compareScalars)
@@ -4103,9 +4259,13 @@ internal sealed partial class Typer
             var subjectScalar = ScalarMemberPatterns.ScalarOf(subjectBase, _analysis);
             if (compareScalars && headScalar is not null && subjectScalar is not null)
                 return !string.Equals(headScalar, subjectScalar, StringComparison.Ordinal);
-            return _analysis.DeclarationOf(headBase) is { Declaration: ShapeDecl or EntityDecl }
-                && _analysis.DeclarationOf(subjectBase) is { Declaration: ShapeDecl or EntityDecl }
-                && !ModuleAnalysis.SameType(headBase, subjectBase);
+            if (_analysis.DeclarationOf(headBase) is not { Declaration: ShapeDecl or EntityDecl })
+                return false;
+            // A built-in position, a number or an `Option`, holds no record. A
+            // union's position is the variant rules' (TRULIC2098, TRULIC2100).
+            return _analysis.DeclarationOf(subjectBase) is { Declaration: ShapeDecl or EntityDecl }
+                ? !ModuleAnalysis.SameType(headBase, subjectBase)
+                : subjectBase.Identity is BoundTypeIdentity.BuiltIn;
         }
 
         /// <summary>A value a pattern compares the subject with. It is typed

@@ -1103,6 +1103,306 @@ public class TyperTests
         Assert.Equal("`Box` declares no field `Y` to match", error.Message);
     }
 
+    /// <summary>A record head over a position that holds no record, and a
+    /// literal over a position no literal spells, are one error at the
+    /// pattern (§3.15.12). The controls fit their position.</summary>
+    [Theory]
+    [InlineData("n: Integer", "n", "Box { X: 1 }", DiagnosticCodes.DeclaredTypeMismatch, 5)]
+    [InlineData("o: Option<Box>", "o", "Box { X: 1 }", DiagnosticCodes.DeclaredTypeMismatch, 5)]
+    [InlineData("o: Option<Integer>", "o", "Some(Box { X: 1 })", DiagnosticCodes.DeclaredTypeMismatch, 10)]
+    [InlineData("c: Color", "c", "3", DiagnosticCodes.LiteralPatternTypeMismatch, 5)]
+    [InlineData("c: Hue", "c", "\"red\"", DiagnosticCodes.LiteralPatternTypeMismatch, 5)]
+    [InlineData("e: Oops", "e", "true", DiagnosticCodes.LiteralPatternTypeMismatch, 5)]
+    [InlineData("o: Option<Integer>", "o", "3", DiagnosticCodes.LiteralPatternTypeMismatch, 5)]
+    [InlineData("xs: List<Integer>", "xs", "3", DiagnosticCodes.LiteralPatternTypeMismatch, 5)]
+    [InlineData("xs: List<Box>", "xs", "Box { X: 1 }", DiagnosticCodes.DeclaredTypeMismatch, 5)]
+    [InlineData("b: Holder", "b", "Holder { C: 3 }", DiagnosticCodes.LiteralPatternTypeMismatch, 17)]
+    [InlineData("b: Box", "b", "Box { X: 1 }", null, 0)]
+    [InlineData("o: Option<Integer>", "o", "Some(3)", null, 0)]
+    [InlineData("b: Holder", "b", "Holder { C: Red }", null, 0)]
+    public void APatternItsPositionCannotHold_IsOneErrorAtIt(
+        string parameter, string subject, string arm, string? code, int column)
+    {
+        var errors = Errors($$"""
+            module Test.Fit
+
+            shape Box {
+              X: Integer
+            }
+
+            union Color {
+              Red
+              Blue
+            }
+
+            type Hue: Color
+
+            error Oops {
+              Bad
+            }
+
+            shape Holder {
+              C: Color
+            }
+
+            pure F({{parameter}}): Integer {
+              return match {{subject}} {
+                {{arm}} => 1
+                _ => 0
+              };
+            }
+            """);
+        if (code is null)
+        {
+            Assert.Empty(errors);
+            return;
+        }
+        var error = Assert.Single(errors);
+        Assert.Equal(code, error.Code);
+        Assert.Equal((24, column), (error.Location!.Line, error.Location.Column));
+    }
+
+    private const string Wildcard = "write `_`, which matches any value at this position and so broadens the arm";
+
+    private static string Literal(string literal, string type, string position, string help) =>
+        $"the pattern `{literal}` is `{type}`, and the position it matches is `{position}`, which no literal spells, "
+        + $"so it can never match; {help}";
+
+    /// <summary>A literal over a union with a type case (§3.5.3), whether or
+    /// not it fills one: a pattern matches a case of the union, not a value
+    /// inside a case.</summary>
+    private static string FilledCase(string literal, string type, string position, string help) =>
+        $"the pattern `{literal}` is `{type}`, and the position it matches is `{position}`, a union of types: a pattern "
+        + $"matches one of its cases, not a value inside a case, so it can never match; {help}";
+
+    /// <summary>
+    /// The help names no case and writes no field template: which case holds
+    /// a value, and whether an arm spelled for it compiles and matches, is
+    /// the author's to decide in context. Over a union of types (in either
+    /// order of a type and its alias or of two numbers), an alias-only union,
+    /// a union with no case the literal fits, an <c>Option</c> whose payload
+    /// takes the literal or not, a list and a map, a literal says "match a
+    /// case, or write `_`"; a field read off a union, an error or an enum
+    /// says to match a case first, and says so when no case holds it; a
+    /// record head over another record or a built-in says to write `_`. The
+    /// wildcard is said to broaden the arm. Whole messages.
+    /// </summary>
+    [Theory]
+    [InlineData("v: Num", "v", "3", "Integer", "Num", true)]
+    [InlineData("v: NumR", "v", "3", "Integer", "NumR", true)]
+    [InlineData("u: Mail", "u", "\"x\"", "String", "Mail", true)]
+    [InlineData("u: MailR", "u", "\"x\"", "String", "MailR", true)]
+    [InlineData("u: OnlyMail", "u", "\"x\"", "String", "OnlyMail", true)]
+    [InlineData("v: Num", "v", "true", "Boolean", "Num", true)]
+    [InlineData("h: Hold", "h", "3", "Integer", "Hold", true)]
+    [InlineData("c: Color", "c", "3", "Integer", "Color", false)]
+    [InlineData("ch: Channel", "ch", "0", "Integer", "Channel", false)]
+    [InlineData("e: Oops", "e", "true", "Boolean", "Oops", false)]
+    [InlineData("o: Option<Integer>", "o", "3", "Integer", "Option<Integer>", false)]
+    [InlineData("o: Option<String>", "o", "3", "Integer", "Option<String>", false)]
+    public void ALiteralOverAPositionWithCases_SaysToMatchACaseOrWriteAWildcard(
+        string parameter, string subject, string arm, string type, string position, bool filled) =>
+        Assert.Equal(
+            (filled ? FilledCase(arm, type, position, $"match a case of `{position}`, or {Wildcard}")
+                : Literal(arm, type, position, $"match a case of `{position}`, or {Wildcard}")),
+            Assert.Single(RemedyErrors(parameter, subject, arm)).Message);
+
+    /// <summary>
+    /// A `0` over an enum, at the top of an arm and in a table cell, is
+    /// refused like any literal over an enum. Before #1374 the host took it:
+    /// C# converts the constant 0 to any enum, so the arm matched the enum's
+    /// first case, a meaning Trulic does not give a literal. Whole messages.
+    /// </summary>
+    [Theory]
+    [InlineData("match c {\n    0 => 1\n    _ => 0\n  }", 10, 5)]
+    [InlineData("table (c, n) {\n    (0, 1) => 1\n    (_, _) => 0\n  }", 10, 6)]
+    public void AZeroOverAnEnum_IsRefusedInAnArmAndATableCell(string decision, int line, int column)
+    {
+        var errors = Errors($$"""
+            module Test.Zero
+
+            enum Channel {
+              Email
+              Sms
+            }
+
+            pure F(c: Channel, n: Integer): Integer {
+              return {{decision}};
+            }
+            """);
+        var error = Assert.Single(errors);
+        Assert.Equal(
+            (DiagnosticCodes.LiteralPatternTypeMismatch,
+                Literal("0", "Integer", "Channel", $"match a case of `Channel`, or {Wildcard}"), line, column),
+            (error.Code, error.Message, error.Location!.Line, error.Location.Column));
+    }
+
+    [Theory]
+    [InlineData("xs: List<Integer>", "xs", "3", "List<Integer>")]
+    [InlineData("m: Map<Integer, Integer>", "m", "3", "Map<Integer, Integer>")]
+    public void ALiteralOverAContainer_SaysToWriteAWildcard(string parameter, string subject, string arm, string position) =>
+        Assert.Equal(
+            Literal(arm, "Integer", position, Wildcard),
+            Assert.Single(RemedyErrors(parameter, subject, arm)).Message);
+
+    [Theory]
+    [InlineData("b: Box", "Box { K.T: 1 }", "`Kind` is a union, so this position has no field `T` to read directly; "
+        + "match a case of `Kind` that holds `T` first, and read `T` in that case's pattern")]
+    [InlineData("b: Box", "Box { Pair.T: 1 }", "`Twin` is a union, so this position has no field `T` to read directly; "
+        + "match a case of `Twin` that holds `T` first, and read `T` in that case's pattern")]
+    [InlineData("b: Box", "Box { H.X: 1 }", "`Hold` is a union, so this position has no field `X` to read directly; "
+        + "match a case of `Hold` that holds `X` first, and read `X` in that case's pattern")]
+    [InlineData("b: Box", "Box { K.Zz: 1 }", "`Kind` is a union, and no case of it holds a field `Zz` to match")]
+    [InlineData("b: Box", "Box { F.Why: \"x\" }", "`Oops` is an error, so this position has no field `Why` to read directly; "
+        + "match a case of `Oops` that holds `Why` first, and read `Why` in that case's pattern")]
+    [InlineData("b: Box", "Box { C.Zz: 1 }", "`Color` is a union, and no case of it holds a field `Zz` to match")]
+    public void AFieldReadOffCases_SaysToMatchACaseFirst(string parameter, string arm, string message) =>
+        Assert.Equal(message, Assert.Single(RemedyErrors(parameter, "b", arm)).Message);
+
+    [Theory]
+    [InlineData("n: Integer", "n", "Box { X: 1 }",
+        "the arm head `Box` names a record, and the position it matches is `Integer`, which is not a record, so it can never match; " + Wildcard)]
+    [InlineData("o: Option<Box>", "o", "Box { X: 1 }",
+        "the arm head `Box` names a record, and the position it matches is `Option<Box>`, which is not a record, so it can never match; " + Wildcard)]
+    [InlineData("w: Other", "w", "Box { X: 1 }",
+        "the arm head `Box` is not the type of the position it matches, `Other`, so it can never match; " + Wildcard)]
+    public void ARecordHeadAtAnotherPosition_SaysToWriteAWildcard(string parameter, string subject, string arm, string message) =>
+        Assert.Equal(message, Assert.Single(RemedyErrors(parameter, subject, arm)).Message);
+
+    /// <summary>Two records of one short name from two modules: the message
+    /// names each with its module, so it does not say a type is not
+    /// itself.</summary>
+    [Fact]
+    public void ARecordHeadOfAnotherModulesSameNamedType_NamesBothModules()
+    {
+        var errors = Errors("""
+            module Test.Lib
+
+            shape Inner {
+              A: Integer
+            }
+
+            shape Box {
+              In: Inner
+            }
+            """, """
+            module Test.Host
+
+            import Test.Lib { Box }
+
+            shape Inner {
+              A: Integer
+            }
+
+            pure F(b: Box): Integer {
+              return match b {
+                Box { In: Inner { A: 1 } } => 1
+                _ => 0
+              };
+            }
+            """);
+        Assert.Equal(
+            "the arm head `Test.Host.Inner` is not the type of the position it matches, `Test.Lib.Inner`, so it can never match; "
+            + Wildcard,
+            Assert.Single(errors).Message);
+    }
+
+    private static List<Diagnostic> RemedyErrors(string parameter, string subject, string arm) => Errors($$"""
+        module Test.Fit
+
+        type Email: String
+
+        shape Other {
+          Y: Integer
+        }
+
+        union Color {
+          Red
+          Blue
+        }
+
+        enum Channel {
+          Post
+          Sms
+        }
+
+        union Kind {
+          Plain
+          Tagged(T: Integer)
+        }
+
+        union Twin {
+          P(T: Integer)
+          Q(T: Integer)
+        }
+
+        error Oops {
+          Bad(Why: String)
+        }
+
+        union Num(Decimal, Integer)
+
+        union NumR(Integer, Decimal)
+
+        union Mail(Email, String)
+
+        union MailR(String, Email)
+
+        union OnlyMail(Email)
+
+        union Hold(Other, Inner)
+
+        shape Inner {
+          X: Integer
+        }
+
+        shape Box {
+          X: Integer
+          K: Kind
+          Pair: Twin
+          H: Hold
+          F: Oops
+          C: Color
+        }
+
+        pure F({{parameter}}): Integer {
+          return match {{subject}} {
+            {{arm}} => 1
+            _ => 0
+          };
+        }
+        """);
+
+    /// <summary>A path in a record pattern types each segment as the field it
+    /// reads, so a name at its end binds the type of the last field.</summary>
+    [Fact]
+    public void APathInARecordPattern_TypesTheFieldAtItsEnd()
+    {
+        var result = Analyze("""
+            module Test.Path
+
+            shape Inner {
+              A: Decimal
+            }
+
+            shape Box {
+              In: Inner
+            }
+
+            pure F(b: Box): Decimal {
+              return match b {
+                Box { In.A: a } => a
+                _ => 0
+              };
+            }
+            """);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error
+            && d.Code != DiagnosticCodes.MissingHappyPathVerification);
+        var (typed, module) = Table(result, "Test.Path");
+        var binder = Nodes(module).OfType<IdentifierExpr>().First(id => id.Name == "a");
+        Assert.Equal("Decimal", Name(typed.TypeOf(binder)));
+    }
+
     [Fact]
     public void AnExampleReachedThroughAnAliasArgument_IsTyped()
     {

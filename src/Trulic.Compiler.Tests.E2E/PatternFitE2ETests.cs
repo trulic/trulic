@@ -106,7 +106,7 @@ public class PatternFitE2ETests
             }
             """));
         Assert.Equal(DiagnosticCodes.DeclaredTypeMismatch, error.Code);
-        Assert.Equal("the arm head `T` is not the subject's type `S`, so it can never match", error.Message);
+        Assert.Equal("the arm head `T` is not the type of the position it matches, `S`, so it can never match; write `_`, which matches any value at this position and so broadens the arm", error.Message);
         Assert.Equal((12, 5), (error.Location.Line, error.Location.Column));
     }
 

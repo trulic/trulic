@@ -185,7 +185,10 @@ internal sealed class DocTaggedFields
                 return node is FieldAssignment field
                     ? field with { Key = field.Key is null ? null : Placeholder(field.Key), Value = Placeholder(field.Value) }
                     : Placeholder(node);
-            node = updated;
+            // A changed semantic field cannot retain its parse-time spelling snapshot.
+            node = updated is ConstructExpr { WrittenAssignments: not null } construct
+                ? construct with { WrittenAssignments = null }
+                : updated;
         }
         return node;
     }

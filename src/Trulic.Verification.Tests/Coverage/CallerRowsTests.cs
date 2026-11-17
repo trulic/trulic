@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Linq;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification.Coverage;
 using Xunit;
@@ -16,6 +18,54 @@ namespace Trulic.Verification.Tests.Coverage;
 /// </summary>
 public sealed class CallerRowsTests : IDisposable
 {
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, true)]
+    public void PatternPathQuotes_UseTheSanitizedPatternInTheActualRowHost(bool dotted, bool hidden, bool transition)
+    {
+        var pattern = dotted ? "Box { In.Pin: 9137, In.N: 2718 }" : "Box { In: { Pin: 9137, N: 2718 } }";
+        var expression = $"match Box {{ In: Leaf {{ Pin: 9137, N: 2718 }} }} {{\n    {pattern} => 1\n    _ => 0\n}}";
+        var host = transition
+            ? "union Seat {\n Open\n Shut(N: Integer)\n transitions {\n init Open\n Move(n: Integer): Open => Shut(Helper(n))\n"
+                + $" verify \"path\" {{ Move(Open, {expression}) == Shut(1) }}\n }}\n}}"
+            : $"pure Caller(n: Integer): Integer\n verify \"path\" {{ ({expression}) == 1 }}\n{{ return Helper(n); }}";
+        var source = "module Probe.PatternQuote\ntag Secret propagates blocks [Logging]\nshape Leaf {\n"
+            + (hidden ? " @Secret" : "") + " Pin: Integer\n N: Integer\n}\nshape Box { In: Leaf }\n"
+            + "private pure Helper(n: Integer): Integer\n verify \"own\" { (0) == 0 }\n{ return if (n > 0) { n } else { 0 }; }\n" + host;
+        var run = Run(source);
+        Assert.Empty(run.Diagnostics);
+        var rows = run.Results.Where(row => row.Claim == ModuleVcClaim.None).ToList();
+        Assert.Equal(2, rows.Count);
+        Assert.Equal(2, rows.Select(row => (row.TargetFunction, row.EntryName)).Distinct().Count());
+        Assert.All(rows, row => Assert.Equal(VerificationState.Verified, row.State));
+        var helper = TrulicCoverage.Compute(run).Single(f => f.Target == "Probe.PatternQuote.Helper");
+        var pin = hidden ? "[redacted]" : "9137";
+        var shownPattern = dotted && !hidden ? pattern : $"Box {{ In: {{ Pin: {pin}, N: 2718 }} }}";
+        var shownExpression = $"match Box {{ In: Leaf {{ Pin: {pin}, N: 2718 }} }} {{ {shownPattern} => 1 _ => 0 }}";
+        var shownRow = transition ? $"Move(Open, {shownExpression}) == Shut(1)" : $"({shownExpression}) == 1";
+        var expected = new[] { $"Helper(1) → 1 (via {(transition ? "Seat" : "Caller")} \"path\": {shownRow})" };
+        static string Compact(string value) => string.Join(" ", value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var quotes = CallerRows.Quotes(helper, run.Modules);
+        Assert.Equal(expected, quotes.Select(Compact));
+        var credit = CallerRows.DocCredit(run);
+        Assert.Equal(quotes, credit[helper.Target].Quotes);
+        var system = DocSystemBuilder.Build(run.Modules, run.Analysis!, null, new DocRunFacts { CallerCredit = credit }).System;
+        var markdown = DocumentationMarkdownEmitter.Emit(system, system.Modules[0]);
+        var html = DocumentationHtmlEmitter.Emit(system,
+            [new HtmlDocPage("m-Probe.PatternQuote", "Probe.PatternQuote", markdown, "Probe.PatternQuote")], "");
+        foreach (var output in new[] { DocumentationJsonEmitter.Emit(system), markdown, html })
+        {
+            Assert.Equal(!hidden, output.Contains("9137", StringComparison.Ordinal));
+            Assert.Contains("2718", output, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public void TransitionQuotes_UseEntryMetadata_InsteadOfASameNamedFunction()
     {

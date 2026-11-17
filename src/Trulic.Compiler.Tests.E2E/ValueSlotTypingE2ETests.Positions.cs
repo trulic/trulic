@@ -32,6 +32,8 @@ public partial class ValueSlotTypingE2ETests
         ["CheckClause.RejectsExpr"] = "the error a failed check rejects with: its payload positions are CallExpr.Arguments, and no declaration types the error itself",
         ["ConstructExpr.Assignments"] = Rows,
         ["ConstructExpr.Type"] = TypeSpelling,
+        ["ConstructExpr.WrittenAssignments"] = "the printers' copy of a record pattern's fields as written; "
+            + "each pattern it holds stands in ConstructExpr.Assignments too",
         ["EmitStatement.Event"] = "an emitted event: its fields are positions of their own, and no declaration types the event",
         ["EntityDecl.Checks"] = Checks,
         ["EntityDecl.Doc"] = Doc,

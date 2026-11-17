@@ -16,6 +16,64 @@ namespace Trulic.Verification.Tests;
 /// </summary>
 public sealed class DocRuleEvidenceTests : IDisposable
 {
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, false)]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    [InlineData(true, true, true)]
+    public void LoweredRecordPaths_KeepTheDeclaredOwnerAndBothRowJoinDirections(bool dotted, bool table, bool hidden)
+    {
+        var pattern = dotted ? "Box { In.Pin: 9137, In.N: 2718 }" : "Box { In: { Pin: 9137, N: 2718 } }";
+        var decision = table ? $"table (b) {{\n    ({pattern}) => true\n    (_) => false\n}}"
+            : $"match b {{\n    {pattern} => true\n    _ => false\n}}";
+        var source = "module Probe.PathJoin\ntag Secret propagates blocks [Logging]\nshape Leaf {\n"
+            + (hidden ? " @Secret" : "") + " Pin: Integer\n N: Integer\n}\nshape Box { In: Leaf }\n"
+            + "pure Rule(b: Box): Boolean\n verify \"branches\" {\n"
+            + " (Box { In: Leaf { Pin: 9137, N: 2718 } }) == true\n"
+            + " (Box { In: Leaf { Pin: 0, N: 0 } }) == false\n}\n{ return " + decision + "; }\n";
+        var path = Path.Combine(_directory, "Paths.trulic");
+        File.WriteAllText(path, source);
+        var run = VerifyRunner.RunFiles([path], cacheRoot: _directory);
+        Assert.Empty(run.Diagnostics);
+        var executed = run.Results.Where(row => row.Claim == ModuleVcClaim.None).ToList();
+        Assert.Equal(2, executed.Count);
+        Assert.All(executed, row => Assert.Equal(VerificationState.Verified, row.State));
+        var docs = DocSystemBuilder.Build(run.Modules, run.Analysis!, null,
+            new DocRunFacts { Evidence = DocEvidenceEntries.From(run, null) }).System;
+        using var json = JsonDocument.Parse(DocumentationJsonEmitter.Emit(docs));
+        var site = Locate(source, table ? "table (b)" : "match b");
+        Outcome At(int ordinal) => Outcome.At("Probe.PathJoin.Rule", site, table ? "Table" : "Match", ordinal);
+        Assert.Equal(new[] { At(0), At(1) }, RuleOutcomes(json));
+        var rows = Rows(json);
+        Assert.Equal(new Dictionary<(string, string), Outcome[]>
+        {
+            [("Probe.PathJoin.Rule", "Rule_branches_Case1")] = [At(0)],
+            [("Probe.PathJoin.Rule", "Rule_branches_Case2")] = [At(1)],
+        }, rows.ToDictionary(row => row.Key, row => row.Value!.ToArray()));
+        var evidence = Evidence(json);
+        Assert.Equal(new[] { At(0), At(1) }, evidence.Keys.OrderBy(key => key.Ordinal));
+        for (var ordinal = 0; ordinal < 2; ordinal++)
+        {
+            var references = evidence[At(ordinal)].GetProperty("references").EnumerateArray().ToArray();
+            var reference = Assert.Single(references);
+            Assert.Equal("row", reference.GetProperty("kind").GetString());
+            Assert.Equal("Probe.PathJoin.Rule", reference.GetProperty("target").GetString());
+            Assert.Equal($"Rule_branches_Case{ordinal + 1}", reference.GetProperty("entry").GetString());
+        }
+        Assert.Equal(new[] { "Probe.PathJoin.Rule" }, docs.Modules[0].OutcomeOwners.Select(owner => owner.Target));
+        var markdown = DocumentationMarkdownEmitter.Emit(docs, docs.Modules[0]);
+        var html = DocumentationHtmlEmitter.Emit(docs, [new HtmlDocPage("m-Probe.PathJoin", "Probe.PathJoin", markdown, "Probe.PathJoin")], "");
+        foreach (var output in new[] { DocumentationJsonEmitter.Emit(docs), markdown, html })
+        {
+            Assert.Equal(!hidden, output.Contains("9137", StringComparison.Ordinal));
+            Assert.DoesNotContain("global::", output, StringComparison.Ordinal);
+        }
+    }
+
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "trulic-rule-evidence-" + Guid.NewGuid().ToString("N"));
 
     public DocRuleEvidenceTests() => Directory.CreateDirectory(_directory);
