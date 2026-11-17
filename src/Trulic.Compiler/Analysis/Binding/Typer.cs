@@ -3747,14 +3747,6 @@ internal sealed partial class Typer
         private (CallExpr Call, IdentifierExpr Name)? _caseName;
 
         /// <summary>
-        /// The case of the subject's union that a type case written with its
-        /// type arguments names, and the type it holds (#1241, D8b). A generic
-        /// union's case is spelled at the subject's own instantiation:
-        /// <c>List&lt;Integer&gt;</c> over a <c>Loaded&lt;Integer&gt;</c> is its
-        /// case <c>List&lt;T&gt;</c>, and <c>List&lt;String&gt;</c> there is no
-        /// case.
-        /// </summary>
-        /// <summary>
         /// The type case a record head written with type arguments names: bare
         /// (<c>Pair&lt;Integer&gt; { … }</c>), or through the subject's union
         /// or an alias along its chain (<c>Hold.Pair&lt;Integer&gt; { … }</c>),
@@ -3775,6 +3767,14 @@ internal sealed partial class Typer
                 subject);
         }
 
+        /// <summary>
+        /// The case of the subject's union that a type case written with its
+        /// type arguments names, and the type it holds (#1241, D8b). A generic
+        /// union's case is spelled at the subject's own instantiation:
+        /// <c>List&lt;Integer&gt;</c> over a <c>Loaded&lt;Integer&gt;</c> is its
+        /// case <c>List&lt;T&gt;</c>, and <c>List&lt;String&gt;</c> there is no
+        /// case.
+        /// </summary>
         private (Symbol.Variant Case, BoundType? CaseType)? TypeCaseHead(TypeRef written, BoundType? subject)
         {
             var spelled = UnionCases.NameOf(written);
