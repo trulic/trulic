@@ -102,7 +102,7 @@ public class ExamplesCorpusTests
         Assert.Equal(baselineVerdicts, optedInVerdicts);
         var expectedCounts = new Dictionary<VerificationState, int>
         {
-            [VerificationState.Verified] = 248,
+            [VerificationState.Verified] = 250,
             [VerificationState.Failed] = 0,
             [VerificationState.Unverified] = 0,
             [VerificationState.Refused] = 1,
