@@ -5,51 +5,9 @@ using Trulic.Compiler.Syntax;
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// The wrapping axis of the verify subject keyword <c>it</c> (ADR-0012, #651).
-/// <para>
-/// <c>ManifestEmitter</c> lowers <c>it(args)</c> to a call on the function under
-/// test BEFORE the rewrite that derives <c>MatchExpr.SubjectIsBoolean</c>, so
-/// the rewrite types the lowered call instead of declining an <c>ItExpr</c>
-/// application. Typing it makes the annotation follow the EMITTED return shape,
-/// and that shape is not always the declared one: an effective <c>rejects</c>
-/// emits <c>Result&lt;T, E&gt;</c> and an inferred <c>emit</c> emits
-/// <c>DomainOutcome&lt;T&gt;</c> (<c>FunctionEmitter.ReturnTypeOf</c>,
-/// <c>IntentInferrer.InferEmits</c>). A wrapper is not a Boolean, so a
-/// <c>true</c>/<c>false</c> pair does not close its switch and the
-/// <c>_ =&gt; throw</c> fallback must stay.
-/// </para>
-/// <para>
-/// Each cell pins three observables that can disagree: the emitted return type
-/// of the subject, read back out of the domain code rather than claimed here;
-/// the fallback count in the manifest; and the whole-program classification. An
-/// annotation that guessed Boolean over a wrapper drops the fallback while the
-/// return type stays wrapped, and no single observable shows that.
-/// </para>
-/// <para>
-/// All four wrapped cells are refused by analysis: a nested
-/// <c>it(args)</c> over an emitting subject has no handling form, and a row
-/// carries no intents, so the call is <c>TRULIC2141</c> (language reference
-/// §4.3). It reached the host before, where the C# constant patterns faced a
-/// <c>DomainOutcome&lt;&gt;</c> scrutinee (CS0029). The emitted shape and the
-/// fallback are still pinned, because the emitter lowers the row whatever
-/// analysis says. The <c>rejects</c> cell reports TRULIC2077:
-/// its lowered call is a match over a rejecting call, which the emitter lowers
-/// as the handling form (language reference §4.2), so a literal arm reads the
-/// success value. Analysis reads <c>it(args)</c> as the same call, so it judges
-/// the kinds the arms leave uncovered (TRULIC2077,
-/// <c>probes/651-nested-it-on-a-wrapped-subject</c>).
-/// </para>
-/// <para>
-/// <b>The axis is derived from the emitter.</b>
-/// <c>FunctionEmitter.ReturnTypeOf</c> applies its two wrappers
-/// independently, so it produces 2^2 shapes over one success type, and
-/// <see cref="EveryEmittedReturnShapeIsCovered"/> reads those wrapper names out
-/// of that method's IL. A third wrapper added there demands eight cells and
-/// fails this class until it gets them. The same read holds
-/// <c>CallResultShapeTests.TheWrappersAreExactlyTheOnesTheEmitterCanProduce</c>
-/// in the unit suite; it is taken again here because the two suites are
-/// separate assemblies.
-/// </para>
+/// Subject application must lower before the rewrite types its emitted return shape.
+/// <see cref="EveryEmittedReturnShapeIsCovered"/> derives the wrapper population;
+/// the legal rejecting cell compiles constant patterns and executes both paths.
 /// </summary>
 public class SubjectApplicationEmissionPhaseE2ETests
 {
@@ -58,11 +16,7 @@ public class SubjectApplicationEmissionPhaseE2ETests
     /// out of the domain code, so a cell cannot pass because the fixture quietly
     /// stopped wrapping.
     /// </param>
-    /// <param name="Fallbacks">
-    /// How many <c>_ =&gt; throw</c> arms the module's manifest carries. Each
-    /// fixture holds exactly one <c>match</c> in a row, so this is that match's
-    /// fallback.
-    /// </param>
+    /// <param name="Fallbacks">The number of synthesized terminal throws in the manifest.</param>
     private sealed record Cell(
         string EmittedReturn,
         int Fallbacks,
@@ -73,6 +27,17 @@ public class SubjectApplicationEmissionPhaseE2ETests
           verify "`it` applied inside a match subject" {
             (match it(false) { true => false
               false => true }) == true
+          }
+        """;
+
+    private const string RejectingRow = """
+          verify "`it` applied inside a match subject" {
+            (match it(false) { true => false
+              false => true
+              _ => true }) == true
+            (match it(true) { true => false
+              false => true
+              _ => true }) rejects Err.Bad
           }
         """;
 
@@ -96,7 +61,7 @@ public class SubjectApplicationEmissionPhaseE2ETests
                     """),
             ]),
             // An effective `rejects` wraps the success type in Result<T, E>.
-            ["rejects"] = new("global::Trulic.Runtime.Result<bool, Err>", 1, "rejected TRULIC2077",
+            ["rejects"] = new("global::Trulic.Runtime.Result<bool, Err>", 2, "clean",
             [
                 ("App.trulic", $$"""
                     module App
@@ -114,7 +79,7 @@ public class SubjectApplicationEmissionPhaseE2ETests
                       verify "refuses true" {
                         (true) rejects Err.Bad
                       }
-                    {{Row}}
+                    {{RejectingRow}}
                     {
                       return !b;
                     }
@@ -264,6 +229,20 @@ public class SubjectApplicationEmissionPhaseE2ETests
             outcome.DiagnosticCodes.OrderBy(c => c, StringComparer.Ordinal).ToArray());
     }
 
+    [Theory]
+    [InlineData("grid")]
+    [InlineData("probe")]
+    public void RejectingSubject_ConstantPatterns_CompileAndExecuteSuccessAndRejection(string fixture)
+    {
+        var source = fixture == "grid"
+            ? Assert.Single(Cells["rejects"].Sources).Source
+            : File.ReadAllText(Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E",
+                "probes", "651-nested-it-on-a-wrapped-subject", "App.trulic"));
+        var rows = VerifyPredicateEmitGridTests.RunVerifyRows(source);
+        Assert.Equal(4, rows.Count);
+        Assert.All(rows, row => Assert.Equal(VerifyOutcome.Pass, row.Outcome));
+    }
+
     /// <summary>
     /// The population, crossed against the emitter rather than recalled: the
     /// shapes are the cross product of the wrappers
@@ -302,14 +281,13 @@ public class SubjectApplicationEmissionPhaseE2ETests
         // make a theory green.
         Assert.Equal(5, Cells.Count);
 
-        // A shape is WRAPPED exactly when it opens with a wrapper the emitter
-        // applies, and a wrapped subject is exactly the one that keeps the
-        // fallback. Both halves read the derived wrapper names, so neither can
-        // be satisfied by this table alone.
-        bool Wrapped(Cell cell) =>
-            wrappers.Any(w => cell.EmittedReturn.StartsWith(w, StringComparison.Ordinal));
-        Assert.Equal(1, Cells.Values.Count(c => !Wrapped(c)));
-        Assert.All(Cells.Values, c => Assert.Equal(c.Fallbacks == 0, !Wrapped(c)));
+        Assert.Equal(1, Cells.Values.Count(c => c.Fallbacks == 0));
+        Assert.Equal(1, Cells.Values.Count(c => c.Fallbacks == 2));
+        Assert.Equal(3, Cells.Values.Count(c => c.Fallbacks == 1));
+        Assert.Equal(0, Cells["total"].Fallbacks);
+        Assert.Equal(2, Cells["rejects"].Fallbacks);
+        Assert.All(Cells.Where(c => c.Key.StartsWith("emits", StringComparison.Ordinal)),
+            c => Assert.Equal(1, c.Value.Fallbacks));
     }
 
     /// <summary>

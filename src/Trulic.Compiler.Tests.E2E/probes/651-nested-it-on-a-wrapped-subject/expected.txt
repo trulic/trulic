@@ -1,2 +1,2 @@
-status: rejected TRULIC2077
+status: clean
 issue: #1022

@@ -15,8 +15,8 @@ amended: 2026-10-22
 > removed. A universal claim has one spelling, `verify "label" forall (…) [where
 > …] { … }`, allowed only on a function's `verify` block. Z3 answers it first.
 > Only when Z3 refuses does the sampler answer it, and the refusal still warns
-> (`TRULIC3006`). The claim carries one of four badges: `proven`, `sampled(N)`,
-> `failed` or `refused`. Below, read "`proof`" as the Z3 tier of a `verify …
+> (`TRULIC3006`). Claim badges follow
+> [the language reference §6.9](../language-reference.md#69-universal-claims-verify--forall). Below, read "`proof`" as the Z3 tier of a `verify …
 > forall` claim and "`conjecture`" as the sampler tier that answers after a Z3
 > refusal. The **Axioms** rule now reads: only a `proven` forall claim is
 > asserted as a Z3 axiom. A `sampled(N)` claim is never an axiom, because no

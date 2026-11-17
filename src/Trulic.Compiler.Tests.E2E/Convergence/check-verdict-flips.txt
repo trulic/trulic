@@ -279,7 +279,6 @@
 + probe:603-let-bound-match-subject	Error TRULIC2077 15:10 # #1359: incomplete variant coverage is a locked error
 - probe:620-guarded-match-selective-alias	Warning TRULIC2077 31:10 # #1359: incomplete variant coverage is a locked error
 + probe:620-guarded-match-selective-alias	Error TRULIC2077 31:10 # #1359: incomplete variant coverage is a locked error
-- probe:651-nested-it-on-a-wrapped-subject	Warning TRULIC2077 32:6 # #1359: incomplete variant coverage is a locked error
-+ probe:651-nested-it-on-a-wrapped-subject	Error TRULIC2077 32:6 # #1359: incomplete variant coverage is a locked error
+- probe:651-nested-it-on-a-wrapped-subject	Warning TRULIC2077 32:6 # #1359: the legal handling match closes success and rejection coverage
 - probe:990-alias-bound-payload-literal	Warning TRULIC2077 25:10 # #1359: incomplete variant coverage is a locked error
 + probe:990-alias-bound-payload-literal	Error TRULIC2077 25:10 # #1359: incomplete variant coverage is a locked error

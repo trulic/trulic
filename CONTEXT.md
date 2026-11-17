@@ -157,7 +157,7 @@ A source measure of paths that sets no number of rows, with an optional project 
 _Avoid_: TCC (the retired name).
 
 **Forall claim**:
-A universal verification claim, written `verify "label" forall (…) [where …] { … }` on a function. Z3 attempts it first; when Z3 refuses an unsupported expression or exhausts its operational budget, the sampler answers it with randomized inputs. Its badge is **Proven**, **Sampled(N)**, **Failed**, **Unverified** or **Refused**; see [the discharge states](docs/language-reference.md#693-four-state-outcome).
+A universal verification claim, written `verify "label" forall (…) [where …] { … }` on a function. Z3 attempts it first; when Z3 refuses, the sampler answers it with randomized inputs. Its badge is **Proven**, **Sampled(N)**, **Failed**, **Unverified** or **Refused**; see [the discharge states](docs/language-reference.md#693-four-state-outcome).
 _Avoid_: proof, conjecture (removed keywords).
 
 **Proven**:
