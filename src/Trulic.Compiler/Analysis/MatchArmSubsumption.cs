@@ -873,9 +873,11 @@ internal static class MatchArmSubsumption
         QualifiedIdentifierExpr q when q.Parts.Count >= 1 => q.Parts[^1],
         CallExpr call => VariantName(call.Target),
         // A record pattern on a type case written with its type arguments,
-        // `Pair<Integer> { V: 4 }`, names the case as `Pair<Integer> p` does.
-        ConstructExpr { Type: { TypeArgs.Count: > 0 } written } when !written.Name.Contains('.') =>
-            UnionCases.NameOf(written),
+        // `Pair<Integer> { V: 4 }` or `Hold.Pair<Integer> { V: 4 }`, names the
+        // case as `Pair<Integer> p` does. The arguments are the last
+        // segment's: a generic union's own variant is a path, not a record
+        // head.
+        ConstructExpr { Type: { TypeArgs.Count: > 0 } written } => UnionCases.NameOf(written),
         ConstructExpr ctor => ctor.Type.Name.Split('.')[^1],
         _ => null
     };

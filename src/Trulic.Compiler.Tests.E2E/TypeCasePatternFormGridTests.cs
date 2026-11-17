@@ -15,18 +15,24 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <para>
 /// The FORM axis is every spelling of a case pattern over a type case: six
 /// positional ones (a name before the payload, <c>Box b(i)</c>, and a generic
-/// case's <c>Pair&lt;Integer&gt; p(i)</c> among them) and eight legal ones. A
-/// case written with its type arguments matches its fields as any type case
-/// does: <c>Pair&lt;Integer&gt; { V: 4 }</c>. The POSITION axis is where the
+/// case's <c>Pair&lt;Integer&gt; p(i)</c> among them) and thirteen legal ones.
+/// A case written with its type arguments matches its fields as any type case
+/// does, qualified or not (<c>Pair&lt;Integer&gt; { V: 4 }</c>,
+/// <c>Hold.Pair&lt;Integer&gt; { V: 4 }</c>), and what it binds is typed at the
+/// case's instantiation: <c>Pair&lt;Integer&gt; { V: v } =&gt; v</c> answers the
+/// number, <c>Pair&lt;String&gt; { V: s } =&gt; s.Length</c> the text's
+/// length. The POSITION axis is where the
 /// pattern stands: the top of an arm, a variant payload, a record field, an
 /// <c>Option</c> payload and a table cell. The UNION axis is a union of type
 /// cases, one that mixes them with an inline case, and one that another module
 /// declares. A positional cell is one <c>TRULIC2096</c> with its exact
 /// message. A legal cell compiles and answers each input: a box whose
 /// <c>In.A</c> is 1, a box whose <c>In.A</c> is 7, the other case, a pair
-/// whose <c>V</c> is 4 and a pair whose <c>V</c> is 5. The box with 7 and the
-/// pair with 5 are the controls a dropped field pattern fails: every form that
-/// tests <c>In.A</c> or <c>V</c> answers 0 for them. <c>Pair&lt;Integer&gt; p</c>
+/// whose <c>V</c> is 4, a pair whose <c>V</c> is 5 and a text pair whose
+/// <c>V</c> is <c>"abc"</c>. The box with 7 and the pair with 5 are the
+/// controls a dropped field pattern fails: every form that tests <c>In.A</c>
+/// or <c>V</c> answers 0 for them. A form that reads what it binds answers
+/// with it, and the other instantiation's pair is its non-matching control. <c>Pair&lt;Integer&gt; p</c>
 /// is the legal control of the generic positional form.
 /// </para>
 /// <para>
@@ -48,7 +54,8 @@ public class TypeCasePatternFormGridTests
     /// <c>In.A</c> is 7.</summary>
     public sealed record Form(
         string Id, string Pattern, bool Positional, int AnswerFor7 = 0, string Binder = "b", string? Guard = null,
-        string? Head = null, int AnswerFor1 = 1, int AnswerForPair = 0, int AnswerForPair5 = 0)
+        string? Head = null, int AnswerFor1 = 1, int AnswerForPair = 0, int AnswerForPair5 = 0,
+        string Body = "1", int AnswerForText = 0)
     {
         /// <summary>The case the pattern names, as written.</summary>
         public string CaseHead => Head ?? Pattern[..Pattern.IndexOf('(')];
@@ -85,6 +92,16 @@ public class TypeCasePatternFormGridTests
             AnswerForPair: 1),
         new("generic-bound-record", "Pair<Integer> p { V: 4 }", Positional: false, AnswerFor1: 0,
             Head: "Pair<Integer>", AnswerForPair: 1),
+        new("generic-field-binder", "Pair<Integer> { V: v }", Positional: false, AnswerFor1: 0,
+            Head: "Pair<Integer>", Body: "v", AnswerForPair: 4, AnswerForPair5: 5),
+        new("generic-bound-record-read", "Pair<Integer> p { V: 4 }", Positional: false, AnswerFor1: 0,
+            Head: "Pair<Integer>", Body: "p.V", AnswerForPair: 4),
+        new("generic-text-binder", "Pair<String> { V: s }", Positional: false, AnswerFor1: 0,
+            Head: "Pair<String>", Body: "s.Length", AnswerForText: 3),
+        new("qualified-generic-record", "Hold.Pair<Integer> { V: 4 }", Positional: false, AnswerFor1: 0,
+            Head: "Hold.Pair<Integer>", AnswerForPair: 1),
+        new("qualified-generic-field-binder", "Hold.Pair<Integer> { V: v }", Positional: false, AnswerFor1: 0,
+            Head: "Hold.Pair<Integer>", Body: "v", AnswerForPair: 4, AnswerForPair5: 5),
     ];
 
     private static readonly Position[] Positions =
@@ -98,9 +115,9 @@ public class TypeCasePatternFormGridTests
 
     private static readonly UnionKind[] Unions =
     [
-        new("type-cases", "union Hold(Box, Other, Pair<Integer>)", Imported: false),
-        new("mixed", "union Hold(Box, Other, Pair<Integer>) {\n  Cash(Amount: Integer)\n}", Imported: false),
-        new("imported", "union Hold(Box, Other, Pair<Integer>)", Imported: true),
+        new("type-cases", "union Hold(Box, Other, Pair<Integer>, Pair<String>)", Imported: false),
+        new("mixed", "union Hold(Box, Other, Pair<Integer>, Pair<String>) {\n  Cash(Amount: Integer)\n}", Imported: false),
+        new("imported", "union Hold(Box, Other, Pair<Integer>, Pair<String>)", Imported: true),
     ];
 
     private const string Records = """
@@ -148,12 +165,13 @@ public class TypeCasePatternFormGridTests
         ];
     }
 
-    private static string Function(string name, Position position, string pattern, string rows, string? guard = null)
+    private static string Function(
+        string name, Position position, string pattern, string rows, string? guard = null, string result = "1")
     {
         var arm = string.Format(position.Arm, pattern) + (guard is null ? "" : $" when {guard}");
         var body = position.Table
-            ? $"table (x) {{\n    ({arm}) => 1\n    (_) => 0\n  }}"
-            : $"match x {{\n    {arm} => 1\n    _ => 0\n  }}";
+            ? $"table (x) {{\n    ({arm}) => {result}\n    (_) => 0\n  }}"
+            : $"match x {{\n    {arm} => {result}\n    _ => 0\n  }}";
         return $$"""
             /// {{name}}.
             pure {{name}}(x: {{position.Parameter}}): Integer{{rows}}
@@ -313,12 +331,13 @@ public class TypeCasePatternFormGridTests
                     ({{Input(position, "Other { Z: 3 }")}}) == 0
                     ({{Input(position, "Pair<Integer> { V: 4 }")}}) == {{form.AnswerForPair}}
                     ({{Input(position, "Pair<Integer> { V: 5 }")}}) == {{form.AnswerForPair5}}
+                    ({{Input(position, "Pair<String> { V: \"abc\" }")}}) == {{form.AnswerForText}}
                   }
                 """;
-            return Function(name, position, form.Pattern, rows, form.Guard);
+            return Function(name, position, form.Pattern, rows, form.Guard, form.Body);
         }));
         Assert.Equal(
-            forms.SelectMany(form => Enumerable.Range(1, 5).Select(row => $"{NameOf(form)}_rows_Case{row}: Pass")),
+            forms.SelectMany(form => Enumerable.Range(1, 6).Select(row => $"{NameOf(form)}_rows_Case{row}: Pass")),
             ListSlotElementGridTests.RunRows(Sources(union, functions), withActual: true, fullNames: true));
     }
 

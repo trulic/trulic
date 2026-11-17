@@ -3754,6 +3754,27 @@ internal sealed partial class Typer
         /// case <c>List&lt;T&gt;</c>, and <c>List&lt;String&gt;</c> there is no
         /// case.
         /// </summary>
+        /// <summary>
+        /// The type case a record head written with type arguments names: bare
+        /// (<c>Pair&lt;Integer&gt; { … }</c>), or through the subject's union
+        /// or an alias along its chain (<c>Hold.Pair&lt;Integer&gt; { … }</c>),
+        /// as the slot variant reads <c>Hold.Box</c>.
+        /// </summary>
+        private (Symbol.Variant Case, BoundType? CaseType)? GenericTypeCaseHead(TypeRef written, BoundType? subject)
+        {
+            var parts = written.Name.Split('.');
+            if (written.TypeArgs.Count == 0 || parts.Length > 2)
+                return null;
+            if (parts.Length == 2
+                && (subject is null || _analysis.ResolveBaseType(subject) is not { } resolved
+                    || !resolved.AliasPath.Append(resolved.Base)
+                        .Any(step => string.Equals(step.Type.Name, parts[0], StringComparison.Ordinal))))
+                return null;
+            return TypeCaseHead(
+                parts.Length == 1 ? written : new TypeRef(parts[1], written.TypeArgs, written.Location) { End = written.End },
+                subject);
+        }
+
         private (Symbol.Variant Case, BoundType? CaseType)? TypeCaseHead(TypeRef written, BoundType? subject)
         {
             var spelled = UnionCases.NameOf(written);
@@ -3963,8 +3984,12 @@ internal sealed partial class Typer
                     // whatever shape shares its name. A type case written
                     // with its type arguments (`Pair<Integer> { V: 4 }`) is
                     // the case at the subject's instantiation.
-                    var asVariant = construct.Type is { TypeArgs.Count: > 0 } generic && !generic.Name.Contains('.')
-                        ? TypeCaseHead(generic, subject)?.Case
+                    var genericCase = construct.Type.TypeArgs.Count > 0
+                        ? GenericTypeCaseHead(construct.Type, subject)?.Case
+                        : null;
+                    var asVariant = genericCase is not null
+                        || construct.Type.TypeArgs.Count > 0 && !construct.Type.Name.Contains('.')
+                        ? genericCase
                         : typer.ResolvePattern(
                             construct.Type.Name.Contains('.')
                                 ? new QualifiedIdentifierExpr(construct.Type.Name.Split('.'), construct.Type.Location)
@@ -4039,6 +4064,11 @@ internal sealed partial class Typer
                                     _analysis.ResolveBaseType(owner)?.Base ?? owner)?.Declaration
                                     is ShapeDecl or EntityDecl
                                 ? _analysis.MemberTypeOf(owner, name)
+                            // A generic type case's field is read at the
+                            // case's own instantiation: `V: T` of a
+                            // `Pair<Integer>` is an `Integer`.
+                            : typeCase is { TypeArguments.Count: > 0 }
+                                ? _analysis.MemberTypeOf(typeCase, name)
                             : fields?.FirstOrDefault(f => f.Name == name) is { } field
                                 // A generic union's payload is read at the
                                 // instance the arm matches.
@@ -4471,6 +4501,11 @@ internal sealed partial class Typer
             {
                 case IdentifierExpr { Name: "_" } or SomeExpr or NoneExpr or ConstructExpr { Bare: true }:
                     return subject;
+                // `Pair<Integer> p { … }`: the case at the subject's
+                // instantiation, which no bare name spells.
+                case ConstructExpr { Type: { TypeArgs.Count: > 0 } generic }
+                    when GenericTypeCaseHead(generic, subject) is { } named:
+                    return named.CaseType ?? named.Case.Owner;
             }
             var head = matched switch
             {
