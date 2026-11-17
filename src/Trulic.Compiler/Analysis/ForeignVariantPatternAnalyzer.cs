@@ -1216,7 +1216,7 @@ public static class ForeignVariantPatternAnalyzer
         var claimed = verdict.Owners[0];
         var claimText = verdict.ClaimIsSubjectUnion
             ? $"'{claimed}' — the declared union of {subjectText}"
-            : $"'{claimed}', the union the pattern names";
+            : $"'{claimed}', the {(verdict.ClaimIsAType ? "type" : "union")} the pattern names";
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.UnknownVariantPattern,
             $"Pattern '{variant}' is not a variant of {claimText}. " +
@@ -1407,6 +1407,11 @@ public static class ForeignVariantPatternAnalyzer
         /// re-qualifying cannot help.</summary>
         public bool NameCollision { get; }
 
+        /// <summary>Whether the owner an UNKNOWN pattern claims is an alias's
+        /// or a record's own rejections, so the message calls it a type, not
+        /// a union.</summary>
+        public bool ClaimIsAType { get; private init; }
+
         public static readonly Verdict Silent =
             new(VerdictKind.Silent, [], string.Empty, claimIsSubjectUnion: false, nameCollision: false);
 
@@ -1414,8 +1419,12 @@ public static class ForeignVariantPatternAnalyzer
             IReadOnlyList<string> owners, string subjectLabel, bool nameCollision) =>
             new(VerdictKind.Foreign, owners, subjectLabel, claimIsSubjectUnion: false, nameCollision);
 
-        public static Verdict Unknown(string claimedUnion, string subjectLabel, bool claimIsSubjectUnion) =>
-            new(VerdictKind.Unknown, [claimedUnion], subjectLabel, claimIsSubjectUnion, nameCollision: false);
+        public static Verdict Unknown(
+            string claimedUnion, string subjectLabel, bool claimIsSubjectUnion, bool claimIsAType = false) =>
+            new(VerdictKind.Unknown, [claimedUnion], subjectLabel, claimIsSubjectUnion, nameCollision: false)
+            {
+                ClaimIsAType = claimIsAType,
+            };
 
         public static Verdict NonUnion(string qualifier) =>
             new(VerdictKind.NonUnionQualifier, [qualifier], string.Empty, claimIsSubjectUnion: false, nameCollision: false);
@@ -1463,13 +1472,14 @@ public static class ForeignVariantPatternAnalyzer
             // which declaration a spelling names.
             var bound = analysis.BindPatternQualifier(pattern);
             var owner = bound is not null ? analysis.VariantDomainOf(bound, injectionScope) : null;
-            // Over a call that rejects with an alias's own rejections (#751),
-            // the qualifier names the alias, and the alias owns the kinds.
-            if (owner is null && subjectUnion.IsAliasRejection
-                && bound?.Identity is BoundTypeIdentity.Declared { } aliasNamed
-                && string.Equals(aliasNamed.Name, subjectUnion.Name, StringComparison.Ordinal)
-                && string.Equals(aliasNamed.ModuleName, subjectUnion.DeclaringModule, StringComparison.Ordinal))
-                owner = subjectUnion;
+            // An alias or a record whose checks name rejections of its own
+            // (#751) owns those rejections: they are its variants here, so a
+            // same-spelled owner of another module is another declaration.
+            if (owner is null
+                && bound?.Identity is BoundTypeIdentity.Declared { ModuleName: { } declaring } declared
+                && analysis.DomainsOfModule(declaring)?.AliasRejectionsOf(declared.Name) is { } rejections
+                && string.Equals(rejections.DeclaringModule, declaring, StringComparison.Ordinal))
+                owner = rejections;
             if (owner is null)
                 return bound is not null && analysis.ResolveBaseType(bound) is not null
                     ? Verdict.NonUnion(qualifier)
@@ -1493,7 +1503,7 @@ public static class ForeignVariantPatternAnalyzer
                     : Verdict.Foreign(
                         [Label(owner, collision)], Label(subjectUnion, collision), collision);
             return Verdict.Unknown(
-                Label(owner, collision), Label(subjectUnion, collision), sameDeclaration);
+                Label(owner, collision), Label(subjectUnion, collision), sameDeclaration, owner.IsAliasRejection);
         }
 
         if (subjectUnion.Declares(variant))

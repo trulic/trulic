@@ -2747,9 +2747,10 @@ internal static class UfcsRewriter
     /// The handling form of an explicit alias call, <c>match WireId(i)</c>
     /// (#751): the arms name the rejections the alias's checks name, and a
     /// binding arm takes the checked value. An alias whose checks name
-    /// rejections of several owners (its inline names and members of declared
-    /// errors) is the form too: the call is <c>Create</c>, whose error wraps
-    /// each owner's value in its <c>Kind</c>, and each arm is qualified
+    /// rejections of several owners (its inline names, members of declared
+    /// errors and other types' inline rejections) is the form too: the call
+    /// is <c>Create</c>, whose error wraps each owner's value in its
+    /// <c>Kind</c>, and each arm is qualified
     /// against the owner that declares the kind it names
     /// (<see cref="RejectionHandling.Owners"/>).
     /// </summary>
@@ -2760,17 +2761,11 @@ internal static class UfcsRewriter
             || !LandingSites.IsHandledAliasCall(call, _moduleAnalysis)
             || _moduleAnalysis.AliasCall(call.Target) is not { } plan
             || _moduleAnalysis.DeclarationOf(plan.AliasType) is not { Declaration: TypeAliasDecl alias } declaration
-            || AliasRejectionKinds.HandledOwners(alias) is not { } owners)
+            || AliasRejectionKinds.HandledOwners(alias, declaration.Module, _moduleAnalysis) is not { } domains)
             return null;
 
-        var forms = alias.Checks.Select(check => RejectionForms.Resolve(check.RejectsExpr)!.Value).ToList();
-        var domains = new List<VariantDomain>();
-        foreach (var owner in owners)
-        {
-            if (OwnerDomain(owner) is not { } domain)
-                return null;
-            domains.Add(domain);
-        }
+        // Each part carries its owner's declaring module, so a reader binds
+        // the owner there, never by its name in this module.
         var parts = domains.Select(domain => new RejectionHandling(
             plan.AliasType.Type,
             TypeRef.Simple(domain.Name, call.Location),
@@ -2797,22 +2792,6 @@ internal static class UfcsRewriter
         {
             Owners = parts,
         };
-
-        // One owner's kinds: the alias's own inline names, or the members of a
-        // declared error the checks name, read in the alias's module.
-        VariantDomain? OwnerDomain(string owner)
-        {
-            if (owner.Length == 0)
-                return AliasRejectionKinds.DomainOf(declaration.Module.Name, alias);
-            if (_handlingScope is null
-                || !_handlingScope.TryGetValue(declaration.Module.Name, out var aliasModule)
-                || VariantDomains.BuildIndex(aliasModule, null, _handlingScope).DomainOf(owner) is not { IsError: true } whole)
-                return null;
-            var named = new HashSet<string>(
-                forms.Where(form => string.Equals(form.OwnerType, owner, StringComparison.Ordinal)).Select(form => form.Variant),
-                StringComparer.Ordinal);
-            return whole with { EffectiveVariants = whole.EffectiveVariants.Where(v => named.Contains(v.Name)).ToList() };
-        }
     }
 
     private static VariantSubjectDomain? SubjectDomainOf(VariantDomain? domain) =>
@@ -3222,7 +3201,7 @@ internal static class UfcsRewriter
         if (pattern is IdentifierExpr id && id.Name != "_" && variants.Contains(id.Name))
             return isEnum
                 ? new QualifiedIdentifierExpr([emittedUnion, id.Name], id.Location)
-                : new QualifiedIdentifierExpr([emittedUnion, "Variants", id.Name], id.Location);
+                : new QualifiedIdentifierExpr([emittedUnion, "Variants", id.Name], id.Location) { ReRootedOnTheSubjectUnion = true };
         // A qualified head is re-rooted only when its qualifier names the
         // subject's union DECLARATION in this module (`QualifierNamesOwner`):
         // the owner segment, a type alias of it, or either under a visible
@@ -3237,7 +3216,7 @@ internal static class UfcsRewriter
             && QualifierNamesOwner(qid, domain))
             return isEnum
                 ? new QualifiedIdentifierExpr([emittedUnion, qid.Parts[^1]], qid.Location)
-                : new QualifiedIdentifierExpr([emittedUnion, "Variants", qid.Parts[^1]], qid.Location);
+                : new QualifiedIdentifierExpr([emittedUnion, "Variants", qid.Parts[^1]], qid.Location) { ReRootedOnTheSubjectUnion = true };
         // Named-record destructuring pattern `Variant { … }` / `Union.Variant { … }`
         // (ADR-0013): qualify the construct type to the backing record
         // `Union.Variants.Variant` so it emits as a C# property pattern. The

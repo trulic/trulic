@@ -1406,7 +1406,7 @@ public sealed partial class TypeChecker
             if (RejectionSites.IsValueArm(handling, arm.Pattern)
                 || MatchArmSubsumption.VariantName(arm.Pattern) is not { } variant
                 || RejectionSites.OwnersSharing(handling, variant) is not { Count: > 0 } sharing
-                || RejectionSites.ArmOwner(handling, arm.Pattern) is not null)
+                || RejectionSites.QualifierOf(arm.Pattern) is not null)
                 continue;
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.AmbiguousRejection,

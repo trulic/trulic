@@ -223,11 +223,11 @@ public class AliasWalkConvergenceTests
                     + "answers for (#724). Neither can end at a variant domain, so neither is a "
                     + "first-family walk: a union is not a container and not a primitive"),
             ["src/Trulic.Compiler/Analysis/UfcsRewriter.cs"] =
-                (3, 11, "routes its ONE walk through the owner and keeps none of its own. The three "
+                (3, 9, "routes its ONE walk through the owner and keeps none of its own. The three "
                     + "BaseType mentions are not traversals: two build a single scope level "
                     + "(BuildAliasScope's visible map and its poison-on-conflict comparison) and "
-                    + "one binds `value` in an alias check clause. Of the eleven domain lookups, "
-                    + "nine are unrelated to aliases (the error union a rejecting callee declares, "
+                    + "one binds `value` in an alias check clause. Of the nine domain lookups, "
+                    + "seven are unrelated to aliases (the error union a rejecting callee declares, "
                     + "read by the handling form in the callee's own module (#860), a variant "
                     + "payload's type, the construction "
                     + "position's owner segment, and VariantValueUnionType's single-hop DomainOf — "
@@ -238,19 +238,18 @@ public class AliasWalkConvergenceTests
                     + "whether a module-qualified construction's owner is the visible one, read by "
                     + "its own name with no chain (#694), and whether code gen must spell a union by "
                     + "its global name because the import list hides it, read by its own name with "
-                    + "no chain (#694), and the declared error an alias's checks name, read by its "
-                    + "own name in the alias's module for the handling form of an alias call "
-                    + "(#751)) and two "
+                    + "no chain (#694)) and two "
                     + "are the chain's ENDPOINTS — the direct union hit, and the "
                     + "terminal name resolved in AliasEntry.UltimateOwner's scope"),
             ["src/Trulic.Compiler/Analysis/RejectionChannels.cs"] =
-                (1, 4, "keeps no walk to a domain. Its one BaseType mention is ChainOf, which lists "
+                (1, 5, "keeps no walk to a domain. Its one BaseType mention is ChainOf, which lists "
                     + "an alias and its bases for their CHECKS — the inline rejections a verify row "
                     + "may name bare — through ModuleAnalysis.AliasDeclarationsOf, and ends at no "
                     + "variant domain. Its domain lookups resolve a `rejects` channel's owner by its "
                     + "own name with no chain: a whole declared error, and the alias, shape or entity "
                     + "whose inline rejections a channel names (#751); the alias form of DomainOf "
-                    + "forwards to the one that reads any type's own checks"),
+                    + "forwards to the one that reads any type's own checks, which HandledOwners "
+                    + "also reads for an alias's own rejections"),
             ["src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs"] =
                 (1, 8, "routes the union half of ResolveSubjectDomain through the owner. The "
                     + "governed-write analyzer now reads BoundSites and removed one private traversal "
