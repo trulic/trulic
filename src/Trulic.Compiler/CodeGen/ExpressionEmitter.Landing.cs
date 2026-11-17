@@ -281,6 +281,15 @@ public static partial class ExpressionEmitter
             ? OwnerTypeName(group, context)
             : CommonEmitter.ResolveType(TypeRef.Simple(name), context);
 
+    /// <summary>The C# type of the rejections of the owner
+    /// <paramref name="form"/> writes, resolved in the emitting module's scope
+    /// as analysis resolves it: the error type, or <c>Owner.Rejection</c>
+    /// where the owner is another alias's or record's own rejections.</summary>
+    internal static string WrittenOwnerTypeName(RejectionForm form) =>
+        (_emittingScope is { } scope ? RejectionForms.WrittenOwner(form, scope) : null) is { } group
+            ? GroupTypeName(group, qualified: true)
+            : OwnerTypeName(form.OwnerType!);
+
     /// <summary>The C# record type of one rejection, for a type test.</summary>
     internal static string KindPatternType(RejectionKind kind) =>
         kind.Group.IsAliasRejection

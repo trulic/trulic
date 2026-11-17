@@ -426,6 +426,6 @@ internal static class LandingSites
     public static bool IsHandledAliasCall(CallExpr call, ModuleAnalysis analysis) =>
         call.Arguments.Count == 1
         && analysis.AliasCall(call.Target) is { } plan
-        && analysis.DeclarationOf(plan.AliasType) is { Declaration: TypeAliasDecl alias }
-        && AliasRejectionKinds.HandledOwners(alias) is not null;
+        && analysis.DeclarationOf(plan.AliasType) is { Declaration: TypeAliasDecl alias } declaration
+        && AliasRejectionKinds.HandledOwners(alias, declaration.Module, analysis) is not null;
 }

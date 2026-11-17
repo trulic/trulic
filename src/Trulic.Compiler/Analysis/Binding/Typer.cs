@@ -3534,7 +3534,9 @@ internal sealed partial class Typer
                         ? errors
                         : subject;
                 var start = _holes.Count;
+                _kindArmOf = KindArm(form, arm);
                 Pattern(arm.Pattern, armSubject, binders, bodySite);
+                _kindArmOf = null;
                 contexts.Add((arm, binders, armEnv, bodySite, armSubject, start, _holes.Count));
             }
             var live = new HashSet<AstNode>(
@@ -3549,7 +3551,9 @@ internal sealed partial class Typer
                 Retract(context.Start, context.End);
                 _deadArm = true;
                 _patternEnv = env;
+                _kindArmOf = KindArm(form, context.Arm);
                 Pattern(context.Arm.Pattern, context.Subject, context.Binders, context.Site);
+                _kindArmOf = null;
             }
             _deadArm = false;
             foreach (var context in contexts)
@@ -3696,6 +3700,34 @@ internal sealed partial class Typer
         /// pattern there that cannot match has no host error to replace.</summary>
         private bool _deadArm;
 
+        /// <summary>The handling form whose kind arm is being typed, or
+        /// null.</summary>
+        private RejectionHandling? _kindArmOf;
+
+        private static RejectionHandling? KindArm(RejectionHandling? form, MatchArm arm) =>
+            form is not null && arm.Pattern is not IdentifierExpr { Name: "_" } && !RejectionSites.IsValueArm(form, arm.Pattern)
+                ? form
+                : null;
+
+        /// <summary>
+        /// A kind arm the rewriter re-rooted on the owner the handling form
+        /// names (<see cref="RejectionSites.RerootedKind"/>), read where the
+        /// owner is declared, so an import that leaves the owner out does not
+        /// lose it. A declared error's member is a variant of the error; an
+        /// alias's or a record's own rejection is a member, as where its owner
+        /// is visible.
+        /// </summary>
+        private Symbol? RerootedKind(AstNode pattern)
+        {
+            if (_kindArmOf is null || _analysis.RerootedKind(_kindArmOf, pattern) is not { } named)
+                return null;
+            if (named.Owner.IsAliasRejection)
+                return new Symbol.Member(null, named.Kind);
+            return _analysis.BindTypeIn(TypeRef.Simple(named.Owner.Name), named.Owner.DeclaringModule) is { } owner
+                ? new Symbol.Variant(owner, named.Kind)
+                : null;
+        }
+
         private bool ComparisonIsUnsupported(BoundType? subject)
         {
             var resolved = subject is null ? null : _analysis.ResolveBaseType(subject)?.Base;
@@ -3757,7 +3789,7 @@ internal sealed partial class Typer
                         Hole(binder, $"the type of `{binder.Name}` cannot be inferred here");
                     return;
                 case IdentifierExpr or QualifiedIdentifierExpr:
-                    if (typer.ResolvePattern(pattern, subject) is { } symbol)
+                    if ((typer.ResolvePattern(pattern, subject) ?? RerootedKind(pattern)) is { } symbol)
                     {
                         _typed.RecordSymbol(pattern, symbol);
                         _typed.RecordType(pattern, symbol is Symbol.Variant variant ? variant.Owner : subject);

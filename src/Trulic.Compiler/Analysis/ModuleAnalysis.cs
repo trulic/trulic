@@ -2269,6 +2269,12 @@ internal sealed class ModuleAnalysis
     internal VariantDomain? ErrorDomainOf(RejectionHandling handling) =>
         RejectionSites.ErrorDomainOf(handling, _moduleLookup);
 
+    /// <summary>The owner and kind a re-rooted kind arm of
+    /// <paramref name="handling"/> names, the owner read where it is declared
+    /// (<see cref="RejectionSites.RerootedKind"/>).</summary>
+    internal (VariantDomain Owner, string Kind)? RerootedKind(RejectionHandling handling, AstNode pattern) =>
+        RejectionSites.RerootedKind(handling, pattern, _moduleLookup);
+
     internal VariantDomains.InjectionScope VariantInjectionScope() =>
         _variantInjectionScope ??= VariantDomains.InjectionScope.Build([.. _moduleLookup.Values]);
 

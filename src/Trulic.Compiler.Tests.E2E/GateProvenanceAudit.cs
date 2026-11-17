@@ -1061,6 +1061,13 @@ internal static class GateProvenanceAudit
                 + "tracked file is read, and one that spells a retired name without a row, or at "
                 + "another count than its row, fails",
                 Owner.Filling("every file this repository tracks")),
+            ["ForeignRejectionOwnerGridTests"] = new(
+                StatedUnowned, "ThePopulation_IsEveryOwnerAtEveryPosition",
+                "the owner and position axes, and the owner and import axes (a third-module "
+                + "owner included) of the handling form over an alias of another module, are "
+                + "hand-kept and crossed in full; the class "
+                + "states which owners, positions and imports it covers, and the population tests "
+                + "pin the count of clean and refused cells"),
             ["ForeignModulePrefixE2ETests"] = new(
                 NoClaim, "",
                 "one defect and its legal twin, both executed"),

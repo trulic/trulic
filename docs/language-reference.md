@@ -1953,7 +1953,9 @@ member of the alias's own closed rejection set, and its scoped name is
 `WireId.OutOfRange`. The text in parentheses is the rejection's message. It is
 not a payload, so a row, an arm or a `rejects` clause that writes it is an error
 (§6.1.4). A check that names a declared error member, such as
-`rejects OrderError.InvalidMoney`, raises that member.
+`rejects OrderError.InvalidMoney`, raises that member, and so does a check
+that names another alias's or record's rejection, such as
+`rejects WireId.OutOfRange`.
 
 A function names an alias rejection in its `rejects` clause as it names a member
 of a declared error: `rejects WireId.OutOfRange`. The bare name `OutOfRange` is
@@ -5628,7 +5630,7 @@ An explicit alias call, `match WireId(i) { … }`, is the handling form too
 takes the alias value. The call does not land, so the function needs no
 `rejects` clause for it, and the form is legal in a lambda, where a landing
 throws. The checks may name rejections of several owners, an inline one and a
-member of a declared error: `match WireId(i) { WireId.OutOfRange => … MathError.Overflow => … w => … }`.
+member of a declared error or another type's rejection: `match WireId(i) { WireId.OutOfRange => … MathError.Overflow => … w => … }`.
 An arm answers to the owner its qualifier names, and a bare arm to the one
 owner that declares its name. Two owners may each declare a member of one name
 (`Low.Bad`, `High.Bad`): a qualified arm names one of them and covers it alone,
@@ -6501,7 +6503,7 @@ match s {                      // s: Shape
 }
 ```
 
-An unresolved qualifier supplies no declaration to this rule. A resolved qualifier that names a type with no variants is refused with `TRULIC2100`. `PatternPositionGridTests` crosses this case with its subject kinds and pattern positions, including imported aliases and nested payloads.
+An unresolved qualifier supplies no declaration to this rule. A resolved qualifier that names a type with no variants is refused with `TRULIC2100`. An alias's or a record's own rejections (§3.3) are its variants here, so `Code.Low` over a subject of another union, or over a call whose check names another module's `Code`, is `TRULIC2098`. `PatternPositionGridTests` crosses this case with its subject kinds and pattern positions, including imported aliases and nested payloads.
 
 This arm is equally dead, and codegen lowered the name verbatim, so the author saw only a raw host error over generated code they never wrote. It is refused with `TRULIC2100` (error, non-overridable), naming the pattern and the union it answers to: its own qualifier when it carries one, the subject's union when it is bare. The two codes **partition** the space of patterns the subject's union does not declare — a name some visible union declares is `TRULIC2098`, a name none declares is `TRULIC2100` — so exactly one fires per pattern and neither ever states an ownership claim that is not backed by a declaration.
 
