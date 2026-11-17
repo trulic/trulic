@@ -49,6 +49,27 @@ public class EmittedCodeExecutionTests
     }
 
     [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, true)]
+    public void ElseIf_BothSpellingsExecuteEveryBranch(bool expression, bool shortForm, bool hasFinalElse)
+    {
+        var body = "if (n < 0) { " + (expression ? "1" : "return 1;") + " } else "
+            + (shortForm ? "" : "{ ") + "if (n == 0) { " + (expression ? "2" : "return 2;")
+            + " }" + (hasFinalElse ? " else { " + (expression ? "3" : "return 3;") + " }" : "")
+            + (shortForm ? "" : " }") + (hasFinalElse ? "" : " return 3;");
+        var function = LoadFunction("module Test.Chain\npure Pick(n: Integer): Integer "
+            + "verify \"signs\" { (-1) == 1\n (0) == 2\n (1) == 3 } { "
+            + (expression ? "return " : "") + body + (expression ? ";" : "") + " }",
+            "Test.Chain.ChainFunctions", "Pick");
+        Assert.Equal(new object?[] { 1L, 2L, 3L }, new long[] { -1, 0, 1 }
+            .Select(value => function.Invoke(null, [value])).ToArray());
+    }
+
+    [Theory]
     [InlineData("shape", "Decimal", "0.1234567890123456789012345678901")]
     [InlineData("entity", "Decimal", "0.1234567890123456789012345678901")]
     [InlineData("shape", "List<Decimal>", "[0.1234567890123456789012345678901]")]

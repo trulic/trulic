@@ -45,4 +45,8 @@ public record Block(
     IReadOnlyList<AstNode> Statements,
     AstNode? TrailingExpr,
     SourceLocation Location
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    /// <summary>True for the brace-free block synthesized by an <c>else if</c>.</summary>
+    public bool IsElseIf { get; init; }
+}

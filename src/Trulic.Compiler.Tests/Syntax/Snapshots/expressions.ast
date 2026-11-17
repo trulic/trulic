@@ -155,6 +155,7 @@ ModuleDecl @1:1-75:3
               ElseBranch: LiteralExpr @23:38-23:39
                 Kind: Integer
                 RawValue: "0"
+              IsElseIf: false
           [4] ReturnStatement @24:3-24:28
             Value: BinaryExpr @24:10-24:28
               Left: BinaryExpr @24:10-24:22
@@ -167,6 +168,7 @@ ModuleDecl @1:1-75:3
               Right: IdentifierExpr @24:25-24:28
                 Name: "neg"
         TrailingExpr: <null>
+        IsElseIf: false
       Doc: <null>
       Fulfills: []
       ForallBlocks: []
@@ -296,6 +298,7 @@ ModuleDecl @1:1-75:3
               Right: IdentifierExpr @33:22-33:28
                 Name: "folded"
         TrailingExpr: <null>
+        IsElseIf: false
       Doc: <null>
       Fulfills: []
       ForallBlocks: []
@@ -361,6 +364,7 @@ ModuleDecl @1:1-75:3
             Value: IdentifierExpr @43:10-43:11
               Name: "s"
         TrailingExpr: <null>
+        IsElseIf: false
       Doc: <null>
       Fulfills: []
       ForallBlocks: []
@@ -434,6 +438,7 @@ ModuleDecl @1:1-75:3
                   IsMapEntry: false
               TrailingComma: false
         TrailingExpr: <null>
+        IsElseIf: false
       Doc: <null>
       Fulfills: []
       ForallBlocks: []
@@ -551,6 +556,7 @@ ModuleDecl @1:1-75:3
               Right: IdentifierExpr @65:14-65:18
                 Name: "grid"
         TrailingExpr: <null>
+        IsElseIf: false
       Doc: <null>
       Fulfills: []
       ForallBlocks: []
@@ -594,6 +600,7 @@ ModuleDecl @1:1-75:3
               DecimalPlaces: 2
               Increment: <null>
         TrailingExpr: <null>
+        IsElseIf: false
       Doc: <null>
       Fulfills: []
       ForallBlocks: []
@@ -653,6 +660,7 @@ ModuleDecl @1:1-75:3
                 Kind: Decimal
                 RawValue: "0.05"
         TrailingExpr: <null>
+        IsElseIf: false
       Doc: <null>
       Fulfills: []
       ForallBlocks: []

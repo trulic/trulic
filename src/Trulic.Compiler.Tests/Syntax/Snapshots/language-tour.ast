@@ -507,6 +507,7 @@ ModuleDecl @1:1-195:3
           SubjectIsBoolean: false
           SubjectIsScalar: false
           Handling: <null>
+        IsElseIf: false
       Doc: DocComment @122:1-122:54
         Text: "Returns whether an order can still be cancelled."
       Fulfills: ["SPEC-CANCEL-001"]
@@ -580,6 +581,7 @@ ModuleDecl @1:1-195:3
                     Value: IdentifierExpr @152:14-152:19
                       Name: "order"
                 TrailingExpr: <null>
+                IsElseIf: false
             [1] MatchArm @154:5-154:88
               Pattern: IdentifierExpr @154:5-154:6
                 Name: "_"
@@ -610,6 +612,7 @@ ModuleDecl @1:1-195:3
           SubjectIsBoolean: false
           SubjectIsScalar: false
           Handling: <null>
+        IsElseIf: false
       Doc: DocComment @141:1-144:40
         Text: "Records the submission of a draft order by emitting a tracking event.\nThe Status change itself goes through the Confirm transition — a direct\n`with { Status: … }` write is rejected (TRULIC2092) because Status is\ngoverned by the transitions block."
       Fulfills: []
@@ -703,6 +706,7 @@ ModuleDecl @1:1-195:3
               Kind: String
               RawValue: "REDACTED"
         TrailingExpr: <null>
+        IsElseIf: false
       Doc: DocComment @168:1-168:75
         Text: "Strips personal data; the return contract proves the output is clean."
       Fulfills: []

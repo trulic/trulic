@@ -228,6 +228,7 @@ public static partial class LogicHasher
         // Whether a row wrote `is` for `==` (#744; local review N6) is
         // spelling; ComparisonOp holds the operator.
         "SpelledIs",
+        nameof(Block.IsElseIf),
     };
 
     /// <summary>

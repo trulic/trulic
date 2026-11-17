@@ -65,6 +65,10 @@ public class MessageSnapshotTests
                 }
                 """,
 
+            ["else-invalid-statement"] = "module Test.Bad\npure F(): Integer { if (true) { return 1; } else 2 }",
+            ["else-invalid-expression"] = "module Test.Bad\npure F(): Integer { return if (true) { 1 } else 2; }",
+            ["else-if-missing-final-else"] = "module Test.Bad\npure F(): Integer { return if (true) { 1 } else if (false) { 2 }; }",
+
             ["missing-module-header"] = """
                 shape Order {
                   Id: String

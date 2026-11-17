@@ -1,0 +1,7 @@
+error[TRULIC1001]: expected `else` after the `if` branch, found `;`
+  --> else-if-missing-final-else.trulic:2:65
+  |
+2 | pure F(): Integer { return if (true) { 1 } else if (false) { 2 }; }
+  |                                                                 ^ expected `else` here
+  |
+help: `if` expressions must have an `else` branch so they always produce a value

@@ -430,7 +430,11 @@ public record IfExpr(
     AstNode ThenBranch,
     AstNode ElseBranch,
     SourceLocation Location
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    /// <summary>Whether the else branch uses the short <c>else if</c> spelling.</summary>
+    public bool IsElseIf { get; init; }
+}
 
 // ---------------------------------------------------------------------------
 // Collections
