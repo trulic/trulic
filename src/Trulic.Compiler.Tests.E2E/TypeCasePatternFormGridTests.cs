@@ -13,16 +13,23 @@ namespace Trulic.Compiler.Tests.E2E;
 /// stands. The emitter wrote such a pattern as the bare case and dropped its
 /// payload, so <c>Box(Inner { A: 1 })</c> matched every box.
 /// <para>
-/// The FORM axis is every spelling of a case pattern over a type case: four
-/// positional ones and five legal ones. The POSITION axis is where the
+/// The FORM axis is every spelling of a case pattern over a type case: six
+/// positional ones (a name before the payload, <c>Box b(i)</c>, and a generic
+/// case's <c>Pair&lt;Integer&gt; p(i)</c> among them) and six legal ones. The POSITION axis is where the
 /// pattern stands: the top of an arm, a variant payload, a record field, an
 /// <c>Option</c> payload and a table cell. The UNION axis is a union of type
 /// cases, one that mixes them with an inline case, and one that another module
 /// declares. A positional cell is one <c>TRULIC2096</c> with its exact
 /// message. A legal cell compiles and answers each input: a box whose
-/// <c>In.A</c> is 1, a box whose <c>In.A</c> is 7, and the other case. The
-/// box with 7 is the control a dropped payload fails: every form that tests
-/// <c>In.A</c> answers 0 for it.
+/// <c>In.A</c> is 1, a box whose <c>In.A</c> is 7, the other case and a pair.
+/// The box with 7 is the control a dropped payload fails: every form that
+/// tests <c>In.A</c> answers 0 for it. <c>Pair&lt;Integer&gt; p</c> is the
+/// legal control of the generic positional form.
+/// </para>
+/// <para>
+/// The refusal is a rule of the pattern's form, not a misfit of its position,
+/// so it stands in an arm or a table row that an earlier one makes
+/// unreachable, beside the reachability warning.
 /// </para>
 /// <para>
 /// The three axes are hand-kept: nothing enumerates the positions a pattern
@@ -37,7 +44,16 @@ public class TypeCasePatternFormGridTests
     /// union takes), whether it is refused, and the answer for a box whose
     /// <c>In.A</c> is 7.</summary>
     public sealed record Form(
-        string Id, string Pattern, bool Positional, int AnswerFor7 = 0, string Binder = "b", string? Guard = null);
+        string Id, string Pattern, bool Positional, int AnswerFor7 = 0, string Binder = "b", string? Guard = null,
+        string? Head = null, int AnswerFor1 = 1, int AnswerForPair = 0)
+    {
+        /// <summary>The case the pattern names, as written.</summary>
+        public string CaseHead => Head ?? Pattern[..Pattern.IndexOf('(')];
+
+        /// <summary>The pattern that binds the case whole: an arm after it is
+        /// unreachable.</summary>
+        public string Bound => CaseHead == "Box" ? "Box b" : $"{CaseHead} p";
+    }
 
     /// <summary>A position: the parameter type, the arm around the pattern,
     /// and the input around a value of the union.</summary>
@@ -53,11 +69,14 @@ public class TypeCasePatternFormGridTests
         new("positional-binder", "Box(i)", Positional: true, Binder: "i"),
         new("qualified-positional", "Hold.Box(i)", Positional: true, Binder: "i"),
         new("positional-two", "Box(i, j)", Positional: true),
+        new("bound-positional", "Box b(i)", Positional: true, Head: "Box"),
+        new("generic-bound-positional", "Pair<Integer> p(i)", Positional: true, Binder: "p", Head: "Pair<Integer>"),
         new("bound", "Box b", Positional: false, AnswerFor7: 1),
         new("record-path", "Box { In.A: 1 }", Positional: false),
         new("qualified-record", "Hold.Box { In.A: 1 }", Positional: false),
         new("qualified-bound-record", "Hold.Box b { In: { A: 1 } }", Positional: false),
         new("guard", "Box b", Positional: false, Guard: "b.In.A == 1"),
+        new("generic-bound", "Pair<Integer> p", Positional: false, AnswerFor1: 0, Head: "Pair<Integer>", AnswerForPair: 1),
     ];
 
     private static readonly Position[] Positions =
@@ -71,9 +90,9 @@ public class TypeCasePatternFormGridTests
 
     private static readonly UnionKind[] Unions =
     [
-        new("type-cases", "union Hold(Box, Other)", Imported: false),
-        new("mixed", "union Hold(Box, Other) {\n  Cash(Amount: Integer)\n}", Imported: false),
-        new("imported", "union Hold(Box, Other)", Imported: true),
+        new("type-cases", "union Hold(Box, Other, Pair<Integer>)", Imported: false),
+        new("mixed", "union Hold(Box, Other, Pair<Integer>) {\n  Cash(Amount: Integer)\n}", Imported: false),
+        new("imported", "union Hold(Box, Other, Pair<Integer>)", Imported: true),
     ];
 
     private const string Records = """
@@ -90,6 +109,11 @@ public class TypeCasePatternFormGridTests
         /// Other.
         shape Other {
           Z: Integer
+        }
+
+        /// Pair.
+        shape Pair<T> {
+          V: T
         }
         """;
 
@@ -133,14 +157,22 @@ public class TypeCasePatternFormGridTests
 
     private static string Input(Position position, string value) => string.Format(position.Input, value);
 
-    /// <summary>The message a positional pattern on a type case takes.</summary>
+    /// <summary>The message a positional pattern on a type case takes. A
+    /// generic case has no field pattern to name.</summary>
     private static string Refusal(Form form)
     {
-        var head = form.Pattern[..form.Pattern.IndexOf('(')];
+        var head = form.CaseHead;
         return $"`{head}` is a type case of `Hold`, and a type case has no positional pattern; "
-            + $"write `{head} {form.Binder}` to bind its value, `{head} {{ … }}` to match its fields, "
+            + $"write `{head} {form.Binder}` to bind its value, "
+            + (head.Contains('<') ? "" : $"`{head} {{ … }}` to match its fields, ")
             + $"or `{head} {form.Binder} when …` to test it";
     }
+
+    private static List<string> Errors(IReadOnlyList<Trulic.Compiler.Diagnostics.Diagnostic> diagnostics) =>
+        [.. diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
+                && d.Code != Trulic.Compiler.Diagnostics.DiagnosticCodes.MissingHappyPathVerification)
+            .Select(d => $"{d.Code} {d.Message}")];
 
     public static IEnumerable<object[]> RefusedCells() =>
         from form in Forms
@@ -171,19 +203,62 @@ public class TypeCasePatternFormGridTests
         Assert.Equal([$"TRULIC2096 {Refusal(form)}"], errors);
     }
 
+    /// <summary>A context that makes the positional arm unreachable, and the
+    /// warning that says so.</summary>
+    private static readonly (string Id, string Body, string Warning)[] DeadContexts =
+    [
+        ("after-bound", "match x {{\n    {1} => 1\n    {0} => 2\n    _ => 0\n  }}", "TRULIC2086"),
+        ("after-wildcard", "match x {{\n    _ => 0\n    {0} => 1\n  }}", "TRULIC2049"),
+        ("dead-row", "table (x) {{\n    (_) => 1\n    ({0}) => 2\n  }}", "TRULIC2013"),
+    ];
+
+    public static IEnumerable<object[]> DeadCells() =>
+        from form in Forms
+        where form.Positional
+        from context in DeadContexts
+        select new object[] { form.Id, context.Id };
+
+    /// <summary>A positional pattern in an arm or a row an earlier one makes
+    /// unreachable is the same one refusal, beside the reachability
+    /// warning: the emitter drops the arm, but the form is no less
+    /// refused.</summary>
+    [Theory]
+    [MemberData(nameof(DeadCells))]
+    public void APositionalPatternInAnUnreachableArm_IsStillOneRefusal(string formId, string contextId)
+    {
+        var form = Forms.Single(f => f.Id == formId);
+        var context = DeadContexts.Single(c => c.Id == contextId);
+        var function = $$"""
+            /// F.
+            pure F(x: Hold): Integer {
+              return {{string.Format(context.Body, form.Pattern, form.Bound)}};
+            }
+            """;
+        var analysis = SemanticAnalyzer.Analyze([.. Sources(Unions[0], function).Select(TrulicParser.Parse)]);
+        Assert.Equal([$"TRULIC2096 {Refusal(form)}"], Errors(analysis.Diagnostics));
+        Assert.Contains(analysis.Diagnostics, d => d.Code == context.Warning);
+    }
+
     /// <summary>
     /// The arm is read as the <c>Box i</c> the refusal names, so its body is
     /// checked as that: a field of the box and the box as a value add
     /// nothing, and a field the box does not declare is refused as it would
     /// be under <c>Box i</c>. The refusal stands beside that error, which
-    /// cannot hide it.
+    /// cannot hide it. A name the refusal gives no reading (a second
+    /// positional name, a name inside a nested pattern) follows from the
+    /// refusal, so a body that reads it adds nothing.
     /// </summary>
     [Theory]
-    [InlineData("i.In.A", "")]
-    [InlineData("Take(i)", "")]
-    [InlineData("i.A", "TRULIC2123 Member 'A' is not declared for this value")]
-    public void ABodyReadOfAPositionalName_IsReadAsTheBoundCase(string body, string alsoReported)
+    [InlineData("positional-binder", "i.In.A", "")]
+    [InlineData("positional-binder", "Take(i)", "")]
+    [InlineData("positional-binder", "i.A", "TRULIC2123 Member 'A' is not declared for this value")]
+    [InlineData("positional-two", "i.In.A + j", "")]
+    [InlineData("positional-two", "j.Z", "")]
+    [InlineData("bound-positional", "b.In.A", "")]
+    [InlineData("generic-bound-positional", "p.V", "")]
+    public void ABodyReadOfAPositionalName_IsReadAsTheBoundCase(string formId, string body, string alsoReported)
     {
+        var form = Forms.Single(f => f.Id == formId);
         var functions = $$"""
             /// Take.
             pure Take(b: Box): Integer {
@@ -193,7 +268,7 @@ public class TypeCasePatternFormGridTests
             /// F.
             pure F(x: Hold): Integer {
               return match x {
-                Box(i) => {{body}}
+                {{form.Pattern}} => {{body}}
                 _ => 0
               };
             }
@@ -205,8 +280,8 @@ public class TypeCasePatternFormGridTests
             .Select(d => $"{d.Code} {d.Message}")
             .ToList();
         string[] expected = alsoReported.Length == 0
-            ? [$"TRULIC2096 {Refusal(Forms.Single(f => f.Id == "positional-binder"))}"]
-            : [$"TRULIC2096 {Refusal(Forms.Single(f => f.Id == "positional-binder"))}", alsoReported];
+            ? [$"TRULIC2096 {Refusal(form)}"]
+            : [$"TRULIC2096 {Refusal(form)}", alsoReported];
         Assert.Equal(expected.Order(StringComparer.Ordinal), errors.Order(StringComparer.Ordinal));
     }
 
@@ -228,15 +303,16 @@ public class TypeCasePatternFormGridTests
             var rows = $$"""
 
                   verify "rows" {
-                    ({{Input(position, "Box { In: Inner { A: 1 } }")}}) == 1
+                    ({{Input(position, "Box { In: Inner { A: 1 } }")}}) == {{form.AnswerFor1}}
                     ({{Input(position, "Box { In: Inner { A: 7 } }")}}) == {{form.AnswerFor7}}
                     ({{Input(position, "Other { Z: 3 }")}}) == 0
+                    ({{Input(position, "Pair<Integer> { V: 4 }")}}) == {{form.AnswerForPair}}
                   }
                 """;
             return Function(name, position, form.Pattern, rows, form.Guard);
         }));
         Assert.Equal(
-            forms.SelectMany(form => Enumerable.Range(1, 3).Select(row => $"{NameOf(form)}_rows_Case{row}: Pass")),
+            forms.SelectMany(form => Enumerable.Range(1, 4).Select(row => $"{NameOf(form)}_rows_Case{row}: Pass")),
             ListSlotElementGridTests.RunRows(Sources(union, functions), withActual: true, fullNames: true));
     }
 

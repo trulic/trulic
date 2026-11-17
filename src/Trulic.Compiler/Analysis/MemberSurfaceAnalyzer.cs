@@ -28,6 +28,9 @@ internal static class MemberSurfaceAnalyzer
             foreach (var site in BoundSites.CollectMemberOperations(root, analysis, IsCandidate))
             {
                 if (refusedHeads?.Contains(site.Node.Location) == true) continue;
+                // A name a refused pattern leaves unread has no type to read a
+                // member of; the refusal is the one mistake (§3.5.3).
+                if (ReadsARefusedPatternBinder(site.Node, analysis)) continue;
                 var refusal = RefusalOf(
                     site, module, symbols, analysis, emitContext, temporalMembers,
                     builtInNamesOwnedInCSharp, importedTypesByQualifier);
@@ -120,6 +123,18 @@ internal static class MemberSurfaceAnalyzer
             if (first < 0) first = index;
         }
         return first;
+    }
+
+    /// <summary>Whether the value a member site reads a member of is a
+    /// name that follows from a refused pattern
+    /// (<see cref="TypedModule.FollowsARefusedPattern"/>).</summary>
+    private static bool ReadsARefusedPatternBinder(AstNode node, ModuleAnalysis analysis)
+    {
+        var receiver = node is CallExpr call ? call.Target : node;
+        while (receiver is MemberAccessExpr access)
+            receiver = access.Object;
+        return analysis.Typed.SymbolOf(receiver) is Symbol.ArmBinder binder
+            && analysis.Typed.FollowsARefusedPattern(binder.Binder);
     }
 
     private static bool IsCandidate(AstNode node) => node is

@@ -2621,8 +2621,11 @@ binds the value, `Card` matches it, and `Card { Number: n }` destructures
 it through the case type's fields, also when spelled through its union
 (`Payment.Card { Number: n }`). A type case holds one value and no payload
 of its own, so it has no positional pattern: `Card(c)` and
-`Card(Card { … })` are **`TRULIC2096`** wherever the pattern stands, and the
-message names `Card c`, `Card { … }` and `Card c when …`. Analysis reads
+`Card(Card { … })` are **`TRULIC2096`** wherever the pattern stands, an
+unreachable arm included, and the message names `Card c`, `Card { … }` and
+`Card c when …`. A case written with type arguments has none either:
+`Pair<Integer> p(i)` over `union Hold(Box, Pair<Integer>)` is the same
+error. Analysis reads
 `Card(c)` as `Card c`. A construction builds the case from a value of its
 type, as above, so `Payment.Card { Number: 5 }` is **`TRULIC2070`**: write
 `Card { Number: 5 }` or `Payment.Card(card)`

@@ -3740,6 +3740,33 @@ internal sealed partial class Typer
                 : null;
         }
 
+        /// <summary>The name a binding pattern writes for its case
+        /// (<c>b</c> in <c>Box b(i)</c>) while its case is typed.</summary>
+        private IdentifierExpr? _caseName;
+
+        /// <summary>
+        /// The case of the subject's union that a type case written with its
+        /// type arguments names, and the type it holds (#1241, D8b). A generic
+        /// union's case is spelled at the subject's own instantiation:
+        /// <c>List&lt;Integer&gt;</c> over a <c>Loaded&lt;Integer&gt;</c> is its
+        /// case <c>List&lt;T&gt;</c>, and <c>List&lt;String&gt;</c> there is no
+        /// case.
+        /// </summary>
+        private (Symbol.Variant Case, BoundType? CaseType)? TypeCaseHead(TypeCasePattern pattern, BoundType? subject)
+        {
+            var spelled = UnionCases.NameOf(pattern.Type);
+            var union = subject is null ? null : _analysis.ResolveBaseType(subject)?.Base;
+            var domain = union is null ? null : _analysis.VariantDomainOf(union, typer.InjectionScope);
+            var caseName = domain?.TypeCaseOf(spelled) is not null ? domain.CaseName(spelled) : null;
+            var caseType = caseName is null ? null : _analysis.CaseTypeOf(union!, caseName, typer.InjectionScope);
+            return caseName is not null
+                && (string.Equals(caseName, spelled, StringComparison.Ordinal)
+                    || caseType is not null && _analysis.BindType(pattern.Type) is { } written
+                       && ModuleAnalysis.SameType(written, caseType))
+                ? (new Symbol.Variant(union!, caseName), caseType)
+                : null;
+        }
+
         private bool ComparisonIsUnsupported(BoundType? subject)
         {
             var resolved = subject is null ? null : _analysis.ResolveBaseType(subject)?.Base;
@@ -3784,7 +3811,11 @@ internal sealed partial class Typer
                 // the value the case matches.
                 case BindingPattern binding:
                 {
+                    // `Box b(i)`: the refusal of the positional payload names
+                    // the name written for the case.
+                    _caseName = binding.Case is CallExpr ? binding.Name : null;
                     Pattern(binding.Case, subject, binders, bodySite);
+                    _caseName = null;
                     var held = CaseValueType(binding.Case, subject);
                     _typed.RecordSymbol(binding.Name, new Symbol.ArmBinder(binding.Name.Name, binding.Name));
                     _typed.RecordType(binding.Name, held);
@@ -3858,7 +3889,11 @@ internal sealed partial class Typer
                     return;
                 case CallExpr call:
                 {
-                    var head = typer.ResolvePattern(call.Target, subject);
+                    // `Pair<Integer> p(i)`: the head is a type case written
+                    // with its type arguments.
+                    var head = call.Target is TypeCasePattern generic
+                        ? TypeCaseHead(generic, subject)?.Case
+                        : typer.ResolvePattern(call.Target, subject);
                     if (head is not null) _typed.RecordSymbol(call.Target, head);
                     else Hole(call.Target, typer.UnboundHeadArgument(call.Target) ? null
                         : $"`{TrulicExpressionFormatter.Format(call.Target)}` names nothing here");
@@ -3873,7 +3908,10 @@ internal sealed partial class Typer
                         void Follow(AstNode node)
                         {
                             if (node is IdentifierExpr binder && binders.Contains(binder))
+                            {
                                 _typed.RecordSymbol(binder, new Symbol.ArmBinder(binder.Name, binder));
+                                _typed.RecordRefusedPatternBinder(binder);
+                            }
                             _followers.Add(node);
                             foreach (var child in AstWalk.Children(node))
                                 Follow(child);
@@ -3888,11 +3926,10 @@ internal sealed partial class Typer
                         else
                             foreach (var argument in call.Arguments)
                                 Follow(argument);
-                        if (!_deadArm)
-                        {
-                            Hole(call, PositionalTypeCaseMessage(call, variant), DiagnosticCodes.PositionalVariantArity);
-                            _ownCauses.Add(call);
-                        }
+                        // A rule of the pattern's form, not a misfit of its
+                        // position: an arm the emitter drops is refused too.
+                        Hole(call, PositionalTypeCaseMessage(call, variant), DiagnosticCodes.PositionalVariantArity);
+                        _ownCauses.Add(call);
                         _typed.RecordType(call, subject);
                         return;
                     }
@@ -4071,23 +4108,15 @@ internal sealed partial class Typer
                 // its case `List<T>`, and `List<String>` there is no case.
                 case TypeCasePattern typeCasePattern:
                 {
-                    var spelled = UnionCases.NameOf(typeCasePattern.Type);
-                    var union = subject is null ? null : _analysis.ResolveBaseType(subject)?.Base;
-                    var domain = union is null ? null : _analysis.VariantDomainOf(union, typer.InjectionScope);
-                    var caseName = domain?.TypeCaseOf(spelled) is not null ? domain.CaseName(spelled) : null;
-                    var caseType = caseName is null ? null : _analysis.CaseTypeOf(union!, caseName, typer.InjectionScope);
-                    if (caseName is not null
-                        && (string.Equals(caseName, spelled, StringComparison.Ordinal)
-                            || caseType is not null && _analysis.BindType(typeCasePattern.Type) is { } written
-                               && ModuleAnalysis.SameType(written, caseType)))
+                    if (TypeCaseHead(typeCasePattern, subject) is { } named)
                     {
-                        _typed.RecordSymbol(typeCasePattern, new Symbol.Variant(union!, caseName!));
-                        _typed.RecordType(typeCasePattern, union);
-                        _typed.RecordType(typeCasePattern.Type, caseType);
+                        _typed.RecordSymbol(typeCasePattern, named.Case);
+                        _typed.RecordType(typeCasePattern, named.Case.Owner);
+                        _typed.RecordType(typeCasePattern.Type, named.CaseType);
                     }
                     else
                         Hole(typeCasePattern, subject is null ? null
-                            : $"`{spelled}` is no case of `{subject.Type.Format()}`, so the arm can never match",
+                            : $"`{UnionCases.NameOf(typeCasePattern.Type)}` is no case of `{subject.Type.Format()}`, so the arm can never match",
                             DiagnosticCodes.UnknownVariantPattern);
                     return;
                 }
@@ -4339,11 +4368,17 @@ internal sealed partial class Typer
         /// </summary>
         private string PositionalTypeCaseMessage(CallExpr call, Symbol.Variant variant)
         {
-            var head = TrulicExpressionFormatter.Format(call.Target);
-            var name = call.Arguments is [IdentifierExpr { Name: [>= 'a' and <= 'z', ..] } binder]
-                ? binder.Name
-                : char.ToLowerInvariant(variant.Name[0]).ToString();
-            var record = _analysis.CaseTypeOf(variant.Owner, variant.Name, typer.InjectionScope) is { } caseType
+            var head = call.Target is TypeCasePattern generic
+                ? UnionCases.NameOf(generic.Type)
+                : TrulicExpressionFormatter.Format(call.Target);
+            var name = _caseName?.Name
+                ?? (call.Arguments is [IdentifierExpr { Name: [>= 'a' and <= 'z', ..] } binder]
+                    ? binder.Name
+                    : char.ToLowerInvariant(variant.Name[0]).ToString());
+            // A case written with type arguments has no field pattern
+            // (`Pair<Integer> { … }` names no case).
+            var record = call.Target is not TypeCasePattern
+                && _analysis.CaseTypeOf(variant.Owner, variant.Name, typer.InjectionScope) is { } caseType
                 && _analysis.DeclarationOf(_analysis.ResolveBaseType(caseType)?.Base ?? caseType)
                     is { Declaration: ShapeDecl or EntityDecl };
             return $"`{head}` is a type case of `{variant.Owner.Type.Format()}`, and a type case has no positional pattern; "
