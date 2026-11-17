@@ -872,6 +872,10 @@ internal static class MatchArmSubsumption
         TypeCasePattern typeCase => UnionCases.NameOf(typeCase.Type),
         QualifiedIdentifierExpr q when q.Parts.Count >= 1 => q.Parts[^1],
         CallExpr call => VariantName(call.Target),
+        // A record pattern on a type case written with its type arguments,
+        // `Pair<Integer> { V: 4 }`, names the case as `Pair<Integer> p` does.
+        ConstructExpr { Type: { TypeArgs.Count: > 0 } written } when !written.Name.Contains('.') =>
+            UnionCases.NameOf(written),
         ConstructExpr ctor => ctor.Type.Name.Split('.')[^1],
         _ => null
     };
