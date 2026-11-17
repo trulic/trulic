@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using Trulic.Compiler.Docs;
 
 namespace Trulic.Compiler.CodeGen;
@@ -317,10 +318,20 @@ public static class DocumentationMarkdownEmitter
             sb.Append("> ").Append(page.Link(rationale).Replace("\n", "\n> ")).Append("\n\n");
         }
 
+        // The first screen (#1380, #1384): whether the module's claims hold,
+        // then its public functions, each with its rule, before the
+        // declarations that support them.
+        if (module.Badge is { } badge)
+            sb.Append("**Claims:** ").Append(BadgeText(badge)).Append("\n\n");
+
+        var publicFunctions = module.Functions.Where(d => DeclarationHeadings.Public.Shows(d.Visibility)).ToList();
+        if (publicFunctions.Count > 0)
+            WriteFunctionsSection(page, DeclarationHeadings.Public, publicFunctions);
+
         if (module.Tags.Count > 0)
             WriteTagsSection(sb, module.Tags);
 
-        void WriteDeclarations(DeclarationHeadings headings)
+        void WriteDeclarations(DeclarationHeadings headings, bool functions)
         {
             var types = module.Types.Where(d => headings.Shows(d.Visibility)).ToList();
             if (types.Count > 0)
@@ -350,17 +361,17 @@ public static class DocumentationMarkdownEmitter
             if (entities.Count > 0)
                 WriteEntitiesSection(page, headings, entities);
 
-            var functions = module.Functions.Where(d => headings.Shows(d.Visibility)).ToList();
-            if (functions.Count > 0)
-                WriteFunctionsSection(page, headings, functions);
+            var shown = functions ? module.Functions.Where(d => headings.Shows(d.Visibility)).ToList() : [];
+            if (shown.Count > 0)
+                WriteFunctionsSection(page, headings, shown);
         }
 
-        WriteDeclarations(DeclarationHeadings.Public);
+        WriteDeclarations(DeclarationHeadings.Public, functions: false);
         if (HasPrivate(module))
         {
             sb.Append("## Private\n\n");
             sb.Append("Only this module uses these declarations: another module cannot import them, and the host cannot call or name them.\n\n");
-            WriteDeclarations(DeclarationHeadings.PrivateOnes);
+            WriteDeclarations(DeclarationHeadings.PrivateOnes, functions: true);
         }
 
         // The module's figure, once (#1382): the trust report does not repeat it.
@@ -524,7 +535,7 @@ public static class DocumentationMarkdownEmitter
             sb.Append("<a id=\"").Append(check.Anchor.Substring(1)).Append("\"></a>")
               .Append('`').Append(check.Label).Append("` ");
         }
-        sb.Append('`').Append(EscapePipe(check.Condition)).Append("` rejects `").Append(EscapePipe(check.Rejects)).Append('`');
+        sb.Append('`').Append(check.Condition).Append("` rejects `").Append(check.Rejects).Append('`');
         if (check.Because is not null)
             sb.Append(" — ").Append(EscapePipe(page.Link(check.Because)));
         sb.Append('\n');
@@ -825,6 +836,9 @@ public static class DocumentationMarkdownEmitter
             if (f.Fulfills.Count > 0)
                 sb.Append("**Fulfills:** ").Append(page.References(f.Fulfills)).Append("\n\n");
 
+            if (f.Rule is { } rule)
+                WriteRule(page, rule, page.Module + "." + f.Name);
+
             if (f.Verifications.Count > 0)
             {
                 sb.Append("**Verified behaviors:**\n\n");
@@ -838,7 +852,7 @@ public static class DocumentationMarkdownEmitter
             {
                 sb.Append("**Verified through callers:** ").Append(EscapePipe(callers.Summary)).Append("\n\n");
                 foreach (var quote in callers.Quotes)
-                    sb.Append("- `").Append(EscapePipe(quote)).Append("`\n");
+                    sb.Append("- `").Append(quote).Append("`\n");
                 sb.Append('\n');
             }
 
@@ -847,6 +861,95 @@ public static class DocumentationMarkdownEmitter
 
             WriteEvidence(page, f.Name, function: true);
         }
+    }
+
+    /// <summary>
+    /// The rule of a function (#1384), above its examples. A formula is
+    /// code; a table and the cases of a match are tables whose last column
+    /// names the rows that took each outcome, when the build ran them; any
+    /// other body is its source, collapsed.
+    /// </summary>
+    private static void WriteRule(Page page, DocRule rule, string owner)
+    {
+        var sb = page.Builder;
+        var measured = page.Links.Measured(owner);
+        switch (rule)
+        {
+            case DocRule.Formula { Text: var text } when !ValueText(text).Contains('\n'):
+                sb.Append("**Rule:** `").Append(ValueText(text)).Append("`\n\n");
+                break;
+            case DocRule.Formula formula:
+                sb.Append("**Rule:**\n\n");
+                WriteCode(sb, ValueText(formula.Text));
+                break;
+            case DocRule.Table table:
+                sb.Append("**Rule:** decision table\n\n");
+                WriteTable(sb,
+                    [.. table.Columns.Select(column => (CodeCell(column), "---", false)), ("result", "---", false), ("shown by", "---", true)],
+                    [.. table.Rows.Select(row => (IReadOnlyList<string?>)
+                        [.. row.Cells.Select(CodeCell), CodeCell(row.Result), measured ? ShownBy(page, row.Outcome) : null])]);
+                if (!measured)
+                    sb.Append("_No run joined these rows to examples._\n\n");
+                break;
+            case DocRule.Cases cases:
+                sb.Append("**Rule:** cases of ").Append(CodeSpan(cases.Subject)).Append("\n\n");
+                WriteTable(sb,
+                    [("case", "---", false), ("when", "---", true), ("result", "---", false), ("shown by", "---", true)],
+                    [.. cases.Arms.Select(arm => new[]
+                    {
+                        CodeCell(arm.Pattern),
+                        arm.Guard is null ? null : CodeCell(arm.Guard),
+                        CodeCell(arm.Result),
+                        measured ? ShownBy(page, arm.Outcome) : null,
+                    })]);
+                if (!measured)
+                    sb.Append("_No run joined these cases to examples._\n\n");
+                break;
+            case DocRule.Source source:
+                sb.Append("**Rule:**\n\n").Append(MarkdownHtml.SourceOpen).Append("\n\n");
+                WriteCode(sb, ValueText(source.Body));
+                sb.Append(MarkdownHtml.SourceClose).Append("\n\n");
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(rule), rule, "not a rule");
+        }
+    }
+
+    /// <summary>A rule's value as code in a table cell: its lines joined by spaces.</summary>
+    private static string CodeCell(DocValue value) => CodeSpan(value, tableCell: true);
+
+    private static string CodeSpan(DocValue value, bool tableCell = false)
+    {
+        var text = Regex.Replace(ValueText(value), @"\s*\n\s*", " ");
+        return "`" + (tableCell ? EscapePipe(text) : text) + "`";
+    }
+
+    /// <summary>Source as a fenced block whose fence no line of the source can close.</summary>
+    private static void WriteCode(StringBuilder sb, string code)
+    {
+        var longest = Regex.Matches(code, "`+").Cast<Match>().Select(run => run.Length).DefaultIfEmpty(0).Max();
+        var fence = new string('`', Math.Max(3, longest + 1));
+        sb.Append(fence).Append("trulic\n").Append(code).Append('\n').Append(fence).Append("\n\n");
+    }
+
+    /// <summary>
+    /// The rows that took a rule's outcome, linked to each row; then each
+    /// claim that proved or sampled it, which runs no row. An outcome no row
+    /// took says so, and one the build recorded no outcome for (a case the
+    /// emitted code drops) says that instead.
+    /// </summary>
+    private static string ShownBy(Page page, DocOutcomeId outcome)
+    {
+        if (page.Links.Outcome(outcome) is not { } measured)
+            return "no outcome recorded";
+        var rows = measured.References.Where(reference => reference.Kind == DocEvidenceReferenceKind.Row)
+            .Select(reference => EvidenceReference(page, reference)).ToList();
+        var claims = measured.References.Where(reference => reference.Kind != DocEvidenceReferenceKind.Row)
+            .Select(reference => EvidenceReference(page, reference)).ToList();
+        var shown = rows.Count > 0
+            ? string.Join(", ", rows) + (measured.Evidence == DocCoverageKind.UnverifiedOnly ? " (unverified)" : "")
+            : measured.Evidence == DocCoverageKind.Dead ? "no row; proved unreachable" : "no row";
+        return claims.Count == 0 ? shown : shown + "; " + string.Join(", ", claims);
     }
 
     /// <summary>Each verify block with its outcome and references, then its
@@ -1006,7 +1109,7 @@ public static class DocumentationMarkdownEmitter
         WriteBuiltFrom(sb, graph);
         if (graph.Init is { Count: > 0 } record)
             sb.Append("**Initial record:** ")
-              .Append(string.Join(", ", record.Select(assignment => $"`{EscapePipe(assignment.Path + ": " + assignment.Value)}`")))
+              .Append(string.Join(", ", record.Select(assignment => $"`{assignment.Path + ": " + assignment.Value}`")))
               .Append("\n\n");
         if (graph.WholeRecord)
             WriteRecordCommands(sb, graph.Commands);
@@ -1251,14 +1354,14 @@ public static class DocumentationMarkdownEmitter
     private static string? NotAllowedSentence(DocNotAllowed? notAllowed) => notAllowed switch
     {
         null => null,
-        { State: { } state } => $"`{notAllowed.Command}` is not allowed while `{EscapePipe(state)}`",
-        _ => $"`{notAllowed.Command}` is not allowed on `{EscapePipe(notAllowed.Record ?? "")}`",
+        { State: { } state } => $"`{notAllowed.Command}` is not allowed while `{state}`",
+        _ => $"`{notAllowed.Command}` is not allowed on `{notAllowed.Record ?? ""}`",
     };
 
     /// <summary>
     /// A row as a single-line Markdown bullet body: its inputs as code, its
     /// expectation as written, and the type of each value whose text does
-    /// not name it (#1241, D5). Each <c>|</c> is escaped so table cells survive.
+    /// not name it (#1241, D5). Code spans retain their literal text.
     /// </summary>
     private static string FormatVerifyAssertion(DocAssertion assertion)
     {
@@ -1268,9 +1371,9 @@ public static class DocumentationMarkdownEmitter
         var inputBlock = assertion.From is { } from
             ? $"{inputs[0]} from {from}"
             : inputs.Count == 1 ? inputs[0] : $"({string.Join(", ", inputs)})";
-        var inferred = assertion.Inferred.Select(value => $"`{EscapePipe(value.Value)}: {value.Type}`").Distinct(StringComparer.Ordinal).ToList();
+        var inferred = assertion.Inferred.Select(value => $"`{value.Value}: {value.Type}`").Distinct(StringComparer.Ordinal).ToList();
         var suffix = inferred.Count == 0 ? "" : " — inferred: " + string.Join(", ", inferred);
-        return $"`{EscapePipe(inputBlock)}` {EscapePipe(FormatExpected(assertion.Expected))}{suffix}";
+        return $"`{inputBlock}` {EscapePipe(FormatExpected(assertion.Expected))}{suffix}";
     }
 
     /// <summary>

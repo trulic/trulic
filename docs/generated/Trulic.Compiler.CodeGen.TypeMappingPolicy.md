@@ -17,33 +17,58 @@
 > Compiled into Trulic.Compiler through the checked-in bootstrap
 > snapshot (ADR-0018).
 
+**Claims:** verified
+
 ## Functions
 
 ### `pure CsType(name: String): String`
 
 The C# type a Trulic scalar type name emits as.
 
+**Rule:** cases of `name`
+
+| case | result | shown by |
+|---|---|---|
+| `"Integer"` | `"long"` | ["Scalar ABI mapping", row 1](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/CsType/verify/1/row/1) |
+| `"Decimal"` | `"decimal"` | ["Scalar ABI mapping", row 2](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/CsType/verify/1/row/2) |
+| `"Rational"` | `"Trulic.Runtime.Rational"` | ["Scalar ABI mapping", row 3](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/CsType/verify/1/row/3) |
+| `"String"` | `"string"` | ["Scalar ABI mapping", row 4](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/CsType/verify/1/row/4) |
+| `"Boolean"` | `"bool"` | ["Scalar ABI mapping", row 5](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/CsType/verify/1/row/5) |
+| `"Uuid"` | `"Guid"` | ["Scalar ABI mapping", row 6](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/CsType/verify/1/row/6) |
+| `"Instant"` | `"DateTimeOffset"` | ["Scalar ABI mapping", row 7](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/CsType/verify/1/row/7) |
+| `"LocalDateTime"` | `"System.DateTime"` | ["Scalar ABI mapping", row 8](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/CsType/verify/1/row/8) |
+| `"Date"` | `"DateOnly"` | ["Scalar ABI mapping", row 9](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/CsType/verify/1/row/9) |
+| `"Time"` | `"TimeOnly"` | ["Scalar ABI mapping", row 10](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/CsType/verify/1/row/10) |
+| `"Duration"` | `"TimeSpan"` | ["Scalar ABI mapping", row 11](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/CsType/verify/1/row/11) |
+| `"CalendarDuration"` | `"Trulic.Runtime.CalendarDuration"` | ["Scalar ABI mapping", row 12](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/CsType/verify/1/row/12) |
+| `"DayOfWeek"` | `"Trulic.Runtime.DayOfWeek"` | ["Scalar ABI mapping", row 13](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/CsType/verify/1/row/13) |
+| `"Zone"` | `"Trulic.Runtime.Zone"` | ["Scalar ABI mapping", row 14](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/CsType/verify/1/row/14) |
+| `"Collation"` | `"Trulic.Runtime.Collation"` | ["Scalar ABI mapping", row 15](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/CsType/verify/1/row/15) |
+| `"Void"` | `"void"` | ["Scalar ABI mapping", row 16](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/CsType/verify/1/row/16) |
+| `"Bytes"` | `"TrulicBytes"` | ["Scalar ABI mapping", row 17](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/CsType/verify/1/row/17) |
+| `_` | `name` | ["Scalar ABI mapping", row 18](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/CsType/verify/1/row/18) |
+
 **Verified behaviors:**
 
 - **Scalar ABI mapping** _[verified]_
-  - `"Integer"` == "long"
-  - `"Decimal"` == "decimal"
-  - `"Rational"` == "Trulic.Runtime.Rational"
-  - `"String"` == "string"
-  - `"Boolean"` == "bool"
-  - `"Uuid"` == "Guid"
-  - `"Instant"` == "DateTimeOffset"
-  - `"LocalDateTime"` == "System.DateTime"
-  - `"Date"` == "DateOnly"
-  - `"Time"` == "TimeOnly"
-  - `"Duration"` == "TimeSpan"
-  - `"CalendarDuration"` == "Trulic.Runtime.CalendarDuration"
-  - `"DayOfWeek"` == "Trulic.Runtime.DayOfWeek"
-  - `"Zone"` == "Trulic.Runtime.Zone"
-  - `"Collation"` == "Trulic.Runtime.Collation"
-  - `"Void"` == "void"
-  - `"Bytes"` == "TrulicBytes"
-  - `"Invoice"` == "Invoice"
+  - <a id="/functions/CsType/verify/1/row/1"></a>`"Integer"` == "long"
+  - <a id="/functions/CsType/verify/1/row/2"></a>`"Decimal"` == "decimal"
+  - <a id="/functions/CsType/verify/1/row/3"></a>`"Rational"` == "Trulic.Runtime.Rational"
+  - <a id="/functions/CsType/verify/1/row/4"></a>`"String"` == "string"
+  - <a id="/functions/CsType/verify/1/row/5"></a>`"Boolean"` == "bool"
+  - <a id="/functions/CsType/verify/1/row/6"></a>`"Uuid"` == "Guid"
+  - <a id="/functions/CsType/verify/1/row/7"></a>`"Instant"` == "DateTimeOffset"
+  - <a id="/functions/CsType/verify/1/row/8"></a>`"LocalDateTime"` == "System.DateTime"
+  - <a id="/functions/CsType/verify/1/row/9"></a>`"Date"` == "DateOnly"
+  - <a id="/functions/CsType/verify/1/row/10"></a>`"Time"` == "TimeOnly"
+  - <a id="/functions/CsType/verify/1/row/11"></a>`"Duration"` == "TimeSpan"
+  - <a id="/functions/CsType/verify/1/row/12"></a>`"CalendarDuration"` == "Trulic.Runtime.CalendarDuration"
+  - <a id="/functions/CsType/verify/1/row/13"></a>`"DayOfWeek"` == "Trulic.Runtime.DayOfWeek"
+  - <a id="/functions/CsType/verify/1/row/14"></a>`"Zone"` == "Trulic.Runtime.Zone"
+  - <a id="/functions/CsType/verify/1/row/15"></a>`"Collation"` == "Trulic.Runtime.Collation"
+  - <a id="/functions/CsType/verify/1/row/16"></a>`"Void"` == "void"
+  - <a id="/functions/CsType/verify/1/row/17"></a>`"Bytes"` == "TrulicBytes"
+  - <a id="/functions/CsType/verify/1/row/18"></a>`"Invoice"` == "Invoice"
 
 **Evidence:** 18 outcomes · 18 by rows · CC 18
 
@@ -54,27 +79,44 @@ The C# type a Trulic scalar type name emits as.
 Whether the runtime type for a built-in scalar implements IComparable.
 Bytes stays orderless although its host wrapper could gain unrelated members.
 
+**Rule:** cases of `name`
+
+| case | result | shown by |
+|---|---|---|
+| `"Integer"` | `true` | ["orderable runtime scalars", row 1](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/IsOrderable/verify/1/row/1) |
+| `"Decimal"` | `true` | ["orderable runtime scalars", row 2](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/IsOrderable/verify/1/row/2) |
+| `"Rational"` | `true` | ["orderable runtime scalars", row 3](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/IsOrderable/verify/1/row/3) |
+| `"String"` | `true` | ["orderable runtime scalars", row 4](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/IsOrderable/verify/1/row/4) |
+| `"Boolean"` | `true` | ["orderable runtime scalars", row 5](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/IsOrderable/verify/1/row/5) |
+| `"Uuid"` | `true` | ["orderable runtime scalars", row 6](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/IsOrderable/verify/1/row/6) |
+| `"Instant"` | `true` | ["orderable runtime scalars", row 7](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/IsOrderable/verify/1/row/7) |
+| `"LocalDateTime"` | `true` | ["orderable runtime scalars", row 8](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/IsOrderable/verify/1/row/8) |
+| `"Date"` | `true` | ["orderable runtime scalars", row 9](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/IsOrderable/verify/1/row/9) |
+| `"Time"` | `true` | ["orderable runtime scalars", row 10](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/IsOrderable/verify/1/row/10) |
+| `"Duration"` | `true` | ["orderable runtime scalars", row 11](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/IsOrderable/verify/1/row/11) |
+| `_` | `false` | ["orderable runtime scalars", row 12](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/IsOrderable/verify/1/row/12), ["orderable runtime scalars", row 13](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/IsOrderable/verify/1/row/13), ["orderable runtime scalars", row 14](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/IsOrderable/verify/1/row/14), ["orderable runtime scalars", row 15](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/IsOrderable/verify/1/row/15), ["orderable runtime scalars", row 16](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/IsOrderable/verify/1/row/16), ["orderable runtime scalars", row 17](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/IsOrderable/verify/1/row/17), ["orderable runtime scalars", row 18](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/IsOrderable/verify/1/row/18) |
+
 **Verified behaviors:**
 
 - **orderable runtime scalars** _[verified]_
-  - `"Integer"` == true
-  - `"Decimal"` == true
-  - `"Rational"` == true
-  - `"String"` == true
-  - `"Boolean"` == true
-  - `"Uuid"` == true
-  - `"Instant"` == true
-  - `"LocalDateTime"` == true
-  - `"Date"` == true
-  - `"Time"` == true
-  - `"Duration"` == true
-  - `"Bytes"` == false
-  - `"Locale"` == false
-  - `"DayOfWeek"` == false
-  - `"Zone"` == false
-  - `"CalendarDuration"` == false
-  - `"Collation"` == false
-  - `"ExternFault"` == false
+  - <a id="/functions/IsOrderable/verify/1/row/1"></a>`"Integer"` == true
+  - <a id="/functions/IsOrderable/verify/1/row/2"></a>`"Decimal"` == true
+  - <a id="/functions/IsOrderable/verify/1/row/3"></a>`"Rational"` == true
+  - <a id="/functions/IsOrderable/verify/1/row/4"></a>`"String"` == true
+  - <a id="/functions/IsOrderable/verify/1/row/5"></a>`"Boolean"` == true
+  - <a id="/functions/IsOrderable/verify/1/row/6"></a>`"Uuid"` == true
+  - <a id="/functions/IsOrderable/verify/1/row/7"></a>`"Instant"` == true
+  - <a id="/functions/IsOrderable/verify/1/row/8"></a>`"LocalDateTime"` == true
+  - <a id="/functions/IsOrderable/verify/1/row/9"></a>`"Date"` == true
+  - <a id="/functions/IsOrderable/verify/1/row/10"></a>`"Time"` == true
+  - <a id="/functions/IsOrderable/verify/1/row/11"></a>`"Duration"` == true
+  - <a id="/functions/IsOrderable/verify/1/row/12"></a>`"Bytes"` == false
+  - <a id="/functions/IsOrderable/verify/1/row/13"></a>`"Locale"` == false
+  - <a id="/functions/IsOrderable/verify/1/row/14"></a>`"DayOfWeek"` == false
+  - <a id="/functions/IsOrderable/verify/1/row/15"></a>`"Zone"` == false
+  - <a id="/functions/IsOrderable/verify/1/row/16"></a>`"CalendarDuration"` == false
+  - <a id="/functions/IsOrderable/verify/1/row/17"></a>`"Collation"` == false
+  - <a id="/functions/IsOrderable/verify/1/row/18"></a>`"ExternFault"` == false
 
 **Evidence:** 12 outcomes · 12 by rows · CC 12
 
@@ -83,6 +125,8 @@ Bytes stays orderless although its host wrapper could gain unrelated members.
 ### `pure NeedsFieldConverter(name: String, opaque: Boolean): Boolean`
 
 Field types that need Trulic wire handling or exact numeric validation.
+
+**Rule:** `opaque || name == "Map" || name == "Rational" || name == "Decimal"`
 
 **Verified behaviors:**
 

@@ -97,7 +97,7 @@ public class DocPagePresentationTests
 
     private static DocOutcomeEvidence Outcome(DocCoverageKind kind, int ordinal = 0, bool requiresEvidence = true,
         int line = 1, int column = 1, params DocEvidenceReference[] references) =>
-        new(line, column, "If", ordinal, kind, requiresEvidence, references);
+        new(new DocOutcomeId("Probe.Page.Owner", line, column, BranchSiteKind.If, ordinal), kind, requiresEvidence, references);
 
     private static DocMutationVariant Variant(string owner, DocMutationVerdict verdict, int occurrence) =>
         new(owner, [owner], "ArithmeticSwap", "+ -> -", occurrence, verdict, null, null, null, null, null, null);
@@ -147,6 +147,21 @@ public class DocPagePresentationTests
         Assert.Empty(diagnostics);
         Assert.Equal("""
             # Module: Probe.Page
+
+            ## Functions
+
+            ### `pure Double(n: Integer): Integer`
+
+            **Rule:** `n + n`
+
+            **Verified behaviors:**
+
+            - **doubles** _[not run]_
+              - `2` == 4
+
+            **Evidence:** no decision · CC 1
+
+            **Mutation:** 2 variants · 1 by rows · 1 by analysis
 
             ## Types
 
@@ -260,19 +275,6 @@ public class DocPagePresentationTests
             - checks: 1 outcomes · 1 dead · CC 2; mutation: not measured
             - `Pay()`: 1 outcomes · 1 by rows · CC 1; mutation: no variants
             - `Pay(note: String)`: 1 outcomes · 1 without evidence (1 plain; no row owed) · CC 1; mutation: no variants
-
-            ## Functions
-
-            ### `pure Double(n: Integer): Integer`
-
-            **Verified behaviors:**
-
-            - **doubles** _[not run]_
-              - `2` == 4
-
-            **Evidence:** no decision · CC 1
-
-            **Mutation:** 2 variants · 1 by rows · 1 by analysis
 
             ## Module evidence
 
@@ -614,12 +616,12 @@ public class DocPagePresentationTests
         // reference names carries one.
         Assert.Equal(new[]
         {
+            "  - <a id=\"/functions/Rate/verify/1/row/1\"></a>`0.5` == 0.5",
+            "- <a id=\"/functions/Rate/forall/1\"></a>**doubling is even** _[not run]_ — `forall (n)`",
             "  - <a id=\"/types/Rate/verify/1/row/2\"></a>`0.5` == 0.5",
             "  - <a id=\"/unions/Light/verify/1/row/1\"></a>`Flip(Off)` == Light.On",
             "  - <a id=\"/unions/Light/verify/1/row/2\"></a>`Flip(On)` == Light.Off",
-            "  - <a id=\"/functions/Rate/verify/1/row/1\"></a>`0.5` == 0.5",
-            "- <a id=\"/functions/Rate/forall/1\"></a>**doubling is even** _[not run]_ — `forall (n)`",
-        }, pages["Probe.Links.md"].Split('\n').Where(line => line.Contains("<a id=", StringComparison.Ordinal)));
+        },pages["Probe.Links.md"].Split('\n').Where(line => line.Contains("<a id=", StringComparison.Ordinal)));
         Assert.Equal(new[]
         {
             "  - <a id=\"/functions/Use/verify/1/row/1\"></a>`1` == 1",

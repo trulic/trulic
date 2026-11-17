@@ -13,6 +13,8 @@
 > because an extern module may hold only extern declarations, error types
 > and unions (ADR-0001); Standard.Security imports these.
 
+**Claims:** verified
+
 ## Types
 
 ### `Sha256Digest`

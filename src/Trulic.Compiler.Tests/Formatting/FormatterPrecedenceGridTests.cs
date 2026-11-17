@@ -1279,6 +1279,12 @@ public class FormatterPrecedenceGridTests
             ["BuildArmLine"] = NoCell + "it quotes one arm in a diagnostic message (TRULIC3005), and "
                 + "prints its pattern, guard and body through BuildPattern and Expr, which the "
                 + "match-arm cells cross; OutcomeObligationTests pin the quoted arms",
+            ["BuildPatternDoc"] = NoCell + "it hands one pattern of a function's rule to BuildPattern for the "
+                + "docs (#1384), and the pattern cells cross BuildPattern; DocFunctionRuleTests reads each "
+                + "rule text back through the formatter",
+            ["BuildArmBodyDoc"] = NoCell + "it hands one case body of a function's rule to BuildBlock or "
+                + "BuildStatement for the docs (#1384), and the match-arm cells cross both; "
+                + "DocFunctionRuleTests reads each rule text back through the formatter",
         }.AsReadOnly();
 
     /// <summary>

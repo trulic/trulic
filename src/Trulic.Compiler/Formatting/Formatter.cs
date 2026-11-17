@@ -113,6 +113,24 @@ public static class Formatter
         return DocPrinter.Print(doc, options).Replace("\r\n", "\n").TrimEnd('\n');
     }
 
+    /// <summary>A table row's or a match arm's pattern as canonical source
+    /// (<c>&gt;= 100.00</c>), at the default options.</summary>
+    internal static string FormatPattern(Ast.AstNode pattern) => FormatDefault(builder => builder.BuildPatternDoc(pattern));
+
+    /// <summary>A block as canonical source, braces included, at the default options.</summary>
+    internal static string FormatBlock(Ast.Block block) => FormatDefault(builder => builder.BuildBlockDoc(block));
+
+    /// <summary>A match arm's whole body as canonical source: its block, or
+    /// its expression or statement without a semicolon. <see cref="FormatMatchArm"/>
+    /// abbreviates a block; this does not.</summary>
+    internal static string FormatArmBody(Ast.AstNode body) => FormatDefault(builder => builder.BuildArmBodyDoc(body));
+
+    private static string FormatDefault(System.Func<DocBuilder, Doc> build)
+    {
+        var cursor = new TriviaCursor(System.Array.Empty<TriviaToken>(), System.Array.Empty<Token>());
+        return DocPrinter.Print(build(new DocBuilder(cursor)), FormattingOptions.Default).Replace("\r\n", "\n").TrimEnd('\n');
+    }
+
     /// <summary>A match arm as one line of canonical source
     /// (<c>&gt;= 0 =&gt; "small"</c>); a block body reads <c>{ … }</c>.</summary>
     public static string FormatMatchArm(Ast.MatchArm arm) => FormatLine(builder => builder.BuildArmLine(arm));

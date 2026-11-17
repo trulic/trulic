@@ -11,6 +11,454 @@
 > in C#; this module decides only which type an operator denotes. Compiled
 > into Trulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).
 
+**Claims:** verified
+
+## Functions
+
+### `pure WidthOf(name: String): NumericWidth`
+
+The width of a numeric scalar name, and the single owner of which names
+are numbers.
+
+**Rule:** cases of `name`
+
+| case | result | shown by |
+|---|---|---|
+| `"Integer"` | `NumericWidth.Whole` | ["numeric names", row 1](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/IsNumeric/verify/1/row/1), ["duration factor", row 1](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/ScaledDuration/verify/1/row/1), ["temporal arithmetic", row 6](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/6), ["temporal arithmetic", row 7](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/7), ["numeric widths", row 1](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/WidthOf/verify/1/row/1) |
+| `"Decimal"` | `NumericWidth.Real` | ["numeric names", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/IsNumeric/verify/1/row/2), ["duration factor", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/ScaledDuration/verify/1/row/2), ["temporal arithmetic", row 15](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/15), ["temporal arithmetic", row 17](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/17), ["numeric widths", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/WidthOf/verify/1/row/2) |
+| `"Rational"` | `NumericWidth.Real` | ["numeric widths", row 3](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/WidthOf/verify/1/row/3) |
+| `_` | `NumericWidth.NotNumeric` | ["numeric names", row 3](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/IsNumeric/verify/1/row/3), ["duration factor", row 3](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/ScaledDuration/verify/1/row/3), ["temporal arithmetic", row 16](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/16), ["numeric widths", row 4](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/WidthOf/verify/1/row/4), ["numeric widths", row 5](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/WidthOf/verify/1/row/5) |
+
+**Verified behaviors:**
+
+- **numeric widths** _[verified]_
+  - <a id="/functions/WidthOf/verify/1/row/1"></a>`"Integer"` == NumericWidth.Whole
+  - <a id="/functions/WidthOf/verify/1/row/2"></a>`"Decimal"` == NumericWidth.Real
+  - <a id="/functions/WidthOf/verify/1/row/3"></a>`"Rational"` == NumericWidth.Real
+  - <a id="/functions/WidthOf/verify/1/row/4"></a>`"String"` == NumericWidth.NotNumeric
+  - <a id="/functions/WidthOf/verify/1/row/5"></a>`"Duration"` == NumericWidth.NotNumeric
+
+**Evidence:** 4 outcomes · 4 by rows · CC 4
+
+**Mutation:** 4 variants · 4 by rows
+
+### `pure IsNumeric(name: String): Boolean`
+
+Whether the name is one of the numeric scalars.
+
+**Rule:** cases of `WidthOf(name)`
+
+| case | result | shown by |
+|---|---|---|
+| `NotNumeric` | `false` | ["numeric names", row 3](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/IsNumeric/verify/1/row/3) |
+| `_` | `true` | ["numeric names", row 1](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/IsNumeric/verify/1/row/1), ["numeric names", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/IsNumeric/verify/1/row/2) |
+
+**Verified behaviors:**
+
+- **numeric names** _[verified]_
+  - <a id="/functions/IsNumeric/verify/1/row/1"></a>`"Integer"` == true
+  - <a id="/functions/IsNumeric/verify/1/row/2"></a>`"Decimal"` == true
+  - <a id="/functions/IsNumeric/verify/1/row/3"></a>`"Boolean"` == false
+
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** 2 variants · 2 by rows
+
+### `pure IsOrderingOperator(op: String): Boolean`
+
+The operators that ask for an ordering, so the arithmetic tables, the
+analyzers that read them and the row rule ask one set (#908).
+
+**Rule:** cases of `op`
+
+| case | result | shown by |
+|---|---|---|
+| `"<"` | `true` | ["ordering operators", row 1](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/IsOrderingOperator/verify/1/row/1), ["numeric arithmetic", row 8](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/8), ["ordering result", row 1](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/OrderingResult/verify/1/row/1), ["temporal arithmetic", row 10](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/10), ["temporal arithmetic", row 11](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/11), ["temporal arithmetic", row 8](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/8), ["text arithmetic", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TextResult/verify/1/row/2), ["timeline order result", row 1](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TimelineOrderResult/verify/1/row/1), ["timeline order result", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TimelineOrderResult/verify/1/row/2), ["timeline order result", row 3](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TimelineOrderResult/verify/1/row/3) |
+| `"<="` | `true` | ["ordering operators", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/IsOrderingOperator/verify/1/row/2) |
+| `">"` | `true` | ["ordering operators", row 3](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/IsOrderingOperator/verify/1/row/3) |
+| `">="` | `true` | ["ordering operators", row 4](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/IsOrderingOperator/verify/1/row/4), ["numeric arithmetic", row 9](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/9), ["temporal arithmetic", row 9](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/9), ["text arithmetic", row 3](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TextResult/verify/1/row/3) |
+| `_` | `false` | ["ordering operators", row 5](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/IsOrderingOperator/verify/1/row/5), ["ordering operators", row 6](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/IsOrderingOperator/verify/1/row/6), ["numeric arithmetic", row 10](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/10), ["ordering result", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/OrderingResult/verify/1/row/2), ["temporal arithmetic", row 12](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/12), ["temporal arithmetic", row 13](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/13), ["temporal arithmetic", row 14](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/14), ["temporal arithmetic", row 18](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/18), ["temporal arithmetic", row 19](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/19), ["text arithmetic", row 4](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TextResult/verify/1/row/4), ["text arithmetic", row 5](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TextResult/verify/1/row/5), ["timeline order result", row 4](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TimelineOrderResult/verify/1/row/4) |
+
+**Verified behaviors:**
+
+- **ordering operators** _[verified]_
+  - <a id="/functions/IsOrderingOperator/verify/1/row/1"></a>`"<"` == true
+  - <a id="/functions/IsOrderingOperator/verify/1/row/2"></a>`"<="` == true
+  - <a id="/functions/IsOrderingOperator/verify/1/row/3"></a>`">"` == true
+  - <a id="/functions/IsOrderingOperator/verify/1/row/4"></a>`">="` == true
+  - <a id="/functions/IsOrderingOperator/verify/1/row/5"></a>`"=="` == false
+  - <a id="/functions/IsOrderingOperator/verify/1/row/6"></a>`"+"` == false
+
+**Evidence:** 5 outcomes · 5 by rows · CC 5
+
+**Mutation:** 5 variants · 5 by rows
+
+### `pure NumericResult(op: String, left: NumericKind, right: NumericKind): ArithmeticResult`
+
+What an operator over two numeric scalars denotes (#882). Every pairing
+carries +, -, *, / and ordering. Division and arithmetic with any
+fractional operand denote Rational; Integer-only +, -, * stay checked.
+
+**Rule:** cases of `op`
+
+| case | result | shown by |
+|---|---|---|
+| `"/"` | `ArithmeticResult.Denotes("Rational")` | ["numeric arithmetic", row 1](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/1) |
+| `"+"` | `SumResult(left, right)` | ["numeric arithmetic", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/2), ["numeric arithmetic", row 5](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/5) |
+| `"-"` | `SumResult(left, right)` | ["numeric arithmetic", row 3](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/3), ["numeric arithmetic", row 6](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/6) |
+| `"*"` | `SumResult(left, right)` | ["numeric arithmetic", row 4](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/4), ["numeric arithmetic", row 7](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/7) |
+| `_` | `OrderingResult(op)` | ["numeric arithmetic", row 10](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/10), ["numeric arithmetic", row 8](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/8), ["numeric arithmetic", row 9](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/9) |
+
+**Verified behaviors:**
+
+- **numeric arithmetic** _[verified]_
+  - <a id="/functions/NumericResult/verify/1/row/1"></a>`(op: "/", left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Rational")
+  - <a id="/functions/NumericResult/verify/1/row/2"></a>`(op: "+", left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Integer")
+  - <a id="/functions/NumericResult/verify/1/row/3"></a>`(op: "-", left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Integer")
+  - <a id="/functions/NumericResult/verify/1/row/4"></a>`(op: "*", left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Integer")
+  - <a id="/functions/NumericResult/verify/1/row/5"></a>`(op: "+", left: NumericKind.Decimal, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Rational")
+  - <a id="/functions/NumericResult/verify/1/row/6"></a>`(op: "-", left: NumericKind.Integer, right: NumericKind.Decimal)` == ArithmeticResult.Denotes("Rational")
+  - <a id="/functions/NumericResult/verify/1/row/7"></a>`(op: "*", left: NumericKind.Integer, right: NumericKind.Decimal)` == ArithmeticResult.Denotes("Rational")
+  - <a id="/functions/NumericResult/verify/1/row/8"></a>`(op: "<", left: NumericKind.Integer, right: NumericKind.Decimal)` == ArithmeticResult.Denotes("Boolean")
+  - <a id="/functions/NumericResult/verify/1/row/9"></a>`(op: ">=", left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Boolean")
+  - <a id="/functions/NumericResult/verify/1/row/10"></a>`(op: "%", left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Refused
+
+**Evidence:** 5 outcomes · 5 by rows · CC 5
+
+**Mutation:** 4 variants · 4 equivalent (Sampled)
+
+### `pure SumResult(left: NumericKind, right: NumericKind): ArithmeticResult`
+
+The type a sum, difference or product over two numbers denotes.
+
+**Rule:**
+
+<details><summary>Source</summary>
+
+```trulic
+{
+    if (left == NumericKind.Decimal || right == NumericKind.Decimal) {
+        return ArithmeticResult.Denotes("Rational");
+    }
+    return ArithmeticResult.Denotes("Integer");
+}
+```
+
+</details>
+
+**Verified behaviors:**
+
+- **sum result** _[verified]_
+  - `(left: NumericKind.Decimal, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Rational")
+  - `(left: NumericKind.Integer, right: NumericKind.Decimal)` == ArithmeticResult.Denotes("Rational")
+  - `(left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Integer")
+
+**Evidence:** 6 outcomes · 6 by rows · CC 3
+
+**Mutation:** 7 variants · 6 by rows · 1 equivalent (Sampled)
+
+### `pure OrderingResult(op: String): ArithmeticResult`
+
+Boolean for an ordering, refused for every other operator.
+
+**Rule:**
+
+<details><summary>Source</summary>
+
+```trulic
+{
+    if (IsOrderingOperator(op)) {
+        return ArithmeticResult.Denotes("Boolean");
+    }
+    return ArithmeticResult.Refused;
+}
+```
+
+</details>
+
+**Verified behaviors:**
+
+- **ordering result** _[verified]_
+  - <a id="/functions/OrderingResult/verify/1/row/1"></a>`"<"` == ArithmeticResult.Denotes("Boolean")
+  - <a id="/functions/OrderingResult/verify/1/row/2"></a>`"%"` == ArithmeticResult.Refused
+
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** 1 variants · 1 by rows
+
+### `pure TextResult(op: String): ArithmeticResult`
+
+What an operator over two Strings denotes: + concatenates and ordering is
+by code point (section 3.1.2, ADR-0032). There is no String - String.
+
+**Rule:**
+
+<details><summary>Source</summary>
+
+```trulic
+{
+    if (op == "+") {
+        return ArithmeticResult.Denotes("String");
+    }
+    return OrderingResult(op);
+}
+```
+
+</details>
+
+**Verified behaviors:**
+
+- **text arithmetic** _[verified]_
+  - `"+"` == ArithmeticResult.Denotes("String")
+  - <a id="/functions/TextResult/verify/1/row/2"></a>`"<"` == ArithmeticResult.Denotes("Boolean")
+  - <a id="/functions/TextResult/verify/1/row/3"></a>`">="` == ArithmeticResult.Denotes("Boolean")
+  - <a id="/functions/TextResult/verify/1/row/4"></a>`"-"` == ArithmeticResult.Refused
+  - <a id="/functions/TextResult/verify/1/row/5"></a>`"*"` == ArithmeticResult.Refused
+
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** 2 variants · 2 by rows
+
+### `pure OrdersOnTimeline(name: String): Boolean`
+
+Whether two values of the name order against each other on the timeline.
+Instant and Duration do, and so do two values of ONE civil name
+(ADR-0029). CalendarDuration does not: one month and thirty days agree on
+no date (#798).
+
+**Rule:** cases of `name`
+
+| case | result | shown by |
+|---|---|---|
+| `"Instant"` | `true` | ["timeline order", row 1](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/OrdersOnTimeline/verify/1/row/1), ["temporal arithmetic", row 8](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/8), ["timeline order result", row 1](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TimelineOrderResult/verify/1/row/1) |
+| `"Duration"` | `true` | ["timeline order", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/OrdersOnTimeline/verify/1/row/2) |
+| `"Date"` | `true` | ["timeline order", row 3](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/OrdersOnTimeline/verify/1/row/3), ["temporal arithmetic", row 9](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/9) |
+| `"Time"` | `true` | ["timeline order", row 4](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/OrdersOnTimeline/verify/1/row/4) |
+| `"LocalDateTime"` | `true` | ["timeline order", row 5](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/OrdersOnTimeline/verify/1/row/5) |
+| `_` | `false` | ["timeline order", row 6](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/OrdersOnTimeline/verify/1/row/6), ["timeline order", row 7](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/OrdersOnTimeline/verify/1/row/7), ["temporal arithmetic", row 11](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/11), ["timeline order result", row 3](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TimelineOrderResult/verify/1/row/3) |
+
+**Verified behaviors:**
+
+- **timeline order** _[verified]_
+  - <a id="/functions/OrdersOnTimeline/verify/1/row/1"></a>`"Instant"` == true
+  - <a id="/functions/OrdersOnTimeline/verify/1/row/2"></a>`"Duration"` == true
+  - <a id="/functions/OrdersOnTimeline/verify/1/row/3"></a>`"Date"` == true
+  - <a id="/functions/OrdersOnTimeline/verify/1/row/4"></a>`"Time"` == true
+  - <a id="/functions/OrdersOnTimeline/verify/1/row/5"></a>`"LocalDateTime"` == true
+  - <a id="/functions/OrdersOnTimeline/verify/1/row/6"></a>`"CalendarDuration"` == false
+  - <a id="/functions/OrdersOnTimeline/verify/1/row/7"></a>`"Integer"` == false
+
+**Evidence:** 6 outcomes · 6 by rows · CC 6
+
+**Mutation:** 6 variants · 6 by rows
+
+### `pure TemporalResult(op: String, left: String, right: String): ArithmeticResult`
+
+What an operator with a temporal operand denotes (#793, #798). An Instant
+moves by a Duration, two Durations add and subtract, two Instants
+subtract to a Duration, a Duration scales by a whole number on either
+side, and two values of one timeline name order. Everything else with a
+temporal operand is refused: Duration + Instant has no meaning, and
+Duration / Integer would round with no rounding mode named.
+
+**Rule:** decision table
+
+| `op` | `left` | `right` | result | shown by |
+|---|---|---|---|---|
+| `"+"` | `"Instant"` | `"Duration"` | `ArithmeticResult.Denotes("Instant")` | ["temporal arithmetic", row 1](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/1) |
+| `"-"` | `"Instant"` | `"Duration"` | `ArithmeticResult.Denotes("Instant")` | ["temporal arithmetic", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/2) |
+| `"+"` | `"Duration"` | `"Duration"` | `ArithmeticResult.Denotes("Duration")` | ["temporal arithmetic", row 3](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/3) |
+| `"-"` | `"Duration"` | `"Duration"` | `ArithmeticResult.Denotes("Duration")` | ["temporal arithmetic", row 4](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/4) |
+| `"-"` | `"Instant"` | `"Instant"` | `ArithmeticResult.Denotes("Duration")` | ["temporal arithmetic", row 5](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/5) |
+| `"*"` | `"Duration"` | `_` | `ScaledDuration(right)` | ["temporal arithmetic", row 15](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/15), ["temporal arithmetic", row 16](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/16), ["temporal arithmetic", row 6](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/6) |
+| `"*"` | `_` | `"Duration"` | `ScaledDuration(left)` | ["temporal arithmetic", row 17](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/17), ["temporal arithmetic", row 7](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/7) |
+| `_` | `_` | `_` | `TimelineOrderResult(op, left, right)` | ["temporal arithmetic", row 10](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/10), ["temporal arithmetic", row 11](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/11), ["temporal arithmetic", row 12](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/12), ["temporal arithmetic", row 13](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/13), ["temporal arithmetic", row 14](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/14), ["temporal arithmetic", row 18](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/18), ["temporal arithmetic", row 19](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/19), ["temporal arithmetic", row 8](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/8), ["temporal arithmetic", row 9](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/9) |
+
+**Verified behaviors:**
+
+- **temporal arithmetic** _[verified]_
+  - <a id="/functions/TemporalResult/verify/1/row/1"></a>`(op: "+", left: "Instant", right: "Duration")` == ArithmeticResult.Denotes("Instant")
+  - <a id="/functions/TemporalResult/verify/1/row/2"></a>`(op: "-", left: "Instant", right: "Duration")` == ArithmeticResult.Denotes("Instant")
+  - <a id="/functions/TemporalResult/verify/1/row/3"></a>`(op: "+", left: "Duration", right: "Duration")` == ArithmeticResult.Denotes("Duration")
+  - <a id="/functions/TemporalResult/verify/1/row/4"></a>`(op: "-", left: "Duration", right: "Duration")` == ArithmeticResult.Denotes("Duration")
+  - <a id="/functions/TemporalResult/verify/1/row/5"></a>`(op: "-", left: "Instant", right: "Instant")` == ArithmeticResult.Denotes("Duration")
+  - <a id="/functions/TemporalResult/verify/1/row/6"></a>`(op: "*", left: "Duration", right: "Integer")` == ArithmeticResult.Denotes("Duration")
+  - <a id="/functions/TemporalResult/verify/1/row/7"></a>`(op: "*", left: "Integer", right: "Duration")` == ArithmeticResult.Denotes("Duration")
+  - <a id="/functions/TemporalResult/verify/1/row/8"></a>`(op: "<", left: "Instant", right: "Instant")` == ArithmeticResult.Denotes("Boolean")
+  - <a id="/functions/TemporalResult/verify/1/row/9"></a>`(op: ">=", left: "Date", right: "Date")` == ArithmeticResult.Denotes("Boolean")
+  - <a id="/functions/TemporalResult/verify/1/row/10"></a>`(op: "<", left: "Date", right: "Time")` == ArithmeticResult.Refused
+  - <a id="/functions/TemporalResult/verify/1/row/11"></a>`(op: "<", left: "CalendarDuration", right: "CalendarDuration")` == ArithmeticResult.Refused
+  - <a id="/functions/TemporalResult/verify/1/row/12"></a>`(op: "+", left: "Duration", right: "Instant")` == ArithmeticResult.Refused
+  - <a id="/functions/TemporalResult/verify/1/row/13"></a>`(op: "+", left: "Instant", right: "Instant")` == ArithmeticResult.Refused
+  - <a id="/functions/TemporalResult/verify/1/row/14"></a>`(op: "-", left: "Duration", right: "Instant")` == ArithmeticResult.Refused
+  - <a id="/functions/TemporalResult/verify/1/row/15"></a>`(op: "*", left: "Duration", right: "Decimal")` == ArithmeticResult.Refused
+  - <a id="/functions/TemporalResult/verify/1/row/16"></a>`(op: "*", left: "Duration", right: "Duration")` == ArithmeticResult.Refused
+  - <a id="/functions/TemporalResult/verify/1/row/17"></a>`(op: "*", left: "Decimal", right: "Duration")` == ArithmeticResult.Refused
+  - <a id="/functions/TemporalResult/verify/1/row/18"></a>`(op: "/", left: "Duration", right: "Integer")` == ArithmeticResult.Refused
+  - <a id="/functions/TemporalResult/verify/1/row/19"></a>`(op: "-", left: "Time", right: "Time")` == ArithmeticResult.Refused
+
+**Evidence:** 8 outcomes · 8 by rows · CC 8
+
+**Mutation:** 4 variants · 3 by rows · 1 equivalent (Sampled)
+
+### `pure TimelineOrderResult(op: String, left: String, right: String): ArithmeticResult`
+
+Boolean for an ordering of two values of one timeline, refused for every
+other operator. No row of TemporalResult's table names an ordering
+operator, so the table's last row is the only way here. The table does not
+sit under `if (IsOrderingOperator(op))`: a table below a guard the
+decision-table encoder cannot read refuses its reachability claims (#751).
+
+**Rule:**
+
+<details><summary>Source</summary>
+
+```trulic
+{
+    if (IsOrderingOperator(op)) {
+        if (left == right) {
+            if (OrdersOnTimeline(left)) {
+                return ArithmeticResult.Denotes("Boolean");
+            }
+        }
+    }
+    return ArithmeticResult.Refused;
+}
+```
+
+</details>
+
+**Verified behaviors:**
+
+- **timeline order result** _[verified]_
+  - <a id="/functions/TimelineOrderResult/verify/1/row/1"></a>`(op: "<", left: "Instant", right: "Instant")` == ArithmeticResult.Denotes("Boolean")
+  - <a id="/functions/TimelineOrderResult/verify/1/row/2"></a>`(op: "<", left: "Date", right: "Time")` == ArithmeticResult.Refused
+  - <a id="/functions/TimelineOrderResult/verify/1/row/3"></a>`(op: "<", left: "CalendarDuration", right: "CalendarDuration")` == ArithmeticResult.Refused
+  - <a id="/functions/TimelineOrderResult/verify/1/row/4"></a>`(op: "%", left: "Instant", right: "Instant")` == ArithmeticResult.Refused
+
+**Evidence:** 6 outcomes · 6 by rows · CC 4
+
+**Mutation:** 6 variants · 5 by rows · 1 equivalent (Sampled)
+
+### `pure ScaledDuration(factor: String): ArithmeticResult`
+
+A Duration scaled by a whole number is a Duration. A Decimal factor would
+round, and the language names no rounding mode there.
+
+**Rule:** cases of `WidthOf(factor)`
+
+| case | result | shown by |
+|---|---|---|
+| `Whole` | `ArithmeticResult.Denotes("Duration")` | ["duration factor", row 1](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/ScaledDuration/verify/1/row/1), ["temporal arithmetic", row 6](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/6), ["temporal arithmetic", row 7](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/7) |
+| `_` | `ArithmeticResult.Refused` | ["duration factor", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/ScaledDuration/verify/1/row/2), ["duration factor", row 3](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/ScaledDuration/verify/1/row/3), ["temporal arithmetic", row 15](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/15), ["temporal arithmetic", row 16](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/16), ["temporal arithmetic", row 17](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/17) |
+
+**Verified behaviors:**
+
+- **duration factor** _[verified]_
+  - <a id="/functions/ScaledDuration/verify/1/row/1"></a>`"Integer"` == ArithmeticResult.Denotes("Duration")
+  - <a id="/functions/ScaledDuration/verify/1/row/2"></a>`"Decimal"` == ArithmeticResult.Refused
+  - <a id="/functions/ScaledDuration/verify/1/row/3"></a>`"Duration"` == ArithmeticResult.Refused
+
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** no variants
+
+### `pure IntegerMethod(op: String): String`
+
+The checked runtime operation for Integer arithmetic.
+
+**Rule:** cases of `op`
+
+| case | result | shown by |
+|---|---|---|
+| `"+"` | `"AddInteger"` | ["integer operations", row 1](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/IntegerMethod/verify/1/row/1) |
+| `"-"` | `"SubtractInteger"` | ["integer operations", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/IntegerMethod/verify/1/row/2) |
+| `"*"` | `"MultiplyInteger"` | ["integer operations", row 3](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/IntegerMethod/verify/1/row/3) |
+| `_` | `""` | ["integer operations", row 4](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/IntegerMethod/verify/1/row/4) |
+
+**Verified behaviors:**
+
+- **integer operations** _[verified]_
+  - <a id="/functions/IntegerMethod/verify/1/row/1"></a>`"+"` == "AddInteger"
+  - <a id="/functions/IntegerMethod/verify/1/row/2"></a>`"-"` == "SubtractInteger"
+  - <a id="/functions/IntegerMethod/verify/1/row/3"></a>`"*"` == "MultiplyInteger"
+  - <a id="/functions/IntegerMethod/verify/1/row/4"></a>`"/"` == ""
+
+**Evidence:** 4 outcomes · 4 by rows · CC 4
+
+**Mutation:** no variants
+
+### `pure GuardExcludesZero(op: String, boundSign: Integer): Boolean`
+
+Whether a comparison against the bound's exact sign excludes zero.
+
+**Rule:** cases of `op`
+
+| case | result | shown by |
+|---|---|---|
+| `"!="` | `boundSign == 0` | ["comparison signs", row 4](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/GuardExcludesZero/verify/1/row/4), ["comparison signs", row 5](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/GuardExcludesZero/verify/1/row/5), ["comparison signs", row 6](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/GuardExcludesZero/verify/1/row/6) |
+| `"=="` | `boundSign != 0` | ["comparison signs", row 1](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/GuardExcludesZero/verify/1/row/1), ["comparison signs", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/GuardExcludesZero/verify/1/row/2), ["comparison signs", row 3](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/GuardExcludesZero/verify/1/row/3) |
+| `">"` | `boundSign >= 0` | ["comparison signs", row 13](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/GuardExcludesZero/verify/1/row/13), ["comparison signs", row 14](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/GuardExcludesZero/verify/1/row/14), ["comparison signs", row 15](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/GuardExcludesZero/verify/1/row/15) |
+| `">="` | `boundSign > 0` | ["comparison signs", row 16](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/GuardExcludesZero/verify/1/row/16), ["comparison signs", row 17](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/GuardExcludesZero/verify/1/row/17), ["comparison signs", row 18](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/GuardExcludesZero/verify/1/row/18) |
+| `"<"` | `boundSign <= 0` | ["comparison signs", row 7](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/GuardExcludesZero/verify/1/row/7), ["comparison signs", row 8](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/GuardExcludesZero/verify/1/row/8), ["comparison signs", row 9](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/GuardExcludesZero/verify/1/row/9) |
+| `"<="` | `boundSign < 0` | ["comparison signs", row 10](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/GuardExcludesZero/verify/1/row/10), ["comparison signs", row 11](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/GuardExcludesZero/verify/1/row/11), ["comparison signs", row 12](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/GuardExcludesZero/verify/1/row/12) |
+| `_` | `false` | ["comparison signs", row 19](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/GuardExcludesZero/verify/1/row/19) |
+
+**Verified behaviors:**
+
+- **comparison signs** _[verified]_
+  - <a id="/functions/GuardExcludesZero/verify/1/row/1"></a>`(op: "==", boundSign: -1)` == true
+  - <a id="/functions/GuardExcludesZero/verify/1/row/2"></a>`(op: "==", boundSign: 0)` == false
+  - <a id="/functions/GuardExcludesZero/verify/1/row/3"></a>`(op: "==", boundSign: 1)` == true
+  - <a id="/functions/GuardExcludesZero/verify/1/row/4"></a>`(op: "!=", boundSign: -1)` == false
+  - <a id="/functions/GuardExcludesZero/verify/1/row/5"></a>`(op: "!=", boundSign: 0)` == true
+  - <a id="/functions/GuardExcludesZero/verify/1/row/6"></a>`(op: "!=", boundSign: 1)` == false
+  - <a id="/functions/GuardExcludesZero/verify/1/row/7"></a>`(op: "<", boundSign: -1)` == true
+  - <a id="/functions/GuardExcludesZero/verify/1/row/8"></a>`(op: "<", boundSign: 0)` == true
+  - <a id="/functions/GuardExcludesZero/verify/1/row/9"></a>`(op: "<", boundSign: 1)` == false
+  - <a id="/functions/GuardExcludesZero/verify/1/row/10"></a>`(op: "<=", boundSign: -1)` == true
+  - <a id="/functions/GuardExcludesZero/verify/1/row/11"></a>`(op: "<=", boundSign: 0)` == false
+  - <a id="/functions/GuardExcludesZero/verify/1/row/12"></a>`(op: "<=", boundSign: 1)` == false
+  - <a id="/functions/GuardExcludesZero/verify/1/row/13"></a>`(op: ">", boundSign: -1)` == false
+  - <a id="/functions/GuardExcludesZero/verify/1/row/14"></a>`(op: ">", boundSign: 0)` == true
+  - <a id="/functions/GuardExcludesZero/verify/1/row/15"></a>`(op: ">", boundSign: 1)` == true
+  - <a id="/functions/GuardExcludesZero/verify/1/row/16"></a>`(op: ">=", boundSign: -1)` == false
+  - <a id="/functions/GuardExcludesZero/verify/1/row/17"></a>`(op: ">=", boundSign: 0)` == false
+  - <a id="/functions/GuardExcludesZero/verify/1/row/18"></a>`(op: ">=", boundSign: 1)` == true
+  - <a id="/functions/GuardExcludesZero/verify/1/row/19"></a>`(op: "unknown", boundSign: 0)` == false
+
+**Evidence:** 7 outcomes · 7 by rows · CC 7
+
+**Mutation:** 7 variants · 7 by rows
+
+### `pure MirrorComparison(op: String): String`
+
+The comparison with its operands exchanged.
+
+**Rule:** cases of `op`
+
+| case | result | shown by |
+|---|---|---|
+| `"<"` | `">"` | ["mirrored comparisons", row 1](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/MirrorComparison/verify/1/row/1) |
+| `">"` | `"<"` | ["mirrored comparisons", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/MirrorComparison/verify/1/row/2) |
+| `"<="` | `">="` | ["mirrored comparisons", row 3](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/MirrorComparison/verify/1/row/3) |
+| `">="` | `"<="` | ["mirrored comparisons", row 4](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/MirrorComparison/verify/1/row/4) |
+| `_` | `op` | ["mirrored comparisons", row 5](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/MirrorComparison/verify/1/row/5), ["mirrored comparisons", row 6](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/MirrorComparison/verify/1/row/6) |
+
+**Verified behaviors:**
+
+- **mirrored comparisons** _[verified]_
+  - <a id="/functions/MirrorComparison/verify/1/row/1"></a>`"<"` == ">"
+  - <a id="/functions/MirrorComparison/verify/1/row/2"></a>`">"` == "<"
+  - <a id="/functions/MirrorComparison/verify/1/row/3"></a>`"<="` == ">="
+  - <a id="/functions/MirrorComparison/verify/1/row/4"></a>`">="` == "<="
+  - <a id="/functions/MirrorComparison/verify/1/row/5"></a>`"=="` == "=="
+  - <a id="/functions/MirrorComparison/verify/1/row/6"></a>`"!="` == "!="
+
+**Evidence:** 5 outcomes · 5 by rows · CC 5
+
+**Mutation:** no variants
+
 ## Unions
 
 ### `NumericWidth`
@@ -38,290 +486,6 @@ statement that no value of any type is denoted, not "unknown".
 
 - **`Denotes`(TypeName: String)**
 - **`Refused`**
-
-## Functions
-
-### `pure WidthOf(name: String): NumericWidth`
-
-The width of a numeric scalar name, and the single owner of which names
-are numbers.
-
-**Verified behaviors:**
-
-- **numeric widths** _[verified]_
-  - `"Integer"` == NumericWidth.Whole
-  - `"Decimal"` == NumericWidth.Real
-  - `"Rational"` == NumericWidth.Real
-  - `"String"` == NumericWidth.NotNumeric
-  - `"Duration"` == NumericWidth.NotNumeric
-
-**Evidence:** 4 outcomes · 4 by rows · CC 4
-
-**Mutation:** 4 variants · 4 by rows
-
-### `pure IsNumeric(name: String): Boolean`
-
-Whether the name is one of the numeric scalars.
-
-**Verified behaviors:**
-
-- **numeric names** _[verified]_
-  - `"Integer"` == true
-  - `"Decimal"` == true
-  - `"Boolean"` == false
-
-**Evidence:** 2 outcomes · 2 by rows · CC 2
-
-**Mutation:** 2 variants · 2 by rows
-
-### `pure IsOrderingOperator(op: String): Boolean`
-
-The operators that ask for an ordering, so the arithmetic tables, the
-analyzers that read them and the row rule ask one set (#908).
-
-**Verified behaviors:**
-
-- **ordering operators** _[verified]_
-  - `"<"` == true
-  - `"<="` == true
-  - `">"` == true
-  - `">="` == true
-  - `"=="` == false
-  - `"+"` == false
-
-**Evidence:** 5 outcomes · 5 by rows · CC 5
-
-**Mutation:** 5 variants · 5 by rows
-
-### `pure NumericResult(op: String, left: NumericKind, right: NumericKind): ArithmeticResult`
-
-What an operator over two numeric scalars denotes (#882). Every pairing
-carries +, -, *, / and ordering. Division and arithmetic with any
-fractional operand denote Rational; Integer-only +, -, * stay checked.
-
-**Verified behaviors:**
-
-- **numeric arithmetic** _[verified]_
-  - `(op: "/", left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Rational")
-  - `(op: "+", left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Integer")
-  - `(op: "-", left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Integer")
-  - `(op: "*", left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Integer")
-  - `(op: "+", left: NumericKind.Decimal, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Rational")
-  - `(op: "-", left: NumericKind.Integer, right: NumericKind.Decimal)` == ArithmeticResult.Denotes("Rational")
-  - `(op: "*", left: NumericKind.Integer, right: NumericKind.Decimal)` == ArithmeticResult.Denotes("Rational")
-  - `(op: "<", left: NumericKind.Integer, right: NumericKind.Decimal)` == ArithmeticResult.Denotes("Boolean")
-  - `(op: ">=", left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Boolean")
-  - `(op: "%", left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Refused
-
-**Evidence:** 5 outcomes · 5 by rows · CC 5
-
-**Mutation:** 4 variants · 4 equivalent (Sampled)
-
-### `pure SumResult(left: NumericKind, right: NumericKind): ArithmeticResult`
-
-The type a sum, difference or product over two numbers denotes.
-
-**Verified behaviors:**
-
-- **sum result** _[verified]_
-  - `(left: NumericKind.Decimal, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Rational")
-  - `(left: NumericKind.Integer, right: NumericKind.Decimal)` == ArithmeticResult.Denotes("Rational")
-  - `(left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Integer")
-
-**Evidence:** 6 outcomes · 6 by rows · CC 3
-
-**Mutation:** 7 variants · 6 by rows · 1 equivalent (Sampled)
-
-### `pure OrderingResult(op: String): ArithmeticResult`
-
-Boolean for an ordering, refused for every other operator.
-
-**Verified behaviors:**
-
-- **ordering result** _[verified]_
-  - `"<"` == ArithmeticResult.Denotes("Boolean")
-  - `"%"` == ArithmeticResult.Refused
-
-**Evidence:** 2 outcomes · 2 by rows · CC 2
-
-**Mutation:** 1 variants · 1 by rows
-
-### `pure TextResult(op: String): ArithmeticResult`
-
-What an operator over two Strings denotes: + concatenates and ordering is
-by code point (section 3.1.2, ADR-0032). There is no String - String.
-
-**Verified behaviors:**
-
-- **text arithmetic** _[verified]_
-  - `"+"` == ArithmeticResult.Denotes("String")
-  - `"<"` == ArithmeticResult.Denotes("Boolean")
-  - `">="` == ArithmeticResult.Denotes("Boolean")
-  - `"-"` == ArithmeticResult.Refused
-  - `"*"` == ArithmeticResult.Refused
-
-**Evidence:** 2 outcomes · 2 by rows · CC 2
-
-**Mutation:** 2 variants · 2 by rows
-
-### `pure OrdersOnTimeline(name: String): Boolean`
-
-Whether two values of the name order against each other on the timeline.
-Instant and Duration do, and so do two values of ONE civil name
-(ADR-0029). CalendarDuration does not: one month and thirty days agree on
-no date (#798).
-
-**Verified behaviors:**
-
-- **timeline order** _[verified]_
-  - `"Instant"` == true
-  - `"Duration"` == true
-  - `"Date"` == true
-  - `"Time"` == true
-  - `"LocalDateTime"` == true
-  - `"CalendarDuration"` == false
-  - `"Integer"` == false
-
-**Evidence:** 6 outcomes · 6 by rows · CC 6
-
-**Mutation:** 6 variants · 6 by rows
-
-### `pure TemporalResult(op: String, left: String, right: String): ArithmeticResult`
-
-What an operator with a temporal operand denotes (#793, #798). An Instant
-moves by a Duration, two Durations add and subtract, two Instants
-subtract to a Duration, a Duration scales by a whole number on either
-side, and two values of one timeline name order. Everything else with a
-temporal operand is refused: Duration + Instant has no meaning, and
-Duration / Integer would round with no rounding mode named.
-
-**Verified behaviors:**
-
-- **temporal arithmetic** _[verified]_
-  - `(op: "+", left: "Instant", right: "Duration")` == ArithmeticResult.Denotes("Instant")
-  - `(op: "-", left: "Instant", right: "Duration")` == ArithmeticResult.Denotes("Instant")
-  - `(op: "+", left: "Duration", right: "Duration")` == ArithmeticResult.Denotes("Duration")
-  - `(op: "-", left: "Duration", right: "Duration")` == ArithmeticResult.Denotes("Duration")
-  - `(op: "-", left: "Instant", right: "Instant")` == ArithmeticResult.Denotes("Duration")
-  - `(op: "*", left: "Duration", right: "Integer")` == ArithmeticResult.Denotes("Duration")
-  - `(op: "*", left: "Integer", right: "Duration")` == ArithmeticResult.Denotes("Duration")
-  - `(op: "<", left: "Instant", right: "Instant")` == ArithmeticResult.Denotes("Boolean")
-  - `(op: ">=", left: "Date", right: "Date")` == ArithmeticResult.Denotes("Boolean")
-  - `(op: "<", left: "Date", right: "Time")` == ArithmeticResult.Refused
-  - `(op: "<", left: "CalendarDuration", right: "CalendarDuration")` == ArithmeticResult.Refused
-  - `(op: "+", left: "Duration", right: "Instant")` == ArithmeticResult.Refused
-  - `(op: "+", left: "Instant", right: "Instant")` == ArithmeticResult.Refused
-  - `(op: "-", left: "Duration", right: "Instant")` == ArithmeticResult.Refused
-  - `(op: "*", left: "Duration", right: "Decimal")` == ArithmeticResult.Refused
-  - `(op: "*", left: "Duration", right: "Duration")` == ArithmeticResult.Refused
-  - `(op: "*", left: "Decimal", right: "Duration")` == ArithmeticResult.Refused
-  - `(op: "/", left: "Duration", right: "Integer")` == ArithmeticResult.Refused
-  - `(op: "-", left: "Time", right: "Time")` == ArithmeticResult.Refused
-
-**Evidence:** 8 outcomes · 8 by rows · CC 8
-
-**Mutation:** 4 variants · 3 by rows · 1 equivalent (Sampled)
-
-### `pure TimelineOrderResult(op: String, left: String, right: String): ArithmeticResult`
-
-Boolean for an ordering of two values of one timeline, refused for every
-other operator. No row of TemporalResult's table names an ordering
-operator, so the table's last row is the only way here. The table does not
-sit under `if (IsOrderingOperator(op))`: a table below a guard the
-decision-table encoder cannot read refuses its reachability claims (#751).
-
-**Verified behaviors:**
-
-- **timeline order result** _[verified]_
-  - `(op: "<", left: "Instant", right: "Instant")` == ArithmeticResult.Denotes("Boolean")
-  - `(op: "<", left: "Date", right: "Time")` == ArithmeticResult.Refused
-  - `(op: "<", left: "CalendarDuration", right: "CalendarDuration")` == ArithmeticResult.Refused
-  - `(op: "%", left: "Instant", right: "Instant")` == ArithmeticResult.Refused
-
-**Evidence:** 6 outcomes · 6 by rows · CC 4
-
-**Mutation:** 6 variants · 5 by rows · 1 equivalent (Sampled)
-
-### `pure ScaledDuration(factor: String): ArithmeticResult`
-
-A Duration scaled by a whole number is a Duration. A Decimal factor would
-round, and the language names no rounding mode there.
-
-**Verified behaviors:**
-
-- **duration factor** _[verified]_
-  - `"Integer"` == ArithmeticResult.Denotes("Duration")
-  - `"Decimal"` == ArithmeticResult.Refused
-  - `"Duration"` == ArithmeticResult.Refused
-
-**Evidence:** 2 outcomes · 2 by rows · CC 2
-
-**Mutation:** no variants
-
-### `pure IntegerMethod(op: String): String`
-
-The checked runtime operation for Integer arithmetic.
-
-**Verified behaviors:**
-
-- **integer operations** _[verified]_
-  - `"+"` == "AddInteger"
-  - `"-"` == "SubtractInteger"
-  - `"*"` == "MultiplyInteger"
-  - `"/"` == ""
-
-**Evidence:** 4 outcomes · 4 by rows · CC 4
-
-**Mutation:** no variants
-
-### `pure GuardExcludesZero(op: String, boundSign: Integer): Boolean`
-
-Whether a comparison against the bound's exact sign excludes zero.
-
-**Verified behaviors:**
-
-- **comparison signs** _[verified]_
-  - `(op: "==", boundSign: -1)` == true
-  - `(op: "==", boundSign: 0)` == false
-  - `(op: "==", boundSign: 1)` == true
-  - `(op: "!=", boundSign: -1)` == false
-  - `(op: "!=", boundSign: 0)` == true
-  - `(op: "!=", boundSign: 1)` == false
-  - `(op: "<", boundSign: -1)` == true
-  - `(op: "<", boundSign: 0)` == true
-  - `(op: "<", boundSign: 1)` == false
-  - `(op: "<=", boundSign: -1)` == true
-  - `(op: "<=", boundSign: 0)` == false
-  - `(op: "<=", boundSign: 1)` == false
-  - `(op: ">", boundSign: -1)` == false
-  - `(op: ">", boundSign: 0)` == true
-  - `(op: ">", boundSign: 1)` == true
-  - `(op: ">=", boundSign: -1)` == false
-  - `(op: ">=", boundSign: 0)` == false
-  - `(op: ">=", boundSign: 1)` == true
-  - `(op: "unknown", boundSign: 0)` == false
-
-**Evidence:** 7 outcomes · 7 by rows · CC 7
-
-**Mutation:** 7 variants · 7 by rows
-
-### `pure MirrorComparison(op: String): String`
-
-The comparison with its operands exchanged.
-
-**Verified behaviors:**
-
-- **mirrored comparisons** _[verified]_
-  - `"<"` == ">"
-  - `">"` == "<"
-  - `"<="` == ">="
-  - `">="` == "<="
-  - `"=="` == "=="
-  - `"!="` == "!="
-
-**Evidence:** 5 outcomes · 5 by rows · CC 5
-
-**Mutation:** no variants
 
 ## Module evidence
 

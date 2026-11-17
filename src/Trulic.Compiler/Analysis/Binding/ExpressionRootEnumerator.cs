@@ -275,8 +275,12 @@ internal static class ExpressionRootEnumerator
     /// an input can — so the value-reference restriction
     /// (<see cref="EmittedNonExecutableValueRoots"/>) does not apply here.
     /// </summary>
-    public static IEnumerable<ExpressionRoot> RootsOf(VerifyAssertion assertion) =>
-        AssertionRoots(new[] { assertion }, EmptyScope, RootFilter.None, transitionRows: false);
+    public static IEnumerable<ExpressionRoot> RootsOf(VerifyAssertion assertion) => RootsOf(assertion, transitionRows: false);
+
+    /// <summary>The original roots of a row, with transition ownership explicit
+    /// so its synthesized head retains <see cref="ExpressionRoot.PayloadOnly"/>.</summary>
+    public static IEnumerable<ExpressionRoot> RootsOf(VerifyAssertion assertion, bool transitionRows) =>
+        AssertionRoots(new[] { assertion }, EmptyScope, RootFilter.None, transitionRows);
 
     /// <summary>
     /// The specification blocks a declaration carries. Every declaration kind

@@ -8,6 +8,8 @@
 > survivors in the policy modules, and the stdlib externs in the HTML
 > page's extern justifications.
 
+**Claims:** verified
+
 ## Functions
 
 ### `contextual IsPastDeadline(deadline: Instant): Boolean`
@@ -17,6 +19,8 @@ the canonical default the verification run supplies, which the module's
 Trust section names; the second states it.
 
 **Uses capabilities:** `Moment`
+
+**Rule:** `Moment > deadline`
 
 **Verified behaviors:**
 

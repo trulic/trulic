@@ -10,6 +10,307 @@
 > the slot rules read the one answer. Compiled into Trulic.Compiler through
 > the checked-in bootstrap snapshot (ADR-0018).
 
+**Claims:** verified
+
+## Functions
+
+### `pure RankOf(name: String): Integer`
+
+The rank of a numeric scalar: Integer, then Decimal, then Rational. Zero
+for a name that is not a number.
+
+**Rule:** cases of `name`
+
+| case | result | shown by |
+|---|---|---|
+| `"Integer"` | `1` | ["equality domains", row 10](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/10), ["equality domains", row 2](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/2), ["equality domains", row 4](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/4), ["numeric joins", row 2](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/NumericJoin/verify/1/row/2), ["numeric joins", row 3](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/NumericJoin/verify/1/row/3), ["numeric joins", row 4](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/NumericJoin/verify/1/row/4), ["numeric joins", row 5](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/NumericJoin/verify/1/row/5), ["numeric ranks", row 1](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/RankOf/verify/1/row/1), ["scalar steps", row 3](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/ScalarStep/verify/1/row/3), ["scalar steps", row 4](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/ScalarStep/verify/1/row/4), ["scalar steps", row 5](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/ScalarStep/verify/1/row/5), ["scalar steps", row 6](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/ScalarStep/verify/1/row/6), ["steps", row 2](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StepOf/verify/1/row/2), ["steps", row 3](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StepOf/verify/1/row/3) |
+| `"Decimal"` | `2` | ["equality domains", row 2](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/2), ["equality domains", row 3](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/3), ["equality domains", row 8](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/8), ["numeric joins", row 2](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/NumericJoin/verify/1/row/2), ["numeric joins", row 3](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/NumericJoin/verify/1/row/3), ["numeric ranks", row 2](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/RankOf/verify/1/row/2), ["scalar steps", row 3](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/ScalarStep/verify/1/row/3), ["scalar steps", row 4](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/ScalarStep/verify/1/row/4), ["steps", row 2](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StepOf/verify/1/row/2), ["steps", row 3](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StepOf/verify/1/row/3) |
+| `"Rational"` | `3` | ["equality domains", row 3](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/3), ["equality domains", row 4](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/4), ["equality domains", row 5](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/5), ["numeric ranks", row 3](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/RankOf/verify/1/row/3) |
+| `_` | `0` | ["equality domains", row 10](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/10), ["equality domains", row 11](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/11), ["equality domains", row 5](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/5), ["equality domains", row 7](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/7), ["equality domains", row 8](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/8), ["equality domains", row 9](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/9), ["numeric joins", row 4](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/NumericJoin/verify/1/row/4), ["numeric joins", row 5](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/NumericJoin/verify/1/row/5), ["numeric ranks", row 4](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/RankOf/verify/1/row/4), ["scalar steps", row 5](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/ScalarStep/verify/1/row/5), ["scalar steps", row 6](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/ScalarStep/verify/1/row/6), ["scalar steps", row 7](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/ScalarStep/verify/1/row/7), ["scalar steps", row 8](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/ScalarStep/verify/1/row/8) |
+
+**Verified behaviors:**
+
+- **numeric ranks** _[verified]_
+  - <a id="/functions/RankOf/verify/1/row/1"></a>`"Integer"` == 1
+  - <a id="/functions/RankOf/verify/1/row/2"></a>`"Decimal"` == 2
+  - <a id="/functions/RankOf/verify/1/row/3"></a>`"Rational"` == 3
+  - <a id="/functions/RankOf/verify/1/row/4"></a>`"String"` == 0
+
+**Evidence:** 4 outcomes · 4 by rows · CC 4
+
+**Mutation:** no variants
+
+### `pure ScalarStep(value: String, slot: String): Step`
+
+The step a built-in scalar takes to fill a slot of another. An Integer
+widens to Decimal or Rational; Decimal widens to Rational. Other distinct pairs refuse.
+
+**Rule:**
+
+<details><summary>Source</summary>
+
+```trulic
+{
+    if (value == slot) {
+        return Step.Identity;
+    }
+    let valueRank = RankOf(value);
+    let slotRank = RankOf(slot);
+    if (valueRank == 0 || slotRank == 0) {
+        return Step.Refused;
+    }
+    if (valueRank > slotRank) {
+        return Step.Refused;
+    }
+    return Step.Widen;
+}
+```
+
+</details>
+
+**Verified behaviors:**
+
+- **scalar steps** _[verified]_
+  - `(value: "Integer", slot: "Integer")` == Step.Identity
+  - `(value: "String", slot: "String")` == Step.Identity
+  - <a id="/functions/ScalarStep/verify/1/row/3"></a>`(value: "Integer", slot: "Decimal")` == Step.Widen
+  - <a id="/functions/ScalarStep/verify/1/row/4"></a>`(value: "Decimal", slot: "Integer")` == Step.Refused
+  - <a id="/functions/ScalarStep/verify/1/row/5"></a>`(value: "String", slot: "Integer")` == Step.Refused
+  - <a id="/functions/ScalarStep/verify/1/row/6"></a>`(value: "Integer", slot: "String")` == Step.Refused
+  - <a id="/functions/ScalarStep/verify/1/row/7"></a>`(value: "LocalDateTime", slot: "Instant")` == Step.Refused
+  - <a id="/functions/ScalarStep/verify/1/row/8"></a>`(value: "String", slot: "Uuid")` == Step.Refused
+
+**Evidence:** 10 outcomes · 10 by rows · CC 5
+
+**Mutation:** 13 variants · 12 by rows · 1 equivalent (Sampled)
+
+### `pure StepOf(relation: Relation): Step`
+
+The step a value takes to fill a slot, by how the two relate.
+
+**Rule:** cases of `relation`
+
+| case | result | shown by |
+|---|---|---|
+| `SameType` | `Step.Identity` | ["steps", row 1](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StepOf/verify/1/row/1) |
+| `Scalars { Value: value, Slot: slot }` | `ScalarStep(value, slot)` | ["steps", row 2](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StepOf/verify/1/row/2), ["steps", row 3](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StepOf/verify/1/row/3) |
+| `AlongAliasChain` | `Step.ToBase` | ["steps", row 4](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StepOf/verify/1/row/4) |
+| `IntoAliasChain` | `Step.ToAlias` | ["steps", row 5](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StepOf/verify/1/row/5) |
+| `DeclaredTrait` | `Step.ToTrait` | ["steps", row 6](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StepOf/verify/1/row/6) |
+| `CaseOfUnion` | `Step.ToCase` | ["steps", row 7](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StepOf/verify/1/row/7) |
+| `Unrelated` | `Step.Refused` | ["steps", row 8](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StepOf/verify/1/row/8) |
+
+**Verified behaviors:**
+
+- **steps** _[verified]_
+  - <a id="/functions/StepOf/verify/1/row/1"></a>`Relation.SameType` == Step.Identity
+  - <a id="/functions/StepOf/verify/1/row/2"></a>`Relation.Scalars { Value: "Integer", Slot: "Decimal" }` == Step.Widen
+  - <a id="/functions/StepOf/verify/1/row/3"></a>`Relation.Scalars { Value: "Decimal", Slot: "Integer" }` == Step.Refused
+  - <a id="/functions/StepOf/verify/1/row/4"></a>`Relation.AlongAliasChain` == Step.ToBase
+  - <a id="/functions/StepOf/verify/1/row/5"></a>`Relation.IntoAliasChain` == Step.ToAlias
+  - <a id="/functions/StepOf/verify/1/row/6"></a>`Relation.DeclaredTrait` == Step.ToTrait
+  - <a id="/functions/StepOf/verify/1/row/7"></a>`Relation.CaseOfUnion` == Step.ToCase
+  - <a id="/functions/StepOf/verify/1/row/8"></a>`Relation.Unrelated` == Step.Refused
+
+**Evidence:** 7 outcomes · 7 by rows · CC 7
+
+**Mutation:** 7 variants · 7 by rows
+
+### `pure Fills(step: Step): Boolean`
+
+Whether a step lets the value fill the slot.
+
+**Rule:** cases of `step`
+
+| case | result | shown by |
+|---|---|---|
+| `Refused` | `false` | ["filling steps", row 7](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/Fills/verify/1/row/7) |
+| `_` | `true` | ["filling steps", row 1](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/Fills/verify/1/row/1), ["filling steps", row 2](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/Fills/verify/1/row/2), ["filling steps", row 3](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/Fills/verify/1/row/3), ["filling steps", row 4](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/Fills/verify/1/row/4), ["filling steps", row 5](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/Fills/verify/1/row/5), ["filling steps", row 6](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/Fills/verify/1/row/6) |
+
+**Verified behaviors:**
+
+- **filling steps** _[verified]_
+  - <a id="/functions/Fills/verify/1/row/1"></a>`Step.Identity` == true
+  - <a id="/functions/Fills/verify/1/row/2"></a>`Step.Widen` == true
+  - <a id="/functions/Fills/verify/1/row/3"></a>`Step.ToBase` == true
+  - <a id="/functions/Fills/verify/1/row/4"></a>`Step.ToAlias` == true
+  - <a id="/functions/Fills/verify/1/row/5"></a>`Step.ToTrait` == true
+  - <a id="/functions/Fills/verify/1/row/6"></a>`Step.ToCase` == true
+  - <a id="/functions/Fills/verify/1/row/7"></a>`Step.Refused` == false
+
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** 2 variants · 2 by rows
+
+### `pure NumericJoin(left: String, right: String): String`
+
+The name two numbers join at: the one of the higher rank, whichever side
+it is on (#1120). An empty name is no join.
+
+**Rule:**
+
+<details><summary>Source</summary>
+
+```trulic
+{
+    if (left == right) {
+        return left;
+    }
+    let leftRank = RankOf(left);
+    let rightRank = RankOf(right);
+    if (leftRank == 0 || rightRank == 0) {
+        return "";
+    }
+    if (leftRank < rightRank) {
+        return right;
+    }
+    return left;
+}
+```
+
+</details>
+
+**Verified behaviors:**
+
+- **numeric joins** _[verified]_
+  - `(left: "Integer", right: "Integer")` == "Integer"
+  - <a id="/functions/NumericJoin/verify/1/row/2"></a>`(left: "Integer", right: "Decimal")` == "Decimal"
+  - <a id="/functions/NumericJoin/verify/1/row/3"></a>`(left: "Decimal", right: "Integer")` == "Decimal"
+  - <a id="/functions/NumericJoin/verify/1/row/4"></a>`(left: "String", right: "Integer")` == ""
+  - <a id="/functions/NumericJoin/verify/1/row/5"></a>`(left: "Integer", right: "String")` == ""
+  - `(left: "String", right: "String")` == "String"
+
+**Evidence:** 10 outcomes · 10 by rows · CC 5
+
+**Mutation:** 9 variants · 7 by rows · 2 equivalent (Sampled)
+
+### `pure JoinOf(candidates: Integer): JoinOutcome`
+
+What a join gives, from how many candidates hold every value (D4). One is
+the join. None is an error that names the values; two or more an error
+that names each candidate.
+
+**Rule:**
+
+<details><summary>Source</summary>
+
+```trulic
+{
+    if (candidates == 0) {
+        return JoinOutcome.NoCandidate;
+    }
+    if (candidates == 1) {
+        return JoinOutcome.Joined;
+    }
+    return JoinOutcome.Ambiguous;
+}
+```
+
+</details>
+
+**Verified behaviors:**
+
+- **join outcomes** _[verified]_
+  - `0` == JoinOutcome.NoCandidate
+  - `1` == JoinOutcome.Joined
+  - `2` == JoinOutcome.Ambiguous
+  - `3` == JoinOutcome.Ambiguous
+
+**Evidence:** 4 outcomes · 4 by rows · CC 3
+
+**Mutation:** 7 variants · 7 by rows
+
+### `pure CaseFitOf(ownType: Integer, converting: Integer): CaseFit`
+
+The case a value fills, from how many of the union's cases are its own
+type and how many it converts to in one step (D8b). A case whose type is
+the value's own type wins, so `"a@b"` at `union Mail(Email, String)` is the
+`String` case; otherwise the one case it converts to; two converting cases
+are refused at the use. A declaration lists no type twice, so at most one
+case is the value's own type.
+
+**Rule:**
+
+<details><summary>Source</summary>
+
+```trulic
+{
+    if (ownType > 0) {
+        return CaseFit.OwnType;
+    }
+    if (converting == 0) {
+        return CaseFit.NoCase;
+    }
+    if (converting == 1) {
+        return CaseFit.Converted;
+    }
+    return CaseFit.Ambiguous;
+}
+```
+
+</details>
+
+**Verified behaviors:**
+
+- **case fits** _[verified]_
+  - `(ownType: 1, converting: 0)` == CaseFit.OwnType
+  - `(ownType: 1, converting: 2)` == CaseFit.OwnType
+  - `(ownType: 0, converting: 1)` == CaseFit.Converted
+  - `(ownType: 0, converting: 2)` == CaseFit.Ambiguous
+  - `(ownType: 0, converting: 0)` == CaseFit.NoCase
+
+**Evidence:** 6 outcomes · 6 by rows · CC 4
+
+**Mutation:** 11 variants · 11 by rows
+
+### `pure ComparisonCarrier(name: String): Boolean`
+
+Numeric comparison joins recurse through value containers, not Result contracts.
+
+**Rule:** `name == "List" || name == "Option" || name == "Map"`
+
+**Verified behaviors:**
+
+- **comparison carriers** _[verified]_
+  - `"List"` == true
+  - `"Option"` == true
+  - `"Map"` == true
+  - `"Result"` == false
+  - `"Integer"` == false
+  - `"Decimal"` == false
+  - `"Rational"` == false
+  - `"String"` == false
+  - `"Scalar"` == false
+
+**Evidence:** no decision · CC 1
+
+**Mutation:** 5 variants · 5 by rows
+
+### `pure EqualityAccepts(left: String, right: String): Boolean`
+
+Numeric equality compares exact values at their common numeric representation.
+
+**Rule:** `left == right || RankOf(left) > 0 && RankOf(right) > 0`
+
+**Verified behaviors:**
+
+- **equality domains** _[verified]_
+  - `(left: "Integer", right: "Integer")` == true
+  - <a id="/functions/EqualityAccepts/verify/1/row/2"></a>`(left: "Integer", right: "Decimal")` == true
+  - <a id="/functions/EqualityAccepts/verify/1/row/3"></a>`(left: "Decimal", right: "Rational")` == true
+  - <a id="/functions/EqualityAccepts/verify/1/row/4"></a>`(left: "Rational", right: "Integer")` == true
+  - <a id="/functions/EqualityAccepts/verify/1/row/5"></a>`(left: "Rational", right: "String")` == false
+  - `(left: "String", right: "String")` == true
+  - <a id="/functions/EqualityAccepts/verify/1/row/7"></a>`(left: "", right: "Decimal")` == false
+  - <a id="/functions/EqualityAccepts/verify/1/row/8"></a>`(left: "Decimal", right: "")` == false
+  - <a id="/functions/EqualityAccepts/verify/1/row/9"></a>`(left: "String", right: "Integer")` == false
+  - <a id="/functions/EqualityAccepts/verify/1/row/10"></a>`(left: "Integer", right: "String")` == false
+  - <a id="/functions/EqualityAccepts/verify/1/row/11"></a>`(left: "String", right: "Boolean")` == false
+
+**Evidence:** no decision · CC 1
+
+**Mutation:** 6 variants · 5 by rows · 1 equivalent (Sampled)
+
 ## Unions
 
 ### `Step`
@@ -53,188 +354,6 @@ Which case of a union a value fills (#1241, D8b).
 - **`Converted`** — The one case the value converts to in one step.
 - **`Ambiguous`** — Two or more cases the value converts to, and none is its own type: an error at the use that names each.
 - **`NoCase`** — No case holds the value.
-
-## Functions
-
-### `pure RankOf(name: String): Integer`
-
-The rank of a numeric scalar: Integer, then Decimal, then Rational. Zero
-for a name that is not a number.
-
-**Verified behaviors:**
-
-- **numeric ranks** _[verified]_
-  - `"Integer"` == 1
-  - `"Decimal"` == 2
-  - `"Rational"` == 3
-  - `"String"` == 0
-
-**Evidence:** 4 outcomes · 4 by rows · CC 4
-
-**Mutation:** no variants
-
-### `pure ScalarStep(value: String, slot: String): Step`
-
-The step a built-in scalar takes to fill a slot of another. An Integer
-widens to Decimal or Rational; Decimal widens to Rational. Other distinct pairs refuse.
-
-**Verified behaviors:**
-
-- **scalar steps** _[verified]_
-  - `(value: "Integer", slot: "Integer")` == Step.Identity
-  - `(value: "String", slot: "String")` == Step.Identity
-  - `(value: "Integer", slot: "Decimal")` == Step.Widen
-  - `(value: "Decimal", slot: "Integer")` == Step.Refused
-  - `(value: "String", slot: "Integer")` == Step.Refused
-  - `(value: "Integer", slot: "String")` == Step.Refused
-  - `(value: "LocalDateTime", slot: "Instant")` == Step.Refused
-  - `(value: "String", slot: "Uuid")` == Step.Refused
-
-**Evidence:** 10 outcomes · 10 by rows · CC 5
-
-**Mutation:** 13 variants · 12 by rows · 1 equivalent (Sampled)
-
-### `pure StepOf(relation: Relation): Step`
-
-The step a value takes to fill a slot, by how the two relate.
-
-**Verified behaviors:**
-
-- **steps** _[verified]_
-  - `Relation.SameType` == Step.Identity
-  - `Relation.Scalars { Value: "Integer", Slot: "Decimal" }` == Step.Widen
-  - `Relation.Scalars { Value: "Decimal", Slot: "Integer" }` == Step.Refused
-  - `Relation.AlongAliasChain` == Step.ToBase
-  - `Relation.IntoAliasChain` == Step.ToAlias
-  - `Relation.DeclaredTrait` == Step.ToTrait
-  - `Relation.CaseOfUnion` == Step.ToCase
-  - `Relation.Unrelated` == Step.Refused
-
-**Evidence:** 7 outcomes · 7 by rows · CC 7
-
-**Mutation:** 7 variants · 7 by rows
-
-### `pure Fills(step: Step): Boolean`
-
-Whether a step lets the value fill the slot.
-
-**Verified behaviors:**
-
-- **filling steps** _[verified]_
-  - `Step.Identity` == true
-  - `Step.Widen` == true
-  - `Step.ToBase` == true
-  - `Step.ToAlias` == true
-  - `Step.ToTrait` == true
-  - `Step.ToCase` == true
-  - `Step.Refused` == false
-
-**Evidence:** 2 outcomes · 2 by rows · CC 2
-
-**Mutation:** 2 variants · 2 by rows
-
-### `pure NumericJoin(left: String, right: String): String`
-
-The name two numbers join at: the one of the higher rank, whichever side
-it is on (#1120). An empty name is no join.
-
-**Verified behaviors:**
-
-- **numeric joins** _[verified]_
-  - `(left: "Integer", right: "Integer")` == "Integer"
-  - `(left: "Integer", right: "Decimal")` == "Decimal"
-  - `(left: "Decimal", right: "Integer")` == "Decimal"
-  - `(left: "String", right: "Integer")` == ""
-  - `(left: "Integer", right: "String")` == ""
-  - `(left: "String", right: "String")` == "String"
-
-**Evidence:** 10 outcomes · 10 by rows · CC 5
-
-**Mutation:** 9 variants · 7 by rows · 2 equivalent (Sampled)
-
-### `pure JoinOf(candidates: Integer): JoinOutcome`
-
-What a join gives, from how many candidates hold every value (D4). One is
-the join. None is an error that names the values; two or more an error
-that names each candidate.
-
-**Verified behaviors:**
-
-- **join outcomes** _[verified]_
-  - `0` == JoinOutcome.NoCandidate
-  - `1` == JoinOutcome.Joined
-  - `2` == JoinOutcome.Ambiguous
-  - `3` == JoinOutcome.Ambiguous
-
-**Evidence:** 4 outcomes · 4 by rows · CC 3
-
-**Mutation:** 7 variants · 7 by rows
-
-### `pure CaseFitOf(ownType: Integer, converting: Integer): CaseFit`
-
-The case a value fills, from how many of the union's cases are its own
-type and how many it converts to in one step (D8b). A case whose type is
-the value's own type wins, so `"a@b"` at `union Mail(Email, String)` is the
-`String` case; otherwise the one case it converts to; two converting cases
-are refused at the use. A declaration lists no type twice, so at most one
-case is the value's own type.
-
-**Verified behaviors:**
-
-- **case fits** _[verified]_
-  - `(ownType: 1, converting: 0)` == CaseFit.OwnType
-  - `(ownType: 1, converting: 2)` == CaseFit.OwnType
-  - `(ownType: 0, converting: 1)` == CaseFit.Converted
-  - `(ownType: 0, converting: 2)` == CaseFit.Ambiguous
-  - `(ownType: 0, converting: 0)` == CaseFit.NoCase
-
-**Evidence:** 6 outcomes · 6 by rows · CC 4
-
-**Mutation:** 11 variants · 11 by rows
-
-### `pure ComparisonCarrier(name: String): Boolean`
-
-Numeric comparison joins recurse through value containers, not Result contracts.
-
-**Verified behaviors:**
-
-- **comparison carriers** _[verified]_
-  - `"List"` == true
-  - `"Option"` == true
-  - `"Map"` == true
-  - `"Result"` == false
-  - `"Integer"` == false
-  - `"Decimal"` == false
-  - `"Rational"` == false
-  - `"String"` == false
-  - `"Scalar"` == false
-
-**Evidence:** no decision · CC 1
-
-**Mutation:** 5 variants · 5 by rows
-
-### `pure EqualityAccepts(left: String, right: String): Boolean`
-
-Numeric equality compares exact values at their common numeric representation.
-
-**Verified behaviors:**
-
-- **equality domains** _[verified]_
-  - `(left: "Integer", right: "Integer")` == true
-  - `(left: "Integer", right: "Decimal")` == true
-  - `(left: "Decimal", right: "Rational")` == true
-  - `(left: "Rational", right: "Integer")` == true
-  - `(left: "Rational", right: "String")` == false
-  - `(left: "String", right: "String")` == true
-  - `(left: "", right: "Decimal")` == false
-  - `(left: "Decimal", right: "")` == false
-  - `(left: "String", right: "Integer")` == false
-  - `(left: "Integer", right: "String")` == false
-  - `(left: "String", right: "Boolean")` == false
-
-**Evidence:** no decision · CC 1
-
-**Mutation:** 6 variants · 5 by rows · 1 equivalent (Sampled)
 
 ## Module evidence
 

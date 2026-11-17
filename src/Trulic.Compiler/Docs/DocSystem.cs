@@ -31,7 +31,7 @@ public sealed record DocSystem(
     IReadOnlyDictionary<string, string> Trackers)
 {
     /// <summary>The version of the artifact shape.</summary>
-    public const string ArtifactVersion = "0.38";
+    public const string ArtifactVersion = "0.39";
 
     /// <summary>The numeric model every module of the system uses.</summary>
     public const string ExactNumericModel = "exact-rational-v1";
@@ -421,6 +421,9 @@ public sealed record DocFunction(
     [property: DocOptional]
     [property: Description("Every reference the function and its verify blocks fulfil, without repeats.")]
     IReadOnlyList<string> Fulfills,
+    [property: DocOptional]
+    [property: Description("The rule the body states, which a page shows above the examples. Absent for an extern, whose body is the host's.")]
+    DocRule? Rule,
     IReadOnlyList<DocVerification> Verifications,
     [property: DocOptional]
     [property: Description("`verify … forall` blocks (§6.9). The bindings are each claim's complete value scope. Z3 proves each claim, and when Z3 refuses, the sampler draws inputs within the bindings' domains. Omitted when the function declares none.")]
@@ -632,7 +635,10 @@ public sealed record DocAssertion(
     IReadOnlyList<DocInferredValue> Inferred,
     [property: DocOptional]
     [property: Description("On a transitions block's row that expects the block's own refusal: the command that is not allowed and where.")]
-    DocNotAllowed? NotAllowed);
+    DocNotAllowed? NotAllowed,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [property: Description("The outcomes the row's subject took when the build ran it, each with the owner whose body holds it, sorted: the outcomes coverage credits to the row. A call the row's inputs or expected value make takes none. Absent when the build did not run the row; a forall claim's rows have none, since a proof or a sample runs no row.")]
+    IReadOnlyList<DocOutcomeId>? Taken);
 
 /// <summary>One input of a row: its value, and the dotted name it binds when the row names it.</summary>
 public sealed record DocRowInput(

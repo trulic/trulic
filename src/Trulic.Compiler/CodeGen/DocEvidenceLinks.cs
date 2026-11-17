@@ -20,6 +20,8 @@ internal sealed class DocEvidenceLinks
 
     private readonly Dictionary<DocEvidenceReference, Destination?> _destinations = new();
     private readonly HashSet<(string Module, string Anchor)> _linked = new();
+    private readonly Dictionary<DocOutcomeId, DocOutcomeEvidence> _outcomes = new();
+    private readonly HashSet<string> _measured = new(StringComparer.Ordinal);
 
     internal static DocEvidenceLinks Of(DocSystem docs)
     {
@@ -40,17 +42,41 @@ internal sealed class DocEvidenceLinks
                     function.Verifications, function.ForallClaims, VerifyEntryNaming.EntryName);
         }
 
+        foreach (var owner in docs.Modules.SelectMany(module => module.OutcomeOwners))
+        {
+            if (owner.Evidence is not { } evidence)
+                continue;
+            links._measured.Add(owner.Target);
+            foreach (var outcome in evidence.Outcomes)
+                links._outcomes[outcome.Id] = outcome;
+        }
+
         var cells = docs.Modules.SelectMany(module => new[]
         {
             module.Unions.Select(union => union.TransitionCoverage),
             module.Shapes.Select(shape => shape.TransitionCoverage),
             module.Entities.Select(entity => entity.TransitionCoverage),
         }.SelectMany(coverage => coverage)).OfType<DocTransitionCoverage>().SelectMany(coverage => coverage.Cells);
-        foreach (var reference in cells.SelectMany(cell => cell.Arrows).SelectMany(arrow => arrow.References))
+        var rules = docs.Modules.SelectMany(module => module.Functions).Select(function => function.Rule)
+            .SelectMany(rule => rule switch
+            {
+                DocRule.Table table => table.Rows.Select(row => row.Outcome),
+                DocRule.Cases cases => cases.Arms.Select(arm => arm.Outcome),
+                _ => [],
+            })
+            .SelectMany(outcome => links.Outcome(outcome)?.References ?? []);
+        foreach (var reference in cells.SelectMany(cell => cell.Arrows).SelectMany(arrow => arrow.References).Concat(rules))
             if (links.Find(reference) is { } destination)
                 links._linked.Add((destination.Module, destination.Anchor));
         return links;
     }
+
+    /// <summary>Whether the build measured the outcomes of <paramref name="owner"/>.</summary>
+    internal bool Measured(string owner) => _measured.Contains(owner);
+
+    /// <summary>The evidence the build measured for <paramref name="outcome"/>,
+    /// or null when it recorded no such outcome.</summary>
+    internal DocOutcomeEvidence? Outcome(DocOutcomeId outcome) => _outcomes.TryGetValue(outcome, out var evidence) ? evidence : null;
 
     /// <summary>Where <paramref name="reference"/> leads, or null when no
     /// block, or more than one, names it.</summary>

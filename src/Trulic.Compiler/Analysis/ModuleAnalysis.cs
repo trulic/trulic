@@ -1774,7 +1774,8 @@ internal sealed class ModuleAnalysis
 
     /// <summary>The parameters of the function a call target names, as
     /// declared, under the spelling and import discipline of
-    /// <see cref="CallParameterSlots"/>.</summary>
+    /// <see cref="CallParameterSlots"/>. Declaration metadata remains available
+    /// when caller typing declines a slot; see <see cref="Trulic.Compiler.CodeGen.DocRowDisclosure.ProtectedArguments"/>.</summary>
     internal IReadOnlyList<ParamDecl?>? DeclaredCallParameters(AstNode target) => target switch
     {
         IdentifierExpr id => _declaredCallParameters.TryGetValue(id.Name, out var bare) ? bare : null,
@@ -1782,6 +1783,15 @@ internal sealed class ModuleAnalysis
             _declaredCallParameters.TryGetValue(string.Join(".", q.Parts), out var qualified) ? qualified : null,
         _ => null,
     };
+
+    /// <summary>The declared parameters of a receiver call, under the same
+    /// emitted bare-name and intrinsic discipline as
+    /// <see cref="ReceiverCallParameterSlots"/>. Tags remain available when
+    /// the caller cannot rebind a parameter's type.</summary>
+    internal IReadOnlyList<ParamDecl?>? DeclaredReceiverCallParameters(MemberAccessExpr member) =>
+        member is null || IntrinsicMemberCalls.IsReserved(member.MemberName)
+            ? null
+            : _declaredCallParameters.TryGetValue(member.MemberName, out var parameters) ? parameters : null;
 
     /// <summary>The bound return type of the function a call target names,
     /// where <see cref="CallReturnTypeRef"/> declines because a name in it

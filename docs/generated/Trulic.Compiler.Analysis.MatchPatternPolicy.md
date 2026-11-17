@@ -12,6 +12,271 @@
 > neither is a literal kind that has no scalar class. Compiled into
 > Trulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).
 
+**Claims:** verified
+
+## Functions
+
+### `pure ClassOfType(name: String): ScalarClass`
+
+The scalar class a Trulic type name denotes. The name is the terminal
+of the subject's alias chain, so a refined alias over Integer arrives
+here as "Integer". An ALLOW-LIST: every name outside the built-in
+scalar vocabulary falls through to Unclassified rather than being
+enumerated as a decline.
+
+Each row is READ from what the name lowers to, and specifically from
+CsType, the only table this policy consults because it is the one that
+decides what the emitter writes. Integer is Integral because CsType
+emits `long` and a numeric constant pattern against it compiles; Date is
+Opaque because CsType emits DateOnly, which has no constant-pattern
+spelling, and so is Bytes (TrulicBytes).
+
+ExternFault is an error record, not a scalar, and
+CalendarShiftFault is a closed error union of rejection kinds.
+Duration left this block when it gained its row. It emits TimeSpan,
+which has no constant-pattern spelling, so it is Opaque with Date and
+Time, and CalendarDuration and Zone join them for the same reason.
+
+BuiltInScalarClassTests derives its axis from
+SymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall
+through unnoticed.
+
+**Rule:** cases of `name`
+
+| case | result | shown by |
+|---|---|---|
+| `"Boolean"` | `ScalarClass.Bool` | ["Scalar classes of type names", row 1](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassOfType/verify/1/row/1) |
+| `"Integer"` | `ScalarClass.Integral` | ["Scalar classes of type names", row 2](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassOfType/verify/1/row/2) |
+| `"Decimal"` | `ScalarClass.Fractional` | ["Scalar classes of type names", row 3](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassOfType/verify/1/row/3) |
+| `"Rational"` | `ScalarClass.Fractional` | ["Scalar classes of type names", row 4](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassOfType/verify/1/row/4) |
+| `"String"` | `ScalarClass.Text` | ["Scalar classes of type names", row 5](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassOfType/verify/1/row/5) |
+| `"Date"` | `ScalarClass.Opaque` | ["Scalar classes of type names", row 6](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassOfType/verify/1/row/6) |
+| `"Time"` | `ScalarClass.Opaque` | ["Scalar classes of type names", row 7](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassOfType/verify/1/row/7) |
+| `"Instant"` | `ScalarClass.Opaque` | ["Scalar classes of type names", row 8](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassOfType/verify/1/row/8) |
+| `"LocalDateTime"` | `ScalarClass.Opaque` | ["Scalar classes of type names", row 9](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassOfType/verify/1/row/9) |
+| `"Uuid"` | `ScalarClass.Opaque` | ["Scalar classes of type names", row 10](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassOfType/verify/1/row/10) |
+| `"Bytes"` | `ScalarClass.Opaque` | ["Scalar classes of type names", row 11](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassOfType/verify/1/row/11) |
+| `"Duration"` | `ScalarClass.Opaque` | ["Scalar classes of type names", row 12](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassOfType/verify/1/row/12) |
+| `"CalendarDuration"` | `ScalarClass.Opaque` | ["Scalar classes of type names", row 13](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassOfType/verify/1/row/13) |
+| `"Zone"` | `ScalarClass.Opaque` | ["Scalar classes of type names", row 14](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassOfType/verify/1/row/14) |
+| `_` | `ScalarClass.Unclassified` | ["Scalar classes of type names", row 15](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassOfType/verify/1/row/15), ["Scalar classes of type names", row 16](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassOfType/verify/1/row/16), ["Scalar classes of type names", row 17](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassOfType/verify/1/row/17), ["Scalar classes of type names", row 18](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassOfType/verify/1/row/18), ["The declined built-ins, so a decline is a decision", row 1](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassOfType/verify/2/row/1), ["The declined built-ins, so a decline is a decision", row 2](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassOfType/verify/2/row/2), ["The declined built-ins, so a decline is a decision", row 3](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassOfType/verify/2/row/3), ["The declined built-ins, so a decline is a decision", row 4](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassOfType/verify/2/row/4) |
+
+**Verified behaviors:**
+
+- **Scalar classes of type names** _[verified]_
+  - <a id="/functions/ClassOfType/verify/1/row/1"></a>`"Boolean"` == ScalarClass.Bool
+  - <a id="/functions/ClassOfType/verify/1/row/2"></a>`"Integer"` == ScalarClass.Integral
+  - <a id="/functions/ClassOfType/verify/1/row/3"></a>`"Decimal"` == ScalarClass.Fractional
+  - <a id="/functions/ClassOfType/verify/1/row/4"></a>`"Rational"` == ScalarClass.Fractional
+  - <a id="/functions/ClassOfType/verify/1/row/5"></a>`"String"` == ScalarClass.Text
+  - <a id="/functions/ClassOfType/verify/1/row/6"></a>`"Date"` == ScalarClass.Opaque
+  - <a id="/functions/ClassOfType/verify/1/row/7"></a>`"Time"` == ScalarClass.Opaque
+  - <a id="/functions/ClassOfType/verify/1/row/8"></a>`"Instant"` == ScalarClass.Opaque
+  - <a id="/functions/ClassOfType/verify/1/row/9"></a>`"LocalDateTime"` == ScalarClass.Opaque
+  - <a id="/functions/ClassOfType/verify/1/row/10"></a>`"Uuid"` == ScalarClass.Opaque
+  - <a id="/functions/ClassOfType/verify/1/row/11"></a>`"Bytes"` == ScalarClass.Opaque
+  - <a id="/functions/ClassOfType/verify/1/row/12"></a>`"Duration"` == ScalarClass.Opaque
+  - <a id="/functions/ClassOfType/verify/1/row/13"></a>`"CalendarDuration"` == ScalarClass.Opaque
+  - <a id="/functions/ClassOfType/verify/1/row/14"></a>`"Zone"` == ScalarClass.Opaque
+  - <a id="/functions/ClassOfType/verify/1/row/15"></a>`"Void"` == ScalarClass.Unclassified
+  - <a id="/functions/ClassOfType/verify/1/row/16"></a>`"Option"` == ScalarClass.Unclassified
+  - <a id="/functions/ClassOfType/verify/1/row/17"></a>`"List"` == ScalarClass.Unclassified
+  - <a id="/functions/ClassOfType/verify/1/row/18"></a>`"Invoice"` == ScalarClass.Unclassified
+- **The declined built-ins, so a decline is a decision** _[verified]_
+  - <a id="/functions/ClassOfType/verify/2/row/1"></a>`"ExternFault"` == ScalarClass.Unclassified
+  - <a id="/functions/ClassOfType/verify/2/row/2"></a>`"DaylightSavingFault"` == ScalarClass.Unclassified
+  - <a id="/functions/ClassOfType/verify/2/row/3"></a>`"CalendarShiftFault"` == ScalarClass.Unclassified
+  - <a id="/functions/ClassOfType/verify/2/row/4"></a>`"Collation"` == ScalarClass.Unclassified
+
+**Evidence:** 15 outcomes · 15 by rows · CC 15
+
+**Mutation:** 15 variants · 15 by rows
+
+### `pure ClassOfLiteral(kind: String): ScalarClass`
+
+The scalar class a lexed literal kind denotes. HexByte is Integral:
+`0xFF` lowers to the C# literal `0xFF`, so it fits exactly where an
+Integer literal does. None declines because the parser never builds one:
+`none` parses to NoneExpr, so LiteralKind.None reaches no arm.
+
+**Rule:** cases of `kind`
+
+| case | result | shown by |
+|---|---|---|
+| `"Boolean"` | `ScalarClass.Bool` | ["Scalar classes of literal kinds", row 1](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassOfLiteral/verify/1/row/1) |
+| `"Integer"` | `ScalarClass.Integral` | ["Scalar classes of literal kinds", row 2](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassOfLiteral/verify/1/row/2) |
+| `"HexByte"` | `ScalarClass.Integral` | ["Scalar classes of literal kinds", row 3](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassOfLiteral/verify/1/row/3) |
+| `"Decimal"` | `ScalarClass.Fractional` | ["Scalar classes of literal kinds", row 4](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassOfLiteral/verify/1/row/4) |
+| `"String"` | `ScalarClass.Text` | ["Scalar classes of literal kinds", row 5](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassOfLiteral/verify/1/row/5) |
+| `_` | `ScalarClass.Unclassified` | ["Scalar classes of literal kinds", row 6](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassOfLiteral/verify/1/row/6) |
+
+**Verified behaviors:**
+
+- **Scalar classes of literal kinds** _[verified]_
+  - <a id="/functions/ClassOfLiteral/verify/1/row/1"></a>`"Boolean"` == ScalarClass.Bool
+  - <a id="/functions/ClassOfLiteral/verify/1/row/2"></a>`"Integer"` == ScalarClass.Integral
+  - <a id="/functions/ClassOfLiteral/verify/1/row/3"></a>`"HexByte"` == ScalarClass.Integral
+  - <a id="/functions/ClassOfLiteral/verify/1/row/4"></a>`"Decimal"` == ScalarClass.Fractional
+  - <a id="/functions/ClassOfLiteral/verify/1/row/5"></a>`"String"` == ScalarClass.Text
+  - <a id="/functions/ClassOfLiteral/verify/1/row/6"></a>`"None"` == ScalarClass.Unclassified
+
+**Evidence:** 6 outcomes · 6 by rows · CC 6
+
+**Mutation:** 6 variants · 6 by rows
+
+### `pure ClassifyLiteralPattern(literal: ScalarClass, subject: ScalarClass): LiteralPatternFit`
+
+The verdict for a literal pattern of class `literal` against a subject
+of class `subject`. Undetermined whenever either side is Unclassified —
+the decline is total on both axes, so widening the vocabulary can only
+turn declines into answers, never flip an answer. An Integral literal
+over a Fractional subject is Compatible: `match d { 1 => … }` over a
+Decimal is a legal constant pattern. An Opaque subject admits no literal
+at all: Date, Time, Instant, LocalDateTime, Duration, Uuid and Bytes have no
+constant-pattern spelling, so every classified literal over one can
+never match.
+
+The verify block below is the WHOLE 6x6 cross, not a sample: a partial
+listing cannot notice a catch-all row moving a bucket.
+ScalarClassCrossProductTests derives the axis from the union's own
+variants and pins the per-outcome counts.
+
+Compatible means the CLASSES agree, not that the arm will match. A
+literal outside the subject's host range is a second question with a
+second answer, rather than per-width classes squaring this table.
+
+**Rule:** decision table
+
+| `literal` | `subject` | result | shown by |
+|---|---|---|---|
+| `Unclassified` | `_` | `LiteralPatternFit.Undetermined` | ["Literal pattern fit, all 36 pairs", row 31](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/31), ["Literal pattern fit, all 36 pairs", row 32](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/32), ["Literal pattern fit, all 36 pairs", row 33](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/33), ["Literal pattern fit, all 36 pairs", row 34](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/34), ["Literal pattern fit, all 36 pairs", row 35](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/35), ["Literal pattern fit, all 36 pairs", row 36](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/36) |
+| `_` | `Unclassified` | `LiteralPatternFit.Undetermined` | ["Literal pattern fit, all 36 pairs", row 12](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/12), ["Literal pattern fit, all 36 pairs", row 18](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/18), ["Literal pattern fit, all 36 pairs", row 24](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/24), ["Literal pattern fit, all 36 pairs", row 30](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/30), ["Literal pattern fit, all 36 pairs", row 6](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/6) |
+| `Bool` | `Bool` | `LiteralPatternFit.Compatible` | ["Literal pattern fit, all 36 pairs", row 1](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/1) |
+| `Integral` | `Integral` | `LiteralPatternFit.Compatible` | ["Literal pattern fit, all 36 pairs", row 8](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/8) |
+| `Integral` | `Fractional` | `LiteralPatternFit.Compatible` | ["Literal pattern fit, all 36 pairs", row 9](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/9) |
+| `Fractional` | `Fractional` | `LiteralPatternFit.Compatible` | ["Literal pattern fit, all 36 pairs", row 15](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/15) |
+| `Text` | `Text` | `LiteralPatternFit.Compatible` | ["Literal pattern fit, all 36 pairs", row 22](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/22) |
+| `_` | `_` | `LiteralPatternFit.Incompatible` | ["Literal pattern fit, all 36 pairs", row 10](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/10), ["Literal pattern fit, all 36 pairs", row 11](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/11), ["Literal pattern fit, all 36 pairs", row 13](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/13), ["Literal pattern fit, all 36 pairs", row 14](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/14), ["Literal pattern fit, all 36 pairs", row 16](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/16), ["Literal pattern fit, all 36 pairs", row 17](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/17), ["Literal pattern fit, all 36 pairs", row 19](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/19), ["Literal pattern fit, all 36 pairs", row 2](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/2), ["Literal pattern fit, all 36 pairs", row 20](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/20), ["Literal pattern fit, all 36 pairs", row 21](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/21), ["Literal pattern fit, all 36 pairs", row 23](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/23), ["Literal pattern fit, all 36 pairs", row 25](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/25), ["Literal pattern fit, all 36 pairs", row 26](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/26), ["Literal pattern fit, all 36 pairs", row 27](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/27), ["Literal pattern fit, all 36 pairs", row 28](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/28), ["Literal pattern fit, all 36 pairs", row 29](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/29), ["Literal pattern fit, all 36 pairs", row 3](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/3), ["Literal pattern fit, all 36 pairs", row 4](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/4), ["Literal pattern fit, all 36 pairs", row 5](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/5), ["Literal pattern fit, all 36 pairs", row 7](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/7) |
+
+**Verified behaviors:**
+
+- **Literal pattern fit, all 36 pairs** _[verified]_
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/1"></a>`(literal: ScalarClass.Bool, subject: ScalarClass.Bool)` == LiteralPatternFit.Compatible
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/2"></a>`(literal: ScalarClass.Bool, subject: ScalarClass.Integral)` == LiteralPatternFit.Incompatible
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/3"></a>`(literal: ScalarClass.Bool, subject: ScalarClass.Fractional)` == LiteralPatternFit.Incompatible
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/4"></a>`(literal: ScalarClass.Bool, subject: ScalarClass.Text)` == LiteralPatternFit.Incompatible
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/5"></a>`(literal: ScalarClass.Bool, subject: ScalarClass.Opaque)` == LiteralPatternFit.Incompatible
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/6"></a>`(literal: ScalarClass.Bool, subject: ScalarClass.Unclassified)` == LiteralPatternFit.Undetermined
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/7"></a>`(literal: ScalarClass.Integral, subject: ScalarClass.Bool)` == LiteralPatternFit.Incompatible
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/8"></a>`(literal: ScalarClass.Integral, subject: ScalarClass.Integral)` == LiteralPatternFit.Compatible
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/9"></a>`(literal: ScalarClass.Integral, subject: ScalarClass.Fractional)` == LiteralPatternFit.Compatible
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/10"></a>`(literal: ScalarClass.Integral, subject: ScalarClass.Text)` == LiteralPatternFit.Incompatible
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/11"></a>`(literal: ScalarClass.Integral, subject: ScalarClass.Opaque)` == LiteralPatternFit.Incompatible
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/12"></a>`(literal: ScalarClass.Integral, subject: ScalarClass.Unclassified)` == LiteralPatternFit.Undetermined
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/13"></a>`(literal: ScalarClass.Fractional, subject: ScalarClass.Bool)` == LiteralPatternFit.Incompatible
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/14"></a>`(literal: ScalarClass.Fractional, subject: ScalarClass.Integral)` == LiteralPatternFit.Incompatible
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/15"></a>`(literal: ScalarClass.Fractional, subject: ScalarClass.Fractional)` == LiteralPatternFit.Compatible
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/16"></a>`(literal: ScalarClass.Fractional, subject: ScalarClass.Text)` == LiteralPatternFit.Incompatible
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/17"></a>`(literal: ScalarClass.Fractional, subject: ScalarClass.Opaque)` == LiteralPatternFit.Incompatible
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/18"></a>`(literal: ScalarClass.Fractional, subject: ScalarClass.Unclassified)` == LiteralPatternFit.Undetermined
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/19"></a>`(literal: ScalarClass.Text, subject: ScalarClass.Bool)` == LiteralPatternFit.Incompatible
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/20"></a>`(literal: ScalarClass.Text, subject: ScalarClass.Integral)` == LiteralPatternFit.Incompatible
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/21"></a>`(literal: ScalarClass.Text, subject: ScalarClass.Fractional)` == LiteralPatternFit.Incompatible
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/22"></a>`(literal: ScalarClass.Text, subject: ScalarClass.Text)` == LiteralPatternFit.Compatible
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/23"></a>`(literal: ScalarClass.Text, subject: ScalarClass.Opaque)` == LiteralPatternFit.Incompatible
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/24"></a>`(literal: ScalarClass.Text, subject: ScalarClass.Unclassified)` == LiteralPatternFit.Undetermined
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/25"></a>`(literal: ScalarClass.Opaque, subject: ScalarClass.Bool)` == LiteralPatternFit.Incompatible
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/26"></a>`(literal: ScalarClass.Opaque, subject: ScalarClass.Integral)` == LiteralPatternFit.Incompatible
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/27"></a>`(literal: ScalarClass.Opaque, subject: ScalarClass.Fractional)` == LiteralPatternFit.Incompatible
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/28"></a>`(literal: ScalarClass.Opaque, subject: ScalarClass.Text)` == LiteralPatternFit.Incompatible
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/29"></a>`(literal: ScalarClass.Opaque, subject: ScalarClass.Opaque)` == LiteralPatternFit.Incompatible
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/30"></a>`(literal: ScalarClass.Opaque, subject: ScalarClass.Unclassified)` == LiteralPatternFit.Undetermined
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/31"></a>`(literal: ScalarClass.Unclassified, subject: ScalarClass.Bool)` == LiteralPatternFit.Undetermined
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/32"></a>`(literal: ScalarClass.Unclassified, subject: ScalarClass.Integral)` == LiteralPatternFit.Undetermined
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/33"></a>`(literal: ScalarClass.Unclassified, subject: ScalarClass.Fractional)` == LiteralPatternFit.Undetermined
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/34"></a>`(literal: ScalarClass.Unclassified, subject: ScalarClass.Text)` == LiteralPatternFit.Undetermined
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/35"></a>`(literal: ScalarClass.Unclassified, subject: ScalarClass.Opaque)` == LiteralPatternFit.Undetermined
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/36"></a>`(literal: ScalarClass.Unclassified, subject: ScalarClass.Unclassified)` == LiteralPatternFit.Undetermined
+
+**Evidence:** 8 outcomes · 8 by rows · CC 8
+
+**Mutation:** 9 variants · 9 by rows
+
+### `pure ClosableByWildcard(subject: ScalarClass): Boolean`
+
+Whether a subject of this class has a domain the value-match
+exhaustiveness rule (TRULIC2102) can reason about: a closed or open
+SCALAR domain, where an uncovered value is a real run-time throw and an
+unguarded wildcard is the fix. Unclassified declines — a union is
+TRULIC2077's, and a generic instantiation (`Option<T>`) is closed by
+arms this rule cannot read. This is the SOLE gate on that rule's
+domain; the analyzer keeps no second guard of its own, so mutating a
+row here is observable.
+
+The Opaque row is true and REACHED by a program that COMPILES, which is
+the only kind that can support a claim about a run-time throw: a
+destructuring arm over the subject's own members, for every Opaque name.
+Emitted, compiled and EXECUTED by
+ValueMatchExhaustivenessE2ETests.OpaqueSubject_ReachesTheSynthesisedThrow.
+
+**Rule:** cases of `subject`
+
+| case | result | shown by |
+|---|---|---|
+| `Bool` | `true` | ["Which domains the value-match rule owns", row 1](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClosableByWildcard/verify/1/row/1) |
+| `Integral` | `true` | ["Which domains the value-match rule owns", row 2](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClosableByWildcard/verify/1/row/2) |
+| `Fractional` | `true` | ["Which domains the value-match rule owns", row 3](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClosableByWildcard/verify/1/row/3) |
+| `Text` | `true` | ["Which domains the value-match rule owns", row 4](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClosableByWildcard/verify/1/row/4) |
+| `Opaque` | `true` | ["Which domains the value-match rule owns", row 5](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClosableByWildcard/verify/1/row/5) |
+| `Unclassified` | `false` | ["Which domains the value-match rule owns", row 6](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClosableByWildcard/verify/1/row/6) |
+
+**Verified behaviors:**
+
+- **Which domains the value-match rule owns** _[verified]_
+  - <a id="/functions/ClosableByWildcard/verify/1/row/1"></a>`ScalarClass.Bool` == true
+  - <a id="/functions/ClosableByWildcard/verify/1/row/2"></a>`ScalarClass.Integral` == true
+  - <a id="/functions/ClosableByWildcard/verify/1/row/3"></a>`ScalarClass.Fractional` == true
+  - <a id="/functions/ClosableByWildcard/verify/1/row/4"></a>`ScalarClass.Text` == true
+  - <a id="/functions/ClosableByWildcard/verify/1/row/5"></a>`ScalarClass.Opaque` == true
+  - <a id="/functions/ClosableByWildcard/verify/1/row/6"></a>`ScalarClass.Unclassified` == false
+
+**Evidence:** 6 outcomes · 6 by rows · CC 6
+
+**Mutation:** 6 variants · 6 by rows
+
+### `pure RemediesFor(subject: ScalarClass): LiteralRemedy`
+
+The remedies a TRULIC2101 message may name, beyond the guard and the
+wildcard that compile for every class. LiteralPatternRemedyGateTests.
+EveryAdvisedAndUnadvisedRemedy_AgreesWithAnalysisAndEmission checks that an
+advised form passes analysis and Roslyn, while an unadvised form stops at
+TRULIC2101, for every built-in subject in each covered class.
+
+**Rule:** cases of `subject`
+
+| case | result | shown by |
+|---|---|---|
+| `Integral` | `LiteralRemedy.LiteralOrComparison` | ["Which remedies compile, per subject class", row 3](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/RemediesFor/verify/1/row/3) |
+| `Fractional` | `LiteralRemedy.LiteralOrComparison` | ["Which remedies compile, per subject class", row 4](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/RemediesFor/verify/1/row/4) |
+| `Bool` | `LiteralRemedy.LiteralOnly` | ["Which remedies compile, per subject class", row 1](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/RemediesFor/verify/1/row/1) |
+| `Text` | `LiteralRemedy.LiteralOnly` | ["Which remedies compile, per subject class", row 2](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/RemediesFor/verify/1/row/2) |
+| `Opaque` | `LiteralRemedy.NoLiteral` | ["Which remedies compile, per subject class", row 5](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/RemediesFor/verify/1/row/5) |
+| `Unclassified` | `LiteralRemedy.NoLiteral` | ["Which remedies compile, per subject class", row 6](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/RemediesFor/verify/1/row/6) |
+
+**Verified behaviors:**
+
+- **Which remedies compile, per subject class** _[verified]_
+  - <a id="/functions/RemediesFor/verify/1/row/1"></a>`ScalarClass.Bool` == LiteralRemedy.LiteralOnly
+  - <a id="/functions/RemediesFor/verify/1/row/2"></a>`ScalarClass.Text` == LiteralRemedy.LiteralOnly
+  - <a id="/functions/RemediesFor/verify/1/row/3"></a>`ScalarClass.Integral` == LiteralRemedy.LiteralOrComparison
+  - <a id="/functions/RemediesFor/verify/1/row/4"></a>`ScalarClass.Fractional` == LiteralRemedy.LiteralOrComparison
+  - <a id="/functions/RemediesFor/verify/1/row/5"></a>`ScalarClass.Opaque` == LiteralRemedy.NoLiteral
+  - <a id="/functions/RemediesFor/verify/1/row/6"></a>`ScalarClass.Unclassified` == LiteralRemedy.NoLiteral
+
+**Evidence:** 6 outcomes · 6 by rows · CC 6
+
+**Mutation:** 6 variants · 6 by rows
+
 ## Unions
 
 ### `ScalarClass`
@@ -56,203 +321,6 @@ explicitly declined.
 - **`LiteralOrComparison`**
 - **`LiteralOnly`**
 - **`NoLiteral`**
-
-## Functions
-
-### `pure ClassOfType(name: String): ScalarClass`
-
-The scalar class a Trulic type name denotes. The name is the terminal
-of the subject's alias chain, so a refined alias over Integer arrives
-here as "Integer". An ALLOW-LIST: every name outside the built-in
-scalar vocabulary falls through to Unclassified rather than being
-enumerated as a decline.
-
-Each row is READ from what the name lowers to, and specifically from
-CsType, the only table this policy consults because it is the one that
-decides what the emitter writes. Integer is Integral because CsType
-emits `long` and a numeric constant pattern against it compiles; Date is
-Opaque because CsType emits DateOnly, which has no constant-pattern
-spelling, and so is Bytes (TrulicBytes).
-
-ExternFault is an error record, not a scalar, and
-CalendarShiftFault is a closed error union of rejection kinds.
-Duration left this block when it gained its row. It emits TimeSpan,
-which has no constant-pattern spelling, so it is Opaque with Date and
-Time, and CalendarDuration and Zone join them for the same reason.
-
-BuiltInScalarClassTests derives its axis from
-SymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall
-through unnoticed.
-
-**Verified behaviors:**
-
-- **Scalar classes of type names** _[verified]_
-  - `"Boolean"` == ScalarClass.Bool
-  - `"Integer"` == ScalarClass.Integral
-  - `"Decimal"` == ScalarClass.Fractional
-  - `"Rational"` == ScalarClass.Fractional
-  - `"String"` == ScalarClass.Text
-  - `"Date"` == ScalarClass.Opaque
-  - `"Time"` == ScalarClass.Opaque
-  - `"Instant"` == ScalarClass.Opaque
-  - `"LocalDateTime"` == ScalarClass.Opaque
-  - `"Uuid"` == ScalarClass.Opaque
-  - `"Bytes"` == ScalarClass.Opaque
-  - `"Duration"` == ScalarClass.Opaque
-  - `"CalendarDuration"` == ScalarClass.Opaque
-  - `"Zone"` == ScalarClass.Opaque
-  - `"Void"` == ScalarClass.Unclassified
-  - `"Option"` == ScalarClass.Unclassified
-  - `"List"` == ScalarClass.Unclassified
-  - `"Invoice"` == ScalarClass.Unclassified
-- **The declined built-ins, so a decline is a decision** _[verified]_
-  - `"ExternFault"` == ScalarClass.Unclassified
-  - `"DaylightSavingFault"` == ScalarClass.Unclassified
-  - `"CalendarShiftFault"` == ScalarClass.Unclassified
-  - `"Collation"` == ScalarClass.Unclassified
-
-**Evidence:** 15 outcomes · 15 by rows · CC 15
-
-**Mutation:** 15 variants · 15 by rows
-
-### `pure ClassOfLiteral(kind: String): ScalarClass`
-
-The scalar class a lexed literal kind denotes. HexByte is Integral:
-`0xFF` lowers to the C# literal `0xFF`, so it fits exactly where an
-Integer literal does. None declines because the parser never builds one:
-`none` parses to NoneExpr, so LiteralKind.None reaches no arm.
-
-**Verified behaviors:**
-
-- **Scalar classes of literal kinds** _[verified]_
-  - `"Boolean"` == ScalarClass.Bool
-  - `"Integer"` == ScalarClass.Integral
-  - `"HexByte"` == ScalarClass.Integral
-  - `"Decimal"` == ScalarClass.Fractional
-  - `"String"` == ScalarClass.Text
-  - `"None"` == ScalarClass.Unclassified
-
-**Evidence:** 6 outcomes · 6 by rows · CC 6
-
-**Mutation:** 6 variants · 6 by rows
-
-### `pure ClassifyLiteralPattern(literal: ScalarClass, subject: ScalarClass): LiteralPatternFit`
-
-The verdict for a literal pattern of class `literal` against a subject
-of class `subject`. Undetermined whenever either side is Unclassified —
-the decline is total on both axes, so widening the vocabulary can only
-turn declines into answers, never flip an answer. An Integral literal
-over a Fractional subject is Compatible: `match d { 1 => … }` over a
-Decimal is a legal constant pattern. An Opaque subject admits no literal
-at all: Date, Time, Instant, LocalDateTime, Duration, Uuid and Bytes have no
-constant-pattern spelling, so every classified literal over one can
-never match.
-
-The verify block below is the WHOLE 6x6 cross, not a sample: a partial
-listing cannot notice a catch-all row moving a bucket.
-ScalarClassCrossProductTests derives the axis from the union's own
-variants and pins the per-outcome counts.
-
-Compatible means the CLASSES agree, not that the arm will match. A
-literal outside the subject's host range is a second question with a
-second answer, rather than per-width classes squaring this table.
-
-**Verified behaviors:**
-
-- **Literal pattern fit, all 36 pairs** _[verified]_
-  - `(literal: ScalarClass.Bool, subject: ScalarClass.Bool)` == LiteralPatternFit.Compatible
-  - `(literal: ScalarClass.Bool, subject: ScalarClass.Integral)` == LiteralPatternFit.Incompatible
-  - `(literal: ScalarClass.Bool, subject: ScalarClass.Fractional)` == LiteralPatternFit.Incompatible
-  - `(literal: ScalarClass.Bool, subject: ScalarClass.Text)` == LiteralPatternFit.Incompatible
-  - `(literal: ScalarClass.Bool, subject: ScalarClass.Opaque)` == LiteralPatternFit.Incompatible
-  - `(literal: ScalarClass.Bool, subject: ScalarClass.Unclassified)` == LiteralPatternFit.Undetermined
-  - `(literal: ScalarClass.Integral, subject: ScalarClass.Bool)` == LiteralPatternFit.Incompatible
-  - `(literal: ScalarClass.Integral, subject: ScalarClass.Integral)` == LiteralPatternFit.Compatible
-  - `(literal: ScalarClass.Integral, subject: ScalarClass.Fractional)` == LiteralPatternFit.Compatible
-  - `(literal: ScalarClass.Integral, subject: ScalarClass.Text)` == LiteralPatternFit.Incompatible
-  - `(literal: ScalarClass.Integral, subject: ScalarClass.Opaque)` == LiteralPatternFit.Incompatible
-  - `(literal: ScalarClass.Integral, subject: ScalarClass.Unclassified)` == LiteralPatternFit.Undetermined
-  - `(literal: ScalarClass.Fractional, subject: ScalarClass.Bool)` == LiteralPatternFit.Incompatible
-  - `(literal: ScalarClass.Fractional, subject: ScalarClass.Integral)` == LiteralPatternFit.Incompatible
-  - `(literal: ScalarClass.Fractional, subject: ScalarClass.Fractional)` == LiteralPatternFit.Compatible
-  - `(literal: ScalarClass.Fractional, subject: ScalarClass.Text)` == LiteralPatternFit.Incompatible
-  - `(literal: ScalarClass.Fractional, subject: ScalarClass.Opaque)` == LiteralPatternFit.Incompatible
-  - `(literal: ScalarClass.Fractional, subject: ScalarClass.Unclassified)` == LiteralPatternFit.Undetermined
-  - `(literal: ScalarClass.Text, subject: ScalarClass.Bool)` == LiteralPatternFit.Incompatible
-  - `(literal: ScalarClass.Text, subject: ScalarClass.Integral)` == LiteralPatternFit.Incompatible
-  - `(literal: ScalarClass.Text, subject: ScalarClass.Fractional)` == LiteralPatternFit.Incompatible
-  - `(literal: ScalarClass.Text, subject: ScalarClass.Text)` == LiteralPatternFit.Compatible
-  - `(literal: ScalarClass.Text, subject: ScalarClass.Opaque)` == LiteralPatternFit.Incompatible
-  - `(literal: ScalarClass.Text, subject: ScalarClass.Unclassified)` == LiteralPatternFit.Undetermined
-  - `(literal: ScalarClass.Opaque, subject: ScalarClass.Bool)` == LiteralPatternFit.Incompatible
-  - `(literal: ScalarClass.Opaque, subject: ScalarClass.Integral)` == LiteralPatternFit.Incompatible
-  - `(literal: ScalarClass.Opaque, subject: ScalarClass.Fractional)` == LiteralPatternFit.Incompatible
-  - `(literal: ScalarClass.Opaque, subject: ScalarClass.Text)` == LiteralPatternFit.Incompatible
-  - `(literal: ScalarClass.Opaque, subject: ScalarClass.Opaque)` == LiteralPatternFit.Incompatible
-  - `(literal: ScalarClass.Opaque, subject: ScalarClass.Unclassified)` == LiteralPatternFit.Undetermined
-  - `(literal: ScalarClass.Unclassified, subject: ScalarClass.Bool)` == LiteralPatternFit.Undetermined
-  - `(literal: ScalarClass.Unclassified, subject: ScalarClass.Integral)` == LiteralPatternFit.Undetermined
-  - `(literal: ScalarClass.Unclassified, subject: ScalarClass.Fractional)` == LiteralPatternFit.Undetermined
-  - `(literal: ScalarClass.Unclassified, subject: ScalarClass.Text)` == LiteralPatternFit.Undetermined
-  - `(literal: ScalarClass.Unclassified, subject: ScalarClass.Opaque)` == LiteralPatternFit.Undetermined
-  - `(literal: ScalarClass.Unclassified, subject: ScalarClass.Unclassified)` == LiteralPatternFit.Undetermined
-
-**Evidence:** 8 outcomes · 8 by rows · CC 8
-
-**Mutation:** 9 variants · 9 by rows
-
-### `pure ClosableByWildcard(subject: ScalarClass): Boolean`
-
-Whether a subject of this class has a domain the value-match
-exhaustiveness rule (TRULIC2102) can reason about: a closed or open
-SCALAR domain, where an uncovered value is a real run-time throw and an
-unguarded wildcard is the fix. Unclassified declines — a union is
-TRULIC2077's, and a generic instantiation (`Option<T>`) is closed by
-arms this rule cannot read. This is the SOLE gate on that rule's
-domain; the analyzer keeps no second guard of its own, so mutating a
-row here is observable.
-
-The Opaque row is true and REACHED by a program that COMPILES, which is
-the only kind that can support a claim about a run-time throw: a
-destructuring arm over the subject's own members, for every Opaque name.
-Emitted, compiled and EXECUTED by
-ValueMatchExhaustivenessE2ETests.OpaqueSubject_ReachesTheSynthesisedThrow.
-
-**Verified behaviors:**
-
-- **Which domains the value-match rule owns** _[verified]_
-  - `ScalarClass.Bool` == true
-  - `ScalarClass.Integral` == true
-  - `ScalarClass.Fractional` == true
-  - `ScalarClass.Text` == true
-  - `ScalarClass.Opaque` == true
-  - `ScalarClass.Unclassified` == false
-
-**Evidence:** 6 outcomes · 6 by rows · CC 6
-
-**Mutation:** 6 variants · 6 by rows
-
-### `pure RemediesFor(subject: ScalarClass): LiteralRemedy`
-
-The remedies a TRULIC2101 message may name, beyond the guard and the
-wildcard that compile for every class. LiteralPatternRemedyGateTests.
-EveryAdvisedAndUnadvisedRemedy_AgreesWithAnalysisAndEmission checks that an
-advised form passes analysis and Roslyn, while an unadvised form stops at
-TRULIC2101, for every built-in subject in each covered class.
-
-**Verified behaviors:**
-
-- **Which remedies compile, per subject class** _[verified]_
-  - `ScalarClass.Bool` == LiteralRemedy.LiteralOnly
-  - `ScalarClass.Text` == LiteralRemedy.LiteralOnly
-  - `ScalarClass.Integral` == LiteralRemedy.LiteralOrComparison
-  - `ScalarClass.Fractional` == LiteralRemedy.LiteralOrComparison
-  - `ScalarClass.Opaque` == LiteralRemedy.NoLiteral
-  - `ScalarClass.Unclassified` == LiteralRemedy.NoLiteral
-
-**Evidence:** 6 outcomes · 6 by rows · CC 6
-
-**Mutation:** 6 variants · 6 by rows
 
 ## Module evidence
 

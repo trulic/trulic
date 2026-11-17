@@ -5,6 +5,53 @@
 > Shared aliases used across examples to demonstrate module imports
 > and avoid repeating core primitives in every file.
 
+**Claims:** verified
+
+## Functions
+
+### `pure Clamp(value: Integer, min: Integer, max: Integer): Integer`
+
+**Rejects:** `ClampError`
+
+**Preconditions:**
+
+- `min <= max` rejects `ClampError.BoundsCrossed`
+
+**Rule:**
+
+<details><summary>Source</summary>
+
+```trulic
+{
+    if (value < min) {
+        return min;
+    }
+    if (value > max) {
+        return max;
+    }
+    return value;
+}
+```
+
+</details>
+
+**Verified behaviors:**
+
+- **below minimum is clamped up** _[verified]_
+  - `(value: 0, min: 10, max: 100)` == 10
+- **above maximum is clamped down** _[verified]_
+  - `(value: 200, min: 0, max: 100)` == 100
+- **value in range is unchanged** _[verified]_
+  - `(value: 50, min: 0, max: 100)` == 50
+- **equal bounds give that bound** _[verified]_
+  - `(value: 0, min: 0, max: 0)` == 0
+- **crossed bounds are rejected** _[verified]_
+  - `(value: 1, min: 1, max: 0)` rejects ClampError.BoundsCrossed
+
+**Evidence:** 6 outcomes · 6 by rows · CC 4
+
+**Mutation:** 8 variants · 6 by rows · 2 equivalent (Z3)
+
 ## Types
 
 ### `Money`
@@ -122,33 +169,6 @@
 ### `ClampError`
 
 - **`BoundsCrossed`**
-
-## Functions
-
-### `pure Clamp(value: Integer, min: Integer, max: Integer): Integer`
-
-**Rejects:** `ClampError`
-
-**Preconditions:**
-
-- `min <= max` rejects `ClampError.BoundsCrossed`
-
-**Verified behaviors:**
-
-- **below minimum is clamped up** _[verified]_
-  - `(value: 0, min: 10, max: 100)` == 10
-- **above maximum is clamped down** _[verified]_
-  - `(value: 200, min: 0, max: 100)` == 100
-- **value in range is unchanged** _[verified]_
-  - `(value: 50, min: 0, max: 100)` == 50
-- **equal bounds give that bound** _[verified]_
-  - `(value: 0, min: 0, max: 0)` == 0
-- **crossed bounds are rejected** _[verified]_
-  - `(value: 1, min: 1, max: 0)` rejects ClampError.BoundsCrossed
-
-**Evidence:** 6 outcomes · 6 by rows · CC 4
-
-**Mutation:** 8 variants · 6 by rows · 2 equivalent (Z3)
 
 ## Module evidence
 

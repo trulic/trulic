@@ -14,6 +14,11 @@ One module, three kinds of logic: a state machine on an entity, a pure function,
 ```trulic emit
 module Commerce.Orders
 
+rationale {
+  An order's amount due is its total less a discount, and an unpaid draft
+  is overdue once the supplied clock passes its due date.
+}
+
 type Money: Rational
   check value >= 0.0 rejects OrderError.InvalidMoney
   verify "zero is money" {
@@ -217,10 +222,10 @@ public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.Transi
     return self.Status switch
     {
         OrderStatus.Variants.Draft =>
-            (((__line = 38) >= 0 && global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0)) ? !(((__line = 39) >= 0 && (global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, (global::Trulic.Runtime.TrulicEquality.AreEqual<Money>(amount, self.Total))))))
+            (((__line = 43) >= 0 && global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0)) ? !(((__line = 44) >= 0 && (global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, (global::Trulic.Runtime.TrulicEquality.AreEqual<Money>(amount, self.Total))))))
                 ? global::Trulic.Runtime.Result.Error<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>>(new global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>.Rejected(OrderError.InvalidPayment(self.Total, amount)))
                 :
-            global::Trulic.Runtime.Result.Ok<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>>(self with { Status = ((__line = 38) >= 0 ? OrderStatus.Paid : throw new global::System.InvalidOperationException()) }) : throw new global::System.InvalidOperationException()),
+            global::Trulic.Runtime.Result.Ok<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>>(self with { Status = ((__line = 43) >= 0 ? OrderStatus.Paid : throw new global::System.InvalidOperationException()) }) : throw new global::System.InvalidOperationException()),
         _ => global::Trulic.Runtime.Result.Error<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>>(new global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>.NotAllowed(self.Status, "Pay")),
     };
         }

@@ -9,11 +9,15 @@
 > variant a 20 kg parcel takes the bulk rate, so the row fails and
 > the oracle has done its job.
 
+**Claims:** verified
+
 ## Functions
 
 ### `pure ParcelFee(weightKg: Integer): Integer`
 
 Flat shipping fee: parcels over 20 kg pay the bulk rate.
+
+**Rule:** `if (weightKg > 20) { 12 } else { 5 }`
 
 **Verified behaviors:**
 

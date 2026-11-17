@@ -36,6 +36,15 @@ internal sealed partial class DocBuilder
         return Doc.Concat(BuildPattern(arm.Pattern), guard, T(" =>"), body);
     }
 
+    /// <summary>A pattern alone, as a table row or a match arm writes it.</summary>
+    public Doc BuildPatternDoc(AstNode pattern) => BuildPattern(pattern);
+
+    /// <summary>A block, braces included.</summary>
+    public Doc BuildBlockDoc(Block block) => BuildBlock(block);
+
+    /// <summary>A match arm's whole body: its block, or its expression or statement.</summary>
+    public Doc BuildArmBodyDoc(AstNode body) => body is Block block ? BuildBlock(block) : BuildStatement(body, semicolon: false);
+
     private static Doc T(string s) => Doc.Text(s);
 
     /// <summary>The <c>private </c> a private declaration's header starts with.</summary>

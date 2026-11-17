@@ -56,6 +56,7 @@ internal sealed partial class Typer
     /// §6.1.3); every other rejection target builds the rejection the caller
     /// receives.</summary>
     private readonly HashSet<AstNode> _expectedRejections = new(ByReference.Instance);
+    private readonly Dictionary<AstNode, string> _transitionExpectedChannels = new(ByReference.Instance);
 
     private readonly HashSet<AstNode> _variantTests = new(ByReference.Instance);
 
@@ -643,6 +644,9 @@ internal sealed partial class Typer
                     expectedSource: TransitionFacts.ExpectedValuePosition(name));
                 continue;
             }
+            if (assertion.Expected.RejectsValue is { } form
+                && TransitionRejections.BlockErrorUnions(transitions) is { Count: 1 } channels)
+                _transitionExpectedChannels[form] = channels[0];
             Expectation(assertion.Expected, owner, null, transitionRow: true,
                 expectedSource: TransitionFacts.ExpectedValuePosition(name));
         }
@@ -1750,6 +1754,8 @@ internal sealed partial class Typer
                 OpaqueRejection(node, env);
                 return _typed.TypeOf(node);
             }
+            if (ExpectedRejection(node, env, expected))
+                return _typed.TypeOf(node);
             var outer = _current;
             _current = sites.Find(node) ?? _current;
             if (expected is not null) _expectedAt[node] = expected;
@@ -2603,6 +2609,48 @@ internal sealed partial class Typer
                 return ExpressionTypes.VariantReferenceOf(
                     construct, _current?.Scope ?? new Dictionary<string, string>(), _analysis);
             return typer.VariantOf(construct.Type.Name, expected) is Symbol.Variant variant ? variant.Owner : null;
+        }
+
+        /// <summary>A verify expectation names an error member; only its payload is evaluated.</summary>
+        private bool ExpectedRejection(AstNode form, ImmutableDictionary<string, Symbol> env, BoundType? channel)
+        {
+            if (!typer._expectedRejections.Contains(form)) return false;
+            var target = rowOwner is null
+                ? RejectionForms.ResolveTarget(form, channel?.Type.Name
+                    ?? (typer._transitionExpectedChannels.TryGetValue(form, out var transitionChannel) ? transitionChannel : null), _analysis.RejectionScope)
+                : RejectionForms.ResolveTarget(form, RejectionChannels.Of(rowOwner, _analysis.RejectionDomains), _analysis.RejectionScope);
+            if (target.Kind is not (RejectionTargetKind.Resolved or RejectionTargetKind.ForeignOwner)
+                || target.Domain is not { IsAliasRejection: false, DeclaringModule: { } module } domain
+                || target.Member is not { } member
+                || _analysis.BindTypeIn(TypeRef.Simple(domain.Name, form.Location), module) is not { } owner)
+                return false;
+            var symbol = new Symbol.Variant(owner, member.Name);
+            var head = form switch { CallExpr call => call.Target, ConstructExpr construct => construct.Type, _ => form };
+            _typed.RecordSymbol(head, symbol);
+            _typed.RecordSymbol(form, symbol);
+            _typed.RecordType(head, owner);
+            switch (form)
+            {
+                case CallExpr call:
+                    for (var i = 0; i < call.Arguments.Count; i++)
+                    {
+                        var field = i < member.Fields.Count ? member.Fields[i] : null;
+                        typer.Source(call.Arguments[i], $"payload {i + 1} of variant '{target.Form.Spelling}'");
+                        Value(call.Arguments[i], env, field is null ? null : _analysis.BindTypeIn(field.Type, module));
+                    }
+                    break;
+                case ConstructExpr construct:
+                    foreach (var assignment in construct.Assignments)
+                    {
+                        var field = assignment.Path.Count == 1 ? member.Fields.FirstOrDefault(f => f.Name == assignment.Path[0]) : null;
+                        if (field is not null) typer.Source(assignment.Value, $"field '{field.Name}' of '{domain.Name}'");
+                        Value(assignment.Value, env, field is null ? null : _analysis.BindTypeIn(field.Type, module));
+                    }
+                    break;
+            }
+            _typed.RecordType(form, owner);
+            _typed.RecordConversion(form, Conversion.None.Instance);
+            return true;
         }
 
         /// <summary>

@@ -117,6 +117,9 @@ public static partial class DocSystemBuilder
         /// <summary>Tags whose values never reach a page (#406, ADR-0017), across the whole system.</summary>
         public HashSet<string> RedactingTagNames { get; } = DocRedaction.CollectRedactingTagNames(modules);
 
+        /// <summary>The names of the functions whose return carries a redacting tag, across the whole system.</summary>
+        public HashSet<string> RedactingFunctions { get; } = RedactingReturns(modules, DocRedaction.CollectRedactingTagNames(modules));
+
         /// <summary>A field machine's states resolve through the module's imports, as the generated <c>IsTerminal</c> resolves them.</summary>
         public IReadOnlyDictionary<string, ModuleDecl> ModuleLookup { get; } = CSharpEmitter.BuildModuleLookup(modules);
     }
@@ -146,6 +149,11 @@ public static partial class DocSystemBuilder
         /// <summary>The status-map key's owner for a claim on a declaration: the
         /// verification driver files those rows under <c>Module.Decl</c>.</summary>
         public string TargetOf(string declaration) => Name.Length == 0 ? declaration : Name + "." + declaration;
+
+        /// <summary>The arguments of <paramref name="call"/> the docs hide
+        /// (<see cref="DocRowDisclosure.ProtectedArguments"/>).</summary>
+        public List<int>? ProtectedArguments(CallExpr call) =>
+            DocRowDisclosure.ProtectedArguments(call, Analysis, Context.RedactingTagNames);
     }
 
     private static DocModule BuildModule(Context context, ModuleDecl module, List<DocDiagnostic> diagnostics)
@@ -205,7 +213,7 @@ public static partial class DocSystemBuilder
         // The diagnostics in the order the module's page shows its
         // declarations: the public ones kind by kind, then the private ones.
         foreach (var isPrivate in new[] { false, true })
-            foreach (var kind in PageKinds)
+            foreach (var kind in isPrivate ? PageKinds : PublicPageKinds)
                 foreach (var declaration in declarations.Where(d => d.GetType() == kind
                              && (VisibilityRules.Of(d) == Visibility.Private) == isPrivate))
                     if (scope.Diagnostics.TryGetValue(declaration, out var found))
@@ -223,12 +231,16 @@ public static partial class DocSystemBuilder
         public int GetHashCode(AstNode obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
     }
 
-    /// <summary>The declaration kinds in the order a module page lists them.</summary>
+    /// <summary>The declaration kinds in the order a module page lists its private ones.</summary>
     private static readonly Type[] PageKinds =
     [
         typeof(TypeAliasDecl), typeof(TraitDecl), typeof(UnionDecl), typeof(EnumDecl),
         typeof(ErrorDecl), typeof(ShapeDecl), typeof(EntityDecl), typeof(FunctionDecl),
     ];
+
+    /// <summary>The declaration kinds in the order a module page lists its
+    /// public ones: the functions first, whose rules the declarations support (#1384).</summary>
+    private static readonly Type[] PublicPageKinds = [typeof(FunctionDecl), .. PageKinds.Where(kind => kind != typeof(FunctionDecl))];
 
     private static DocOutcomeOwnerKind OwnerKind(string kind) => kind switch
     {
@@ -283,7 +295,8 @@ public static partial class DocSystemBuilder
             Docs(alias.Doc),
             alias.BaseType.Format(),
             Checks(alias.Checks, "/types/" + alias.Name, alias.Name),
-            [.. alias.VerifyBlocks.Select(block => Verification(scope, block, target, redaction: null, notAllowed: null))]);
+            [.. alias.VerifyBlocks.Select(block => Verification(
+                scope, block, new RowHost(target, alias.Name, VerifyEntryNaming.AliasEntryName, TransitionRows: false), redaction: null, notAllowed: null))]);
     }
 
     private static DocVariant Variant(UnionVariant variant, bool injected) =>
@@ -435,7 +448,7 @@ public static partial class DocSystemBuilder
         var verifications = function.VerifyBlocks.Select(block =>
         {
             CheckTrackers(scope.Context, block.Fulfills, block.Location, diagnostics);
-            return Verification(scope, block, target, redaction, notAllowed: null);
+            return Verification(scope, block, new RowHost(target, function.Name, VerifyEntryNaming.EntryName, TransitionRows: false), redaction, notAllowed: null);
         }).ToList();
         var foralls = function.ForallBlocks.Select(block =>
         {
@@ -471,6 +484,7 @@ public static partial class DocSystemBuilder
             function.Capabilities.ToList(),
             Checks(function.Checks, "/functions/" + function.Name, aliasName: null),
             fulfills,
+            Rule(scope, function, target),
             verifications,
             foralls,
             credit is null ? null : new DocCallerRows(credit.Summary, credit.Quotes.ToList()));

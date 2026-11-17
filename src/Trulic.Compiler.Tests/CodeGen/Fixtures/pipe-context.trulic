@@ -1,0 +1,20 @@
+module Probe.Pipes
+pure Formula(a: Boolean, b: Boolean): Boolean
+  verify "values" { (a: false, b: false) == false
+    (a: true, b: false) == true }
+{ return a || b; }
+pure Cases(a: Boolean, b: Boolean): Boolean
+  verify "arms" { (a: false, b: false) == false
+    (a: true, b: false) == true }
+{ return match a || b { true => true
+    false => false }; }
+pure Literal(): String
+  verify "literal" { () == "a\\|b" }
+{ return "a\\|b"; }
+
+type Gate: Boolean
+  check value || value rejects InvalidGate("a|b")
+  verify "gate" {
+    (false) rejects InvalidGate
+    (true) == true
+  }

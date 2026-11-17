@@ -5,9 +5,13 @@
 > A configured maximum is a source style ceiling for each executable owner.
 > Coverage obligations do not depend on this decision.
 
+**Claims:** verified
+
 ## Functions
 
 ### `pure Exceeds(cc: Integer, maximum: Integer): Boolean`
+
+**Rule:** `cc > maximum`
 
 **Verified behaviors:**
 

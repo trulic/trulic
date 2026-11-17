@@ -9,6 +9,84 @@
 > functions generated from this module instead of keeping their own
 > switch — the toolchain is its own first adopter.
 
+**Claims:** verified
+
+## Functions
+
+### `pure CompletionRendering(kind: CompletionKind): LspCompletionKind`
+
+How a completion suggestion renders in the LSP vocabulary. Types map
+to Class — the closest protocol kind for shapes/entities/unions alike.
+
+**Rule:** cases of `kind`
+
+| case | result | shown by |
+|---|---|---|
+| `Keyword` | `LspCompletionKind.Keyword` | ["Completion kind rendering", row 1](Trulic.Lsp.LspPolicy.md#/functions/CompletionRendering/verify/1/row/1) |
+| `Type` | `LspCompletionKind.Class` | ["Completion kind rendering", row 2](Trulic.Lsp.LspPolicy.md#/functions/CompletionRendering/verify/1/row/2) |
+| `Function` | `LspCompletionKind.Function` | ["Completion kind rendering", row 3](Trulic.Lsp.LspPolicy.md#/functions/CompletionRendering/verify/1/row/3) |
+| `Field` | `LspCompletionKind.Field` | ["Completion kind rendering", row 4](Trulic.Lsp.LspPolicy.md#/functions/CompletionRendering/verify/1/row/4) |
+| `Variable` | `LspCompletionKind.Variable` | ["Completion kind rendering", row 5](Trulic.Lsp.LspPolicy.md#/functions/CompletionRendering/verify/1/row/5) |
+| `EnumMember` | `LspCompletionKind.EnumMember` | ["Completion kind rendering", row 6](Trulic.Lsp.LspPolicy.md#/functions/CompletionRendering/verify/1/row/6) |
+
+**Verified behaviors:**
+
+- **Completion kind rendering** _[verified]_
+  - <a id="/functions/CompletionRendering/verify/1/row/1"></a>`CompletionKind.Keyword` == LspCompletionKind.Keyword
+  - <a id="/functions/CompletionRendering/verify/1/row/2"></a>`CompletionKind.Type` == LspCompletionKind.Class
+  - <a id="/functions/CompletionRendering/verify/1/row/3"></a>`CompletionKind.Function` == LspCompletionKind.Function
+  - <a id="/functions/CompletionRendering/verify/1/row/4"></a>`CompletionKind.Field` == LspCompletionKind.Field
+  - <a id="/functions/CompletionRendering/verify/1/row/5"></a>`CompletionKind.Variable` == LspCompletionKind.Variable
+  - <a id="/functions/CompletionRendering/verify/1/row/6"></a>`CompletionKind.EnumMember` == LspCompletionKind.EnumMember
+
+**Evidence:** 6 outcomes · 6 by rows · CC 6
+
+**Mutation:** 6 variants · 6 by rows
+
+### `pure SymbolRendering(decl: OutlineDecl): LspSymbolKind`
+
+How each outline construct renders as an LSP symbol kind: unions and
+error sets are enums (closed variant sets), traits are interfaces,
+aliases borrow TypeParameter and tags borrow Key — the protocol has no
+closer kinds for those two.
+
+**Rule:** cases of `decl`
+
+| case | result | shown by |
+|---|---|---|
+| `Module` | `LspSymbolKind.Module` | ["Outline symbol rendering", row 1](Trulic.Lsp.LspPolicy.md#/functions/SymbolRendering/verify/1/row/1) |
+| `Shape` | `LspSymbolKind.Class` | ["Outline symbol rendering", row 2](Trulic.Lsp.LspPolicy.md#/functions/SymbolRendering/verify/1/row/2) |
+| `Union` | `LspSymbolKind.Enum` | ["Outline symbol rendering", row 3](Trulic.Lsp.LspPolicy.md#/functions/SymbolRendering/verify/1/row/3) |
+| `Enum` | `LspSymbolKind.Enum` | ["Outline symbol rendering", row 4](Trulic.Lsp.LspPolicy.md#/functions/SymbolRendering/verify/1/row/4) |
+| `Error` | `LspSymbolKind.Enum` | ["Outline symbol rendering", row 5](Trulic.Lsp.LspPolicy.md#/functions/SymbolRendering/verify/1/row/5) |
+| `Trait` | `LspSymbolKind.Interface` | ["Outline symbol rendering", row 6](Trulic.Lsp.LspPolicy.md#/functions/SymbolRendering/verify/1/row/6) |
+| `Function` | `LspSymbolKind.Function` | ["Outline symbol rendering", row 7](Trulic.Lsp.LspPolicy.md#/functions/SymbolRendering/verify/1/row/7) |
+| `TypeAlias` | `LspSymbolKind.TypeParameter` | ["Outline symbol rendering", row 8](Trulic.Lsp.LspPolicy.md#/functions/SymbolRendering/verify/1/row/8) |
+| `Tag` | `LspSymbolKind.Key` | ["Outline symbol rendering", row 9](Trulic.Lsp.LspPolicy.md#/functions/SymbolRendering/verify/1/row/9) |
+| `Field` | `LspSymbolKind.Field` | ["Outline symbol rendering", row 10](Trulic.Lsp.LspPolicy.md#/functions/SymbolRendering/verify/1/row/10) |
+| `Variant` | `LspSymbolKind.EnumMember` | ["Outline symbol rendering", row 11](Trulic.Lsp.LspPolicy.md#/functions/SymbolRendering/verify/1/row/11) |
+| `Member` | `LspSymbolKind.EnumMember` | ["Outline symbol rendering", row 12](Trulic.Lsp.LspPolicy.md#/functions/SymbolRendering/verify/1/row/12) |
+
+**Verified behaviors:**
+
+- **Outline symbol rendering** _[verified]_
+  - <a id="/functions/SymbolRendering/verify/1/row/1"></a>`OutlineDecl.Module` == LspSymbolKind.Module
+  - <a id="/functions/SymbolRendering/verify/1/row/2"></a>`OutlineDecl.Shape` == LspSymbolKind.Class
+  - <a id="/functions/SymbolRendering/verify/1/row/3"></a>`OutlineDecl.Union` == LspSymbolKind.Enum
+  - <a id="/functions/SymbolRendering/verify/1/row/4"></a>`OutlineDecl.Enum` == LspSymbolKind.Enum
+  - <a id="/functions/SymbolRendering/verify/1/row/5"></a>`OutlineDecl.Error` == LspSymbolKind.Enum
+  - <a id="/functions/SymbolRendering/verify/1/row/6"></a>`OutlineDecl.Trait` == LspSymbolKind.Interface
+  - <a id="/functions/SymbolRendering/verify/1/row/7"></a>`OutlineDecl.Function` == LspSymbolKind.Function
+  - <a id="/functions/SymbolRendering/verify/1/row/8"></a>`OutlineDecl.TypeAlias` == LspSymbolKind.TypeParameter
+  - <a id="/functions/SymbolRendering/verify/1/row/9"></a>`OutlineDecl.Tag` == LspSymbolKind.Key
+  - <a id="/functions/SymbolRendering/verify/1/row/10"></a>`OutlineDecl.Field` == LspSymbolKind.Field
+  - <a id="/functions/SymbolRendering/verify/1/row/11"></a>`OutlineDecl.Variant` == LspSymbolKind.EnumMember
+  - <a id="/functions/SymbolRendering/verify/1/row/12"></a>`OutlineDecl.Member` == LspSymbolKind.EnumMember
+
+**Evidence:** 12 outcomes · 12 by rows · CC 12
+
+**Mutation:** 12 variants · 12 by rows
+
 ## Unions
 
 ### `CompletionKind`
@@ -63,54 +141,6 @@ The LSP protocol symbol kinds the outline uses.
 - **`Key`**
 - **`Field`**
 - **`EnumMember`**
-
-## Functions
-
-### `pure CompletionRendering(kind: CompletionKind): LspCompletionKind`
-
-How a completion suggestion renders in the LSP vocabulary. Types map
-to Class — the closest protocol kind for shapes/entities/unions alike.
-
-**Verified behaviors:**
-
-- **Completion kind rendering** _[verified]_
-  - `CompletionKind.Keyword` == LspCompletionKind.Keyword
-  - `CompletionKind.Type` == LspCompletionKind.Class
-  - `CompletionKind.Function` == LspCompletionKind.Function
-  - `CompletionKind.Field` == LspCompletionKind.Field
-  - `CompletionKind.Variable` == LspCompletionKind.Variable
-  - `CompletionKind.EnumMember` == LspCompletionKind.EnumMember
-
-**Evidence:** 6 outcomes · 6 by rows · CC 6
-
-**Mutation:** 6 variants · 6 by rows
-
-### `pure SymbolRendering(decl: OutlineDecl): LspSymbolKind`
-
-How each outline construct renders as an LSP symbol kind: unions and
-error sets are enums (closed variant sets), traits are interfaces,
-aliases borrow TypeParameter and tags borrow Key — the protocol has no
-closer kinds for those two.
-
-**Verified behaviors:**
-
-- **Outline symbol rendering** _[verified]_
-  - `OutlineDecl.Module` == LspSymbolKind.Module
-  - `OutlineDecl.Shape` == LspSymbolKind.Class
-  - `OutlineDecl.Union` == LspSymbolKind.Enum
-  - `OutlineDecl.Enum` == LspSymbolKind.Enum
-  - `OutlineDecl.Error` == LspSymbolKind.Enum
-  - `OutlineDecl.Trait` == LspSymbolKind.Interface
-  - `OutlineDecl.Function` == LspSymbolKind.Function
-  - `OutlineDecl.TypeAlias` == LspSymbolKind.TypeParameter
-  - `OutlineDecl.Tag` == LspSymbolKind.Key
-  - `OutlineDecl.Field` == LspSymbolKind.Field
-  - `OutlineDecl.Variant` == LspSymbolKind.EnumMember
-  - `OutlineDecl.Member` == LspSymbolKind.EnumMember
-
-**Evidence:** 12 outcomes · 12 by rows · CC 12
-
-**Mutation:** 12 variants · 12 by rows
 
 ## Module evidence
 

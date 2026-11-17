@@ -1,10 +1,14 @@
 # Module: Trulic.BuildTools.MutationReportPolicy
 
+**Claims:** verified
+
 ## Functions
 
 ### `pure Detected(status: String): Boolean`
 
 Whether a status contributes to the detected count.
+
+**Rule:** `status == "Killed" || status == "Timeout"`
 
 **Verified behaviors:**
 
@@ -25,6 +29,8 @@ Whether a status contributes to the detected count.
 
 Whether a status contributes to the score denominator.
 
+**Rule:** `Detected(status) || status == "Survived" || status == "NoCoverage"`
+
 **Verified behaviors:**
 
 - **Score vocabulary** _[verified]_
@@ -44,6 +50,8 @@ Whether a status contributes to the score denominator.
 
 The matrix result must positively establish success.
 
+**Rule:** `result == "success"`
+
 **Verified behaviors:**
 
 - **Matrix vocabulary** _[verified]_
@@ -61,6 +69,8 @@ The matrix result must positively establish success.
 
 The floor applies only after all completeness faults have been collected.
 
+**Rule:** `faults == 0 && score < floor`
+
 **Verified behaviors:**
 
 - **Floor precedence** _[verified]_
@@ -77,6 +87,8 @@ The floor applies only after all completeness faults have been collected.
 
 Only an aggregate without faults may rewrite the publication surface.
 
+**Rule:** `faults == 0`
+
 **Verified behaviors:**
 
 - **Publication permission** _[verified]_
@@ -89,6 +101,8 @@ Only an aggregate without faults may rewrite the publication surface.
 **Mutation:** 1 variants · 1 by rows
 
 ### `pure Complete(status: String): Boolean`
+
+**Rule:** `Scored(status) || status == "CompileError" || status == "Ignored"`
 
 **Verified behaviors:**
 
@@ -108,6 +122,8 @@ Only an aggregate without faults may rewrite the publication surface.
 
 ### `pure ReportFault(known: Boolean, mutants: Integer, scored: Integer): String`
 
+**Rule:** `if (mutants == 0) { "empty" } else { if (!known) { "incomplete" } else { if (!ReportComplete(known, scored)) { "unscored" } else { "" } } }`
+
 **Verified behaviors:**
 
 - **Report precedence** _[verified]_
@@ -123,6 +139,8 @@ Only an aggregate without faults may rewrite the publication surface.
 
 ### `pure ReportComplete(known: Boolean, scored: Integer): Boolean`
 
+**Rule:** `known && HasScore(scored)`
+
 **Verified behaviors:**
 
 - **Shared completeness** _[verified]_
@@ -135,6 +153,8 @@ Only an aggregate without faults may rewrite the publication surface.
 **Mutation:** 1 variants · 1 by rows
 
 ### `pure MarkerValid(matched: Boolean, starts: Integer, ends: Integer): Boolean`
+
+**Rule:** `matched && starts == 1 && ends == 1`
 
 **Verified behaviors:**
 
@@ -149,6 +169,8 @@ Only an aggregate without faults may rewrite the publication surface.
 **Mutation:** 5 variants · 4 by rows · 1 equivalent (Z3)
 
 ### `pure ShardsComplete(actual: Integer, expected: Integer, reports: Integer, namesMatch: Boolean): Boolean`
+
+**Rule:** `actual == expected && reports == expected && namesMatch`
 
 **Verified behaviors:**
 
@@ -166,6 +188,8 @@ Only an aggregate without faults may rewrite the publication surface.
 
 ### `pure HasScore(scored: Integer): Boolean`
 
+**Rule:** `scored > 0`
+
 **Verified behaviors:**
 
 - **Score population** _[verified]_
@@ -178,6 +202,8 @@ Only an aggregate without faults may rewrite the publication surface.
 
 ### `pure MarkersComplete(absent: Integer): Boolean`
 
+**Rule:** `absent == 0`
+
 **Verified behaviors:**
 
 - **Marker population** _[verified]_
@@ -189,6 +215,8 @@ Only an aggregate without faults may rewrite the publication surface.
 **Mutation:** 1 variants · 1 by rows
 
 ### `pure Badge(score: Rational): String`
+
+**Rule:** `if (score < 50.0) { "red" } else { if (score < 60.0) { "orange" } else { if (score < 70.0) { "yellow" } else { if (score < 80.0) { "yellowgreen" } else { "brightgreen" } } } }`
 
 **Verified behaviors:**
 
@@ -205,6 +233,8 @@ Only an aggregate without faults may rewrite the publication surface.
 
 ### `pure Overlaps(start: Integer, end: Integer, otherStart: Integer, otherEnd: Integer): Boolean`
 
+**Rule:** `start < otherEnd && otherStart < end`
+
 **Verified behaviors:**
 
 - **Marker overlap** _[verified]_
@@ -219,6 +249,8 @@ Only an aggregate without faults may rewrite the publication surface.
 **Mutation:** 6 variants · 6 by rows
 
 ### `pure TargetMet(score: Rational, target: Rational): Boolean`
+
+**Rule:** `score >= target`
 
 **Verified behaviors:**
 
@@ -235,6 +267,8 @@ Only an aggregate without faults may rewrite the publication surface.
 
 An absent denominator is missing evidence, distinct from a measured zero score.
 
+**Rule:** `if (scored > 0) { Some(detected * 100.0 / scored) } else { None }`
+
 **Verified behaviors:**
 
 - **exact ratios and absence** _[verified]_
@@ -250,6 +284,8 @@ An absent denominator is missing evidence, distinct from a measured zero score.
 
 ### `pure SummaryPercentage(score: Rational): Rational`
 
+**Rule:** `score rounded HalfEven to 2`
+
 **Verified behaviors:**
 
 - **two display places** _[verified]_
@@ -262,6 +298,8 @@ An absent denominator is missing evidence, distinct from a measured zero score.
 **Mutation:** 3 variants · 3 by rows
 
 ### `pure BadgePercentage(score: Rational): Rational`
+
+**Rule:** `score rounded HalfEven to 1`
 
 **Verified behaviors:**
 
@@ -277,6 +315,8 @@ An absent denominator is missing evidence, distinct from a measured zero score.
 **Mutation:** 3 variants · 3 by rows
 
 ### `pure WholePercentage(score: Rational): Rational`
+
+**Rule:** `score rounded HalfEven to 0`
 
 **Verified behaviors:**
 

@@ -444,6 +444,8 @@ class the day an emitter lowers it. What the read cannot see is stated here,
 because a gate over compiled decisions is silent about every decision the
 compiler does not compile into a type test.
 
+**A shared source location is not shared payload treatment.** The witness boundary is pinned by `CoLoweredKindConvergenceTests.Witnesses_ExcludeOnlyProvenLocationUse` and `SourceLocationRecorders_AreUtilities`. The audit excludes direct location reads and proven single-argument static wrappers, while retaining unused inputs, payload reads, node escapes and unsupported uses. Excluding a utility does not stop the walk to its callees.
+
 **A dispatch by NAME is invisible.** The intrinsic tier keys its table by member
 name and the emitter writes every other member access verbatim, which #1036
 states as the cause of its seven children. A lowering chosen that way emits no

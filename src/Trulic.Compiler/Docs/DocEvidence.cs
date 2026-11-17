@@ -15,7 +15,7 @@ public sealed record DocEvidenceReference(
 /// row, or a claim the sampler held. The members sort as their names do.</summary>
 [JsonConverter(typeof(DocEnumConverter<DocEvidenceReferenceKind>))]
 public enum DocEvidenceReferenceKind { Proof, Row, Sampled }
-public sealed record DocOutcomeEvidence(int Line, int Column, string Kind, int Ordinal,
+public sealed record DocOutcomeEvidence(DocOutcomeId Id,
     DocCoverageKind Evidence, bool RequiresEvidence, IReadOnlyList<DocEvidenceReference> References);
 public sealed record DocCoverageCounts(int ByExample, int ByProofOnly, int SampledOnly, int UnverifiedOnly, int Dead, int None)
 {
@@ -54,6 +54,12 @@ public sealed record DocOwnerEvidence(int Cc, DocCoverageCounts Coverage, DocMut
 public sealed record DocEvidenceReport(IReadOnlyDictionary<string, DocOwnerEvidence> Owners,
     IReadOnlyDictionary<string, DocOwnerEvidence> Modules)
 {
+    /// <summary>The outcomes each verify row's subject took, sorted, under the
+    /// row's recorded host and entry as a <see cref="DocEvidenceReferenceKind.Row"/>
+    /// reference. A row the run did not run is not here.</summary>
+    public IReadOnlyDictionary<DocEvidenceReference, IReadOnlyList<DocOutcomeId>> Rows { get; init; } =
+        new Dictionary<DocEvidenceReference, IReadOnlyList<DocOutcomeId>>();
+
     public DocOwnerEvidence Total()
     {
         var outcomes = Modules.Values.SelectMany(module => module.Outcomes).ToArray();
@@ -74,6 +80,6 @@ public sealed record DocEvidenceReport(IReadOnlyDictionary<string, DocOwnerEvide
     }
     internal IReadOnlyList<DocEvidenceReference> At(string target, int line, int column) =>
         Owners.TryGetValue(target, out var owner)
-            ? owner.Outcomes.Where(outcome => outcome.Line == line && outcome.Column == column)
+            ? owner.Outcomes.Where(outcome => outcome.Id.Line == line && outcome.Id.Column == column)
                 .SelectMany(outcome => outcome.References).Distinct().ToArray() : [];
 }

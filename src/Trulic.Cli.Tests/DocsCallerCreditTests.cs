@@ -228,6 +228,21 @@ public sealed class DocsCallerCreditTests : IDisposable
 
             - `n <= 100` rejects `GateError.TooBig`
 
+            **Rule:**
+
+            <details><summary>Source</summary>
+
+            ```trulic
+            {
+                if (n < 0) {
+                    return 0;
+                }
+                return n;
+            }
+            ```
+
+            </details>
+
             **Verified behaviors:**
 
             - **below zero** _[verified]_
@@ -267,6 +282,21 @@ public sealed class DocsCallerCreditTests : IDisposable
         Assert.Equal(
             """
             ### `pure Mask(pin: @Secret Integer, n: Integer): Integer`
+
+            **Rule:**
+
+            <details><summary>Source</summary>
+
+            ```trulic
+            {
+                if (n > 10) {
+                    return 10;
+                }
+                return n;
+            }
+            ```
+
+            </details>
 
             **Verified behaviors:**
 

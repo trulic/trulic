@@ -28,8 +28,7 @@ internal static class DocEvidenceEntries
                 var target = sourceOwner.Target;
                 coverage.TryGetValue(target, out var measured);
                 var outcomes = (measured?.Outcomes ?? []).Select(outcome => new DocOutcomeEvidence(
-                    outcome.Key.Line, outcome.Key.Column, outcome.Key.Kind.ToString(), outcome.Key.OutcomeId,
-                    Kind(outcome.Evidence), outcome.RequiresEvidence,
+                    Id(target, outcome.Key), Kind(outcome.Evidence), outcome.RequiresEvidence,
                     References(measured!, outcome, claims))).ToArray();
                 var owned = mutations?.ContainsKey(sourceOwner.Declaration) == true
                     ? variants!.Where(variant => variant.Owners.Contains(target, StringComparer.Ordinal)).ToArray() : null;
@@ -42,8 +41,39 @@ internal static class DocEvidenceEntries
             modules[module.Name] = new DocOwnerEvidence(sourceOwners.Sum(owner => owner.Cc), DocCoverageCounts.Of(moduleOutcomes),
                 !complete || variants is null ? null : DocMutationCounts.Of(variants), moduleOutcomes, variants);
         }
-        return new DocEvidenceReport(owners, modules);
+        return new DocEvidenceReport(owners, modules) { Rows = Rows(run) };
     }
+
+    /// <summary>
+    /// The outcomes each verify row that ran took, under its recorded host and
+    /// entry: the outcomes each call its subject made took in the called
+    /// owner, as coverage credits them (<see cref="TrulicCoverage.SubjectCalls"/>,
+    /// <see cref="RowOutcomes.CallTaken"/>). A call the row's input or
+    /// expected side made credits nothing. Two rows recorded under one key
+    /// name no outcome, as a link to such a key leads nowhere.
+    /// </summary>
+    private static Dictionary<DocEvidenceReference, IReadOnlyList<DocOutcomeId>> Rows(VerifyRun run)
+    {
+        var rows = new Dictionary<DocEvidenceReference, IReadOnlyList<DocOutcomeId>>();
+        var repeated = new HashSet<DocEvidenceReference>();
+        foreach (var row in RowOutcomes.Of(run.Results, run.BranchTables))
+        {
+            var key = new DocEvidenceReference(row.Row.TargetFunction, row.Row.EntryName, DocEvidenceReferenceKind.Row);
+            var credited = TrulicCoverage.SubjectCalls(row.Row);
+            var calls = row.Row.Calls ?? [];
+            var taken = DocOutcomeId.Sorted(Enumerable.Range(0, Math.Min(calls.Count, row.CallTaken.Count))
+                .Where(call => credited[call])
+                .SelectMany(call => row.CallTaken[call].Select(outcome => Id(calls[call].Function, outcome)))
+                .Distinct());
+            if (!rows.TryAdd(key, taken))
+                repeated.Add(key);
+        }
+        foreach (var key in repeated)
+            rows.Remove(key);
+        return rows;
+    }
+
+    private static DocOutcomeId Id(string owner, OutcomeKey key) => new(owner, key.Line, key.Column, key.Kind, key.OutcomeId);
 
     private static DocEvidenceReference[] References(FunctionCoverage owner, OutcomeCoverage outcome,
         IReadOnlyList<ClaimCredit> claims)

@@ -605,6 +605,8 @@ pure CalculateDiscount(amount: Money): Money
 
 ### 2.2.5 What the Rendered Pages Add
 
+A module page opens with what a reader needs first (#1384): the module's `rationale`, whether its claims hold, then each public function in source order, before the types and records that support them. Each function states its rule above its examples: the returned expression as a formula, a returned `table` as a decision table, a returned `match` as its cases, and any other body as its source, collapsed. Each row of a table and each case names the verify rows that took its outcome, links to them, and says when no row took it or when only a proof or a sample reached it. An `extern` has no rule. `CommerceOrders_StatesPurposeClaimsAndFirstRuleBeforeItsDetails` pins this order.
+
 Each module page, `docs.json` and the single HTML page carry three things no comment states, because the build derives them (#922):
 
 - **The evidence block (#1280).** Each executable owner and module shows its strongest coverage-kind counts, mutation-verdict counts and CC, below the declaration that holds the owner, as [Rendered evidence](#612-mutation-analysis) states. Pages show counts; JSON holds the complete typed variant list. [The generated evidence rule](coverage.md#generated-evidence-blocks) separates executable owners from recorded claim hosts. See [Mutation Analysis](#612-mutation-analysis).
@@ -8960,7 +8962,8 @@ non-configurable policy:
   field reads `[redacted]` without quotes. A row of a function whose return
   carries such a tag shows its expected result as `[redacted]`, with its
   operator kept; a rejection's payload is no returned value. A caller quote shows
-  the caller's row as the caller's page does. The mutation evidence of a page reads
+  the caller's row as the caller's page does. Call arguments, including a
+  receiver, follow the declared parameters; see [ADR-0017](adr/0017-spec-honesty-cuts-and-rejections.md). The mutation evidence of a page reads
   as `[redacted]` where its text could show such a value: a mutation edit of an
   expression that can reach such a function's result reads `[redacted]`, and an
   operator, a mode, a precision, a guard or a rejection stays shown. This is

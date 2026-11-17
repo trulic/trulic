@@ -1,8 +1,11 @@
 using System.Linq;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Verification.Internal;
+using Trulic.Verification.Mutation;
 using Trulic.Verification.Smt;
 using Xunit;
 
@@ -33,6 +36,113 @@ public sealed class ClaimCrossCheckTests
 
     private static VerificationResult Single(ProofConjectureDispatcher.Output output) =>
         Assert.Single(output.Results);
+
+    [Fact]
+    public void MoneyBackedAlias_TakesTheSameBound()
+    {
+        var module = Parsed("""
+            module T
+
+            type Money: Decimal
+
+            pure StepDown(m: Money): Money
+              verify "zero" { (0.0) == -1.0 }
+              verify "a step down stays above minus one" forall (m) where m >= 0.0 {
+                (m) >= -1.0
+              }
+            {
+              return (m - 1.0).toDecimalExact();
+            }
+            """);
+        var compiled = VerificationPipeline.CompileInMemory(
+            VerificationPipeline.EmitAll([module], ["money-bound.trulic"]),
+            VerificationPipeline.BuildReferences(), System.Threading.CancellationToken.None);
+        try
+        {
+            Assert.Empty(compiled.Diagnostics);
+            Assert.NotNull(compiled.Assembly);
+        }
+        finally { compiled.LoadContext?.Unload(); }
+
+        var function = Assert.Single(module.Declarations.OfType<FunctionDecl>());
+        var result = ProofDischargeEngine.Discharge(Assert.Single(function.ForallBlocks), function, module);
+        Assert.True(result.Outcome == ProofDischargeEngine.Outcome.Verified,
+            $"{result}\n{System.Text.Json.JsonSerializer.Serialize(result)}");
+        Assert.Equal(new ProofDischargeEngine.Result(ProofDischargeEngine.Outcome.Verified, null, null), result);
+    }
+
+    /// <summary>Authored inputs exercise the original claim through typed replay, without a solver.</summary>
+    [Fact]
+    public void MoneyDoubling_ReplaysTheConversionDefect_AndASafeZero()
+    {
+        var module = Parsed(@"
+module T
+
+type Money: Decimal
+
+pure Total(m: Money): Money
+  verify ""zero"" { (0.0) == 0.0 }
+  verify ""a total is never negative"" forall (m) where m >= 0.0 {
+    (m) >= 0.0
+  }
+{
+  return (m * 2).toDecimalExact();
+}
+");
+        var function = Assert.Single(module.Declarations.OfType<FunctionDecl>());
+        var proof = Assert.Single(function.ForallBlocks);
+        var analysis = ModuleAnalysis.Build(module);
+        var binding = Assert.Single(proof.Bindings);
+        var type = Assert.IsType<TypeRef>(ForallBindingTypes.Resolved(binding, analysis.Typed));
+        Assert.Equal("m", binding.Name);
+        Assert.Equal("Money", type.Format());
+        Assert.Equal("Decimal", analysis.BaseTypeName(type));
+        Assert.Empty(analysis.AliasChecksOf(type));
+        Assert.NotNull(proof.Where);
+
+        const string maximum = "79228162514264337593543950335";
+        const string defect = "defect (non-representable conversion): The exact value exceeds Decimal range.; m = " + maximum;
+        var inputs = new[]
+        {
+            (Text: maximum, Value: decimal.MaxValue,
+                Replay: new ConjectureSampler.ReplayResult(ConjectureSampler.ReplayKind.Falsified, defect),
+                Check: new CrossCheck(CrossCheckKind.Confirmed, "Z3's counterexample fails when run: " + defect, Cases: 1)),
+            (Text: "0", Value: 0m,
+                Replay: new ConjectureSampler.ReplayResult(ConjectureSampler.ReplayKind.Held, "m = 0"),
+                Check: new CrossCheck(CrossCheckKind.Disputed, "Z3's counterexample holds when run: m = 0"))
+        };
+        var workerStarts = 0;
+        using var observedWorkers = SolverBounds.ObserveWorkerStartsForTests(() => workerStarts++);
+        var judged = 0;
+        foreach (var input in inputs)
+        {
+            var witness = new WitnessModel(WitnessKind.Shape, Fields: new System.Collections.Generic.Dictionary<string, WitnessModel>
+            {
+                ["m"] = new(WitnessKind.Primitive, PrimitiveValue: input.Text)
+            });
+            var (values, complete) = EquivalenceWitness.Values([(binding.Name, type)], analysis, witness);
+            Assert.True(complete);
+            Assert.NotNull(values);
+            var value = Assert.Single(values);
+            Assert.Equal("m", value.Key);
+            Assert.Equal(input.Value, Assert.IsType<decimal>(value.Value));
+
+            var rows = 0;
+            using var observedRows = ConjectureSampler.ObserveJudgedRowsForTests(() => rows++);
+            var replay = ConjectureSampler.Replay(proof, function, analysis, values);
+            // A row starts only after the binding's checks and the original where clause admit the input.
+            Assert.Equal(1, rows);
+            judged += rows;
+            Assert.Equal(input.Replay, replay);
+            Assert.Equal(input.Check, ClaimCrossCheck.OfCounterexample(replay, complete));
+            if (input.Value == 0m)
+                Assert.Equal(0m, Assert.IsType<decimal>(
+                    Assert.IsType<ConjectureSampler.CallOutcome.Returned>(ConjectureSampler.EvaluateCall(function, analysis, values)).Value));
+        }
+        Assert.Equal(2, inputs.Length);
+        Assert.Equal(2, judged);
+        Assert.Equal(0, workerStarts);
+    }
 
     private const string Doubling = """
         module Test.CrossCheck
