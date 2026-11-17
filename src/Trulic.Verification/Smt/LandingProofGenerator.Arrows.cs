@@ -42,6 +42,8 @@ internal static partial class LandingProofGenerator
     /// <param name="TargetField">The field the block governs, or null for a whole record.</param>
     /// <param name="IsFact">Whether the arrow takes a fact.</param>
     /// <param name="ErrorUnion">The error union the block's (or the fact group's) checks reject, or null.</param>
+    /// <param name="ErrorImport">The import that brings <paramref name="ErrorUnion"/> into the module by that
+    /// name, where the module does not import it (O5-S1), or null.</param>
     internal sealed record ArrowObligation(
         ModuleDecl Module,
         CheckedType Host,
@@ -49,7 +51,8 @@ internal static partial class LandingProofGenerator
         string Name,
         string? TargetField,
         bool IsFact,
-        string? ErrorUnion);
+        string? ErrorUnion,
+        string? ErrorImport = null);
 
     /// <summary>One check's answer on an arrow.</summary>
     internal sealed record ArrowCheckAnswer(
@@ -250,6 +253,7 @@ internal static partial class LandingProofGenerator
         var checkIt = arrow.ErrorUnion is { } union
             ? $"check it on the arrow: `check {condition} rejects {union}.<Member>`, with a member of {union}, "
                 + $"the error type {(arrow.IsFact ? "the group" : "the block")} rejects with"
+                + (arrow.ErrorImport is { } import ? $", once this module imports it: `{import}`" : "")
             : $"check it on the arrow: `check {condition} rejects <Error>.<Member>`, with a member of an error union of yours";
         return $"Remedies, in order: 1) {guard}; 2) {checkIt}.";
     }

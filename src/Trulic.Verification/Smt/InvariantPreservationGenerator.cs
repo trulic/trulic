@@ -89,6 +89,14 @@ internal static class InvariantPreservationGenerator
         return subjects;
     }
 
+    /// <summary>The error a remedy names: as the module writes it, or by the
+    /// name the import brings in, with that import, where the module does not
+    /// import it by name and so cannot write it (O5-S1).</summary>
+    private static (string Name, string? Import) Named(VariantDomain error, ModuleAnalysis analysis) =>
+        TransitionRejections.ImportFor(error, analysis) is { } import
+            ? (error.Name, import)
+            : (TransitionRejections.Spelling(error, analysis), null);
+
     private static void CollectShape(
         ModuleDecl module,
         string sourceFile,
@@ -103,8 +111,8 @@ internal static class InvariantPreservationGenerator
         var targetField = transitions.TargetField;
         var record = CheckedType.OfRecord(host)!;
         var blockError = TransitionRejections.BlockError(transitions, analysis) is { } error
-            ? TransitionRejections.Spelling(error, analysis)
-            : null;
+            ? Named(error, analysis)
+            : ((string Name, string? Import)?)null;
 
         // The arrows a transition's name has before each entry's, so the
         // overloads of one name (#744: a decorating block takes each overload
@@ -138,8 +146,10 @@ internal static class InvariantPreservationGenerator
                 .SelectMany(fact => fact.Arrows)
                 .SelectMany(arrow => arrow.Checks)
                 .Select(check => TransitionRejections.ErrorOf(check.RejectsExpr, analysis) is { } checkError
-                    ? TransitionRejections.Spelling(checkError, analysis)
-                    : TransitionRejections.ErrorUnionOf(check.RejectsExpr))
+                    ? Named(checkError, analysis)
+                    : TransitionRejections.ErrorUnionOf(check.RejectsExpr) is { } written
+                        ? (written, null)
+                        : ((string Name, string? Import)?)null)
                 .FirstOrDefault(union => union is not null);
             foreach (var fact in group.Facts)
             {
@@ -152,7 +162,7 @@ internal static class InvariantPreservationGenerator
         }
 
         void Add(string transformer, string shownName, int arrowIndex, TransitionArrow arrow, SourceLocation site,
-            bool isFact, string? errorUnion)
+            bool isFact, (string Name, string? Import)? errorUnion)
         {
             // An arrow assigns the target-field (the field the transitions
             // block is keyed on) unless it keeps the state (`=> unchanged`,
@@ -178,7 +188,8 @@ internal static class InvariantPreservationGenerator
             var owed = Enumerable.Range(0, checks.Count).Where(i => !disjointAt[i]).ToList();
             var proved = new System.Lazy<LandingProofGenerator.ArrowAnswer>(
                 () => LandingProofGenerator.ProveArrow(
-                    new LandingProofGenerator.ArrowObligation(module, record, arrow, shownName, targetField, isFact, errorUnion),
+                    new LandingProofGenerator.ArrowObligation(
+                        module, record, arrow, shownName, targetField, isFact, errorUnion?.Name, errorUnion?.Import),
                     owed, analysis),
                 System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
 

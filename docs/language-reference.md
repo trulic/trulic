@@ -221,7 +221,12 @@ value's type decides it, not the owner its spelling looks like. A declared
 error, through any alias chain, is the error the block rejects with, as the
 module that declares it declares it: over `shape Holder { Bad: Fault }`,
 `rejects Kind.Bad` rejects with `Fault`, and its row names the `Fault`
-member the value holds. That error need not be imported by name. A value of
+member the value holds. The generated code spells that error from its module
+and needs no import of it, but a row or an arrow's `check` that names the
+error does, since it writes a member of it: over `Fault` declared in `P.L`,
+`rejects Fault.Worse` needs `import P.L { Fault }`, and a row's refusal
+names that import. A row may instead write the member alone
+(`rejects Worse`), which is read in the block's error. A value of
 a built-in error such as `ExternFault` is **`TRULIC2059`**, as a built-in
 owner is, and a value of any other type is **`TRULIC2103`** at the
 rejection. A record's check has no such reading: its value is `TRULIC2123`,

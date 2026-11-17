@@ -129,6 +129,21 @@ internal static class TransitionRejections
             ? $"{module}.{error.Name}"
             : error.Name;
 
+    /// <summary>
+    /// The import that brings <paramref name="error"/> into the module
+    /// <paramref name="analysis"/> types by its own name
+    /// (<c>import P.L { Fault }</c>), or null where that name already reaches
+    /// it or another type holds the name. The generated code spells the error
+    /// from its module and needs none, but a row or a check that names a
+    /// member of the error writes its name.
+    /// </summary>
+    internal static string? ImportFor(VariantDomain error, ModuleAnalysis analysis) =>
+        error.DeclaringModule is { } module && module != VariantDomains.BuiltInModule
+        && RejectionForms.DeclaredErrorDomainFor(error.Name, analysis.RejectionDomains) is null
+        && analysis.BindType(TypeRef.Simple(error.Name)) is null
+            ? $"import {module} {{ {error.Name} }}"
+            : null;
+
     /// <summary>The built-in error a value of <paramref name="type"/> is, such
     /// as <c>ExternFault</c>, or null: a transition refuses it as it refuses
     /// a built-in owner (TRULIC2059).</summary>

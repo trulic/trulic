@@ -40,7 +40,9 @@ public static class RejectionRowAnalyzer
 {
     /// <summary>One rejection expectation: the value the row wrote, the error
     /// channel its subject returns (null when the subject rejects nothing), and
-    /// the subject named in a message.</summary>
+    /// the subject named in a message. <paramref name="Hidden"/> is a
+    /// transition block's error its module does not import by name, with the
+    /// import that brings it in (O5-S1).</summary>
     private readonly record struct Row(
         AstNode Value,
         string? Channel,
@@ -48,7 +50,8 @@ public static class RejectionRowAnalyzer
         HashSet<string>? AliasRejections = null,
         bool TransitionRow = false,
         IReadOnlyList<(string Module, TypeAliasDecl Alias)>? AliasChain = null,
-        ChannelSet? Channels = null);
+        ChannelSet? Channels = null,
+        (VariantDomain Error, string Import)? Hidden = null);
 
     /// <summary>
     /// <paramref name="scopeModules"/> is the module set the analysis runs
@@ -172,10 +175,14 @@ public static class RejectionRowAnalyzer
                         DiagnosticSeverity.Error,
                         row.Value.Location)
                     {
-                        Help = target.Form.OwnerPrefix is { } prefix
-                            ? $"'{prefix}' does not bring '{target.Form.OwnerType}' into scope. "
-                              + "A qualifier reaches only the names its import brings in."
-                            : null,
+                        Help = JoinHelp(
+                            target.Form.OwnerPrefix is { } prefix
+                                ? $"'{prefix}' does not bring '{target.Form.OwnerType}' into scope. "
+                                  + "A qualifier reaches only the names its import brings in."
+                                : null,
+                            row.Hidden is { } hidden && target.Form.OwnerType == hidden.Error.Name
+                                ? HiddenErrorHelp(hidden.Error, hidden.Import, target.Form.Variant)
+                                : null),
                     };
                     break;
 
@@ -214,6 +221,17 @@ public static class RejectionRowAnalyzer
             }
         }
     }
+
+    private static string? JoinHelp(string? first, string? second) =>
+        first is null ? second : second is null ? first : $"{first} {second}";
+
+    /// <summary>The help for a row that names a block's error its module does
+    /// not import by name (O5-S1): the generated code needs no import, but the
+    /// row's spelling does, and a member written alone needs none.</summary>
+    private static string HiddenErrorHelp(VariantDomain error, string import, string member) =>
+        $"'{error.Name}' is declared in '{error.DeclaringModule}', and this module does not import it by name. "
+        + $"A row that names the block's error needs it in scope: `{import}`. "
+        + $"A row that writes the member alone (`rejects {member}`) is read in the block's error and needs no import.";
 
     /// <summary>The members the channel does carry, so the author can pick one.
     /// Null when the channel resolved to nothing, where there is no list to
@@ -521,10 +539,19 @@ public static class RejectionRowAnalyzer
             // A block whose rejections resolve to no declared error is refused
             // where they are written, so its row meets a channel that names no
             // domain and is not judged a second time.
+            // It is spelled as the row's module writes it (O5-S1), from its
+            // module where that module does not import it by name.
             var error = TransitionRejections.BlockError(block, analysis.Value);
             yield return new Row(
-                value, error?.Name ?? (TransitionRejections.Rejects(block) ? UnresolvedChannel : null), $"'{ownerName}' transitions",
-                Channels: error is null ? null : RejectionHeads.SingleChannel(error)) { TransitionRow = true };
+                value,
+                error is null
+                    ? TransitionRejections.Rejects(block) ? UnresolvedChannel : null
+                    : TransitionRejections.Spelling(error, analysis.Value),
+                $"'{ownerName}' transitions",
+                Channels: error is null ? null : RejectionHeads.SingleChannel(error),
+                Hidden: error is not null && TransitionRejections.ImportFor(error, analysis.Value) is { } import
+                    ? (error, import)
+                    : null) { TransitionRow = true };
         }
     }
 
