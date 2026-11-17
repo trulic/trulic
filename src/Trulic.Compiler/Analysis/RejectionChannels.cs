@@ -539,6 +539,11 @@ internal static class RejectionChannels
             if (hidden.OwnerPrefix is { } prefix && scope.Bindings.Hides(prefix, hidden.OwnerType!))
                 return new ChannelEntry(written, null, null, ChannelProblem.UnknownOwner, []) { Owner = hidden };
 
+        // A whole type the qualifier binds and brings in, which declares no
+        // rejections: a shape, an enum, an alias without checks.
+        if (wholeForm.OwnerPrefix is { } wholePrefix && scope.Bindings.Bind(wholePrefix, wholeForm.OwnerType!) is not null)
+            return new ChannelEntry(written, null, null, ChannelProblem.NotAnError, []);
+
         // A qualifier that names a module whose declarations hold no such type.
         foreach (var typo in unresolved)
             if (typo.OwnerPrefix is { } prefix && scope.Bindings.ModuleOf(prefix) is { } named

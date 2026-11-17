@@ -137,6 +137,8 @@ public class RejectsClauseQualifiedOwnerE2ETests
         "Function 'F' rejects 'L.Ee.Low', but 'L' names module 'P.Lib', which declares no 'Ee'.", null)]
     [InlineData(Import, "", "L.U", "TRULIC2004", "Function 'F' rejects type 'L.U' which is not an error declaration", null)]
     [InlineData(Import, "union V { A }", "P.An.V", "TRULIC2004", "Function 'F' rejects type 'P.An.V' which is not an error declaration", null)]
+    [InlineData(Import, "", "L.Other", "TRULIC2004", "Function 'F' rejects type 'L.Other' which is not an error declaration", null)]
+    [InlineData(Import, "shape Mine { N: Integer }", "P.An.Mine", "TRULIC2004", "Function 'F' rejects type 'P.An.Mine' which is not an error declaration", null)]
     public void AClauseOwnerTheQualifierDoesNotName_IsRefusedAtTheClause(
         string import, string local, string clause, string code, string message, string? help)
     {
