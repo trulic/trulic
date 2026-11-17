@@ -666,6 +666,7 @@ public sealed class ForeignRejectionOwnerGridTests
                 L.Code.Low => -1
                 Code.{{localKind}} => -2
                 o => o.Value
+                _ => 0
               };
             }
             """,
