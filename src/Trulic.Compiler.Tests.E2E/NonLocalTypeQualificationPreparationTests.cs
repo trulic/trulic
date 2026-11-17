@@ -79,6 +79,7 @@ public class NonLocalTypeQualificationPreparationTests
               rejects E
               verify "bumps a non-negative number" {
                 (2) == 5
+                (-1) rejects E.Bad
               }
             {
               let safe = Lib.Risky(n);

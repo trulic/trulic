@@ -1275,14 +1275,21 @@ public sealed partial class TypeChecker
         switch (entry.Problem)
         {
             case ChannelProblem.None:
-                if (entry.Member is null)
+                // A qualified owner resolved as a rejection owner, whose
+                // qualifier may be the module's own name.
+                if (entry.Member is null && !channel.Name.Contains('.'))
                     CheckTypeRef(channel, includeErrorTypes: true);
                 break;
 
             case ChannelProblem.NotAnError:
-                CheckTypeRef(channel, includeErrorTypes: true);
-                var resolved = _symbols.ResolveType(channel.Name, includeErrorTypes: true);
-                if (resolved is not null
+                // A qualified name is NotAnError only where its owner resolved
+                // to a declaration that is no error.
+                var qualified = channel.Name.Contains('.');
+                if (!qualified)
+                    CheckTypeRef(channel, includeErrorTypes: true);
+                var resolved = qualified ? null : _symbols.ResolveType(channel.Name, includeErrorTypes: true);
+                if (qualified
+                    || resolved is not null
                     && resolved.Declaration is not ErrorDecl
                     && !IsBuiltInErrorType(resolved))
                 {
@@ -1304,7 +1311,34 @@ public sealed partial class TypeChecker
                     DiagnosticSeverity.Error,
                     channel.Location)
                 {
-                    Help = "Write " + string.Join(" | ", alias.EffectiveVariants.Select(v => $"{alias.Name}.{v.Name}")) + ".",
+                    Help = "Write " + string.Join(" | ", alias.EffectiveVariants.Select(v => $"{channel.Name}.{v.Name}")) + ".",
+                });
+                break;
+            }
+
+            case ChannelProblem.UnknownType:
+            {
+                var typo = entry.Owner!.Value;
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.UnknownRejectionChannel,
+                    $"Function '{func.Name}' rejects '{channel.Name}', but '{typo.OwnerPrefix}' names module "
+                    + $"'{entry.OwnerModule}', which declares no '{typo.OwnerType}'.",
+                    DiagnosticSeverity.Error,
+                    channel.Location));
+                break;
+            }
+
+            case ChannelProblem.UnknownOwner:
+            {
+                var hidden = entry.Owner!.Value;
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.UndefinedType,
+                    $"Function '{func.Name}' rejects '{channel.Name}', but '{hidden.OwnerPrefix}' does not bring "
+                    + $"'{hidden.OwnerType}' into scope.",
+                    DiagnosticSeverity.Error,
+                    channel.Location)
+                {
+                    Help = "A qualifier reaches only the names its import brings in.",
                 });
                 break;
             }

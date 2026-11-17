@@ -162,11 +162,11 @@ under `import Hf.Lib as L { Make }` the union `Fig` is not visible as `Fig`, and
 `Hf.Lib.Fig.Circle(n)` all build a `Fig`, which a `match` reads with bare or
 qualified arms (#694, `HiddenUnionMatchE2ETests`).
 
-A rejection owner is the one exception. In a `check … rejects`, a `reject`,
-an `otherwise rejects`, a fact's check and a `rejects` row, an owner's
-qualifier reaches only the names its import brings in (§4.2, §6.1.3): under
-`import Hf.Lib as L { Make }`, `rejects L.MathError.Bad` is `TRULIC2001` at
-the head. An arm of the handling form still follows the rule above, so
+A rejection owner is the one exception. In a function's `rejects` clause, a
+`check … rejects`, a `reject`, an `otherwise rejects`, a fact's check and a
+`rejects` row, an owner's qualifier reaches only the names its import brings
+in (§4.2, §6.1.3): under `import Hf.Lib as L { Make }`, `rejects L.MathError.Bad`
+is `TRULIC2001` at the head. An arm of the handling form still follows the rule above, so
 `L.MathError.Bad(why)` matches under the same import (§4.2, "The handling
 form"). A decision on whether the two should follow one rule is prepared.
 
@@ -5487,7 +5487,11 @@ such as an `if` without `else` or an arm that only binds a `let`, is
 separated by `|`: `rejects MathError.DivideByZero | WireId.OutOfRange`. A
 channel is a whole declared error (`MathError`), one member of a declared error
 (`MathError.DivideByZero`), or one rejection of an alias (`WireId.OutOfRange`,
-§3.3). The clause is a closed set of rejections. When the channels name more
+§3.3). A channel names its owner as a check does, also behind a module
+qualifier ("Qualified names"): under `import Finance.Errors as F`,
+`rejects F.MathError` and `rejects F.MathError.DivideByZero` name the
+`MathError` that module declares, the same declaration as the bare
+`MathError`. The clause is a closed set of rejections. When the channels name more
 than one owner, the generated C# error type is one union for each function,
 `<Function>Rejection`, with one variant for each owner. A variant record takes
 its owner's name, except where the record declares a member of that name

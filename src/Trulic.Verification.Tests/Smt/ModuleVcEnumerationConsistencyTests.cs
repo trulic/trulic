@@ -236,7 +236,7 @@ shape Account {
 
         var witnessed = ModuleVcGenerator.Discharge(
             new[] { badReject },
-            witnessedVariants: new HashSet<string> { "Test.Consistency.SafeGuard::E.Bad" });
+            witnessedVariants: new HashSet<string> { "Test.Consistency.SafeGuard::Test.Consistency.E.Bad" });
 
         var row = Assert.Single(witnessed.Results);
         Assert.Equal(VerificationState.Verified, row.State);

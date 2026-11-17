@@ -340,9 +340,13 @@ public sealed class ContractValidator
         }
 
         var rejectsTypeName = func.Rejects.Name;
+        var channels = RejectionChannels.Of(func, _analysis!.RejectionDomains);
 
-        // Collect declared rejection variants from the error type
-        var declaredVariants = GetErrorVariants(rejectsTypeName);
+        // The declared rejection variants of the whole error the clause names,
+        // as the clause resolves it (a qualifier may be the module's own name).
+        var declaredVariants = channels.Entries is [{ Member: null, Group: { IsError: true } whole }]
+            ? new HashSet<string>(whole.EffectiveVariants.Select(v => v.Name), StringComparer.Ordinal)
+            : GetErrorVariants(rejectsTypeName);
 
         var uses = RejectionUsesOf(func, _conversions);
         var usedVariants = new HashSet<string>(uses.Select(u => u.Variant), StringComparer.Ordinal);
@@ -362,7 +366,7 @@ public sealed class ContractValidator
 
         // Obligation 3: closed rejection set
         ValidateClosedRejectionSet(
-            uses, RejectionChannels.Of(func, _analysis!.RejectionDomains), rejectsTypeName,
+            uses, channels, rejectsTypeName,
             $"function '{func.Name}'", func.Location);
 
         var handedOn = _analysis is null ? null

@@ -1547,6 +1547,12 @@ internal static class GateProvenanceAudit
                 + "expression forms and nothing enumerates them. The class says so beside the "
                 + "grid, and says what another spelling costs — RejectionForms declines it, "
                 + "so the row reports Unverified rather than a pass"),
+            ["RejectsClauseQualifiedOwnerE2ETests"] = new(
+                StatedUnowned, "AnImportedOwnerBehindAQualifier_IsCleanCompilesAndRuns",
+                "the qualifier axis is read from ImportBindings.QualifiersOf for the import the "
+                + "program writes, but the owner-kind axis (a declared error, an alias's and a "
+                + "record's own rejection) is hand-kept, and the class says so beside the grid. "
+                + "Nothing enumerates the domains a rejects clause may name"),
             ["ResultFlowE2ETests"] = new(
                 NoClaim, "",
                 "selected builder and container regressions with exact values and diagnostics; "

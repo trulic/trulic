@@ -22,8 +22,11 @@ namespace Trulic.Verification.Smt;
 internal static class RejectionWitnessIndex
 {
     /// <summary>
-    /// Witnessed-variant keys, formatted <c>"{Module.Fn}::{Union}.{Variant}"</c>
-    /// to match <see cref="RejectionCompletenessGenerator"/>'s lookup.
+    /// Witnessed-variant keys (<see cref="Key"/>): the function and the
+    /// declaring identity of the kind a passing row names, as the function's
+    /// channels judge the row in its module's scope
+    /// (<see cref="RejectionConstructions"/>), which
+    /// <see cref="RejectionCompletenessGenerator"/> looks up.
     /// </summary>
     public static IReadOnlySet<string> Build(
         IReadOnlyList<ModuleDecl> modules,
@@ -48,11 +51,13 @@ internal static class RejectionWitnessIndex
 
         foreach (var module in modules)
         {
+            RejectionScope? scope = null;
             foreach (var decl in module.Declarations)
             {
                 if (decl is not FunctionDecl fn || fn.Rejects is null) continue;
-                var channels = fn.RejectsChannels.Select(c => c.Name).ToList();
                 var target = $"{module.Name}.{fn.Name}";
+                scope ??= RejectionScope.For(module, modules);
+                var constructions = RejectionConstructions.For(fn, scope.Value);
 
                 foreach (var block in fn.VerifyBlocks)
                 {
@@ -62,12 +67,9 @@ internal static class RejectionWitnessIndex
                         if (rej is null) continue;
                         var entryName = VerifyEntryNaming.EntryName(
                             fn.Name, block.Name, i, block.Assertions.Count);
-                        if (!passed.Contains((target, entryName))) continue;
-                        foreach (var rejectsName in channels)
-                        {
-                            if (VariantKeyOf(rej, rejectsName) is { } variantKey)
-                                witnessed.Add($"{target}::{variantKey}");
-                        }
+                        if (passed.Contains((target, entryName))
+                            && constructions.RowIdentityOf(rej) is { } identity)
+                            witnessed.Add(Key(target, identity));
                     }
                 }
             }
@@ -75,23 +77,7 @@ internal static class RejectionWitnessIndex
         return witnessed;
     }
 
-    /// <summary>
-    /// The `{rejectsName}.{Variant}` key a row addresses, or null when it
-    /// addresses no variant of the channel <paramref name="rejectsName"/>. A
-    /// bare variant is keyed under every channel; only a channel that declares
-    /// it is ever looked up, and a bare name two channels share is TRULIC2003. The
-    /// spelling resolves through <see cref="RejectionForms"/> — the owner
-    /// <c>ContractValidator</c> and <c>ManifestEmitter</c> read — so a row the
-    /// manifest checked against a member credits that same member here.
-    /// </summary>
-    private static string? VariantKeyOf(AstNode rejectsValue, string rejectsName)
-    {
-        if (RejectionForms.Resolve(rejectsValue) is not { } form) return null;
-        // A qualified reference must name this function's rejects union; a bare
-        // variant inherits it. `OwnerType` is where the rule that an import
-        // qualifier sits in FRONT of the type is stated.
-        return form.OwnerType is null || form.OwnerType == rejectsName
-            ? $"{rejectsName}.{form.Variant}"
-            : null;
-    }
+    /// <summary>The key of a witness: <c>{Module.Fn}::{identity}</c>, where
+    /// the identity is <see cref="Trulic.Compiler.Analysis.RejectionKind.Identity"/>.</summary>
+    public static string Key(string target, string identity) => $"{target}::{identity}";
 }

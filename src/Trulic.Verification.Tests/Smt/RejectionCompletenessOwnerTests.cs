@@ -1,0 +1,150 @@
+using System.Collections.Generic;
+using System.Linq;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+using Trulic.Verification.Smt;
+using Xunit;
+
+namespace Trulic.Verification.Tests.Smt;
+
+/// <summary>
+/// Rejection completeness (ADR-0010) owes every declared member of a whole
+/// error a <c>rejects</c> clause names, whichever module declares the error
+/// and however the clause spells it: <c>rejects E</c> over an imported
+/// <c>E</c>, <c>rejects L.E</c> behind a module qualifier, and
+/// <c>rejects P.An.E</c> under the module's own name (language reference,
+/// "Qualified names", §4.2). A construction and a witnessing row count for
+/// the member by its declaring identity.
+/// </summary>
+public class RejectionCompletenessOwnerTests
+{
+    private const string Library = """
+        module P.Lib
+
+        error E { Low, Dead }
+        """;
+
+    /// <summary>A rejection the body raises owes a row (TRULIC3002), so
+    /// <c>Dead</c> has one; no row runs here.</summary>
+    private static string ImportedProgram(string import, string owner) => $$"""
+        module P.An
+
+        {{import}}
+
+        pure F(n: Integer): Integer
+          rejects {{owner}}
+          check n >= 0 rejects {{owner}}.Low
+          verify "f" {
+            (1) == 1
+            (-1) rejects {{owner}}.Low
+            (0) rejects {{owner}}.Dead
+          }
+        {
+          if (n > 0 && n < 0) {
+            reject {{owner}}.Dead;
+          }
+          return n;
+        }
+        """;
+
+    /// <summary>The fixture is a program `trulic compile` analyses clean, as
+    /// production requires before it generates a VC.</summary>
+    private static List<ModuleDecl> Clean(params string[] sources)
+    {
+        var modules = sources.Select(source => TrulicParser.Parse(source)).ToList();
+        var errors = SemanticAnalyzer.Analyze(modules).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code}: {d.Message}")
+            .ToList();
+        Assert.True(errors.Count == 0, "the fixture does not analyse clean:\n" + string.Join("\n", errors));
+        return modules;
+    }
+
+    private static List<(string Entry, VerificationState State, VerificationFailureReason? Reason, int Line, int Column, string? Message)>
+        Completeness(IReadOnlyList<ModuleDecl> modules, IReadOnlySet<string>? witnesses = null) =>
+        ModuleVcGenerator.Run(modules, [.. modules.Select(m => m.Name + ".trulic")], witnessedVariants: witnesses)
+            .Results
+            .Where(r => r.Claim == ModuleVcClaim.RejectionCompleteness)
+            .Select(r => (r.EntryName, r.State, r.Reason, r.Line, r.Column, r.Message))
+            .ToList();
+
+    [Theory]
+    [InlineData("import P.Lib", "E")]
+    [InlineData("import P.Lib as L", "L.E")]
+    [InlineData("import P.Lib as L", "Lib.E")]
+    [InlineData("import P.Lib as L", "P.Lib.E")]
+    public void AnImportedWholeError_OwesEachMember_AndTheMemberBehindAnUnsatisfiableGuardFails(string import, string owner)
+    {
+        var modules = Clean(Library, ImportedProgram(import, owner));
+
+        // The clause stands on line 6 of the program, after `rejects `.
+        Assert.Equal(
+            [
+                ("vc.reject.F.Low", VerificationState.Verified, null, 6, 11,
+                    "rejection variant `Low` is producible: its reject path condition is satisfiable (symbolic)"),
+                ("vc.reject.F.Dead", VerificationState.Failed, VerificationFailureReason.RejectionVariantDead, 6, 11,
+                    "declared rejection variant `Dead` is never produced by `F` (its guard is unsatisfiable — a dead contract member)"),
+            ],
+            Completeness(modules));
+    }
+
+    [Fact]
+    public void ARowThatPasses_WitnessesTheImportedMember_ByItsDeclaringIdentity()
+    {
+        var modules = Clean(Library, ImportedProgram("import P.Lib as L", "L.E"));
+        var fn = modules[1].Declarations.OfType<FunctionDecl>().Single();
+        var block = fn.VerifyBlocks.Single();
+        var row = new VerificationResult(
+            EntryName: VerifyEntryNaming.EntryName(fn.Name, block.Name, 1, block.Assertions.Count),
+            SourceFile: "P.An.trulic", Line: 1, Column: 1,
+            State: VerificationState.Verified, TargetFunction: "P.An.F");
+
+        var witnesses = RejectionWitnessIndex.Build(modules, [row]);
+
+        Assert.Equal(["P.An.F::P.Lib.E.Low"], witnesses);
+        Assert.Equal(
+            ("vc.reject.F.Low", VerificationState.Verified, (VerificationFailureReason?)null, 6, 11,
+                "rejection variant `Low` is producible: witnessed by a passing verify row"),
+            Completeness(modules, witnesses)[0]);
+    }
+
+    /// <summary>The module's own name in front of a local error is the error
+    /// itself: the same obligations, at the same members, with the same
+    /// verdicts.</summary>
+    [Fact]
+    public void ALocalWholeErrorUnderTheModulesOwnName_OwesWhatTheBareSpellingOwes()
+    {
+        static string Program(string owner) => $$"""
+            module P.An
+
+            error E2 { Low, High }
+
+            pure F(n: Integer): Integer
+              rejects {{owner}}
+              check n > 0 rejects E2.Low
+              verify "f" {
+                (1) == 1
+                (0) rejects E2.Low
+              }
+            {
+              return n;
+            }
+            """;
+
+        var bare = Completeness(Clean(Program("E2")));
+        var qualified = Completeness(Clean(Program("P.An.E2")));
+
+        Assert.Equal(
+            [
+                ("vc.reject.F.Low", VerificationState.Verified, null, 3, 12,
+                    "rejection variant `Low` is producible: its reject path condition is satisfiable (symbolic)"),
+                ("vc.reject.F.High", VerificationState.Failed, VerificationFailureReason.RejectionVariantDead, 3, 17,
+                    "declared rejection variant `High` is never produced by `F` (no construction site)"),
+            ],
+            bare);
+        Assert.Equal(bare, qualified);
+    }
+}

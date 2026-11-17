@@ -922,9 +922,8 @@ public static class ManifestEmitter
         var (returnsResult, successType) = ResolveResultShape(func);
         var expected = assertion.Expected;
 
-        if (expected.RejectsValue is not null
-            && FunctionEmitter.ChannelsOf(func, Domains()) is { } channels
-            && NeedsChannelRow(channels))
+        var channels = expected.RejectsValue is null ? null : FunctionEmitter.ChannelsOf(func, Domains());
+        if (expected.RejectsValue is not null && channels is not null && NeedsChannelRow(channels))
         {
             EmitChannelRejectsCheck(sb, call, expected.RejectsValue, channels, module, importedModules);
         }
@@ -938,7 +937,7 @@ public static class ManifestEmitter
                 ExternContracts.GetEffectiveRejects(func) is { } rejects
                     ? rejects.Format()
                     : null,
-                module, importedModules);
+                module, importedModules, channels: channels);
         }
         else if (expected.EmitsValues is not null)
         {
@@ -1753,7 +1752,7 @@ public static class ManifestEmitter
     private static void EmitRejectsCheck(
         StringBuilder sb, RowCall callExpr, AstNode rejectsValue,
         string? declaredErrorType, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules,
-        string errorAccess = "__result.Error")
+        string errorAccess = "__result.Error", ChannelSet? channels = null)
     {
         sb.AppendLine($"                    {callExpr.Type} __result = {callExpr.Expression};");
         sb.AppendLine("                    if (!__result.IsError)");
@@ -1762,8 +1761,9 @@ public static class ManifestEmitter
         sb.AppendLine("                        return;");
         sb.AppendLine("                    }");
 
-        var target = RejectionForms.ResolveTarget(
-            rejectsValue, declaredErrorType, Names());
+        var target = channels is not null
+            ? RejectionForms.ResolveTarget(rejectsValue, channels, Names())
+            : RejectionForms.ResolveTarget(rejectsValue, declaredErrorType, Names());
 
         // Two declines, and both return nothing: the row names no member, or
         // the subject's channel resolves to no domain, so which member arrived
