@@ -25,6 +25,93 @@ public sealed class DeadOutcomeRuleTests : IDisposable
         GC.SuppressFinalize(this);
     }
 
+    public static System.Collections.Generic.IEnumerable<object[]> ChainLocations() =>
+        from shortForm in new[] { false, true }
+        from links in new[] { 2, 3, 4 }
+        from nested in new[] { false, true }
+        select new object[] { shortForm, links, nested };
+
+    [Theory]
+    [MemberData(nameof(ChainLocations))]
+    public void CodeAfterChain_AnchorsAtTheFirstDeadStatement(bool shortForm, int links, bool nested)
+    {
+        string Chain(int index, string indent)
+        {
+            var condition = index == links - 1 ? "n >= " + (links - 2) : "n < " + index;
+            var head = indent + "if (" + condition + ") {\n" + indent + "  return " + index + ";\n" + indent + "}";
+            return index == links - 1 ? head : shortForm
+                ? head + " else " + Chain(index + 1, indent).TrimStart()
+                : head + " else {\n" + Chain(index + 1, indent + "  ") + "\n" + indent + "}";
+        }
+        var indent = nested ? "    " : "  ";
+        var body = Chain(0, indent) + "\n" + indent + "return 99;\n" + indent + "return 100;";
+        var rows = string.Join("\n", Enumerable.Range(0, links).Select(i => $"    ({i - 1}, true) == {i}"));
+        var source = "module Test.Location\npure Pick(n: Integer, flag: Boolean): Integer\n"
+            + "  verify \"branches\" {\n" + rows + (nested ? "\n    (0, false) == 0" : "") + "\n  }\n{\n"
+            + (nested ? "  if (flag) {\n" + body + "\n  } else {\n    return 0;\n  }" : body) + "\n}";
+        var module = Compiler.Syntax.TrulicParser.Parse(source);
+        Assert.DoesNotContain(Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+        var output = DeadOutcomeRule.Run([module]);
+        var finding = Assert.Single(output.Findings);
+        var lines = source.Split('\n');
+        var conditions = lines.Select((text, index) => (text, line: index + 1))
+            .Where(x => x.text.Contains("if (n", StringComparison.Ordinal)).ToArray();
+        var deadLine = Array.FindIndex(lines, l => l.Trim() == "return 99;") + 1;
+        Assert.Equal((deadLine, indent.Length + 1), (finding.Diagnostic.Location.Line, finding.Diagnostic.Location.Column));
+        Assert.Equal("TRULIC3022", finding.Diagnostic.Code);
+        Assert.Equal($"Pick: code after the `if` on line {conditions[0].line} (line {deadLine}) is unreachable: "
+            + $"the conditions on lines {conditions[^2].line} and {conditions[^1].line} leave no input for it. Remove it.",
+            finding.Diagnostic.Message);
+        Assert.Equal("Z3 proves that no input of `Pick` reaches this code; a verify row cannot take it.", finding.Diagnostic.Help);
+        Assert.Equal(DiagnosticSeverity.Error, finding.Diagnostic.Severity);
+        Assert.Equal(finding.Key, Assert.Single(Assert.Single(output.Dead).Value));
+        Assert.Equal((Compiler.CodeGen.BranchSiteKind.If, 0, conditions[^1].line),
+            (finding.Key.Kind, finding.Key.OutcomeId, finding.Key.Line));
+        Assert.NotNull(finding.End);
+        var end = finding.End!;
+        var text = string.Join("\n", lines[(deadLine - 1)..end.Line].Select((line, index) =>
+            index == end.Line - deadLine ? line[..(end.Column - 1)].Trim() : line.Trim())).Trim();
+        Assert.Equal("return 99;\nreturn 100;", text);
+        Assert.Null(DeadOutcomeRemoval.Plan(source, finding));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CodeAfterIf_PreservesLocalFollowingAndLiveOuterFallThrough(bool liveOuterThen)
+    {
+        var source = "module Test.Dead\npure Pick(n: Integer): Integer\n"
+            + "verify \"rows\" { (-1) == " + (liveOuterThen ? "2" : "0") + "\n (1) == 1 }\n{\n"
+            + "  if (n < 0) {\n" + (liveOuterThen ? "" : "    return 0;\n") + "  } else {\n"
+            + "    if (n >= 0) {\n      return 1;\n    }\n"
+            + (liveOuterThen ? "" : "    return 99;\n") + "  }\n"
+            + (liveOuterThen ? "  return 2;\n" : "") + "}";
+        var run = Run(source);
+        var lines = source.Split('\n');
+        var outer = Array.FindIndex(lines, l => l.Contains("if (n < 0)", StringComparison.Ordinal)) + 1;
+        var inner = Array.FindIndex(lines, l => l.Contains("if (n >= 0)", StringComparison.Ordinal)) + 1;
+        var function = Assert.Single(Assert.Single(run.Modules).Declarations.OfType<Compiler.Ast.FunctionDecl>());
+        var sites = Trulic.Verification.Coverage.DecisionSites.Of(function);
+        var innerNode = Assert.Single(sites.Ifs.Values.OfType<Compiler.Ast.IfStatement>(), n => n.Location.Line == inner);
+        Assert.Same(innerNode, sites.After(innerNode).Owner);
+        if (liveOuterThen)
+        {
+            var diagnostic = Assert.Single(run.Diagnostics);
+            Assert.Equal("TRULIC3005", diagnostic.Code);
+            Assert.Equal((inner, 5), (diagnostic.Location.Line, diagnostic.Location.Column));
+            Assert.Equal($"Pick: the false side of `if (n >= 0)` (line {inner}) is reached by no verify row. "
+                + "The verifier could not name inputs a row can write that reach it, so no row is suggested", diagnostic.Message);
+            return;
+        }
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == "TRULIC3005"
+            || (d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.UnreachableOutcome));
+        var at = Array.FindIndex(lines, l => l.Trim() == "return 99;") + 1;
+        Assert.Equal($"Error {at}:5 Pick: code after the `if` on line {inner} (line {at}) is unreachable: "
+            + $"the conditions on lines {outer} and {inner} leave no input for it. Remove it."
+            + " | Z3 proves that no input of `Pick` reaches this code; a verify row cannot take it.", Dead(run));
+    }
+
     [Fact]
     public void Cleanup_AcceptsAnAlreadyRemovedDirectory()
     {

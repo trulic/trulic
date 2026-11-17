@@ -27,6 +27,20 @@ internal sealed class DecisionSites
     /// trailing expression for the last one), or null.</summary>
     public Dictionary<IfStatement, AstNode?> Following { get; } = new(ReferenceEqualityComparer.Instance);
 
+    private readonly Dictionary<IfStatement, IfStatement> _elseParents = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The continuation of an if chain. A live then-side fall-through
+    /// prevents lifting its dead else path onto shared, reachable code.</summary>
+    public (IfStatement Owner, AstNode? Following) After(IfStatement statement)
+    {
+        while (Following.GetValueOrDefault(statement) is null
+            && _elseParents.TryGetValue(statement, out var parent)
+            && ExpressionEmitter.BlockAlwaysExits(statement.ThenBlock)
+            && ExpressionEmitter.BlockAlwaysExits(parent.ThenBlock))
+            statement = parent;
+        return (statement, Following.GetValueOrDefault(statement));
+    }
+
     public static DecisionSites Of(FunctionDecl fn)
     {
         var sites = new DecisionSites();
@@ -67,6 +81,9 @@ internal sealed class DecisionSites
                             : block.TrailingExpr;
                 break;
             case IfStatement or IfExpr:
+                if (node is IfStatement { ElseBlock: { TrailingExpr: null } elseBlock } parent
+                    && elseBlock.Statements.Count > 0 && elseBlock.Statements[^1] is IfStatement last)
+                    _elseParents[last] = parent;
                 if (Ifs.TryAdd(node.Location, node)) Ordered.Add((node.Location, BranchSiteKind.If));
                 var condition = node is IfStatement s ? s.Condition : ((IfExpr)node).Condition;
                 if (condition is BinaryExpr { Operator: "&&" or "||" } && Conditions.TryAdd(condition.Location, condition))

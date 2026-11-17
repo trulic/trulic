@@ -53,6 +53,37 @@ public class DeadOutcomeLiveTests
         public void Publish(LiveDecorationsParams payload) => Notifications.Enqueue(payload);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CodeAfterChain_PublishesTheDeadSpanWithoutAQuickFix(bool shortForm)
+    {
+        var source = "module M\npure Pick(n: Integer): Integer\n"
+            + "  verify \"rows\" { (-1) == 1\n (1) == 2 }\n{\n"
+            + "  if (n < 0) {\n    return 1;\n  } else " + (shortForm ? "" : "{\n    ")
+            + "if (n >= 0) {\n    return 2;\n  }" + (shortForm ? "" : "\n  }")
+            + "\n  return 99;\n  return 100;\n}";
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, source);
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
+        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentModule(Uri)!);
+        await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(Uri).Count > 0);
+        var merged = TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, Uri);
+        var dead = Assert.Single(merged, d => d.Code?.String == DiagnosticCodes.UnreachableOutcome);
+        Assert.DoesNotContain(merged, d => d.Code?.String == "TRULIC3005");
+        var lines = source.Split('\n');
+        var outer = Array.FindIndex(lines, l => l.Contains("if (n < 0)", StringComparison.Ordinal)) + 1;
+        var inner = Array.FindIndex(lines, l => l.Contains("if (n >= 0)", StringComparison.Ordinal)) + 1;
+        var at = Array.FindIndex(lines, l => l.Trim() == "return 99;");
+        Assert.Equal((at, 2, lines.Length - 1, 0),
+            (dead.Range.Start.Line, dead.Range.Start.Character, dead.Range.End.Line, dead.Range.End.Character));
+        Assert.Equal($"Pick: code after the `if` on line {outer} (line {at + 1}) is unreachable: "
+            + $"the conditions on lines {outer} and {inner} leave no input for it. Remove it.", dead.Message);
+        Assert.Equal(OmniSharp.Extensions.LanguageServer.Protocol.Models.DiagnosticSeverity.Error, dead.Severity);
+        Assert.Equal(new[] { DiagnosticTag.Unnecessary }, dead.Tags);
+        Assert.Empty(await DeadOutcomeActionsAsync(workspace, coordinator, Uri, dead));
+    }
+
     [Fact]
     public async Task DeadElse_ReachesTheMergedPublishWire_AsTrulicCompileReportsIt()
     {

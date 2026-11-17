@@ -238,9 +238,9 @@ public static class DeadOutcomeRule
                 {
                     (IfStatement s, 1) => ("then branch", s.ThenBlock.Location, s.ThenBlock.End),
                     (IfStatement { ElseBlock: { } e }, _) => ("else branch", e.Location, e.End),
-                    (IfStatement s, _) => sites.Following.GetValueOrDefault(s) is { } following
-                        ? ($"code after the `if` on line {s.Location.Line}", following.Location,
-                            EndOfBlockHolding(fn.Body, s) ?? following.End)
+                    (IfStatement s, _) => sites.After(s) is (var owner, { } following)
+                        ? ($"code after the `if` on line {owner.Location.Line}", following.Location,
+                            EndOfBlockHolding(fn.Body, owner) ?? following.End)
                         : ($"code after the `if` on line {s.Location.Line}", s.Location, null),
                     (IfExpr e, 1) => ("then branch", e.ThenBranch.Location, e.ThenBranch.End),
                     (IfExpr e, _) => ("else branch", e.ElseBranch.Location, e.ElseBranch.End),
