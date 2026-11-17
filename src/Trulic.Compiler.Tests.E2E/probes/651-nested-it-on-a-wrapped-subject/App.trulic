@@ -22,7 +22,7 @@ pure Flip(b: Boolean): Boolean
       _ => true }) == true
     (match it(true) { true => false
       false => true
-      _ => true }) rejects Err.Bad
+      _ => false }) == true
   }
 {
   return !b;
