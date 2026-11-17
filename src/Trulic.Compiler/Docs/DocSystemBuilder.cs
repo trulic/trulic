@@ -81,6 +81,7 @@ public static partial class DocSystemBuilder
         // ADR-0017, review N20: a row's literal reads its tagged fields as the
         // placeholder, in every section that writes a row.
         using var taggedFields = DocTaggedFields.Use(DocTaggedFields.Of(modules, context.RedactingTagNames));
+        using var rejections = DocRejections.Use(inferred.RejectionErrors(modules));
 
         var diagnostics = new List<DocDiagnostic>();
         var built = new List<DocModule>();

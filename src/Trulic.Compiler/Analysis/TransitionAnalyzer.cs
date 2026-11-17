@@ -332,9 +332,8 @@ public static class TransitionAnalyzer
         string declKind, string declName, IReadOnlyList<FieldDecl> fields, TransitionsBlock transitions,
         IReadOnlyList<VariantDomain> errors, ModuleAnalysis analysis)
     {
-        if (!transitions.Decorating || transitions.LentErrorUnion is null)
+        if (!transitions.Decorating || TransitionRejections.LentError(transitions, analysis) is not { } inherited)
             return null;
-        var inherited = errors[0];
         var union = fields.FirstOrDefault(f => f.Name == transitions.TargetField)?.Type.Name ?? transitions.TargetField;
         foreach (var payload in TransitionRejections.RejectionPayloads(transitions))
         {
@@ -363,14 +362,16 @@ public static class TransitionAnalyzer
 
     /// <summary>
     /// A qualified rejection target whose union names nothing in scope (#713).
-    /// The union resolves under its written qualifier or bare, as an import
-    /// binds both. A bare target is TRULIC3004's.
+    /// A bare target is TRULIC3004's, and a qualified one the type checker's.
+    /// A payload the binder reads as a value names no owner (D38).
     /// </summary>
     private static IEnumerable<Diagnostic> UnresolvedRejectionTargets(
-        string declKind, string declName, TransitionsBlock transitions, SymbolTable symbols)
+        string declKind, string declName, TransitionsBlock transitions, SymbolTable symbols, ModuleAnalysis analysis)
     {
         foreach (var payload in TransitionRejections.RejectionPayloads(transitions))
         {
+            if (TransitionRejections.ReadsAValue(payload, analysis.Typed))
+                continue;
             IReadOnlyList<string>? parts = payload switch
             {
                 CallExpr { Target: QualifiedIdentifierExpr q } => q.Parts,
@@ -378,7 +379,10 @@ public static class TransitionAnalyzer
                 ConstructExpr { Type.Name: var name } when name.Contains('.') => name.Split('.'),
                 _ => null,
             };
-            if (parts is not { Count: >= 2 })
+            // A qualified owner (`L.E.M`) is the type checker's, which judges
+            // its qualifier and type together (RejectionHeads), so it is
+            // reported once.
+            if (parts is not { Count: 2 })
                 continue;
             var written = string.Join(".", parts.Take(parts.Count - 1));
             if (symbols.ResolveType(written, includeErrorTypes: true) is not null
@@ -436,7 +440,7 @@ public static class TransitionAnalyzer
                     transitions.Location));
         }
 
-        diagnostics.AddRange(UnresolvedRejectionTargets(declKind, declName, transitions, symbols));
+        diagnostics.AddRange(UnresolvedRejectionTargets(declKind, declName, transitions, symbols, analysis));
         diagnostics.AddRange(VerifyRowCalls(transitions));
 
         // A value's error is a declared error by the type checker's rule

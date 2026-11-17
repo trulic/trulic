@@ -247,7 +247,14 @@ public static class TransitionEmitter
         var trans = transitions;
         var statusField = trans.TargetField;
         var outerChecks = _entryChecks;
+        var outerLends = _unionLends;
         _entryChecks = EntryChecksOf(typeParams, trans);
+        // A decorating block passes on the union's rejection as it is where
+        // the block's error is the declaration the union lends.
+        _unionLends = trans.Decorating
+            && TransitionRejections.LentError(trans, EmittingAnalysis()) is { } lent
+            && TransitionRejections.BlockError(trans, EmittingAnalysis()) is { } own
+            && own.SameAs(lent);
         try
         {
             EmitBlock(sb, declName, typeParams, fields, trans, context, calleeCapabilities,
@@ -256,9 +263,12 @@ public static class TransitionEmitter
         finally
         {
             _entryChecks = outerChecks;
+            _unionLends = outerLends;
         }
         return sb.ToString();
     }
+
+    [ThreadStatic] private static bool _unionLends;
 
     [ThreadStatic] private static string? _coverageOwner;
     [ThreadStatic] private static bool _outerTracking;
@@ -1338,7 +1348,7 @@ public static class TransitionEmitter
         // The union's channel is the one it lends the block, so a rejection
         // passes on as it is; a union that rejects nothing says only
         // NotAllowed, which the shape says in its own channel.
-        var lends = TransitionRejections.RejectionPayloads(unionBlock).Any();
+        var lends = _unionLends;
         var unionChannel = lends ? errorType : $"{EmittedTypeNames.TransitionRejection}<{state.Type}, {EmittedTypeNames.NoRejection}>";
         var passedOn = lends
             ? "__moved.Error"

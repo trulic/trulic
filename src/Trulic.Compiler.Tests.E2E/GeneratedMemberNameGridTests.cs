@@ -663,8 +663,8 @@ public sealed class GeneratedMemberNameGridTests
     /// value, which a record's check cannot reject with. Both used to pass
     /// analysis: the first failed in the host, the second at a landing
     /// (TRULIC3021). The head is the field, not an owner, so an error that
-    /// lacks <c>Bad</c> adds no TRULIC3004. An owner a field names and no
-    /// error names is an unknown owner (TRULIC2001), as any undeclared owner is.
+    /// lacks <c>Bad</c> adds no TRULIC3004, and with no error of its name the
+    /// head is still the field (D38).
     /// </summary>
     [Theory]
     [InlineData("record", "Integer", "TRULIC2123", "Member 'Bad' is not declared for this value")]
@@ -673,8 +673,7 @@ public sealed class GeneratedMemberNameGridTests
     [InlineData("record", "Holder", "TRULIC2123",
         "Rejection 'Kind.Bad' in shape 'Box' reads its field 'Kind', a value; a check rejects with a rejection.")]
     [InlineData("record whose error lacks the member", "Integer", "TRULIC2123", "Member 'Bad' is not declared for this value")]
-    [InlineData("record without the error", "Integer", "TRULIC2001",
-        "Rejection 'Kind.Bad' in shape 'Box' names 'Kind', which is not a declared error type.")]
+    [InlineData("record without the error", "Integer", "TRULIC2123", "Member 'Bad' is not declared for this value")]
     public void ARejectionOwnerAFieldNames_ReadsTheField(string where, string fieldType, string? code, string? message)
     {
         var error = where switch
@@ -1232,10 +1231,12 @@ public sealed class GeneratedMemberNameGridTests
     }
 
     // Composed path sub-cube: local holder -> built-in or alias member, with
-    // and without an imported error owner at the intermediate name. This
-    // isolates the classifier boundary; only actual/declared final members are
-    // crossed here. Missing members and forms use RecordRouteCells. Imported
-    // holders require the visible import owner; transition value channels are excluded.
+    // and without an imported error owner at the intermediate name. The head
+    // is the field either way (D38), so the classifier reads the value in
+    // every cell; only actual/declared final members are crossed here.
+    // Missing members and forms use RecordRouteCells. Imported holders require
+    // the visible import owner; transition value channels are
+    // TransitionFieldValueGridTests'.
     public static TheoryData<string, string, bool, bool> ComposedRecordCells()
     {
         var data = new TheoryData<string, string, bool, bool>();
@@ -1273,20 +1274,18 @@ public sealed class GeneratedMemberNameGridTests
         var set = Assert.IsType<ModuleAnalysisSet>(result.Analyses);
         var a = set.For(set.Modules[0]);
         var head = RecordPayload(a);
-        Assert.Equal(visibleOwner, RejectionForms.FieldHeaded(head, n => n == "Kind", _ => Ast.TypeRef.Simple("Holder"), a));
+        Assert.True(RejectionForms.FieldHeaded(head, n => n == "Kind", _ => Ast.TypeRef.Simple("Holder"), a));
+        Assert.True(TransitionRejections.ReadsAValue(head, a.Typed));
         Assert.True(a.Typed.TryGetType(head, out var type));
-        Assert.Equal(new BoundTypeIdentity.BuiltIn(visibleOwner ? "Integer" : "ValidationError"), Assert.IsType<BoundType>(type).Identity);
-        if (visibleOwner)
-        {
-            var symbol = Assert.IsType<Analysis.Binding.Symbol.Member>(a.Typed.SymbolOf(head));
-            Assert.Equal(route == "String" ? (BoundTypeIdentity)new BoundTypeIdentity.BuiltIn("String")
-                : new BoundTypeIdentity.Declared(importedHolder ? "Test.ComposedLibrary" : "Test.Composed", "Code"),
-                Assert.IsType<BoundType>(symbol.Owner).Identity);
-        }
+        Assert.Equal(new BoundTypeIdentity.BuiltIn("Integer"), Assert.IsType<BoundType>(type).Identity);
+        var symbol = Assert.IsType<Analysis.Binding.Symbol.Member>(a.Typed.SymbolOf(head));
+        Assert.Equal(route == "String" ? (BoundTypeIdentity)new BoundTypeIdentity.BuiltIn("String")
+            : new BoundTypeIdentity.Declared(importedHolder ? "Test.ComposedLibrary" : "Test.Composed", "Code"),
+            Assert.IsType<BoundType>(symbol.Owner).Identity);
         var written = $"Kind.Bad.{member}";
-        AssertRecordDiagnostics(result.Diagnostics, visibleOwner
-            ? new("TRULIC2123", $"Rejection '{written}' in {owner} 'Box' reads its field 'Kind', a value; a check rejects with a rejection.")
-            : new("TRULIC2001", $"Rejection '{written}' in {owner} 'Box' names 'Kind.Bad', which is not a declared error type."), source, written, member);
+        AssertRecordDiagnostics(result.Diagnostics,
+            new("TRULIC2123", $"Rejection '{written}' in {owner} 'Box' reads its field 'Kind', a value; a check rejects with a rejection."),
+            source, written, member);
     }
 
     [Theory]

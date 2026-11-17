@@ -102,7 +102,9 @@ internal static class InvariantPreservationGenerator
     {
         var targetField = transitions.TargetField;
         var record = CheckedType.OfRecord(host)!;
-        var blockError = TransitionRejections.BlockError(transitions, analysis)?.Name;
+        var blockError = TransitionRejections.BlockError(transitions, analysis) is { } error
+            ? TransitionRejections.Spelling(error, analysis)
+            : null;
 
         // The arrows a transition's name has before each entry's, so the
         // overloads of one name (#744: a decorating block takes each overload
@@ -135,7 +137,9 @@ internal static class InvariantPreservationGenerator
             var groupError = group.Facts
                 .SelectMany(fact => fact.Arrows)
                 .SelectMany(arrow => arrow.Checks)
-                .Select(check => TransitionRejections.ErrorUnionOf(check.RejectsExpr))
+                .Select(check => TransitionRejections.ErrorOf(check.RejectsExpr, analysis) is { } checkError
+                    ? TransitionRejections.Spelling(checkError, analysis)
+                    : TransitionRejections.ErrorUnionOf(check.RejectsExpr))
                 .FirstOrDefault(union => union is not null);
             foreach (var fact in group.Facts)
             {

@@ -16,25 +16,29 @@ namespace Trulic.Compiler.Tests.E2E;
 /// as the binder answers it (<see cref="TransitionRejections.ErrorOf"/>):
 /// through an alias chain, and in the module that declares it.
 /// <para>
-/// The grid crosses where the value stands (an arrow's check, an
+/// The first cube crosses where the value stands (an arrow's check, an
 /// <c>otherwise</c>, a decorating block's clause) with the type of the held
 /// member, where that type is declared (here, in a library imported by name,
 /// or in a library that is imported only for the holder) and what else the
-/// block rejects (nothing, the value's error, another error, the written
-/// owner). The expected outcome is derived from the axes: a value that is no
-/// declared error is TRULIC2103; two errors are TRULIC2056; every other cell
-/// analyses clean, compiles and runs. Each legal cell holds a member other
-/// than the written <c>Bad</c>, so a channel or a row that read the spelling
-/// would fail. Two cells are left out of the cube, each with its reason at
-/// <see cref="Excluded"/>. The forms other than a path, and a head that is no
-/// field, are <see cref="GeneratedMemberNameGridTests"/>' and the named facts
-/// below.
+/// block rejects (nothing, the value's error, another error, the value
+/// again). The second crosses what else is named like the field (an error,
+/// a rejecting alias, a shape, an enum, nothing) with the held type, the
+/// position and the depth of the path (D38: the field head decides). The
+/// expected outcome is derived from the axes: a value of a built-in error is
+/// TRULIC2059, any other value that is no declared error TRULIC2103, two
+/// errors TRULIC2056; every other cell analyses clean, compiles and runs.
+/// Each legal cell holds a member other than the written <c>Bad</c>, so a
+/// channel or a row that read the spelling would fail. Three cells are left
+/// out of the first cube, each with its reason at <see cref="Excluded"/>. A
+/// generic holder is no axis: a field <c>Holder&lt;Fault&gt;</c> is
+/// TRULIC2052, so no transition reaches one. Parameter values, a union's
+/// lent value and what the rule still refuses are the named theories below.
 /// </para>
 /// </summary>
 public sealed class TransitionFieldValueGridTests
 {
     private static readonly string[] Positions = ["check", "otherwise", "decorating"];
-    private static readonly string[] Results = ["Integer", "Mood", "AliasInt", "Record", "Option<Fault>", "Fault", "Alias", "Alias2", "Kind"];
+    private static readonly string[] Results = ["Integer", "Mood", "AliasInt", "Record", "Option<Fault>", "ExternFault", "Fault", "Alias", "Alias2", "Kind"];
     private static readonly string[] Identities = ["local", "imported", "hidden"];
     private static readonly string[] Contributions = ["alone", "same", "other", "again"];
 
@@ -67,21 +71,23 @@ public sealed class TransitionFieldValueGridTests
     }
 
     /// <summary>The population and its outcomes, counted by hand from the
-    /// axes: 3 positions × 9 types × 3 identities × 4 contributions, less the
-    /// 12 cells of the library's Kind imported by name, the 27 hidden cells
+    /// axes: 3 positions × 10 types × 3 identities × 4 contributions, less the
+    /// 12 cells of the library's Kind imported by name, the 30 hidden cells
     /// whose static owner would name the hidden error, and the 3 cells whose
     /// static owner would name the shadowed local Kind. Each of the 5 types
-    /// that is no error gives 11 refused cells in each position, and those
-    /// that reject the value twice give two refusals.</summary>
+    /// that is no error gives 11 TRULIC2103 cells in each position, the
+    /// built-in ExternFault 11 TRULIC2059 cells, and those that reject the
+    /// value twice give two refusals.</summary>
     [Fact]
     public void Population_IsComplete()
     {
         var cells = Cells().Select(row => new Cell((string)row[0], (string)row[1], (string)row[2], (string)row[3])).ToList();
-        Assert.Equal(282, cells.Count);
+        Assert.Equal(315, cells.Count);
         Assert.Equal(84, cells.Count(cell => Expected(cell).Count == 0));
         Assert.Equal(165, cells.Count(cell => Expected(cell) is [var first, ..] && first.StartsWith("TRULIC2103", StringComparison.Ordinal)));
+        Assert.Equal(33, cells.Count(cell => Expected(cell) is [var first, ..] && first.StartsWith("TRULIC2059", StringComparison.Ordinal)));
         Assert.Equal(33, cells.Count(cell => Expected(cell) is [var first] && first.StartsWith("TRULIC2056", StringComparison.Ordinal)));
-        Assert.Equal(45, cells.Count(cell => Expected(cell).Count == 2));
+        Assert.Equal(54, cells.Count(cell => Expected(cell).Count == 2));
     }
 
     /// <summary>
@@ -228,67 +234,235 @@ public sealed class TransitionFieldValueGridTests
         Assert.Equal(expected, errors);
     }
 
+    private static readonly string[] HeadOwners = ["error", "rejecting alias", "shape", "enum", "absent"];
+    private static readonly string[] HeldTypes = ["Integer", "Mood", "AliasInt", "Record", "Option<Fault>", "ExternFault", "Fault", "Alias", "Alias2"];
+
+    public static TheoryData<string, string, string, int> HeadCells()
+    {
+        var data = new TheoryData<string, string, string, int>();
+        foreach (var owner in HeadOwners)
+            foreach (var held in HeldTypes)
+                foreach (var position in new[] { "check", "otherwise" })
+                    foreach (var depth in new[] { 1, 2 })
+                        data.Add(owner, held, position, depth);
+        return data;
+    }
+
+    /// <summary>The head-owner population, counted by hand: 5 owners × 9 held
+    /// types × 2 positions × 2 depths; the 3 error types are legal, the 5 other
+    /// types TRULIC2103 and ExternFault TRULIC2059, whatever the owner.</summary>
+    [Fact]
+    public void HeadPopulation_IsComplete()
+    {
+        var cells = HeadCells().Select(row => ((string)row[0], (string)row[1], (string)row[2], (int)row[3])).ToList();
+        Assert.Equal(180, cells.Count);
+        Assert.Equal(60, cells.Count(cell => HeadExpected(cell.Item2, cell.Item4) is null));
+        Assert.Equal(100, cells.Count(cell => HeadExpected(cell.Item2, cell.Item4)?.StartsWith("TRULIC2103", StringComparison.Ordinal) == true));
+        Assert.Equal(20, cells.Count(cell => HeadExpected(cell.Item2, cell.Item4)?.StartsWith("TRULIC2059", StringComparison.Ordinal) == true));
+    }
+
     /// <summary>
-    /// The heads and forms the cube does not vary, beside a field
-    /// <c>Kind</c> whose holder's member holds a <c>Fault</c>. A longer path
-    /// writes the owner <c>Kind.Inner</c>, which names no error (TRULIC2001;
-    /// the type checker and the transition rule each report it, as for any
-    /// qualified owner nothing declares). An owner no error declares is
-    /// TRULIC2001 at the rejection, and a row that names it is TRULIC2001
-    /// against the value's error. A doubled application calls the field's
-    /// member, which the member-call rule refuses (TRULIC2002).
+    /// D38: a rejection head that names a field is the field, whatever else
+    /// shares its name. Beside a field <c>Kind</c> whose holder's member
+    /// holds the held type, one member deep (<c>Kind.Bad</c>) or two
+    /// (<c>Kind.Inner.Bad</c>), an <c>error Kind</c>, a rejecting
+    /// <c>type Kind</c>, a <c>shape Kind</c>, an <c>enum Kind</c> or no
+    /// <c>Kind</c> at all change nothing: the held type alone decides the
+    /// outcome, so an unused declaration cannot turn a refused module legal.
     /// </summary>
     [Theory]
-    [InlineData("deeper path", "Kind.Inner.Bad",
-        "TRULIC2001 Rejection 'Kind.Inner.Bad' in transition 'Go' names 'Kind.Inner', which is not a declared error type.",
-        "TRULIC2001 Transition in shape 'Box' rejects 'Kind.Inner.Bad', but 'Kind.Inner' names no error union in scope; declare it as an 'error' or import the module that declares it")]
-    [InlineData("absent owner", "Kind.Bad",
-        "TRULIC2001 Transition in shape 'Box' rejects 'Kind.Bad', but 'Kind' names no error union in scope; declare it as an 'error' or import the module that declares it",
-        "TRULIC2001 Verify row rejects 'Kind.Bad', but 'Kind' is not a declared error type; 'Box' transitions rejects 'Fault'.")]
+    [MemberData(nameof(HeadCells))]
+    public void AFieldHead_IsTheFieldWhateverSharesItsName(string owner, string held, string position, int depth)
+    {
+        var (source, _) = HeadSource(owner, held, position, depth, legal: false);
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code} {d.Message}").ToList();
+        Assert.Equal(HeadExpected(held, depth) is { } expected ? [expected] : [], errors);
+    }
+
+    /// <summary>Every legal head cell, compiled together and run: the value's
+    /// member verifies, and a row that names the written member fails.</summary>
+    [Fact]
+    public void EveryLegalHeadCell_CompilesAndRunsItsRows()
+    {
+        var cells = HeadCells().Select(row => ((string)row[0], (string)row[1], (string)row[2], (int)row[3]))
+            .Where(cell => HeadExpected(cell.Item2, cell.Item4) is null).ToList();
+        var sources = cells.Select((cell, index) =>
+        {
+            var (text, rows) = HeadSource(cell.Item1, cell.Item2, cell.Item3, cell.Item4, legal: true, index + 1);
+            return (Id: $"H{index + 1}", Text: text, Rows: rows);
+        }).ToList();
+        var trees = new List<SyntaxTree>();
+        foreach (var source in sources)
+        {
+            var modules = SemanticAnalyzer.Analyze([TrulicParser.Parse(source.Text)]).Modules;
+            foreach (var (hint, text) in CodeGenPipeline.EmitProject(modules, [$"{source.Id}.trulic"], config: null))
+                trees.Add(CSharpSyntaxTree.ParseText(text, path: $"{source.Id}/{hint}"));
+        }
+        var rows = CompileAndRun(trees, "TransitionFieldHead_");
+        foreach (var source in sources)
+            Assert.Equal(
+                source.Rows.OrderBy(r => r.Key).Select(r => $"{source.Id}@{r.Key} {r.Value}"),
+                rows[source.Id].OrderBy(r => r.Key).Select(r => $"{source.Id}@{r.Key} {r.Value}"));
+    }
+
+    private static string? HeadExpected(string held, int depth)
+    {
+        var written = depth == 1 ? "Kind.Bad" : "Kind.Inner.Bad";
+        return held switch
+        {
+            "Fault" or "Alias" or "Alias2" => null,
+            "ExternFault" => $"TRULIC2059 Rejection '{written}' in transition 'Go' reads its field 'Kind', a value of the built-in "
+                + "error 'ExternFault'; a transition rejects with a declared error.",
+            _ => $"TRULIC2103 Rejection '{written}' in transition 'Go' reads its field 'Kind', a value of type '{held}', "
+                + "which is not a declared error; a transition rejects with a declared error.",
+        };
+    }
+
+    private static (string Text, Dictionary<int, VerificationState> Rows) HeadSource(
+        string owner, string held, string position, int depth, bool legal, int index = 0)
+    {
+        var member = held switch
+        {
+            "Integer" or "AliasInt" => "3",
+            "Mood" => "Mood.Calm",
+            "Record" => "Record { N: 1 }",
+            "Option<Fault>" => "Some(Fault.Worse)",
+            "ExternFault" => "ExternFault.Unexpected { Extern: \"e\", ExceptionType: \"t\", Detail: \"d\" }",
+            _ => "Fault.Worse",
+        };
+        var holder = depth == 1 ? $"Holder {{ Bad: {member} }}" : $"Outer {{ Inner: Holder {{ Bad: {member} }} }}";
+        var written = depth == 1 ? "Kind.Bad" : "Kind.Inner.Bad";
+        var lines = new List<string> { $"module P.Head{index}", "" };
+        var rows = new Dictionary<int, VerificationState>();
+        lines.AddRange(owner switch
+        {
+            "error" => ["error Kind {", "  Bad", "}", ""],
+            "rejecting alias" => ["type Kind: Integer", "  check value > 0 rejects Low", "  verify \"k\" {", "    (1) == 1",
+                "    (0) rejects Low", "  }", ""],
+            "shape" => ["shape Kind {", "  X: Integer", "}", ""],
+            "enum" => ["enum Kind { A, B }", ""],
+            _ => [],
+        });
+        // The rejecting alias's own rows run beside the block's.
+        if (owner == "rejecting alias")
+        {
+            rows[lines.IndexOf("    (1) == 1") + 1] = VerificationState.Verified;
+            rows[lines.IndexOf("    (0) rejects Low") + 1] = VerificationState.Verified;
+        }
+        lines.AddRange(["error Fault {", "  Bad", "  Worse", "}", "", "union Mood {", "  Calm", "}", "",
+            "type Alias: Fault", "", "type Alias2: Alias", "", "type AliasInt: Integer", "",
+            "shape Record {", "  N: Integer", "}", "", "shape Holder {", $"  Bad: {held}", "}", "",
+            "shape Outer {", "  Inner: Holder", "}", "",
+            "shape Box {", $"  Kind: {(depth == 1 ? "Holder" : "Outer")}", "  N: Integer", "", "  transitions {",
+            $"    init {{ Kind: {holder}, N: 0 }}", ""]);
+        if (position == "check")
+            lines.AddRange(["    Go(n: Integer): _ => with { N: n }", $"      check n != 7 rejects {written}"]);
+        else
+            lines.AddRange(["    Go(n: Integer) {", "      _ => with { N: n } when n != 7", $"      otherwise rejects {written}", "    }"]);
+        if (legal)
+        {
+            var box = $"Box {{ Kind: {holder}, N: 0 }}";
+            lines.AddRange(["", "    verify \"go\" {"]);
+            void Row(string text, VerificationState state)
+            {
+                lines.Add(text);
+                rows[lines.Count] = state;
+            }
+            Row($"      Go({box}, 1) is {{ N: 1 }}", VerificationState.Verified);
+            Row($"      Go({box}, 7) rejects Fault.Worse", VerificationState.Verified);
+            Row($"      Go({box}, 7) rejects Fault.Bad", VerificationState.Failed);
+            lines.Add("    }");
+        }
+        lines.AddRange(["  }", "}", ""]);
+        return (string.Join("\n", lines), rows);
+    }
+
+    /// <summary>Compiles <paramref name="trees"/> and runs every row, by the
+    /// file name of the module each row stands in.</summary>
+    private static Dictionary<string, Dictionary<int, VerificationState>> CompileAndRun(List<SyntaxTree> trees, string name)
+    {
+        var compilation = CSharpCompilation.Create(
+            name + Guid.NewGuid().ToString("N"), trees, RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var stream = new MemoryStream();
+        var emitted = compilation.Emit(stream);
+        Assert.True(emitted.Success, string.Join("\n", emitted.Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error).Take(20)
+            .Select(d => $"{d.Location.SourceTree?.FilePath}{d.Location.GetLineSpan().StartLinePosition}: {d.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}")));
+        return VerificationExecutor.Run(EmittedManifest.EntriesIn(Assembly.Load(stream.ToArray())))
+            .Where(r => r.Claim == ModuleVcClaim.None)
+            .GroupBy(r => Path.GetFileNameWithoutExtension(r.SourceFile))
+            .ToDictionary(g => g.Key, g => g.ToDictionary(r => r.Line, r => r.State));
+    }
+
+    /// <summary>
+    /// What D38 still refuses as written, beside a field <c>Kind</c> whose
+    /// holder's member holds a <c>Fault</c>. A doubled application calls the
+    /// field's member, which the member-call rule refuses (TRULIC2002). An
+    /// owner nothing declares, behind a qualifier, is TRULIC2001 once. A row
+    /// has no field in scope, so its <c>rejects Kind.Bad</c> names a type
+    /// nothing declares: TRULIC2001 at the row alone, while the transition's
+    /// own value rejection is legal.
+    /// </summary>
+    [Theory]
     [InlineData("doubled application", "Kind.Bad(1)(2)", "TRULIC2002 Member call 'Bad' is not a Trulic intrinsic or a known function")]
-    public void AHeadTheCubeDoesNotVary_IsRefusedAsWritten(string head, string written, params string[] expected)
+    [InlineData("unknown qualified owner", "Nope.Kind.Bad",
+        "TRULIC2001 Rejection 'Nope.Kind.Bad' in transition 'Go' names 'Nope.Kind', which is not a declared error type.")]
+    [InlineData("row naming the field", "Kind.Bad",
+        "TRULIC2001 Verify row rejects 'Kind.Bad', but 'Kind' is not a declared error type; 'Box' transitions rejects 'Fault'.")]
+    public void WhatTheValueRuleLeavesRefused_IsRefusedOnce(string head, string written, string expected)
     {
         var source = string.Join("\n", [
             "module P.Head", "",
             "error Fault {", "  Bad", "  Worse", "}", "",
-            head == "absent owner" ? "" : "error Kind {\n  Bad\n}\n",
             "shape Holder {", "  Bad: Fault", "}", "",
-            "shape Outer {", "  Inner: Holder", "}", "",
-            "shape Box {", $"  Kind: {(head == "deeper path" ? "Outer" : "Holder")}", "  N: Integer", "", "  transitions {",
-            head == "deeper path" ? "    init { Kind: Outer { Inner: Holder { Bad: Fault.Worse } }, N: 0 }" : "    init { Kind: Holder { Bad: Fault.Worse }, N: 0 }", "",
-            "    Go(n: Integer) {",
-            "      _ => with { N: n } when n != 7", $"      otherwise rejects {written}", "    }", "",
+            "shape Box {", "  Kind: Holder", "  N: Integer", "", "  transitions {",
+            "    init { Kind: Holder { Bad: Fault.Worse }, N: 0 }", "",
+            "    Go(n: Integer) {", "      _ => with { N: n } when n != 7", $"      otherwise rejects {written}", "    }", "",
             "    verify \"go\" {",
-            head == "absent owner" ? "      Go(Box { Kind: Holder { Bad: Fault.Worse }, N: 0 }, 7) rejects Kind.Bad" : "",
+            head == "row naming the field" ? "      Go(Box { Kind: Holder { Bad: Fault.Worse }, N: 0 }, 7) rejects Kind.Bad" : "",
             "    }", "  }", "}", ""]);
         var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
             .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
             .Select(d => $"{d.Code} {d.Message}").ToList();
-        Assert.Equal(expected, errors);
+        Assert.Equal([expected], errors);
     }
 
     /// <summary>
-    /// A member of a parameter is a value as a field's is
-    /// (<c>rejects k.Bad</c> over <c>k: Holder</c>), and its type decides it
-    /// alike: a declared error, through an alias chain, is the block's error
-    /// and runs; any other type is TRULIC2103 at the rejection.
+    /// A parameter's value is judged as a field's is, written as its member
+    /// (<c>rejects k.Bad</c> over <c>k: Holder</c>) or bare (<c>rejects why</c>
+    /// over <c>why</c> of the type, O-R6): a declared error, through an alias
+    /// chain, is the block's error and runs; a built-in error is TRULIC2059;
+    /// any other type is TRULIC2103 at the rejection.
     /// </summary>
     [Theory]
-    [InlineData("Integer", "3")]
-    [InlineData("Mood", "Mood.Calm")]
-    [InlineData("AliasInt", "3")]
-    [InlineData("Fault", "Fault.Worse")]
-    [InlineData("Alias", "Fault.Worse")]
-    [InlineData("Alias2", "Fault.Worse")]
-    public void AParameterValue_IsJudgedByItsType(string type, string held)
+    [InlineData("member", "Integer", "3")]
+    [InlineData("member", "Mood", "Mood.Calm")]
+    [InlineData("member", "AliasInt", "3")]
+    [InlineData("member", "ExternFault", "ExternFault.Unexpected { Extern: \"e\", ExceptionType: \"t\", Detail: \"d\" }")]
+    [InlineData("member", "Fault", "Fault.Worse")]
+    [InlineData("member", "Alias", "Fault.Worse")]
+    [InlineData("member", "Alias2", "Fault.Worse")]
+    [InlineData("bare", "Integer", "3")]
+    [InlineData("bare", "Mood", "Mood.Calm")]
+    [InlineData("bare", "ExternFault", "ExternFault.Unexpected { Extern: \"e\", ExceptionType: \"t\", Detail: \"d\" }")]
+    [InlineData("bare", "Fault", "Fault.Worse")]
+    [InlineData("bare", "Alias", "Fault.Worse")]
+    [InlineData("bare", "Alias2", "Fault.Worse")]
+    public void AParameterValue_IsJudgedByItsType(string form, string type, string held)
     {
         var error = type is "Fault" or "Alias" or "Alias2";
+        var (parameter, written, argument) = form == "member"
+            ? ("k: Holder", "k.Bad", $"Holder {{ Bad: {held} }}")
+            : ($"why: {type}", "why", held);
         var lines = new List<string>
         {
             "module P.Param", "", "error Fault {", "  Bad", "  Worse", "}", "", "union Mood {", "  Calm", "}", "",
             "type Alias: Fault", "", "type Alias2: Alias", "", "type AliasInt: Integer", "",
             "shape Holder {", $"  Bad: {type}", "}", "", "shape Box {", "  N: Integer", "", "  transitions {", "    init { N: 0 }", "",
-            "    Go(n: Integer, k: Holder) {", "      _ => with { N: n } when n != 7", "      otherwise rejects k.Bad", "    }", "",
+            $"    Go(n: Integer, {parameter}) {{", "      _ => with { N: n } when n != 7", $"      otherwise rejects {written}", "    }", "",
             "    verify \"go\" {",
         };
         var rows = new Dictionary<int, VerificationState>();
@@ -297,36 +471,118 @@ public sealed class TransitionFieldValueGridTests
             lines.Add(text);
             rows[lines.Count] = state;
         }
-        var holder = $"Holder {{ Bad: {held} }}";
         if (error)
         {
-            Row($"      Go(Box {{ N: 0 }}, 1, {holder}) is {{ N: 1 }}", VerificationState.Verified);
-            Row($"      Go(Box {{ N: 0 }}, 7, {holder}) rejects Fault.Worse", VerificationState.Verified);
-            Row($"      Go(Box {{ N: 0 }}, 7, {holder}) rejects Fault.Bad", VerificationState.Failed);
+            Row($"      Go(Box {{ N: 0 }}, 1, {argument}) is {{ N: 1 }}", VerificationState.Verified);
+            Row($"      Go(Box {{ N: 0 }}, 7, {argument}) rejects Fault.Worse", VerificationState.Verified);
+            Row($"      Go(Box {{ N: 0 }}, 7, {argument}) rejects Fault.Bad", VerificationState.Failed);
         }
         lines.AddRange(["    }", "  }", "}", ""]);
         var source = string.Join("\n", lines);
         var analysed = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
         var errors = analysed.Diagnostics.Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
             .Select(d => $"{d.Code}@{d.Location.Line} {d.Message}").ToList();
+        var at = lines.IndexOf($"      otherwise rejects {written}") + 1;
         Assert.Equal(
-            error ? [] : [$"TRULIC2103@{lines.IndexOf("      otherwise rejects k.Bad") + 1} Rejection 'k.Bad' in transition 'Go' reads a value "
-                + $"of type '{type}', which is not a declared error; a transition rejects with a declared error."],
+            error ? []
+            : type == "ExternFault"
+                ? [$"TRULIC2059@{at} Rejection '{written}' in transition 'Go' reads a value of the built-in error 'ExternFault'; "
+                    + "a transition rejects with a declared error."]
+                : [$"TRULIC2103@{at} Rejection '{written}' in transition 'Go' reads a value "
+                    + $"of type '{type}', which is not a declared error; a transition rejects with a declared error."],
             errors);
         if (!error)
             return;
         var trees = CodeGenPipeline.EmitProject(analysed.Modules, ["Param.trulic"], config: null)
             .Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)).ToList();
-        var compilation = CSharpCompilation.Create(
-            "TransitionParameterValue_" + Guid.NewGuid().ToString("N"), trees, RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-        using var stream = new MemoryStream();
-        var emitted = compilation.Emit(stream);
-        Assert.True(emitted.Success, string.Join("\n", emitted.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
+        var ran = CompileAndRun(trees, "TransitionParameterValue_");
         Assert.Equal(
             rows.OrderBy(r => r.Key).Select(r => $"{r.Key} {r.Value}"),
-            VerificationExecutor.Run(EmittedManifest.EntriesIn(Assembly.Load(stream.ToArray())))
-                .Where(r => r.Claim == ModuleVcClaim.None).OrderBy(r => r.Line).Select(r => $"{r.Line} {r.State}"));
+            ran["Param"].OrderBy(r => r.Key).Select(r => $"{r.Key} {r.Value}"));
+    }
+
+    /// <summary>
+    /// A union's block that rejects with a parameter's value lends a
+    /// decorating block the declared error the value's type is, judged in the
+    /// union's module (O-R2): with no decoration, an empty decorating block,
+    /// or a clause of that error, it compiles and passes the union's
+    /// rejection on; a clause of another error is TRULIC2056.
+    /// </summary>
+    [Theory]
+    [InlineData("none")]
+    [InlineData("empty")]
+    [InlineData("same")]
+    [InlineData("other")]
+    public void AUnionValueRejection_IsLentByItsError(string decoration)
+    {
+        var lines = new List<string>
+        {
+            "module P.Lend", "", "error Fault {", "  Bad", "  Worse", "}", "", "error Other {", "  Bad", "}", "",
+            "shape Holder {", "  Bad: Fault", "}", "",
+            "union Phase {", "  Draft", "  Paid", "", "  transitions {", "    init Draft",
+            "    Pay(k: Holder, at: Integer): Draft => Paid", "      check at > 0 rejects k.Bad", "",
+            "    verify \"u\" {",
+        };
+        var rows = new Dictionary<int, VerificationState>();
+        void Row(string text, VerificationState state)
+        {
+            lines.Add(text);
+            rows[lines.Count] = state;
+        }
+        const string holder = "Holder { Bad: Fault.Worse }";
+        Row($"      Pay(Draft, {holder}, 1) is Paid", VerificationState.Verified);
+        Row($"      Pay(Draft, {holder}, 0) rejects Fault.Worse", VerificationState.Verified);
+        lines.AddRange(["    }", "  }", "}", ""]);
+        var clause = decoration switch
+        {
+            "same" => "Fault.Bad",
+            "other" => "Other.Bad",
+            _ => null,
+        };
+        if (decoration != "none")
+        {
+            lines.AddRange(["shape Order {", "  St: Phase", "  Paid: Integer", "", "  transitions on St {"]);
+            if (decoration != "empty")
+                lines.AddRange(["    Pay(amount: Integer)", $"      check amount != 7 rejects {clause}", "      with { Paid: amount }"]);
+            if (decoration != "other")
+            {
+                const string order = "Order { St: Phase.Draft, Paid: 0 }";
+                lines.AddRange(["", "    verify \"o\" {"]);
+                if (decoration == "empty")
+                {
+                    Row($"      Pay({order}, {holder}, 1) is {{ St: Phase.Paid }}", VerificationState.Verified);
+                    Row($"      Pay({order}, {holder}, 0) rejects Fault.Worse", VerificationState.Verified);
+                }
+                else
+                {
+                    Row($"      Pay({order}, {holder}, 1, 5) is {{ St: Phase.Paid, Paid: 5 }}", VerificationState.Verified);
+                    Row($"      Pay({order}, {holder}, 0, 5) rejects Fault.Worse", VerificationState.Verified);
+                    Row($"      Pay({order}, {holder}, 1, 7) rejects Fault.Bad", VerificationState.Verified);
+                }
+                lines.Add("    }");
+            }
+            lines.AddRange(["  }", "}", ""]);
+        }
+        var source = string.Join("\n", lines);
+        var analysed = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
+        var errors = analysed.Diagnostics.Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code}@{d.Location.Line} {d.Message}").ToList();
+        if (decoration == "other")
+        {
+            Assert.Equal(
+                [$"TRULIC2056@{lines.IndexOf("      check amount != 7 rejects Other.Bad") + 1} the `transitions on St` block of shape "
+                    + "'Order' rejects Other, but union 'Phase' rejects Fault in the transitions the block takes over; a transition "
+                    + "block rejects a single error union, so its helpers share one typed error channel"],
+                errors);
+            return;
+        }
+        Assert.Empty(errors);
+        var trees = CodeGenPipeline.EmitProject(analysed.Modules, ["Lend.trulic"], config: null)
+            .Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)).ToList();
+        var ran = CompileAndRun(trees, "TransitionUnionValue_");
+        Assert.Equal(
+            rows.OrderBy(r => r.Key).Select(r => $"{r.Key} {r.Value}"),
+            ran["Lend"].OrderBy(r => r.Key).Select(r => $"{r.Key} {r.Value}"));
     }
 
     /// <summary>
@@ -412,8 +668,11 @@ public sealed class TransitionFieldValueGridTests
         var entry = cell.Position == "decorating" ? "Pay" : "Go";
         if (ValueError(cell, host, library) is not { } value)
         {
-            var refusal = $"TRULIC2103 Rejection 'Kind.Bad' in transition '{entry}' reads its field 'Kind', a value of type "
-                + $"'{cell.Result}', which is not a declared error; a transition rejects with a declared error.";
+            var refusal = cell.Result == "ExternFault"
+                ? $"TRULIC2059 Rejection 'Kind.Bad' in transition '{entry}' reads its field 'Kind', a value of the built-in "
+                    + "error 'ExternFault'; a transition rejects with a declared error."
+                : $"TRULIC2103 Rejection 'Kind.Bad' in transition '{entry}' reads its field 'Kind', a value of type "
+                    + $"'{cell.Result}', which is not a declared error; a transition rejects with a declared error.";
             return cell.Contribution == "again" ? [refusal, refusal] : [refusal];
         }
         if (StaticError(cell, host, library) is not { } other || other == value)
@@ -458,6 +717,7 @@ public sealed class TransitionFieldValueGridTests
             "Mood" => "Mood.Calm",
             "Record" => "Record { N: 1 }",
             "Option<Fault>" => "Some(Fault.Worse)",
+            "ExternFault" => "ExternFault.Unexpected { Extern: \"e\", ExceptionType: \"t\", Detail: \"d\" }",
             "Kind" => "Kind.Worse",
             _ => "Fault.Worse",
         };

@@ -23,11 +23,10 @@ internal static class TransitionRejections
 
     /// <summary>
     /// The distinct errors a block's channel carries, in declaration order:
-    /// the union's a decorating block passes on
-    /// (<see cref="TransitionsBlock.LentErrorUnion"/>), then the error of each
-    /// payload (<see cref="ErrorOf"/>). Empty when the block rejects nothing.
-    /// <paramref name="analysis"/> types the tree <paramref name="block"/>
-    /// belongs to, so a rewrite reads its own table.
+    /// the union's a decorating block passes on (<see cref="LentError"/>),
+    /// then the error of each payload (<see cref="ErrorOf"/>). Empty when the
+    /// block rejects nothing. <paramref name="analysis"/> types the tree
+    /// <paramref name="block"/> belongs to, so a rewrite reads its own table.
     /// </summary>
     internal static IReadOnlyList<VariantDomain> BlockErrors(TransitionsBlock block, ModuleAnalysis analysis)
     {
@@ -37,15 +36,25 @@ internal static class TransitionRejections
             if (error is not null && !errors.Any(known => known.SameAs(error)))
                 errors.Add(error);
         }
-        // A decorating block passes on its union's channel (#744, Q5). The
-        // union's block writes static owners only, and TransitionDecoration
-        // refuses a block whose module sees another declaration by that name.
-        if (block.LentErrorUnion is { } lent)
-            Add(RejectionForms.ErrorDomainFor(lent, analysis.RejectionDomains));
+        Add(LentError(block, analysis));
         foreach (var payload in RejectionPayloads(block))
             Add(ErrorOf(payload, analysis));
         return errors;
     }
+
+    /// <summary>
+    /// The error a decorating block takes from its union's block (#744, Q5):
+    /// the declaration <c>TransitionDecoration.Expand</c> judged with the
+    /// union module's analysis (<see cref="TransitionsBlock.LentErrorModule"/>),
+    /// read in that module whatever this module names it. Null where the
+    /// union lends no error.
+    /// </summary>
+    internal static VariantDomain? LentError(TransitionsBlock block, ModuleAnalysis analysis) =>
+        block.LentErrorUnion is not { Length: > 0 } name
+            ? null
+            : block.LentErrorModule is { } module && analysis.DomainsOfModule(module)?.DomainOf(name) is { } declared
+                ? declared
+                : RejectionForms.ErrorDomainFor(name, analysis.RejectionDomains);
 
     /// <summary>
     /// The error a block's arrows reject, or null when it rejects nothing.
@@ -85,25 +94,70 @@ internal static class TransitionRejections
 
     /// <summary>The declared error a value of <paramref name="type"/> is,
     /// through its alias chain, or null for any other type: a built-in error
-    /// has no declaration a transition can reject with.</summary>
+    /// (<see cref="BuiltInError"/>) has no declaration a transition can
+    /// reject with.</summary>
     internal static VariantDomain? ValueError(BoundType type, ModuleAnalysis analysis) =>
-        analysis.VariantDomainOf(type, analysis.VariantInjectionScope()) is { IsError: true, DeclaringModule: not null } error
+        analysis.VariantDomainOf(type, analysis.VariantInjectionScope()) is { IsError: true, DeclaringModule: { } module } error
+        && module != VariantDomains.BuiltInModule
             ? error
             : null;
 
-    /// <summary>Whether the binder reads <paramref name="payload"/> as a value,
-    /// or a call on one, rather than an owner and its member: a dotted path
-    /// whose head the table binds to a field of the record, or a member of a
-    /// value name (a parameter, or the <c>self</c> an emitting rewrite roots
-    /// a field path on). A value name written in PascalCase, which keeps the
-    /// dotted spelling, is refused on its own (TRULIC2165).</summary>
+    /// <summary>How <paramref name="analysis"/>'s module writes the declared
+    /// error a payload the binder reads as a value rejects with, or null for
+    /// a static form or a value that names no declared error. The docs and
+    /// the hover show it beside the spelling.</summary>
+    internal static string? ValueErrorSpelling(AstNode payload, ModuleAnalysis analysis) =>
+        ReadsAValue(payload, analysis.Typed) && ErrorOf(payload, analysis) is { } error
+            ? Spelling(error, analysis)
+            : null;
+
+    /// <summary>How the module <paramref name="analysis"/> types writes
+    /// <paramref name="error"/>: its name where that name reaches this
+    /// declaration there, else qualified by the module that declares it, so
+    /// two errors of one name read apart.</summary>
+    internal static string Spelling(VariantDomain error, ModuleAnalysis analysis) =>
+        error.DeclaringModule is { } module && module != VariantDomains.BuiltInModule
+        && !(RejectionForms.DeclaredErrorDomainFor(error.Name, analysis.RejectionDomains) is { } seen && seen.SameAs(error))
+            ? $"{module}.{error.Name}"
+            : error.Name;
+
+    /// <summary>The built-in error a value of <paramref name="type"/> is, such
+    /// as <c>ExternFault</c>, or null: a transition refuses it as it refuses
+    /// a built-in owner (TRULIC2059).</summary>
+    internal static VariantDomain? BuiltInError(BoundType type, ModuleAnalysis analysis) =>
+        analysis.VariantDomainOf(type, analysis.VariantInjectionScope()) is { IsError: true } error
+        && error.DeclaringModule is null or VariantDomains.BuiltInModule
+            ? error
+            : null;
+
+    /// <summary>
+    /// The one classifier of a rejection head (D38): whether the binder reads
+    /// <paramref name="payload"/> as a value, or a call on one, rather than an
+    /// owner and its member. A dotted name is a member path exactly when its
+    /// head is a value (language reference, "Qualified names"), whatever else
+    /// shares its name. The head is a value when the typed table binds it to
+    /// a field of the record, or to a value name: a parameter, a binding, or
+    /// the <c>self</c> an emitting rewrite roots a field path on. A bare name
+    /// bound to a value is that value. A value name written in PascalCase is
+    /// refused on its own (TRULIC2165), so its spelling keeps the owner
+    /// reading and draws one report.
+    /// </summary>
     internal static bool ReadsAValue(AstNode payload, Binding.TypedModule typed) =>
         (payload is CallExpr call ? call.Target : payload) switch
         {
             MemberAccessExpr => true,
-            QualifiedIdentifierExpr path => typed.PathHeadSymbolOf(path) is Binding.Symbol.Field,
+            QualifiedIdentifierExpr path => IsValue(typed.PathHeadSymbolOf(path), path.Parts[0]),
+            IdentifierExpr name => IsValue(typed.SymbolOf(name), name.Name),
             _ => false,
         };
+
+    private static bool IsValue(Binding.Symbol? symbol, string name) => symbol switch
+    {
+        Binding.Symbol.Field => true,
+        Binding.Symbol.Parameter or Binding.Symbol.Let or Binding.Symbol.LambdaParam
+            or Binding.Symbol.ArmBinder or Binding.Symbol.ForallBinder => name.Length > 0 && char.IsLower(name[0]),
+        _ => false,
+    };
 
     /// <summary>The names the static payloads of a block write as their
     /// owner, after the union's a decorating block passes on: what the

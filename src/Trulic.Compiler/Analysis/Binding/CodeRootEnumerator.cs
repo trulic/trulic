@@ -190,7 +190,10 @@ internal static class CodeRootEnumerator
         // all inputs (accumulates errors), so its decl checks do NOT sequence —
         // sequencing them would mask a result for inputs failing an earlier
         // invariant.
-        foreach (var root in CheckRoots(checks, fieldScope, name, target, syntactic: true, sequenced: false, fieldTypes))
+        // A check's rejection names its record's fields as the fields they
+        // are, so a head the binder reads as one is a value (D38).
+        foreach (var root in CheckRoots(checks, fieldScope, name, target, syntactic: true, sequenced: false, fieldTypes,
+                     hostFields: new HashSet<string>(fields.Select(f => f.Name), StringComparer.Ordinal)))
             yield return root;
 
         if (transitions is not null)
@@ -512,7 +515,8 @@ internal static class CodeRootEnumerator
         string target,
         bool syntactic,
         bool sequenced,
-        IReadOnlyDictionary<string, TypeRef>? types = null)
+        IReadOnlyDictionary<string, TypeRef>? types = null,
+        HashSet<string>? hostFields = null)
     {
         var passed = new List<PathGuard>(); // conditions of the earlier checks (sequenced only)
         foreach (var check in checks)
@@ -523,7 +527,7 @@ internal static class CodeRootEnumerator
             var rej = sequenced ? new List<PathGuard>(passed) : new List<PathGuard>();
             rej.Add(new PathGuard(check.Condition, Negated: true));
             yield return new CodeRoot(check.RejectsExpr, scope, contextName, target, syntactic, InitialGuards: rej,
-                CodeRootKind.RejectionPayload, types);
+                CodeRootKind.RejectionPayload, types) { HostFields = hostFields };
             if (sequenced) passed.Add(new PathGuard(check.Condition, Negated: false));
         }
     }

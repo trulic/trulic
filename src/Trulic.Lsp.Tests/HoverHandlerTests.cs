@@ -208,6 +208,50 @@ public class HoverHandlerTests
     }
 
     [Fact]
+    public void Handle_OnUnionWithTransitions_AValueRejection_ShowsTheErrorItRejectsWith()
+    {
+        // A rejection that reads a value (D38) rejects with the value's
+        // declared error, which the spelling does not name: the hover shows
+        // it beside the spelling. A static owner names its error already.
+        var source = """
+            module Test.Machine
+
+            error Fault {
+              Bad
+            }
+
+            shape Holder {
+              Bad: Fault
+            }
+
+            union Post {
+              Draft
+              Sent
+
+              transitions {
+                init Draft
+                Send(k: Holder, n: Integer) {
+                  Draft => Sent when n > 0
+                  otherwise rejects k.Bad
+                }
+                Ship(n: Integer) {
+                  Draft => Sent when n > 0
+                  otherwise rejects Fault.Bad
+                }
+              }
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///machine.trulic", source);
+
+        var result = HoverProvider.GetHover(workspace, "file:///machine.trulic", 11, 8);
+        Assert.NotNull(result);
+        var markdown = result.Markdown.ReplaceLineEndings("\n");
+        Assert.Contains("- `Send(k: Holder, n: Integer): otherwise rejects k.Bad: Fault`\n", markdown, StringComparison.Ordinal);
+        Assert.Contains("- `Ship(n: Integer): otherwise rejects Fault.Bad`\n", markdown, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Handle_OnUnionWithTransitions_ABacktickInATarget_KeepsTheCodeSpanWhole()
     {
         // A string payload with a backtick would close a one-backtick span

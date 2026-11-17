@@ -298,6 +298,12 @@ public static class TransitionDecoration
             if (union.Transitions!.Decorated)
                 continue;
             replacements[union] = union with { Transitions = union.Transitions with { Decorated = true } };
+            // The union's block is judged where it is written, so a value it
+            // rejects with lends the declared error its type is.
+            var lent = TransitionRejections.RejectionPayloads(union.Transitions).Any()
+                ? TransitionRejections.BlockError(union.Transitions, ModuleAnalysis.Build(governors[0].UnionModule, modules))
+                : null;
+            var lends = TransitionRejections.RejectionPayloads(union.Transitions).Any();
             foreach (var governor in governors)
             {
                 var block = TransitionOwnership.BlockOf(governor.Host)!;
@@ -312,8 +318,8 @@ public static class TransitionDecoration
                     // The union's entry, so the shape's graph has the union's
                     // final states (Replay stays the union's).
                     InitState = union.Transitions.InitState,
-                    LentErrorUnion = TransitionRejections.RejectionPayloads(union.Transitions)
-                        .Select(TransitionRejections.ErrorUnionOf).FirstOrDefault(name => name is not null),
+                    LentErrorUnion = lends ? lent?.Name ?? "" : null,
+                    LentErrorModule = lent?.DeclaringModule,
                     Never = [],
                     Capabilities = [.. union.Transitions.Capabilities.Concat(block.Capabilities).Distinct(StringComparer.Ordinal)],
                     WrittenCapabilities = block.Capabilities,

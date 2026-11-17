@@ -109,7 +109,7 @@ internal static class TransitionCoverage
             if (otherwise is null && chain.Count > 0 && chain.All(arrow => arrow.Guard is not null)
                 && entry.OtherwiseRejects is { } rejects)
             {
-                otherwise = TrulicExpressionFormatter.Format(rejects);
+                otherwise = DocRejections.Text(rejects);
             }
         }
         return new Cell(state, command, steps, otherwise, uncertified);

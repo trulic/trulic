@@ -18,6 +18,20 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.40 — The error a value rejection rejects with
+
+A transition may reject with a value, such as a field's member
+(`otherwise rejects Kind.Bad` beside a field `Kind` whose `Bad` holds a
+`Fault`). The value's type decides the error, not the owner its spelling
+looks like, so each rendered rejection that reads a value is followed by
+that declared error: `Kind.Bad: Fault`. A static rejection (`Fault.Bad`)
+renders as before.
+
+- `checks[].rejects`, `otherwise[].rejects`, `commands[].otherwise` and
+  `coverage.cells[].otherwise`: the spelling, then `: ` and the error, where
+  the rejection reads a value. The error is qualified by its module where
+  the module that writes the rejection names another declaration so.
+
 ## 0.39 — The rule of a function and the outcomes each row took (#1384)
 
 A function's entry holds the rule its body states, so a reader sees the
