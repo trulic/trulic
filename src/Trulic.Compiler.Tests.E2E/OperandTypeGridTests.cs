@@ -1202,6 +1202,11 @@ public class OperandTypeGridTests
         ["NoneExpr"] = new("a `None` result of a `map` callback, which routes the body to the list's `Option` element",
             nameof(ValueSlotTypingE2ETests)),
 
+        // A subject application's argument fills the slot the row input at
+        // its position fills, which `verify-row-slot` crosses for every pair;
+        // the capability grid holds the two refusals equal.
+        ["ItExpr"] = new("an argument of `it(…)`, judged at the slot of the row input at its position",
+            nameof(SubjectApplicationCapabilityGridTests)),
         ["FunctionDecl"] = new("a declaration, not a slot", CoveredBy: null),
         ["IdentifierExpr"] = new("a name, not a slot", CoveredBy: null),
         ["QualifiedIdentifierExpr"] = new("a name, not a slot", CoveredBy: null),

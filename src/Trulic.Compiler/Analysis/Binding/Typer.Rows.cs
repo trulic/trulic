@@ -36,11 +36,15 @@ internal sealed record RowSlot(
     /// (<c>TypeChecker.CheckVerifyRowInputs</c>), so an author who greps the
     /// message finds the declaration that carries it. A transition row's
     /// owner is the entry, not the record the block hangs off.</summary>
-    public string SourceIn(string ownerPhrase) => Kind switch
+    public string SourceIn(string ownerPhrase) => SourceIn(Kind, Name, ownerPhrase);
+
+    /// <summary>How a refusal names a slot of <paramref name="kind"/> called
+    /// <paramref name="name"/>, for a value that is not a row input.</summary>
+    public static string SourceIn(RowSlotKind kind, string name, string ownerPhrase) => kind switch
     {
-        RowSlotKind.Capability => $"capability '{Name}' of {ownerPhrase}",
+        RowSlotKind.Capability => $"capability '{name}' of {ownerPhrase}",
         RowSlotKind.Receiver => $"the receiver of {ownerPhrase}",
-        _ => $"parameter '{Name}' of {ownerPhrase}",
+        _ => $"parameter '{name}' of {ownerPhrase}",
     };
 }
 
@@ -61,8 +65,10 @@ internal sealed partial class Typer
     /// The slot a function verify row's positional input at
     /// <paramref name="position"/> binds into: the declared parameters in
     /// order, then the declaration's capabilities in declaration order. Null
-    /// past both. A reader with no typed module (the trust report) asks here;
-    /// every other reader asks the table.
+    /// past both. A row's leading inputs are read from the table. A subject
+    /// application <c>it(…)</c> pairs its arguments here too: the typing pass,
+    /// the two analyzers that judge them, the lowerer and the trust report ask
+    /// with the function under test and the argument's position.
     /// </summary>
     internal static (TypeRef? Type, string Name, RowSlotKind Kind)? PositionalRowSlot(FunctionDecl fn, int position)
     {

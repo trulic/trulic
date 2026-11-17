@@ -536,6 +536,12 @@ public sealed partial class TypeChecker
                 return;
             foreach (var item in expected.PatternItems)
             {
+                // A predicate is read for its subject applications alone, whose
+                // arguments are the row's inputs (`CheckCall`).
+                if (item.Predicate is { } predicate)
+                    foreach (var site in BoundSites.Collect(
+                                 predicate, emptyScope, analysis, [], node => node is CallExpr { Target: ItExpr }))
+                        CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
                 if (item.Field is not { } field)
                     continue;
                 if (!patternItemsChecked && resultType is not null
@@ -598,10 +604,12 @@ public sealed partial class TypeChecker
 
     private RejectionScope? _rejectionScope;
 
-    private void WithBareOnly(Action check)
+    private void WithBareOnly(Action check) => WithRules(bareOnly: true, check);
+
+    private void WithRules(bool bareOnly, Action check)
     {
         var outer = _bareOnly;
-        _bareOnly = true;
+        _bareOnly = bareOnly;
         try
         {
             check();

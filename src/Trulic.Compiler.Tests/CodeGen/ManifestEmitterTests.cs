@@ -845,6 +845,48 @@ public class ManifestEmitterTests
         Assert.DoesNotContain("collation: global::Trulic.Runtime.Collation.For(", transitionCode);
     }
 
+    /// <summary>
+    /// A <c>Collation</c> a nested <c>it(…)</c> passes is disposed when that
+    /// application returns, each time it runs: in the expected value, in a
+    /// lambda and in an <c>is { … }</c> predicate. One the application leaves
+    /// out is the run's, and is not disposed.
+    /// </summary>
+    [Fact]
+    public void ExplicitCollationInputs_OfANestedApplication_AreDisposedWhenItReturns()
+    {
+        var code = EmitManifest("""
+            module Test.NestedCollation
+
+            contextual Rank(value: String): String
+              using [Collation]
+              verify "expected" { ("a", "en") == it("a", "sv-SE") }
+              verify "lambda" { ("a", "en") == ["a"].map(x => it(x, "de")).join("") }
+              verify "predicate" { ("a", "en") is { it("a", "da") == "a" } }
+              verify "left out" { ("a", "en") == it("a") }
+            { return value; }
+            """);
+
+        foreach (var locale in new[] { "sv-SE", "de", "da" })
+            Assert.Equal(1, Count(code,
+                $"global::Trulic.Runtime.Verification.VerificationContext.Disposing(global::Trulic.Runtime.Collation.For(\"{locale}\"), "));
+        Assert.DoesNotContain("collation: global::Trulic.Runtime.Collation.For(", code);
+        Assert.Equal(1, Count(code, "collation: ctx.Collation)"));
+
+        // An application inside another's argument owns its own value, and
+        // the outer one owns its own again once the inner one is written.
+        var nested = EmitManifest("""
+            module Test.NestedCollationInside
+
+            contextual Rank(value: String): String
+              using [Collation]
+              verify "inside" { ("a", "en") == it(it("a", "en"), "de") }
+            { return value; }
+            """);
+
+        Assert.Equal(2, Count(nested, "global::Trulic.Runtime.Verification.VerificationContext.Disposing("));
+        Assert.DoesNotContain("collation: global::Trulic.Runtime.Collation.For(", nested);
+    }
+
     private static int Count(string text, string value) =>
         text.Split(new[] { value }, StringSplitOptions.None).Length - 1;
 

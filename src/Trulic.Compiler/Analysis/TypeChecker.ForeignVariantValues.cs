@@ -873,6 +873,21 @@ public sealed partial class TypeChecker
                 name = q.Parts[q.Parts.Count - 1];
                 qualifier = string.Join(".", q.Parts.Take(q.Parts.Count - 1));
                 break;
+            // A subject application fills the slots a row's inputs fill: the
+            // parameters, then the capabilities in `using` order. Its
+            // arguments are inputs, so every rule judges them, on the expected
+            // side of a row too.
+            case ItExpr when analysis.Typed.SymbolOf(call.Target) is Binding.Symbol.Declaration subject
+                             && analysis.FunctionsByName.TryGetValue(subject.Name, out var underTest):
+                WithRules(bareOnly: false, () =>
+                {
+                    for (var i = 0; i < call.Arguments.Count; i++)
+                        if (Binding.Typer.PositionalRowSlot(underTest, i) is ({ } type, var slotName, var kind))
+                            CheckValueAgainst(
+                                call.Arguments[i], type,
+                                Binding.RowSlot.SourceIn(kind, slotName, $"function '{underTest.Name}'"), scope);
+                });
+                return;
             default:
                 return;
         }

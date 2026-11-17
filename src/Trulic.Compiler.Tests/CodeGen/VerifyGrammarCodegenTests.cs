@@ -33,6 +33,7 @@ public class VerifyGrammarCodegenTests
             ["ExpressionEmitter._sourceFile"] = "The context-free CSharpEmitter overload has no source file.",
             ["ExpressionEmitter._successReturnType"] = "A handling-match scope closes before an emitted file is yielded.",
             ["ManifestEmitter._aliases"] = "Only verification-manifest emission populates this registry.",
+            ["ManifestEmitter._authoredPredicates"] = "Only verification-manifest emission populates this registry.",
             ["TransitionEmitter._entryChecks"] = "A transition scope closes before an emitted file is yielded.",
             ["TransitionEmitter._coverageOwner"] = "A transition scope closes before an emitted file is yielded.",
             ["TransitionEmitter._projectedArrow"] = "A transition scope closes before an emitted file is yielded.",

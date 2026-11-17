@@ -94,6 +94,21 @@ public static class VerificationContext
     }
 
     /// <summary>
+    /// Passes <paramref name="resource"/> to <paramref name="use"/> and
+    /// disposes it when <paramref name="use"/> returns or throws. A verify row
+    /// owns a <c>Collation</c> it writes, and an application inside an
+    /// expression (a nested <c>it(…)</c>, in a lambda too) has no statement
+    /// to hold a <c>using</c>.
+    /// </summary>
+    public static T Disposing<TResource, T>(TResource resource, Func<TResource, T> use)
+        where TResource : IDisposable
+    {
+        if (use is null) throw new ArgumentNullException(nameof(use));
+        using (resource)
+            return use(resource);
+    }
+
+    /// <summary>
     /// Records a branch visit (when a verification is in flight) and returns
     /// <c>true</c>. Used by emitted code for expression positions whose value
     /// is the target-typed <c>default</c> literal (a Trulic <c>None</c> arm
