@@ -44,8 +44,7 @@ internal static class RejectionProducibility
     internal static Verdict Check(
         ModuleDecl module,
         FunctionDecl fn,
-        string rejectsName,
-        UnionVariant variant,
+        RejectionKind target,
         ModuleAnalysis analysis,
         uint rlimitForTests = 0,
         System.Action<WitnessModel>? captureWitness = null)
@@ -56,6 +55,8 @@ internal static class RejectionProducibility
         // condition held — so the leading conditions gate reachability.
         var allCheckConds = new List<AstNode>(fn.Checks.Count);
         var targetCheckIndices = new List<int>();
+        var constructions = RejectionConstructions.For(fn, analysis.RejectionScope);
+        bool Constructs(AstNode? node) => constructions.IdentityOf(node) == target.Identity;
         for (var i = 0; i < fn.Checks.Count; i++)
         {
             var clause = fn.Checks[i];
@@ -63,13 +64,13 @@ internal static class RejectionProducibility
             // A literal-`true` check never fires, so it is not a producibility
             // site (matching the syntactic pre-pass); it still gates later ones.
             if (!IsLiteralTrue(clause.Condition) &&
-                ConstructsVariant(clause.RejectsExpr, rejectsName, variant.Name))
+                Constructs(clause.RejectsExpr))
                 targetCheckIndices.Add(i);
         }
 
         var bodyPaths = new List<List<GuardTerm>?>();
         if (fn.Body is not null)
-            new BodyWalker(rejectsName, variant.Name, bodyPaths).Walk(fn.Body, new List<GuardTerm>());
+            new BodyWalker(Constructs, bodyPaths).Walk(fn.Body, new List<GuardTerm>());
 
         // No site at all — the caller's syntactic pre-pass owns this case, but
         // guard defensively so a stray call returns the sound Dead verdict.
@@ -223,36 +224,6 @@ internal static class RejectionProducibility
         };
     }
 
-    private static bool ConstructsVariant(AstNode? node, string rejectsName, string variantName)
-        => ExtractVariantName(node) is { } v
-            && string.Equals(v.Owner, rejectsName, System.StringComparison.Ordinal)
-            && string.Equals(v.Variant, variantName, System.StringComparison.Ordinal);
-
-    // Uniformly extracts the (owner, variant) name pair a node constructs across
-    // the forms an error-variant construction can take: a dotted reference
-    // `E.Bad`, a call `E.Bad(...)` (payload variant), or a braced construction
-    // `E.Bad { ... }`. Returns null when the node is not a variant construction.
-    private static (string Owner, string Variant)? ExtractVariantName(AstNode? node)
-    {
-        switch (node)
-        {
-            case QualifiedIdentifierExpr q when q.Parts.Count >= 2:
-                return (q.Parts[^2], q.Parts[^1]);
-            case CallExpr call:
-                return ExtractVariantName(call.Target);
-            case ConstructExpr ce:
-                return SplitLastTwo(ce.Type.Name);
-            default:
-                return null;
-        }
-    }
-
-    private static (string Owner, string Variant)? SplitLastTwo(string dottedName)
-    {
-        var parts = dottedName.Split('.');
-        return parts.Length >= 2 ? (parts[^2], parts[^1]) : null;
-    }
-
     private static bool IsLiteralTrue(AstNode node)
         => node is LiteralExpr { Kind: LiteralKind.Boolean } lit && lit.RawValue is "true";
 
@@ -268,14 +239,12 @@ internal static class RejectionProducibility
     // caller treats conservatively.
     private sealed class BodyWalker
     {
-        private readonly string _rejectsName;
-        private readonly string _variantName;
+        private readonly System.Func<AstNode?, bool> _constructs;
         private readonly List<List<GuardTerm>?> _sites;
 
-        public BodyWalker(string rejectsName, string variantName, List<List<GuardTerm>?> sites)
+        public BodyWalker(System.Func<AstNode?, bool> constructs, List<List<GuardTerm>?> sites)
         {
-            _rejectsName = rejectsName;
-            _variantName = variantName;
+            _constructs = constructs;
             _sites = sites;
         }
 
@@ -284,7 +253,7 @@ internal static class RejectionProducibility
             if (node is null) return;
 
             // A construction of the target variant records the current path.
-            if (ConstructsVariant(node, _rejectsName, _variantName))
+            if (_constructs(node))
                 _sites.Add(new List<GuardTerm>(guards));
 
             switch (node)

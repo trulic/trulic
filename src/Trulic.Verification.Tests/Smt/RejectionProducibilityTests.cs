@@ -248,12 +248,11 @@ pure F(a: Integer, b: Integer): Integer
 }
 ");
         var fn = module.Declarations.OfType<FunctionDecl>().Single();
-        var variant = module.Declarations.OfType<ErrorDecl>().Single()
-            .Variants.Single(v => v.Name == "Bad");
         var analysis = ModuleAnalysis.Build(module);
+        var kind = RejectionChannels.Of(fn, analysis.RejectionDomains).Kinds.Single(k => k.Variant.Name == "Bad");
 
         var verdict = RejectionProducibility.Check(
-            module, fn, "E", variant, analysis, rlimitForTests: 1);
+            module, fn, kind, analysis, rlimitForTests: 1);
 
         Assert.Equal(RejectionProducibility.Verdict.Unknown, verdict);
     }
@@ -261,7 +260,7 @@ pure F(a: Integer, b: Integer): Integer
     [Fact]
     public void WitnessedVariant_IsVerifiedByWitness_NoSolver()
     {
-        var witnesses = new HashSet<string> { "Test.Rej.F::E.Bad" };
+        var witnesses = new HashSet<string> { "Test.Rej.F::Test.Rej.E.Bad" };
         var vc = SingleRejectVc(@"
 module Test.Rej
 
