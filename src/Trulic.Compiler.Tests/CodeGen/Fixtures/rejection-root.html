@@ -1,0 +1,41 @@
+<h1>Module: Probe.Use</h1>
+<h2>Functions</h2>
+<h3><code>pure Take(pin: String): Boolean</code></h3>
+<p><strong>Rule:</strong> <code>true</code></p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>own</strong> <em>[not run]</em>
+<ul>
+<li><code>"x"</code> == true</li>
+</ul>
+</li>
+</ul>
+<h3><code>pure Subject(x: Integer): Integer</code></h3>
+<p><strong>Rejects:</strong> <code>Fault</code></p>
+<p><strong>Rule:</strong></p>
+<details><summary>Source</summary>
+<pre class="code" data-lang="trulic">
+{
+    if (x &gt; 0) {
+        return 1;
+    }
+    reject Fault.Take(9137);
+}
+</pre>
+</details>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>row</strong> <em>[not run]</em>
+<ul>
+<li><code>0</code> rejects Take(9137) — inferred: <code>Take(9137): Fault</code></li>
+<li><code>1</code> == 1</li>
+</ul>
+</li>
+</ul>
+<h2>Errors</h2>
+<h3><code>Fault</code></h3>
+<ul>
+<li><strong><code>Take</code>(N: Integer)</strong></li>
+</ul>
+<h2>Trust</h2>
+<p>No trust entries.</p>

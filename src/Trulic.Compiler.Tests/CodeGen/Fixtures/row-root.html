@@ -1,0 +1,58 @@
+<h1>Module: Probe.Entry</h1>
+<h2>Functions</h2>
+<h3><code>pure Take(a: Integer, n: @Secret Integer): Integer</code></h3>
+<p><strong>Rule:</strong> <code>1</code></p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>own</strong> <em>[not run]</em>
+<ul>
+<li><code>(a: 0, n: [redacted])</code> == 1</li>
+</ul>
+</li>
+</ul>
+<h2>Tags</h2>
+<table>
+<thead>
+<tr><th>Tag</th><th style="text-align:center">Propagates</th><th>Blocks</th></tr>
+</thead>
+<tbody>
+<tr><td><code>@Secret</code></td><td style="text-align:center">yes</td><td>Logging</td></tr>
+</tbody>
+</table>
+<h2>Unions</h2>
+<h3><code>Seat</code></h3>
+<ul>
+<li><strong><code>Open</code></strong></li>
+<li><strong><code>Shut</code>(N: Integer)</strong></li>
+</ul>
+<p><strong>Commands by state:</strong></p>
+<table>
+<thead>
+<tr><th>State</th><th><code>Take</code></th></tr>
+</thead>
+<tbody>
+<tr><td><code>Open</code></td><td>→ <code>Shut</code></td></tr>
+<tr><td><code>Shut</code></td><td>not allowed</td></tr>
+</tbody>
+</table>
+<p><strong>State transitions:</strong></p>
+<pre class="mermaid">
+flowchart LR
+    Open
+    Shut
+    __start((" "))
+    __start --&gt; Open
+    Open --&gt;|"Take"| Shut
+</pre>
+<p><strong>Starts as:</strong> <code>Open</code></p>
+<p><strong>Final states:</strong> <code>Shut</code></p>
+<p><strong>Verified transitions:</strong></p>
+<ul>
+<li><strong>rows</strong> <em>[not run]</em>
+<ul>
+<li><code>Take(Open, 9137)</code> == Shut(9137) — inferred: <code>Take(Open, 9137): Seat</code>, <code>Shut(9137): Seat</code></li>
+</ul>
+</li>
+</ul>
+<h2>Trust</h2>
+<p>No trust entries.</p>

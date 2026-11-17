@@ -1,0 +1,12 @@
+module Probe.Owners
+tag Secret propagates blocks [Logging]
+pure Take(a: Integer, n: @Secret Integer): Integer verify "own" { (a: 0, n: 1) == 1 } { return 1; }
+union Door { Open
+ Shut }
+shape Seat {
+Status: Door
+ N: Integer
+ transitions on Status { Take(n: Integer): Open => Shut with { N: n }
+verify "row" { Take(Seat { Status: Door.Open, N: 0 }, 9137) is { N: 9137 } }
+verify "all" forall (n: Integer) { Take(Seat { Status: Door.Open, N: 0 }, n) == Seat { Status: Door.Shut, N: n } }
+} }

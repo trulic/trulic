@@ -85,7 +85,7 @@ public class MutationEvidenceTests
         Assert.Equal(6, native.Length);
         Assert.Equal(new[] { "ByExample", "ByProofOnly", "SampledOnly", "UnverifiedOnly", "Dead", "None" },
             native.Select(value => DocEvidenceEntries.Kind(value).ToString()));
-        var outcomes = native.Select((value, index) => new DocOutcomeEvidence(1, 1, "If", index,
+        var outcomes = native.Select((value, index) => new DocOutcomeEvidence(new DocOutcomeId("M.F", 1, 1, BranchSiteKind.If, index),
             DocEvidenceEntries.Kind(value), true, [])).ToArray();
         Assert.Equal(new DocCoverageCounts(1, 1, 1, 1, 1, 1), DocCoverageCounts.Of(outcomes));
         Assert.Throws<ArgumentOutOfRangeException>(() => DocEvidenceEntries.Kind((CoverageEvidence)99));

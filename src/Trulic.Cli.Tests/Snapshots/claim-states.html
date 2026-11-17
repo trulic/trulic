@@ -1,17 +1,10 @@
 <section id="m-Test.Docs.States" class="page module">
 <h1>Module: Test.Docs.States</h1>
-<h2>Tags</h2>
-<table>
-<thead>
-<tr><th>Tag</th><th style="text-align:center">Propagates</th><th>Blocks</th></tr>
-</thead>
-<tbody>
-<tr><td><code>@Secret</code></td><td style="text-align:center">yes</td><td>Logging</td></tr>
-</tbody>
-</table>
+<p><strong>Claims:</strong> failed</p>
 <h2>Functions</h2>
 <div class="decl" id="d-Test.Docs.States.Same" data-name="same" data-trust="sampled">
 <h3><code>pure Same(n: Integer): Integer</code></h3>
+<p><strong>Rule:</strong> <code>n</code></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>verified rows</strong> <em>[verified]</em>
@@ -64,6 +57,7 @@
 </div>
 <div class="decl" id="d-Test.Docs.States.Differs" data-name="differs" data-tags="secret">
 <h3><code>pure Differs(key: @Secret String, label: String): Boolean</code></h3>
+<p><strong>Rule:</strong> <code>[redacted]</code></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>keys</strong> <em>[verified]</em>
@@ -75,6 +69,15 @@
 <p><strong>Evidence:</strong> no decision · CC 1</p>
 <p><strong>Mutation:</strong> not measured</p>
 </div>
+<h2>Tags</h2>
+<table>
+<thead>
+<tr><th>Tag</th><th style="text-align:center">Propagates</th><th>Blocks</th></tr>
+</thead>
+<tbody>
+<tr><td><code>@Secret</code></td><td style="text-align:center">yes</td><td>Logging</td></tr>
+</tbody>
+</table>
 <h2>Module evidence</h2>
 <p><strong>Evidence:</strong> no decision · CC 2</p>
 <p><strong>Mutation:</strong> not measured</p>

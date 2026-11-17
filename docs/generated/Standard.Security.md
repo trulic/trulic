@@ -14,25 +14,7 @@ _Implemented by: `Security.impl.cs`_
 > A hash and a tag have a FIXED length, so each one returns the alias
 > Standard.Digests states it in; inputs stay Bytes.
 
-## Unions
-
-### `HashAlgorithm`
-
-Hash algorithm for password derivation functions.
-
-- **`SHA256`**
-- **`SHA512`**
-
-## Errors
-
-### `SecurityError`
-
-Domain rejections for the key-derivation functions: parameter floors
-that prevent silently-broken derivations (#436).
-
-- **`WeakSalt`(ActualLength: Integer, MinimumLength: Integer)**
-- **`WeakIterations`(Actual: Integer, Minimum: Integer)**
-- **`Unexpected`(Extern: String, ExceptionType: String, Detail: String)** _(injected)_
+**Claims:** verified
 
 ## Functions
 
@@ -212,6 +194,26 @@ DO NOT use for new systems. Retained only for legacy integration.
 - **known-answer vectors** _[verified]_
   - `Bytes.Empty` == Bytes.FromHex("da39a3ee5e6b4b0d3255bfef95601890afd80709")
   - `Bytes.FromString("abc")` == Bytes.FromHex("a9993e364706816aba3e25717850c26c9cd0d89d")
+
+## Unions
+
+### `HashAlgorithm`
+
+Hash algorithm for password derivation functions.
+
+- **`SHA256`**
+- **`SHA512`**
+
+## Errors
+
+### `SecurityError`
+
+Domain rejections for the key-derivation functions: parameter floors
+that prevent silently-broken derivations (#436).
+
+- **`WeakSalt`(ActualLength: Integer, MinimumLength: Integer)**
+- **`WeakIterations`(Actual: Integer, Minimum: Integer)**
+- **`Unexpected`(Extern: String, ExceptionType: String, Detail: String)** _(injected)_
 
 ## Module evidence
 

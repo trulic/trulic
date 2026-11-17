@@ -1,10 +1,14 @@
 # Module: Trulic.Verification.NumericEvidencePolicy
 
+**Claims:** verified
+
 ## Functions
 
 ### `pure AdmitsModel(algebraic: Boolean, realQuantifier: Boolean, completeQuery: Boolean): Boolean`
 
 Concrete Rational evidence requires a complete query and rational assignments.
+
+**Rule:** `!algebraic && !realQuantifier && completeQuery`
 
 **Verified behaviors:**
 
@@ -26,6 +30,8 @@ Concrete Rational evidence requires a complete query and rational assignments.
 
 An absence query must also prove that excluded operational defects cannot occur.
 
+**Rule:** `unsatisfiable && hasOperations`
+
 **Verified behaviors:**
 
 - **all absence evidence states** _[verified]_
@@ -41,6 +47,8 @@ An absence query must also prove that excluded operational defects cannot occur.
 ### `pure EncodesDecimalGrid(places: Integer): Boolean`
 
 Bounds backend numeral work, not the mathematical value or runtime precision.
+
+**Rule:** `places <= 1024`
 
 **Verified behaviors:**
 

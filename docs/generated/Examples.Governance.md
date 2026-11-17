@@ -5,6 +5,74 @@
 > This file groups typed tags, governance metadata, and safe boundary
 > transformations. It keeps a small set of representative patterns.
 
+**Claims:** verified
+
+## Functions
+
+### `pure ExtractEmailDomain(email: @PII Email): String`
+
+**Rule:** `email.split("@")[1]`
+
+**Verified behaviors:**
+
+- **Extract domain keeps PII tag** _[verified]_
+  - `"alice@example.com"` is "example.com" tagged [@PII]
+
+**Evidence:** no decision · CC 1
+
+**Mutation:** no variants
+
+### `pure RedactEmail(email: @PII Email): @Public String`
+
+**Fulfills:** [PRIV-14](https://example.com/privacy/14)
+
+**Rule:** `"***"`
+
+**Verified behaviors:**
+
+- **Redaction declassifies** _[verified]_ — fulfills [PRIV-14](https://example.com/privacy/14)
+  - `"alice@example.com"` is "***" not tagged [@PII]
+
+**Evidence:** no decision · CC 1
+
+**Mutation:** no variants
+
+### `pure RedactName(name: @PII String): @Public String`
+
+**Rule:** `"Member"`
+
+**Verified behaviors:**
+
+- **Name redaction declassifies** _[verified]_
+  - `"Alice Smith"` is "Member" not tagged [@PII]
+
+**Evidence:** no decision · CC 1
+
+**Mutation:** no variants
+
+### `pure SanitizeForPublic(user: User): PublicProfile`
+
+**Fulfills:** [PRIV-12](https://example.com/privacy/12)
+
+**Rule:**
+
+```trulic
+PublicProfile {
+    Id: user.Id,
+    DisplayName: RedactName(user.FullName),
+    EmailDomain: RedactEmail(user.Email),
+}
+```
+
+**Verified behaviors:**
+
+- **Sanitize profile** _[verified]_
+  - `User.Standard` is { DisplayName: "Member", EmailDomain: "***" }
+
+**Evidence:** no decision · CC 1
+
+**Mutation:** no variants
+
 ## Tags
 
 | Tag | Propagates | Blocks | Parameters |
@@ -49,56 +117,6 @@ PasswordHash: [redacted]
 | `Id` | `Uuid` | — |
 | `DisplayName` | `String` | `@Public` |
 | `EmailDomain` | `String` | `@Public` |
-
-## Functions
-
-### `pure ExtractEmailDomain(email: @PII Email): String`
-
-**Verified behaviors:**
-
-- **Extract domain keeps PII tag** _[verified]_
-  - `"alice@example.com"` is "example.com" tagged [@PII]
-
-**Evidence:** no decision · CC 1
-
-**Mutation:** no variants
-
-### `pure RedactEmail(email: @PII Email): @Public String`
-
-**Fulfills:** [PRIV-14](https://example.com/privacy/14)
-
-**Verified behaviors:**
-
-- **Redaction declassifies** _[verified]_ — fulfills [PRIV-14](https://example.com/privacy/14)
-  - `"alice@example.com"` is "***" not tagged [@PII]
-
-**Evidence:** no decision · CC 1
-
-**Mutation:** no variants
-
-### `pure RedactName(name: @PII String): @Public String`
-
-**Verified behaviors:**
-
-- **Name redaction declassifies** _[verified]_
-  - `"Alice Smith"` is "Member" not tagged [@PII]
-
-**Evidence:** no decision · CC 1
-
-**Mutation:** no variants
-
-### `pure SanitizeForPublic(user: User): PublicProfile`
-
-**Fulfills:** [PRIV-12](https://example.com/privacy/12)
-
-**Verified behaviors:**
-
-- **Sanitize profile** _[verified]_
-  - `User.Standard` is { DisplayName: "Member", EmailDomain: "***" }
-
-**Evidence:** no decision · CC 1
-
-**Mutation:** no variants
 
 ## Module evidence
 

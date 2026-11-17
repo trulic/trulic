@@ -10,6 +10,50 @@
 > Examples.Core's Billable trait, so Core's trait-typed functions accept
 > it directly.
 
+**Claims:** verified
+
+## Functions
+
+### `pure DiscountedTotal(order: Order, rate: Rate): Money`
+
+Cross-module trait polymorphism: Order satisfies Billable (declared in
+Examples.Core), so Core's ApplyDiscount accepts it as-is.
+
+**Rule:** `ApplyDiscount(order, rate)`
+
+**Verified behaviors:**
+
+- **10% off a draft order** _[verified]_
+  - `(Order.Draft, 0.10)` == 108.00
+
+**Evidence:** no decision · CC 1
+
+**Mutation:** no variants
+
+### `contextual SubmitOrder(order: Order): Order`
+
+**Rejects:** `OrderError`
+
+**Uses capabilities:** `Moment`
+
+**Rule:** cases of `order.Status`
+
+| case | result | shown by |
+|---|---|---|
+| `Draft` | `{ emit OrderEvent.OrderSubmitted { OrderId: order.Id, CustomerId: order.CustomerId, At: Moment, }; return order with { Status: OrderStatus.Submitted }; }` | ["Submit emits OrderSubmitted", row 1](Examples.EventsAndProjections.md#/functions/SubmitOrder/verify/1/row/1) |
+| `_` | `reject OrderError.InvalidStateTransition { From: "NonDraft", To: "Submitted" }` | ["Submitting an order that is not a draft is refused", row 1](Examples.EventsAndProjections.md#/functions/SubmitOrder/verify/2/row/1) |
+
+**Verified behaviors:**
+
+- **Submit emits OrderSubmitted** _[verified]_
+  - <a id="/functions/SubmitOrder/verify/1/row/1"></a>`(Order.Draft, Moment: "2026-01-20T12:00:00Z")` == Order.Draft with { Status: OrderStatus.Submitted } emits [OrderEvent.OrderSubmitted { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", CustomerId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", At: "2026-01-20T12:00:00Z" }]
+- **Submitting an order that is not a draft is refused** _[verified]_
+  - <a id="/functions/SubmitOrder/verify/2/row/1"></a>`(Order.Submitted, Moment: "2026-01-20T12:00:00Z")` rejects OrderError.InvalidStateTransition
+
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** 1 variants · 1 by rows
+
 ## Unions
 
 ### `OrderStatus`
@@ -120,39 +164,6 @@ Total: 120.00
 **Evidence:**
 
 - `OrderEvent` facts: 5 outcomes · 4 by rows · 1 without evidence (1 plain; no row owed) · CC 2; mutation: 3 variants · 2 by rows · 1 by analysis
-
-## Functions
-
-### `pure DiscountedTotal(order: Order, rate: Rate): Money`
-
-Cross-module trait polymorphism: Order satisfies Billable (declared in
-Examples.Core), so Core's ApplyDiscount accepts it as-is.
-
-**Verified behaviors:**
-
-- **10% off a draft order** _[verified]_
-  - `(Order.Draft, 0.10)` == 108.00
-
-**Evidence:** no decision · CC 1
-
-**Mutation:** no variants
-
-### `contextual SubmitOrder(order: Order): Order`
-
-**Rejects:** `OrderError`
-
-**Uses capabilities:** `Moment`
-
-**Verified behaviors:**
-
-- **Submit emits OrderSubmitted** _[verified]_
-  - `(Order.Draft, Moment: "2026-01-20T12:00:00Z")` == Order.Draft with { Status: OrderStatus.Submitted } emits [OrderEvent.OrderSubmitted { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", CustomerId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", At: "2026-01-20T12:00:00Z" }]
-- **Submitting an order that is not a draft is refused** _[verified]_
-  - `(Order.Submitted, Moment: "2026-01-20T12:00:00Z")` rejects OrderError.InvalidStateTransition
-
-**Evidence:** 2 outcomes · 2 by rows · CC 2
-
-**Mutation:** 1 variants · 1 by rows
 
 ## Module evidence
 

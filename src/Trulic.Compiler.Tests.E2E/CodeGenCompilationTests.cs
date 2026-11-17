@@ -11,6 +11,48 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class CodeGenCompilationTests
 {
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void SelectivelyImportedParameter_CompilesAndKeepsItsDeclaredProtectionInDocs(bool factory, bool shadow)
+    {
+        var library = TrulicParser.Parse("""
+            module Probe.Library
+            tag Secret propagates blocks [Logging]
+            type Count: Integer
+            pure Check(pin: @Secret Count): Integer
+              verify "own" { (Count(2)) == 1 }
+            { return 1; }
+            """ + (factory ? "\npure Make(n: Integer): Count verify \"own\" { (1) == Count(1) } { return Count(n); }" : ""));
+        var caller = TrulicParser.Parse($$"""
+            module Probe.Caller
+            import Probe.Library { Check{{(factory ? ", Make" : "")}} }
+            {{(shadow ? "type Count: Decimal" : "")}}
+            pure Rule(x: Integer): Integer
+              verify "own" { (Check(9139)) == 1 }
+            { return {{(factory ? "Make(9137).Check()" : "Check(9137)")}}; }
+            """);
+        var modules = new[] { library, caller };
+        var analysis = Analysis.SemanticAnalyzer.Analyze(modules);
+        Assert.Empty(analysis.Diagnostics);
+        var emitted = modules.SelectMany(m => CSharpEmitter.Emit(m, modules)).ToList();
+        var compilation = CSharpCompilation.Create("ForeignDisclosure", emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText)),
+            RoslynReferences.Shared, RoslynReferences.NrtStrictOptions);
+        RoslynCompilationAssert.NoErrors(compilation, emitted, "Foreign parameter fixture must compile");
+        var system = Docs.DocSystemBuilder.Build(modules, analysis).System;
+        var function = system.Modules[1].Functions.Single();
+        Assert.Equal(new Docs.DocValue.Shown(factory ? "[redacted].Check()" : "Check([redacted])", null), Assert.IsType<Docs.DocRule.Formula>(function.Rule).Text);
+        Assert.Equal("Check([redacted])", Assert.IsType<Docs.DocValue.Shown>(function.Verifications.Single().Assertions.Single().Inputs.Single().Value).Text);
+        var json = DocumentationJsonEmitter.Emit(system);
+        var md = DocumentationMarkdownEmitter.Emit(system, system.Modules[1]);
+        var html = DocumentationHtmlEmitter.Emit(system, [new HtmlDocPage("caller", "Caller", md, "Caller")], "");
+        foreach (var output in new[] { json, md, html })
+        foreach (var sentinel in new[] { "9137", "9139" })
+            Assert.DoesNotContain(sentinel, output, StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// Analysis-quiet AND emit-compiling, in one instrument. Shared with
     /// <see cref="TableColumnRouteSilenceTests"/>, whose silence corpus makes

@@ -11,40 +11,7 @@
 > Trulic.Compiler itself through the checked-in bootstrap snapshot
 > (ADR-0018), the first Trulic inside the compiler.
 
-## Unions
-
-### `ConfigSeverity`
-
-A recognized trulic.json severity override value.
-
-- **`Error`**
-- **`Warning`**
-- **`Info`**
-- **`Suppressed`**
-
-### `SeverityParse`
-
-Result of parsing a trulic.json severity token (already lowercased at
-the boundary).
-
-- **`Recognized`(Value: ConfigSeverity)**
-- **`Unrecognized`**
-
-### `RenderedSeverity`
-
-Severity vocabulary a rendered diagnostic can carry.
-
-- **`Error`**
-- **`Warning`**
-- **`Info`**
-
-### `OverrideEffect`
-
-What applying an override does to a diagnostic: Suppressed drops it,
-anything else adjusts its severity.
-
-- **`Dropped`**
-- **`Adjusted`(Severity: RenderedSeverity)**
+**Claims:** verified
 
 ## Functions
 
@@ -52,14 +19,24 @@ anything else adjusts its severity.
 
 Parse a lowercased trulic.json severity token.
 
+**Rule:** cases of `token`
+
+| case | result | shown by |
+|---|---|---|
+| `"error"` | `SeverityParse.Recognized(ConfigSeverity.Error)` | ["Recognized tokens", row 1](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/ParseSeverityToken/verify/1/row/1) |
+| `"warning"` | `SeverityParse.Recognized(ConfigSeverity.Warning)` | ["Recognized tokens", row 2](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/ParseSeverityToken/verify/1/row/2) |
+| `"info"` | `SeverityParse.Recognized(ConfigSeverity.Info)` | ["Recognized tokens", row 3](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/ParseSeverityToken/verify/1/row/3) |
+| `"none"` | `SeverityParse.Recognized(ConfigSeverity.Suppressed)` | ["Recognized tokens", row 4](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/ParseSeverityToken/verify/1/row/4) |
+| `_` | `SeverityParse.Unrecognized` | ["Recognized tokens", row 5](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/ParseSeverityToken/verify/1/row/5) |
+
 **Verified behaviors:**
 
 - **Recognized tokens** _[verified]_
-  - `"error"` == SeverityParse.Recognized(ConfigSeverity.Error)
-  - `"warning"` == SeverityParse.Recognized(ConfigSeverity.Warning)
-  - `"info"` == SeverityParse.Recognized(ConfigSeverity.Info)
-  - `"none"` == SeverityParse.Recognized(ConfigSeverity.Suppressed)
-  - `"silent"` == SeverityParse.Unrecognized
+  - <a id="/functions/ParseSeverityToken/verify/1/row/1"></a>`"error"` == SeverityParse.Recognized(ConfigSeverity.Error)
+  - <a id="/functions/ParseSeverityToken/verify/1/row/2"></a>`"warning"` == SeverityParse.Recognized(ConfigSeverity.Warning)
+  - <a id="/functions/ParseSeverityToken/verify/1/row/3"></a>`"info"` == SeverityParse.Recognized(ConfigSeverity.Info)
+  - <a id="/functions/ParseSeverityToken/verify/1/row/4"></a>`"none"` == SeverityParse.Recognized(ConfigSeverity.Suppressed)
+  - <a id="/functions/ParseSeverityToken/verify/1/row/5"></a>`"silent"` == SeverityParse.Unrecognized
 
 **Evidence:** 5 outcomes · 5 by rows · CC 5
 
@@ -71,13 +48,21 @@ How an override value renders as a diagnostic severity. Suppressed
 never renders — its diagnostics are dropped before rendering — so it
 maps to the weakest severity to keep the function total.
 
+**Rule:** cases of `o`
+
+| case | result | shown by |
+|---|---|---|
+| `Error` | `RenderedSeverity.Error` | ["Override effect", row 2](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/ApplyOverride/verify/1/row/2), ["Severity rendering", row 1](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/RenderSeverity/verify/1/row/1) |
+| `Warning` | `RenderedSeverity.Warning` | ["Override effect", row 3](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/ApplyOverride/verify/1/row/3), ["Severity rendering", row 2](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/RenderSeverity/verify/1/row/2) |
+| `_` | `RenderedSeverity.Info` | ["Override effect", row 4](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/ApplyOverride/verify/1/row/4), ["Severity rendering", row 3](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/RenderSeverity/verify/1/row/3), ["Severity rendering", row 4](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/RenderSeverity/verify/1/row/4) |
+
 **Verified behaviors:**
 
 - **Severity rendering** _[verified]_
-  - `ConfigSeverity.Error` == RenderedSeverity.Error
-  - `ConfigSeverity.Warning` == RenderedSeverity.Warning
-  - `ConfigSeverity.Info` == RenderedSeverity.Info
-  - `ConfigSeverity.Suppressed` == RenderedSeverity.Info
+  - <a id="/functions/RenderSeverity/verify/1/row/1"></a>`ConfigSeverity.Error` == RenderedSeverity.Error
+  - <a id="/functions/RenderSeverity/verify/1/row/2"></a>`ConfigSeverity.Warning` == RenderedSeverity.Warning
+  - <a id="/functions/RenderSeverity/verify/1/row/3"></a>`ConfigSeverity.Info` == RenderedSeverity.Info
+  - <a id="/functions/RenderSeverity/verify/1/row/4"></a>`ConfigSeverity.Suppressed` == RenderedSeverity.Info
 
 **Evidence:** 3 outcomes · 3 by rows · CC 3
 
@@ -87,13 +72,20 @@ maps to the weakest severity to keep the function total.
 
 What applying a configured override does to a diagnostic.
 
+**Rule:** cases of `o`
+
+| case | result | shown by |
+|---|---|---|
+| `Suppressed` | `OverrideEffect.Dropped` | ["Override effect", row 1](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/ApplyOverride/verify/1/row/1) |
+| `_` | `OverrideEffect.Adjusted(RenderSeverity(o))` | ["Override effect", row 2](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/ApplyOverride/verify/1/row/2), ["Override effect", row 3](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/ApplyOverride/verify/1/row/3), ["Override effect", row 4](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/ApplyOverride/verify/1/row/4) |
+
 **Verified behaviors:**
 
 - **Override effect** _[verified]_
-  - `ConfigSeverity.Suppressed` == OverrideEffect.Dropped
-  - `ConfigSeverity.Error` == OverrideEffect.Adjusted(RenderedSeverity.Error)
-  - `ConfigSeverity.Warning` == OverrideEffect.Adjusted(RenderedSeverity.Warning)
-  - `ConfigSeverity.Info` == OverrideEffect.Adjusted(RenderedSeverity.Info)
+  - <a id="/functions/ApplyOverride/verify/1/row/1"></a>`ConfigSeverity.Suppressed` == OverrideEffect.Dropped
+  - <a id="/functions/ApplyOverride/verify/1/row/2"></a>`ConfigSeverity.Error` == OverrideEffect.Adjusted(RenderedSeverity.Error)
+  - <a id="/functions/ApplyOverride/verify/1/row/3"></a>`ConfigSeverity.Warning` == OverrideEffect.Adjusted(RenderedSeverity.Warning)
+  - <a id="/functions/ApplyOverride/verify/1/row/4"></a>`ConfigSeverity.Info` == OverrideEffect.Adjusted(RenderedSeverity.Info)
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
@@ -128,46 +120,101 @@ TRULIC3012 (an extern's implementation file is missing) and TRULIC3004
 (a rejection outside the declared set, which emits C# that does not
 compile).
 
+**Rule:** decision table
+
+| `band` | `code` | result | shown by |
+|---|---|---|---|
+| `1` | `_` | `false` | ["Override bands", row 1](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/1) |
+| `2` | `"TRULIC2030"` | `true` | ["Override bands", row 2](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/2) |
+| `2` | `"TRULIC2051"` | `true` | ["Override bands", row 3](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/3) |
+| `2` | `"TRULIC2086"` | `true` | ["Override bands", row 4](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/4) |
+| `2` | `"TRULIC2102"` | `true` | ["Override bands", row 5](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/5) |
+| `2` | `_` | `false` | ["Override bands", row 10](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/10), ["Override bands", row 11](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/11), ["Override bands", row 12](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/12), ["Override bands", row 13](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/13), ["Override bands", row 14](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/14), ["Override bands", row 15](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/15), ["Override bands", row 16](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/16), ["Override bands", row 17](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/17), ["Override bands", row 18](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/18), ["Override bands", row 6](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/6), ["Override bands", row 7](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/7), ["Override bands", row 8](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/8), ["Override bands", row 9](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/9) |
+| `_` | `"TRULIC3002"` | `false` | ["Override bands", row 19](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/19) |
+| `_` | `"TRULIC3011"` | `false` | ["Override bands", row 20](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/20) |
+| `_` | `"TRULIC3020"` | `false` | ["Override bands", row 21](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/21) |
+| `_` | `"TRULIC3021"` | `false` | ["Override bands", row 22](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/22) |
+| `_` | `"TRULIC3024"` | `false` | ["Override bands", row 23](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/23) |
+| `_` | `"TRULIC0001"` | `false` | ["Override bands", row 24](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/24) |
+| `_` | `"TRULIC3004"` | `false` | ["Override bands", row 25](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/25) |
+| `_` | `"TRULIC3012"` | `false` | ["Override bands", row 26](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/26) |
+| `_` | `_` | `true` | ["Override bands", row 27](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/27), ["Override bands", row 28](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/28), ["Override bands", row 29](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/29), ["Override bands", row 30](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/30), ["Override bands", row 31](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/31), ["Override bands", row 32](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/32), ["Override bands", row 33](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/33) |
+
 **Verified behaviors:**
 
 - **Override bands** _[verified]_
-  - `(1, "TRULIC1001")` == false
-  - `(2, "TRULIC2030")` == true
-  - `(2, "TRULIC2051")` == true
-  - `(2, "TRULIC2086")` == true
-  - `(2, "TRULIC2102")` == true
-  - `(2, "TRULIC2038")` == false
-  - `(2, "TRULIC2101")` == false
-  - `(2, "TRULIC2107")` == false
-  - `(2, "TRULIC2108")` == false
-  - `(2, "TRULIC2114")` == false
-  - `(2, "TRULIC2115")` == false
-  - `(2, "TRULIC2116")` == false
-  - `(2, "TRULIC2117")` == false
-  - `(2, "TRULIC2118")` == false
-  - `(2, "TRULIC2119")` == false
-  - `(2, "TRULIC2120")` == false
-  - `(2, "TRULIC2121")` == false
-  - `(2, "TRULIC2122")` == false
-  - `(3, "TRULIC3002")` == false
-  - `(3, "TRULIC3011")` == false
-  - `(3, "TRULIC3020")` == false
-  - `(3, "TRULIC3021")` == false
-  - `(3, "TRULIC3024")` == false
-  - `(0, "TRULIC0001")` == false
-  - `(3, "TRULIC3004")` == false
-  - `(3, "TRULIC3012")` == false
-  - `(3, "TRULIC3001")` == true
-  - `(3, "TRULIC3019")` == true
-  - `(3, "TRULIC3005")` == true
-  - `(3, "TRULIC3018")` == true
-  - `(3, "TRULIC3025")` == true
-  - `(6, "TRULIC6006")` == true
-  - `(9, "TRULIC9001")` == true
+  - <a id="/functions/IsOverridable/verify/1/row/1"></a>`(1, "TRULIC1001")` == false
+  - <a id="/functions/IsOverridable/verify/1/row/2"></a>`(2, "TRULIC2030")` == true
+  - <a id="/functions/IsOverridable/verify/1/row/3"></a>`(2, "TRULIC2051")` == true
+  - <a id="/functions/IsOverridable/verify/1/row/4"></a>`(2, "TRULIC2086")` == true
+  - <a id="/functions/IsOverridable/verify/1/row/5"></a>`(2, "TRULIC2102")` == true
+  - <a id="/functions/IsOverridable/verify/1/row/6"></a>`(2, "TRULIC2038")` == false
+  - <a id="/functions/IsOverridable/verify/1/row/7"></a>`(2, "TRULIC2101")` == false
+  - <a id="/functions/IsOverridable/verify/1/row/8"></a>`(2, "TRULIC2107")` == false
+  - <a id="/functions/IsOverridable/verify/1/row/9"></a>`(2, "TRULIC2108")` == false
+  - <a id="/functions/IsOverridable/verify/1/row/10"></a>`(2, "TRULIC2114")` == false
+  - <a id="/functions/IsOverridable/verify/1/row/11"></a>`(2, "TRULIC2115")` == false
+  - <a id="/functions/IsOverridable/verify/1/row/12"></a>`(2, "TRULIC2116")` == false
+  - <a id="/functions/IsOverridable/verify/1/row/13"></a>`(2, "TRULIC2117")` == false
+  - <a id="/functions/IsOverridable/verify/1/row/14"></a>`(2, "TRULIC2118")` == false
+  - <a id="/functions/IsOverridable/verify/1/row/15"></a>`(2, "TRULIC2119")` == false
+  - <a id="/functions/IsOverridable/verify/1/row/16"></a>`(2, "TRULIC2120")` == false
+  - <a id="/functions/IsOverridable/verify/1/row/17"></a>`(2, "TRULIC2121")` == false
+  - <a id="/functions/IsOverridable/verify/1/row/18"></a>`(2, "TRULIC2122")` == false
+  - <a id="/functions/IsOverridable/verify/1/row/19"></a>`(3, "TRULIC3002")` == false
+  - <a id="/functions/IsOverridable/verify/1/row/20"></a>`(3, "TRULIC3011")` == false
+  - <a id="/functions/IsOverridable/verify/1/row/21"></a>`(3, "TRULIC3020")` == false
+  - <a id="/functions/IsOverridable/verify/1/row/22"></a>`(3, "TRULIC3021")` == false
+  - <a id="/functions/IsOverridable/verify/1/row/23"></a>`(3, "TRULIC3024")` == false
+  - <a id="/functions/IsOverridable/verify/1/row/24"></a>`(0, "TRULIC0001")` == false
+  - <a id="/functions/IsOverridable/verify/1/row/25"></a>`(3, "TRULIC3004")` == false
+  - <a id="/functions/IsOverridable/verify/1/row/26"></a>`(3, "TRULIC3012")` == false
+  - <a id="/functions/IsOverridable/verify/1/row/27"></a>`(3, "TRULIC3001")` == true
+  - <a id="/functions/IsOverridable/verify/1/row/28"></a>`(3, "TRULIC3019")` == true
+  - <a id="/functions/IsOverridable/verify/1/row/29"></a>`(3, "TRULIC3005")` == true
+  - <a id="/functions/IsOverridable/verify/1/row/30"></a>`(3, "TRULIC3018")` == true
+  - <a id="/functions/IsOverridable/verify/1/row/31"></a>`(3, "TRULIC3025")` == true
+  - <a id="/functions/IsOverridable/verify/1/row/32"></a>`(6, "TRULIC6006")` == true
+  - <a id="/functions/IsOverridable/verify/1/row/33"></a>`(9, "TRULIC9001")` == true
 
 **Evidence:** 15 outcomes · 15 by rows · CC 15
 
 **Mutation:** 15 variants · 15 by rows
+
+## Unions
+
+### `ConfigSeverity`
+
+A recognized trulic.json severity override value.
+
+- **`Error`**
+- **`Warning`**
+- **`Info`**
+- **`Suppressed`**
+
+### `SeverityParse`
+
+Result of parsing a trulic.json severity token (already lowercased at
+the boundary).
+
+- **`Recognized`(Value: ConfigSeverity)**
+- **`Unrecognized`**
+
+### `RenderedSeverity`
+
+Severity vocabulary a rendered diagnostic can carry.
+
+- **`Error`**
+- **`Warning`**
+- **`Info`**
+
+### `OverrideEffect`
+
+What applying an override does to a diagnostic: Suppressed drops it,
+anything else adjusts its severity.
+
+- **`Dropped`**
+- **`Adjusted`(Severity: RenderedSeverity)**
 
 ## Module evidence
 

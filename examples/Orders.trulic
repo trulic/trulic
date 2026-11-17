@@ -1,5 +1,10 @@
 module Commerce.Orders
 
+rationale {
+  An order's amount due is its total less a discount, and an unpaid draft
+  is overdue once the supplied clock passes its due date.
+}
+
 type Money: Rational
   check value >= 0.0 rejects OrderError.InvalidMoney
   verify "zero is money" {

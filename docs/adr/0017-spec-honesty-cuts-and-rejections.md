@@ -125,7 +125,18 @@ policy for futures.
 
 - `@Secret` (and any `blocks [...]`-bearing tag): sample values and verify
   literals are **always redacted** in both doc emitters, non-configurable,
-  pinned by an emitter test. The XML comments on generated C# carry no sample
+  pinned by an emitter test. A function's rule (#1384) follows the same
+  policy: a pattern matched against a hidden value, a cell that reads one,
+  and the result of a hidden return are redacted, in every rule form, in
+  every nested `match` and `table`, and in the collapsed source. A cell
+  reads a hidden value when it reads a redacting parameter, a name a
+  pattern binds at a declared field that carries a redacting tag, a tagged
+  member, or a call whose return carries one. A value at a tagged field and
+  an argument passed to a redacting parameter of the called function, as
+  the binder resolves the call, read as the placeholder, in a rule, verify
+  row, and caller quote. The declared parameter supplies protection even
+  when the caller does not import its type. A receiver fills the first parameter; named verify
+  inputs fill their declared parameters (`DocRuleDisclosureTests`, `CallerRowsTests`). The XML comments on generated C# carry no sample
   value and no verify row (#922), so they hold nothing to redact.
 - `@PII`: **rendered as-is.** Example values are authored source; the
   governance docs state the stance — treat sample values as public

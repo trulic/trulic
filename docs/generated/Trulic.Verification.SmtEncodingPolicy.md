@@ -16,6 +16,335 @@
 > the mapping (datatype encodings for unions, an element-typed sequence)
 > means changing this file.
 
+**Claims:** verified
+
+## Functions
+
+### `pure SortFamily(typeName: String): SmtSort`
+
+Sort family for a Trulic type name.
+
+Four timeline names carry an integer count. So timeline arithmetic is
+linear integer arithmetic, and it discharges (ADR-0029). `Instant` counts
+ticks from the epoch. `Duration` counts ticks. `Date` counts days from the
+epoch day. `Time` counts ticks from midnight. `CalendarDuration` and `Zone`
+fall to the default arm. Month work and zone work are not linear integer
+arithmetic.
+
+`LocalDateTime` falls to the default arm too, and that is deliberate. A
+`LocalDateTime` counts ticks, so an earlier revision gave it an `IntSort` row.
+C# converts a `System.DateTime` to a `DateTimeOffset` implicitly. That
+conversion reads `TimeZoneInfo.Local`. It shifts the value by the machine
+offset, and it throws at the top of the range. So the two names do not
+share one tick line. A proof that mixed them reported `Verified` and was
+false on a machine in another zone (#831). TRULIC2115 now refuses a
+`LocalDateTime` in an `Instant` slot, and this function still leaves the
+whole name on the uninterpreted family. Equality over it still holds, because an element of an
+uninterpreted sort carries its own value. Arithmetic and ordering refuse.
+
+Each row here is named, not derived from the scalar ABI table. The ABI
+answers which host type carries a value. This function answers whether the
+encoder has arithmetic for it. `Zone` holds an ABI row and no arithmetic.
+
+**Rule:** cases of `typeName`
+
+| case | result | shown by |
+|---|---|---|
+| `"Integer"` | `SmtSort.IntSort` | ["Sort classification", row 1](Trulic.Verification.SmtEncodingPolicy.md#/functions/SortFamily/verify/1/row/1), ["Numeric and boolean names reach a primitive sort", row 1](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/2/row/1) |
+| `"Boolean"` | `SmtSort.BoolSort` | ["Sort classification", row 2](Trulic.Verification.SmtEncodingPolicy.md#/functions/SortFamily/verify/1/row/2), ["Numeric and boolean names reach a primitive sort", row 3](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/2/row/3) |
+| `"Decimal"` | `SmtSort.RealSort` | ["Sort classification", row 3](Trulic.Verification.SmtEncodingPolicy.md#/functions/SortFamily/verify/1/row/3), ["Numeric and boolean names reach a primitive sort", row 2](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/2/row/2) |
+| `"Rational"` | `SmtSort.RealSort` | ["Sort classification", row 4](Trulic.Verification.SmtEncodingPolicy.md#/functions/SortFamily/verify/1/row/4) |
+| `"List"` | `SmtSort.SeqSort` | ["Declared equality by declaration kind", row 5](Trulic.Verification.SmtEncodingPolicy.md#/functions/EqualityEncodingFor/verify/1/row/5), ["Sort classification", row 7](Trulic.Verification.SmtEncodingPolicy.md#/functions/SortFamily/verify/1/row/7), ["Containers, envelopes, unions and type parameters refuse", row 1](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/1) |
+| `"Instant"` | `SmtSort.IntSort` | ["The timeline names count, so they reach the Int sort", row 1](Trulic.Verification.SmtEncodingPolicy.md#/functions/SortFamily/verify/2/row/1) |
+| `"Duration"` | `SmtSort.IntSort` | ["The timeline names count, so they reach the Int sort", row 2](Trulic.Verification.SmtEncodingPolicy.md#/functions/SortFamily/verify/2/row/2) |
+| `"Date"` | `SmtSort.IntSort` | ["The timeline names count, so they reach the Int sort", row 3](Trulic.Verification.SmtEncodingPolicy.md#/functions/SortFamily/verify/2/row/3) |
+| `"Time"` | `SmtSort.IntSort` | ["The timeline names count, so they reach the Int sort", row 4](Trulic.Verification.SmtEncodingPolicy.md#/functions/SortFamily/verify/2/row/4) |
+| `_` | `SmtSort.Uninterpreted` | ["Calendar, zone and datetime work is not linear, so it refuses", row 1](Trulic.Verification.SmtEncodingPolicy.md#/functions/SortFamily/verify/3/row/1), ["Calendar, zone and datetime work is not linear, so it refuses", row 2](Trulic.Verification.SmtEncodingPolicy.md#/functions/SortFamily/verify/3/row/2), ["Calendar, zone and datetime work is not linear, so it refuses", row 3](Trulic.Verification.SmtEncodingPolicy.md#/functions/SortFamily/verify/3/row/3), ["Calendar, zone and datetime work is not linear, so it refuses", row 4](Trulic.Verification.SmtEncodingPolicy.md#/functions/SortFamily/verify/3/row/4), ["Calendar, zone and datetime work is not linear, so it refuses", row 5](Trulic.Verification.SmtEncodingPolicy.md#/functions/SortFamily/verify/3/row/5), ["Sort classification", row 5](Trulic.Verification.SmtEncodingPolicy.md#/functions/SortFamily/verify/1/row/5), ["Sort classification", row 6](Trulic.Verification.SmtEncodingPolicy.md#/functions/SortFamily/verify/1/row/6), ["Sort classification", row 8](Trulic.Verification.SmtEncodingPolicy.md#/functions/SortFamily/verify/1/row/8), ["Containers, envelopes, unions and type parameters refuse", row 2](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/2), ["Containers, envelopes, unions and type parameters refuse", row 3](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/3), ["Containers, envelopes, unions and type parameters refuse", row 4](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/4), ["Containers, envelopes, unions and type parameters refuse", row 5](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/5), ["Containers, envelopes, unions and type parameters refuse", row 6](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/6), ["Containers, envelopes, unions and type parameters refuse", row 7](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/7), ["Containers, envelopes, unions and type parameters refuse", row 8](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/8) |
+
+**Verified behaviors:**
+
+- **Sort classification** _[verified]_
+  - <a id="/functions/SortFamily/verify/1/row/1"></a>`"Integer"` == SmtSort.IntSort
+  - <a id="/functions/SortFamily/verify/1/row/2"></a>`"Boolean"` == SmtSort.BoolSort
+  - <a id="/functions/SortFamily/verify/1/row/3"></a>`"Decimal"` == SmtSort.RealSort
+  - <a id="/functions/SortFamily/verify/1/row/4"></a>`"Rational"` == SmtSort.RealSort
+  - <a id="/functions/SortFamily/verify/1/row/5"></a>`"String"` == SmtSort.Uninterpreted
+  - <a id="/functions/SortFamily/verify/1/row/6"></a>`"Invoice"` == SmtSort.Uninterpreted
+  - <a id="/functions/SortFamily/verify/1/row/7"></a>`"List"` == SmtSort.SeqSort
+  - <a id="/functions/SortFamily/verify/1/row/8"></a>`"Map"` == SmtSort.Uninterpreted
+- **The timeline names count, so they reach the Int sort** _[verified]_
+  - <a id="/functions/SortFamily/verify/2/row/1"></a>`"Instant"` == SmtSort.IntSort
+  - <a id="/functions/SortFamily/verify/2/row/2"></a>`"Duration"` == SmtSort.IntSort
+  - <a id="/functions/SortFamily/verify/2/row/3"></a>`"Date"` == SmtSort.IntSort
+  - <a id="/functions/SortFamily/verify/2/row/4"></a>`"Time"` == SmtSort.IntSort
+- **Calendar, zone and datetime work is not linear, so it refuses** _[verified]_
+  - <a id="/functions/SortFamily/verify/3/row/1"></a>`"CalendarShiftFault"` == SmtSort.Uninterpreted
+  - <a id="/functions/SortFamily/verify/3/row/2"></a>`"CalendarDuration"` == SmtSort.Uninterpreted
+  - <a id="/functions/SortFamily/verify/3/row/3"></a>`"Zone"` == SmtSort.Uninterpreted
+  - <a id="/functions/SortFamily/verify/3/row/4"></a>`"DayOfWeek"` == SmtSort.Uninterpreted
+  - <a id="/functions/SortFamily/verify/3/row/5"></a>`"LocalDateTime"` == SmtSort.Uninterpreted
+
+**Evidence:** 10 outcomes · 10 by rows · CC 10
+
+**Mutation:** 10 variants · 10 by rows
+
+### `pure EqualityEncodingFor(typeName: String, declared: TypeDeclKind): EqualityEncoding`
+
+Declared equality for a type name at an SMT equality site. A shape
+compares field-wise, an entity by its identity projection, and a name
+whose declared equality this module cannot read refuses. The built-in
+scalar table is reached only for a name nothing declares — deciding by
+name alone would let a hidden entity or a trait borrow the exact `=` of a
+same-named built-in.
+
+**Rule:** cases of `declared`
+
+| case | result | shown by |
+|---|---|---|
+| `TypeDeclKind.ShapeType` | `EqualityEncoding.ByFields` | ["Declared equality by declaration kind", row 1](Trulic.Verification.SmtEncodingPolicy.md#/functions/EqualityEncodingFor/verify/1/row/1) |
+| `TypeDeclKind.EntityType` | `EqualityEncoding.ByIdentity` | ["Declared equality by declaration kind", row 2](Trulic.Verification.SmtEncodingPolicy.md#/functions/EqualityEncodingFor/verify/1/row/2) |
+| `TypeDeclKind.NonAggregate` | `EqualityEncoding.Inexpressible` | ["A declared name never reaches the built-in scalar table", row 1](Trulic.Verification.SmtEncodingPolicy.md#/functions/EqualityEncodingFor/verify/2/row/1) |
+| `TypeDeclKind.Hidden` | `EqualityEncoding.Inexpressible` | ["A declared name never reaches the built-in scalar table", row 2](Trulic.Verification.SmtEncodingPolicy.md#/functions/EqualityEncodingFor/verify/2/row/2) |
+| `TypeDeclKind.Ambiguous` | `EqualityEncoding.Inexpressible` | ["Declared equality by declaration kind", row 3](Trulic.Verification.SmtEncodingPolicy.md#/functions/EqualityEncodingFor/verify/1/row/3) |
+| `TypeDeclKind.Undeclared` | `UndeclaredEquality(typeName)` | ["Declared equality by declaration kind", row 4](Trulic.Verification.SmtEncodingPolicy.md#/functions/EqualityEncodingFor/verify/1/row/4), ["Declared equality by declaration kind", row 5](Trulic.Verification.SmtEncodingPolicy.md#/functions/EqualityEncodingFor/verify/1/row/5) |
+
+**Verified behaviors:**
+
+- **Declared equality by declaration kind** _[verified]_
+  - <a id="/functions/EqualityEncodingFor/verify/1/row/1"></a>`("Order", TypeDeclKind.ShapeType)` == EqualityEncoding.ByFields
+  - <a id="/functions/EqualityEncodingFor/verify/1/row/2"></a>`("Customer", TypeDeclKind.EntityType)` == EqualityEncoding.ByIdentity
+  - <a id="/functions/EqualityEncodingFor/verify/1/row/3"></a>`("Order", TypeDeclKind.Ambiguous)` == EqualityEncoding.Inexpressible
+  - <a id="/functions/EqualityEncodingFor/verify/1/row/4"></a>`("String", TypeDeclKind.Undeclared)` == EqualityEncoding.ByValue
+  - <a id="/functions/EqualityEncodingFor/verify/1/row/5"></a>`("List", TypeDeclKind.Undeclared)` == EqualityEncoding.Inexpressible
+- **A declared name never reaches the built-in scalar table** _[verified]_
+  - <a id="/functions/EqualityEncodingFor/verify/2/row/1"></a>`("Email", TypeDeclKind.NonAggregate)` == EqualityEncoding.Inexpressible
+  - <a id="/functions/EqualityEncodingFor/verify/2/row/2"></a>`("Sku", TypeDeclKind.Hidden)` == EqualityEncoding.Inexpressible
+
+**Evidence:** 6 outcomes · 6 by rows · CC 6
+
+**Mutation:** 5 variants · 5 by rows
+
+### `pure UndeclaredEquality(typeName: String): EqualityEncoding`
+
+Equality for a name nothing in the parsed module set declares: the
+built-in opaque scalars carry their value in the sort element, everything
+else falls to its sort family.
+
+**Rule:** cases of `typeName`
+
+| case | result | shown by |
+|---|---|---|
+| `"String"` | `EqualityEncoding.ByValue` | ["Declared equality by declaration kind", row 4](Trulic.Verification.SmtEncodingPolicy.md#/functions/EqualityEncodingFor/verify/1/row/4), ["Opaque scalars compare by value", row 1](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/1/row/1) |
+| `"Uuid"` | `EqualityEncoding.ByValue` | ["Opaque scalars compare by value", row 2](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/1/row/2) |
+| `"Date"` | `EqualityEncoding.ByValue` | ["Opaque scalars compare by value", row 3](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/1/row/3) |
+| `"Time"` | `EqualityEncoding.ByValue` | ["Opaque scalars compare by value", row 4](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/1/row/4) |
+| `"Instant"` | `EqualityEncoding.ByValue` | ["Opaque scalars compare by value", row 5](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/1/row/5) |
+| `"LocalDateTime"` | `EqualityEncoding.ByValue` | ["Opaque scalars compare by value", row 6](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/1/row/6) |
+| `"Duration"` | `EqualityEncoding.ByValue` | ["Opaque scalars compare by value", row 7](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/1/row/7) |
+| `"Bytes"` | `EqualityEncoding.ByValue` | ["Opaque scalars compare by value", row 8](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/1/row/8) |
+| `"Zone"` | `EqualityEncoding.ByValue` | ["Opaque scalars compare by value", row 9](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/1/row/9) |
+| `"CalendarDuration"` | `EqualityEncoding.ByValue` | ["Opaque scalars compare by value", row 10](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/1/row/10) |
+| `_` | `PrimitiveEquality(SortFamily(typeName))` | ["Declared equality by declaration kind", row 5](Trulic.Verification.SmtEncodingPolicy.md#/functions/EqualityEncodingFor/verify/1/row/5), ["Containers, envelopes, unions and type parameters refuse", row 1](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/1), ["Containers, envelopes, unions and type parameters refuse", row 2](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/2), ["Containers, envelopes, unions and type parameters refuse", row 3](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/3), ["Containers, envelopes, unions and type parameters refuse", row 4](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/4), ["Containers, envelopes, unions and type parameters refuse", row 5](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/5), ["Containers, envelopes, unions and type parameters refuse", row 6](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/6), ["Containers, envelopes, unions and type parameters refuse", row 7](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/7), ["Containers, envelopes, unions and type parameters refuse", row 8](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/8), ["Numeric and boolean names reach a primitive sort", row 1](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/2/row/1), ["Numeric and boolean names reach a primitive sort", row 2](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/2/row/2), ["Numeric and boolean names reach a primitive sort", row 3](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/2/row/3) |
+
+**Verified behaviors:**
+
+- **Opaque scalars compare by value** _[verified]_
+  - <a id="/functions/UndeclaredEquality/verify/1/row/1"></a>`"String"` == EqualityEncoding.ByValue
+  - <a id="/functions/UndeclaredEquality/verify/1/row/2"></a>`"Uuid"` == EqualityEncoding.ByValue
+  - <a id="/functions/UndeclaredEquality/verify/1/row/3"></a>`"Date"` == EqualityEncoding.ByValue
+  - <a id="/functions/UndeclaredEquality/verify/1/row/4"></a>`"Time"` == EqualityEncoding.ByValue
+  - <a id="/functions/UndeclaredEquality/verify/1/row/5"></a>`"Instant"` == EqualityEncoding.ByValue
+  - <a id="/functions/UndeclaredEquality/verify/1/row/6"></a>`"LocalDateTime"` == EqualityEncoding.ByValue
+  - <a id="/functions/UndeclaredEquality/verify/1/row/7"></a>`"Duration"` == EqualityEncoding.ByValue
+  - <a id="/functions/UndeclaredEquality/verify/1/row/8"></a>`"Bytes"` == EqualityEncoding.ByValue
+  - <a id="/functions/UndeclaredEquality/verify/1/row/9"></a>`"Zone"` == EqualityEncoding.ByValue
+  - <a id="/functions/UndeclaredEquality/verify/1/row/10"></a>`"CalendarDuration"` == EqualityEncoding.ByValue
+- **Numeric and boolean names reach a primitive sort** _[verified]_
+  - <a id="/functions/UndeclaredEquality/verify/2/row/1"></a>`"Integer"` == EqualityEncoding.ByValue
+  - <a id="/functions/UndeclaredEquality/verify/2/row/2"></a>`"Decimal"` == EqualityEncoding.ByValue
+  - <a id="/functions/UndeclaredEquality/verify/2/row/3"></a>`"Boolean"` == EqualityEncoding.ByValue
+- **Containers, envelopes, unions and type parameters refuse** _[verified]_
+  - <a id="/functions/UndeclaredEquality/verify/3/row/1"></a>`"List"` == EqualityEncoding.Inexpressible
+  - <a id="/functions/UndeclaredEquality/verify/3/row/2"></a>`"Map"` == EqualityEncoding.Inexpressible
+  - <a id="/functions/UndeclaredEquality/verify/3/row/3"></a>`"Option"` == EqualityEncoding.Inexpressible
+  - <a id="/functions/UndeclaredEquality/verify/3/row/4"></a>`"Result"` == EqualityEncoding.Inexpressible
+  - <a id="/functions/UndeclaredEquality/verify/3/row/5"></a>`"OrderStatus"` == EqualityEncoding.Inexpressible
+  - <a id="/functions/UndeclaredEquality/verify/3/row/6"></a>`"DayOfWeek"` == EqualityEncoding.Inexpressible
+  - <a id="/functions/UndeclaredEquality/verify/3/row/7"></a>`"CalendarShiftFault"` == EqualityEncoding.Inexpressible
+  - <a id="/functions/UndeclaredEquality/verify/3/row/8"></a>`"T"` == EqualityEncoding.Inexpressible
+
+**Evidence:** 11 outcomes · 11 by rows · CC 11
+
+**Mutation:** 10 variants · 10 by rows
+
+### `pure PrimitiveEquality(sort: SmtSort): EqualityEncoding`
+
+A name that reaches a primitive sort carries its value in that sort, so
+`=` is exact. A name left on the uninterpreted family is a container,
+envelope, union, trait, or type parameter whose declared equality the
+encoder has no fields to expand.
+
+A sequence is the third case: it carries length and slicing, and NOT
+equality. Z3 would happily equate two sequences of the same sort, and the
+element sort is opaque and shared, so that answer would relate two lists
+whose Trulic types differ. Refusing keeps the sort change to the claims it
+was made for (#729, ADR-0028).
+
+**Rule:** cases of `sort`
+
+| case | result | shown by |
+|---|---|---|
+| `SmtSort.IntSort` | `EqualityEncoding.ByValue` | ["Primitive sorts compare by value", row 1](Trulic.Verification.SmtEncodingPolicy.md#/functions/PrimitiveEquality/verify/1/row/1), ["Numeric and boolean names reach a primitive sort", row 1](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/2/row/1) |
+| `SmtSort.RealSort` | `EqualityEncoding.ByValue` | ["Primitive sorts compare by value", row 2](Trulic.Verification.SmtEncodingPolicy.md#/functions/PrimitiveEquality/verify/1/row/2), ["Numeric and boolean names reach a primitive sort", row 2](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/2/row/2) |
+| `SmtSort.BoolSort` | `EqualityEncoding.ByValue` | ["Primitive sorts compare by value", row 3](Trulic.Verification.SmtEncodingPolicy.md#/functions/PrimitiveEquality/verify/1/row/3), ["Numeric and boolean names reach a primitive sort", row 3](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/2/row/3) |
+| `SmtSort.SeqSort` | `EqualityEncoding.Inexpressible` | ["Declared equality by declaration kind", row 5](Trulic.Verification.SmtEncodingPolicy.md#/functions/EqualityEncodingFor/verify/1/row/5), ["Primitive sorts compare by value", row 5](Trulic.Verification.SmtEncodingPolicy.md#/functions/PrimitiveEquality/verify/1/row/5), ["Containers, envelopes, unions and type parameters refuse", row 1](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/1) |
+| `SmtSort.Uninterpreted` | `EqualityEncoding.Inexpressible` | ["Primitive sorts compare by value", row 4](Trulic.Verification.SmtEncodingPolicy.md#/functions/PrimitiveEquality/verify/1/row/4), ["Containers, envelopes, unions and type parameters refuse", row 2](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/2), ["Containers, envelopes, unions and type parameters refuse", row 3](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/3), ["Containers, envelopes, unions and type parameters refuse", row 4](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/4), ["Containers, envelopes, unions and type parameters refuse", row 5](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/5), ["Containers, envelopes, unions and type parameters refuse", row 6](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/6), ["Containers, envelopes, unions and type parameters refuse", row 7](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/7), ["Containers, envelopes, unions and type parameters refuse", row 8](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/8) |
+
+**Verified behaviors:**
+
+- **Primitive sorts compare by value** _[verified]_
+  - <a id="/functions/PrimitiveEquality/verify/1/row/1"></a>`SmtSort.IntSort` == EqualityEncoding.ByValue
+  - <a id="/functions/PrimitiveEquality/verify/1/row/2"></a>`SmtSort.RealSort` == EqualityEncoding.ByValue
+  - <a id="/functions/PrimitiveEquality/verify/1/row/3"></a>`SmtSort.BoolSort` == EqualityEncoding.ByValue
+  - <a id="/functions/PrimitiveEquality/verify/1/row/4"></a>`SmtSort.Uninterpreted` == EqualityEncoding.Inexpressible
+  - <a id="/functions/PrimitiveEquality/verify/1/row/5"></a>`SmtSort.SeqSort` == EqualityEncoding.Inexpressible
+
+**Evidence:** 5 outcomes · 5 by rows · CC 5
+
+**Mutation:** 5 variants · 5 by rows
+
+### `pure CanCarrySlotObligation(slotSort: SmtSort, termIsWholeNumber: Boolean): Boolean`
+
+Whether a term bound into a declared slot can carry that slot's runtime
+WIDTH obligation (ADR-0009). An integer slot's obligation can only be
+recorded against a whole-number term: a wider term records no width, so the
+arithmetic reading that slot raises no width obligation at all.
+
+Every other slot family answers TRUE, and loses nothing by it: only an
+integer slot has a width to lose, so there is no obligation for a non-Int
+slot to block. A Decimal result does carry an obligation, against the
+type's value bound rather than a width, and the encoder records that one
+from the RESULT's sort without asking here (#910).
+
+**Rule:** cases of `slotSort`
+
+| case | result | shown by |
+|---|---|---|
+| `SmtSort.IntSort` | `termIsWholeNumber` | ["An integer slot records its obligation only against a whole number", row 1](Trulic.Verification.SmtEncodingPolicy.md#/functions/CanCarrySlotObligation/verify/1/row/1), ["An integer slot records its obligation only against a whole number", row 2](Trulic.Verification.SmtEncodingPolicy.md#/functions/CanCarrySlotObligation/verify/1/row/2) |
+| `SmtSort.RealSort` | `true` | ["Every other slot family carries no width obligation to lose", row 1](Trulic.Verification.SmtEncodingPolicy.md#/functions/CanCarrySlotObligation/verify/2/row/1), ["Every other slot family carries no width obligation to lose", row 2](Trulic.Verification.SmtEncodingPolicy.md#/functions/CanCarrySlotObligation/verify/2/row/2) |
+| `SmtSort.BoolSort` | `true` | ["Every other slot family carries no width obligation to lose", row 3](Trulic.Verification.SmtEncodingPolicy.md#/functions/CanCarrySlotObligation/verify/2/row/3), ["Every other slot family carries no width obligation to lose", row 4](Trulic.Verification.SmtEncodingPolicy.md#/functions/CanCarrySlotObligation/verify/2/row/4) |
+| `SmtSort.SeqSort` | `true` | ["Every other slot family carries no width obligation to lose", row 5](Trulic.Verification.SmtEncodingPolicy.md#/functions/CanCarrySlotObligation/verify/2/row/5), ["Every other slot family carries no width obligation to lose", row 6](Trulic.Verification.SmtEncodingPolicy.md#/functions/CanCarrySlotObligation/verify/2/row/6) |
+| `SmtSort.Uninterpreted` | `true` | ["Every other slot family carries no width obligation to lose", row 7](Trulic.Verification.SmtEncodingPolicy.md#/functions/CanCarrySlotObligation/verify/2/row/7), ["Every other slot family carries no width obligation to lose", row 8](Trulic.Verification.SmtEncodingPolicy.md#/functions/CanCarrySlotObligation/verify/2/row/8) |
+
+**Verified behaviors:**
+
+- **An integer slot records its obligation only against a whole number** _[verified]_
+  - <a id="/functions/CanCarrySlotObligation/verify/1/row/1"></a>`(SmtSort.IntSort, true)` == true
+  - <a id="/functions/CanCarrySlotObligation/verify/1/row/2"></a>`(SmtSort.IntSort, false)` == false
+- **Every other slot family carries no width obligation to lose** _[verified]_
+  - <a id="/functions/CanCarrySlotObligation/verify/2/row/1"></a>`(SmtSort.RealSort, false)` == true
+  - <a id="/functions/CanCarrySlotObligation/verify/2/row/2"></a>`(SmtSort.RealSort, true)` == true
+  - <a id="/functions/CanCarrySlotObligation/verify/2/row/3"></a>`(SmtSort.BoolSort, false)` == true
+  - <a id="/functions/CanCarrySlotObligation/verify/2/row/4"></a>`(SmtSort.BoolSort, true)` == true
+  - <a id="/functions/CanCarrySlotObligation/verify/2/row/5"></a>`(SmtSort.SeqSort, false)` == true
+  - <a id="/functions/CanCarrySlotObligation/verify/2/row/6"></a>`(SmtSort.SeqSort, true)` == true
+  - <a id="/functions/CanCarrySlotObligation/verify/2/row/7"></a>`(SmtSort.Uninterpreted, false)` == true
+  - <a id="/functions/CanCarrySlotObligation/verify/2/row/8"></a>`(SmtSort.Uninterpreted, true)` == true
+
+**Evidence:** 5 outcomes · 5 by rows · CC 5
+
+**Mutation:** 4 variants · 4 by rows
+
+### `pure RefusalOwnershipOf(cause: RefusalCause): RefusalOwnership`
+
+Which side of the boundary a refusal cause sits on.
+
+Every missing encoding is the encoder's: an expression form with no case, a
+member with no terms to work over, and a column sort with no datatype. The
+language-intended causes cover civil conversion and unproved checked
+arithmetic definedness. Exact fractional arithmetic has no storage-rounding
+refusal; explicit conversions retain their representability obligations.
+
+**Rule:** cases of `cause`
+
+| case | result | shown by |
+|---|---|---|
+| `CivilConversion` | `RefusalOwnership.LanguageIntended` | ["The language intends an answer a wider encoder would make wrong", row 1](Trulic.Verification.SmtEncodingPolicy.md#/functions/RefusalOwnershipOf/verify/3/row/1) |
+| `DefectFreedomUnproven` | `RefusalOwnership.LanguageIntended` | ["The language intends an answer a wider encoder would make wrong", row 2](Trulic.Verification.SmtEncodingPolicy.md#/functions/RefusalOwnershipOf/verify/3/row/2) |
+| `UnencodedMatchExpression` | `RefusalOwnership.EncoderOwned` | ["A missing expression case is the encoder's", row 1](Trulic.Verification.SmtEncodingPolicy.md#/functions/RefusalOwnershipOf/verify/1/row/1) |
+| `UnencodedExpressionForm` | `RefusalOwnership.EncoderOwned` | ["A missing expression case is the encoder's", row 2](Trulic.Verification.SmtEncodingPolicy.md#/functions/RefusalOwnershipOf/verify/1/row/2) |
+| `OpaqueEquality` | `RefusalOwnership.EncoderOwned` | ["A missing expression case is the encoder's", row 4](Trulic.Verification.SmtEncodingPolicy.md#/functions/RefusalOwnershipOf/verify/1/row/4) |
+| `UnencodedCall` | `RefusalOwnership.EncoderOwned` | ["A missing expression case is the encoder's", row 3](Trulic.Verification.SmtEncodingPolicy.md#/functions/RefusalOwnershipOf/verify/1/row/3) |
+| `UnencodedStringMember` | `RefusalOwnership.EncoderOwned` | ["A missing collection or string encoding is the encoder's", row 1](Trulic.Verification.SmtEncodingPolicy.md#/functions/RefusalOwnershipOf/verify/2/row/1) |
+| `UnencodedListMember` | `RefusalOwnership.EncoderOwned` | ["A missing collection or string encoding is the encoder's", row 2](Trulic.Verification.SmtEncodingPolicy.md#/functions/RefusalOwnershipOf/verify/2/row/2) |
+| `UnencodedMapMember` | `RefusalOwnership.EncoderOwned` | ["A missing collection or string encoding is the encoder's", row 3](Trulic.Verification.SmtEncodingPolicy.md#/functions/RefusalOwnershipOf/verify/2/row/3) |
+| `UnencodedCollectionMember` | `RefusalOwnership.EncoderOwned` | ["A missing collection or string encoding is the encoder's", row 4](Trulic.Verification.SmtEncodingPolicy.md#/functions/RefusalOwnershipOf/verify/2/row/4) |
+| `UnencodedCapabilityInput` | `RefusalOwnership.EncoderOwned` | ["A missing collection or string encoding is the encoder's", row 5](Trulic.Verification.SmtEncodingPolicy.md#/functions/RefusalOwnershipOf/verify/2/row/5) |
+| `UnencodableTableColumn` | `RefusalOwnership.EncoderOwned` | ["A missing collection or string encoding is the encoder's", row 6](Trulic.Verification.SmtEncodingPolicy.md#/functions/RefusalOwnershipOf/verify/2/row/6) |
+| `StringRefinementBeyondEquality` | `RefusalOwnership.EncoderOwned` | ["A missing collection or string encoding is the encoder's", row 7](Trulic.Verification.SmtEncodingPolicy.md#/functions/RefusalOwnershipOf/verify/2/row/7) |
+
+**Verified behaviors:**
+
+- **A missing expression case is the encoder's** _[verified]_
+  - <a id="/functions/RefusalOwnershipOf/verify/1/row/1"></a>`RefusalCause.UnencodedMatchExpression` == RefusalOwnership.EncoderOwned
+  - <a id="/functions/RefusalOwnershipOf/verify/1/row/2"></a>`RefusalCause.UnencodedExpressionForm` == RefusalOwnership.EncoderOwned
+  - <a id="/functions/RefusalOwnershipOf/verify/1/row/3"></a>`RefusalCause.UnencodedCall` == RefusalOwnership.EncoderOwned
+  - <a id="/functions/RefusalOwnershipOf/verify/1/row/4"></a>`RefusalCause.OpaqueEquality` == RefusalOwnership.EncoderOwned
+- **A missing collection or string encoding is the encoder's** _[verified]_
+  - <a id="/functions/RefusalOwnershipOf/verify/2/row/1"></a>`RefusalCause.UnencodedStringMember` == RefusalOwnership.EncoderOwned
+  - <a id="/functions/RefusalOwnershipOf/verify/2/row/2"></a>`RefusalCause.UnencodedListMember` == RefusalOwnership.EncoderOwned
+  - <a id="/functions/RefusalOwnershipOf/verify/2/row/3"></a>`RefusalCause.UnencodedMapMember` == RefusalOwnership.EncoderOwned
+  - <a id="/functions/RefusalOwnershipOf/verify/2/row/4"></a>`RefusalCause.UnencodedCollectionMember` == RefusalOwnership.EncoderOwned
+  - <a id="/functions/RefusalOwnershipOf/verify/2/row/5"></a>`RefusalCause.UnencodedCapabilityInput` == RefusalOwnership.EncoderOwned
+  - <a id="/functions/RefusalOwnershipOf/verify/2/row/6"></a>`RefusalCause.UnencodableTableColumn` == RefusalOwnership.EncoderOwned
+  - <a id="/functions/RefusalOwnershipOf/verify/2/row/7"></a>`RefusalCause.StringRefinementBeyondEquality` == RefusalOwnership.EncoderOwned
+- **The language intends an answer a wider encoder would make wrong** _[verified]_
+  - <a id="/functions/RefusalOwnershipOf/verify/3/row/1"></a>`RefusalCause.CivilConversion` == RefusalOwnership.LanguageIntended
+  - <a id="/functions/RefusalOwnershipOf/verify/3/row/2"></a>`RefusalCause.DefectFreedomUnproven` == RefusalOwnership.LanguageIntended
+
+**Evidence:** 13 outcomes · 13 by rows · CC 13
+
+**Mutation:** 13 variants · 13 by rows
+
+### `pure HasDecimalDomain(typeName: String): Boolean`
+
+A runtime Decimal representation carries bounds; Rational arithmetic does not.
+
+**Rule:** `typeName == "Decimal"`
+
+**Verified behaviors:**
+
+- **representation bounds** _[verified]_
+  - `"Decimal"` == true
+  - `"Rational"` == false
+  - `"Integer"` == false
+
+**Evidence:** no decision · CC 1
+
+**Mutation:** 1 variants · 1 by rows
+
+### `pure SizeHasHostWidth(receiver: String, member: String): Boolean`
+
+Supplied host collections and text expose a signed 32-bit length.
+
+**Rule:** `member == "Length" && (receiver == "String" || receiver == "Bytes" || receiver == "List" || receiver == "Map" || receiver == "Set")`
+
+**Verified behaviors:**
+
+- **size projection ownership** _[verified]_
+  - `(receiver: "String", member: "Length")` == true
+  - `(receiver: "Bytes", member: "Length")` == true
+  - `(receiver: "List", member: "Length")` == true
+  - `(receiver: "Map", member: "Length")` == true
+  - `(receiver: "Set", member: "Length")` == true
+  - `(receiver: "Wallet", member: "Length")` == false
+  - `(receiver: "Rational", member: "Length")` == false
+  - `(receiver: "String", member: "Value")` == false
+
+**Evidence:** no decision · CC 1
+
+**Mutation:** 12 variants · 12 by rows
+
 ## Unions
 
 ### `SmtSort`
@@ -90,249 +419,6 @@ that kind rather than that the census cannot see it.
 - **`StringRefinementBeyondEquality`** — A `String` column carries a refinement the string-hybrid solver cannot state. It states equality and membership over string literals, and `.Length` against an integer literal; what remains is format (`matches`), prefix and suffix tests, ordering between strings, a comparison against a non-literal, and any relation between two string columns. The string theory closes those.
 - **`CivilConversion`** — Reading a civil component off a temporal value. Civil conversion reads a table of calendar and zone rules, which is not linear integer arithmetic, so no term over the count the value encodes as gives the component (ADR-0029).
 - **`DefectFreedomUnproven`** — An arithmetic intermediate can leave its runtime width over the quantified domain, so `Verified` cannot promise defect-freedom (ADR-0009). The author bounds the domain with a `where` clause or a `check`.
-
-## Functions
-
-### `pure SortFamily(typeName: String): SmtSort`
-
-Sort family for a Trulic type name.
-
-Four timeline names carry an integer count. So timeline arithmetic is
-linear integer arithmetic, and it discharges (ADR-0029). `Instant` counts
-ticks from the epoch. `Duration` counts ticks. `Date` counts days from the
-epoch day. `Time` counts ticks from midnight. `CalendarDuration` and `Zone`
-fall to the default arm. Month work and zone work are not linear integer
-arithmetic.
-
-`LocalDateTime` falls to the default arm too, and that is deliberate. A
-`LocalDateTime` counts ticks, so an earlier revision gave it an `IntSort` row.
-C# converts a `System.DateTime` to a `DateTimeOffset` implicitly. That
-conversion reads `TimeZoneInfo.Local`. It shifts the value by the machine
-offset, and it throws at the top of the range. So the two names do not
-share one tick line. A proof that mixed them reported `Verified` and was
-false on a machine in another zone (#831). TRULIC2115 now refuses a
-`LocalDateTime` in an `Instant` slot, and this function still leaves the
-whole name on the uninterpreted family. Equality over it still holds, because an element of an
-uninterpreted sort carries its own value. Arithmetic and ordering refuse.
-
-Each row here is named, not derived from the scalar ABI table. The ABI
-answers which host type carries a value. This function answers whether the
-encoder has arithmetic for it. `Zone` holds an ABI row and no arithmetic.
-
-**Verified behaviors:**
-
-- **Sort classification** _[verified]_
-  - `"Integer"` == SmtSort.IntSort
-  - `"Boolean"` == SmtSort.BoolSort
-  - `"Decimal"` == SmtSort.RealSort
-  - `"Rational"` == SmtSort.RealSort
-  - `"String"` == SmtSort.Uninterpreted
-  - `"Invoice"` == SmtSort.Uninterpreted
-  - `"List"` == SmtSort.SeqSort
-  - `"Map"` == SmtSort.Uninterpreted
-- **The timeline names count, so they reach the Int sort** _[verified]_
-  - `"Instant"` == SmtSort.IntSort
-  - `"Duration"` == SmtSort.IntSort
-  - `"Date"` == SmtSort.IntSort
-  - `"Time"` == SmtSort.IntSort
-- **Calendar, zone and datetime work is not linear, so it refuses** _[verified]_
-  - `"CalendarShiftFault"` == SmtSort.Uninterpreted
-  - `"CalendarDuration"` == SmtSort.Uninterpreted
-  - `"Zone"` == SmtSort.Uninterpreted
-  - `"DayOfWeek"` == SmtSort.Uninterpreted
-  - `"LocalDateTime"` == SmtSort.Uninterpreted
-
-**Evidence:** 10 outcomes · 10 by rows · CC 10
-
-**Mutation:** 10 variants · 10 by rows
-
-### `pure EqualityEncodingFor(typeName: String, declared: TypeDeclKind): EqualityEncoding`
-
-Declared equality for a type name at an SMT equality site. A shape
-compares field-wise, an entity by its identity projection, and a name
-whose declared equality this module cannot read refuses. The built-in
-scalar table is reached only for a name nothing declares — deciding by
-name alone would let a hidden entity or a trait borrow the exact `=` of a
-same-named built-in.
-
-**Verified behaviors:**
-
-- **Declared equality by declaration kind** _[verified]_
-  - `("Order", TypeDeclKind.ShapeType)` == EqualityEncoding.ByFields
-  - `("Customer", TypeDeclKind.EntityType)` == EqualityEncoding.ByIdentity
-  - `("Order", TypeDeclKind.Ambiguous)` == EqualityEncoding.Inexpressible
-  - `("String", TypeDeclKind.Undeclared)` == EqualityEncoding.ByValue
-  - `("List", TypeDeclKind.Undeclared)` == EqualityEncoding.Inexpressible
-- **A declared name never reaches the built-in scalar table** _[verified]_
-  - `("Email", TypeDeclKind.NonAggregate)` == EqualityEncoding.Inexpressible
-  - `("Sku", TypeDeclKind.Hidden)` == EqualityEncoding.Inexpressible
-
-**Evidence:** 6 outcomes · 6 by rows · CC 6
-
-**Mutation:** 5 variants · 5 by rows
-
-### `pure UndeclaredEquality(typeName: String): EqualityEncoding`
-
-Equality for a name nothing in the parsed module set declares: the
-built-in opaque scalars carry their value in the sort element, everything
-else falls to its sort family.
-
-**Verified behaviors:**
-
-- **Opaque scalars compare by value** _[verified]_
-  - `"String"` == EqualityEncoding.ByValue
-  - `"Uuid"` == EqualityEncoding.ByValue
-  - `"Date"` == EqualityEncoding.ByValue
-  - `"Time"` == EqualityEncoding.ByValue
-  - `"Instant"` == EqualityEncoding.ByValue
-  - `"LocalDateTime"` == EqualityEncoding.ByValue
-  - `"Duration"` == EqualityEncoding.ByValue
-  - `"Bytes"` == EqualityEncoding.ByValue
-  - `"Zone"` == EqualityEncoding.ByValue
-  - `"CalendarDuration"` == EqualityEncoding.ByValue
-- **Numeric and boolean names reach a primitive sort** _[verified]_
-  - `"Integer"` == EqualityEncoding.ByValue
-  - `"Decimal"` == EqualityEncoding.ByValue
-  - `"Boolean"` == EqualityEncoding.ByValue
-- **Containers, envelopes, unions and type parameters refuse** _[verified]_
-  - `"List"` == EqualityEncoding.Inexpressible
-  - `"Map"` == EqualityEncoding.Inexpressible
-  - `"Option"` == EqualityEncoding.Inexpressible
-  - `"Result"` == EqualityEncoding.Inexpressible
-  - `"OrderStatus"` == EqualityEncoding.Inexpressible
-  - `"DayOfWeek"` == EqualityEncoding.Inexpressible
-  - `"CalendarShiftFault"` == EqualityEncoding.Inexpressible
-  - `"T"` == EqualityEncoding.Inexpressible
-
-**Evidence:** 11 outcomes · 11 by rows · CC 11
-
-**Mutation:** 10 variants · 10 by rows
-
-### `pure PrimitiveEquality(sort: SmtSort): EqualityEncoding`
-
-A name that reaches a primitive sort carries its value in that sort, so
-`=` is exact. A name left on the uninterpreted family is a container,
-envelope, union, trait, or type parameter whose declared equality the
-encoder has no fields to expand.
-
-A sequence is the third case: it carries length and slicing, and NOT
-equality. Z3 would happily equate two sequences of the same sort, and the
-element sort is opaque and shared, so that answer would relate two lists
-whose Trulic types differ. Refusing keeps the sort change to the claims it
-was made for (#729, ADR-0028).
-
-**Verified behaviors:**
-
-- **Primitive sorts compare by value** _[verified]_
-  - `SmtSort.IntSort` == EqualityEncoding.ByValue
-  - `SmtSort.RealSort` == EqualityEncoding.ByValue
-  - `SmtSort.BoolSort` == EqualityEncoding.ByValue
-  - `SmtSort.Uninterpreted` == EqualityEncoding.Inexpressible
-  - `SmtSort.SeqSort` == EqualityEncoding.Inexpressible
-
-**Evidence:** 5 outcomes · 5 by rows · CC 5
-
-**Mutation:** 5 variants · 5 by rows
-
-### `pure CanCarrySlotObligation(slotSort: SmtSort, termIsWholeNumber: Boolean): Boolean`
-
-Whether a term bound into a declared slot can carry that slot's runtime
-WIDTH obligation (ADR-0009). An integer slot's obligation can only be
-recorded against a whole-number term: a wider term records no width, so the
-arithmetic reading that slot raises no width obligation at all.
-
-Every other slot family answers TRUE, and loses nothing by it: only an
-integer slot has a width to lose, so there is no obligation for a non-Int
-slot to block. A Decimal result does carry an obligation, against the
-type's value bound rather than a width, and the encoder records that one
-from the RESULT's sort without asking here (#910).
-
-**Verified behaviors:**
-
-- **An integer slot records its obligation only against a whole number** _[verified]_
-  - `(SmtSort.IntSort, true)` == true
-  - `(SmtSort.IntSort, false)` == false
-- **Every other slot family carries no width obligation to lose** _[verified]_
-  - `(SmtSort.RealSort, false)` == true
-  - `(SmtSort.RealSort, true)` == true
-  - `(SmtSort.BoolSort, false)` == true
-  - `(SmtSort.BoolSort, true)` == true
-  - `(SmtSort.SeqSort, false)` == true
-  - `(SmtSort.SeqSort, true)` == true
-  - `(SmtSort.Uninterpreted, false)` == true
-  - `(SmtSort.Uninterpreted, true)` == true
-
-**Evidence:** 5 outcomes · 5 by rows · CC 5
-
-**Mutation:** 4 variants · 4 by rows
-
-### `pure RefusalOwnershipOf(cause: RefusalCause): RefusalOwnership`
-
-Which side of the boundary a refusal cause sits on.
-
-Every missing encoding is the encoder's: an expression form with no case, a
-member with no terms to work over, and a column sort with no datatype. The
-language-intended causes cover civil conversion and unproved checked
-arithmetic definedness. Exact fractional arithmetic has no storage-rounding
-refusal; explicit conversions retain their representability obligations.
-
-**Verified behaviors:**
-
-- **A missing expression case is the encoder's** _[verified]_
-  - `RefusalCause.UnencodedMatchExpression` == RefusalOwnership.EncoderOwned
-  - `RefusalCause.UnencodedExpressionForm` == RefusalOwnership.EncoderOwned
-  - `RefusalCause.UnencodedCall` == RefusalOwnership.EncoderOwned
-  - `RefusalCause.OpaqueEquality` == RefusalOwnership.EncoderOwned
-- **A missing collection or string encoding is the encoder's** _[verified]_
-  - `RefusalCause.UnencodedStringMember` == RefusalOwnership.EncoderOwned
-  - `RefusalCause.UnencodedListMember` == RefusalOwnership.EncoderOwned
-  - `RefusalCause.UnencodedMapMember` == RefusalOwnership.EncoderOwned
-  - `RefusalCause.UnencodedCollectionMember` == RefusalOwnership.EncoderOwned
-  - `RefusalCause.UnencodedCapabilityInput` == RefusalOwnership.EncoderOwned
-  - `RefusalCause.UnencodableTableColumn` == RefusalOwnership.EncoderOwned
-  - `RefusalCause.StringRefinementBeyondEquality` == RefusalOwnership.EncoderOwned
-- **The language intends an answer a wider encoder would make wrong** _[verified]_
-  - `RefusalCause.CivilConversion` == RefusalOwnership.LanguageIntended
-  - `RefusalCause.DefectFreedomUnproven` == RefusalOwnership.LanguageIntended
-
-**Evidence:** 13 outcomes · 13 by rows · CC 13
-
-**Mutation:** 13 variants · 13 by rows
-
-### `pure HasDecimalDomain(typeName: String): Boolean`
-
-A runtime Decimal representation carries bounds; Rational arithmetic does not.
-
-**Verified behaviors:**
-
-- **representation bounds** _[verified]_
-  - `"Decimal"` == true
-  - `"Rational"` == false
-  - `"Integer"` == false
-
-**Evidence:** no decision · CC 1
-
-**Mutation:** 1 variants · 1 by rows
-
-### `pure SizeHasHostWidth(receiver: String, member: String): Boolean`
-
-Supplied host collections and text expose a signed 32-bit length.
-
-**Verified behaviors:**
-
-- **size projection ownership** _[verified]_
-  - `(receiver: "String", member: "Length")` == true
-  - `(receiver: "Bytes", member: "Length")` == true
-  - `(receiver: "List", member: "Length")` == true
-  - `(receiver: "Map", member: "Length")` == true
-  - `(receiver: "Set", member: "Length")` == true
-  - `(receiver: "Wallet", member: "Length")` == false
-  - `(receiver: "Rational", member: "Length")` == false
-  - `(receiver: "String", member: "Value")` == false
-
-**Evidence:** no decision · CC 1
-
-**Mutation:** 12 variants · 12 by rows
 
 ## Module evidence
 

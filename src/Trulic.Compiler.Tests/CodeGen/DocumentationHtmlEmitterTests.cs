@@ -108,10 +108,10 @@ public class DocumentationHtmlEmitterTests
             [
                 "<div class=\"decl\" id=\"d-Test.Host.Stamp\" data-name=\"stamp\">",
                 "<div class=\"decl\" id=\"d-Test.Host.Raw\" data-name=\"raw\">",
-                "<div class=\"decl\" id=\"d-Test.Domain.SizeError\" data-name=\"sizeerror\">",
-                "<div class=\"decl\" id=\"d-Test.Domain.Account\" data-name=\"account\" data-tags=\"secret\">",
                 "<div class=\"decl\" id=\"d-Test.Domain.Signed\" data-name=\"signed\" data-reqs=\"req-1\" data-trust=\"externreached\">",
                 "<div class=\"decl\" id=\"d-Test.Domain.Check\" data-name=\"check\" data-trust=\"sampledequivalence\" data-missing=\"obligations toosmall\">",
+                "<div class=\"decl\" id=\"d-Test.Domain.SizeError\" data-name=\"sizeerror\">",
+                "<div class=\"decl\" id=\"d-Test.Domain.Account\" data-name=\"account\" data-tags=\"secret\">",
             ],
             html.Split('\n').Where(l => l.StartsWith("<div class=\"decl\"", StringComparison.Ordinal)));
     }
@@ -161,9 +161,9 @@ public class DocumentationHtmlEmitterTests
 
         Assert.Equal(
             """
+            <div class="decl" id="d-Test.Same.Item-function" data-name="item" data-tags="secret" data-reqs="req-3" data-trust="sampled sampledequivalence" data-missing="obligations">
             <div class="decl" id="d-Test.Same.Item" data-name="item" data-reqs="req-2" data-trust="refused">
             <div class="decl" id="d-Test.Same.ItemError" data-name="itemerror">
-            <div class="decl" id="d-Test.Same.Item-function" data-name="item" data-tags="secret" data-reqs="req-3" data-trust="sampled sampledequivalence" data-missing="obligations">
             """.ReplaceLineEndings("\n"),
             string.Join("\n", html.Split('\n').Where(l => l.StartsWith("<div class=\"decl\"", StringComparison.Ordinal))));
         var report = Between(html, "<section id=\"trust-report\"", "</section>");

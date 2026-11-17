@@ -8,6 +8,86 @@
 > functions generated from this module instead of re-implementing the
 > rules — the toolchain is its own first adopter.
 
+**Claims:** verified
+
+## Functions
+
+### `pure NeedsCompileDefault(command: String, buildInvocation: Boolean, requestsHelp: Boolean): Boolean`
+
+Select the build before parsing its options; help remains on the branch.
+
+**Rule:** `command == "compile" && buildInvocation && !requestsHelp`
+
+**Verified behaviors:**
+
+- **default build routing** _[verified]_
+  - `(command: "compile", buildInvocation: true, requestsHelp: false)` == true
+  - `(command: "compile", buildInvocation: true, requestsHelp: true)` == false
+  - `(command: "compile", buildInvocation: false, requestsHelp: false)` == false
+  - `(command: "compile", buildInvocation: false, requestsHelp: true)` == false
+  - `(command: "init", buildInvocation: true, requestsHelp: false)` == false
+  - `(command: "init", buildInvocation: true, requestsHelp: true)` == false
+  - `(command: "init", buildInvocation: false, requestsHelp: false)` == false
+  - `(command: "init", buildInvocation: false, requestsHelp: true)` == false
+
+**Evidence:** no decision · CC 1
+
+**Mutation:** 5 variants · 5 by rows
+
+### `pure ReportKindOf(name: String): ReportKind`
+
+The report kind a `--report` name selects. Names are case-sensitive.
+
+**Rule:** cases of `name`
+
+| case | result | shown by |
+|---|---|---|
+| `"junit"` | `ReportKind.Junit` | ["Report kind names", row 1](Trulic.Cli.CliPolicy.md#/functions/ReportKindOf/verify/1/row/1) |
+| `"trx"` | `ReportKind.Trx` | ["Report kind names", row 2](Trulic.Cli.CliPolicy.md#/functions/ReportKindOf/verify/1/row/2) |
+| `"cobertura"` | `ReportKind.Cobertura` | ["Report kind names", row 3](Trulic.Cli.CliPolicy.md#/functions/ReportKindOf/verify/1/row/3) |
+| `"proofs"` | `ReportKind.Proofs` | ["Report kind names", row 4](Trulic.Cli.CliPolicy.md#/functions/ReportKindOf/verify/1/row/4) |
+| `_` | `ReportKind.Unknown` | ["Report kind names", row 5](Trulic.Cli.CliPolicy.md#/functions/ReportKindOf/verify/1/row/5), ["Report kind names", row 6](Trulic.Cli.CliPolicy.md#/functions/ReportKindOf/verify/1/row/6) |
+
+**Verified behaviors:**
+
+- **Report kind names** _[verified]_
+  - <a id="/functions/ReportKindOf/verify/1/row/1"></a>`"junit"` == ReportKind.Junit
+  - <a id="/functions/ReportKindOf/verify/1/row/2"></a>`"trx"` == ReportKind.Trx
+  - <a id="/functions/ReportKindOf/verify/1/row/3"></a>`"cobertura"` == ReportKind.Cobertura
+  - <a id="/functions/ReportKindOf/verify/1/row/4"></a>`"proofs"` == ReportKind.Proofs
+  - <a id="/functions/ReportKindOf/verify/1/row/5"></a>`"JUnit"` == ReportKind.Unknown
+  - <a id="/functions/ReportKindOf/verify/1/row/6"></a>`"coverage"` == ReportKind.Unknown
+
+**Evidence:** 5 outcomes · 5 by rows · CC 5
+
+**Mutation:** 5 variants · 5 by rows
+
+### `pure ProofArtifactIsChecked(status: ProofArtifactStatus): Boolean`
+
+Whether the operation produced a proof log that passed inspection and
+the Z3 proof checker. Generation alone cannot satisfy the request.
+
+**Rule:** cases of `status`
+
+| case | result | shown by |
+|---|---|---|
+| `GeneratedAndChecked` | `true` | ["Artifact result mapping", row 2](Trulic.Cli.CliPolicy.md#/functions/ProofArtifactIsChecked/verify/1/row/2) |
+| `_` | `false` | ["Artifact result mapping", row 1](Trulic.Cli.CliPolicy.md#/functions/ProofArtifactIsChecked/verify/1/row/1), ["Artifact result mapping", row 3](Trulic.Cli.CliPolicy.md#/functions/ProofArtifactIsChecked/verify/1/row/3), ["Artifact result mapping", row 4](Trulic.Cli.CliPolicy.md#/functions/ProofArtifactIsChecked/verify/1/row/4), ["Artifact result mapping", row 5](Trulic.Cli.CliPolicy.md#/functions/ProofArtifactIsChecked/verify/1/row/5), ["Artifact result mapping", row 6](Trulic.Cli.CliPolicy.md#/functions/ProofArtifactIsChecked/verify/1/row/6) |
+
+**Verified behaviors:**
+
+- **Artifact result mapping** _[verified]_
+  - <a id="/functions/ProofArtifactIsChecked/verify/1/row/1"></a>`ProofArtifactStatus.Generated` == false
+  - <a id="/functions/ProofArtifactIsChecked/verify/1/row/2"></a>`ProofArtifactStatus.GeneratedAndChecked` == true
+  - <a id="/functions/ProofArtifactIsChecked/verify/1/row/3"></a>`ProofArtifactStatus.ArtifactPathCollision` == false
+  - <a id="/functions/ProofArtifactIsChecked/verify/1/row/4"></a>`ProofArtifactStatus.GenerationRejected` == false
+  - <a id="/functions/ProofArtifactIsChecked/verify/1/row/5"></a>`ProofArtifactStatus.ProofRejected` == false
+  - <a id="/functions/ProofArtifactIsChecked/verify/1/row/6"></a>`ProofArtifactStatus.TimedOut` == false
+
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** 2 variants · 2 by rows
+
 ## Unions
 
 ### `ReportKind`
@@ -30,65 +110,6 @@ The result of a requested proof artifact operation.
 - **`GenerationRejected`**
 - **`ProofRejected`**
 - **`TimedOut`**
-
-## Functions
-
-### `pure NeedsCompileDefault(command: String, buildInvocation: Boolean, requestsHelp: Boolean): Boolean`
-
-Select the build before parsing its options; help remains on the branch.
-
-**Verified behaviors:**
-
-- **default build routing** _[verified]_
-  - `(command: "compile", buildInvocation: true, requestsHelp: false)` == true
-  - `(command: "compile", buildInvocation: true, requestsHelp: true)` == false
-  - `(command: "compile", buildInvocation: false, requestsHelp: false)` == false
-  - `(command: "compile", buildInvocation: false, requestsHelp: true)` == false
-  - `(command: "init", buildInvocation: true, requestsHelp: false)` == false
-  - `(command: "init", buildInvocation: true, requestsHelp: true)` == false
-  - `(command: "init", buildInvocation: false, requestsHelp: false)` == false
-  - `(command: "init", buildInvocation: false, requestsHelp: true)` == false
-
-**Evidence:** no decision · CC 1
-
-**Mutation:** 5 variants · 5 by rows
-
-### `pure ReportKindOf(name: String): ReportKind`
-
-The report kind a `--report` name selects. Names are case-sensitive.
-
-**Verified behaviors:**
-
-- **Report kind names** _[verified]_
-  - `"junit"` == ReportKind.Junit
-  - `"trx"` == ReportKind.Trx
-  - `"cobertura"` == ReportKind.Cobertura
-  - `"proofs"` == ReportKind.Proofs
-  - `"JUnit"` == ReportKind.Unknown
-  - `"coverage"` == ReportKind.Unknown
-
-**Evidence:** 5 outcomes · 5 by rows · CC 5
-
-**Mutation:** 5 variants · 5 by rows
-
-### `pure ProofArtifactIsChecked(status: ProofArtifactStatus): Boolean`
-
-Whether the operation produced a proof log that passed inspection and
-the Z3 proof checker. Generation alone cannot satisfy the request.
-
-**Verified behaviors:**
-
-- **Artifact result mapping** _[verified]_
-  - `ProofArtifactStatus.Generated` == false
-  - `ProofArtifactStatus.GeneratedAndChecked` == true
-  - `ProofArtifactStatus.ArtifactPathCollision` == false
-  - `ProofArtifactStatus.GenerationRejected` == false
-  - `ProofArtifactStatus.ProofRejected` == false
-  - `ProofArtifactStatus.TimedOut` == false
-
-**Evidence:** 2 outcomes · 2 by rows · CC 2
-
-**Mutation:** 2 variants · 2 by rows
 
 ## Module evidence
 

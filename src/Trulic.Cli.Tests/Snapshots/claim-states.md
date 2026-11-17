@@ -1,14 +1,12 @@
 # Module: Test.Docs.States
 
-## Tags
-
-| Tag | Propagates | Blocks |
-|-----|:---------:|--------|
-| `@Secret` | yes | Logging |
+**Claims:** failed
 
 ## Functions
 
 ### `pure Same(n: Integer): Integer`
+
+**Rule:** `n`
 
 **Verified behaviors:**
 
@@ -39,6 +37,8 @@
 
 ### `pure Differs(key: @Secret String, label: String): Boolean`
 
+**Rule:** `[redacted]`
+
 **Verified behaviors:**
 
 - **keys** _[verified]_
@@ -47,6 +47,12 @@
 **Evidence:** no decision · CC 1
 
 **Mutation:** not measured
+
+## Tags
+
+| Tag | Propagates | Blocks |
+|-----|:---------:|--------|
+| `@Secret` | yes | Logging |
 
 ## Module evidence
 

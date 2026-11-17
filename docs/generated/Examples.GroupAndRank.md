@@ -15,17 +15,7 @@
 > with a culture-sensitive ToLower. Here the locale is named, so the merge
 > means the same thing on every machine.
 
-## Shapes
-
-### `MediaImpression`
-
-One media channel's measured traffic.
-
-| Field | Type |
-|-------|------|
-| `Media` | `String` |
-| `Impressions` | `Integer` |
-| `Clicks` | `Integer` |
+**Claims:** verified
 
 ## Functions
 
@@ -33,6 +23,8 @@ One media channel's measured traffic.
 
 The placeholder row a reporting feed uses for everything it could not
 attribute. It is not a media channel, so it never ranks.
+
+**Rule:** `"long tail"`
 
 **Verified behaviors:**
 
@@ -47,6 +39,8 @@ attribute. It is not a media channel, so it never ranks.
 
 A row, built from the two fields the ranking reads. Keeps the verify rows
 below short enough to read as claims rather than as construction.
+
+**Rule:** `MediaImpression { Media: media, Impressions: impressions, Clicks: 0 }`
 
 **Verified behaviors:**
 
@@ -65,6 +59,8 @@ two spellings of one channel merge.
 The fold is INSIDE the rule because it IS the key. A host cannot pre-fold
 it without already knowing how the rule groups.
 
+**Rule:** `row.Media.toLower(Locale.Invariant)`
+
 **Verified behaviors:**
 
 - **two spellings of one channel share a key** _[verified]_
@@ -79,6 +75,8 @@ it without already knowing how the rule groups.
 
 Whether a row counts toward the ranking: it must carry impressions, and it
 must not be the placeholder.
+
+**Rule:** `row.Impressions > 0 && GroupingKey(row) != Placeholder()`
 
 **Verified behaviors:**
 
@@ -99,12 +97,19 @@ A key's running total, or zero when the key is not yet present.
 
 `get` returns an `Option`, consumed by `match` (§3.9.6).
 
+**Rule:** cases of `totals.get(key)`
+
+| case | result | shown by |
+|---|---|---|
+| `Some(total)` | `total` | ["adds to the key's running total", row 1](Examples.GroupAndRank.md#/functions/Accumulate/verify/1/row/1), ["ranks descending and cuts to the top n", row 1](Examples.GroupAndRank.md#/functions/TopMedia/verify/1/row/1), ["a present key reads its total", row 1](Examples.GroupAndRank.md#/functions/TotalFor/verify/2/row/1), ["sums the two spellings into one entry", row 1](Examples.GroupAndRank.md#/functions/Totals/verify/1/row/1) |
+| `None` | `0` | ["a cut at zero keeps nothing", row 1](Examples.GroupAndRank.md#/functions/TopMedia/verify/3/row/1), ["a cut past the end keeps everything", row 1](Examples.GroupAndRank.md#/functions/TopMedia/verify/2/row/1), ["ranks descending and cuts to the top n", row 1](Examples.GroupAndRank.md#/functions/TopMedia/verify/1/row/1), ["an absent key totals zero", row 1](Examples.GroupAndRank.md#/functions/TotalFor/verify/1/row/1), ["sums the two spellings into one entry", row 1](Examples.GroupAndRank.md#/functions/Totals/verify/1/row/1) |
+
 **Verified behaviors:**
 
 - **an absent key totals zero** _[verified]_
-  - `(Map<String, Integer> {}, "a")` == 0
+  - <a id="/functions/TotalFor/verify/1/row/1"></a>`(Map<String, Integer> {}, "a")` == 0
 - **a present key reads its total** _[verified]_
-  - `(Map<String, Integer> { "a": 7 }, "a")` == 7
+  - <a id="/functions/TotalFor/verify/2/row/1"></a>`(Map<String, Integer> { "a": 7 }, "a")` == 7
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
@@ -114,10 +119,12 @@ A key's running total, or zero when the key is not yet present.
 
 One row folded into the running totals.
 
+**Rule:** `acc.set(GroupingKey(row), TotalFor(acc, GroupingKey(row)) + row.Impressions)`
+
 **Verified behaviors:**
 
 - **adds to the key's running total** _[verified]_
-  - `(Map<String, Integer> { "a": 1 }, Row("A", 4))` == Map<String, Integer> { "a": 5 } — inferred: `Row("A", 4): MediaImpression`
+  - <a id="/functions/Accumulate/verify/1/row/1"></a>`(Map<String, Integer> { "a": 1 }, Row("A", 4))` == Map<String, Integer> { "a": 5 } — inferred: `Row("A", 4): MediaImpression`
 
 **Evidence:** no decision · CC 1
 
@@ -132,10 +139,23 @@ absent because an entry is a key beside a value and Trulic has no tuple
 type, so the two projections are read separately and stay aligned by
 sharing one key order.
 
+**Rule:**
+
+<details><summary>Source</summary>
+
+```trulic
+{
+    let counting = rows.filter(r => Counts(r));
+    return counting.fold(Map<String, Integer> { }, acc => r => Accumulate(acc, r));
+}
+```
+
+</details>
+
 **Verified behaviors:**
 
 - **sums the two spellings into one entry** _[verified]_
-  - `[Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60)]` == Map<String, Integer> { "aftonbladet.se": 100 } — inferred: `[Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60)]: List<MediaImpression>`
+  - <a id="/functions/Totals/verify/1/row/1"></a>`[Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60)]` == Map<String, Integer> { "aftonbladet.se": 100 } — inferred: `[Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60)]: List<MediaImpression>`
 - **drops the rows that do not count** _[verified]_
   - `[Row("expressen.se", 0), Row("long tail", 500)]` == Map<String, Integer> {} — inferred: `[Row("expressen.se", 0), Row("long tail", 500)]: List<MediaImpression>`
 
@@ -154,18 +174,43 @@ ascending by code point (§3.1.2) and is what makes a tie between two media
 deterministic rather than arbitrary. `take` is total, so a request for more
 than there are yields everything rather than a defect.
 
+**Rule:**
+
+<details><summary>Source</summary>
+
+```trulic
+{
+    let totals = Totals(rows);
+    return totals.Keys.sort(k => TotalFor(totals, k)).Reverse.take(n);
+}
+```
+
+</details>
+
 **Verified behaviors:**
 
 - **ranks descending and cuts to the top n** _[verified]_
-  - `([Row("sv", 10), Row("Ab", 40), Row("AB", 60), Row("ex", 50)], 2)` == ["ab", "ex"] — inferred: `[Row("sv", 10), Row("Ab", 40), Row("AB", 60), Row("ex", 50)]: List<MediaImpression>`
+  - <a id="/functions/TopMedia/verify/1/row/1"></a>`([Row("sv", 10), Row("Ab", 40), Row("AB", 60), Row("ex", 50)], 2)` == ["ab", "ex"] — inferred: `[Row("sv", 10), Row("Ab", 40), Row("AB", 60), Row("ex", 50)]: List<MediaImpression>`
 - **a cut past the end keeps everything** _[verified]_
-  - `([Row("sv", 10)], 99)` == ["sv"] — inferred: `[Row("sv", 10)]: List<MediaImpression>`
+  - <a id="/functions/TopMedia/verify/2/row/1"></a>`([Row("sv", 10)], 99)` == ["sv"] — inferred: `[Row("sv", 10)]: List<MediaImpression>`
 - **a cut at zero keeps nothing** _[verified]_
-  - `([Row("sv", 10)], 0)` == [] — inferred: `[Row("sv", 10)]: List<MediaImpression>`, `[]: List<String>`
+  - <a id="/functions/TopMedia/verify/3/row/1"></a>`([Row("sv", 10)], 0)` == [] — inferred: `[Row("sv", 10)]: List<MediaImpression>`, `[]: List<String>`
 
 **Evidence:** no decision · CC 1
 
 **Mutation:** no variants
+
+## Shapes
+
+### `MediaImpression`
+
+One media channel's measured traffic.
+
+| Field | Type |
+|-------|------|
+| `Media` | `String` |
+| `Impressions` | `Integer` |
+| `Clicks` | `Integer` |
 
 ## Module evidence
 

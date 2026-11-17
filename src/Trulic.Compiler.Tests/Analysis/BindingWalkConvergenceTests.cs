@@ -1206,7 +1206,7 @@ public class BindingWalkConvergenceTests
 
     /// <summary>
     /// Pattern kinds <c>ExpressionEmitter.EmitPattern</c> lowers as a pattern
-    /// that the shared descent <c>PatternPositions.Collect</c> does not enter, each
+    /// that the shared descent <c>PatternPositions.Below</c> (which <c>Collect</c> rides) does not enter, each
     /// with the reason it holds no position to type.
     /// </summary>
     private static readonly IReadOnlyDictionary<string, string> PatternLeavesTheDescentSkips =
@@ -1222,7 +1222,7 @@ public class BindingWalkConvergenceTests
     /// #683: every pattern kind the EMITTER lowers as a pattern is one the
     /// shared descent enters, or a leaf listed with a reason. The emitter side
     /// is read from <c>EmitPattern</c>'s IL and the descent side from
-    /// <c>PatternPositions.Collect</c>'s (#1241), so a new case in the emitter fails here
+    /// <c>PatternPositions.Below</c>'s (#1241), so a new case in the emitter fails here
     /// until the descent names it. TRULIC2101's pre-scan and its report both
     /// ride that one descent, so they cannot disagree.
     /// <para>
@@ -1246,10 +1246,10 @@ public class BindingWalkConvergenceTests
 
         var undescended = Undescended(emitted, descended, PatternLeavesTheDescentSkips.Keys);
         Assert.True(undescended.Count == 0,
-            "ExpressionEmitter.EmitPattern lowers these pattern kinds, and PatternPositions.Collect "
+            "ExpressionEmitter.EmitPattern lowers these pattern kinds, and PatternPositions.Below "
             + "does not enter them, so a literal inside is typed by no rule: "
             + string.Join(", ", undescended)
-            + ".\nAdd a case to PatternPositions.Collect, or a leaf entry with a reason.");
+            + ".\nAdd a case to PatternPositions.Below, or a leaf entry with a reason.");
 
         var stale = PatternLeavesTheDescentSkips.Keys
             .Where(k => !emitted.Contains(k) || descended.Contains(k))
@@ -1283,8 +1283,8 @@ public class BindingWalkConvergenceTests
     private static HashSet<string> PatternKindsTheDescentEnters() =>
         DispatchedTypes(
                 typeof(PatternPositions).GetMethod(
-                    "Collect", BindingFlags.Public | BindingFlags.Static)
-                ?? throw new InvalidOperationException("PatternPositions.Collect not found."))
+                    "Below", BindingFlags.Public | BindingFlags.Static)
+                ?? throw new InvalidOperationException("PatternPositions.Below not found."))
             .Select(t => t.Name)
             .ToHashSet(StringComparer.Ordinal);
 

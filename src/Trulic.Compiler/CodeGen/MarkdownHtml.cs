@@ -30,6 +30,14 @@ internal static class MarkdownHtml
     private static readonly Regex Anchor = new(@"\G<a id=""([^""<>]*)""></a>", RegexOptions.CultureInvariant);
     private static readonly Regex Fence = new(@"^ {0,3}(`{3,}|~{3,})\s*([^`\s]*)", RegexOptions.CultureInvariant);
 
+    /// <summary>The line that opens a function's collapsed source (#1384).
+    /// It becomes an element only around one fenced block that
+    /// <see cref="SourceClose"/> follows; anywhere else it is text.</summary>
+    internal const string SourceOpen = "<details><summary>Source</summary>";
+
+    /// <summary>The line that closes a function's collapsed source.</summary>
+    internal const string SourceClose = "</details>";
+
     public static string Render(string markdown, Options options)
     {
         var lines = markdown.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
@@ -51,6 +59,16 @@ internal static class MarkdownHtml
             if (line.Trim().Length == 0)
             {
                 i++;
+                continue;
+            }
+
+            if (line == SourceOpen && CollapsedSourceEnd(lines, i + 1, end) is { } close)
+            {
+                output.Add(SourceOpen);
+                var inner = false;
+                RenderBlocks(lines, i + 1, close, options, output, ref inner, topLevel: false);
+                output.Add(SourceClose);
+                i = close + 1;
                 continue;
             }
 
@@ -115,13 +133,13 @@ internal static class MarkdownHtml
                 i += 2;
                 output.Add("<table>");
                 output.Add("<thead>");
-                output.Add("<tr>" + string.Concat(header.Select((c, k) => $"<th{AlignAt(alignments, k)}>{Inline(c, options)}</th>")) + "</tr>");
+                output.Add("<tr>" + string.Concat(header.Select((c, k) => $"<th{AlignAt(alignments, k)}>{Inline(c, options, tableCell: true)}</th>")) + "</tr>");
                 output.Add("</thead>");
                 output.Add("<tbody>");
                 while (i < end && lines[i].TrimStart().StartsWith("|", StringComparison.Ordinal))
                 {
                     var cells = Cells(lines[i++]);
-                    output.Add("<tr>" + string.Concat(cells.Select((c, k) => $"<td{AlignAt(alignments, k)}>{Inline(c, options)}</td>")) + "</tr>");
+                    output.Add("<tr>" + string.Concat(cells.Select((c, k) => $"<td{AlignAt(alignments, k)}>{Inline(c, options, tableCell: true)}</td>")) + "</tr>");
                 }
                 output.Add("</tbody>");
                 output.Add("</table>");
@@ -145,6 +163,29 @@ internal static class MarkdownHtml
                 paragraph.Add(lines[i++].Trim());
             output.Add("<p>" + string.Join("\n", paragraph.Select(p => Inline(p, options))) + "</p>");
         }
+    }
+
+    /// <summary>The line of the <see cref="SourceClose"/> that ends the
+    /// collapsed source starting at <paramref name="start"/>: one fenced
+    /// block, then the close, with only blank lines between. Null when the
+    /// lines hold anything else.</summary>
+    private static int? CollapsedSourceEnd(string[] lines, int start, int end)
+    {
+        int NextText(int from)
+        {
+            while (from < end && lines[from].Trim().Length == 0)
+                from++;
+            return from;
+        }
+        var open = NextText(start);
+        if (open >= end || Fence.Match(lines[open]) is not { Success: true } fence)
+            return null;
+        var marker = fence.Groups[1].Value;
+        var closing = open + 1;
+        while (closing < end && !lines[closing].TrimStart().StartsWith(marker, StringComparison.Ordinal))
+            closing++;
+        var after = NextText(closing + 1);
+        return closing < end && after < end && lines[after] == SourceClose ? after : null;
     }
 
     private static bool StartsBlock(string[] lines, int i, int end)
@@ -249,7 +290,7 @@ internal static class MarkdownHtml
 
     /// <summary>Renders inline Markdown: code spans, links, strong and
     /// emphasis, and backslash escapes. Everything else is escaped text.</summary>
-    internal static string Inline(string text, Options options)
+    internal static string Inline(string text, Options options, bool tableCell = false)
     {
         var sb = new StringBuilder(text.Length + 16);
         var i = 0;
@@ -271,7 +312,7 @@ internal static class MarkdownHtml
                     var code = text.Substring(i + run, close - i - run);
                     if (code.Length >= 2 && code[0] == ' ' && code[code.Length - 1] == ' ' && code.Trim().Length > 0)
                         code = code.Substring(1, code.Length - 2);
-                    sb.Append("<code>").Append(Text(code.Replace("\\|", "|"))).Append("</code>");
+                    sb.Append("<code>").Append(Text(tableCell ? code.Replace("\\|", "|") : code)).Append("</code>");
                     i = close + run;
                     continue;
                 }
@@ -286,7 +327,7 @@ internal static class MarkdownHtml
                 i += anchor.Length;
                 continue;
             }
-            if (c == '[' && TryLink(text, i, options, out var link, out var after))
+            if (c == '[' && TryLink(text, i, options, tableCell, out var link, out var after))
             {
                 sb.Append(link);
                 i = after;
@@ -297,7 +338,7 @@ internal static class MarkdownHtml
                 var close = FindDelimiter(text, i + 2, "**");
                 if (close > i + 2)
                 {
-                    sb.Append("<strong>").Append(Inline(text.Substring(i + 2, close - i - 2), options)).Append("</strong>");
+                    sb.Append("<strong>").Append(Inline(text.Substring(i + 2, close - i - 2), options, tableCell)).Append("</strong>");
                     i = close + 2;
                     continue;
                 }
@@ -311,7 +352,7 @@ internal static class MarkdownHtml
                     close = FindDelimiter(text, close + 1, c.ToString());
                 if (close > i + 1 && !char.IsWhiteSpace(text[close - 1]))
                 {
-                    sb.Append("<em>").Append(Inline(text.Substring(i + 1, close - i - 1), options)).Append("</em>");
+                    sb.Append("<em>").Append(Inline(text.Substring(i + 1, close - i - 1), options, tableCell)).Append("</em>");
                     i = close + 1;
                     continue;
                 }
@@ -322,7 +363,7 @@ internal static class MarkdownHtml
         return sb.ToString();
     }
 
-    private static bool TryLink(string text, int start, Options options, out string html, out int after)
+    private static bool TryLink(string text, int start, Options options, bool tableCell, out string html, out int after)
     {
         html = "";
         after = start;
@@ -330,7 +371,7 @@ internal static class MarkdownHtml
         if (close < 0 || close + 1 >= text.Length || text[close + 1] != '(') return false;
         var end = ClosingParen(text, close + 2);
         if (end < 0) return false;
-        var label = Inline(text.Substring(start + 1, close - start - 1), options);
+        var label = Inline(text.Substring(start + 1, close - start - 1), options, tableCell);
         var url = text.Substring(close + 2, end - close - 2).Trim();
         after = end + 1;
         var target = Target(url, options);

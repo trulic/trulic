@@ -24,6 +24,7 @@ Rank findings by these consequences, the worst first:
 - When verification fixtures add or remove parser entry-point references, run `HarnessAltitudeAuditTests` and refresh its audited counts.
 - When a red run needs a test seam, run the negative control for the removed mechanism again against the seam as it ships. A red run with other wiring does not show that the final test can fail.
 - A change that hides a value in generated output must hide it in every producer of text that can carry it, not only the one it edits. Search for each place that formats the same source, such as a row projection, a caller quote, or a mutation edit, and try a fixture through each.
+- A disclosure check that reads names misses values that reach a page under another name. Try a name a pattern binds at a tagged field, in a guard and in a nested `match`, and a literal passed to a tagged parameter of another function.
 - A change that rewrites or synthesizes a name, such as a pattern head or a qualified case, can lose the declaring module. Try it with a selective import that hides the declaration, a local declaration of the same name, and the name nested one level deeper.
 
 ## Skip

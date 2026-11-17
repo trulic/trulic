@@ -184,6 +184,7 @@ public static class NumericNarrowingAnalyzer
         foreach (var root in ExpressionRootEnumerator.ClaimRoots(module))
         {
             claimNodes.Add(root.Node);
+            if (root.PayloadOnly) ctx.NotCalls.Add(root.Node);
             var claimCtx = ctx with { Surface = Surface.Forall, Scope = root.Scope };
             WalkValueSites(root.Node, claimCtx);
             WalkPatternSites(root.Node, root.Scope, claimCtx);
@@ -193,6 +194,7 @@ public static class NumericNarrowingAnalyzer
         {
             if (claimNodes.Contains(root.Node))
                 continue;
+            if (root.PayloadOnly) ctx.NotCalls.Add(root.Node);
             WalkValueSites(root.Node, ctx with { Scope = root.Scope });
             WalkPatternSites(root.Node, root.Scope, ctx);
         }

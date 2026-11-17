@@ -54,6 +54,8 @@ Only this module uses these declarations: another module cannot import them, and
 
 ### `private pure H(n: Integer): Integer`
 
+**Rule:** `n`
+
 ## Trust
 
 No trust entries.

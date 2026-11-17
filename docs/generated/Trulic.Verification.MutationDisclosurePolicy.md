@@ -12,6 +12,85 @@
 > declaration; this module decides. The mutation baseline keeps every edit
 > as the run measured it.
 
+**Claims:** verified
+
+## Functions
+
+### `pure TextOf(op: EditOperator, byIncrement: Boolean): EditText`
+
+What an edit of `op` prints. A rounding step prints its precision, or the
+increment literal of a rounding `by` one.
+
+**Rule:** decision table
+
+| `op` | `byIncrement` | result | shown by |
+|---|---|---|---|
+| `RelationalSwap` | `_` | `EditText.Operator` | ["Text per operator", row 1](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/1) |
+| `ArithmeticSwap` | `_` | `EditText.Operator` | ["Text per operator", row 2](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/2) |
+| `BooleanConnectiveSwap` | `_` | `EditText.Operator` | ["Text per operator", row 3](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/3) |
+| `RoundingModeFlip` | `_` | `EditText.Operator` | ["Text per operator", row 5](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/5) |
+| `ParameterTransposition` | `_` | `EditText.Operator` | ["Text per operator", row 15](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/15) |
+| `RoundingDigitStep` | `false` | `EditText.Operator` | ["Text per operator", row 16](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/16) |
+| `GuardDeletion` | `_` | `EditText.Guard` | ["Text per operator", row 19](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/19) |
+| `ConditionNegation` | `_` | `EditText.Guard` | ["Text per operator", row 21](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/21) |
+| `_` | `_` | `EditText.Expression` | ["Text per operator", row 10](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/10), ["Text per operator", row 11](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/11), ["Text per operator", row 12](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/12), ["Text per operator", row 13](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/13), ["Text per operator", row 14](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/14), ["Text per operator", row 17](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/17), ["Text per operator", row 18](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/18), ["Text per operator", row 20](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/20), ["Text per operator", row 4](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/4), ["Text per operator", row 6](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/6), ["Text per operator", row 7](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/7), ["Text per operator", row 8](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/8), ["Text per operator", row 9](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/9) |
+
+**Verified behaviors:**
+
+- **Text per operator** _[verified]_
+  - <a id="/functions/TextOf/verify/1/row/1"></a>`(EditOperator.RelationalSwap, false)` == EditText.Operator
+  - <a id="/functions/TextOf/verify/1/row/2"></a>`(EditOperator.ArithmeticSwap, false)` == EditText.Operator
+  - <a id="/functions/TextOf/verify/1/row/3"></a>`(EditOperator.BooleanConnectiveSwap, false)` == EditText.Operator
+  - <a id="/functions/TextOf/verify/1/row/4"></a>`(EditOperator.NegationRemoval, false)` == EditText.Expression
+  - <a id="/functions/TextOf/verify/1/row/5"></a>`(EditOperator.RoundingModeFlip, false)` == EditText.Operator
+  - <a id="/functions/TextOf/verify/1/row/6"></a>`(EditOperator.RejectionKindSwap, false)` == EditText.Expression
+  - <a id="/functions/TextOf/verify/1/row/7"></a>`(EditOperator.TableCellFlip, false)` == EditText.Expression
+  - <a id="/functions/TextOf/verify/1/row/8"></a>`(EditOperator.MatchArmResultStep, false)` == EditText.Expression
+  - <a id="/functions/TextOf/verify/1/row/9"></a>`(EditOperator.IntrinsicCallReplacement, false)` == EditText.Expression
+  - <a id="/functions/TextOf/verify/1/row/10"></a>`(EditOperator.CollationCapabilityElision, false)` == EditText.Expression
+  - <a id="/functions/TextOf/verify/1/row/11"></a>`(EditOperator.ArrowTargetSwap, false)` == EditText.Expression
+  - <a id="/functions/TextOf/verify/1/row/12"></a>`(EditOperator.ArrowGuardEdit, false)` == EditText.Expression
+  - <a id="/functions/TextOf/verify/1/row/13"></a>`(EditOperator.ArrowReorder, false)` == EditText.Expression
+  - <a id="/functions/TextOf/verify/1/row/14"></a>`(EditOperator.ArgumentTransposition, false)` == EditText.Expression
+  - <a id="/functions/TextOf/verify/1/row/15"></a>`(EditOperator.ParameterTransposition, false)` == EditText.Operator
+  - <a id="/functions/TextOf/verify/1/row/16"></a>`(EditOperator.RoundingDigitStep, false)` == EditText.Operator
+  - <a id="/functions/TextOf/verify/1/row/17"></a>`(EditOperator.RoundingDigitStep, true)` == EditText.Expression
+  - <a id="/functions/TextOf/verify/1/row/18"></a>`(EditOperator.VariantValueStep, false)` == EditText.Expression
+  - <a id="/functions/TextOf/verify/1/row/19"></a>`(EditOperator.GuardDeletion, false)` == EditText.Guard
+  - <a id="/functions/TextOf/verify/1/row/20"></a>`(EditOperator.CheckOperandDrop, false)` == EditText.Expression
+  - <a id="/functions/TextOf/verify/1/row/21"></a>`(EditOperator.ConditionNegation, false)` == EditText.Guard
+
+**Evidence:** 9 outcomes · 9 by rows · CC 9
+
+**Mutation:** 9 variants · 9 by rows
+
+### `pure ShowsEdit(text: EditText, position: EditPosition, returnRedacts: Boolean): Boolean`
+
+Whether a page shows an edit's text: an expression in a value position
+of a function whose return carries a redacting tag reads as the
+placeholder; a value at a tagged field is masked apart from this.
+
+**Rule:** decision table
+
+| `text` | `position` | `returnRedacts` | result | shown by |
+|---|---|---|---|---|
+| `Expression` | `Value` | `true` | `false` | ["Shown unless it can state a protected result", row 1](Trulic.Verification.MutationDisclosurePolicy.md#/functions/ShowsEdit/verify/1/row/1) |
+| `_` | `_` | `_` | `true` | ["Shown unless it can state a protected result", row 2](Trulic.Verification.MutationDisclosurePolicy.md#/functions/ShowsEdit/verify/1/row/2), ["Shown unless it can state a protected result", row 3](Trulic.Verification.MutationDisclosurePolicy.md#/functions/ShowsEdit/verify/1/row/3), ["Shown unless it can state a protected result", row 4](Trulic.Verification.MutationDisclosurePolicy.md#/functions/ShowsEdit/verify/1/row/4), ["Shown unless it can state a protected result", row 5](Trulic.Verification.MutationDisclosurePolicy.md#/functions/ShowsEdit/verify/1/row/5), ["Shown unless it can state a protected result", row 6](Trulic.Verification.MutationDisclosurePolicy.md#/functions/ShowsEdit/verify/1/row/6) |
+
+**Verified behaviors:**
+
+- **Shown unless it can state a protected result** _[verified]_
+  - <a id="/functions/ShowsEdit/verify/1/row/1"></a>`(EditText.Expression, EditPosition.Value, true)` == false
+  - <a id="/functions/ShowsEdit/verify/1/row/2"></a>`(EditText.Expression, EditPosition.Value, false)` == true
+  - <a id="/functions/ShowsEdit/verify/1/row/3"></a>`(EditText.Expression, EditPosition.Condition, true)` == true
+  - <a id="/functions/ShowsEdit/verify/1/row/4"></a>`(EditText.Expression, EditPosition.Rejection, true)` == true
+  - <a id="/functions/ShowsEdit/verify/1/row/5"></a>`(EditText.Operator, EditPosition.Value, true)` == true
+  - <a id="/functions/ShowsEdit/verify/1/row/6"></a>`(EditText.Guard, EditPosition.Value, true)` == true
+
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** 2 variants · 2 by rows
+
 ## Unions
 
 ### `EditOperator`
@@ -54,62 +133,6 @@ Where the edited source stands in its declaration.
 - **`Value`** — A position whose value can reach the declaration's result.
 - **`Condition`** — An `if` or `check` condition, an arm's pattern or guard, a table key.
 - **`Rejection`** — A rejection and its payload: no returned value.
-
-## Functions
-
-### `pure TextOf(op: EditOperator, byIncrement: Boolean): EditText`
-
-What an edit of `op` prints. A rounding step prints its precision, or the
-increment literal of a rounding `by` one.
-
-**Verified behaviors:**
-
-- **Text per operator** _[verified]_
-  - `(EditOperator.RelationalSwap, false)` == EditText.Operator
-  - `(EditOperator.ArithmeticSwap, false)` == EditText.Operator
-  - `(EditOperator.BooleanConnectiveSwap, false)` == EditText.Operator
-  - `(EditOperator.NegationRemoval, false)` == EditText.Expression
-  - `(EditOperator.RoundingModeFlip, false)` == EditText.Operator
-  - `(EditOperator.RejectionKindSwap, false)` == EditText.Expression
-  - `(EditOperator.TableCellFlip, false)` == EditText.Expression
-  - `(EditOperator.MatchArmResultStep, false)` == EditText.Expression
-  - `(EditOperator.IntrinsicCallReplacement, false)` == EditText.Expression
-  - `(EditOperator.CollationCapabilityElision, false)` == EditText.Expression
-  - `(EditOperator.ArrowTargetSwap, false)` == EditText.Expression
-  - `(EditOperator.ArrowGuardEdit, false)` == EditText.Expression
-  - `(EditOperator.ArrowReorder, false)` == EditText.Expression
-  - `(EditOperator.ArgumentTransposition, false)` == EditText.Expression
-  - `(EditOperator.ParameterTransposition, false)` == EditText.Operator
-  - `(EditOperator.RoundingDigitStep, false)` == EditText.Operator
-  - `(EditOperator.RoundingDigitStep, true)` == EditText.Expression
-  - `(EditOperator.VariantValueStep, false)` == EditText.Expression
-  - `(EditOperator.GuardDeletion, false)` == EditText.Guard
-  - `(EditOperator.CheckOperandDrop, false)` == EditText.Expression
-  - `(EditOperator.ConditionNegation, false)` == EditText.Guard
-
-**Evidence:** 9 outcomes · 9 by rows · CC 9
-
-**Mutation:** 9 variants · 9 by rows
-
-### `pure ShowsEdit(text: EditText, position: EditPosition, returnRedacts: Boolean): Boolean`
-
-Whether a page shows an edit's text: an expression in a value position
-of a function whose return carries a redacting tag reads as the
-placeholder; a value at a tagged field is masked apart from this.
-
-**Verified behaviors:**
-
-- **Shown unless it can state a protected result** _[verified]_
-  - `(EditText.Expression, EditPosition.Value, true)` == false
-  - `(EditText.Expression, EditPosition.Value, false)` == true
-  - `(EditText.Expression, EditPosition.Condition, true)` == true
-  - `(EditText.Expression, EditPosition.Rejection, true)` == true
-  - `(EditText.Operator, EditPosition.Value, true)` == true
-  - `(EditText.Guard, EditPosition.Value, true)` == true
-
-**Evidence:** 2 outcomes · 2 by rows · CC 2
-
-**Mutation:** 2 variants · 2 by rows
 
 ## Module evidence
 

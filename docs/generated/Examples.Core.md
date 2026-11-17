@@ -10,6 +10,202 @@
 > The goal is clarity over coverage: this is intentionally concise,
 > not an exhaustive catalog.
 
+**Claims:** verified
+
+## Functions
+
+### `pure ChannelLabel(channel: Channel): String`
+
+A label per channel. `.Text` renders the alias where one is declared.
+
+**Rule:** cases of `channel`
+
+| case | result | shown by |
+|---|---|---|
+| `Web` | `"online"` | ["every channel has a label", row 1](Examples.Core.md#/functions/ChannelLabel/verify/1/row/1) |
+| `Store` | `"in store"` | ["every channel has a label", row 2](Examples.Core.md#/functions/ChannelLabel/verify/1/row/2) |
+| `Phone` | `channel.Text` | ["every channel has a label", row 3](Examples.Core.md#/functions/ChannelLabel/verify/1/row/3) |
+
+**Verified behaviors:**
+
+- **every channel has a label** _[verified]_
+  - <a id="/functions/ChannelLabel/verify/1/row/1"></a>`Channel.Web` == "online"
+  - <a id="/functions/ChannelLabel/verify/1/row/2"></a>`Channel.Store` == "in store"
+  - <a id="/functions/ChannelLabel/verify/1/row/3"></a>`Channel.Phone` == "call_center"
+
+**Evidence:** 3 outcomes · 3 by rows · CC 3
+
+**Mutation:** no variants
+
+### `pure AddItem(order: Order, item: LineItem): Order`
+
+**Rejects:** `ItemLimitError`
+
+**Preconditions:**
+
+- `order.Items.Length < 10` rejects `ItemLimitError.TooManyItems { Current: order.Items.Length + 1, Max: 10 }`
+
+**Rule:**
+
+<details><summary>Source</summary>
+
+```trulic
+{
+    let lineTotal = item.UnitPrice * item.Quantity;
+    return order with {
+        Items: order.Items.add(item),
+        Total: order.Total + lineTotal,
+    };
+}
+```
+
+</details>
+
+**Verified behaviors:**
+
+- **Add Item** _[verified]_
+  - `(Order.Draft, LineItem.Standard)` is { Items.Length: 2, Total > 30.00, Items.contains(LineItem.Standard) }
+- **Item limit rejects** _[verified]_
+  - `(Order.Draft with { Items: List.Repeat(LineItem.Standard, 10) }, LineItem.Standard)` rejects ItemLimitError.TooManyItems { Current: 11, Max: 10 }
+
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** 5 variants · 3 by rows · 2 by analysis
+
+### `pure MarkPriority(order: Order): Order`
+
+**Rule:**
+
+```trulic
+order with {
+    Flags.Priority: true,
+}
+```
+
+**Verified behaviors:**
+
+- **Mark Priority via Deep Path** _[verified]_
+  - `Order.Draft` is { Flags.Priority: true, Flags.GiftWrap: false }
+
+**Evidence:** no decision · CC 1
+
+**Mutation:** 1 variants · 1 by rows
+
+### `pure ApplyDiscount(item: Billable, rate: Rate): Money`
+
+**Rule:** `item.Total * (1.0 - rate)`
+
+**Verified behaviors:**
+
+- **10% off an Order** _[verified]_
+  - `(Order.Draft, 0.10)` == 18.00
+
+**Evidence:** no decision · CC 1
+
+**Mutation:** 2 variants · 1 by rows · 1 by analysis
+
+### `pure SplitEvenly(total: Money, parts: Quantity): Money`
+
+`parts` is a `Quantity`, so it is positive: the quotient of a `Money`
+and a positive count is never negative, and Z3 proves that it lands as
+`Money`. With an `Integer`, `parts = -1` makes it negative.
+
+**Rule:** `total / parts`
+
+**Verified behaviors:**
+
+- **Exact division** _[verified]_
+  - `(20.00, 2)` == 10.00
+  - `(20.00, 4)` == 5.00
+
+**Evidence:** no decision · CC 1
+
+**Mutation:** 1 variants · 1 by rows
+
+### `pure CompletionRatio(done: Quantity, planned: Integer): Rational`
+
+Calculates the completed share as an exact ratio.
+Integer/Integer division returns exact Rational values (0.25 = 1/4).
+A divisor must be guarded against zero (`check planned != 0`); the rejection
+carries the author's chosen error.
+
+**Rejects:** `MathError`
+
+**Preconditions:**
+
+- `planned != 0` rejects `MathError.DivideByZero`
+
+**Rule:** `done / planned`
+
+**Verified behaviors:**
+
+- **Integer division returns Rational** _[verified]_
+  - `(1, 4)` == 0.25
+  - `(1, 0)` rejects MathError.DivideByZero
+
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** 2 variants · 2 by analysis
+
+### `pure PageCount(totalItems: Quantity, itemsPerPage: Integer): Integer`
+
+**Rejects:** `MathError`
+
+**Preconditions:**
+
+- `itemsPerPage != 0` rejects `MathError.DivideByZero`
+
+**Rule:** `(totalItems / itemsPerPage rounded Ceiling to 0).toIntegerExact()`
+
+**Verified behaviors:**
+
+- **Decorated division with Ceiling** _[verified]_
+  - `(105, 10)` == 11
+  - `(100, 10)` == 10
+  - `(100, 0)` rejects MathError.DivideByZero
+
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** 5 variants · 1 by rows · 1 by defect · 3 by analysis
+
+### `pure SplitBill(totalBill: Money, guestCount: Quantity): Money`
+
+**Rule:** `totalBill / guestCount rounded HalfUp to 2`
+
+**Verified behaviors:**
+
+- **Decorated division with HalfUp** _[verified]_
+  - `(10.00, 3)` == 3.33
+  - `(0.05, 2)` == 0.03
+
+**Evidence:** no decision · CC 1
+
+**Mutation:** 4 variants · 4 by rows
+
+### `pure ShippingFee(zip: ZipCode, subtotal: Money): Money`
+
+**Rule:** decision table
+
+| `zip` | `subtotal` | result | shown by |
+|---|---|---|---|
+| `"90210"` | `_` | `15.00` | ["Shipping Fee Grid", row 1](Examples.Core.md#/functions/ShippingFee/verify/1/row/1) |
+| `"10001"` | `>= 100.00` | `0.00` | ["Shipping Fee Grid", row 2](Examples.Core.md#/functions/ShippingFee/verify/1/row/2), ["Shipping Fee Grid", row 3](Examples.Core.md#/functions/ShippingFee/verify/1/row/3) |
+| `"10001"` | `_` | `8.00` | ["Shipping Fee Grid", row 4](Examples.Core.md#/functions/ShippingFee/verify/1/row/4) |
+| `_` | `_` | `10.00` | ["Shipping Fee Grid", row 5](Examples.Core.md#/functions/ShippingFee/verify/1/row/5) |
+
+**Verified behaviors:**
+
+- **Shipping Fee Grid** _[verified]_
+  - <a id="/functions/ShippingFee/verify/1/row/1"></a>`("90210", 20.00)` == 15.00
+  - <a id="/functions/ShippingFee/verify/1/row/2"></a>`("10001", 120.00)` == 0.00
+  - <a id="/functions/ShippingFee/verify/1/row/3"></a>`("10001", 100.00)` == 0.00
+  - <a id="/functions/ShippingFee/verify/1/row/4"></a>`("10001", 30.00)` == 8.00
+  - <a id="/functions/ShippingFee/verify/1/row/5"></a>`("30301", 30.00)` == 10.00
+
+**Evidence:** 4 outcomes · 4 by rows · CC 4
+
+**Mutation:** 1 variants · 1 by rows
+
 ## Traits
 
 ### `Billable`
@@ -319,149 +515,6 @@ flowchart LR
 - `Pay`: 3 outcomes · 3 by rows · CC 2; mutation: 3 variants · 3 by rows
 - `Ship`: 1 outcomes · 1 by rows · CC 1; mutation: 1 variants · 1 by rows
 - `Cancel`: 1 outcomes · 1 by rows · CC 1; mutation: no variants
-
-## Functions
-
-### `pure ChannelLabel(channel: Channel): String`
-
-A label per channel. `.Text` renders the alias where one is declared.
-
-**Verified behaviors:**
-
-- **every channel has a label** _[verified]_
-  - `Channel.Web` == "online"
-  - `Channel.Store` == "in store"
-  - `Channel.Phone` == "call_center"
-
-**Evidence:** 3 outcomes · 3 by rows · CC 3
-
-**Mutation:** no variants
-
-### `pure AddItem(order: Order, item: LineItem): Order`
-
-**Rejects:** `ItemLimitError`
-
-**Preconditions:**
-
-- `order.Items.Length < 10` rejects `ItemLimitError.TooManyItems { Current: order.Items.Length + 1, Max: 10 }`
-
-**Verified behaviors:**
-
-- **Add Item** _[verified]_
-  - `(Order.Draft, LineItem.Standard)` is { Items.Length: 2, Total > 30.00, Items.contains(LineItem.Standard) }
-- **Item limit rejects** _[verified]_
-  - `(Order.Draft with { Items: List.Repeat(LineItem.Standard, 10) }, LineItem.Standard)` rejects ItemLimitError.TooManyItems { Current: 11, Max: 10 }
-
-**Evidence:** 2 outcomes · 2 by rows · CC 2
-
-**Mutation:** 5 variants · 3 by rows · 2 by analysis
-
-### `pure MarkPriority(order: Order): Order`
-
-**Verified behaviors:**
-
-- **Mark Priority via Deep Path** _[verified]_
-  - `Order.Draft` is { Flags.Priority: true, Flags.GiftWrap: false }
-
-**Evidence:** no decision · CC 1
-
-**Mutation:** 1 variants · 1 by rows
-
-### `pure ApplyDiscount(item: Billable, rate: Rate): Money`
-
-**Verified behaviors:**
-
-- **10% off an Order** _[verified]_
-  - `(Order.Draft, 0.10)` == 18.00
-
-**Evidence:** no decision · CC 1
-
-**Mutation:** 2 variants · 1 by rows · 1 by analysis
-
-### `pure SplitEvenly(total: Money, parts: Quantity): Money`
-
-`parts` is a `Quantity`, so it is positive: the quotient of a `Money`
-and a positive count is never negative, and Z3 proves that it lands as
-`Money`. With an `Integer`, `parts = -1` makes it negative.
-
-**Verified behaviors:**
-
-- **Exact division** _[verified]_
-  - `(20.00, 2)` == 10.00
-  - `(20.00, 4)` == 5.00
-
-**Evidence:** no decision · CC 1
-
-**Mutation:** 1 variants · 1 by rows
-
-### `pure CompletionRatio(done: Quantity, planned: Integer): Rational`
-
-Calculates the completed share as an exact ratio.
-Integer/Integer division returns exact Rational values (0.25 = 1/4).
-A divisor must be guarded against zero (`check planned != 0`); the rejection
-carries the author's chosen error.
-
-**Rejects:** `MathError`
-
-**Preconditions:**
-
-- `planned != 0` rejects `MathError.DivideByZero`
-
-**Verified behaviors:**
-
-- **Integer division returns Rational** _[verified]_
-  - `(1, 4)` == 0.25
-  - `(1, 0)` rejects MathError.DivideByZero
-
-**Evidence:** 2 outcomes · 2 by rows · CC 2
-
-**Mutation:** 2 variants · 2 by analysis
-
-### `pure PageCount(totalItems: Quantity, itemsPerPage: Integer): Integer`
-
-**Rejects:** `MathError`
-
-**Preconditions:**
-
-- `itemsPerPage != 0` rejects `MathError.DivideByZero`
-
-**Verified behaviors:**
-
-- **Decorated division with Ceiling** _[verified]_
-  - `(105, 10)` == 11
-  - `(100, 10)` == 10
-  - `(100, 0)` rejects MathError.DivideByZero
-
-**Evidence:** 2 outcomes · 2 by rows · CC 2
-
-**Mutation:** 5 variants · 1 by rows · 1 by defect · 3 by analysis
-
-### `pure SplitBill(totalBill: Money, guestCount: Quantity): Money`
-
-**Verified behaviors:**
-
-- **Decorated division with HalfUp** _[verified]_
-  - `(10.00, 3)` == 3.33
-  - `(0.05, 2)` == 0.03
-
-**Evidence:** no decision · CC 1
-
-**Mutation:** 4 variants · 4 by rows
-
-### `pure ShippingFee(zip: ZipCode, subtotal: Money): Money`
-
-**Verified behaviors:**
-
-- **Shipping Fee Grid** _[verified]_
-  - `("90210", 20.00)` == 15.00
-  - `("10001", 120.00)` == 0.00
-  - `("10001", 100.00)` == 0.00
-  - `("10001", 30.00)` == 8.00
-  - `("30301", 30.00)` == 10.00
-
-**Evidence:** 4 outcomes · 4 by rows · CC 4
-
-**Mutation:** 1 variants · 1 by rows
 
 ## Module evidence
 

@@ -6,6 +6,61 @@
 > Every construct declared below should round-trip through the emitter
 > with its docs, fields, and verify assertions intact.
 
+## Functions
+
+### `pure CanCancel(status: OrderStatus): Boolean`
+
+Returns whether an order can still be cancelled.
+
+**Fulfills:** `SPEC-CANCEL-001`, `SPEC-CANCEL-002`
+
+**Rule:** cases of `status`
+
+| case | result |
+|---|---|
+| `Draft` | `return true` |
+| `Confirmed` | `return true` |
+| `_` | `return false` |
+
+_No run joined these cases to examples._
+
+**Verified behaviors:**
+
+- **Draft and Confirmed are cancellable** _[not run]_ — fulfills `SPEC-CANCEL-002`
+  - `OrderStatus.Draft` == true
+  - `OrderStatus.Paid` == false
+
+### `contextual SubmitOrder(order: Order): Order`
+
+Records the submission of a draft order by emitting a tracking event.
+The Status change itself goes through the Confirm transition — a direct
+`with { Status: … }` write is rejected (TRULIC2092) because Status is
+governed by the transitions block.
+
+**Rejects:** `OrderError`
+
+**Uses capabilities:** `Moment`
+
+**Rule:** cases of `order.Status`
+
+| case | result |
+|---|---|
+| `Draft` | `{ emit OrderEvent.OrderPlaced(order.Id); return order; }` |
+| `_` | `reject OrderError.InvalidStateTransition { From: "NonDraft", To: "Confirmed" }` |
+
+_No run joined these cases to examples._
+
+### `pure AnonymizeEmail(email: @PII String): @Public String`
+
+Strips personal data; the return contract proves the output is clean.
+
+**Rule:** `"REDACTED"`
+
+**Verified behaviors:**
+
+- **declassified output** _[not run]_
+  - `[redacted]` is "REDACTED" not tagged [@PII]
+
 ## Tags
 
 | Tag | Propagates | Blocks | Parameters |
@@ -191,40 +246,6 @@ flowchart LR
 
 - **lifecycle** _[not run]_ — fulfills `SPEC-LIFE-001`
   - `Confirm(Order.Draft)` is { Status: OrderStatus.Confirmed }
-
-## Functions
-
-### `pure CanCancel(status: OrderStatus): Boolean`
-
-Returns whether an order can still be cancelled.
-
-**Fulfills:** `SPEC-CANCEL-001`, `SPEC-CANCEL-002`
-
-**Verified behaviors:**
-
-- **Draft and Confirmed are cancellable** _[not run]_ — fulfills `SPEC-CANCEL-002`
-  - `OrderStatus.Draft` == true
-  - `OrderStatus.Paid` == false
-
-### `contextual SubmitOrder(order: Order): Order`
-
-Records the submission of a draft order by emitting a tracking event.
-The Status change itself goes through the Confirm transition — a direct
-`with { Status: … }` write is rejected (TRULIC2092) because Status is
-governed by the transitions block.
-
-**Rejects:** `OrderError`
-
-**Uses capabilities:** `Moment`
-
-### `pure AnonymizeEmail(email: @PII String): @Public String`
-
-Strips personal data; the return contract proves the output is clean.
-
-**Verified behaviors:**
-
-- **declassified output** _[not run]_
-  - `[redacted]` is "REDACTED" not tagged [@PII]
 
 ## Trust
 

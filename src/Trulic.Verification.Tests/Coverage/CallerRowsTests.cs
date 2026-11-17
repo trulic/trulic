@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Linq;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification.Coverage;
 using Xunit;
@@ -16,6 +18,114 @@ namespace Trulic.Verification.Tests.Coverage;
 /// </summary>
 public sealed class CallerRowsTests : IDisposable
 {
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, true)]
+    public void PatternPathQuotes_UseTheSanitizedPatternInTheActualRowHost(bool dotted, bool hidden, bool transition)
+    {
+        var pattern = dotted ? "Box { In.Pin: 9137, In.N: 2718 }" : "Box { In: { Pin: 9137, N: 2718 } }";
+        var expression = $"match Box {{ In: Leaf {{ Pin: 9137, N: 2718 }} }} {{\n    {pattern} => 1\n    _ => 0\n}}";
+        var host = transition
+            ? "union Seat {\n Open\n Shut(N: Integer)\n transitions {\n init Open\n Move(n: Integer): Open => Shut(Helper(n))\n"
+                + $" verify \"path\" {{ Move(Open, {expression}) == Shut(1) }}\n }}\n}}"
+            : $"pure Caller(n: Integer): Integer\n verify \"path\" {{ ({expression}) == 1 }}\n{{ return Helper(n); }}";
+        var source = "module Probe.PatternQuote\ntag Secret propagates blocks [Logging]\nshape Leaf {\n"
+            + (hidden ? " @Secret" : "") + " Pin: Integer\n N: Integer\n}\nshape Box { In: Leaf }\n"
+            + "private pure Helper(n: Integer): Integer\n verify \"own\" { (0) == 0 }\n{ return if (n > 0) { n } else { 0 }; }\n" + host;
+        var run = Run(source);
+        Assert.Empty(run.Diagnostics);
+        var rows = run.Results.Where(row => row.Claim == ModuleVcClaim.None).ToList();
+        Assert.Equal(2, rows.Count);
+        Assert.Equal(2, rows.Select(row => (row.TargetFunction, row.EntryName)).Distinct().Count());
+        Assert.All(rows, row => Assert.Equal(VerificationState.Verified, row.State));
+        var helper = TrulicCoverage.Compute(run).Single(f => f.Target == "Probe.PatternQuote.Helper");
+        var pin = hidden ? "[redacted]" : "9137";
+        var shownPattern = dotted && !hidden ? pattern : $"Box {{ In: {{ Pin: {pin}, N: 2718 }} }}";
+        var shownExpression = $"match Box {{ In: Leaf {{ Pin: {pin}, N: 2718 }} }} {{ {shownPattern} => 1 _ => 0 }}";
+        var shownRow = transition ? $"Move(Open, {shownExpression}) == Shut(1)" : $"({shownExpression}) == 1";
+        var expected = new[] { $"Helper(1) → 1 (via {(transition ? "Seat" : "Caller")} \"path\": {shownRow})" };
+        static string Compact(string value) => string.Join(" ", value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var quotes = CallerRows.Quotes(helper, run.Modules);
+        Assert.Equal(expected, quotes.Select(Compact));
+        var credit = CallerRows.DocCredit(run);
+        Assert.Equal(quotes, credit[helper.Target].Quotes);
+        var system = DocSystemBuilder.Build(run.Modules, run.Analysis!, null, new DocRunFacts { CallerCredit = credit }).System;
+        var markdown = DocumentationMarkdownEmitter.Emit(system, system.Modules[0]);
+        var html = DocumentationHtmlEmitter.Emit(system,
+            [new HtmlDocPage("m-Probe.PatternQuote", "Probe.PatternQuote", markdown, "Probe.PatternQuote")], "");
+        foreach (var output in new[] { DocumentationJsonEmitter.Emit(system), markdown, html })
+        {
+            Assert.Equal(!hidden, output.Contains("9137", StringComparison.Ordinal));
+            Assert.Contains("2718", output, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void TransitionQuotes_UseEntryMetadata_InsteadOfASameNamedFunction()
+    {
+        var source = """
+            module Probe.Entry
+
+            tag Secret propagates blocks [Logging]
+            pure Take(a: Integer, n: @Secret Integer): Integer
+              verify "own" { (a: 0, n: 1) == 1 }
+            { return 1; }
+            pure Helper(n: Integer): Integer
+             verify "own" { (0) == 0 }
+            { return if (n > 0) { n } else { 0 }; }
+            union Seat {
+              Open
+              Shut(N: Integer)
+              transitions {
+                init Open
+                Take(n: Integer): Open => Shut(Helper(n))
+                verify "rows" { Take(Open, 9137) == Shut(9137) }
+              }
+            }
+            """;
+        var run = Run(source);
+        Assert.Empty(Errors(run));
+        Assert.All(run.Results.Where(row => row.Claim == ModuleVcClaim.None),
+            row => Assert.Equal(VerificationState.Verified, row.State));
+        var helper = TrulicCoverage.Compute(run).Single(f => f.Target == "Probe.Entry.Helper");
+        var expected = new[] { "Helper(9137) → 9137 (via Seat \"rows\": Take(Open, 9137) == Shut(9137))" };
+        Assert.Equal(expected, CallerRows.Quotes(helper, run.Modules));
+        Assert.Equal(expected, CallerRows.DocCredit(run)[helper.Target].Quotes);
+    }
+
+    [Fact]
+    public void AliasQuoteOwnership_DoesNotExemptARealFunctionCall()
+    {
+        var run = Run("""
+            module Probe.Alias
+            tag Secret propagates blocks [Logging]
+            pure Take(pin: @Secret Integer): Integer
+              verify "own" { (1) == 1 }
+            { return 1; }
+            private pure Helper(n: Integer): Integer
+              verify "own" { (0) == 0 }
+            { return if (n > 0) { n } else { 0 }; }
+            type Count: Integer
+              check Helper(value) > 0 rejects Low("low")
+              verify "alias" { (Take(9151)) == 1
+                (0) rejects Low }
+            """);
+        Assert.Empty(Errors(run));
+        var rows = run.Results.Where(r => r.Claim == ModuleVcClaim.None).ToList();
+        Assert.Equal(4, rows.Count);
+        Assert.All(rows, r => Assert.Equal(VerificationState.Verified, r.State));
+        var helper = TrulicCoverage.Compute(run).Single(f => f.Target == "Probe.Alias.Helper");
+        var expected = new[] { "Helper(1) → 1 (via Count \"alias\": Take([redacted]) == 1)" };
+        Assert.Equal(expected, CallerRows.Quotes(helper, run.Modules));
+        Assert.Equal(expected, CallerRows.DocCredit(run)[helper.Target].Quotes);
+    }
+
     [Theory]
     [InlineData("private ", true)]
     [InlineData("", false)]
@@ -374,6 +484,173 @@ public sealed class CallerRowsTests : IDisposable
                 "Mask([redacted], 30) → 10 (via Vault \"vault\": (30) == 10)",
             ],
             CallerRows.Quotes(mask, run.Modules));
+    }
+
+    /// <summary>
+    /// The caller's row in a quote hides a literal it passes to another
+    /// function's @Secret parameter (#1384, C2), as the caller's own page
+    /// hides it: by position, as a receiver written first, and after a
+    /// receiver, one slot over.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheQuotes_RedactAnArgumentTheCallersRowPassesToASecretParameter(bool transition)
+    {
+        var source = """
+            module Test.SlotQuote
+
+            tag Secret propagates blocks [Logging]
+
+            pure Check(pin: @Secret Integer): Integer
+              verify "check" {
+                (2) == 1
+              }
+            { return 1; }
+
+            pure Pin(n: Integer, pin: @Secret Integer): Integer
+              verify "pin" {
+                (n: 1, pin: 2) == 1
+              }
+            { return 1; }
+
+            pure Helper(n: Integer): Integer
+              verify "own" {
+                (0) == 0
+              }
+            { return if (n > 0) { n } else { 0 }; }
+
+            pure Caller(x: Integer): Integer
+              verify "row" {
+                (Check(9150)) == 1
+                ((9151).Check()) == 1
+                ((1).Pin(9152)) == 1
+              }
+            { return Helper(x); }
+            """;
+        if (transition)
+            source = source[..source.IndexOf("pure Caller", StringComparison.Ordinal)] + """
+                union Gate {
+                  Open
+                  Shut
+                  transitions {
+                    init Open
+                    Close(n: Integer) {
+                      Open => Shut when Helper(n) > 0
+                      Open => Open
+                    }
+                    verify "row" {
+                      Close(Open, Check(9150)) == Shut
+                      Close(Open, (9151).Check()) == Shut
+                      Close(Open, (1).Pin(9152)) == Shut
+                      Close(Open, 0) == Open
+                    }
+                  }
+                }
+                """;
+        var run = Run(source);
+        var helper = TrulicCoverage.Compute(run).Single(function => function.Target == "Test.SlotQuote.Helper");
+        var expected = new[]
+        {
+            "Helper(1) → 1 (via Caller \"row\": (Check([redacted])) == 1)",
+            "Helper(1) → 1 (via Caller \"row\": ([redacted].Check()) == 1)",
+            "Helper(1) → 1 (via Caller \"row\": (1.Pin([redacted])) == 1)",
+        };
+
+        if (transition)
+            expected =
+            [
+                "Helper(1) → 1 (via Gate \"row\": Close(Open, Check([redacted])) == Shut)",
+                "Helper(1) → 1 (via Gate \"row\": Close(Open, [redacted].Check()) == Shut)",
+                "Helper(1) → 1 (via Gate \"row\": Close(Open, 1.Pin([redacted])) == Shut)",
+            ];
+        Assert.Empty(Errors(run));
+        Assert.Equal(expected, CallerRows.Quotes(helper, run.Modules));
+        Assert.Equal(expected, CallerRows.DocCredit(run)[helper.Target].Quotes);
+    }
+
+
+    /// <summary>Quoted source uses the row host's imports, even when the credited helper belongs to another module.</summary>
+    public static TheoryData<bool, bool, string, bool> ForeignParameterQuotes()
+    {
+        var cells = new TheoryData<bool, bool, string, bool>();
+        foreach (var transition in new[] { false, true })
+        foreach (var shadow in new[] { false, true })
+        foreach (var (tag, hides) in new[] { ("@Secret ", true), ("@Credential ", true), ("@PII ", false), ("", false) })
+            cells.Add(transition, shadow, tag, hides);
+        return cells;
+    }
+
+    [Theory]
+    [MemberData(nameof(ForeignParameterQuotes))]
+    public void TheQuotes_KeepForeignParameterProtectionWhenItsAliasIsNotImported(bool transition, bool shadow, string tag, bool hides)
+    {
+        File.WriteAllText(Path.Combine(_dir, "Library.trulic"), $$"""
+            module Test.Library
+            tag Secret propagates blocks [Logging]
+            tag Credential propagates blocks [Docs]
+            tag PII propagates
+            type Base: Integer
+            type Count: Base
+            pure Check(pin: {{tag}}Count): Integer
+              verify "own" { (2) == 1 }
+            { return 1; }
+            pure Make(n: Integer): Count
+              verify "own" { (1) == Count(1) }
+            { return Count(n); }
+            pure Pin(n: Integer, pin: {{tag}}Count): Integer
+              verify "own" { (n: 1, pin: 2) == 1 }
+            { return 1; }
+            """);
+        File.WriteAllText(Path.Combine(_dir, "Credited.trulic"), """
+            module Test.Credited
+            pure Helper(n: Integer): Integer
+              verify "own" { (0) == 0 }
+            { return if (n > 0) { n } else { 0 }; }
+            """);
+        var head = $$"""
+            module Test.ForeignQuote
+            import Test.Library { Check, Pin, Make }
+            import Test.Credited { Helper }
+            {{(shadow ? "type Count: Decimal" : "")}}
+            """;
+        var source = head + "\n" + (transition ? """
+            union Gate {
+              Open
+              Shut
+              transitions {
+                init Open
+                Close(n: Integer) {
+                  Open => Shut when Helper(n) > 0
+                  Open => Open
+                }
+                verify "row" {
+                  Close(Open, Check(9150)) == Shut
+                  Close(Open, Make(9151).Check()) == Shut
+                  Close(Open, (1).Pin(9152)) == Shut
+                  Close(Open, 0) == Open
+                }
+              }
+            }
+            """ : """
+            pure Caller(x: Integer): Integer
+              verify "row" {
+                (Check(9150)) == 1
+                (Make(9151).Check()) == 1
+                ((1).Pin(9152)) == 1
+              }
+            { return Helper(x); }
+            """);
+        var run = Run(source);
+        Assert.Empty(Errors(run));
+        var helper = TrulicCoverage.Compute(run).Single(function => function.Target == "Test.Credited.Helper");
+        string Value(string value) => hides ? "[redacted]" : value;
+        var calls = new[] { $"Check({Value("9150")})", hides ? "[redacted].Check()" : "Make(9151).Check()", $"1.Pin({Value("9152")})" };
+        var expected = calls.Select(call => transition
+            ? $"Helper(1) → 1 (via Gate \"row\": Close(Open, {call}) == Shut)"
+            : $"Helper(1) → 1 (via Caller \"row\": ({call}) == 1)").ToArray();
+        Assert.Equal(expected, CallerRows.Quotes(helper, run.Modules));
+        Assert.Equal(expected, CallerRows.DocCredit(run)[helper.Target].Quotes);
     }
 
     [Fact]

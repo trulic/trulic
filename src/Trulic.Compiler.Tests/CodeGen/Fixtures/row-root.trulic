@@ -1,0 +1,15 @@
+module Probe.Entry
+
+tag Secret propagates blocks [Logging]
+pure Take(a: Integer, n: @Secret Integer): Integer
+  verify "own" { (a: 0, n: 1) == 1 }
+{ return 1; }
+union Seat {
+  Open
+  Shut(N: Integer)
+  transitions {
+    init Open
+    Take(n: Integer): Open => Shut(n)
+    verify "rows" { Take(Open, 9137) == Shut(9137) }
+  }
+}

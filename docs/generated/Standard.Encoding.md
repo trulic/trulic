@@ -9,19 +9,7 @@ _Implemented by: `Encoding.impl.cs`_
 > All conversions are pure and deterministic, implemented in
 > Encoding.impl.cs and purity-checked at verify time (ADR-0005).
 
-## Errors
-
-### `EncodingError`
-
-Errors that can occur during encoding/decoding operations.
-
-- **`InvalidHexCharacter`(Position: Integer, Character: String)** — Invalid hexadecimal character encountered
-- **`InvalidHexLength`(Length: Integer)** — Hexadecimal string has odd length (must be even)
-- **`InvalidBase64Character`(Position: Integer, Character: String)** — Invalid Base64 character encountered
-- **`InvalidBase64Length`(Length: Integer)** — Base64 data length is structurally impossible (data length ≡ 1 mod 4)
-- **`InvalidBase64Padding`(Expected: Integer, Actual: Integer)** — Base64 padding count does not match the data length
-- **`InvalidUtf8Sequence`(Position: Integer)** — Invalid UTF-8 byte sequence
-- **`Unexpected`(Extern: String, ExceptionType: String, Detail: String)** _(injected)_
+**Claims:** verified
 
 ## Functions
 
@@ -121,6 +109,20 @@ Returns error for invalid UTF-8 byte sequences.
 - **decodes valid UTF-8, rejects invalid bytes** _[verified]_
   - `Bytes.FromString("abc")` == "abc"
   - `Bytes.FromHex("ff")` rejects EncodingError.InvalidUtf8Sequence
+
+## Errors
+
+### `EncodingError`
+
+Errors that can occur during encoding/decoding operations.
+
+- **`InvalidHexCharacter`(Position: Integer, Character: String)** — Invalid hexadecimal character encountered
+- **`InvalidHexLength`(Length: Integer)** — Hexadecimal string has odd length (must be even)
+- **`InvalidBase64Character`(Position: Integer, Character: String)** — Invalid Base64 character encountered
+- **`InvalidBase64Length`(Length: Integer)** — Base64 data length is structurally impossible (data length ≡ 1 mod 4)
+- **`InvalidBase64Padding`(Expected: Integer, Actual: Integer)** — Base64 padding count does not match the data length
+- **`InvalidUtf8Sequence`(Position: Integer)** — Invalid UTF-8 byte sequence
+- **`Unexpected`(Extern: String, ExceptionType: String, Detail: String)** _(injected)_
 
 ## Module evidence
 

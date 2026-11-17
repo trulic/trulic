@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
 
 namespace Trulic.Compiler.Tests.E2E;
@@ -28,8 +30,6 @@ public class StackedDocCommentTests
     /// </summary>
     private const int KnownStackedSites = 0;
 
-    // Declared open-before-close for the same reason the condition is one
-    // line: the reverse order would make these two lines a match.
     private const string Open = "<summary>";
     private const string Close = "</summary>";
 
@@ -47,17 +47,8 @@ public class StackedDocCommentTests
                 continue;
             }
 
-            var lines = File.ReadAllLines(file);
-            for (var i = 0; i < lines.Length - 1; i++)
-            {
-                // The tags live in Open/Close above rather than inline, and
-                // are declared open-before-close, so this file does not match
-                // its own scan.
-                if (lines[i].Contains(Close, StringComparison.Ordinal) && lines[i + 1].Contains(Open, StringComparison.Ordinal))
-                {
-                    found.Add($"  {Path.GetRelativePath(root, file)}:{i + 2}");
-                }
-            }
+            foreach (var line in StackedLines(File.ReadAllText(file)))
+                found.Add($"  {Path.GetRelativePath(root, file)}:{line}");
         }
 
         Assert.True(
@@ -71,5 +62,44 @@ public class StackedDocCommentTests
                   + "gate keeps its grip.")
             + " Every site now present:\n"
             + string.Join('\n', found.OrderBy(f => f, StringComparer.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData("/// <summary>First.</summary>\n/// <summary>Second.</summary>\nclass C {}", 2)]
+    [InlineData("/** <summary>First.</summary>\n <summary>Second.</summary> */\nclass C {}", 2)]
+    [InlineData("/// <summary>First.</summary>\nclass C { const string Text = \"<summary>\"; }", 0)]
+    [InlineData("// </summary>\n// <summary>\nclass C {}", 0)]
+    [InlineData("class C { const string Text = @\"</summary>\n<summary>\"; }", 0)]
+    [InlineData("class C { const string Text = \"\"\"\n/// <summary>First.</summary>\n/// <summary>Second.</summary>\n\"\"\"; }", 0)]
+    [InlineData("class C {\n/// <summary>First.</summary>\nint First;\n/// <summary>Second.</summary>\nint Second;\n}", 0)]
+    [InlineData("/// <summary>First.</summary>\n/// &lt;summary&gt;\nclass C {}", 0)]
+    public void TheScanner_ReportsOnlyDocumentationCommentLines(string source, int expectedLine)
+    {
+        Assert.Equal(expectedLine == 0 ? Array.Empty<int>() : [expectedLine], StackedLines(source));
+    }
+
+    private static List<int> StackedLines(string source)
+    {
+        source = source.ReplaceLineEndings("\n");
+        var lines = source.Split('\n');
+        var found = new List<int>();
+        for (var i = 0; i < lines.Length - 1; i++)
+            if (lines[i].Contains(Close, StringComparison.Ordinal) && lines[i + 1].Contains(Open, StringComparison.Ordinal))
+                found.Add(i + 2);
+        if (found.Count == 0) return found;
+
+        var tree = CSharpSyntaxTree.ParseText(source);
+        var text = tree.GetText();
+        var root = tree.GetRoot();
+        return found.Where(line =>
+        {
+            var closing = root.FindTrivia(text.Lines[line - 2].Start + lines[line - 2].IndexOf(Close, StringComparison.Ordinal));
+            var opening = root.FindTrivia(text.Lines[line - 1].Start + lines[line - 1].IndexOf(Open, StringComparison.Ordinal));
+            return IsDocumentation(closing) && IsDocumentation(opening);
+        }).ToList();
+
+        static bool IsDocumentation(SyntaxTrivia trivia) =>
+            trivia.IsKind(SyntaxKind.SingleLineDocumentationCommentTrivia)
+            || trivia.IsKind(SyntaxKind.MultiLineDocumentationCommentTrivia);
     }
 }
