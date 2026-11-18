@@ -1730,6 +1730,39 @@ public sealed class GeneratedMemberNameGridTests
         Assert.Equal([VerificationState.Verified], run.Rows[cell.Id]);
     }
 
+    /// <summary>
+    /// The owners of an alias's checks are the declarations their heads
+    /// resolve to (<c>RejectionForms.WrittenOwner</c>): another alias's inline
+    /// rejection beside a declared error is two owners. The module analyses
+    /// clean, compiles and runs, and a type named <c>CreateRejection</c> with
+    /// those checks is refused, since the union exists.
+    /// </summary>
+    [Theory]
+    [InlineData("Zed", null)]
+    [InlineData("CreateRejection", "TRULIC2169")]
+    public void ChecksOfAnotherAliasAndAnError_EmitOneUnionOfBoth(string n, string? code)
+    {
+        var (first, second) = ("Amount.Small", "Fault.Low");
+        var header = "error Fault {\n  Low\n}\n\ntype Amount: Integer\n  check value > 0 rejects Small\n"
+            + "  verify \"amount\" {\n    (1) == 1\n    (0) rejects Small\n  }\n\n";
+        var source = $"module Test.T1\n\n{header}type {n}: Integer\n  check value > 0 rejects {first}\n"
+            + $"  check value != 5 rejects {second}\n  verify \"two\" {{\n    (1) == 1\n    (0) rejects {first}\n    (5) rejects {second}\n  }}\n";
+        var cell = new CellSource("T1", n, "Test.T1", [("T1.trulic", source)]);
+        var errors = Analyse(cell).Errors;
+        if (code is not null)
+        {
+            var refusal = Assert.Single(errors);
+            Assert.Equal(code, refusal.Code);
+            Assert.Contains($"`{n}`", refusal.Message, StringComparison.Ordinal);
+            return;
+        }
+        Assert.Empty(errors);
+        var run = CompileAndRun([cell]);
+        Assert.Empty(run.Errors);
+        Assert.NotEmpty(run.Rows[cell.Id]);
+        Assert.All(run.Rows[cell.Id], row => Assert.Equal(VerificationState.Verified, row));
+    }
+
     public static TheoryData<string> GenericRecordKinds() => ["shape", "entity"];
 
     /// <summary>
