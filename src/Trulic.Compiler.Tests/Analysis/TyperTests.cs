@@ -1307,6 +1307,52 @@ public class TyperTests
             Assert.Single(errors).Message);
     }
 
+    /// <summary>One generic of a third module over two records of one short
+    /// name: the message names each type argument with its module too.</summary>
+    [Fact]
+    public void ARecordHeadOverAnotherModulesSameNamedTypeArgument_NamesBothModules()
+    {
+        var errors = Errors("""
+            module Test.Core
+
+            shape Wrap<T> {
+              V: T
+            }
+            """, """
+            module Test.Lib
+
+            import Test.Core
+
+            shape Inner {
+              A: Integer
+            }
+
+            shape Box {
+              W: Wrap<Inner>
+            }
+            """, """
+            module Test.Host
+
+            import Test.Core
+            import Test.Lib { Box }
+
+            shape Inner {
+              A: Integer
+            }
+
+            pure F(b: Box): Integer {
+              return match b {
+                Box { W: Wrap<Inner> { V: { A: 1 } } } => 1
+                _ => 0
+              };
+            }
+            """);
+        Assert.Equal(
+            "the arm head `Test.Core.Wrap<Test.Host.Inner>` is not the type of the position it matches, "
+            + "`Test.Core.Wrap<Test.Lib.Inner>`, so it can never match; " + Wildcard,
+            Assert.Single(errors).Message);
+    }
+
     private static List<Diagnostic> RemedyErrors(string parameter, string subject, string arm) => Errors($$"""
         module Test.Fit
 

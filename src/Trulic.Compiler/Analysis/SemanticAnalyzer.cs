@@ -698,8 +698,14 @@ public sealed class SemanticAnalyzer
                 .Where(d => d.ModuleName == module.Name
                     && d.Diagnostic.Code == DiagnosticCodes.ForallParameterNotBound)
                 .Select(d => d.Diagnostic.Location));
+            // A name a refused pattern leaves unread (§3.5.3) has no type to
+            // read a member of: the typed table answers, and the refusal is
+            // the one mistake.
+            var typed = analyses.For(module).Typed;
             AddModuleDiagnostics(module.Name, MemberSurfaceAnalyzer.Analyze(
-                module, tables[module.Name], rewrittenModules, analyses.For(module), refusedHeads));
+                module, tables[module.Name], rewrittenModules, analyses.For(module), refusedHeads,
+                receiver => typed.SymbolOf(receiver) is Symbol.ArmBinder binder
+                    && typed.FollowsARefusedPattern(binder.Binder)));
         }
 
         // Slot diagnostics use the same rewritten binding map as emission.

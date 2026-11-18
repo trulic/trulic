@@ -343,6 +343,16 @@ internal sealed class TypedModule
             ? slot
             : _patternSlotsAt.TryGetValue(SiteKey.Of(node), out slot) ? slot : null;
 
+    /// <summary>Whether <paramref name="binder"/> is a name a pattern's
+    /// refusal leaves unread: one written in a positional pattern on a type
+    /// case beyond the one name the refusal reads (§3.5.3). A read of it
+    /// follows from that refusal, so no rule refuses what it reads.</summary>
+    internal bool FollowsARefusedPattern(AstNode binder) => _refusedPatternBinders.Contains(binder);
+
+    internal void RecordRefusedPatternBinder(AstNode binder) => _refusedPatternBinders.Add(binder);
+
+    private readonly HashSet<AstNode> _refusedPatternBinders = new(ByReference.Instance);
+
     internal void RecordPatternSlot(AstNode node, BoundType? slot)
     {
         _patternSlots[node] = slot;
