@@ -362,7 +362,7 @@ public class ScalarAliasHeadPatternGridTests
     /// <summary>A refused head covers only the case its arm names: a case no
     /// arm names is still reported.</summary>
     [Fact]
-    public void RefusedHead_KeepsTheWarningForACaseNoArmNames()
+    public void RefusedHead_KeepsTheErrorForACaseNoArmNames()
     {
         var module = TrulicParser.Parse("""
             module Test.RefusedHeadOtherCase
@@ -384,7 +384,7 @@ public class ScalarAliasHeadPatternGridTests
 
         var reported = Reported(module);
         Assert.Equal(
-            [DiagnosticCodes.NonExhaustiveVariantMatch, DiagnosticCodes.DeclaredTypeMismatch],
+            [DiagnosticCodes.NonExhaustiveVariantMatch],
             reported.Select(diagnostic => diagnostic.Code));
         Assert.Equal("Match on 'Holder' does not cover variant 'Other'", reported[0].Message);
     }

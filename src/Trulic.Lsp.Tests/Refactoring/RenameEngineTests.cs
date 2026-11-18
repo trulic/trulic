@@ -1397,6 +1397,7 @@ public class RenameEngineTests
             Card { Number: n } => n + o.Number
             Holder { Inner: Card { Number: m } } => m
             Cash { Amount: a } => a
+            _ => 0
           };
         }
 

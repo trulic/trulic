@@ -125,12 +125,12 @@ public class GuardedArmExhaustivenessTests
 
         // TRULIC2077 keeps its own job: naming the uncovered variant. `Circle` is
         // covered by the unguarded first arm, so exactly one variant (`Square`)
-        // is reported — the advisory code must not be swallowed by the new error,
+        // is reported — the variant code must not be swallowed by the guarded-arm error,
         // nor duplicated by it.
         var variantWarning = Assert.Single(
             diags, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
         Assert.Contains("Square", variantWarning.Message, StringComparison.Ordinal);
-        Assert.Equal(DiagnosticSeverity.Warning, variantWarning.Severity);
+        Assert.Equal(DiagnosticSeverity.Error, variantWarning.Severity);
     }
 
     /// <summary>

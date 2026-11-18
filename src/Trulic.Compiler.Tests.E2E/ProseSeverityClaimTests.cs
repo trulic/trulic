@@ -111,9 +111,8 @@ public class ProseSeverityClaimTests
     /// A word that severs a severity word from a code mention. Each one appears
     /// in a sentence of this tree that states a severity for something OTHER
     /// than the code beside it — a contrast ("a host error, not a
-    /// <c>TRULIC2115</c>"), an exception ("warnings by default, unlike
-    /// <c>TRULIC2097</c>"), or a second clause ("a hard error while
-    /// <c>TRULIC2077</c> stays a warning").
+    /// <c>TRULIC2115</c>"), or a second clause ("a hard error while
+    /// <c>TRULIC2030</c> stays a warning").
     ///
     /// <para>Severing DROPS the pairing rather than inverting it. The gate reads
     /// what a sentence asserts, never what it denies, so no reading of English
@@ -122,7 +121,7 @@ public class ProseSeverityClaimTests
     /// about a <c>Warning</c> that inverting would have checked and this reads
     /// as nothing.</para>
     /// </summary>
-    private static readonly string[] Breakers = ["not", "unlike", "while"];
+    private static readonly string[] Breakers = ["not", "while"];
 
     /// <summary>
     /// Where one sentence ends for this gate's purposes. A Markdown table cell
@@ -405,9 +404,9 @@ public class ProseSeverityClaimTests
             claimedCodes,
             harvest.Claims.Select(c => c.Code).Distinct(StringComparer.Ordinal)
                 .OrderBy(c => c, StringComparer.Ordinal));
-        Assert.Equal(175, harvest.Claims.Count());
+        Assert.Equal(174, harvest.Claims.Count());
 
-        Assert.Equal(29, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
+        Assert.Equal(24, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 
     /// <summary>

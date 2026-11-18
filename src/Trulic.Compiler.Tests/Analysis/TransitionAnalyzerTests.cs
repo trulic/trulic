@@ -563,7 +563,7 @@ public class TransitionAnalyzerTests
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
         var warning = diags.FirstOrDefault(d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
         Assert.NotNull(warning);
-        Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
+        Assert.Equal(DiagnosticSeverity.Error, warning.Severity);
         Assert.Contains("Archived", warning.Message);
     }
 
@@ -590,7 +590,7 @@ public class TransitionAnalyzerTests
         // Exactly one non-exhaustiveness diagnostic, and it is the variant code.
         var warning = Assert.Single(diags, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
         Assert.Equal("TRULIC2077", warning.Code);
-        Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
+        Assert.Equal(DiagnosticSeverity.Error, warning.Severity);
         Assert.Contains("Status", warning.Message);
         Assert.Contains("Archived", warning.Message);
         Assert.True(warning.Location.Line > 0 && warning.Location.Column > 0,
@@ -698,7 +698,7 @@ public class TransitionAnalyzerTests
     }
 
     [Fact]
-    public void Match_MultipleMissingVariants_OneWarningEach()
+    public void Match_MultipleMissingVariants_OneErrorEach()
     {
         var (func, symbols) = ParseFunctionWithSymbols("""
             module Test.Match

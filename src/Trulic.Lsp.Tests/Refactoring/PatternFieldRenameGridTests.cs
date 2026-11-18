@@ -61,10 +61,10 @@ public class PatternFieldRenameGridTests
         ("some", "return match o {\n    Some(«P») => 1\n    _ => 0\n  };"),
         ("union-payload", "return match w {\n    Boxed(«P») => 1\n    _ => 0\n  };"),
         ("qualified-union-payload", "return match w {\n    Wrap.Boxed(«P») => 1\n    _ => 0\n  };"),
-        ("handling-payload", "return match Check(b) {\n    Bad(«P») => 1\n    Worse => 2\n    v => v\n  };"),
-        ("qualified-handling-payload", "return match Check(b) {\n    Fault.Bad(«P») => 1\n    Fault.Worse => 2\n    v => v\n  };"),
-        ("bound-handling-payload", "return match Check(b) {\n    Bad e(«P») => 1\n    Worse => 2\n    v => v\n  };"),
-        ("bound-qualified-handling-payload", "return match Check(b) {\n    Fault.Bad e(«P») => 1\n    Fault.Worse => 2\n    v => v\n  };"),
+        ("handling-payload", "return match Check(b) {\n    Bad(«P») => 1\n    Worse => 2\n    v => v\n    _ => 0\n  };"),
+        ("qualified-handling-payload", "return match Check(b) {\n    Fault.Bad(«P») => 1\n    Fault.Worse => 2\n    v => v\n    _ => 0\n  };"),
+        ("bound-handling-payload", "return match Check(b) {\n    Bad e(«P») => 1\n    Worse => 2\n    v => v\n    _ => 0\n  };"),
+        ("bound-qualified-handling-payload", "return match Check(b) {\n    Fault.Bad e(«P») => 1\n    Fault.Worse => 2\n    v => v\n    _ => 0\n  };"),
     ];
 
     private static readonly (string Id, string Pattern)[] Spellings =
@@ -196,7 +196,7 @@ public class PatternFieldRenameGridTests
         string kind, Field field, string resolution, bool decoy)
     {
         var (_, _, worse, pattern) = NamedKinds.Single(k => k.Id == kind);
-        AssertCell($"return match Check(b) {{\n    {pattern} => 1\n    {worse} => 2\n    v => v\n  }};", field, resolution, decoy);
+        AssertCell($"return match Check(b) {{\n    {pattern} => 1\n    {worse} => 2\n    v => v\n    _ => 0\n  }};", field, resolution, decoy);
     }
 
     /// <summary>Two mixed-depth controls: <c>Some</c> inside a named handling
@@ -204,7 +204,7 @@ public class PatternFieldRenameGridTests
     /// grid's wrapper depth is one; these hold that a walk does not stop at
     /// the second wrapper.</summary>
     [Theory]
-    [InlineData("return match Check(b) {\n    Lost { Opt: Some(Box { «IN».«A»: 1 }) } => 1\n    Worse => 2\n    v => v\n  };", Field.InnerA)]
+    [InlineData("return match Check(b) {\n    Lost { Opt: Some(Box { «IN».«A»: 1 }) } => 1\n    Worse => 2\n    v => v\n    _ => 0\n  };", Field.InnerA)]
     [InlineData("return match ow {\n    Some(Wrap.Boxed { B: Box { «IN».«A»: 1 } }) => 1\n    _ => 0\n  };", Field.InnerA)]
     [InlineData("return match ow {\n    Some(Boxed(Box { «IN».«A»: 1 })) => 1\n    _ => 0\n  };", Field.BoxIn)]
     public void MixedDepth_RenamesThroughBothWrappers(string body, Field field) =>

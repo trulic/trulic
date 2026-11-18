@@ -286,6 +286,11 @@ rejected when a legal temporal member was refused, so the corpus stayed green.
 independently requires silence and emitted-code compilation across the local or
 imported tag or trait axes.
 
+A rejected probe does not pin the code its legal form emits.
+`SubjectApplicationEmissionPhaseE2ETests` retains a closed rejecting-subject
+fixture with Boolean constant patterns, compiles it and runs success and
+rejection rows.
+
 A framework-output scan can absorb the same implementation blind spot when it
 derives detectable names from the framework-name owner or exempts a spelling by
 value. `FrameworkEmissionQualificationTests` instead derives 1,335 public type

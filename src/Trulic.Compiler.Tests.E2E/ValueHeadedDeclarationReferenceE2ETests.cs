@@ -244,7 +244,7 @@ public class ValueHeadedDeclarationReferenceE2ETests
         var result = binding switch
         {
             "lambda" => $"[{binderValue}].any({binder} => {predicate})",
-            "pattern" => $"match holder {{ {HolderPattern(binderType, binder)} => {predicate} }}",
+            "pattern" => $"match holder {{ {HolderPattern(binderType, binder)} => {predicate}\n_ => false }}",
             _ => predicate,
         };
 
@@ -273,7 +273,7 @@ public class ValueHeadedDeclarationReferenceE2ETests
         var condition = binding switch
         {
             "lambda" => $"[{binderValue}].any({binder} => {predicate})",
-            "pattern" => $"match Payload {{ {HolderPattern(binderType, binder)} => {predicate} }}",
+            "pattern" => $"match Payload {{ {HolderPattern(binderType, binder)} => {predicate}\n_ => false }}",
             _ => predicate,
         };
         var arrow = root == "transition-check"

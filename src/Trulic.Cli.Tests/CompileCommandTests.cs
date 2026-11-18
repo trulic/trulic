@@ -21,6 +21,26 @@ namespace Trulic.Cli.Tests;
 public sealed class CompileCommandTests
 {
     [Fact]
+    public void AnIncompleteVariantMatch_StopsTheBuildBeforeDocs()
+    {
+        InTempWorkspace("""
+            module Incomplete
+            union State { A, B }
+            pure Pick(s: State): Integer
+              verify "a" { (State.A) == 1 }
+            { return match s { A => 1 }; }
+            """, dir =>
+        {
+            var (exit, output) = RunVerify(dir);
+            Assert.Equal(1, exit);
+            Assert.Equal(
+                "  ERR TRULIC2077 Module.trulic(5,10): Match on 'State' does not cover variant 'B'\n"
+                + "Build aborted due to compilation errors.\n", output);
+            Assert.False(Directory.Exists(Path.Combine(dir, "docs", "generated")));
+        });
+    }
+
+    [Fact]
     public void UntakenBudgetOutcome_ReportsRowsAndLossInsteadOfAborting()
     {
         const string source = """

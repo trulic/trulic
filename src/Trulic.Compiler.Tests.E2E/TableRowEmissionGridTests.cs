@@ -205,10 +205,17 @@ public class TableRowEmissionGridTests
         var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(source.ToString())]);
         var errors = analysis.Diagnostics
             .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
-                        && d.Code != DiagnosticCodes.MissingHappyPathVerification)
+                        && d.Code != DiagnosticCodes.MissingHappyPathVerification
+                        && d.Code != DiagnosticCodes.NonExhaustiveVariantMatch)
             .ToList();
         Assert.True(errors.Count == 0, "Semantic analysis reported errors:\n" + string.Join(
             Environment.NewLine, errors.Select(d => $"{d.Location.Line}: {d.Code}: {d.Message}")));
+        var gap = Assert.Single(analysis.Diagnostics,
+            d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
+        Assert.Equal(Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error, gap.Severity);
+        var partialUnion = Assert.Single(cells,
+            c => c.Family == TableColumnFamily.Union && c.Rows == TableRowSet.Partial && c.Width == TableWidth.One);
+        Assert.InRange(gap.Location.Line, partialUnion.TwinStart, partialUnion.TwinEnd - 1);
         int Count(string code, int start, int end) => analysis.Diagnostics.Count(d =>
             d.Code == code && d.Location.Line >= start && d.Location.Line < end);
         foreach (var cell in cells)

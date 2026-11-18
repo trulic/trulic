@@ -412,7 +412,7 @@ public class AliasLandingAnalysisTests
         Assert.Contains("'Low'", ambiguous.Message, System.StringComparison.Ordinal);
         Assert.Contains("'High'", ambiguous.Message, System.StringComparison.Ordinal);
         Assert.Equal("Write Low.Bad or High.Bad.", ambiguous.Help);
-        Assert.Equal([DiagnosticCodes.AmbiguousRejection], Errors(diagnostics).Select(d => d.Code));
+        Assert.Equal([DiagnosticCodes.AmbiguousRejection, DiagnosticCodes.NonExhaustiveVariantMatch], Errors(diagnostics).Select(d => d.Code));
         Assert.Empty(Codes(diagnostics, DiagnosticCodes.RedundantVariantMatchArm));
     }
 

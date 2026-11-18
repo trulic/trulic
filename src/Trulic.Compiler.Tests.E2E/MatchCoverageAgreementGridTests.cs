@@ -1735,7 +1735,12 @@ public class MatchCoverageAgreementGridTests
 
         var nonExhaustive = reported.Count > 0;
 
-        if (reported.Any(d => d.Severity == DiagnosticSeverity.Error))
+        // Drive the raw emitter even for rejected variant gaps to compare its
+        // fallback with the coverage verdict; production generation still gates.
+        Assert.All(reported.Where(d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch),
+            d => Assert.Equal(DiagnosticSeverity.Error, d.Severity));
+        if (reported.Any(d => d.Severity == DiagnosticSeverity.Error
+                              && d.Code != DiagnosticCodes.NonExhaustiveVariantMatch))
             return new Measurement(Verdict.Refused, nonExhaustive,
                 "Analysis refused: " + string.Join(", ", reported.Select(d => d.Code)));
 

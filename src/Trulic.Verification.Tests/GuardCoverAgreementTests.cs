@@ -518,6 +518,43 @@ public class GuardCoverAgreementTests : IDisposable
             """ },
     };
 
+    [Fact]
+    public void TheAgreementPopulation_CoversBothOwners()
+    {
+        Assert.Equal(37, Fixtures().Count);
+        Assert.Equal(19, Fixtures().Count(row => row[1] is true));
+        Assert.Equal(18, Fixtures().Count(row => row[1] is false));
+    }
+
+    [Theory]
+    [InlineData("true", VerificationState.Verified)]
+    [InlineData("false", VerificationState.Failed)]
+    public void AGuardedUnionMatch_UsesTheProofsCoverageAnswer(string guard, VerificationState expected)
+    {
+        var source = $$"""
+            module Agree.UnionCoverage
+            union State { A, B }
+            pure Pick(s: State): Integer
+              verify "a" { (State.A) == 1 }
+            {{(expected == VerificationState.Verified ? """  verify "b" { (State.B) == 2 }""" : "")}}
+            {
+              return match s {
+                A => 1
+                B when {{guard}} => 2
+              };
+            }
+            """;
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
+        File.WriteAllText(Path.Combine(_tempDir, "union.trulic"), source);
+        var run = VerifyRunner.Run(_tempDir);
+        if (expected == VerificationState.Verified)
+            Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(expected, Assert.Single(run.Results,
+            r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards).State);
+    }
+
     [Theory]
     [MemberData(nameof(Fixtures))]
     public void AGuardedMatchTRULIC2097LeavesToTheProof_GetsTheProofsAnswer(
@@ -529,18 +566,25 @@ public class GuardCoverAgreementTests : IDisposable
         Assert.True(guardedMatches > 0);
 
         var run = VerifyRunner.Run(_tempDir);
+        var variantErrors = run.Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch).ToList();
+        var expectedVariantErrors = name is "union-alias-subject" or "enum-member-pattern"
+            or "refined-payload-binding" or "payload-literal-subpattern"
+            or "string-payload-binding" or "union-equality-guard" ? 1 : 0;
+        Assert.Equal(expectedVariantErrors, variantErrors.Count);
+        Assert.All(variantErrors, d => Assert.Equal(DiagnosticSeverity.Error, d.Severity));
         Assert.Empty(run.Diagnostics
-            .Where(d => IsErrorBesidesUntakenOutcomes(d) && d.Code != DiagnosticCodes.GuardedArmCannotCloseMatch)
+            .Where(d => IsErrorBesidesUntakenOutcomes(d)
+                && d.Code is not (DiagnosticCodes.GuardedArmCannotCloseMatch
+                    or DiagnosticCodes.NonExhaustiveVariantMatch))
             .Select(d => $"{d.Code}: {d.Message}"));
         var refusals = run.Diagnostics.Count(d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch);
         Assert.Equal(leftToTheProof, refusals == 0);
         if (!leftToTheProof)
             return;
 
-        // The residual TRULIC2102 would repeat the proof's answer. TRULIC2077
-        // stays: it names a variant only guarded arms cover, as it does
-        // wherever a guard closes nothing.
-        Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.NonExhaustiveValueMatch);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code is
+            DiagnosticCodes.NonExhaustiveValueMatch or DiagnosticCodes.NonExhaustiveVariantMatch);
 
         var answers = run.Results
             .Where(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards)

@@ -266,3 +266,19 @@
 + probe:989-payload-value-from-a-rejecting-call	Error TRULIC2141 28:26 # a rejecting call in a rejects payload is refused at the call, because a row carries no rejects clause (§4.3); the probe flips from invariant-violation CS0029
 + probe:1405-error-member-over-it	Error TRULIC2131 13:7 # the pattern rules resolve it(args) to the function under test and refuse an error member over its several-owner success value (#1405)
 + probe:1405-error-member-over-it	Error TRULIC2141 12:18 # the several-owner subject application is a call in a row, which carries no rejection channel (§4.3, #1407)
+
+- doc:docs/planning/unknown-unknowns-audit-2026-09.md#Q3	Warning TRULIC2077 13:10 # #1359: incomplete variant coverage is a locked error
++ doc:docs/planning/unknown-unknowns-audit-2026-09.md#Q3	Error TRULIC2077 13:10 # #1359: incomplete variant coverage is a locked error
+- probe:1030-bare-variant-pattern-in-a-lambda	Warning TRULIC2077 164:25 # #1359: existing proof ownership answers coverage
+- probe:1030-bare-variant-pattern-in-a-lambda	Warning TRULIC2077 164:25 # #1359: existing proof ownership answers coverage
+- probe:603-call-result-match-subject	Warning TRULIC2077 21:10 # #1359: incomplete variant coverage is a locked error
++ probe:603-call-result-match-subject	Error TRULIC2077 21:10 # #1359: incomplete variant coverage is a locked error
+- probe:603-let-bound-match-subject	Warning TRULIC2077 15:10 # #1359: incomplete variant coverage is a locked error
++ probe:603-let-bound-match-subject	Error TRULIC2077 15:10 # #1359: incomplete variant coverage is a locked error
+- probe:603-let-bound-match-subject	Warning TRULIC2077 15:10 # #1359: incomplete variant coverage is a locked error
++ probe:603-let-bound-match-subject	Error TRULIC2077 15:10 # #1359: incomplete variant coverage is a locked error
+- probe:620-guarded-match-selective-alias	Warning TRULIC2077 31:10 # #1359: incomplete variant coverage is a locked error
++ probe:620-guarded-match-selective-alias	Error TRULIC2077 31:10 # #1359: incomplete variant coverage is a locked error
+- probe:651-nested-it-on-a-wrapped-subject	Warning TRULIC2077 32:6 # #1359: the legal handling match closes success and rejection coverage
+- probe:990-alias-bound-payload-literal	Warning TRULIC2077 25:10 # #1359: incomplete variant coverage is a locked error
++ probe:990-alias-bound-payload-literal	Error TRULIC2077 25:10 # #1359: incomplete variant coverage is a locked error

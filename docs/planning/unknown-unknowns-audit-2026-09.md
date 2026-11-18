@@ -75,9 +75,9 @@ pure F(n: Integer): Integer
 
 `F(1)` produces `NotFound`; the row `(1) rejects Forbidden` reports `Verified`, and the run exits 0. `ManifestEmitter.EmitRejectsCheck` type-tests only when `ExtractVariantTypeName` answers, and that helper returns null for an `IdentifierExpr` and for a `ConstructExpr` (`src/Trulic.Compiler/CodeGen/ManifestEmitter.cs:1125-1145`, `:1510-1528`). The dead-member diagnostic (code TRULIC3003) still fires on `Forbidden`, so the contract side notices; the row does not. Pinned by `AuditVerdictPinTests`. Issue #967 says the braced form compares the variant and not the payload. It compares nothing. The positional form `E.V(x)` also ignores its payload. #967 is underspecified.
 
-### A partial destructuring pattern is credited as covering its variant [run]
+### A partial destructuring pattern is credited as covering its variant [fixed]
 
-```trulic
+```trulic fails TRULIC2077
 module Q3
 
 union Shape {
@@ -97,7 +97,9 @@ pure Area(s: Shape): Integer
 }
 ```
 
-`compile check` passes. `compile verify` reports the third row `Unverified` with `Non-exhaustive match` thrown at run time. `TransitionAnalyzer.CheckMatchRules` builds the covered set with `ExtractPatternVariantName`, which answers `Rect` for a literal-payload pattern regardless of totality (`src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs:1668-1687`, `:2914-2925`); `MatchArmSubsumption.IsTotalVariantPattern` knows the arm is partial and is not consulted here. Pinned by `AuditVerdictPinTests`. Issues #696 and #688 describe the opposite direction (a complete cover not recognised). Related: none for this direction.
+Current behavior: TRULIC2077 stops the build before verification; `AuditVerdictPinTests` checks it.
+
+At the audit revision, `compile check` passes. `compile verify` reports the third row `Unverified` with `Non-exhaustive match` thrown at run time. `TransitionAnalyzer.CheckMatchRules` builds the covered set with `ExtractPatternVariantName`, which answers `Rect` for a literal-payload pattern regardless of totality (`src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs:1668-1687`, `:2914-2925`); `MatchArmSubsumption.IsTotalVariantPattern` knows the arm is partial and is not consulted here. Pinned by `AuditVerdictPinTests`. Issues #696 and #688 describe the opposite direction (a complete cover not recognised). Related: none for this direction.
 
 ### Calls without the required capabilities [fixed]
 

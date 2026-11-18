@@ -1,19 +1,7 @@
 module App
 
-// `it(args)` lowers to a plain call on the function under test. `Flip` rejects,
-// so its emitted signature is `Result<bool, Err>`. #651 measured this as CS0029:
-// the C# constant patterns faced the wrapper.
-//
-// The call is now a match over a rejecting call, which the emitter lowers as the
-// handling form (language reference §4.2), so the literal arms read the success
-// value and the row runs. The fallback arm stays, because a kind no arm names
-// still reaches it.
-//
-// Analysis reads `it(args)` as a call to the function under test too, so it
-// judges the same handling form: the arms leave the kind `Bad` uncovered, which
-// is the warning TRULIC2077. Over an emitting subject the call has no handling
-// form and the row carries no intents, so it is TRULIC2141;
-// `SubjectApplicationEmissionPhaseE2ETests` holds that whole grid.
+// SubjectApplicationEmissionPhaseE2ETests compiles this rejecting it(args)
+// subject and runs its success and rejection rows with Boolean constant patterns.
 
 error Err {
   Bad
@@ -30,7 +18,11 @@ pure Flip(b: Boolean): Boolean
   }
   verify "`it` applied inside a match subject" {
     (match it(false) { true => false
-      false => true }) == true
+      false => true
+      _ => true }) == true
+    (match it(true) { true => false
+      false => true
+      _ => false }) == true
   }
 {
   return !b;
