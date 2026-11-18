@@ -84,6 +84,8 @@ public class StoredContainerAliasLandingGridTests
                 File.WriteAllText(Path.Combine(dir, kind + ".trulic"), KindModule(KindOf(kind), cells));
             File.WriteAllText(Path.Combine(dir, "Shapes.trulic"), ShapesModule(shapes));
             File.WriteAllText(Path.Combine(dir, "Places.trulic"), PlacesModule(places));
+            foreach (var (module, text) in VariantModules())
+                File.WriteAllText(Path.Combine(dir, module + ".trulic"), text);
             return new Grid(VerifyRunner.Run(dir), cells, shapes, places);
         }
         finally
@@ -231,6 +233,13 @@ public class StoredContainerAliasLandingGridTests
             type Capped: Gate
               check value.Length < 4 rejects E.Many
 
+            type Pos: Integer
+              check value > 0 rejects E.Bad
+              verify "pos" {
+                (1) == 1
+                (0) rejects E.Bad
+              }
+
             type Rows: List<Gate>
 
             type Loose: List<B>
@@ -273,16 +282,29 @@ public class StoredContainerAliasLandingGridTests
             $"    ({two}) == {two}\n    ([B {{ N: 1 }}]) rejects E.Bad", "return ms.fold([], acc => x => acc.add(x));", "return ms");
         Add("FoldSlotSeedOpen", "(ms: List<B>): Gate", $"    ({two}) == {two}",
             "return ms.fold([], acc => x => acc.add(x));", "return ms");
+        // `Some(0)` is the accumulator at `Option<Integer>`, so the `0` is no
+        // landing; the result reaches `Option<Pos>` element by element.
+        Add("ZeroSeed", "(ms: List<Integer>): Option<Pos>", "    ([1, 2]) == Some(2)",
+            "return ms.fold(Some(0), acc => x => Some(x));", "return ms");
         return w.ToString();
     }
 
     // The positions the main grid holds fixed, over a list (and a map's key),
     // each with its remedy as the second state: the clause, or the arrow's
-    // own `when`, which a transition takes instead of a clause.
-    private static readonly string[] Places = ["with", "match", "table", "check", "mapkey", "fold", "transition", "arrow"];
+    // own `when`, which a transition takes instead of a clause. The seed
+    // places are folds whose seed accumulates at its own type: a branch
+    // result or a `Some` payload of the seed is no landing either.
+    private static readonly string[] Places =
+        ["with", "match", "table", "check", "mapkey", "fold", "transition", "arrow", "ifseed", "matchseed", "someseed"];
 
-    private static string[] PlaceStates(string place) =>
-        place is "transition" or "arrow" ? ["open", "guarded"] : ["open", "carried"];
+    private static string[] PlaceStates(string place) => place switch
+    {
+        "transition" or "arrow" => ["open", "guarded"],
+        // The fold's `Option` result lands at the alias element by element,
+        // which the encoder refuses whatever the clause carries.
+        "someseed" => ["open"],
+        _ => ["open", "carried"],
+    };
 
     public static IEnumerable<object[]> PlaceCells =>
         from place in Places
@@ -291,7 +313,7 @@ public class StoredContainerAliasLandingGridTests
         select new object[] { place, state, source };
 
     [Fact]
-    public void PlacePopulation() => Assert.Equal(8 * 2 * 2, PlaceCells.Count());
+    public void PlacePopulation() => Assert.Equal((10 * 2 + 1) * 2, PlaceCells.Count());
 
     private static string PlaceKey(string place, string state, string source) => $"{place}/{state}/{source}";
 
@@ -436,6 +458,35 @@ public class StoredContainerAliasLandingGridTests
                       }
                     }
                     """, "with { Items: m }", "m"),
+                "ifseed" => ($"IfSeed_{suffix}", $$"""
+                    pure IfSeed_{{suffix}}(f: Boolean, ms: {{list}}, m: {{list}}): Gate{{clause}}
+                      verify "cell" {
+                        (f: true, ms: {{two}}, m: []) == {{two}}
+                        (f: false, ms: {{two}}, m: []) == {{two}}{{(carried ? $"\n    (f: true, ms: [], m: {one}) rejects E.Bad" : "")}}
+                      }
+                    {
+                      return ms.fold(if (f) { m } else { m }, acc => x => acc.add(x));
+                    }
+                    """, "ms.fold(if", "ms.fold"),
+                "matchseed" => ($"MatchSeed_{suffix}", $$"""
+                    pure MatchSeed_{{suffix}}(ms: {{list}}, m: {{list}}): Gate{{clause}}
+                      verify "cell" {
+                        (ms: {{two}}, m: []) == {{two}}
+                        (ms: [], m: {{two}}) == {{two}}{{(carried ? $"\n    (ms: [], m: {one}) rejects E.Bad" : "")}}
+                      }
+                    {
+                      return ms.fold(match m.Length { 0 => m, _ => m }, acc => x => acc.add(x));
+                    }
+                    """, "ms.fold(match", "ms.fold"),
+                "someseed" => ($"SomeSeed_{suffix}", $$"""
+                    pure SomeSeed_{{suffix}}(ms: {{list}}, m: {{list}}): Option<Gate>
+                      verify "cell" {
+                        (ms: {{one}}, m: []) == Some([B { N: 1 }, B { N: 1 }])
+                      }
+                    {
+                      return ms.fold(Some(m), acc => x => Some([x, x]));
+                    }
+                    """, "ms.fold(Some", "ms.fold"),
                 _ => throw new InvalidOperationException(place),
             };
             var first = w.Line + 1;
@@ -446,6 +497,106 @@ public class StoredContainerAliasLandingGridTests
         return w.ToString();
     }
 
+    // A variant whose name another union also declares, each cell its own
+    // module so the order of the two unions is the cell's: the payload's type
+    // comes from the union the call names, never the first one to declare the
+    // name. `site` is where the bare name stands: the transition's target, or
+    // the verify row, with the other spelled `Box.Full`.
+    private static readonly string[] Unions = ["plain", "generic"];
+    private static readonly string[] Orders = ["before", "after"];
+    private static readonly string[] Sites = ["target", "row"];
+
+    public static IEnumerable<object[]> VariantCells =>
+        from union in Unions
+        from order in Orders
+        from site in Sites
+        select new object[] { union, order, site };
+
+    [Fact]
+    public void VariantPopulation() => Assert.Equal(2 * 2 * 2, VariantCells.Count());
+
+    private static string VariantModuleName(string union, string order, string site) =>
+        $"Grid.Variant{char.ToUpperInvariant(union[0])}{union[1..]}{char.ToUpperInvariant(order[0])}{order[1..]}"
+        + $"{char.ToUpperInvariant(site[0])}{site[1..]}";
+
+    /// <summary>The variant cells, and the generic union Codex's round-2
+    /// review wrote, whose payload is no type parameter.</summary>
+    private static IEnumerable<(string Module, string Text)> VariantModules()
+    {
+        const string other = """
+            union Other {
+              Full(D: Money)
+              Zero
+            }
+            """;
+        foreach (var cell in VariantCells)
+        {
+            var (union, order, site) = ((string)cell[0], (string)cell[1], (string)cell[2]);
+            var generic = union == "generic";
+            var module = VariantModuleName(union, order, site);
+            var box = $$"""
+                union {{(generic ? "Box<T>" : "Box")}} {
+                  Empty
+                  Full(V: {{(generic ? "T" : "Integer")}})
+
+                  transitions {
+                    Fill(v: {{(generic ? "T" : "Integer")}}): Empty => {{(site == "target" ? "Full(v)" : "Box.Full(v)")}}
+
+                    verify "row" {
+                      Fill(Empty, 1) is {{(site == "row" ? "Full(1)" : "Box.Full(1)")}}
+                    }
+                  }
+                }
+                """;
+            yield return (module, $"module {module}\n\ntype Money: Decimal\n\n"
+                + (order == "before" ? $"{other}\n\n{box}\n" : $"{box}\n\n{other}\n"));
+        }
+        yield return ("Grid.VariantCodex", """
+            module Grid.VariantCodex
+
+            type Money: Decimal
+
+            union Other {
+              Full(Value: Money)
+              Zero
+            }
+
+            union Box<T> {
+              Empty
+              Full(Value: Integer)
+
+              transitions {
+                Fill(t: T): Empty => Full(1)
+
+                verify "row" {
+                  Fill(Empty, 7) is Box.Full(1)
+                }
+              }
+            }
+
+            """);
+    }
+
+    private static void AssertModuleCompilesAndRuns(Grid grid, string module)
+    {
+        Assert.Empty(grid.Run.ModuleDiagnostics
+            .Where(d => d.Diagnostic.Severity != DiagnosticSeverity.Info
+                && (d.ModuleName == module || d.ModuleName is null))
+            .Select(d => $"{d.ModuleName} {d.Diagnostic}"));
+        var results = grid.Run.Results.Where(r => r.SourceFile.EndsWith(module + ".trulic", StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(results);
+        Assert.All(results, r => Assert.True(r.State == VerificationState.Verified, $"{r.EntryName}: {r.State} {r.Message}"));
+    }
+
+    [Theory]
+    [MemberData(nameof(VariantCells))]
+    public void EachVariantCell_CompilesAndRuns(string union, string order, string site) =>
+        AssertModuleCompilesAndRuns(Shared.Value, VariantModuleName(union, order, site));
+
+    [Fact]
+    public void AGenericUnionsBareTarget_TakesItsOwnPayload_BesideAnotherUnionsVariant() =>
+        AssertModuleCompilesAndRuns(Shared.Value, "Grid.VariantCodex");
+
     private static List<VerificationResult> ResultsByLines(Grid grid, Cell cell) =>
         grid.Run.Results.Where(r => r.SourceFile.EndsWith("Places.trulic", StringComparison.Ordinal)
             && r.Line >= cell.First && r.Line <= cell.Last).ToList();
@@ -453,10 +604,19 @@ public class StoredContainerAliasLandingGridTests
     private static string PlaceMessage(string place) => place switch
     {
         "mapkey" => "`m` may not be a valid KeyGate: Z3 found a value of it, which fails `value.Length > 1` (E.Bad).",
-        "fold" => "cannot prove that `ms.fold(m, acc => x => acc.add(x))` is a valid Gate: Z3 does not read "
-            + "`ms.fold(m, acc => x => acc.add(x))` (member call `fold` is not encoded).",
+        "fold" => FoldUnread("ms.fold(m, acc => x => acc.add(x))"),
+        "ifseed" or "matchseed" => FoldUnread("ms.fold(…, acc => x => acc.add(x))"),
+        "someseed" => "implicit stored-container landing into `Gate` requires an element proof the encoder cannot express",
         _ => "`m` may not be a valid Gate: Z3 found it can be (as seq.empty (Seq __trulic_sort_ListElement)), which fails `value.Length > 1` (E.Bad).",
     };
+
+    private static string FoldUnread(string call) =>
+        $"cannot prove that `{call}` is a valid Gate: Z3 does not read `{call}` (member call `fold` is not encoded).";
+
+    /// <summary>Whether the landing of an open place is refused rather than
+    /// failed: a fold's result, which Z3 does not read, and an element
+    /// landing.</summary>
+    private static bool Refused(string place) => place is "fold" or "ifseed" or "matchseed" or "someseed";
 
     /// <summary>An open landing owes the proof once, at the value; a fold's
     /// stored seed is no landing, since the fold accumulates at the seed's
@@ -484,7 +644,7 @@ public class StoredContainerAliasLandingGridTests
         Assert.Equal((cell.Line, cell.Column), (error.Location.Line, error.Location.Column));
         var landing = Assert.Single(results, r => r.State != VerificationState.Verified);
         Assert.Equal(ModuleVcClaim.AliasLanding, landing.Claim);
-        Assert.Equal(place == "fold" ? VerificationState.Refused : VerificationState.Failed, landing.State);
+        Assert.Equal(Refused(place) ? VerificationState.Refused : VerificationState.Failed, landing.State);
     }
 
     [Theory]
@@ -609,6 +769,7 @@ public class StoredContainerAliasLandingGridTests
         { "Lambda", ["`m` may not be a valid Gate: Z3 found it can be (as seq.empty (Seq __trulic_sort_ListElement)), which fails `value.Length > 1` (E.Bad)."] },
         { "RowInput", [] },
         { "FoldSlotSeed", [] },
+        { "ZeroSeed", ["implicit stored-container landing into `Pos` requires an element proof the encoder cannot express"] },
         {
             "FoldSlotSeedOpen",
             [

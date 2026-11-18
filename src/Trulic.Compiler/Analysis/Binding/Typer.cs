@@ -2974,7 +2974,12 @@ internal sealed partial class Typer
                             && ReducedElement(reduce.Receiver, combine) is { } element)
                             _lambdaHints[combine] = element;
                         var slot = slots is not null && i < slots.Count ? slots[i] : null;
-                        if (i == seedIndex && slot is null)
+                        // A seed the slot neither builds nor is given
+                        // (`ms.fold(m, …)`, `ms.fold(Some(m), …)`) is the
+                        // accumulator at its own type, as the emitter lowers
+                        // it, so no part of it is typed at the fold's slot.
+                        if (i == seedIndex && slot is null
+                            && (SlotBuiltSeed(call.Arguments[i]) || _analysis.FoldSlotOf(call) is not null))
                             slot = FoldAccumulator(call, call.Arguments[seedIndex], expected, intrinsic?.Receiver)
                                 ?? expected ?? _analysis.FoldSlotOf(call);
                         // The emitter lowers such a seed at its own type

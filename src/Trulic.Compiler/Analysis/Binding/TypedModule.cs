@@ -416,7 +416,10 @@ internal sealed class TypedModule
     /// <summary>A <c>fold</c> seed that does not take the fold's slot
     /// (<see cref="NumericNarrowingAnalyzer.SeedTakesTheSlot"/>): the fold
     /// accumulates at the seed's own type and only its result enters the
-    /// slot, so the seed's slot is no landing.</summary>
+    /// slot, so the seed's slot is no landing. The typer gives most such seeds
+    /// no slot; a <c>None</c> seed takes the <c>Option</c> the slot owner
+    /// publishes and an integer literal the numeric accumulator, and the
+    /// emitter lowers each at its base.</summary>
     internal void RecordOwnTypeSeed(AstNode seed)
     {
         _ownTypeSeeds.Add(seed);

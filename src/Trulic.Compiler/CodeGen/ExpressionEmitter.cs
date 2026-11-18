@@ -1054,7 +1054,7 @@ public static partial class ExpressionEmitter
                     && IsVariantConstruction(call.Target))
                 {
                     var emittedTarget = EmitCallTarget(call.Target);
-                    if (ResolveVariantFactory(emittedTarget) is { } factory
+                    if (ResolveVariantFactory(emittedTarget, call) is { } factory
                         && factory.Fields.Count == call.Arguments.Count)
                     {
                         var arguments = string.Join(", ", call.Arguments.Select(
@@ -1590,22 +1590,39 @@ public static partial class ExpressionEmitter
     /// qualified by its union, converted as <see cref="VariantArguments"/>
     /// converts them; each as written where no variant answers.</summary>
     internal static string EmitVariantArguments(CallExpr call, string target) =>
-        ResolveVariantFactory(target) is { } factory
+        ResolveVariantFactory(target, call) is { } factory
             ? VariantArguments(call, factory)
             : string.Join(", ", call.Arguments.Select(Emit));
 
-    private static VariantFactory? ResolveVariantFactory(string typeName) =>
-        ResolveSpelledVariantFactory(typeName) ?? ResolveBareVariantFactory(typeName);
+    /// <summary>
+    /// The variant <paramref name="typeName"/> spells. Where the typed table
+    /// binds <paramref name="node"/> (a call's target, or a record literal) to
+    /// a variant, the union it names answers, whatever the spelling; else the
+    /// spelling (<see cref="ResolveSpelledVariantFactory"/>), then its owner
+    /// and bare name (<see cref="ResolveBareVariantFactory"/>).
+    /// </summary>
+    private static VariantFactory? ResolveVariantFactory(string typeName, AstNode? node = null)
+    {
+        if (_variantFactories is null) return null;
+        if (node is not null && BoundVariantKey(node) is { } bound && _variantFactories.TryGetValue(bound, out var byBound))
+            return byBound;
+        return ResolveSpelledVariantFactory(typeName) ?? ResolveBareVariantFactory(typeName);
+    }
 
-    /// <summary>The factory a written or rewritten spelling keys exactly.</summary>
+    /// <summary>The factory a written or rewritten spelling keys exactly, read
+    /// without its type arguments (<c>Box&lt;T&gt;.Full</c> is <c>Box.Full</c>).
+    /// A bare spelling answers only where one visible union declares it
+    /// (<see cref="AmbiguousBareVariantNames"/>).</summary>
     private static VariantFactory? ResolveSpelledVariantFactory(string typeName)
     {
         if (_variantFactories is null) return null;
-        if (_variantFactories.TryGetValue(typeName, out var byFull)) return byFull;
-        var emittedHolder = typeName.IndexOf(".Variants.", StringComparison.Ordinal);
+        var name = WithoutTypeArguments(typeName);
+        if (name.IndexOf('.') < 0 && AmbiguousBareVariantNames.Contains(name)) return null;
+        if (_variantFactories.TryGetValue(name, out var byFull)) return byFull;
+        var emittedHolder = name.IndexOf(".Variants.", StringComparison.Ordinal);
         if (emittedHolder >= 0)
         {
-            var emittedKey = typeName.Remove(emittedHolder, ".Variants".Length);
+            var emittedKey = name.Remove(emittedHolder, ".Variants".Length);
             if (_variantFactories.TryGetValue(emittedKey, out var byEmittedIdentity))
                 return byEmittedIdentity;
         }
@@ -1634,14 +1651,61 @@ public static partial class ExpressionEmitter
         return (new VariantFactory(found.Union.Name, found.Variant.Name, found.Variant.Fields), owner);
     }
 
+    /// <summary>The factory a qualified spelling names by its last owner and
+    /// variant, and last by its bare variant, which answers only where one
+    /// visible union declares it. A simple <c>Owner.Variant</c> key can be
+    /// another module's union, so the typed case answers before this.</summary>
     private static VariantFactory? ResolveBareVariantFactory(string typeName)
     {
         if (_variantFactories is null) return null;
-        // Only a qualified name has a distinct bare form worth a second lookup;
-        // for a bare name the first lookup already covered it.
-        var lastDot = typeName.LastIndexOf('.');
+        var name = WithoutTypeArguments(typeName);
+        var lastDot = name.LastIndexOf('.');
         if (lastDot < 0) return null;
-        return _variantFactories.TryGetValue(typeName[(lastDot + 1)..], out var byBare) ? byBare : (VariantFactory?)null;
+        var ownerDot = name.LastIndexOf('.', lastDot - 1);
+        if (ownerDot >= 0 && _variantFactories.TryGetValue(name[(ownerDot + 1)..], out var byOwner))
+            return byOwner;
+        var bare = name[(lastDot + 1)..];
+        return !AmbiguousBareVariantNames.Contains(bare) && _variantFactories.TryGetValue(bare, out var byBare)
+            ? byBare
+            : null;
+    }
+
+    /// <summary>The registry key of the variant the typed table binds
+    /// <paramref name="node"/> to: <c>Owner.Variant</c>, the owner read
+    /// through its aliases to its declaration; null where it binds none.</summary>
+    private static string? BoundVariantKey(AstNode node)
+    {
+        if (_typeAnalysis is not { } analysis)
+            return null;
+        var (owner, variant) = node switch
+        {
+            CallExpr call when analysis.Typed.SymbolOf(call.Target) is Analysis.Binding.Symbol.Variant bound
+                => (bound.Owner, bound.Name),
+            ConstructExpr construct when analysis.Typed.TypeOf(construct) is { } built
+                => (built, construct.Type.Name[(construct.Type.Name.LastIndexOf('.') + 1)..]),
+            _ => (null, null),
+        };
+        return owner is not null
+            && analysis.ResolveBaseType(owner)?.Base.Identity is Analysis.BoundTypeIdentity.Declared { Name: var union }
+                ? $"{union}.{variant}"
+                : null;
+    }
+
+    /// <summary><paramref name="name"/> without each <c>&lt;…&gt;</c> it
+    /// spells, nested ones included.</summary>
+    private static string WithoutTypeArguments(string name)
+    {
+        if (name.IndexOf('<') < 0)
+            return name;
+        var kept = new StringBuilder(name.Length);
+        var depth = 0;
+        foreach (var c in name)
+        {
+            if (c == '<') depth++;
+            else if (c == '>') depth--;
+            else if (depth == 0) kept.Append(c);
+        }
+        return kept.ToString();
     }
 
     /// <summary>
@@ -5319,7 +5383,7 @@ public static partial class ExpressionEmitter
         if (calleeName is not null)
         {
             if (IsVariantConstruction(call.Target)
-                && ResolveVariantFactory(target) is { } factory)
+                && ResolveVariantFactory(target, call) is { } factory)
             {
                 args = VariantArguments(call, factory);
             }
@@ -6998,7 +7062,7 @@ public static partial class ExpressionEmitter
     private static string EmitVariantPropertyPattern(ConstructExpr ctor)
     {
         var variant = ctor.Type.Name.Contains(".Variants.", StringComparison.Ordinal)
-            ? ResolveVariantFactory(ctor.Type.Name)
+            ? ResolveVariantFactory(ctor.Type.Name, ctor)
             : null;
         // A pattern over a generic union's instance binds each field at the
         // instance's payload type (#1241, D2).

@@ -222,4 +222,35 @@ public class StoredContainerLandingTests
             Assert.Equal("Gate", Assert.Single(landings, l => ReferenceEquals(l.Node, fold)).Type.Name);
         }
     }
+
+    /// <summary>
+    /// No part of such a seed is typed at the fold's slot: a branch result
+    /// and a <c>Some</c> payload are no landings either.
+    /// </summary>
+    [Fact]
+    public void ThePartsOfAFoldSeedThatAccumulatesAtItsOwnType_AreNoLandings()
+    {
+        var (module, analysis) = Build("""
+            pure Parts(f: Boolean, ms: List<B>, m: List<B>, n: List<B>): Gate
+              verify "rows" { (f: true, ms: [B { N: 1 }, B { N: 2 }], m: [], n: []) == [B { N: 1 }, B { N: 2 }] }
+            {
+              let wrapped: Option<Gate> = ms.fold(Some(m), acc => x => Some([x, x]));
+              return ms.fold(if (f) { m } else { n }, acc => x => acc.add(x));
+            }
+            """);
+        var function = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Parts");
+        var some = (SomeExpr)((CallExpr)((LetStatement)function.Body!.Statements[0]).Value).Arguments[0];
+        var branch = (IfExpr)((CallExpr)((ReturnStatement)function.Body.Statements[1]).Value).Arguments[0];
+        var parts = new[] { some.Value }.Concat(Trulic.Compiler.Analysis.Binding.ResultFlow.Leaves(branch))
+            .ToList();
+        Assert.Equal(3, parts.Count);
+        var landings = LandingSites.InFunction(function, analysis);
+
+        foreach (var part in parts)
+        {
+            Assert.Empty(LandingSites.LandingsAt(part, analysis));
+            Assert.Empty(LandingSites.StoredContainerLandingsAt(part, analysis));
+            Assert.DoesNotContain(landings, l => ReferenceEquals(l.Node, part));
+        }
+    }
 }
