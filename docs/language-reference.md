@@ -226,7 +226,11 @@ and needs no import of it, but a row or an arrow's `check` that names the
 error does, since it writes a member of it: over `Fault` declared in `P.L`,
 `rejects Fault.Worse` needs `import P.L { Fault }`, and a row's refusal
 names that import. A row may instead write the member alone
-(`rejects Worse`), which is read in the block's error. A value of
+(`rejects Worse`), which is read in the block's error. Where a type the
+module declares or imports already holds that name, the import collides with
+it, so the help and an arrow's remedy say to rename that type or leave it out
+of its import first; an arrow may instead reject with the field's value the
+block reads (`check n != 7 rejects Kind.Bad`), which names no type. A value of
 a built-in error such as `ExternFault` is **`TRULIC2059`**, as a built-in
 owner is, and a value of any other type is **`TRULIC2103`** at the
 rejection. A record's check has no such reading: its value is `TRULIC2123`,

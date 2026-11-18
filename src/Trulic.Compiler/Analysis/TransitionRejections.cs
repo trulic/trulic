@@ -130,19 +130,65 @@ internal static class TransitionRejections
             : error.Name;
 
     /// <summary>
-    /// The import that brings <paramref name="error"/> into the module
-    /// <paramref name="analysis"/> types by its own name
-    /// (<c>import P.L { Fault }</c>), or null where that name already reaches
-    /// it or another type holds the name. The generated code spells the error
-    /// from its module and needs none, but a row or a check that names a
-    /// member of the error writes its name.
+    /// A block's error that the module a row or a check is written in does
+    /// not reach by its own name (O5-S1). The generated code spells it from
+    /// its module and needs no import, but a row or a check that names a
+    /// member of it writes its name. <paramref name="Import"/> brings the name
+    /// in (<c>import P.L { Fault }</c>). <paramref name="Holder"/> is the
+    /// module whose type holds that name there, where one does (O5-S3): the
+    /// module itself, or one it imports the name from. The import is then
+    /// TRULIC2003 until the module gives the name up.
     /// </summary>
-    internal static string? ImportFor(VariantDomain error, ModuleAnalysis analysis) =>
-        error.DeclaringModule is { } module && module != VariantDomains.BuiltInModule
-        && RejectionForms.DeclaredErrorDomainFor(error.Name, analysis.RejectionDomains) is null
-        && analysis.BindType(TypeRef.Simple(error.Name)) is null
-            ? $"import {module} {{ {error.Name} }}"
-            : null;
+    internal sealed record HiddenError(VariantDomain Error, string Import, string? Holder)
+    {
+        /// <summary>Whether the module itself declares the type that holds
+        /// the name, rather than importing it.</summary>
+        public bool HeldHere(ModuleAnalysis analysis) => Holder == analysis.Module.Name;
+    }
+
+    /// <summary>
+    /// <paramref name="error"/> as a <see cref="HiddenError"/> of the module
+    /// <paramref name="analysis"/> types, or null where its own name reaches
+    /// it there, or where something no module declares answers that name.
+    /// </summary>
+    internal static HiddenError? HiddenOf(VariantDomain error, ModuleAnalysis analysis)
+    {
+        if (error.DeclaringModule is not { } module || module == VariantDomains.BuiltInModule
+            || Spelling(error, analysis) == error.Name)
+            return null;
+        var holder = VariantDomains.TypeDeclaringModule(analysis.Module, error.Name, analysis.ModuleLookup);
+        if (holder is null && analysis.BindType(TypeRef.Simple(error.Name)) is not null)
+            return null;
+        return new HiddenError(error, $"import {module} {{ {error.Name} }}", holder?.Name);
+    }
+
+    /// <summary>
+    /// The first rejection of <paramref name="block"/> that reads a field's
+    /// value of <paramref name="error"/> (<c>Kind.Bad</c>), spelled as
+    /// written, or null. An arrow of the block may reject with it, and it
+    /// names no type, so a module that cannot write the error's name can
+    /// still write it (O5-S3).
+    /// </summary>
+    internal static string? FieldValueOf(TransitionsBlock block, VariantDomain error, ModuleAnalysis analysis) =>
+        RejectionPayloads(block)
+            .Where(payload => ReadsAValue(payload, analysis.Typed) && ErrorOf(payload, analysis) is { } of && of.SameAs(error))
+            .Select(payload => FieldPath(payload, analysis.Typed))
+            .FirstOrDefault(path => path is not null);
+
+    /// <summary>The field path <paramref name="value"/> reads, as its author
+    /// writes it (<c>Kind.Bad</c>), or null for a value that starts at a
+    /// parameter of one transition, which another arrow does not see. An
+    /// emitting rewrite roots a field path on <c>self</c>
+    /// (<c>self.Kind.Bad</c>), which the author does not write.</summary>
+    private static string? FieldPath(AstNode value, Binding.TypedModule typed) => value switch
+    {
+        MemberAccessExpr { Object: IdentifierExpr { Name: "self" } self } access
+            when typed.SymbolOf(self) is Binding.Symbol.Parameter => access.MemberName,
+        MemberAccessExpr access => FieldPath(access.Object, typed) is { } path ? $"{path}.{access.MemberName}" : null,
+        QualifiedIdentifierExpr path when typed.PathHeadSymbolOf(path) is Binding.Symbol.Field => string.Join(".", path.Parts),
+        IdentifierExpr name when typed.SymbolOf(name) is Binding.Symbol.Field => name.Name,
+        _ => null,
+    };
 
     /// <summary>The built-in error a value of <paramref name="type"/> is, such
     /// as <c>ExternFault</c>, or null: a transition refuses it as it refuses

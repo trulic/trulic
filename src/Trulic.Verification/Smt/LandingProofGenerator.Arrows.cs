@@ -44,6 +44,10 @@ internal static partial class LandingProofGenerator
     /// <param name="ErrorUnion">The error union the block's (or the fact group's) checks reject, or null.</param>
     /// <param name="ErrorImport">The import that brings <paramref name="ErrorUnion"/> into the module by that
     /// name, where the module does not import it (O5-S1), or null.</param>
+    /// <param name="ErrorFreeName">How the module gives up that name, where another type holds it there and the
+    /// import would collide (O5-S3), or null.</param>
+    /// <param name="ErrorValue">A field's value of the error the block already rejects with, which an arrow can
+    /// write without the name, offered where another type holds it (O5-S3), or null.</param>
     internal sealed record ArrowObligation(
         ModuleDecl Module,
         CheckedType Host,
@@ -52,7 +56,9 @@ internal static partial class LandingProofGenerator
         string? TargetField,
         bool IsFact,
         string? ErrorUnion,
-        string? ErrorImport = null);
+        string? ErrorImport = null,
+        string? ErrorFreeName = null,
+        string? ErrorValue = null);
 
     /// <summary>One check's answer on an arrow.</summary>
     internal sealed record ArrowCheckAnswer(
@@ -253,7 +259,12 @@ internal static partial class LandingProofGenerator
         var checkIt = arrow.ErrorUnion is { } union
             ? $"check it on the arrow: `check {condition} rejects {union}.<Member>`, with a member of {union}, "
                 + $"the error type {(arrow.IsFact ? "the group" : "the block")} rejects with"
-                + (arrow.ErrorImport is { } import ? $", once this module imports it: `{import}`" : "")
+                + (arrow.ErrorImport is { } import
+                    ? $", once this module {(arrow.ErrorFreeName is { } free ? $"{free} and " : "")}imports it: `{import}`"
+                    : "")
+                + (arrow.ErrorValue is { } value
+                    ? $"; or reject with the value the block reads, which needs no import: `check {condition} rejects {value}`"
+                    : "")
             : $"check it on the arrow: `check {condition} rejects <Error>.<Member>`, with a member of an error union of yours";
         return $"Remedies, in order: 1) {guard}; 2) {checkIt}.";
     }

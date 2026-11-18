@@ -51,7 +51,7 @@ public static class RejectionRowAnalyzer
         bool TransitionRow = false,
         IReadOnlyList<(string Module, TypeAliasDecl Alias)>? AliasChain = null,
         ChannelSet? Channels = null,
-        (VariantDomain Error, string Import)? Hidden = null);
+        TransitionRejections.HiddenError? Hidden = null);
 
     /// <summary>
     /// <paramref name="scopeModules"/> is the module set the analysis runs
@@ -181,7 +181,7 @@ public static class RejectionRowAnalyzer
                                   + "A qualifier reaches only the names its import brings in."
                                 : null,
                             row.Hidden is { } hidden && target.Form.OwnerType == hidden.Error.Name
-                                ? HiddenErrorHelp(hidden.Error, hidden.Import, target.Form.Variant)
+                                ? HiddenErrorHelp(hidden, target.Form.Variant, typed.Value)
                                 : null),
                     };
                     break;
@@ -227,11 +227,22 @@ public static class RejectionRowAnalyzer
 
     /// <summary>The help for a row that names a block's error its module does
     /// not import by name (O5-S1): the generated code needs no import, but the
-    /// row's spelling does, and a member written alone needs none.</summary>
-    private static string HiddenErrorHelp(VariantDomain error, string import, string member) =>
-        $"'{error.Name}' is declared in '{error.DeclaringModule}', and this module does not import it by name. "
-        + $"A row that names the block's error needs it in scope: `{import}`. "
-        + $"A row that writes the member alone (`rejects {member}`) is read in the block's error and needs no import.";
+    /// row's spelling does, and a member written alone needs none. Where
+    /// another type holds the name (O5-S3), the import is TRULIC2003 until
+    /// the module gives the name up, so the help says that first.</summary>
+    private static string HiddenErrorHelp(TransitionRejections.HiddenError hidden, string member, ModuleAnalysis analysis)
+    {
+        var name = hidden.Error.Name;
+        var alone = $"A row that writes the member alone (`rejects {member}`) is read in the block's error and needs no import.";
+        if (hidden.Holder is not { } holder)
+            return $"'{name}' is declared in '{hidden.Error.DeclaringModule}', and this module does not import it by name. "
+                + $"A row that names the block's error needs it in scope: `{hidden.Import}`. {alone}";
+        var here = hidden.HeldHere(analysis);
+        return $"'{name}' in this module is the type {(here ? "it declares" : $"module '{holder}' declares")}, so a row cannot "
+            + $"name the block's error '{TransitionRejections.Spelling(hidden.Error, analysis)}'. {alone} To name the error, "
+            + (here ? $"rename the '{name}' this module declares" : $"import only the names you use from '{holder}', leaving out '{name}'")
+            + $", then import it: `{hidden.Import}`.";
+    }
 
     /// <summary>The members the channel does carry, so the author can pick one.
     /// Null when the channel resolved to nothing, where there is no list to
@@ -549,9 +560,7 @@ public static class RejectionRowAnalyzer
                     : TransitionRejections.Spelling(error, analysis.Value),
                 $"'{ownerName}' transitions",
                 Channels: error is null ? null : RejectionHeads.SingleChannel(error),
-                Hidden: error is not null && TransitionRejections.ImportFor(error, analysis.Value) is { } import
-                    ? (error, import)
-                    : null) { TransitionRow = true };
+                Hidden: error is null ? null : TransitionRejections.HiddenOf(error, analysis.Value)) { TransitionRow = true };
         }
     }
 
