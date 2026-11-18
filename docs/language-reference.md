@@ -714,6 +714,10 @@ compiles every name of a table against that emitter's output, and
 record, so a member the emitter adds that a field cannot take fails a test
 until the rule refuses it.
 
+## 3. Type System & Host Mapping (Illustrative)
+
+Trulic employs a structural type system that can be mapped to idiomatic, safe host-language types.
+
 ### C# hosts must acknowledge outcomes
 
 The analyzer in the `Trulic.SourceGenerator` package reports `TRULICA002` when a host implicitly discards a whole call result.
@@ -724,11 +728,8 @@ A `Result<DomainOutcome<T>, E>` call produces one warning that describes both su
 The rule covers bare calls and expression bodies that supply a void delegate or method.
 Assignment, return, forwarding, handling, and explicit `_ = ...` discard acknowledge the result.
 Generated validators carry `TrulicAliasValidatorAttribute`, so the rule also recognizes them in compiled domain references.
+A delegate call cannot identify its target as a generated alias validator, so the rule does not warn on its Boolean result.
 The rule checks the call site; it does not track later use of stored values or publication of intents.
-
-## 3. Type System & Host Mapping (Illustrative)
-
-Trulic employs a structural type system that can be mapped to idiomatic, safe host-language types.
 
 ## 3.1 Primitives
 
