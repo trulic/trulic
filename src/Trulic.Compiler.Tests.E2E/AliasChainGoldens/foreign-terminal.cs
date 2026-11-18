@@ -30,6 +30,7 @@ public readonly record struct Mid : global::System.IComparable<Mid>
         return new Mid(value, __checked: true);
     }
 
+    [global::Trulic.Runtime.TrulicAliasValidatorAttribute]
     public static bool Validate(global::P.Hop.B.Status value)
     {
         return true;
@@ -1122,6 +1123,7 @@ public readonly record struct Public : global::System.IComparable<Public>
         return new Public(value, __checked: true);
     }
 
+    [global::Trulic.Runtime.TrulicAliasValidatorAttribute]
     public static bool Validate(global::P.Hop.A.Mid value)
     {
         return true;

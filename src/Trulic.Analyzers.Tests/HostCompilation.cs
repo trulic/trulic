@@ -129,7 +129,7 @@ internal static class HostCompilation
         return Generate(hostSource: "", modules);
     }
 
-    private static ImmutableArray<Diagnostic> Run(Compilation compilation)
+    private static ImmutableArray<Diagnostic> Run(Compilation compilation, DiagnosticAnalyzer? analyzer = null)
     {
         var hostErrors = compilation.GetDiagnostics()
             .Where(d => d.Severity == DiagnosticSeverity.Error)
@@ -139,7 +139,7 @@ internal static class HostCompilation
             "the host snippet must compile, or a silence assertion proves nothing:\n  "
                 + string.Join("\n  ", hostErrors));
 
-        var analyzers = ImmutableArray.Create<DiagnosticAnalyzer>(new HostInstantConversionAnalyzer());
+        var analyzers = ImmutableArray.Create<DiagnosticAnalyzer>(analyzer ?? new HostInstantConversionAnalyzer());
         var diagnostics = compilation
             .WithAnalyzers(analyzers, new AnalyzerOptions(ImmutableArray<AdditionalText>.Empty))
             .GetAnalyzerDiagnosticsAsync()
@@ -154,16 +154,10 @@ internal static class HostCompilation
         return diagnostics;
     }
 
-    /// <summary>
-    /// The same host code, but with the generated domain already compiled into a
-    /// referenced assembly. The receiving symbols then come from metadata and
-    /// carry no declaration to read, which is the documented decline: the
-    /// analyzer cannot determine positively that the site is generated, so it
-    /// must say nothing rather than guess.
-    /// </summary>
-    internal static ImmutableArray<Diagnostic> AnalyzeAgainstReferencedDomain(string hostSource)
+    /// <summary>Compiles the generated domain separately so the analyzer receives metadata symbols.</summary>
+    internal static ImmutableArray<Diagnostic> AnalyzeAgainstReferencedDomain(string hostSource, string? module = null, DiagnosticAnalyzer? analyzer = null)
     {
-        var generated = Generate(hostSource: "");
+        var generated = Generate(hostSource: "", module is null ? null : [new InMemoryAdditionalText("/domain/Discard.trulic", module)]);
         var domain = CSharpCompilation.Create(
             assemblyName: "Host.Domain.Compiled",
             syntaxTrees: generated.SyntaxTrees,
@@ -187,8 +181,13 @@ internal static class HostCompilation
             references: references,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
-        return Run(compilation);
+        return Run(compilation, analyzer);
     }
+
+    internal static ImmutableArray<Diagnostic> AnalyzeDiscards(string hostSource, string module, bool referenced)
+        => referenced
+            ? AnalyzeAgainstReferencedDomain(hostSource, module, new DiscardedOutcomeAnalyzer())
+            : Run(Generate(hostSource, [new InMemoryAdditionalText("/domain/Discard.trulic", module)]), new DiscardedOutcomeAnalyzer());
 
     private static CSharpCompilation Generate(string hostSource, AdditionalText[]? modules = null)
     {

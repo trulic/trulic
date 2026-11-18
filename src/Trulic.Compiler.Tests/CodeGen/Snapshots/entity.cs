@@ -84,6 +84,7 @@ public readonly record struct Money : global::System.IComparable<Money>
         return new Money(value, __checked: true);
     }
 
+    [global::Trulic.Runtime.TrulicAliasValidatorAttribute]
     public static bool Validate(decimal value)
     {
         if (!(__Check0(value))) return false;

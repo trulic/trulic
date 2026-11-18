@@ -86,6 +86,7 @@ public readonly record struct Code : global::System.IComparable<Code>, global::T
         return new Code(value, __checked: true);
     }
 
+    [global::Trulic.Runtime.TrulicAliasValidatorAttribute]
     public static bool Validate(string value)
     {
         if (!(__Check0(value))) return false;
