@@ -347,9 +347,6 @@ internal sealed partial class Typer
     private static string? ContainerName(BoundType type) =>
         type.Identity is BoundTypeIdentity.BuiltIn { Name: var name } ? name : null;
 
-    private static bool IsContainer(BoundType type) =>
-        type is { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Option" }, TypeArguments.Count: 1 };
-
     /// <summary>Why two built-in results have no common type, naming the
     /// layer where they part; null where either holds a declaration there.</summary>
     private static string? BuiltInReason(BoundType earlier, BoundType other, ModuleAnalysis analysis)
@@ -360,10 +357,13 @@ internal sealed partial class Typer
             return null;
         }
         var nested = false;
-        while (IsContainer(left) && IsContainer(right)
+        while (ConversionLattice.IsStoredContainer(left) && ConversionLattice.IsStoredContainer(right)
                && string.Equals(ContainerName(left), ContainerName(right), StringComparison.Ordinal))
         {
-            (left, right, nested) = (left.TypeArguments[0], right.TypeArguments[0], true);
+            // A map parts at its key where the keys differ, else at its value.
+            var at = left.TypeArguments.Count == 2 && !ModuleAnalysis.SameType(left.TypeArguments[0], right.TypeArguments[0]) ? 0
+                : left.TypeArguments.Count - 1;
+            (left, right, nested) = (left.TypeArguments[at], right.TypeArguments[at], true);
         }
         var (leftText, rightText) = (left.Type.Format(), right.Type.Format());
         var numbers = ConversionLattice.IsNumeric(left.Type.Name) && ConversionLattice.IsNumeric(right.Type.Name);
@@ -387,8 +387,8 @@ internal sealed partial class Typer
     /// <summary>Whether a result of type <paramref name="type"/> lands at
     /// <paramref name="candidate"/>: the declarations agree
     /// (<see cref="ConversionLattice.Judge"/>), and a trait is one the
-    /// result's declaration declares. Inside a <c>List</c> or an
-    /// <c>Option</c> a trait is filled only by itself, since the host converts
+    /// result's declaration declares. Inside a <c>List</c>, an
+    /// <c>Option</c> or a <c>Map</c> a trait is filled only by itself, since the host converts
     /// no container to one of another element.</summary>
     private static bool Fills(BoundType type, BoundType candidate, ModuleAnalysis analysis)
     {
@@ -403,16 +403,20 @@ internal sealed partial class Typer
             || ModuleAnalysis.SameType(Innermost(typeElement, analysis), Innermost(candidateElement, analysis));
     }
 
-    /// <summary>The element of a <c>List</c> or the payload of an
-    /// <c>Option</c>, through aliases; null for any other type.</summary>
+    /// <summary>The element of a <c>List</c>, the payload of an
+    /// <c>Option</c> or the value of a <c>Map</c>, through aliases; null for
+    /// any other type. A map's key holds no trait and no container
+    /// (TRULIC2125), so its value is the layer a trait can be in.</summary>
     private static BoundType? Element(BoundType type, ModuleAnalysis analysis) =>
-        analysis.ResolveBaseType(type)?.Base is
-            { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Option" }, TypeArguments: [var argument] }
-            ? argument
-            : null;
+        analysis.ResolveBaseType(type)?.Base switch
+        {
+            { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Option" }, TypeArguments: [var argument] } => argument,
+            { Identity: BoundTypeIdentity.BuiltIn { Name: "Map" }, TypeArguments: [_, var value] } => value,
+            _ => null,
+        };
 
-    /// <summary>The type inside every <c>Option</c> and <c>List</c> layer,
-    /// through aliases. An alias that names itself through a container
+    /// <summary>The type inside every <c>Option</c>, <c>List</c> and
+    /// <c>Map</c> value layer, through aliases. An alias that names itself through a container
     /// (<c>type A: List&lt;A&gt;</c>) has no innermost type, so the walk
     /// stops at the layer it repeats and gives that layer.</summary>
     private static BoundType Innermost(BoundType type, ModuleAnalysis analysis)

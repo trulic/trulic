@@ -937,7 +937,8 @@ public static partial class ExpressionEmitter
         return (
             IsListBuilder(value) && EmitListAtSlot(value, resolved.Base) is { } list
                 ? list
-                : EmitCoercedCore(value, resolved.Base.Type, typeUntypedNone: true),
+                : EmitAliasedContainer(value, resolved.Base)
+                    ?? EmitCoercedCore(value, resolved.Base.Type, typeUntypedNone: true),
             CommonEmitter.ResolveType(resolved.Base),
             CommonEmitter.SpellBoundType(bound, BoundTypeNamespace));
     }
@@ -3762,12 +3763,13 @@ public static partial class ExpressionEmitter
     };
 
     /// <summary>
-    /// A stored list or option at a slot whose element or payload differs
-    /// from its own only by aliases over one declaration (#1216): a
-    /// <c>List&lt;BA&gt;</c> variable at a <c>List&lt;B&gt;</c>, at any depth.
+    /// A stored list, option or map at a slot whose element, payload, key or
+    /// value differs from its own only by aliases over one declaration
+    /// (#1216): a <c>List&lt;BA&gt;</c> or a <c>Map&lt;String, BA&gt;</c>
+    /// variable at a <c>List&lt;B&gt;</c> or a <c>Map&lt;String, B&gt;</c>, at any depth.
     /// The host types are distinct, so each element converts
     /// (<see cref="ConvertContainerValue"/>). Null for a builder, a
-    /// <c>Some</c> or a branch, which land their parts at the slot
+    /// <c>Some</c>, a <c>None</c> or a branch, which land their parts at the slot
     /// themselves, for a <c>fold</c> whose seed takes the slot, and for any
     /// other pair.
     /// </summary>
@@ -3776,11 +3778,11 @@ public static partial class ExpressionEmitter
         if (_typeAnalysis is not { } analysis
             || IsListBuilder(value)
             || IsFoldSeededAtItsSlot(value)
-            || value is SomeExpr
+            || value is SomeExpr || IsUntypedNone(value)
             || Analysis.Binding.ResultFlow.Branches(value)
             || SourceTypeOf(value) is not { } source
             || Analysis.ModuleAnalysis.SameType(source, target)
-            || !Analysis.Binding.ExpressionTypes.IsListOrOption(source, analysis)
+            || !Analysis.Binding.ExpressionTypes.IsStoredContainer(source, analysis)
             || !Analysis.Binding.ConversionLattice.StoredLands(source, target, analysis))
         {
             return null;
