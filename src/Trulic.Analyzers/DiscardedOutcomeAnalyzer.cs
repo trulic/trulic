@@ -38,7 +38,10 @@ public sealed class DiscardedOutcomeAnalyzer : DiagnosticAnalyzer
             start.RegisterOperationAction(context =>
             {
                 var statement = (IExpressionStatementOperation)context.Operation;
-                if (statement.Operation is not IInvocationOperation call) return;
+                var value = statement.Operation;
+                while (value is IConditionalAccessOperation access)
+                    value = access.WhenNotNull;
+                if (value is not IInvocationOperation call) return;
                 var type = call.Type as INamedTypeSymbol;
                 string? loss = null;
                 if (Is(type, result))

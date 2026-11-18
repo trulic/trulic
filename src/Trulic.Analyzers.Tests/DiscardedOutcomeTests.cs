@@ -76,6 +76,32 @@ public sealed class DiscardedOutcomeTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void ConditionalAccessWarnsOnlyWhenItsResultIsDropped(bool referenced)
+    {
+        const string source = """
+            using Discard.Domain;
+            using Trulic.Runtime;
+            class Host
+            {
+                void Run(System.Func<Result<bool, Failure>> callback)
+                {
+                    callback?.Invoke();
+                    System.Action action = () => callback?.Invoke();
+                    var value = callback?.Invoke();
+                    _ = callback?.Invoke();
+                    System.Func<Result<bool, Failure>?> used = () => callback?.Invoke();
+                }
+            }
+            """;
+        var diagnostics = HostCompilation.AnalyzeDiscards(source, Module, referenced);
+        Assert.Equal(2, diagnostics.Length);
+        Assert.Equal(new[] { 7, 8 }, diagnostics.Select(d => d.Location.GetLineSpan().StartLinePosition.Line + 1).Order().ToArray());
+        Assert.All(diagnostics, d => Assert.Equal("TRULICA002", d.Id));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void UnrelatedNamesAreSilent(bool referenced)
     {
         Assert.Empty(HostCompilation.AnalyzeDiscards("""
