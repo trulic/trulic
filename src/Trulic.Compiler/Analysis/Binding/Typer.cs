@@ -56,7 +56,10 @@ internal sealed partial class Typer
     /// §6.1.3); every other rejection target builds the rejection the caller
     /// receives.</summary>
     private readonly HashSet<AstNode> _expectedRejections = new(ByReference.Instance);
-    private readonly Dictionary<AstNode, string> _transitionExpectedChannels = new(ByReference.Instance);
+    /// <summary>The block whose channel a transition row's expected
+    /// rejection names a member of (D38): read when the row is typed, from
+    /// the payloads this pass has typed by then.</summary>
+    private readonly Dictionary<AstNode, TransitionsBlock> _transitionExpectedBlocks = new(ByReference.Instance);
 
     private readonly HashSet<AstNode> _variantTests = new(ByReference.Instance);
 
@@ -644,9 +647,8 @@ internal sealed partial class Typer
                     expectedSource: TransitionFacts.ExpectedValuePosition(name));
                 continue;
             }
-            if (assertion.Expected.RejectsValue is { } form
-                && TransitionRejections.BlockErrorUnions(transitions) is { Count: 1 } channels)
-                _transitionExpectedChannels[form] = channels[0];
+            if (assertion.Expected.RejectsValue is { } form)
+                _transitionExpectedBlocks[form] = transitions;
             Expectation(assertion.Expected, owner, null, transitionRow: true,
                 expectedSource: TransitionFacts.ExpectedValuePosition(name));
         }
@@ -2624,10 +2626,13 @@ internal sealed partial class Typer
         private bool ExpectedRejection(AstNode form, ImmutableDictionary<string, Symbol> env, BoundType? channel)
         {
             if (!typer._expectedRejections.Contains(form)) return false;
-            var target = rowOwner is null
-                ? RejectionForms.ResolveTarget(form, channel?.Type.Name
-                    ?? (typer._transitionExpectedChannels.TryGetValue(form, out var transitionChannel) ? transitionChannel : null), _analysis.RejectionScope)
-                : RejectionForms.ResolveTarget(form, RejectionChannels.Of(rowOwner, _analysis.RejectionDomains), _analysis.RejectionScope);
+            var target = rowOwner is not null
+                ? RejectionForms.ResolveTarget(form, RejectionChannels.Of(rowOwner, _analysis.RejectionDomains), _analysis.RejectionScope)
+                : channel is null
+                    && typer._transitionExpectedBlocks.TryGetValue(form, out var block)
+                    && TransitionRejections.BlockErrors(block, _analysis, _typed) is { Count: 1 } errors
+                    ? RejectionForms.ResolveTarget(form, RejectionHeads.SingleChannel(errors[0]), _analysis.RejectionScope)
+                    : RejectionForms.ResolveTarget(form, channel?.Type.Name, _analysis.RejectionScope);
             if (target.Kind is not (RejectionTargetKind.Resolved or RejectionTargetKind.ForeignOwner)
                 || target.Domain is not { IsAliasRejection: false, DeclaringModule: { } module } domain
                 || target.Member is not { } member

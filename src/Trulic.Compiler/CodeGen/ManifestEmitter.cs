@@ -1424,11 +1424,15 @@ public static class ManifestEmitter
         {
             // An author member arrives wrapped in the block's channel; a
             // NotAllowed carries none, so the member test fails naming it.
+            // The block's error as the binder answers it, which the row's
+            // module may not name.
+            var error = TransitionRejections.BlockError(transitions, _aliases!);
             EmitRejectsCheck(
                 sb, callExpr, expected.RejectsValue,
-                TransitionRejections.BlockErrorType(transitions),
+                error?.Name,
                 module, importedModules,
-                errorAccess: "__result.Error.RejectedError");
+                errorAccess: "__result.Error.RejectedError",
+                channels: error is null ? null : RejectionHeads.SingleChannel(error));
         }
         else if (expected.PatternItems is not null)
         {

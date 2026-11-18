@@ -599,10 +599,12 @@ public sealed partial class TypeChecker
                 }
 
                 var expectedChecked = CheckTransitionExpectedValue(declName, typeParams, assertion, emptyScope, analysis);
+                var error = TransitionRejections.BlockError(transitions, analysis);
                 CheckExpectationBareVariants(
                     assertion.Expected, TypeRef.Simple(declName), $"'{declName}'",
                     analysis, moduleFunctions, equalityValueChecked: expectedChecked,
-                    TransitionRejections.BlockErrorType(transitions), patternItemsChecked: expectedChecked);
+                    error?.Name, patternItemsChecked: expectedChecked,
+                    rejectsChannels: error is null ? null : RejectionHeads.SingleChannel(error));
             }
         }
     }

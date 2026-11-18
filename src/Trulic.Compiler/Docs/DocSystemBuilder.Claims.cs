@@ -32,7 +32,7 @@ public static partial class DocSystemBuilder
                 check.Label,
                 CheckAnchor.Fragment(anchorBase, check.Label, index),
                 TrulicExpressionFormatter.Format(check.Condition),
-                TrulicExpressionFormatter.Format(check.RejectsExpr),
+                DocRejections.Text(check.RejectsExpr),
                 rejection,
                 message,
                 check.Because));

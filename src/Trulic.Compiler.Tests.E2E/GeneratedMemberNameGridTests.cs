@@ -663,8 +663,8 @@ public sealed class GeneratedMemberNameGridTests
     /// value, which a record's check cannot reject with. Both used to pass
     /// analysis: the first failed in the host, the second at a landing
     /// (TRULIC3021). The head is the field, not an owner, so an error that
-    /// lacks <c>Bad</c> adds no TRULIC3004. An owner a field names and no
-    /// error names is an unknown owner (TRULIC2001), as any undeclared owner is.
+    /// lacks <c>Bad</c> adds no TRULIC3004, and with no error of its name the
+    /// head is still the field (D38).
     /// </summary>
     [Theory]
     [InlineData("record", "Integer", "TRULIC2123", "Member 'Bad' is not declared for this value")]
@@ -673,8 +673,7 @@ public sealed class GeneratedMemberNameGridTests
     [InlineData("record", "Holder", "TRULIC2123",
         "Rejection 'Kind.Bad' in shape 'Box' reads its field 'Kind', a value; a check rejects with a rejection.")]
     [InlineData("record whose error lacks the member", "Integer", "TRULIC2123", "Member 'Bad' is not declared for this value")]
-    [InlineData("record without the error", "Integer", "TRULIC2001",
-        "Rejection 'Kind.Bad' in shape 'Box' names 'Kind', which is not a declared error type.")]
+    [InlineData("record without the error", "Integer", "TRULIC2123", "Member 'Bad' is not declared for this value")]
     public void ARejectionOwnerAFieldNames_ReadsTheField(string where, string fieldType, string? code, string? message)
     {
         var error = where switch
@@ -701,8 +700,7 @@ public sealed class GeneratedMemberNameGridTests
             foreach (var form in new[] { "path", "call", "construction" })
                 foreach (var field in new[] { "scalar", "holder", "Color Color" })
                     foreach (var known in new[] { true, false })
-                        if (!(position == "transition" && form == "path" && field == "holder" && known))
-                            data.Add(position, form, field, known);
+                        data.Add(position, form, field, known);
         return data;
     }
 
@@ -716,10 +714,9 @@ public sealed class GeneratedMemberNameGridTests
     /// where a path to one of its members names that member (Color Color); a
     /// named construction always names its owner, so an unknown member is
     /// the owner's refusal (TRULIC3004) and a known one builds. A legal cell
-    /// compiles and runs its rows. One cell is left out: a transition that
-    /// rejects with a declared error a holder field holds, whose block does
-    /// not yet take its error channel from that type (a known limitation; the
-    /// imported-error control below builds).
+    /// compiles and runs its rows. A transition may reject with the value of a
+    /// declared error a holder field holds; its block's error is the value's
+    /// (<see cref="TransitionFieldValueGridTests"/> crosses that rule).
     /// </summary>
     [Theory]
     [MemberData(nameof(FieldHeadCells))]
@@ -762,6 +759,7 @@ public sealed class GeneratedMemberNameGridTests
                 ? null
                 : $"TRULIC2002 Member call '{member}' is not a Trulic intrinsic or a known function",
             _ when known && field == "Color Color" => null,
+            _ when known && field == "holder" && position == "transition" => null,
             _ when known && field == "holder" =>
                 $"TRULIC2123 Rejection '{written}' in shape 'Box' reads its field 'Kind', a value; a check rejects with a rejection.",
             _ => $"TRULIC2123 Member '{member}' is not declared for this value",
@@ -931,10 +929,11 @@ public sealed class GeneratedMemberNameGridTests
     // The record sub-cube crosses both owners, intrinsic/alias routes, forms,
     // field/static binding and independent value/error member existence. Import
     // identity and composed paths are separate sub-cubes below. Transition
-    // value-channel combinations are excluded.
+    // value channels are TransitionFieldValueGridTests'.
     // IntrinsicRejectionCells crosses typed intrinsic reads and calls in both
     // positions. `contains` is a keyword, so no error can declare that variant;
-    // that error-member axis has only false. Error value channels stay with PR O.
+    // that error-member axis has only false. A transition refuses the value,
+    // which is no declared error, by its non-error rule (TRULIC2103).
     public static TheoryData<string, string, string, bool, bool> IntrinsicRejectionCells()
     {
         var data = new TheoryData<string, string, string, bool, bool>();
@@ -953,9 +952,10 @@ public sealed class GeneratedMemberNameGridTests
     {
         var cells = IntrinsicRejectionCells();
         Assert.Equal(24, cells.Count);
-        var outcomes = cells.GroupBy(row => (bool)row[4] ? "TRULIC2123" : (bool)row[3] ? "clean" : "TRULIC3004")
+        var outcomes = cells.GroupBy(row => (bool)row[4] ? (string)row[1] == "record" ? "TRULIC2123" : "TRULIC2103"
+                : (bool)row[3] ? "clean" : "TRULIC3004")
             .ToDictionary(g => g.Key, g => g.Count());
-        Assert.Equal(new Dictionary<string, int> { ["TRULIC2123"] = 12, ["TRULIC3004"] = 8, ["clean"] = 4 }
+        Assert.Equal(new Dictionary<string, int> { ["TRULIC2103"] = 6, ["TRULIC2123"] = 6, ["TRULIC3004"] = 8, ["clean"] = 4 }
             .OrderBy(p => p.Key), outcomes.OrderBy(p => p.Key));
     }
 
@@ -993,10 +993,12 @@ public sealed class GeneratedMemberNameGridTests
         if (collision)
             Assert.Equal(new BoundTypeIdentity.BuiltIn(member == "Length" ? "Integer" : "Boolean"), Assert.IsType<BoundType>(type).Identity);
         var subject = position == "record" ? $"{owner} 'Box'" : "transition 'Go'";
-        var expected = collision
-            ? (Code: "TRULIC2123", Message: $"Rejection 'Kind.{member}' in {subject} reads its field 'Kind', a value; "
-                + (position == "record" ? "a check rejects with a rejection." : "a transition rejects with a declared error."))
-            : (Code: "TRULIC3004", Message: $"Rejection '{member}' is not a variant of 'Kind' in {subject}.");
+        var expected = !collision
+            ? (Code: "TRULIC3004", Message: $"Rejection '{member}' is not a variant of 'Kind' in {subject}.")
+            : position == "record"
+                ? (Code: "TRULIC2123", Message: $"Rejection 'Kind.{member}' in {subject} reads its field 'Kind', a value; a check rejects with a rejection.")
+                : (Code: "TRULIC2103", Message: $"Rejection 'Kind.{member}' in {subject} reads its field 'Kind', a value of type "
+                    + $"'{(member == "Length" ? "Integer" : "Boolean")}', which is not a declared error; a transition rejects with a declared error.");
         var at = source.Split('\n').Select((text, index) => (text, index))
             .Single(p => p.text.TrimStart().StartsWith(position == "record" ? "check N" : "otherwise rejects", StringComparison.Ordinal));
         var actual = result.Diagnostics.Select(d => (d.Code, d.Message, d.Severity, d.Location.Line, d.Location.Column)).ToList();
@@ -1229,10 +1231,12 @@ public sealed class GeneratedMemberNameGridTests
     }
 
     // Composed path sub-cube: local holder -> built-in or alias member, with
-    // and without an imported error owner at the intermediate name. This
-    // isolates the classifier boundary; only actual/declared final members are
-    // crossed here. Missing members and forms use RecordRouteCells. Imported
-    // holders require the visible import owner; transition value channels are excluded.
+    // and without an imported error owner at the intermediate name. The head
+    // is the field either way (D38), so the classifier reads the value in
+    // every cell; only actual/declared final members are crossed here.
+    // Missing members and forms use RecordRouteCells. Imported holders require
+    // the visible import owner; transition value channels are
+    // TransitionFieldValueGridTests'.
     public static TheoryData<string, string, bool, bool> ComposedRecordCells()
     {
         var data = new TheoryData<string, string, bool, bool>();
@@ -1270,20 +1274,18 @@ public sealed class GeneratedMemberNameGridTests
         var set = Assert.IsType<ModuleAnalysisSet>(result.Analyses);
         var a = set.For(set.Modules[0]);
         var head = RecordPayload(a);
-        Assert.Equal(visibleOwner, RejectionForms.FieldHeaded(head, n => n == "Kind", _ => Ast.TypeRef.Simple("Holder"), a));
+        Assert.True(RejectionForms.FieldHeaded(head, n => n == "Kind", _ => Ast.TypeRef.Simple("Holder"), a));
+        Assert.True(TransitionRejections.ReadsAValue(head, a.Typed));
         Assert.True(a.Typed.TryGetType(head, out var type));
-        Assert.Equal(new BoundTypeIdentity.BuiltIn(visibleOwner ? "Integer" : "ValidationError"), Assert.IsType<BoundType>(type).Identity);
-        if (visibleOwner)
-        {
-            var symbol = Assert.IsType<Analysis.Binding.Symbol.Member>(a.Typed.SymbolOf(head));
-            Assert.Equal(route == "String" ? (BoundTypeIdentity)new BoundTypeIdentity.BuiltIn("String")
-                : new BoundTypeIdentity.Declared(importedHolder ? "Test.ComposedLibrary" : "Test.Composed", "Code"),
-                Assert.IsType<BoundType>(symbol.Owner).Identity);
-        }
+        Assert.Equal(new BoundTypeIdentity.BuiltIn("Integer"), Assert.IsType<BoundType>(type).Identity);
+        var symbol = Assert.IsType<Analysis.Binding.Symbol.Member>(a.Typed.SymbolOf(head));
+        Assert.Equal(route == "String" ? (BoundTypeIdentity)new BoundTypeIdentity.BuiltIn("String")
+            : new BoundTypeIdentity.Declared(importedHolder ? "Test.ComposedLibrary" : "Test.Composed", "Code"),
+            Assert.IsType<BoundType>(symbol.Owner).Identity);
         var written = $"Kind.Bad.{member}";
-        AssertRecordDiagnostics(result.Diagnostics, visibleOwner
-            ? new("TRULIC2123", $"Rejection '{written}' in {owner} 'Box' reads its field 'Kind', a value; a check rejects with a rejection.")
-            : new("TRULIC2001", $"Rejection '{written}' in {owner} 'Box' names 'Kind.Bad', which is not a declared error type."), source, written, member);
+        AssertRecordDiagnostics(result.Diagnostics,
+            new("TRULIC2123", $"Rejection '{written}' in {owner} 'Box' reads its field 'Kind', a value; a check rejects with a rejection."),
+            source, written, member);
     }
 
     [Theory]

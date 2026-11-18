@@ -74,6 +74,10 @@ public static class CommonEmitter
         _memberNames = memberNames;
     }
 
+    /// <summary>The analysis that types the tree being emitted
+    /// (<see cref="SetTypeAnalysis"/>), or null outside an emission.</summary>
+    internal static Analysis.ModuleAnalysis? TypeAnalysis => _typeAnalysis;
+
     internal static void ClearEmissionContext()
     {
         _typeAnalysis = null;

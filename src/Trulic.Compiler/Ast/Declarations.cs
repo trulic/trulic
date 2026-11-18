@@ -497,12 +497,21 @@ public record TransitionsBlock(
 
     /// <summary>
     /// On a shape's or an entity's block that decorates a union's graph (#744,
-    /// Q5): the error union the union's block rejects, which the shape's
-    /// entries pass on from the union's, so the block's channel carries it.
-    /// Null when the union's block rejects nothing, and on every other block.
-    /// Set by <c>TransitionDecoration.Expand</c>.
+    /// Q5): the name of the error the union's block rejects with, which the
+    /// shape's entries pass on from the union's, so the block's channel
+    /// carries it. Empty where the union's block rejects with nothing a
+    /// declared error answers (refused in the union's module); null when it
+    /// rejects nothing, and on every other block. Set by
+    /// <c>TransitionDecoration.Expand</c>.
     /// </summary>
     public string? LentErrorUnion { get; init; }
+
+    /// <summary>
+    /// The module that declares <see cref="LentErrorUnion"/>, as the union's
+    /// module judged its block's error; null where no declared error answers.
+    /// Set by <c>TransitionDecoration.Expand</c>.
+    /// </summary>
+    public string? LentErrorModule { get; init; }
 
     /// <summary>
     /// The entry a verify row's head names, or <see langword="null"/> when the

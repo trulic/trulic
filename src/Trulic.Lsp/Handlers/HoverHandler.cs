@@ -34,7 +34,15 @@ public static class HoverProvider
             return AliasRejectionHover(workspace, uri, line, column)
                 ?? InferredTypeProvider.HoverAt(workspace, uri, line, column);
 
-        var markdown = FormatSymbol(result.Symbol);
+        var sourceUri = module is not null && string.Equals(module.Name, result.Symbol.ModuleName, StringComparison.Ordinal)
+            ? uri
+            : workspace.GetUriForModule(result.Symbol.ModuleName);
+        // A value a transition rejects with shows the declared error it
+        // rejects with, read in the module that writes it (D38).
+        Func<AstNode, string?> rejectedError = payload => sourceUri is null
+            ? null
+            : workspace.ReadTyped(sourceUri, (_, analysis) => TransitionRejections.ValueErrorSpelling(payload, analysis));
+        var markdown = FormatSymbol(result.Symbol, rejectedError);
         if (markdown is null)
             return InferredTypeProvider.HoverAt(workspace, uri, line, column);
 
@@ -46,9 +54,6 @@ public static class HoverProvider
                 $"Facts: every state takes every variant of `{union.Name}`. A fact has already happened, " +
                     "so a state cannot refuse it; a state with no arrow for a variant is `TRULIC2029`.");
 
-        var sourceUri = module is not null && string.Equals(module.Name, result.Symbol.ModuleName, StringComparison.Ordinal)
-            ? uri
-            : workspace.GetUriForModule(result.Symbol.ModuleName);
         var parts = states is not null && sourceUri is not null
             ? StatusParts(result.Symbol.Declaration, sourceUri, states)
             : [];
@@ -143,13 +148,13 @@ public static class HoverProvider
         return sb.ToString();
     }
 
-    private static string? FormatSymbol(SymbolEntry symbol)
+    private static string? FormatSymbol(SymbolEntry symbol, Func<AstNode, string?> rejectedError)
     {
         return symbol.Declaration switch
         {
             ShapeDecl s => FormatShape(s),
             EntityDecl e => FormatEntity(e),
-            UnionDecl u => FormatUnion(u),
+            UnionDecl u => FormatUnion(u, rejectedError),
             EnumDecl en => FormatEnum(en),
             ErrorDecl e => FormatError(e),
             TraitDecl t => FormatTrait(t),
@@ -268,7 +273,7 @@ public static class HoverProvider
         return sb.ToString();
     }
 
-    private static string FormatUnion(UnionDecl u)
+    private static string FormatUnion(UnionDecl u, Func<AstNode, string?> rejectedError)
     {
         var sb = new StringBuilder();
         sb.Append("```trulic\nunion ").AppendLine(u.Name);
@@ -283,7 +288,7 @@ public static class HoverProvider
         }
 
         if (u.Transitions is { } transitions)
-            AppendTransitions(sb, u, transitions);
+            AppendTransitions(sb, u, transitions, rejectedError);
         else
             sb.Append("```");
         AppendDocComment(sb, u.Doc);
@@ -297,7 +302,8 @@ public static class HoverProvider
     /// claim, leaving out the clauses (using, check ... rejects, with,
     /// fulfills, because); then the states the graph starts and ends in.
     /// </summary>
-    private static void AppendTransitions(StringBuilder sb, UnionDecl union, TransitionsBlock transitions)
+    private static void AppendTransitions(
+        StringBuilder sb, UnionDecl union, TransitionsBlock transitions, Func<AstNode, string?> rejectedError)
     {
         sb.AppendLine("```");
         sb.AppendLine("Transitions, summarized (clauses left out):");
@@ -322,7 +328,9 @@ public static class HoverProvider
                 sb.Append("- ").AppendLine(CodeSpan($"{head}: {sources} => {target}{guard}"));
             }
             if (entry.OtherwiseRejects is { } otherwise)
-                sb.Append("- ").AppendLine(CodeSpan($"{head}: otherwise rejects {TrulicExpressionFormatter.Format(otherwise)}"));
+                sb.Append("- ").AppendLine(CodeSpan(
+                    $"{head}: otherwise rejects {TrulicExpressionFormatter.Format(otherwise)}"
+                    + (rejectedError(otherwise) is { } error ? $": {error}" : "")));
         }
         foreach (var claim in transitions.Never)
         {
