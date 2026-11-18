@@ -2739,9 +2739,10 @@ internal sealed class ModuleAnalysis
 
     private string? FieldOwnerKey(string name)
     {
+        if (VariantDomains.ResolveTypeOwnership(_module, name, _moduleLookup).IsContested) return name;
         if (BindTypeName(name)?.Identity is BoundTypeIdentity.Declared declared)
             return QualifiedTypeName(declared.ModuleName, declared.Name);
-        return VariantDomains.ResolveTypeOwnership(_module, name, _moduleLookup).IsContested ? null : name;
+        return name;
     }
 
     private Dictionary<(string Type, string Field), TypeRef>? _fieldTypesByIdentity;
@@ -3254,7 +3255,7 @@ internal sealed class ModuleAnalysis
             var declared = scope.Declarations.OfType<TypeAliasDecl>()
                 .FirstOrDefault(alias => string.Equals(alias.Name, hop, StringComparison.Ordinal));
             var here = VariantDomains.ResolveTypeOwnership(_module, hop, _moduleLookup);
-            if (declared is null || here.IsContested
+            if (declared is null
                 || (here.IsAccessible && !Equals(declared, LookupAlias(hop)))) return false;
             hop = next.Name;
         }
@@ -3333,8 +3334,7 @@ internal sealed class ModuleAnalysis
         {
             identity = new BoundTypeIdentity.Declared(declaring.Name, type.Name);
         }
-        else if (SymbolTable.IsBuiltInTypeName(type.Name, includeErrorTypes: true)
-            && !VariantDomains.BindsTypeName(scope, type.Name, _moduleLookup))
+        else if (SymbolTable.IsBuiltInTypeName(type.Name, includeErrorTypes: true))
         {
             identity = new BoundTypeIdentity.BuiltIn(type.Name);
         }
@@ -3525,9 +3525,8 @@ internal sealed class ModuleAnalysis
 
     /// <summary>Whether <paramref name="typeName"/> names a declared
     /// constrained alias — locally or through the import closure — resolved
-    /// exactly as <see cref="BaseTypeName(TypeRef, int)"/> resolves a chain hop. A
-    /// contested name refuses (<c>false</c>), because it cannot determine one
-    /// declaration. See <see cref="VariantDomains.ResolveTypeOwnership"/>.</summary>
+    /// exactly as <see cref="BaseTypeName(TypeRef, int)"/> resolves a chain hop.
+    /// Recovery follows <see cref="VariantDomains.ResolveTypeOwnership"/>.</summary>
     public bool IsAliasName(string typeName) =>
         BindTypeName(typeName) is { } bound
             ? DeclarationOf(bound)?.Declaration is TypeAliasDecl
@@ -3548,8 +3547,6 @@ internal sealed class ModuleAnalysis
     /// </summary>
     public bool AliasChainContains(string typeName, string candidate, int maxDepth = 32)
     {
-        if (VariantDomains.ResolveTypeOwnership(_module, candidate, _moduleLookup).IsContested)
-            return false;
         // Each name is the type it binds to here (Codex round 3 on #1286); a
         // name this module binds to nothing keeps the walk by name.
         if (BindTypeName(typeName) is { } bound && BindTypeName(candidate) is { } target)

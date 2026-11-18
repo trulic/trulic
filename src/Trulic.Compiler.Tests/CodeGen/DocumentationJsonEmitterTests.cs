@@ -214,7 +214,7 @@ public class DocumentationJsonEmitterTests
     }
 
     [Fact]
-    public void ContestedType_HasNoDeclaredIdentity()
+    public void ContestedType_KeepsRecoveryWithoutADocIdentity()
     {
         var modules = new[] {
             "module Links.Left\nshape Item { V: Integer }",
@@ -223,11 +223,17 @@ public class DocumentationJsonEmitterTests
         }.Select(TrulicParser.Parse).ToList();
         Assert.Equal(["TRULIC2082"], SemanticAnalyzer.Analyze(modules).Diagnostics.Select(d => d.Code));
         var type = modules[2].Declarations.OfType<ShapeDecl>().Single().Fields.Single().Type;
-        Assert.Null(ModuleAnalysis.Build(modules[2], modules).BindType(type));
-        Assert.Null(ModuleAnalysis.Build(modules[2], modules).MemberBaseTypeName("Item", "V"));
-        Assert.Null(ModuleAnalysis.Build(modules[2], modules).MemberDeclaredTypeRef("Item", "V"));
+        var owner = ModuleAnalysis.Build(modules[2], modules);
+        Assert.True(VariantDomains.ResolveTypeOwnership(modules[2], "Item", UfcsRewriter.BuildModuleLookup(modules)).IsContested);
+        Assert.Equal(new BoundTypeIdentity.Declared("Links.Left", "Item"), owner.BindType(type)?.Identity);
+        Assert.Null(owner.VisibleTypeIdentity(type));
+        var model = DocSystemBuilder.Build(modules).System;
+        Assert.Empty(model.ReferenceIndex);
+        Assert.All(model.Modules[2].DeclarationLinks.Single().Types.Single().Parts, part => Assert.Null(part.Target));
+        Assert.Null(owner.MemberBaseTypeName("Item", "V"));
+        Assert.Null(owner.MemberDeclaredTypeRef("Item", "V"));
         var scope = new Trulic.Compiler.Analysis.Binding.MemberTypeScope(UfcsRewriter.BuildModuleLookup(modules), "Links.Use");
-        Assert.False(scope.MemberTypeMeansTheSame("Item", "String"));
+        Assert.True(scope.MemberTypeMeansTheSame("Item", "String"));
         Assert.False(scope.MemberTypeMeansTheSame("Missing", "String"));
         Assert.True(scope.MemberTypeMeansTheSame("Integer", "String"));
     }
@@ -355,7 +361,7 @@ public class DocumentationJsonEmitterTests
     [Theory]
     [InlineData("Integer")]
     [InlineData("String")]
-    public void ContestedAliases_DeclineNameBasedAliasConsumers(string rightBase)
+    public void ContestedAliases_KeepRecoveryForAliasConsumers(string rightBase)
     {
         var modules = new[] {
             "module Links.Left\ntype Item: Integer",
@@ -364,16 +370,16 @@ public class DocumentationJsonEmitterTests
         }.Select(TrulicParser.Parse).ToList();
         Assert.Equal(["TRULIC2082"], SemanticAnalyzer.Analyze(modules).Diagnostics.Select(d => d.Code));
         var owner = ModuleAnalysis.Build(modules[2], modules);
-        Assert.Empty(VariantDomains.AliasBaseChain("Item", modules[2], UfcsRewriter.BuildModuleLookup(modules)));
-        Assert.False(owner.IsAliasName("Item"));
-        Assert.False(owner.AliasChainContains("Item", "Integer"));
+        Assert.Equal(["Integer"], VariantDomains.AliasBaseChain("Item", modules[2], UfcsRewriter.BuildModuleLookup(modules)).Select(hop => hop.Base.Name));
+        Assert.True(owner.IsAliasName("Item"));
+        Assert.True(owner.AliasChainContains("Item", "Integer"));
         Assert.Empty(owner.CollectInheritedChecks("Item"));
     }
 
     [Theory]
     [InlineData("Integer")]
     [InlineData("String")]
-    public void ContestedAliasCandidate_DeclinesNameFallback(string rightBase)
+    public void ContestedAliasCandidate_KeepsRecovery(string rightBase)
     {
         var modules = new[] {
             "module Links.Left\ntype Item: Integer",
@@ -382,10 +388,10 @@ public class DocumentationJsonEmitterTests
         }.Select(TrulicParser.Parse).ToList();
         Assert.Equal(["TRULIC2082"], SemanticAnalyzer.Analyze(modules).Diagnostics.Select(d => d.Code));
         var owner = ModuleAnalysis.Build(modules[2], modules);
-        Assert.False(owner.AliasChainContains("Wrapper", "Item"));
-        Assert.Null(owner.MemberBaseTypeName("Added", "Value"));
-        Assert.Null(owner.MemberDeclaredTypeRef("Added", "Value"));
-        Assert.Null(owner.MemberDeclaredTypeName("Added", "Value"));
+        Assert.True(owner.AliasChainContains("Wrapper", "Item"));
+        Assert.Equal("Integer", owner.MemberBaseTypeName("Added", "Value"));
+        Assert.Equal("Item", owner.MemberDeclaredTypeRef("Added", "Value")?.Name);
+        Assert.Equal("Item", owner.MemberDeclaredTypeName("Added", "Value"));
     }
 
     [Fact]
@@ -399,7 +405,7 @@ public class DocumentationJsonEmitterTests
         var analysis = SemanticAnalyzer.Analyze(modules);
         Assert.Equal(["TRULIC2003", "TRULIC2003", "TRULIC2082"], analysis.Diagnostics.Select(d => d.Code));
         var type = modules[2].Declarations.OfType<ShapeDecl>().Single().Fields.Single().Type;
-        Assert.Null(ModuleAnalysis.Build(modules[2], modules).BindType(type));
+        Assert.Equal(new BoundTypeIdentity.Declared("Links.Left", "Integer"), ModuleAnalysis.Build(modules[2], modules).BindType(type)?.Identity);
         var model = DocSystemBuilder.Build(modules, analysis).System;
         Assert.Empty(model.ReferenceIndex);
         Assert.Equal([new DocTypePart("Integer", null)], model.Modules.Single(m => m.Name == "Links.Use").DeclarationLinks.Single().Types.Single().Parts);

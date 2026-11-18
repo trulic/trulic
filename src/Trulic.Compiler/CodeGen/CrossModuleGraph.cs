@@ -67,6 +67,7 @@ internal static class CrossModuleGraph
                     _ => null,
                 };
                 if (identity is not null
+                    && !VariantDomains.ResolveTypeOwnership(module, identity.Name, moduleLookup).IsContested
                     && analysis.DeclarationOf(type with { Identity = identity }) is { } declaration
                     && (identity.ModuleName == module.Name || (VisibilityRules.Of(declaration.Declaration)?.IsImportable() ?? true)))
                     Add(identity.ModuleName, identity.Name);

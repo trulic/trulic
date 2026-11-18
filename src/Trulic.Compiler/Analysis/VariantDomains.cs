@@ -1049,8 +1049,8 @@ internal static class VariantDomains
         return resolution.Declaring is not null || resolution.IsContested;
     }
 
-    /// <summary>A unique declaration, its accessibility, or a contested spelling.
-    /// Inaccessible declarations support diagnostics without making them visible.</summary>
+    /// <summary>A recovery declaration, its accessibility, and whether the spelling is contested.
+    /// Recovery supports diagnostics without making inaccessible or contested names visible.</summary>
     internal readonly record struct TypeOwnership(ModuleDecl? Declaring, bool IsAccessible, bool IsContested);
 
     /// <summary>The declaration used for semantic recovery; accessibility is
@@ -1063,6 +1063,7 @@ internal static class VariantDomains
         ModuleDecl owner, string name, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
     {
         if (owner.Declarations.Any(d => DeclaredTypeName(d) == name)) return new(owner, true, false);
+        ModuleDecl? recovery = null;
         var visible = new HashSet<ModuleDecl>();
         var inaccessible = new HashSet<ModuleDecl>();
         foreach (var import in owner.Imports)
@@ -1071,12 +1072,15 @@ internal static class VariantDomains
                 || ReferenceEquals(imported, owner)
                 || (import.TypeList.Count > 0 && !import.TypeList.Contains(name))) continue;
             foreach (var declaration in imported.Declarations.Where(d => DeclaredTypeName(d) == name))
+            {
+                recovery ??= imported;
                 ((VisibilityRules.Of(declaration)?.IsImportable() ?? true) ? visible : inaccessible).Add(imported);
+            }
         }
         if (visible.Count == 1) return new(visible.Single(), true, false);
-        if (visible.Count > 1) return new(null, false, true);
+        if (visible.Count > 1) return new(recovery, false, true);
         return inaccessible.Count == 1 ? new(inaccessible.Single(), false, false)
-            : new(null, false, inaccessible.Count > 1);
+            : new(recovery, false, inaccessible.Count > 1);
     }
 
     /// <summary>Whether two scopes determine the same declaration or an unshadowed built-in.</summary>
