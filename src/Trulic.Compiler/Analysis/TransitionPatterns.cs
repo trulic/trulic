@@ -162,6 +162,15 @@ internal static class TransitionPatterns
                     scope.Add((binding.Name.Name, heldName, held));
                 }
                 break;
+            // A type case has no positional pattern (§3.5.3): the typing pass
+            // refuses it and reads one name as the value the case holds.
+            case CallExpr call when typeCase is not null:
+                if (call.Arguments is [IdentifierExpr only] && ExpressionTypes.IsBinder(only))
+                    scope.Add((only.Name, typeCase.Name, typeCase));
+                else
+                    foreach (var argument in call.Arguments)
+                        Bind(argument, null);
+                break;
             case CallExpr call:
                 for (var i = 0; i < call.Arguments.Count; i++)
                     Bind(call.Arguments[i], fields is not null && i < fields.Count ? fields[i].Type : null);
@@ -210,6 +219,13 @@ internal static class TransitionPatterns
             case BindingPattern binding:
                 paths.AddRange(BinderPaths(binding.Case, root, union, fieldsOf));
                 paths.Add((binding.Name.Name, root));
+                break;
+            case CallExpr call when typeCase is not null:
+                if (call.Arguments is [IdentifierExpr only] && ExpressionTypes.IsBinder(only))
+                    paths.Add((only.Name, root));
+                else
+                    foreach (var argument in call.Arguments)
+                        Bind(argument, null);
                 break;
             case CallExpr call:
                 for (var i = 0; i < call.Arguments.Count; i++)

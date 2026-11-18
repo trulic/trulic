@@ -13,7 +13,8 @@ internal static class MemberSurfaceAnalyzer
         SymbolTable symbols,
         IReadOnlyList<ModuleDecl> allModules,
         ModuleAnalysis analysis,
-        ISet<SourceLocation>? refusedHeads = null)
+        ISet<SourceLocation>? refusedHeads = null,
+        Func<AstNode, bool>? followsARefusedPattern = null)
     {
         var diagnostics = new List<Diagnostic>();
         var emitContext = EmitContext.Build(allModules);
@@ -28,6 +29,9 @@ internal static class MemberSurfaceAnalyzer
             foreach (var site in BoundSites.CollectMemberOperations(root, analysis, IsCandidate))
             {
                 if (refusedHeads?.Contains(site.Node.Location) == true) continue;
+                // A name a refused pattern leaves unread has no type to read a
+                // member of; the refusal is the one mistake (§3.5.3).
+                if (followsARefusedPattern is not null && followsARefusedPattern(ReceiverRoot(site.Node))) continue;
                 var refusal = RefusalOf(
                     site, module, symbols, analysis, emitContext, temporalMembers,
                     builtInNamesOwnedInCSharp, importedTypesByQualifier);
@@ -120,6 +124,18 @@ internal static class MemberSurfaceAnalyzer
             if (first < 0) first = index;
         }
         return first;
+    }
+
+    /// <summary>The value at the root of a member site's receiver chain:
+    /// <c>i</c> in <c>i.In.A</c>. Whether it follows from a refused pattern
+    /// is the typed table's answer, which the caller supplies
+    /// (<see cref="TypedModule.FollowsARefusedPattern"/>).</summary>
+    private static AstNode ReceiverRoot(AstNode node)
+    {
+        var receiver = node is CallExpr call ? call.Target : node;
+        while (receiver is MemberAccessExpr access)
+            receiver = access.Object;
+        return receiver;
     }
 
     private static bool IsCandidate(AstNode node) => node is

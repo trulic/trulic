@@ -6614,11 +6614,23 @@ public static partial class ExpressionEmitter
                 EntityDecl entity => entity.Fields,
                 _ => (IReadOnlyList<FieldDecl>)Array.Empty<FieldDecl>(),
             };
-            return EmitPropertyPattern(spelled, construct.Assignments.Select(a =>
-            {
-                var field = a.Path[a.Path.Count - 1];
-                return (field, declared.FirstOrDefault(f => f.Name == field)?.Type, a.Value);
-            }));
+            // A case whose type is an alias of a record emits as the alias's
+            // wrapper, which holds the record in `Value` (one per hop): the
+            // fields are the record's, read through it.
+            var resolved = analysis.ResolveBaseType(caseType);
+            var hops = resolved?.AliasHops ?? 0;
+            var fields = EmitPropertyPattern(
+                hops > 0 ? CommonEmitter.SpellBoundType(resolved!.Base, BoundTypeNamespace) : spelled,
+                construct.Assignments.Select(a =>
+                {
+                    var field = a.Path[a.Path.Count - 1];
+                    return (field, declared.FirstOrDefault(f => f.Name == field)?.Type, a.Value);
+                }));
+            if (hops == 0)
+                return fields;
+            for (var hop = 1; hop < hops; hop++)
+                fields = $"{{ Value: {fields} }}";
+            return $"{spelled} {{ Value: {fields} }}";
         }
         var record = $"{CommonEmitter.SpellBoundType(union, BoundTypeNamespace)}.Variants.{name}";
         var payload = domain.PayloadOf(name) ?? [];

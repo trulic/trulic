@@ -2618,7 +2618,18 @@ and `card` alone is **`TRULIC2147`**.
 
 **A `match` names a type case as it names every case** (§4.7.6): `Card c`
 binds the value, `Card` matches it, and `Card { Number: n }` destructures
-it through the case type's fields. A case with type arguments is written
+it through the case type's fields, also when spelled through its union
+(`Payment.Card { Number: n }`). A type case holds one value and no payload
+of its own, so it has no positional pattern: `Card(c)` and
+`Card(Card { … })` are **`TRULIC2096`** wherever the pattern stands, an
+unreachable arm included, and the message names `Card c`, `Card { … }` and
+`Card c when …`. A case written with type arguments has none either:
+`Pair<Integer> p(i)` over `union Hold(Box, Pair<Integer>)` is the same
+error. Analysis reads
+`Card(c)` as `Card c`. A construction builds the case from a value of its
+type, as above, so `Payment.Card { Number: 5 }` is **`TRULIC2070`**: write
+`Card { Number: 5 }` or `Payment.Card(card)`
+(`TypeCasePatternFormGridTests`). A case with type arguments is written
 with them: `List<Money> xs`. In a generic union, a case over a type
 parameter is filled and matched at the instantiation the slot or subject
 has: with `union Loaded<T>(List<T>, Card)`, `[n, n]` at a `Loaded<Integer>`
@@ -5299,7 +5310,8 @@ comparison pattern orders numbers, so `> "m"` over a `String` subject is
 `TRULIC2101`. An arm or a decision-table row the emitter drops as unreachable
 never runs, so `TRULIC2101`, `TRULIC2147` and `TRULIC2158` do not check its
 patterns, and the proof tier does not encode it. `TRULIC2100` still checks its
-patterns, and its body is checked as any other code is. A dropped arm is
+patterns, as does `TRULIC2096` for a positional pattern on a type case
+(§3.5.3), and its body is checked as any other code is. A dropped arm is
 reported as `TRULIC2049`, or as `TRULIC2086` for a duplicate case. A dropped
 row of a table in a function body is `TRULIC2013`; a table in a `verify` row
 drops the row with no warning.
@@ -6161,7 +6173,7 @@ unary negation, including `-(-1)`. A comparison-pattern operand is an expression
 operand, so `> -1` remains a parse error and `> (-1)` is its spelling.
 
 - A **lowercase name** binds. At the top of an arm or a `table` cell it binds the whole subject and matches every value, so `n => n + 1` is the arm that closes a match; in a payload position, as in `Circle(r)`, `Some(v)` or `Hold { V: v }`, it binds the value there, at any depth.
-- A **PascalCase name** is always a case: a variant of the position's union or enum, or a type case (§3.5.3). A case may be followed by a lowercase name that binds the value it matches, and by its payload: `Ready r`, `Card c { Number: n }`. A type case binds a value of its type and destructures through that type's fields; a case with type arguments is written with them, as `List<Money> xs`.
+- A **PascalCase name** is always a case: a variant of the position's union or enum, or a type case (§3.5.3). A case may be followed by a lowercase name that binds the value it matches, and by its payload: `Ready r`, `Card c { Number: n }`. A type case binds a value of its type and destructures through that type's fields, and takes no positional payload (§3.5.3); a case with type arguments is written with them, as `List<Money> xs`.
 - A PascalCase name the position does not declare can never match and is refused at the pattern: one that another visible union declares is `TRULIC2098`, which names that union, and one nothing declares, a type's name, or `Some`/`None` over a subject that is no `Option`, is `TRULIC2100` (both errors, non-overridable). The message names the lowercase binder to write instead.
 
 A value name always starts lowercase, so a binder can never be mistaken for a case: a parameter, an entry parameter, a lambda parameter, a `forall` binding or an arm binding spelled in PascalCase is `TRULIC2165`, once, at its declaration. The message names the rename, and `trulic compile fix` applies it to the declaration and every read of it.
