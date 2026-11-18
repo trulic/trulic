@@ -196,15 +196,17 @@ public static class TransitionDecoration
         // declared error its type is, which the shape's entries spell from
         // its module, so no import is owed; a type of that name the shape's
         // module declares or imports would still read as it, and is refused
-        // as for a static owner (D42).
+        // as for a static owner (D42). Both lends read a module's names as
+        // its imports bring them in, so a private namesake in an imported
+        // module holds none (O5-S6).
         var reported = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (entry, what, typeName, lentFrom) in LentTypeNames(graph.Entries, analyses, governor.UnionModule))
         {
             var simple = typeName.Contains('.') ? typeName[(typeName.LastIndexOf('.') + 1)..] : typeName;
-            var declaringName = lentFrom ?? VariantDomains.TypeDeclaringModule(governor.UnionModule, simple, lookup)?.Name;
+            var declaringName = lentFrom ?? VariantDomains.VisibleTypeDeclaringModule(governor.UnionModule, simple, lookup)?.Name;
             if (declaringName is null)
                 continue;
-            var seenThere = VariantDomains.TypeDeclaringModule(governor.Module, simple, lookup);
+            var seenThere = VariantDomains.VisibleTypeDeclaringModule(governor.Module, simple, lookup);
             if (seenThere?.Name == declaringName || lentFrom is not null && seenThere is null || !reported.Add(simple))
                 continue;
             yield return Error(DiagnosticCodes.UndefinedType,

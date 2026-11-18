@@ -1069,6 +1069,31 @@ internal static class VariantDomains
     /// <see cref="BindsTypeName"/> is this question collapsed to a Boolean;
     /// they share one body so the two can never disagree about a scope.
     /// </summary>
+    /// <summary>
+    /// The module whose type <paramref name="name"/> names in
+    /// <paramref name="owner"/>'s scope: <paramref name="owner"/> itself,
+    /// whatever the type's visibility, or one it imports the name from, where
+    /// the import brings it in as <c>SymbolTable.ImportFrom</c> does: a
+    /// declaration it may import, which an import list names when it has one.
+    /// A private namesake in an imported module holds no name there (O5-S5,
+    /// O5-S6), which <see cref="TypeDeclaringModule"/> does not read.
+    /// </summary>
+    internal static ModuleDecl? VisibleTypeDeclaringModule(
+        ModuleDecl owner, string name, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+    {
+        if (owner.Declarations.Any(d => DeclaredTypeName(d) == name))
+            return owner;
+        foreach (var import in owner.Imports)
+        {
+            if (!moduleLookup.TryGetValue(import.ModulePath, out var imported) || ReferenceEquals(imported, owner)
+                || import.TypeList.Count > 0 && !import.TypeList.Contains(name))
+                continue;
+            if (imported.Declarations.Any(d => DeclaredTypeName(d) == name && (VisibilityRules.Of(d)?.IsImportable() ?? true)))
+                return imported;
+        }
+        return null;
+    }
+
     internal static ModuleDecl? TypeDeclaringModule(
         ModuleDecl owner, string name, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
     {

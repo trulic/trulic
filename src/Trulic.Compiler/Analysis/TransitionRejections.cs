@@ -156,39 +156,15 @@ internal static class TransitionRejections
         if (error.DeclaringModule is not { } module || module == VariantDomains.BuiltInModule
             || Spelling(error, analysis) == error.Name)
             return null;
-        // A declared type answers by the visibility rule HolderOf reads; the
+        // A declared type answers by the visibility rule the holder reads; the
         // binder may also answer with a private namesake no import brings in
         // (plan item AZ), which holds no name here.
-        var holder = HolderOf(analysis.Module, error.Name, analysis.ModuleLookup);
+        var holder = VariantDomains.VisibleTypeDeclaringModule(analysis.Module, error.Name, analysis.ModuleLookup);
         if (holder is null && analysis.BindType(TypeRef.Simple(error.Name)) is { Identity: not BoundTypeIdentity.Declared })
             return null;
         return new HiddenError(error, $"import {module} {{ {error.Name} }}", holder?.Name);
     }
 
-    /// <summary>
-    /// The module whose type <paramref name="name"/> names in
-    /// <paramref name="module"/>'s scope: the module itself, whatever the
-    /// type's visibility, or one it imports the name from, where the import
-    /// brings it in as <c>SymbolTable.ImportFrom</c> does: a declaration it
-    /// may import, which an import list names when it has one (O5-S5). A
-    /// private namesake in an imported module holds no name here.
-    /// </summary>
-    private static ModuleDecl? HolderOf(
-        ModuleDecl module, string name, IReadOnlyDictionary<string, ModuleDecl> lookup)
-    {
-        if (module.Declarations.Any(d => VariantDomains.DeclaredTypeName(d) == name))
-            return module;
-        foreach (var import in module.Imports)
-        {
-            if (!lookup.TryGetValue(import.ModulePath, out var imported) || ReferenceEquals(imported, module)
-                || import.TypeList.Count > 0 && !import.TypeList.Contains(name))
-                continue;
-            if (imported.Declarations.Any(d => VariantDomains.DeclaredTypeName(d) == name
-                    && (VisibilityRules.Of(d)?.IsImportable() ?? true)))
-                return imported;
-        }
-        return null;
-    }
 
     /// <summary>
     /// The first rejection of <paramref name="block"/> that reads a field's

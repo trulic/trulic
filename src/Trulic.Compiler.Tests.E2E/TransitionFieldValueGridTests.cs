@@ -593,7 +593,13 @@ public sealed class TransitionFieldValueGridTests
     /// read as it, so it is TRULIC2001 at the block, as it is for a static
     /// lend (the two static rows). A type of its name the decorator imports
     /// (P.D's <c>shape Fault</c> through <c>import P.D</c>) is refused the
-    /// same way, and the help names where it comes from (O-R15).
+    /// same way, and the help names where it comes from (O-R15). A private
+    /// namesake there never enters the decorator's scope, as an import reads
+    /// it, so it holds no name, for either lend (O5-S6); its import stands
+    /// before the one of P.C, so a lookup that took the first namesake would
+    /// find it. The value lend then compiles and runs. The static lend's
+    /// generated code spells the error bare, which C# reads as P.D's private
+    /// shape (plan item AZ), so that cell stops at a clean analysis.
     /// </summary>
     [Theory]
     [InlineData("value", "none")]
@@ -603,8 +609,11 @@ public sealed class TransitionFieldValueGridTests
     [InlineData("value", "shape")]
     [InlineData("value", "enum")]
     [InlineData("value", "imported shape")]
+    [InlineData("value", "private imported shape")]
     [InlineData("static", "shape")]
     [InlineData("static", "public error")]
+    [InlineData("static", "imported shape")]
+    [InlineData("static", "private imported shape")]
     public void AUnionLend_AcrossModules_FollowsOneCollisionRule(string lend, string decorator)
     {
         const string library = "module P.C\n\nerror Fault {\n  Bad\n  Worse\n}\n\nshape Holder {\n  Bad: Fault\n}\n";
@@ -625,9 +634,11 @@ public sealed class TransitionFieldValueGridTests
         };
         const string order = "Order { St: Phase.Draft, H: Holder { Bad: Cx.Fault.Bad }, Paid: 0 }";
         const string holder = "Holder { Bad: Cx.Fault.Worse }";
+        var hidden = decorator == "private imported shape";
         var lines = new List<string>
         {
-            "module P.B", "", "import P.A { Phase }", decorator == "clause" ? "import P.C as Cx" : "import P.C as Cx { Holder }",
+            "module P.B", "", "import P.A { Phase }", hidden ? "import P.D" : "",
+            decorator == "clause" ? "import P.C as Cx" : hidden && lend == "static" ? "import P.C as Cx { Holder, Fault }" : "import P.C as Cx { Holder }",
             decorator == "imported shape" ? "import P.D" : "", "", own,
             "shape Order {", "  St: Phase", "  H: Holder", "  Paid: Integer", "", "  transitions on St {",
         };
@@ -653,10 +664,12 @@ public sealed class TransitionFieldValueGridTests
         List<string> sources = [library, union, decorating];
         if (decorator == "imported shape")
             sources.Add(string.Join("\n", ["module P.D", "", "shape Fault {", "  X: Integer", "}", ""]));
+        if (hidden)
+            sources.Add(string.Join("\n", ["module P.D", "", "private shape Fault {", "  X: Integer", "}", "", "shape Keep {", "  X: Integer", "}", ""]));
         var analysed = SemanticAnalyzer.Analyze(sources.Select(TrulicParser.Parse).ToList());
         var errors = analysed.Diagnostics.Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
             .Select(d => $"{d.Code} {d.Message} | {d.Help}").ToList();
-        if (decorator is not ("none" or "clause"))
+        if (decorator is not ("none" or "clause" or "private imported shape"))
         {
             var from = decorator == "imported shape" ? "P.D" : "P.B";
             var help = lend == "static" ? "import it: `import P.C { Fault }`"
@@ -670,7 +683,10 @@ public sealed class TransitionFieldValueGridTests
             return;
         }
         Assert.Empty(errors);
-        var trees = CodeGenPipeline.EmitProject(analysed.Modules, ["C.trulic", "A.trulic", "B.trulic"], config: null)
+        if (hidden && lend == "static")
+            return;
+        var trees = CodeGenPipeline.EmitProject(
+                analysed.Modules, hidden ? ["C.trulic", "A.trulic", "B.trulic", "D.trulic"] : ["C.trulic", "A.trulic", "B.trulic"], config: null)
             .Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)).ToList();
         var ran = CompileAndRun(trees, "TransitionUnionLendAcross_");
         Assert.Equal(["2 Verified"], ran["A"].Values.GroupBy(v => v).Select(g => $"{g.Count()} {g.Key}"));
