@@ -794,6 +794,59 @@ public sealed class PayloadCaseGridTests
         Assert.Equal(FixConsumer, VerifyGrammarRewriter.Rewrite(FixConsumer).Output);
     }
 
+    private static string MixedMatch(string arms) => $$"""
+        module Probe.Mixed
+
+        shape Box {
+          In: Integer
+        }
+
+        union Hold(Box) {
+          Pair(X: Integer, Y: Integer)
+          Done
+        }
+
+        pure F(h: Hold): Integer {
+          return match h {
+            {{arms}}
+          };
+        }
+
+        """;
+
+    /// <summary>
+    /// A union that holds a type case and a payload case, matched by
+    /// positional patterns of both, live and after an arm that makes them
+    /// unreachable (#1421). Each rule owns its own kind of case: the type
+    /// case's positional pattern is the typing pass's one TRULIC2096 (#1424),
+    /// at any arity, and the two-field payload case's is TRULIC2067 in prose,
+    /// reachable or not. <c>compile fix</c> rewrites the payload pattern alone,
+    /// with or without a system, and the rewrite leaves only the TRULIC2096.
+    /// </summary>
+    [Theory]
+    [InlineData("live", "Box(b) => b.In\n    Pair(x, y) => x\n    Done => 0")]
+    [InlineData("payload arm dead", "Box(b) => b.In\n    _ => 0\n    Pair(x, y) => x")]
+    [InlineData("type arm dead", "Pair(x, y) => x\n    _ => 0\n    Box(b) => b.In")]
+    [InlineData("type case at two", "Box(b, c) => 1\n    Pair(x, y) => x\n    Done => 0")]
+    public void ATypeCaseAndAPayloadCase_EachKeepTheirOwnPositionalRule(string id, string arms)
+    {
+        var source = MixedMatch(arms);
+        var box = source.IndexOf("Box(b", StringComparison.Ordinal);
+        var pair = source.IndexOf("Pair(x, y)", StringComparison.Ordinal);
+        var errors = AnalysisErrors(source);
+        Assert.True(errors.Count == 2, $"{id}: {string.Join("\n", errors)}");
+        Assert.Contains($"TRULIC2067 {LocationOf(source, pair)} Variant 'Hold.Pair' has 2 payload fields; write it by name, "
+            + "with its fields X, Y, not positionally. A positional payload can silently swap two same-typed fields (ADR-0013).", errors);
+        Assert.Single(errors, e => e.StartsWith($"TRULIC2096 {LocationOf(source, box)} ", StringComparison.Ordinal));
+
+        var rewritten = source.Replace("Pair(x, y)", "Pair { X: x, Y: y }", StringComparison.Ordinal);
+        Assert.Equal(rewritten, VerifyGrammarRewriter.Rewrite(source).Output);
+        Assert.Equal(rewritten, VerifyGrammarRewriter.Rewrite(source, [TrulicParser.Parse(source)]).Output);
+        var after = AnalysisErrors(rewritten);
+        Assert.True(after.Count == 1 && after[0].StartsWith($"TRULIC2096 {LocationOf(rewritten, rewritten.IndexOf("Box(b", StringComparison.Ordinal))} ", StringComparison.Ordinal),
+            $"{id}: {string.Join("\n", after)}");
+    }
+
     /// <summary>The location of the text that follows the one
     /// <paramref name="marker"/> the source writes.</summary>
     private static string HeadAt(string source, string marker)

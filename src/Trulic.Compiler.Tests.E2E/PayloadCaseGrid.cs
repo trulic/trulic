@@ -268,8 +268,11 @@ internal static class PayloadCaseGrid
                 + $"    verify \"goes\" {{\n      Go(M {{ St: {expect} }}) is {{ St: {other} }}\n    }}\n  }}\n}}\n",
             "arrow target" => $"shape M {{\n  St: {cell.Owner}\n\n  transitions on St {{\n    init {{ St: {other} }}\n    Go: Done => {{V}}\n\n"
                 + $"    verify \"goes\" {{\n      Go(M {{ St: {other} }}) is {{ St: {expect} }}\n    }}\n  }}\n}}\n",
+            // The clause closes over an imported error, so each of its members
+            // is produced (ADR-0010): the second check makes the other one.
             "check closed" => $"pure G(n: Integer): Integer\n  rejects {cell.Owner}\n  check n > 0 rejects {{V}}\n"
-                + $"  verify \"checks\" {{\n    (1) == 1\n    (0) rejects {expect}\n  }}\n{{\n  return n;\n}}\n",
+                + $"  check n < 100 rejects {other}\n"
+                + $"  verify \"checks\" {{\n    (1) == 1\n    (0) rejects {expect}\n    (100) rejects {other}\n  }}\n{{\n  return n;\n}}\n",
             "check unclosed" => "pure G(n: Integer): Integer\n  check n > 0 rejects {V}\n  verify \"checks\" {\n    (1) == 1\n  }\n{\n  return n;\n}\n",
             _ => "pure F(): Boolean\n  verify \"builds\" {\n    () == true\n  }\n{\n  let s = {V};\n  return true;\n}\n",
         };

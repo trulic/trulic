@@ -101,25 +101,25 @@ public static class VariantConstructionAnalyzer
         foreach (var root in RootNodes(module))
             foreach (var node in Descendants(root))
             {
-                if (node is not ConstructExpr ctor
-                    || rejectionHeads.Contains(ctor)
-                    || cases.Of(ctor) is not { } vr)
+                if (node is not ConstructExpr ctor || rejectionHeads.Contains(ctor))
                     continue;
                 // A type case holds a value of its type and declares no field
                 // of its own (§3.5.3). A pattern reads the type's fields; a
                 // construction builds the value first.
-                if (UnionCases.TypeOf(vr.Variant) is not null)
+                if (cases.TypeCaseOf(ctor) is { } typeCase)
                 {
                     if (!patterns.Contains(ctor))
                         yield return new Diagnostic(
                             DiagnosticCodes.InvalidVariantConstructionField,
-                            $"`{vr.Owner}.{vr.Variant.Name}` is a type case, which holds one value of type `{vr.Variant.Name}` "
+                            $"`{typeCase.Owner}.{typeCase.Variant.Name}` is a type case, which holds one value of type `{typeCase.Variant.Name}` "
                             + "and declares no field of its own; build that value and write it alone, "
-                            + $"or as `{vr.Owner}.{vr.Variant.Name}(value)`",
+                            + $"or as `{typeCase.Owner}.{typeCase.Variant.Name}(value)`",
                             DiagnosticSeverity.Error,
                             ctor.Location);
                     continue;
                 }
+                if (cases.Of(ctor) is not { } vr)
+                    continue;
                 var declared = new HashSet<string>(vr.Variant.Fields.Select(f => f.Name), System.StringComparer.Ordinal);
                 var assigned = new HashSet<string>(System.StringComparer.Ordinal);
                 var isExpectation = expectationHeads.Contains(ctor);
@@ -306,10 +306,17 @@ public static class VariantConstructionAnalyzer
         public static PayloadCases For(ModuleAnalysis analysis) => new(analysis);
 
         public PayloadCase? Of(ConstructExpr construct) =>
+            Named(construct) is { } found && UnionCases.TypeOf(found.Variant) is null ? found : null;
+
+        /// <summary>The type case a record literal names, which
+        /// <see cref="Of(ConstructExpr)"/> leaves out: a type case declares no
+        /// field of its own (§3.5.3), so its rules are not a payload's.</summary>
+        public PayloadCase? TypeCaseOf(ConstructExpr construct) =>
+            Named(construct) is { } found && UnionCases.TypeOf(found.Variant) is not null ? found : null;
+
+        private PayloadCase? Named(ConstructExpr construct) =>
             _analysis.Typed.TypeOf(construct.Type) is { } owner
-            && CaseOf(owner, RejectionForms.LastSegment(construct.Type.Name)) is { } found
-            && UnionCases.TypeOf(found.Variant) is null
-                ? found
+                ? CaseOf(owner, RejectionForms.LastSegment(construct.Type.Name))
                 : null;
 
         public PayloadCase? Of(CallExpr call) =>
