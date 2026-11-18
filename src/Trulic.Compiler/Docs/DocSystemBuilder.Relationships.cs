@@ -53,8 +53,8 @@ public static partial class DocSystemBuilder
             foreach (var target in targets.Values.Where(t => t.Module == module.Name)
                          .OrderBy(t => t.Kind, StringComparer.Ordinal).ThenBy(t => t.Name, StringComparer.Ordinal))
             {
-                var declaration = source.Declarations.Single(d => DeclarationName(d) == target.Name
-                    && (d is FunctionDecl) == (target.Kind == "function"));
+                var declaration = source.Declarations.Single(d => (d is FunctionDecl) == (target.Kind == "function")
+                    && (d is FunctionDecl function ? function.Name : VariantDomains.DeclaredTypeName(d)) == target.Name);
                 var types = DisplayedTypes(module.Name, declaration, injections).GroupBy(t => t.Format(), StringComparer.Ordinal)
                     .OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => TypeText(g.First())).ToList();
                 var users = target.Kind == "function"
@@ -103,13 +103,6 @@ public static partial class DocSystemBuilder
 
     private static string Encode(string name) => string.Concat(System.Text.Encoding.UTF8.GetBytes(name)
         .Select(value => value.ToString("x2", System.Globalization.CultureInfo.InvariantCulture)));
-
-    private static string? DeclarationName(AstNode node) => node switch
-    {
-        TypeAliasDecl d => d.Name, TraitDecl d => d.Name, UnionDecl d => d.Name, EnumDecl d => d.Name,
-        ErrorDecl d => d.Name, ShapeDecl d => d.Name, EntityDecl d => d.Name, FunctionDecl d => d.Name,
-        _ => null,
-    };
 
     private static IEnumerable<TypeRef> DisplayedTypes(string module, AstNode declaration, VariantDomains.InjectionScope injections) => declaration switch
     {
