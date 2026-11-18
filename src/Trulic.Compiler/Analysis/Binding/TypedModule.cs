@@ -410,6 +410,24 @@ internal sealed class TypedModule
     internal bool IsOperand(AstNode node) =>
         _operands.Contains(node) || _operandsAt.Contains(SiteKey.Of(node));
 
+    private readonly HashSet<AstNode> _ownTypeSeeds = new(ByReference.Instance);
+    private readonly HashSet<SiteKey> _ownTypeSeedsAt = new();
+
+    /// <summary>A <c>fold</c> seed that does not take the fold's slot
+    /// (<see cref="NumericNarrowingAnalyzer.SeedTakesTheSlot"/>): the fold
+    /// accumulates at the seed's own type and only its result enters the
+    /// slot, so the seed's slot is no landing.</summary>
+    internal void RecordOwnTypeSeed(AstNode seed)
+    {
+        _ownTypeSeeds.Add(seed);
+        _ownTypeSeedsAt.Add(SiteKey.Of(seed));
+    }
+
+    /// <summary>Whether <paramref name="node"/> is a seed
+    /// <see cref="RecordOwnTypeSeed"/> recorded.</summary>
+    internal bool IsOwnTypeSeed(AstNode node) =>
+        _ownTypeSeeds.Contains(node) || _ownTypeSeedsAt.Contains(SiteKey.Of(node));
+
     private readonly Dictionary<AstNode, BoundType> _pins = new(ByReference.Instance);
 
     /// <summary>An unannotated <c>let</c> whose value took its type from a

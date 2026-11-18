@@ -41,6 +41,9 @@ public class StoredContainerLandingTests
 
         type Rows: List<Prices>
 
+        type Gate: List<BA>
+          check value.Length > 1 rejects E.Bad
+
         shape Book { Items: Prices }
 
         pure Take(p: Prices): Prices
@@ -184,5 +187,39 @@ public class StoredContainerLandingTests
 
         Assert.Empty(Errors(body, NeverRaised));
         Assert.Empty(Errors(body, MissingRow));
+    }
+
+    /// <summary>
+    /// A fold seed that does not take the slot accumulates at its own type,
+    /// and only the fold's result enters the slot, as the emitter lowers it.
+    /// So the seed is no landing, for a stored container and for the alias's
+    /// own container alike; the sampler reads the same <c>LandingsAt</c>.
+    /// </summary>
+    [Fact]
+    public void AFoldSeedThatAccumulatesAtItsOwnType_IsNoLanding()
+    {
+        var (module, analysis) = Build("""
+            pure Folded(ms: List<B>, m: List<B>, ns: List<BA>, n: List<BA>): Gate
+              verify "rows" { ([], [B { N: 1 }, B { N: 2 }], [], [B { N: 1 }, B { N: 2 }]) == [B { N: 1 }, B { N: 2 }] }
+            {
+              let stored: Gate = ms.fold(m, acc => x => acc.add(x));
+              return ns.fold(n, acc => x => acc.add(x));
+            }
+            """);
+        var function = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Folded");
+        var folds = new[]
+        {
+            (CallExpr)((LetStatement)function.Body!.Statements[0]).Value,
+            (CallExpr)((ReturnStatement)function.Body.Statements[1]).Value,
+        };
+        var landings = LandingSites.InFunction(function, analysis);
+
+        foreach (var fold in folds)
+        {
+            Assert.Empty(LandingSites.LandingsAt(fold.Arguments[0], analysis));
+            Assert.Empty(LandingSites.StoredContainerLandingsAt(fold.Arguments[0], analysis));
+            Assert.DoesNotContain(landings, l => ReferenceEquals(l.Node, fold.Arguments[0]));
+            Assert.Equal("Gate", Assert.Single(landings, l => ReferenceEquals(l.Node, fold)).Type.Name);
+        }
     }
 }

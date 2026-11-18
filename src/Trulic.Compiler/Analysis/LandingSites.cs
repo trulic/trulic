@@ -57,7 +57,7 @@ internal static class LandingSites
         AstNode node, ModuleAnalysis analysis)
     {
         var typed = analysis.Typed;
-        if (typed.IsOperand(node))
+        if (typed.IsOperand(node) || typed.IsOwnTypeSeed(node))
             return [];
         if (LiteralTypedAsAlias(node, analysis) is { } literal)
             return Checked(literal.TargetLandings, analysis);
@@ -136,12 +136,14 @@ internal static class LandingSites
 
     /// <summary>A stored value at its slot, with its type and the slot's:
     /// null for a builder, a <c>Some</c>, a <c>None</c> or a branch, which land
-    /// their parts at the slot themselves, and for an operand.</summary>
+    /// their parts at the slot themselves, for an operand, and for a fold seed
+    /// that accumulates at its own type.</summary>
     private static (BoundType Source, BoundType Slot)? StoredContainerAt(AstNode node, ModuleAnalysis analysis)
     {
         if (node is SomeExpr or NoneExpr || Binding.ListBuilders.Builds(node)
             || node is ConstructExpr { Type.Name: "Map" or "Set" or "List" }
-            || analysis.Typed.IsOperand(node) || (analysis.Typed.SlotAt(node) ?? analysis.Typed.MisfitSlotAt(node)) is not { } slot
+            || analysis.Typed.IsOperand(node) || analysis.Typed.IsOwnTypeSeed(node)
+            || (analysis.Typed.SlotAt(node) ?? analysis.Typed.MisfitSlotAt(node)) is not { } slot
             || analysis.Typed.TypeOf(node) is not { } source
             || analysis.Typed.ResultsAt(node, slot, analysis).Any(result => !ReferenceEquals(result.Node, node)))
             return null;

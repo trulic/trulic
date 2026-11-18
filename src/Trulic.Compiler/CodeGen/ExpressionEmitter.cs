@@ -1576,6 +1576,24 @@ public static partial class ExpressionEmitter
         return map;
     }
 
+    /// <summary>The arguments of the variant construction <paramref name="call"/>,
+    /// each converted at the payload field it fills; an argument past the
+    /// payload is emitted as written.</summary>
+    private static string VariantArguments(CallExpr call, VariantFactory factory) =>
+        string.Join(", ", call.Arguments.Select((argument, index) =>
+            index < factory.Fields.Count
+                ? EmitCoerced(argument, FieldTypeAt(call, factory.Fields[index].Name, factory.Fields[index].Type))
+                : Emit(argument)));
+
+    /// <summary>The arguments of a construction of the variant
+    /// <paramref name="target"/> spells, such as a transition's bare target
+    /// qualified by its union, converted as <see cref="VariantArguments"/>
+    /// converts them; each as written where no variant answers.</summary>
+    internal static string EmitVariantArguments(CallExpr call, string target) =>
+        ResolveVariantFactory(target) is { } factory
+            ? VariantArguments(call, factory)
+            : string.Join(", ", call.Arguments.Select(Emit));
+
     private static VariantFactory? ResolveVariantFactory(string typeName) =>
         ResolveSpelledVariantFactory(typeName) ?? ResolveBareVariantFactory(typeName);
 
@@ -5303,10 +5321,7 @@ public static partial class ExpressionEmitter
             if (IsVariantConstruction(call.Target)
                 && ResolveVariantFactory(target) is { } factory)
             {
-                args = string.Join(", ", call.Arguments.Select((argument, index) =>
-                    index < factory.Fields.Count
-                        ? EmitCoerced(argument, FieldTypeAt(call, factory.Fields[index].Name, factory.Fields[index].Type))
-                        : Emit(argument)));
+                args = VariantArguments(call, factory);
             }
             // Coerce each written argument to the callee's DECLARED parameter
             // type — the same EmitCoerced targeted path a verify row's inputs

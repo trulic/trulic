@@ -2977,6 +2977,10 @@ internal sealed partial class Typer
                         if (i == seedIndex && slot is null)
                             slot = FoldAccumulator(call, call.Arguments[seedIndex], expected, intrinsic?.Receiver)
                                 ?? expected ?? _analysis.FoldSlotOf(call);
+                        // The emitter lowers such a seed at its own type
+                        // (`ExpressionEmitter.IsFoldSeededAtItsSlot`).
+                        if (i == seedIndex && !NumericNarrowingAnalyzer.SeedTakesTheSlot(call.Arguments[i]))
+                            _typed.RecordOwnTypeSeed(call.Arguments[i]);
                         Value(call.Arguments[i], env, slot);
                     }
                     return;

@@ -2077,6 +2077,9 @@ each entry and then builds a `Prices`, which runs its check, so it lands as a
 value of `Map<String, BA>` does, at every position above and inside `Some(…)`
 or a list literal. At an alias over `Prices` it lands at each alias of the
 chain. An element that enters an alias with checks lands on its own (§3.10).
+The seed of a `fold` that is no list literal, `List.Repeat` or intrinsic call
+(`ms.fold(m, …)`) is no landing: the fold accumulates at the seed's own type,
+and only its result lands.
 
 ```trulic emit
 module Docs.AliasLanding

@@ -63,7 +63,7 @@ public class StoredContainerAliasLandingGridTests
     /// line, and the line and column of the value that lands.</summary>
     private sealed record Cell(string Module, string Function, int First, int Last, int Line, int Column);
 
-    private sealed record Grid(VerifyRun Run, Dictionary<string, Cell> Cells, Dictionary<string, Cell> Shapes);
+    private sealed record Grid(VerifyRun Run, Dictionary<string, Cell> Cells, Dictionary<string, Cell> Shapes, Dictionary<string, Cell> Places);
 
     private static readonly Lazy<Grid> Shared = new(Build);
 
@@ -74,6 +74,7 @@ public class StoredContainerAliasLandingGridTests
     {
         var cells = new Dictionary<string, Cell>(StringComparer.Ordinal);
         var shapes = new Dictionary<string, Cell>(StringComparer.Ordinal);
+        var places = new Dictionary<string, Cell>(StringComparer.Ordinal);
         var dir = Path.Combine(Path.GetTempPath(), "trulic-container-alias-landing-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         try
@@ -82,7 +83,8 @@ public class StoredContainerAliasLandingGridTests
             foreach (var kind in Kinds)
                 File.WriteAllText(Path.Combine(dir, kind + ".trulic"), KindModule(KindOf(kind), cells));
             File.WriteAllText(Path.Combine(dir, "Shapes.trulic"), ShapesModule(shapes));
-            return new Grid(VerifyRunner.Run(dir), cells, shapes);
+            File.WriteAllText(Path.Combine(dir, "Places.trulic"), PlacesModule(places));
+            return new Grid(VerifyRunner.Run(dir), cells, shapes, places);
         }
         finally
         {
@@ -265,8 +267,248 @@ public class StoredContainerAliasLandingGridTests
         Add("Lambda", "(ms: List<List<B>>): Integer", $"    ([{two}]) == 1",
             "return ms.map(m => Count(m)).Length;", "Count(m)");
         Add("RowInput", "(m: Gate): Integer", "    ([BA(B { N: 1 }), BA(B { N: 2 })]) == 2", "return m.Length;", "m.Length");
+        // A seed the slot builds takes the slot at the alias's base, so it is
+        // no landing either; only the fold's result lands.
+        Add("FoldSlotSeed", "(ms: List<B>): Gate\n  rejects E.Bad",
+            $"    ({two}) == {two}\n    ([B {{ N: 1 }}]) rejects E.Bad", "return ms.fold([], acc => x => acc.add(x));", "return ms");
+        Add("FoldSlotSeedOpen", "(ms: List<B>): Gate", $"    ({two}) == {two}",
+            "return ms.fold([], acc => x => acc.add(x));", "return ms");
         return w.ToString();
     }
+
+    // The positions the main grid holds fixed, over a list (and a map's key),
+    // each with its remedy as the second state: the clause, or the arrow's
+    // own `when`, which a transition takes instead of a clause.
+    private static readonly string[] Places = ["with", "match", "table", "check", "mapkey", "fold", "transition", "arrow"];
+
+    private static string[] PlaceStates(string place) =>
+        place is "transition" or "arrow" ? ["open", "guarded"] : ["open", "carried"];
+
+    public static IEnumerable<object[]> PlaceCells =>
+        from place in Places
+        from state in PlaceStates(place)
+        from source in Sources
+        select new object[] { place, state, source };
+
+    [Fact]
+    public void PlacePopulation() => Assert.Equal(8 * 2 * 2, PlaceCells.Count());
+
+    private static string PlaceKey(string place, string state, string source) => $"{place}/{state}/{source}";
+
+    private static string PlacesModule(Dictionary<string, Cell> places)
+    {
+        const string two = "[B { N: 1 }, B { N: 2 }]";
+        const string one = "[B { N: 1 }]";
+        const string three = "[B { N: 1 }, B { N: 2 }, B { N: 3 }]";
+        var w = new Writer("Grid.Places");
+        w.Add($$"""
+            module Grid.Places
+
+            error E { Bad, Short }
+
+            shape B { N: Integer }
+
+            type BA: B
+
+            type Gate: List<BA>
+              check value.Length > 1 rejects E.Bad
+
+            type KS: String
+
+            type KeyGate: Map<KS, Integer>
+              check value.Length > 1 rejects E.Bad
+
+            shape Box { Items: Gate }
+
+            pure Count(g: Gate): Integer
+              verify "count" { ({{two}}) == 2 }
+            {
+              return g.Length;
+            }
+
+            """);
+        foreach (var cell in PlaceCells)
+        {
+            var (place, state, source) = ((string)cell[0], (string)cell[1], (string)cell[2]);
+            var suffix = $"{state}_{source}";
+            var list = source == "stored" ? "List<B>" : "List<BA>";
+            var carried = state == "carried";
+            var clause = carried ? "\n  rejects E.Bad" : "";
+            var (name, text, marker, value) = place switch
+            {
+                "with" => ($"With_{suffix}", $$"""
+                    pure With_{{suffix}}(b: Box, m: {{list}}): Box{{clause}}
+                      verify "cell" {
+                        (Box { Items: {{two}} }, {{two}}) == Box { Items: {{two}} }{{(carried ? $"\n    (Box {{ Items: {two} }}, {one}) rejects E.Bad" : "")}}
+                      }
+                    {
+                      return b with { Items: m };
+                    }
+                    """, "{ Items: m }", "m"),
+                "match" => ($"Match_{suffix}", $$"""
+                    pure Match_{{suffix}}(m: {{list}}, k: Integer): Gate{{clause}}
+                      verify "cell" {
+                        ({{two}}, 0) == {{two}}
+                        ({{two}}, 1) == {{two}}{{(carried ? $"\n    ({one}, 0) rejects E.Bad" : "")}}
+                      }
+                    {
+                      return match k { 0 => m, _ => {{two}} };
+                    }
+                    """, "0 => m", "m"),
+                "table" => ($"Table_{suffix}", $$"""
+                    pure Table_{{suffix}}(m: {{list}}, k: Integer): Gate{{clause}}
+                      verify "cell" {
+                        ({{two}}, 0) == {{two}}
+                        ({{two}}, 1) == {{two}}{{(carried ? $"\n    ({one}, 0) rejects E.Bad" : "")}}
+                      }
+                    {
+                      return table (k) {
+                        (< 1) => m
+                        (>= 1) => {{two}}
+                      };
+                    }
+                    """, "(< 1) => m", "m"),
+                "check" => ($"Check_{suffix}", $$"""
+                    pure Check_{{suffix}}(m: {{list}}): Integer
+                      rejects {{(carried ? "E" : "E.Short")}}
+                      check Count(m) > 2 rejects E.Short
+                      verify "cell" {
+                        ({{three}}) == 3
+                        ({{two}}) rejects E.Short{{(carried ? $"\n    ({one}) rejects E.Bad" : "")}}
+                      }
+                    {
+                      return m.Length;
+                    }
+                    """, "Count(m)", "m"),
+                "mapkey" => ($"MapKey_{suffix}", $$"""
+                    pure MapKey_{{suffix}}(m: {{(source == "stored" ? "Map<String, Integer>" : "Map<KS, Integer>")}}): KeyGate{{clause}}
+                      verify "cell" {
+                        (Map { "a": 1, "b": 2 }) == Map { "a": 1, "b": 2 }{{(carried ? "\n    (Map { \"a\": 1 }) rejects E.Bad" : "")}}
+                      }
+                    {
+                      return m;
+                    }
+                    """, "return m;", "m"),
+                "fold" => ($"Fold_{suffix}", $$"""
+                    pure Fold_{{suffix}}(ms: {{list}}, m: {{list}}): Gate{{clause}}
+                      verify "cell" {
+                        (ms: {{two}}, m: []) == {{two}}{{(carried ? $"\n    (ms: [], m: {one}) rejects E.Bad" : "")}}
+                      }
+                    {
+                      return ms.fold(m, acc => x => acc.add(x));
+                    }
+                    """, "ms.fold(m", "ms.fold"),
+                "transition" => ($"Slot_{suffix}", $$"""
+                    union Slot_{{suffix}} {
+                      Empty
+                      Full(Items: Gate)
+
+                      transitions {
+                        {{(state == "guarded"
+                            ? $"Fill(m: {list}) {{\n      Empty => Full(m) when m.Length > 1\n      Empty => Empty\n    }}"
+                            : $"Fill(m: {list}): Empty => Full(m)")}}
+
+                        verify "cell" {
+                          Fill(Empty, {{two}}) == Full({{two}}){{(state == "guarded" ? $"\n      Fill(Empty, {one}) == Empty" : "")}}
+                        }
+                      }
+                    }
+                    """, "=> Full(m)", "m"),
+                "arrow" => ($"Cart_{suffix}", $$"""
+                    union Ev_{{suffix}} {
+                      Put(Items: {{list}})
+                    }
+
+                    shape Cart_{{suffix}} {
+                      Items: Gate
+
+                      transitions {
+                        init { Items: {{two}} }
+                        Ev_{{suffix}} {
+                          {{(state == "guarded"
+                              ? "Put { Items: m }: _ => with { Items: m } when m.Length > 1\n      Put: _ => unchanged"
+                              : "Put { Items: m }: _ => with { Items: m }")}}
+                        }
+
+                        verify "cell" {
+                          [Ev_{{suffix}}.Put { Items: {{three}} }] is { Items: {{three}} }{{(state == "guarded" ? $"\n      [Ev_{suffix}.Put {{ Items: {one} }}] is {{ Items: {two} }}" : "")}}
+                        }
+                      }
+                    }
+                    """, "with { Items: m }", "m"),
+                _ => throw new InvalidOperationException(place),
+            };
+            var first = w.Line + 1;
+            w.Add(text + "\n");
+            var (at, column) = w.Find(first, marker, value);
+            places[PlaceKey(place, state, source)] = new Cell(w.Module, name, first, w.Line, at, column);
+        }
+        return w.ToString();
+    }
+
+    private static List<VerificationResult> ResultsByLines(Grid grid, Cell cell) =>
+        grid.Run.Results.Where(r => r.SourceFile.EndsWith("Places.trulic", StringComparison.Ordinal)
+            && r.Line >= cell.First && r.Line <= cell.Last).ToList();
+
+    private static string PlaceMessage(string place) => place switch
+    {
+        "mapkey" => "`m` may not be a valid KeyGate: Z3 found a value of it, which fails `value.Length > 1` (E.Bad).",
+        "fold" => "cannot prove that `ms.fold(m, acc => x => acc.add(x))` is a valid Gate: Z3 does not read "
+            + "`ms.fold(m, acc => x => acc.add(x))` (member call `fold` is not encoded).",
+        _ => "`m` may not be a valid Gate: Z3 found it can be (as seq.empty (Seq __trulic_sort_ListElement)), which fails `value.Length > 1` (E.Bad).",
+    };
+
+    /// <summary>An open landing owes the proof once, at the value; a fold's
+    /// stored seed is no landing, since the fold accumulates at the seed's
+    /// own type and only its result enters the slot, which Z3 does not read.
+    /// The remedy discharges it, and every row runs.</summary>
+    [Theory]
+    [MemberData(nameof(PlaceCells))]
+    public void EachPlace_HasItsRulesOutcome(string place, string state, string source)
+    {
+        var grid = Shared.Value;
+        var cell = grid.Places[PlaceKey(place, state, source)];
+        var diagnostics = DiagnosticsOf(grid, cell).Where(d => d.Severity != DiagnosticSeverity.Info).ToList();
+        var results = ResultsByLines(grid, cell);
+        Assert.NotEmpty(results);
+        if (state != "open")
+        {
+            Assert.Empty(diagnostics);
+            Assert.All(results, r => Assert.True(r.State == VerificationState.Verified, $"{r.EntryName}: {r.State} {r.Message}"));
+            return;
+        }
+        var error = Assert.Single(diagnostics);
+        Assert.Equal(Unproven, error.Code);
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.Equal(PlaceMessage(place), error.Message);
+        Assert.Equal((cell.Line, cell.Column), (error.Location.Line, error.Location.Column));
+        var landing = Assert.Single(results, r => r.State != VerificationState.Verified);
+        Assert.Equal(ModuleVcClaim.AliasLanding, landing.Claim);
+        Assert.Equal(place == "fold" ? VerificationState.Refused : VerificationState.Failed, landing.State);
+    }
+
+    [Theory]
+    [MemberData(nameof(PlaceCells))]
+    public void EachStoredPlace_MatchesItsBaseTwin(string place, string state, string source)
+    {
+        if (source != "stored")
+            return;
+        var grid = Shared.Value;
+        var stored = grid.Places[PlaceKey(place, state, "stored")];
+        var twin = grid.Places[PlaceKey(place, state, "base")];
+        static IEnumerable<string> Errors(Grid g, Cell c) =>
+            DiagnosticsOf(g, c).Select(d => $"{d.Code} {d.Severity} {Relative(c, d.Location.Line, d.Location.Column)} {d.Message} | {d.Help}");
+        static IEnumerable<string> States(Grid g, Cell c) =>
+            ResultsByLines(g, c).Select(r => $"{r.Claim} {r.State} {Relative(c, r.Line, r.Column)}").Order(StringComparer.Ordinal);
+        Assert.Equal(Errors(grid, twin), Errors(grid, stored));
+        Assert.Equal(States(grid, twin), States(grid, stored));
+    }
+
+    /// <summary>A position in a cell, relative to the value that lands: the
+    /// line from it, and on its line the column from it, since a twin's
+    /// parameter type can stand on that line and shift what follows.</summary>
+    private static string Relative(Cell cell, int line, int column) =>
+        line == cell.Line ? $"0:{column - cell.Column}" : $"{line - cell.Line}:{column}";
 
     private static List<Diagnostic> DiagnosticsOf(Grid grid, Cell cell) =>
         grid.Run.ModuleDiagnostics
@@ -344,7 +586,7 @@ public class StoredContainerAliasLandingGridTests
         var stored = grid.Cells[Key(kind, position, shape, state, "stored")];
         var twin = grid.Cells[Key(kind, position, shape, state, "base")];
         static IEnumerable<string> Errors(Grid g, Cell c) =>
-            DiagnosticsOf(g, c).Select(d => $"{d.Code} {d.Severity} {d.Location.Line - c.First}:{d.Location.Column} {d.Message} | {d.Help}");
+            DiagnosticsOf(g, c).Select(d => $"{d.Code} {d.Severity} {Relative(c, d.Location.Line, d.Location.Column)} {d.Message} | {d.Help}");
         static IEnumerable<string> States(Grid g, Cell c) =>
             ResultsOf(g, c).Select(r => $"{r.Claim} {r.State}").Order(StringComparer.Ordinal);
         Assert.Equal(Errors(grid, twin), Errors(grid, stored));
@@ -366,6 +608,14 @@ public class StoredContainerAliasLandingGridTests
         { "Sibling", ["`m` may not be a valid Gate: Z3 found it can be (as seq.empty (Seq __trulic_sort_ListElement)), which fails `value.Length > 1` (E.Bad)."] },
         { "Lambda", ["`m` may not be a valid Gate: Z3 found it can be (as seq.empty (Seq __trulic_sort_ListElement)), which fails `value.Length > 1` (E.Bad)."] },
         { "RowInput", [] },
+        { "FoldSlotSeed", [] },
+        {
+            "FoldSlotSeedOpen",
+            [
+                "cannot prove that `ms.fold([], acc => x => acc.add(x))` is a valid Gate: Z3 does not read "
+                + "`ms.fold([], acc => x => acc.add(x))` (member call `fold` is not encoded).",
+            ]
+        },
     };
 
     [Theory]
@@ -425,7 +675,7 @@ public class StoredContainerAliasLandingGridTests
     public void TheGridRunsClean_OutsideItsCells()
     {
         var grid = Shared.Value;
-        var inCells = grid.Cells.Values.Concat(grid.Shapes.Values).ToList();
+        var inCells = grid.Cells.Values.Concat(grid.Shapes.Values).Concat(grid.Places.Values).ToList();
         var outside = grid.Run.ModuleDiagnostics
             .Where(d => d.Diagnostic.Severity == DiagnosticSeverity.Error
                 && !inCells.Any(c => c.Module == d.ModuleName
