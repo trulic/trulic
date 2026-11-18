@@ -458,6 +458,12 @@ internal static class RejectionHeads
         RejectionForms.ErrorDomainFor(channel, index) is { } domain
             ? new ChannelSet([new ChannelEntry(TypeRef.Simple(channel), domain, null, ChannelProblem.None, [])])
             : null;
+
+    /// <summary>The channel set of one resolved error, such as a transitions
+    /// block's (<see cref="TransitionRejections.BlockError"/>), which the
+    /// module that judges a row may not name.</summary>
+    public static ChannelSet SingleChannel(VariantDomain error) =>
+        new([new ChannelEntry(TypeRef.Simple(error.Name), error, null, ChannelProblem.None, [])]);
 }
 
 /// <summary>

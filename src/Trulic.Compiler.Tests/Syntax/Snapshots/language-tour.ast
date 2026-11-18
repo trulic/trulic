@@ -376,6 +376,7 @@ ModuleDecl @1:1-195:3
         Decorated: false
         Decorating: false
         LentErrorUnion: <null>
+        LentErrorModule: <null>
       Examples: [1]
         [0] ExampleBlock @110:3-115:4
           Name: "Draft"
@@ -851,6 +852,7 @@ ModuleDecl @1:1-195:3
         Decorated: false
         Decorating: false
         LentErrorUnion: <null>
+        LentErrorModule: <null>
       Examples: []
       Tags: []
       ImplementBlocks: []

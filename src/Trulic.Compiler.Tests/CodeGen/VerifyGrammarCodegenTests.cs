@@ -16,6 +16,7 @@ public class VerifyGrammarCodegenTests
         {
             ["BranchTableCollector._tables"] = "CSharpEmitter.Emit does not own project branch-table collection.",
             ["BranchTableCollector._current"] = "A branch-table function is closed before an emitted file is yielded.",
+            ["DocRejections._errorOf"] = "Only the documentation model builder populates this registry.",
             ["DocTaggedFields._current"] = "Only the documentation emitters populate this registry.",
             ["ExpressionEmitter.SpelledConversions"] = "Only conversion lowering populates this per-thread cache.",
             ["ExpressionEmitter._armMemberTests"] = "An arm-member test scope closes before an emitted file is yielded.",

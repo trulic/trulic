@@ -425,22 +425,22 @@ internal static class RejectionForms
         DeclaredErrorDomainFor(name, index) ?? index.AliasRejectionsOf(name);
 
     /// <summary>
-    /// Whether the rejection <paramref name="form"/> reads a field of the
-    /// record its check or block belongs to, rather than naming a rejection:
-    /// a path, or the head of a payload call, whose first segment is a field
-    /// and whose written owner names an error or an alias's own rejections.
-    /// The head is then the field (language reference, "Qualified names"),
-    /// except where the field holds the type of its own name and the path
-    /// names one of that type's variants (Color Color). A named construction
-    /// (<c>E.M { … }</c>) always names its owner. The typer and the
-    /// written-owner rule read this one answer.
+    /// Whether a record check's rejection <paramref name="form"/> reads a
+    /// field of the record, rather than naming a rejection: a path, or the
+    /// head of a payload call, whose first segment is a field. A dotted name
+    /// is a member path exactly when its head is a value (language reference,
+    /// "Qualified names"), whatever else shares its name, except where the
+    /// field holds the type of its own name and the path names one of that
+    /// type's variants (Color Color). A named construction (<c>E.M { … }</c>)
+    /// always names its owner. The typer reads this to type the head as a
+    /// value, and every rule then reads the table
+    /// (<see cref="TransitionRejections.ReadsAValue"/>, D38).
     /// </summary>
     internal static bool FieldHeaded(
         AstNode form, Func<string, bool> isField, Func<string, TypeRef?> fieldType, ModuleAnalysis analysis) =>
         (form is CallExpr call ? call.Target : form) is QualifiedIdentifierExpr { Parts.Count: >= 2 } path
         && isField(path.Parts[0])
-        && Resolve(form) is { OwnerType: { } owner }
-        && ErrorDomainFor(owner, analysis.RejectionDomains) is not null
+        && Resolve(form) is { Owner: not null }
         && !Binding.ValueHeadedQualifiedNames.KeepsTheStaticReading(path.Parts, fieldType(path.Parts[0]), analysis);
 
     /// <summary>The domain <paramref name="name"/> denotes as a whole ERROR

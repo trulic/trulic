@@ -599,9 +599,10 @@ public static class DiagnosticCodes
 
     /// <summary>
     /// A transition arrow rejects a built-in error type (<c>ExternFault</c>)
-    /// (#415). The members a block's channel carries beside <c>NotAllowed</c>
-    /// come from one declared <c>error</c>; a built-in error type is not one.
-    /// Reject a declared error union instead.
+    /// (#415), as an owner or as the type of a value it rejects with. The
+    /// members a block's channel carries beside <c>NotAllowed</c> come from one
+    /// declared <c>error</c>; a built-in error type is not one. Reject a
+    /// declared error union instead.
     /// </summary>
     public const string BuiltInTransitionRejectionType = "TRULIC2059";
 
@@ -1275,6 +1276,13 @@ public static class DiagnosticCodes
     /// parameters (pinned by
     /// <c>CheckHostScopeTests.OnlyShapesEntitiesAndUnions_CarryTypeParameters</c>),
     /// so requiring one closes the generic case as well.
+    /// </para>
+    /// <para>
+    /// A rejection that reads a value (a field's or a parameter's member, or a
+    /// bare value name, language reference "Qualified names") rejects with the
+    /// value's type, so a value of a type that is no declared error is this
+    /// code too, located at the rejection rather than the block
+    /// (<c>TypeChecker.ValueRejection</c>).
     /// </para>
     /// <para>
     /// The sibling of <see cref="BuiltInTransitionRejectionType"/>, which keeps

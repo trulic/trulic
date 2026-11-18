@@ -1724,12 +1724,10 @@ public sealed partial class TypeChecker
     /// union's entry the shape's block takes over does not repeat the union's.
     /// <paramref name="ownerNamedElsewhere"/> is set for a transitions block,
     /// whose unqualified unknown owner the transition rules already name.
-    /// <paramref name="fields"/> are the record's whose check or block writes
-    /// the heads: a head one of them names is that field ("Qualified names"),
-    /// not an owner, and the member rule judges the path (TRULIC2123). A
-    /// transition may reject with a declared error a field holds, so
-    /// <paramref name="valueRejects"/> is set there; a record's check rejects
-    /// with a rejection only (<see cref="FieldHeadedRejection"/>).
+    /// In a record's check (<paramref name="fields"/>) and a transition
+    /// (<paramref name="valueRejects"/>), a head the binder reads as a value
+    /// (<see cref="TransitionRejections.ReadsAValue"/>, D38) names no owner and
+    /// is judged as a value (<see cref="ValueRejection"/>).
     /// </summary>
     private void CheckWrittenOwners(
         string subject, IEnumerable<AstNode> heads, bool ownerNamedElsewhere = false,
@@ -1739,23 +1737,17 @@ public sealed partial class TypeChecker
             return;
         foreach (var head in heads)
         {
-            if (RejectionForms.Resolve(head) is not { Owner: not null } form)
-                continue;
             var analysis = _activeAnalysis ?? _analysis;
-            if (fields is not null && analysis is not null
-                && RejectionForms.FieldHeaded(
-                    head,
-                    name => fields.Any(f => f.Name == name),
-                    name => fields.FirstOrDefault(f => f.Name == name)?.Type,
-                    analysis))
+            if ((fields is not null || valueRejects) && analysis is not null
+                && TransitionRejections.ReadsAValue(head, analysis.Typed))
             {
-                var headName = ((QualifiedIdentifierExpr)(head is CallExpr call ? call.Target : head)).Parts[0];
-                var field = fields.First(f => f.Name == headName);
-                if (FieldHeadedRejection(form, field, subject, head, analysis, valueRejects) is { } refused
+                if (ValueRejection(subject, head, analysis, valueRejects) is { } refused
                     && (_ownerReported ??= []).Add(head.Location))
                     _diagnostics.Add(refused);
                 continue;
             }
+            if (RejectionForms.Resolve(head) is not { Owner: not null } form)
+                continue;
             var judged = RejectionHeads.Judge(form, ChannelSet.Empty, _activeAnalysis!.RejectionScope);
             var diagnostic = judged.Verdict switch
             {
@@ -1781,27 +1773,61 @@ public sealed partial class TypeChecker
     private HashSet<SourceLocation>? _ownerReported;
 
     /// <summary>
-    /// A record check's rejection that reads a field
-    /// (<see cref="RejectionForms.FieldHeaded"/>). Where a segment of the path
-    /// names no member, the member rule refuses it (TRULIC2123), as in a
-    /// transition, and this answers null. Where the whole path reads a value,
-    /// a record's check rejects with a rejection, not a value. A transition
-    /// accepts a value only when its type is a declared error.
+    /// A rejection the binder reads as a value (D38). A value the table could
+    /// not type is the member rule's (TRULIC2123, TRULIC2002), and this
+    /// answers null. A record's check rejects with a rejection, not a value
+    /// (TRULIC2123). A transition rejects with the value when its type is a
+    /// declared error, through any alias chain
+    /// (<see cref="TransitionRejections.ValueError"/>); a value of a built-in
+    /// error is TRULIC2059, as a built-in owner is, and a value of any other
+    /// type is TRULIC2103.
     /// </summary>
-    private static Diagnostic? FieldHeadedRejection(
-        RejectionForm form, FieldDecl field, string subject, AstNode head, ModuleAnalysis analysis, bool valueRejects) =>
-        analysis.Typed.TypeOf(head) is { } value
-        && (!valueRejects || analysis.DeclarationOf(value)?.Declaration is not ErrorDecl)
-            ? new Diagnostic(
+    private static Diagnostic? ValueRejection(string subject, AstNode head, ModuleAnalysis analysis, bool transition)
+    {
+        if (analysis.Typed.TypeOf(head) is not { } value)
+            return null;
+        var spelled = RejectionForms.Resolve(head)?.Spelling ?? CodeGen.TrulicExpressionFormatter.Format(head);
+        var field = (head is CallExpr call ? call.Target : head) switch
+        {
+            QualifiedIdentifierExpr path when analysis.Typed.PathHeadSymbolOf(path) is Analysis.Binding.Symbol.Field => path.Parts[0],
+            IdentifierExpr name when analysis.Typed.SymbolOf(name) is Analysis.Binding.Symbol.Field => name.Name,
+            _ => null,
+        };
+        var reads = field is null ? "reads a value" : $"reads its field '{field}', a value";
+        if (!transition)
+            return new Diagnostic(
                 DiagnosticCodes.UndeclaredMember,
-                $"Rejection '{form.Spelling}' in {subject} reads its field '{field.Name}', a value; "
-                    + (valueRejects ? "a transition rejects with a declared error." : "a check rejects with a rejection."),
+                $"Rejection '{spelled}' in {subject} {reads}; a check rejects with a rejection.",
                 DiagnosticSeverity.Error,
                 head.Location)
             {
-                Help = $"Rename the field or the error '{field.Name}'.",
-            }
-            : null;
+                Help = field is null ? null : $"Rename the field '{field}', or name the rejection without it.",
+            };
+        if (TransitionRejections.ValueError(value, analysis) is not null)
+            return null;
+        var help = field is null
+            ? "Reject with a member of a declared error."
+            : $"Reject with a member of a declared error, or rename the field '{field}'.";
+        if (TransitionRejections.BuiltInError(value, analysis) is { } builtIn)
+            return new Diagnostic(
+                DiagnosticCodes.BuiltInTransitionRejectionType,
+                $"Rejection '{spelled}' in {subject} {reads} of the built-in error '{builtIn.Name}'; "
+                    + "a transition rejects with a declared error.",
+                DiagnosticSeverity.Error,
+                head.Location)
+            {
+                Help = help,
+            };
+        return new Diagnostic(
+            DiagnosticCodes.NonErrorTransitionRejectionType,
+            $"Rejection '{spelled}' in {subject} {reads} of type '{value.Type.Format()}', which is not a declared error; "
+                + "a transition rejects with a declared error.",
+            DiagnosticSeverity.Error,
+            head.Location)
+        {
+            Help = help,
+        };
+    }
 
     /// <summary>
     /// A transitions block declares no error type: its error is the one its
@@ -1816,9 +1842,11 @@ public sealed partial class TypeChecker
         if (_checkedModule is null)
             return;
         List<VariantDomain>? errors = null;
+        var analysis = _activeAnalysis ?? _analysis;
         foreach (var head in forms)
         {
-            if (RejectionForms.Resolve(head) is not { Owner: null } bare)
+            if (RejectionForms.Resolve(head) is not { Owner: null } bare
+                || analysis is not null && TransitionRejections.ReadsAValue(head, analysis.Typed))
                 continue;
             errors ??= ChannelIndex().Domains.Where(d => d.IsError).ToList();
             var owners = errors.Where(e => e.Declares(bare.Variant)).Select(e => $"`{e.Name}.{bare.Variant}`").ToList();

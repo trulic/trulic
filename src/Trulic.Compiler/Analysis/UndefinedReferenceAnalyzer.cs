@@ -238,7 +238,7 @@ public static class UndefinedReferenceAnalyzer
     ///   function that takes the value first answers such a call too
     ///   (<see cref="Binding.ColorColorCalls"/>), <c>TRULIC2130</c> refuses it. A
     ///   transition entry parameter that TRULIC2104 reports
-    ///   (<see cref="TransitionAnalyzer.CapturingParameters(ModuleDecl)"/>) is
+    ///   (<see cref="TransitionAnalyzer.CapturingParameters(ModuleDecl, ModuleAnalysis)"/>) is
     ///   that rule's alone. Any other value that shadows a union is refused
     ///   here.</item>
     ///   <item>A MODULE qualifier (an import spelling or this module's own path)
@@ -255,7 +255,7 @@ public static class UndefinedReferenceAnalyzer
         var builtInHeads = Binding.BuiltInHeadedQualifiedNames.Collect(module, analysis);
         var qualifiers = UfcsRewriter.ModuleQualifiers(module);
         var captured = new HashSet<(string, string)>(
-            TransitionAnalyzer.CapturingParameters(module).Select(p => (p.Name, p.Type.Name)));
+            TransitionAnalyzer.CapturingParameters(module, analysis).Select(p => (p.Name, p.Type.Name)));
         foreach (var root in Binding.ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver))
         foreach (var site in Binding.BoundSites.CollectEvaluated(
                      root,

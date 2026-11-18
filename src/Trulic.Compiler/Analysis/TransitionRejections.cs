@@ -21,21 +21,231 @@ internal static class TransitionRejections
     /// from the state (<c>rejects NotAllowed</c>).</summary>
     internal const string NotAllowed = "NotAllowed";
 
-    /// <summary>The distinct domain error union names a block's arrows reject,
-    /// in declaration order, after the union's a decorating block passes on
-    /// (<see cref="TransitionsBlock.LentErrorUnion"/>). Empty when the block
-    /// rejects nothing.</summary>
-    internal static IReadOnlyList<string> BlockErrorUnions(TransitionsBlock block)
+    /// <summary>
+    /// The distinct errors a block's channel carries, in declaration order:
+    /// the union's a decorating block passes on (<see cref="LentError"/>),
+    /// then the error of each payload (<see cref="ErrorOf"/>). Empty when the
+    /// block rejects nothing. <paramref name="analysis"/> types the tree
+    /// <paramref name="block"/> belongs to, so a rewrite reads its own table.
+    /// <paramref name="typed"/> is the table a value payload is read on,
+    /// <paramref name="analysis"/>'s own when null; the typing pass passes
+    /// the table it is building, where a row's rejection reads the block's
+    /// channel before that table is shared.
+    /// </summary>
+    internal static IReadOnlyList<VariantDomain> BlockErrors(
+        TransitionsBlock block, ModuleAnalysis analysis, Binding.TypedModule? typed = null)
     {
-        // A decorating block passes on its union's channel (#744, Q5).
-        var unions = block.LentErrorUnion is { } lent ? new List<string> { lent } : new List<string>();
-        foreach (var payload in RejectionPayloads(block))
+        var errors = new List<VariantDomain>();
+        void Add(VariantDomain? error)
         {
-            var union = ErrorUnionOf(payload);
-            if (union is not null && !unions.Contains(union))
-                unions.Add(union);
+            if (error is not null && !errors.Any(known => known.SameAs(error)))
+                errors.Add(error);
         }
-        return unions;
+        Add(LentError(block, analysis));
+        foreach (var payload in RejectionPayloads(block))
+            Add(ErrorOf(payload, analysis, typed));
+        return errors;
+    }
+
+    /// <summary>
+    /// The error a decorating block takes from its union's block (#744, Q5):
+    /// the declaration <c>TransitionDecoration.Expand</c> judged with the
+    /// union module's analysis (<see cref="TransitionsBlock.LentErrorModule"/>),
+    /// read in that module whatever this module names it. Null where the
+    /// union lends no error.
+    /// </summary>
+    internal static VariantDomain? LentError(TransitionsBlock block, ModuleAnalysis analysis) =>
+        block.LentErrorUnion is not { Length: > 0 } name
+            ? null
+            : block.LentErrorModule is { } module && analysis.DomainsOfModule(module)?.DomainOf(name) is { } declared
+                ? declared
+                : RejectionForms.ErrorDomainFor(name, analysis.RejectionDomains);
+
+    /// <summary>
+    /// The error a block's arrows reject, or null when it rejects nothing.
+    /// When the block rejects more than one (a TRULIC2056 error) the first is
+    /// chosen defensively: analysis has already failed the build.
+    /// </summary>
+    internal static VariantDomain? BlockError(TransitionsBlock block, ModuleAnalysis analysis) =>
+        BlockErrors(block, analysis) is { Count: > 0 } errors ? errors[0] : null;
+
+    /// <summary>
+    /// The error one rejection payload adds to its block's channel, judged on
+    /// the binder's typed table. A payload the binder reads as a value
+    /// (<see cref="ReadsAValue"/>, language reference "Qualified names") adds
+    /// the declared error its type is, through any alias chain and in the
+    /// module that declares it (<see cref="ValueError"/>); a value of any
+    /// other type adds none, and the type checker refuses it (TRULIC2103). A
+    /// static form adds the owner it writes, judged in the module's scope
+    /// (<see cref="RejectionForms.WrittenOwner"/>). An owner the qualifier
+    /// does not bring in is refused at the head (TRULIC2001) and keeps the
+    /// domain of its name, so a row that writes it is refused alike. Null
+    /// where none answers; the owner or member rule then reports the payload.
+    /// </summary>
+    internal static VariantDomain? ErrorOf(AstNode payload, ModuleAnalysis analysis, Binding.TypedModule? typed = null)
+    {
+        typed ??= analysis.Typed;
+        if (ReadsAValue(payload, typed))
+            return typed.TypeOf(payload) is { } value ? ValueError(value, analysis) : null;
+        return RejectionForms.Resolve(payload) is { Owner: not null } form
+            ? RejectionForms.WrittenOwner(form, analysis.RejectionScope)
+              ?? RejectionForms.ErrorDomainFor(form.OwnerType!, analysis.RejectionDomains)
+            : null;
+    }
+
+    /// <summary>Whether the block rejects at all: a payload or a channel its
+    /// union lends, whether or not it resolves to a declared error.</summary>
+    internal static bool Rejects(TransitionsBlock block) =>
+        block.LentErrorUnion is not null || RejectionPayloads(block).Any();
+
+    /// <summary>The declared error a value of <paramref name="type"/> is,
+    /// through its alias chain, or null for any other type: a built-in error
+    /// (<see cref="BuiltInError"/>) has no declaration a transition can
+    /// reject with.</summary>
+    internal static VariantDomain? ValueError(BoundType type, ModuleAnalysis analysis) =>
+        analysis.VariantDomainOf(type, analysis.VariantInjectionScope()) is { IsError: true, DeclaringModule: { } module } error
+        && module != VariantDomains.BuiltInModule
+            ? error
+            : null;
+
+    /// <summary>How <paramref name="analysis"/>'s module writes the declared
+    /// error a payload the binder reads as a value rejects with, or null for
+    /// a static form or a value that names no declared error. The docs and
+    /// the hover show it beside the spelling.</summary>
+    internal static string? ValueErrorSpelling(AstNode payload, ModuleAnalysis analysis) =>
+        ReadsAValue(payload, analysis.Typed)
+        && analysis.Typed.TypeOf(payload) is { } type
+        && ValueError(type, analysis) is { } error
+            ? Spelling(error, analysis)
+            : null;
+
+    /// <summary>How the module <paramref name="analysis"/> types writes
+    /// <paramref name="error"/>: its name where that name reaches this
+    /// declaration there, else qualified by the module that declares it, so
+    /// two errors of one name read apart.</summary>
+    internal static string Spelling(VariantDomain error, ModuleAnalysis analysis) =>
+        error.DeclaringModule is { } module && module != VariantDomains.BuiltInModule
+        && !(RejectionForms.DeclaredErrorDomainFor(error.Name, analysis.RejectionDomains) is { } seen && seen.SameAs(error))
+            ? $"{module}.{error.Name}"
+            : error.Name;
+
+    /// <summary>
+    /// A block's error that the module a row or a check is written in does
+    /// not reach by its own name (O5-S1). The generated code spells it from
+    /// its module and needs no import, but a row or a check that names a
+    /// member of it writes its name. <paramref name="Import"/> brings the name
+    /// in (<c>import P.L { Fault }</c>). <paramref name="Holder"/> is the
+    /// module whose type holds that name there, where one does (O5-S3): the
+    /// module itself, or one it imports the name from. The import is then
+    /// TRULIC2003 until the module gives the name up.
+    /// </summary>
+    internal sealed record HiddenError(VariantDomain Error, string Import, string? Holder)
+    {
+        /// <summary>Whether the module itself declares the type that holds
+        /// the name, rather than importing it.</summary>
+        public bool HeldHere(ModuleAnalysis analysis) => Holder == analysis.Module.Name;
+    }
+
+    /// <summary>
+    /// <paramref name="error"/> as a <see cref="HiddenError"/> of the module
+    /// <paramref name="analysis"/> types, or null where its own name reaches
+    /// it there, or where something no module declares answers that name.
+    /// </summary>
+    internal static HiddenError? HiddenOf(VariantDomain error, ModuleAnalysis analysis)
+    {
+        if (error.DeclaringModule is not { } module || module == VariantDomains.BuiltInModule
+            || Spelling(error, analysis) == error.Name)
+            return null;
+        // A declared type answers by the visibility rule the holder reads; the
+        // binder may also answer with a private namesake no import brings in
+        // (plan item AZ), which holds no name here.
+        var holder = VariantDomains.VisibleTypeDeclaringModule(analysis.Module, error.Name, analysis.ModuleLookup);
+        if (holder is null && analysis.BindType(TypeRef.Simple(error.Name)) is { Identity: not BoundTypeIdentity.Declared })
+            return null;
+        return new HiddenError(error, $"import {module} {{ {error.Name} }}", holder?.Name);
+    }
+
+
+    /// <summary>
+    /// The first rejection of <paramref name="block"/> that reads a field's
+    /// value of <paramref name="error"/> (<c>Kind.Bad</c>), spelled as
+    /// written, or null. An arrow of the block may reject with it, and it
+    /// names no type, so a module that cannot write the error's name can
+    /// still write it (O5-S3).
+    /// </summary>
+    internal static string? FieldValueOf(TransitionsBlock block, VariantDomain error, ModuleAnalysis analysis) =>
+        RejectionPayloads(block)
+            .Where(payload => ReadsAValue(payload, analysis.Typed) && ErrorOf(payload, analysis) is { } of && of.SameAs(error))
+            .Select(payload => FieldPath(payload, analysis.Typed))
+            .FirstOrDefault(path => path is not null);
+
+    /// <summary>The field path <paramref name="value"/> reads, as its author
+    /// writes it (<c>Kind.Bad</c>), or null for a value that starts at a
+    /// parameter of one transition, which another arrow does not see. An
+    /// emitting rewrite roots a field path on <c>self</c>
+    /// (<c>self.Kind.Bad</c>), which the author does not write.</summary>
+    private static string? FieldPath(AstNode value, Binding.TypedModule typed) => value switch
+    {
+        MemberAccessExpr { Object: IdentifierExpr { Name: "self" } self } access
+            when typed.SymbolOf(self) is Binding.Symbol.Parameter => access.MemberName,
+        MemberAccessExpr access => FieldPath(access.Object, typed) is { } path ? $"{path}.{access.MemberName}" : null,
+        QualifiedIdentifierExpr path when typed.PathHeadSymbolOf(path) is Binding.Symbol.Field => string.Join(".", path.Parts),
+        IdentifierExpr name when typed.SymbolOf(name) is Binding.Symbol.Field => name.Name,
+        _ => null,
+    };
+
+    /// <summary>The built-in error a value of <paramref name="type"/> is, such
+    /// as <c>ExternFault</c>, or null: a transition refuses it as it refuses
+    /// a built-in owner (TRULIC2059).</summary>
+    internal static VariantDomain? BuiltInError(BoundType type, ModuleAnalysis analysis) =>
+        analysis.VariantDomainOf(type, analysis.VariantInjectionScope()) is { IsError: true } error
+        && error.DeclaringModule is null or VariantDomains.BuiltInModule
+            ? error
+            : null;
+
+    /// <summary>
+    /// The one classifier of a rejection head (D38): whether the binder reads
+    /// <paramref name="payload"/> as a value, or a call on one, rather than an
+    /// owner and its member. A dotted name is a member path exactly when its
+    /// head is a value (language reference, "Qualified names"), whatever else
+    /// shares its name. The head is a value when the typed table binds it to
+    /// a field of the record, or to a value name: a parameter, a binding, or
+    /// the <c>self</c> an emitting rewrite roots a field path on. A bare name
+    /// bound to a value is that value. A value name written in PascalCase is
+    /// refused on its own (TRULIC2165), so its spelling keeps the owner
+    /// reading and draws one report.
+    /// </summary>
+    internal static bool ReadsAValue(AstNode payload, Binding.TypedModule typed) =>
+        (payload is CallExpr call ? call.Target : payload) switch
+        {
+            MemberAccessExpr => true,
+            QualifiedIdentifierExpr path => IsValue(typed.PathHeadSymbolOf(path), path.Parts[0]),
+            IdentifierExpr name => IsValue(typed.SymbolOf(name), name.Name),
+            _ => false,
+        };
+
+    private static bool IsValue(Binding.Symbol? symbol, string name) => symbol switch
+    {
+        Binding.Symbol.Field => true,
+        Binding.Symbol.Parameter or Binding.Symbol.Let or Binding.Symbol.LambdaParam
+            or Binding.Symbol.ArmBinder or Binding.Symbol.ForallBinder => name.Length > 0 && char.IsLower(name[0]),
+        _ => false,
+    };
+
+    /// <summary>The names the static payloads of a block write as their
+    /// owner: what the transition rules check names a declared error in
+    /// scope. A channel its union lends is a declaration the union's module
+    /// judged (<see cref="LentError"/>), so its name is checked only where no
+    /// declaration answered it.</summary>
+    internal static IReadOnlyList<string> WrittenOwnerNames(TransitionsBlock block, ModuleAnalysis analysis)
+    {
+        var names = block.LentErrorUnion is { Length: > 0 } lent && block.LentErrorModule is null
+            ? new List<string> { lent }
+            : new List<string>();
+        foreach (var payload in RejectionPayloads(block))
+            if (!ReadsAValue(payload, analysis.Typed) && ErrorUnionOf(payload) is { } name && !names.Contains(name))
+                names.Add(name);
+        return names;
     }
 
     /// <summary>Every author rejection a block declares, in source order: each
@@ -52,18 +262,6 @@ internal static class TransitionRejections
             if (entry.OtherwiseRejects is { } otherwise)
                 yield return otherwise;
         }
-    }
-
-    /// <summary>
-    /// The author's error union a block's arrows reject, or null when it
-    /// rejects nothing. When the block rejects more than one union (a
-    /// TRULIC2056 error) the first is chosen defensively — analysis has
-    /// already failed the build.
-    /// </summary>
-    internal static string? BlockErrorType(TransitionsBlock block)
-    {
-        var unions = BlockErrorUnions(block);
-        return unions.Count == 0 ? null : unions[0];
     }
 
     /// <summary>Whether a <c>rejects</c> row names the block's own
