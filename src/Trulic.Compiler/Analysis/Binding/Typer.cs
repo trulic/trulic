@@ -2974,14 +2974,19 @@ internal sealed partial class Typer
                             && ReducedElement(reduce.Receiver, combine) is { } element)
                             _lambdaHints[combine] = element;
                         var slot = slots is not null && i < slots.Count ? slots[i] : null;
-                        // A seed the slot neither builds nor is given
-                        // (`ms.fold(m, …)`, `ms.fold(Some(m), …)`) is the
-                        // accumulator at its own type, as the emitter lowers
-                        // it, so no part of it is typed at the fold's slot.
-                        if (i == seedIndex && slot is null
-                            && (SlotBuiltSeed(call.Arguments[i]) || _analysis.FoldSlotOf(call) is not null))
+                        if (i == seedIndex && slot is null)
+                        {
                             slot = FoldAccumulator(call, call.Arguments[seedIndex], expected, intrinsic?.Receiver)
                                 ?? expected ?? _analysis.FoldSlotOf(call);
+                            // A seed the slot neither builds nor is given
+                            // (`ms.fold(m, …)`, `ms.fold(Some(m), …)`) is the
+                            // accumulator, which the emitter lowers as the
+                            // seed is: it takes the slot with every alias read
+                            // through, so a literal in it keeps the slot's
+                            // number and no part of it lands at an alias.
+                            if (slot is not null && !SlotBuiltSeed(call.Arguments[i]) && _analysis.FoldSlotOf(call) is null)
+                                slot = ExpressionTypes.UnaliasedType(slot, _analysis);
+                        }
                         // The emitter lowers such a seed at its own type
                         // (`ExpressionEmitter.IsFoldSeededAtItsSlot`).
                         if (i == seedIndex && !NumericNarrowingAnalyzer.SeedTakesTheSlot(call.Arguments[i]))
