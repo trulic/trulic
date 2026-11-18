@@ -505,6 +505,8 @@ public class GuardCoverAgreementTests : IDisposable
               };
             }
             """ },
+        { "dead-duplicate-control", true, DeadDuplicateSource(duplicate: false) },
+        { "dead-duplicate", true, DeadDuplicateSource(duplicate: true) },
         { "subject-read-elsewhere", false, """
             pure F(n: Integer): Integer
               verify "positive" { (3) == 4 }
@@ -521,9 +523,52 @@ public class GuardCoverAgreementTests : IDisposable
     [Fact]
     public void TheAgreementPopulation_CoversBothOwners()
     {
-        Assert.Equal(37, Fixtures().Count);
-        Assert.Equal(19, Fixtures().Count(row => row[1] is true));
+        Assert.Equal(39, Fixtures().Count);
+        Assert.Equal(21, Fixtures().Count(row => row[1] is true));
         Assert.Equal(18, Fixtures().Count(row => row[1] is false));
+    }
+
+    /// <summary>
+    /// A total guarded match over <c>Slot</c>, and the same match with a dead
+    /// duplicate case (<c>Hold(Sink(3))</c> after <c>Hold(k)</c>, TRULIC2086)
+    /// that the emitter drops. Guard-cover eligibility reads the arms the
+    /// emitter keeps, as the proof's coverage does, so the duplicate's
+    /// pattern does not take the match away from the proof.
+    /// </summary>
+    private static string DeadDuplicateSource(bool duplicate) => $$"""
+        union Slot {
+          Hold(N: Integer)
+          Free
+        }
+        pure Sink(n: Integer): Integer
+          verify "identity" { (3) == 3 }
+        {
+          return n;
+        }
+        pure Pick(s: Slot): Integer
+          verify "free" { (Slot.Free) == 2 }
+        {
+          return match s {
+            Hold(k) => 1{{(duplicate ? Environment.NewLine + "    Hold(Sink(3)) => 99" : "")}}
+            Free when true => 2
+          };
+        }
+        """;
+
+    /// <summary>The whole analysis answer for the pair: the control is clean,
+    /// and the duplicate is only TRULIC2086, with no TRULIC2097 or locked
+    /// TRULIC2077 beside it; the proof answers both Verified.</summary>
+    [Theory]
+    [InlineData(false, new string[0])]
+    [InlineData(true, new[] { DiagnosticCodes.RedundantVariantMatchArm })]
+    public void ADeadDuplicateArm_LeavesTheGuardCoverToTheProof(bool duplicate, string[] codes)
+    {
+        var source = "module Agree.GuardDead" + Environment.NewLine + Environment.NewLine + DeadDuplicateSource(duplicate);
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
+        Assert.Equal(codes, analysis.Diagnostics
+            .Where(d => d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning)
+            .Select(d => d.Code));
+        Assert.Equal(VerificationState.Verified, TheProofsAnswer("guard-dead", source));
     }
 
     [Theory]
