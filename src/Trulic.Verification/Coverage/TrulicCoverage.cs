@@ -987,8 +987,8 @@ public static class TrulicCoverage
                         && state.SiteByLocation.TryGetValue(
                             (guard.Location.Line, guard.Location.Column, BranchSiteKind.If), out var guardSite))
                     {
-                        var thenExits = AlwaysExits(guard.ThenBlock, state);
-                        var elseExits = guard.ElseBlock is not null && AlwaysExits(guard.ElseBlock, state);
+                        var thenExits = Exits(guard.ThenBlock, state);
+                        var elseExits = guard.ElseBlock is not null && Exits(guard.ElseBlock, state);
                         if (thenExits)
                             currentChain = Extend(currentChain, guardSite, 0);
                         if (elseExits)
@@ -996,8 +996,7 @@ public static class TrulicCoverage
                         foreach (var decision in state.Decisions.Ifs.Values)
                             if (decision is IfStatement { ElseBlock: null } continuation
                                 && !ReferenceEquals(continuation, guard)
-                                && ReferenceEquals(state.Decisions.After(continuation,
-                                    then => Coverage.EmittedArms.Exits(then, match => MatchSite(match, state))).Owner, guard)
+                                && ReferenceEquals(state.Decisions.After(continuation, then => Exits(then, state)).Owner, guard)
                                 && state.SiteByLocation.TryGetValue(
                                     (continuation.Location.Line, continuation.Location.Column, BranchSiteKind.If), out var site))
                                 currentChain = Extend(currentChain, site, 0);
@@ -1177,35 +1176,13 @@ public static class TrulicCoverage
     }
 
     /// <summary>
-    /// Conservative exit analysis for the block-progress gating above: true
-    /// only when every path through <paramref name="node"/> returns or
-    /// rejects. Unsure means false, which degrades to the coarser
-    /// hit-if-function-executed accounting rather than under-reporting.
-    /// A match exits when every arm its emitted site records exits: an arm
-    /// the emitter drops never runs (MatchArmSubsumption.LiveArms).
+    /// Whether <paramref name="block"/> returns or rejects on every path, by
+    /// the emitter's one rule (<see cref="Coverage.EmittedArms.Exits"/>), each
+    /// match keeping the arms its emitted site records. The block-progress
+    /// gating and the if-chain lift above both ask it, so they agree.
     /// </summary>
-    private static bool AlwaysExits(AstNode node, WalkState state) => node switch
-    {
-        ReturnStatement or RejectStatement => true,
-        // A trailing expression is an implicit return — except a
-        // statement-shaped match (BlockReturnSemantics), which lowers to a
-        // switch statement whose arms drive control flow themselves and can
-        // fall through.
-        Block { TrailingExpr: MatchExpr trailing } when BlockReturnSemantics.IsStatementShaped(trailing) =>
-            AlwaysExits(trailing, state),
-        Block block => block.TrailingExpr is not null
-            || (block.Statements.Count > 0 && AlwaysExits(block.Statements[^1], state)),
-        IfStatement ifs => ifs.ElseBlock is not null
-            && AlwaysExits(ifs.ThenBlock, state) && AlwaysExits(ifs.ElseBlock, state),
-        MatchExpr match => EmittedArms(match, state) is { Count: > 0 } arms && arms.All(arm => AlwaysExits(arm.Body, state)),
-        _ => false,
-    };
-
-    /// <summary>The arms of <paramref name="match"/> its emitted site records an
-    /// outcome for, or every arm when no site is known.</summary>
-    private static List<MatchArm> EmittedArms(MatchExpr match, WalkState state) =>
-        Coverage.EmittedArms.Recorded(match, MatchSite(match, state))?.Select(live => live.Arm).ToList()
-            ?? [.. match.Arms];
+    private static bool Exits(Block block, WalkState state) =>
+        Coverage.EmittedArms.Exits(block, match => MatchSite(match, state));
 
     private static EmittedBranchSite? MatchSite(MatchExpr match, WalkState state) =>
         state.SiteByLocation.GetValueOrDefault((match.Location.Line, match.Location.Column, BranchSiteKind.Match));

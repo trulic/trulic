@@ -700,6 +700,54 @@ public class TrulicCoverageTests : IDisposable
         Assert.All(coverage.Lines.Where(l => l.Line != line), l => Assert.True(l.Hits > 0, $"line {l.Line} has no hits"));
     }
 
+    /// <summary>
+    /// A then block exits through a statement `match` whose arms all return,
+    /// as the emitter lowers it, whichever form the arms take and whatever
+    /// dead statement follows the `match`. So a sampled claim whose samples
+    /// take the `if` and every arm never runs the `return 99` after it, and
+    /// coverage does not credit that line to it.
+    /// </summary>
+    [Theory]
+    [InlineData("return 2", "return 3", "")]
+    [InlineData("{ return 2; }", "{ return 3; }", "")]
+    [InlineData("return 2", "return 3", "\n    let unused = 1;")]
+    public void ThenBlockExitingThroughAStatementMatch_GatesTheCodeAfterTheIf(string trueArm, string falseArm, string after)
+    {
+        var source = $$"""
+            module Test.MatchExit
+
+            pure Pick(n: Integer, b: Boolean): Integer
+              verify "rows" {
+                (1, true) == 2
+                (1, false) == 3
+              }
+            {
+              if (n >= 0) {
+                match b {
+                  true => {{trueArm}}
+                  false => {{falseArm}}
+                };{{after}}
+              }
+              return 99;
+            }
+            """.ReplaceLineEndings("\n");
+        var run = RunSource("MatchExit.trulic", source);
+        var sites = run.BranchTables["Test.MatchExit.Pick"];
+        var reached = sites.Where(site => site.Kind == Compiler.CodeGen.BranchSiteKind.If)
+            .Select(site => OutcomeKey.At(site.Location, site.Kind, 1))
+            .Concat(sites.Where(site => site.Kind == Compiler.CodeGen.BranchSiteKind.Match)
+                .SelectMany(site => site.Outcomes.Select(outcome => OutcomeKey.At(site.Location, site.Kind, outcome.OutcomeId))))
+            .ToHashSet();
+        var sampled = new ClaimCredit("Test.MatchExit.Pick", reached, Sampled: true) { Name = "positive" };
+
+        var coverage = Assert.Single(TrulicCoverage.Compute(
+            run.Modules, run.ModulePaths, run.Results, run.BranchTables, [sampled], run.DeadOutcomes));
+
+        var line = Array.FindIndex(source.Split('\n'), l => l.Trim() == "return 99;") + 1;
+        var entry = Assert.Single(coverage.Lines, l => l.Line == line);
+        Assert.Equal((0, CoverageEvidence.None, 0), (entry.Hits, entry.Evidence, entry.SampledHits));
+    }
+
     [Fact]
     public void TransitionArrows_WithSameTarget_RemainDistinctOutcomes()
     {

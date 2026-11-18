@@ -487,6 +487,42 @@ pure Pick(n: Integer): Integer
         Assert.StartsWith("call to `Hash`", r.Reason, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// An arm whose body is an `if` statement is read as a block reads it, so
+    /// an extern call inside it refuses as extern taint at the call, not at the
+    /// function through a check clause it does not have.
+    /// </summary>
+    [Fact]
+    public void Refuses_AnExternCallInAnIfBodiedArm_AsExternTaintAtTheCall()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Refuse
+
+            extern Hash(x: Integer): Integer
+
+            pure Pick(n: Integer): Integer
+              verify "pick" forall (n) {
+                (n) == 1
+              }
+            {
+              match n {
+                0 => return 1
+                _ => if (n < 0) { return 1; } else { return Hash(n); }
+              };
+              return 1;
+            }
+            """);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Pick");
+        var taint = ExternTaintAnalyzer.Analyze(new[] { module });
+
+        var r = ProofRefusalPredicate.Check(
+            fn.ForallBlocks[0].Where, fn.ForallBlocks[0].Assertions, fn, module, ModuleAnalysis.Build(module), taint);
+
+        Assert.NotNull(r);
+        Assert.Equal((ProofRefusalPredicate.Kind.ExternTaint, 12, 49), (r!.RefusalKind, r.Location.Line, r.Location.Column));
+        Assert.StartsWith("call to `Hash`", r.Reason, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Refuses_AnOpaqueCallInAListLiteral()
     {
