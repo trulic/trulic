@@ -349,7 +349,7 @@ internal sealed partial class Typer
             Condition(check.Condition, "a `check` condition");
             if (function is not null && ExternContracts.GetEffectiveRejects(function) is null)
             {
-                var unclosed = UnclosedCase(function, check.RejectsExpr);
+                var unclosed = UnclosedCase(check.RejectsExpr);
                 if (unclosed is not null) _unclosedHeads.Add(check.RejectsExpr);
                 Rejection(check.RejectsExpr, unclosed);
             }
@@ -406,11 +406,10 @@ internal sealed partial class Typer
     /// <summary>The slot of a check's head that no clause closes: the union or
     /// error <see cref="RejectionHeads.JudgeUnclosed"/> resolves it to, which
     /// the emitter builds. A head it leaves unresolved is an opaque rejection.
-    /// <see cref="RejectionHeads.UnclosedHeads"/> leaves out an alias's own rejection.</summary>
-    private BoundType? UnclosedCase(FunctionDecl function, AstNode form) =>
-        RejectionHeads.UnclosedHeads(function, _analysis.BareFunctionNames, _analysis.RejectionDomains)
-            .FirstOrDefault(head => ReferenceEquals(head.Head, form)) is { Head: not null } unclosed
-        && RejectionHeads.JudgeUnclosed(unclosed.Form, _analysis.RejectionScope)
+    /// <see cref="RejectionHeads.UnclosedHead"/> leaves out an alias's own rejection.</summary>
+    private BoundType? UnclosedCase(AstNode form) =>
+        RejectionHeads.UnclosedHead(form, _analysis.BareFunctionNames, _analysis.RejectionDomains) is { } unclosed
+        && RejectionHeads.JudgeUnclosed(unclosed, _analysis.RejectionScope)
             is { Verdict: HeadVerdict.Resolved, Kind.Group: { IsAliasRejection: false } group }
             ? _analysis.BindTypeIn(TypeRef.Simple(group.Name), group.DeclaringModule)
             : null;

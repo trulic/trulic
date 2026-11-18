@@ -499,10 +499,21 @@ internal static class RejectionHeads
         if (ExternContracts.GetEffectiveRejects(function) is not null)
             yield break;
         foreach (var check in function.Checks)
-            if (RejectionForms.Resolve(check.RejectsExpr) is { } form
-                && !(form.Owner is null && check.RejectsExpr is CallExpr && bareFunctionNames.Contains(form.Variant))
-                && !NamesAliasRejection(form, index))
+            if (UnclosedHead(check.RejectsExpr, bareFunctionNames, index) is { } form)
                 yield return (check.RejectsExpr, form);
+    }
+
+    /// <summary>The form of one head that no clause closes, or null when it is
+    /// a bare function call, an alias's own rejection, or not a rejection
+    /// form.</summary>
+    public static RejectionForm? UnclosedHead(
+        AstNode head, ISet<string> bareFunctionNames, VariantDomainIndex index)
+    {
+        if (RejectionForms.Resolve(head) is not { } form
+            || (form.Owner is null && head is CallExpr && bareFunctionNames.Contains(form.Variant))
+            || NamesAliasRejection(form, index))
+            return null;
+        return form;
     }
 
     /// <summary>Whether <paramref name="written"/> names a constrained
