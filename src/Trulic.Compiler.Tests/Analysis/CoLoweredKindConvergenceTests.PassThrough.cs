@@ -80,10 +80,6 @@ public partial class CoLoweredKindConvergenceTests
     private static readonly Dictionary<string, Harness> Harnesses =
         new Dictionary<string, Harness>(StringComparer.Ordinal)
         {
-            ["AliasMixingAnalyzer"] = new(
-                DiagnosticCodes.DistinctAliasMixing,
-                "type Price: Decimal\n\ntype Money: Decimal\n\npure F(flag: Boolean, p: Price, m: Money): Integer {\n  let probe = {V};\n  return 1;\n}",
-                "p == m", "p == p"),
             ["BuiltInConstructorAnalyzer"] = new(
                 DiagnosticCodes.InvalidBuiltInConstructor,
                 "pure F(flag: Boolean, c: Color): Integer {\n  let probe = {V};\n  return 1;\n}",

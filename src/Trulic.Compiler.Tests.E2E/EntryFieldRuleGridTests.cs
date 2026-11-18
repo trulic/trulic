@@ -315,8 +315,11 @@ public sealed class EntryFieldRuleGridTests
             .Select(name => name!)
             .Order(StringComparer.Ordinal)
             .ToList();
+        // The alias cells also protect the bound-type reader after it leaves the name-keyed population.
+        Assert.DoesNotContain(nameof(AliasMixingAnalyzer), readers);
         Assert.Equal(
-            Templates.Values.Select(t => t.Reader).Concat(Omitted.Keys).Distinct().Order(StringComparer.Ordinal),
+            Templates.Values.Select(t => t.Reader).Concat(Omitted.Keys).Distinct()
+                .Except([nameof(AliasMixingAnalyzer)]).Order(StringComparer.Ordinal),
             readers);
     }
 
