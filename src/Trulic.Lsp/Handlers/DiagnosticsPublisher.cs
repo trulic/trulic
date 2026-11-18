@@ -102,8 +102,8 @@ public static class DiagnosticsPublisher
     /// its diagnostic's location to <c>End</c>, and tagged
     /// <c>Unnecessary</c> so the editor fades it as it fades other dead
     /// code. The severity is the one the caller configured, so the squiggle
-    /// stays what <c>trulic compile</c> reports. With no end the range is the
-    /// diagnostic's point, as <see cref="ConvertDiagnostics"/> gives it.
+    /// stays what <c>trulic compile</c> reports. With no end, no fade tag is
+    /// emitted and the range is the diagnostic's point, as <see cref="ConvertDiagnostics"/> gives it.
     /// </summary>
     public static IReadOnlyList<LspDiagnostic> ConvertDeadOutcomes(
         IReadOnlyList<(TrulicDiagnostic Diagnostic, Trulic.Compiler.Ast.SourceLocation? End)> deadOutcomes) =>
@@ -119,7 +119,7 @@ public static class DiagnosticsPublisher
                 Code = dead.Diagnostic.Code,
                 Source = "trulic",
                 Message = dead.Diagnostic.Message,
-                Tags = new Container<DiagnosticTag>(DiagnosticTag.Unnecessary),
+                Tags = dead.End is not null ? new Container<DiagnosticTag>(DiagnosticTag.Unnecessary) : null,
             };
         })];
 

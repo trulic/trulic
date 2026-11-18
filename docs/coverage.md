@@ -435,6 +435,10 @@ quick fix on the diagnostic makes the same removal as `trulic compile fix`
 `DeadOutcomeRemovalTests.Plan_LiftsAMultiLineLiveSide_ToTheIndentOfTheIf_AsTheEditorWritesIt`).
 It is not offered once the function has changed since Z3 answered
 (`DeadOutcomeLiveTests.QuickFix_IsNotOffered_OnceTheFunctionChangedSinceZ3Answered`).
+An enclosing branch passes the chain's continuation outward only when its sibling exits; this applies at every nesting depth
+(`TrulicCoverageTests.CodeAfterChain_ExitingSiblingBranchesCarryDeadEvidence`).
+A terminal condition that can fail instead reports its unreachable false outcome without a fade range; its evaluation must remain
+(`DeadOutcomeRuleTests.TerminalFallibleCondition_HasNoDeadSpan`, `DeadOutcomeLiveTests.TerminalFallibleCondition_IsNotUnnecessary`).
 The editor fades the dead code: the diagnostic spans the whole outcome (the
 branch body, the match arm, the guard condition, or the code after an `if` to
 the end of its block; a terminal chain without dead following statements

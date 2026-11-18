@@ -39,7 +39,7 @@ public static class DeadOutcomeRule
         /// branch body, the match arm, the guard condition, or for the code
         /// after an <c>if</c> the rest of the block that holds it; a terminal
         /// chain can instead name its redundant condition. The editor
-        /// greys that span. Null when the source has no end there.
+        /// greys that span. Null when no safe dead span exists.
         /// </summary>
         public SourceLocation? End { get; init; }
 
@@ -244,8 +244,9 @@ public static class DeadOutcomeRule
                         var action = canDrop ? "Make this `if` unconditional."
                             : "Preserve evaluation of the condition when making this branch unconditional.";
                         return (Report(fn, statement.Condition.Location,
-                            $"{fn.Name}: condition of the `if` on line {statement.Location.Line} is always true here: "
-                            + $"{Reason(outcome, "that makes it false")}. {action}") with { Help = action }, statement.Condition.End);
+                            (canDrop ? $"{fn.Name}: condition of the `if` on line {statement.Location.Line} is always true here: "
+                                : $"{fn.Name}: false outcome of the `if` on line {statement.Location.Line} is unreachable: ")
+                            + $"{Reason(outcome, "that makes it false")}. {action}") with { Help = action }, canDrop ? statement.Condition.End : null);
                     }
                     var guidance = canDrop ? "Make the last `if` unconditional, then remove the dead code."
                         : "Preserve evaluation of the condition when restructuring this unreachable continuation.";

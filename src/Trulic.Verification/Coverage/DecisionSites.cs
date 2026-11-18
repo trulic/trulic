@@ -27,17 +27,17 @@ internal sealed class DecisionSites
     /// trailing expression for the last one), or null.</summary>
     public Dictionary<IfStatement, AstNode?> Following { get; } = new(ReferenceEqualityComparer.Instance);
 
-    private readonly Dictionary<IfStatement, IfStatement> _elseParents = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<IfStatement, (IfStatement Parent, Block? Sibling)> _parents = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>The continuation of an if chain. A live then-side fall-through
-    /// prevents lifting its dead else path onto shared, reachable code.</summary>
+    /// <summary>The continuation of an if chain. Lift its implicit false path past a
+    /// containing branch only when every sibling path exits before shared code.</summary>
     public (IfStatement Owner, AstNode? Following) After(IfStatement statement)
     {
-        while (Following.GetValueOrDefault(statement) is null
-            && _elseParents.TryGetValue(statement, out var parent)
-            && ExpressionEmitter.BlockAlwaysExits(statement.ThenBlock)
-            && ExpressionEmitter.BlockAlwaysExits(parent.ThenBlock))
-            statement = parent;
+        if (ExpressionEmitter.BlockAlwaysExits(statement.ThenBlock))
+            while (Following.GetValueOrDefault(statement) is null
+                && _parents.TryGetValue(statement, out var edge)
+                && edge.Sibling is { } sibling && ExpressionEmitter.BlockAlwaysExits(sibling))
+                statement = edge.Parent;
         return (statement, Following.GetValueOrDefault(statement));
     }
 
@@ -81,9 +81,13 @@ internal sealed class DecisionSites
                             : block.TrailingExpr;
                 break;
             case IfStatement or IfExpr:
-                if (node is IfStatement { ElseBlock: { } elseBlock } parent
-                    && elseBlock.Statements.Count > 0 && elseBlock.Statements[^1] is IfStatement last)
-                    _elseParents[last] = parent;
+                if (node is IfStatement parent)
+                {
+                    if (parent.ThenBlock.Statements.Count > 0 && parent.ThenBlock.Statements[^1] is IfStatement thenLast)
+                        _parents[thenLast] = (parent, parent.ElseBlock);
+                    if (parent.ElseBlock is { Statements.Count: > 0 } elseBlock && elseBlock.Statements[^1] is IfStatement elseLast)
+                        _parents[elseLast] = (parent, parent.ThenBlock);
+                }
                 if (Ifs.TryAdd(node.Location, node)) Ordered.Add((node.Location, BranchSiteKind.If));
                 var condition = node is IfStatement s ? s.Condition : ((IfExpr)node).Condition;
                 if (condition is BinaryExpr { Operator: "&&" or "||" } && Conditions.TryAdd(condition.Location, condition))

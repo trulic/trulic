@@ -161,6 +161,19 @@ public sealed class DeadOutcomeRuleTests : IDisposable
             + $"the condition on line {line} leaves no input that makes it false. Make this `if` unconditional.", finding.Diagnostic.Message);
     }
 
+    [Fact]
+    public void TerminalFallibleCondition_HasNoDeadSpan()
+    {
+        var source = "module Test.Fallible\npure Pick(n: Integer, flag: Boolean): Integer\n"
+            + "verify \"rows\" { (-1, true) == 1\n(1, true) == 2\n(0, false) == 0 }\n{\n"
+            + "if (flag) { if (n < 0) { return 1; } else if (n + 1 > 0) { return 2; } }\nreturn 0;\n}";
+        var run = Run(source);
+        Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));
+        var finding = Assert.Single(DeadOutcomeRule.Run(run.Modules).Findings);
+        Assert.Null(finding.End);
+        Assert.Equal("Pick: false outcome of the `if` on line 7 is unreachable: the condition on line 7 leaves no input that makes it false. Preserve evaluation of the condition when making this branch unconditional.", finding.Diagnostic.Message);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

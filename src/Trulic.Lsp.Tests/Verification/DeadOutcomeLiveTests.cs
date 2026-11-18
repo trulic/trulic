@@ -85,6 +85,24 @@ public class DeadOutcomeLiveTests
     }
 
     [Fact]
+    public async Task TerminalFallibleCondition_IsNotUnnecessary()
+    {
+        var source = "module M\npure Pick(n: Integer, flag: Boolean): Integer\n"
+            + "verify \"rows\" { (-1, true) == 1\n(1, true) == 2\n(0, false) == 0 }\n{\n"
+            + "if (flag) { if (n < 0) { return 1; } else if (n + 1 > 0) { return 2; } }\nreturn 0;\n}";
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, source);
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
+        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentModule(Uri)!);
+        await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(Uri).Count > 0);
+        var dead = Assert.Single(TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, Uri),
+            d => d.Code?.String == DiagnosticCodes.UnreachableOutcome);
+        Assert.DoesNotContain(DiagnosticTag.Unnecessary, dead.Tags ?? []);
+        Assert.Equal(dead.Range.Start, dead.Range.End);
+        Assert.Equal("Pick: false outcome of the `if` on line 7 is unreachable: the condition on line 7 leaves no input that makes it false. Preserve evaluation of the condition when making this branch unconditional.", dead.Message);
+    }
+
+    [Fact]
     public async Task DeadElse_ReachesTheMergedPublishWire_AsTrulicCompileReportsIt()
     {
         var workspace = new TrulicWorkspace();
