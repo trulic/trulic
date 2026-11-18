@@ -1977,7 +1977,7 @@ public sealed partial class TypeChecker
     /// (<see cref="RejectionForms.DeclaredOwner"/>); without an analysis, as written.</summary>
     private (RejectionForm Form, string Owner)? DeclaredOwner(CheckClause check) =>
         _activeAnalysis is { } analysis
-            ? RejectionForms.DeclaredOwner(check, analysis.RejectionScope)
+            ? RejectionForms.DeclaredOwner(check, analysis)
             : RejectionForms.Resolve(check.RejectsExpr) is { } form ? (form, form.OwnerType ?? string.Empty) : null;
 
     // -----------------------------------------------------------------------

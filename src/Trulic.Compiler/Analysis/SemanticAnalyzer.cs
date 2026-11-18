@@ -534,10 +534,10 @@ public sealed class SemanticAnalyzer
         // emits as, or a field named after its own type (#1241, TRULIC2169).
         foreach (var module in rewrittenModules)
         {
-            var scope = analyses.For(module).RejectionScope;
+            var analysis = analyses.For(module);
             AddModuleDiagnostics(
                 module.Name,
-                HostMemberNameAnalyzer.Analyze(module, governedUnions, check => RejectionForms.DeclaredOwner(check, scope)));
+                HostMemberNameAnalyzer.Analyze(module, governedUnions, check => RejectionForms.DeclaredOwner(check, analysis)));
         }
 
         // Phase 12: property-based verification — validate forall

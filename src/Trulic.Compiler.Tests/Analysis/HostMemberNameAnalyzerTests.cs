@@ -259,6 +259,19 @@ public class HostMemberNameAnalyzerTests
         Assert.Equal(DiagnosticCodes.UndefinedType, error.Code);
     }
 
+    /// <summary>A record check whose head reads a field (<c>rejects Kind.Bad</c>
+    /// beside a field <c>Kind</c>) names a value, not an owner, so it is that
+    /// refusal alone (TRULIC2123) and no second owner of a union.</summary>
+    [Fact]
+    public void AFieldHeadedRejection_CountsNoOwner()
+    {
+        var error = Assert.Single(Errors(
+            "error Kind {\n  Bad\n}\n\nerror Fault {\n  Low\n}\n\nshape CreateRejection {\n  Kind: Integer\n  K: Integer\n"
+            + "  check K > 0 rejects Kind.Bad\n  check K != 5 rejects Fault.Low\n}\n"));
+
+        Assert.Equal(DiagnosticCodes.UndeclaredMember, error.Code);
+    }
+
     /// <summary>A parameter named after another transition is accepted: its
     /// field hides the other transition's record.</summary>
     [Fact]

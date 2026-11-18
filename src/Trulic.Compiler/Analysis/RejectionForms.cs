@@ -416,16 +416,21 @@ internal static class RejectionForms
 
     /// <summary>The rejection <paramref name="check"/> names and its owner's
     /// identity, the declaration <see cref="WrittenOwner"/> resolves (the empty
-    /// string for an inline name), or null where the check names none or
-    /// writes an owner <paramref name="scope"/> does not resolve (already
-    /// TRULIC2001), so such a check names no owner a count can read.</summary>
-    internal static (RejectionForm Form, string Owner)? DeclaredOwner(CheckClause check, RejectionScope scope) =>
-        Resolve(check.RejectsExpr) switch
-        {
-            { Owner: null } inline => (inline, string.Empty),
-            { } form when WrittenOwner(form, scope) is { } owner => (form, $"{owner.DeclaringModule}.{owner.Name}"),
-            _ => null,
-        };
+    /// string for an inline name), or null where the check names none, reads
+    /// a value (<see cref="TransitionRejections.ReadsAValue"/>, a field-headed
+    /// path a record's check refuses) or writes an owner the module does not
+    /// resolve (already TRULIC2001), so such a check names no owner a count
+    /// can read.</summary>
+    internal static (RejectionForm Form, string Owner)? DeclaredOwner(CheckClause check, ModuleAnalysis analysis) =>
+        TransitionRejections.ReadsAValue(check.RejectsExpr, analysis.Typed)
+            ? null
+            : Resolve(check.RejectsExpr) switch
+            {
+                { Owner: null } inline => (inline, string.Empty),
+                { } form when WrittenOwner(form, analysis.RejectionScope) is { } owner
+                    => (form, $"{owner.DeclaringModule}.{owner.Name}"),
+                _ => null,
+            };
 
     /// <summary>
     /// The domain a rejection owner's NAME denotes: a declared error the
