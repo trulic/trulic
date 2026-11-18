@@ -68,7 +68,7 @@
 
 <a id="/declarations/function/466972737450616765"></a>
 
-### `pure FirstPage`(products: List<[Product](Examples.AdvancedPatterns.md#/declarations/entity/50726f64756374)>): [Page](Examples.AdvancedPatterns.md#/declarations/shape/50616765)<[Product](Examples.AdvancedPatterns.md#/declarations/entity/50726f64756374)>
+### `pure FirstPage`(products: List\<[Product](Examples.AdvancedPatterns.md#/declarations/entity/50726f64756374)\>): [Page](Examples.AdvancedPatterns.md#/declarations/shape/50616765)\<[Product](Examples.AdvancedPatterns.md#/declarations/entity/50726f64756374)\>
 
 **Rule:**
 

@@ -480,7 +480,7 @@ for a `Map`.
 
 ### `ArgumentLookup`
 
-- **`Found`(Value: List<[ArgumentContract](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/union/417267756d656e74436f6e7472616374)>)**
+- **`Found`(Value: List\<[ArgumentContract](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/union/417267756d656e74436f6e7472616374)\>)**
 - **`Unknown`**
 
 <a id="/declarations/union/526573756c744c6f6f6b7570"></a>
@@ -510,7 +510,7 @@ does, so no member is suggested for it, not even by edit distance.
 | Field | Type |
 |-------|------|
 | `Receiver` | [ReceiverContract](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/union/5265636569766572436f6e7472616374) |
-| `Arguments` | List<[ArgumentContract](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/union/417267756d656e74436f6e7472616374)> |
+| `Arguments` | List\<[ArgumentContract](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/union/417267756d656e74436f6e7472616374)\> |
 | `Returns` | [ResultContract](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/union/526573756c74436f6e7472616374) |
 | `AllowsProperty` | `Boolean` |
 | `RequiresDeclaredEquality` | `Boolean` |

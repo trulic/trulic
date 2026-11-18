@@ -9620,7 +9620,7 @@ Used for checksums, binary data display, and debugging.</p>
 Accepts both lowercase and uppercase hex.
 Returns error for invalid hex characters or odd-length strings.</p>
 <p><strong>Trusted because:</strong> a hand-written check names an odd length or the first non-hex character, then TrulicBytes.FromHex decodes either case</p>
-<p><strong>Rejects:</strong> <code>EncodingError</code></p>
+<p><strong>Rejects:</strong> <a href="#m-Standard.Encoding/declarations/error/456e636f64696e674572726f72">EncodingError</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>decodes valid hex, rejects invalid</strong> <em>[verified]</em>
@@ -9656,7 +9656,7 @@ Accepts standard Base64 with or without padding.
 Returns an error for invalid characters, impossible data lengths,
 or wrong padding counts — each with its own variant.</p>
 <p><strong>Trusted because:</strong> a hand-written validator names a bad character, length or padding before System.Convert.FromBase64String decodes</p>
-<p><strong>Rejects:</strong> <code>EncodingError</code></p>
+<p><strong>Rejects:</strong> <a href="#m-Standard.Encoding/declarations/error/456e636f64696e674572726f72">EncodingError</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>decodes valid base64, rejects invalid</strong> <em>[verified]</em>
@@ -9694,7 +9694,7 @@ All valid Unicode strings can be encoded.</p>
 <p>Converts UTF-8 bytes to string.
 Returns error for invalid UTF-8 byte sequences.</p>
 <p><strong>Trusted because:</strong> a strict UTF8Encoding throws on invalid bytes, and the binding turns that into InvalidUtf8Sequence at the failing offset</p>
-<p><strong>Rejects:</strong> <code>EncodingError</code></p>
+<p><strong>Rejects:</strong> <a href="#m-Standard.Encoding/declarations/error/456e636f64696e674572726f72">EncodingError</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>decodes valid UTF-8, rejects invalid bytes</strong> <em>[verified]</em>
@@ -9820,7 +9820,7 @@ iterations &gt;= 100_000 — a <em>minimum</em> against silently-broken
 derivations, not a recommendation; prefer current OWASP guidance
 (600k for SHA256, 210k for SHA512 as of 2023).</p>
 <p><strong>Trusted because:</strong> Rfc2898DeriveBytes.Pbkdf2 is deterministic for its inputs, and the checks above it keep the salt and iteration floors</p>
-<p><strong>Rejects:</strong> <code>SecurityError</code></p>
+<p><strong>Rejects:</strong> <a href="#m-Standard.Security/declarations/error/53656375726974794572726f72">SecurityError</a></p>
 <p><strong>Preconditions:</strong></p>
 <ul>
 <li><code>salt.Length &gt;= 8</code> rejects <code>SecurityError.WeakSalt { ActualLength: salt.Length, MinimumLength: 8 }</code></li>
@@ -9851,7 +9851,7 @@ derivations, not a recommendation; prefer current OWASP guidance
 For applications that need the raw hash bytes for custom encoding.
 Same parameter floors as Pbkdf2: salt &gt;= 8 bytes, iterations &gt;= 100_000.</p>
 <p><strong>Trusted because:</strong> Rfc2898DeriveBytes.Pbkdf2 is deterministic for its inputs, and the checks above it keep the salt and iteration floors</p>
-<p><strong>Rejects:</strong> <code>SecurityError</code></p>
+<p><strong>Rejects:</strong> <a href="#m-Standard.Security/declarations/error/53656375726974794572726f72">SecurityError</a></p>
 <p><strong>Preconditions:</strong></p>
 <ul>
 <li><code>salt.Length &gt;= 8</code> rejects <code>SecurityError.WeakSalt { ActualLength: salt.Length, MinimumLength: 8 }</code></li>

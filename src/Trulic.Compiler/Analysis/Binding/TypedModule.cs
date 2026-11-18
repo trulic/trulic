@@ -315,6 +315,21 @@ internal sealed class TypedModule
         _types.Where(entry => entry.Key is ConstructExpr && entry.Value is not null)
             .Select(entry => ((ConstructExpr)entry.Key, entry.Value!));
 
+    /// <summary>Types recorded at use sites, including contextual slots and
+    /// the owners of resolved members, examples and variants.</summary>
+    internal IEnumerable<BoundType> ReferencedTypes =>
+        _types.Values.OfType<BoundType>().Concat(_slots.Values)
+            .Concat(_patternSlots.Values.OfType<BoundType>()).Concat(_receivers.Values)
+            .Concat(_pathPrefixes.Values).Concat(_fieldOwners.Values.OfType<BoundType>())
+            .Concat(_symbols.Values.Concat(_pathHeadsAt.Values).Select(symbol => symbol switch
+            {
+                Symbol.Variant variant => variant.Owner,
+                Symbol.Example example => example.Owner,
+                Symbol.Member member => member.Owner,
+                Symbol.Transition transition => transition.Owner,
+                _ => null,
+            }).OfType<BoundType>());
+
     /// <summary>The type of the parameter of <paramref name="lambda"/>.</summary>
     internal bool TryGetLambdaParameter(LambdaExpr lambda, out BoundType? type) =>
         _lambdaParameters.TryGetValue((lambda, 0), out type)

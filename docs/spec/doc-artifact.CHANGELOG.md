@@ -32,12 +32,14 @@ keeps its existing meaning.
 Targets come from declarations in the supplied model. Type text has its
 canonical `text` and ordered `parts`; each part has `text` and an optional
 `target`. Built-ins, punctuation, type parameters and names without one
-visible declaration have no target. Types are sorted by spelling;
+visible declaration have no target. Types cover each displayed position, including
+an extern's effective rejects type, and are sorted by spelling;
 declarations by kind and name; calls by module, kind and name.
 
-`referenceIndex` adds required `kind` and direct cross-module function
-references. Its entries are sorted by module, kind and name, with sorted
-distinct module users. Emitters use the same targets in every format.
+`referenceIndex` adds required `kind`, types used only inside function
+bodies, and direct cross-module function references. Its entries are sorted
+by module, kind and name, with sorted distinct module users. Emitters use
+the same targets in every format.
 
 ## 0.39 — The rule of a function and the outcomes each row took (#1384)
 

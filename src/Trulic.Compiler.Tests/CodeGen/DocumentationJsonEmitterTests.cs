@@ -10,6 +10,140 @@ namespace Trulic.Compiler.Tests.CodeGen;
 
 public class DocumentationJsonEmitterTests
 {
+    [Theory]
+    [InlineData("construction", "Item", "shape", "let item = Item { V: n }; return item.V;")]
+    [InlineData("example-member", "Item", "shape", "return Item.One.V * n;")]
+    [InlineData("constant", "Flag", "enum", "let flag = Flag.On; return n;")]
+    public void BodyOnlyTypeReferences_CountUsers_WithoutCalls(string route, string name, string kind, string body)
+    {
+        var modules = new[] {
+            "module Links.Library\nshape Item { V: Integer\nexample One { V: 1 } }\nenum Flag { On\nOff }",
+            "module Links.Unused\nshape Spare { V: Integer }",
+            $"module Links.Use\nimport Links.Library\nimport Links.Unused\npure Run(n: Integer): Integer verify \"{route}\" {{ (1) == 1 }} {{ {body} }}"
+        }.Select(TrulicParser.Parse).ToList();
+        var analysis = SemanticAnalyzer.Analyze(modules);
+        Assert.Empty(analysis.Diagnostics);
+        var model = DocSystemBuilder.Build(modules, analysis).System;
+        Assert.Equal([$"Links.Library:{kind}:{name}:Links.Use"], model.ReferenceIndex.Select(e =>
+            $"{e.Module}:{e.Kind}:{e.Name}:{string.Join(',', e.ReferencedBy)}"));
+        Assert.Equal([$"{name}:Links.Use"], model.Modules[0].DeclarationLinks.Where(d => d.UsedBy.Count > 0)
+            .Select(d => d.Target.Name + ":" + string.Join(',', d.UsedBy)));
+        Assert.All(model.Modules.SelectMany(m => m.DeclarationLinks), d => { Assert.Empty(d.Calls); Assert.Empty(d.CalledBy); });
+        var page = DocumentationMarkdownEmitter.Emit(model, model.Modules[2]);
+        Assert.Equal("**Imports:** [Links.Library](Links.Library.md), [Links.Unused](Links.Unused.md) (unused)",
+            page.Split('\n').Single(line => line.StartsWith("**Imports:**", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void BodyTypePattern_CountsItsDeclaredCaseIdentity()
+    {
+        var modules = new[] {
+            "module Links.Library\ntype Count: Integer\nunion Numeric { Value(Amount: Count) }\npure Fetch(n: Integer): Numeric verify \"one\" { (1) == Numeric.Value(1) } { return Numeric.Value(n); }",
+            "module Links.Use\nimport Links.Library\npure Run(n: Integer): Integer verify \"one\" { (1) == 1 } { return match Fetch(n) { Numeric.Value(c) => c.Value }; }"
+        }.Select(TrulicParser.Parse).ToList();
+        var analysis = SemanticAnalyzer.Analyze(modules);
+        Assert.Empty(analysis.Diagnostics);
+        var model = DocSystemBuilder.Build(modules, analysis).System;
+        Assert.Equal(["alias:Count", "function:Fetch", "union:Numeric"], model.ReferenceIndex.Select(e => e.Kind + ":" + e.Name));
+        Assert.All(model.ReferenceIndex, edge => Assert.Equal(["Links.Use"], edge.ReferencedBy));
+        Assert.Equal(["Run->Fetch"], model.Modules.SelectMany(m => m.DeclarationLinks).SelectMany(d => d.Calls.Select(t => d.Target.Name + "->" + t.Name)));
+    }
+
+    [Fact]
+    public void LinkedGenericHead_PreservesArgument_InCommonMarkAndHtml()
+    {
+        var modules = new[] {
+            "module Links.Library\nshape Box<T> { Value: T }",
+            "module Links.Use\nimport Links.Library\nshape Holder { Value: Box<Integer> }"
+        }.Select(TrulicParser.Parse).ToList();
+        var analysis = SemanticAnalyzer.Analyze(modules);
+        Assert.Empty(analysis.Diagnostics);
+        var model = DocSystemBuilder.Build(modules, analysis).System;
+        var page = DocumentationMarkdownEmitter.Emit(model, model.Modules[1]);
+        var row = page.Split('\n').Single(line => line.StartsWith("| `Value` |", StringComparison.Ordinal));
+        var fragment = row[12..^2].Trim();
+        Assert.Equal("<p><a href=\"Links.Library.md#/declarations/shape/426f78\">Box</a>&lt;Integer&gt;</p>\n",
+            CommonMark.CommonMarkConverter.Convert(fragment).ReplaceLineEndings("\n"));
+        Assert.Equal("<a href=\"#m-Links.Library/declarations/shape/426f78\">Box</a>&lt;Integer&gt;",
+            MarkdownHtml.Inline(fragment, new MarkdownHtml.Options(url => "#m-Links.Library/declarations/shape/426f78")));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void DuplicateIdentities_PartialBuild_StayPlain(bool duplicateModule, bool supplyAnalysis)
+    {
+        var sources = duplicateModule ? new[] {
+            "module Links.Duplicate\nshape Item { V: Integer }",
+            "module Links.Duplicate\nshape Other { V: Integer }",
+            "module Links.Use\nimport Links.Duplicate\nshape Holder { Value: Item }"
+        } : new[] {
+            "module Links.Duplicate\nshape Item { V: Integer }\nshape Item { V: Integer }",
+            "module Links.Use\nimport Links.Duplicate\nshape Holder { Value: Item }"
+        };
+        var modules = sources.Select(TrulicParser.Parse).ToList();
+        var analysis = SemanticAnalyzer.Analyze(modules);
+        Assert.Equal(duplicateModule ? new[] { "TRULIC2060", "TRULIC2060", "TRULIC2001" } : ["TRULIC2003"], analysis.Diagnostics.Select(d => d.Code));
+        var model = DocSystemBuilder.Build(modules, supplyAnalysis ? analysis : null).System;
+        Assert.Equal(modules.Count, model.Modules.Count);
+        Assert.Empty(model.ReferenceIndex);
+        var use = model.Modules.Single(m => m.Name == "Links.Use");
+        Assert.Equal([new DocTypePart("Item", null)], use.DeclarationLinks.Single().Types.Single().Parts);
+        Assert.All(model.Modules.Where(m => m.Name == "Links.Duplicate"), m => Assert.Empty(m.DeclarationLinks));
+        Assert.Equal("| `Value` | `Item` |", DocumentationMarkdownEmitter.Emit(model, use).Split('\n').Single(line => line.StartsWith("| `Value` |", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void ExternEffectiveRejects_UsesTheSameTargetAsItsReturnArgument()
+    {
+        var module = TrulicParser.Parse(File.ReadAllText(Path.Combine(GoldenFile.RepoRoot(), "stdlib", "Encoding.trulic")));
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        Assert.Empty(analysis.Diagnostics);
+        var model = DocSystemBuilder.Build([module], analysis).System;
+        var function = model.Modules.Single().DeclarationLinks.Single(d => d.Target.Name == "FromHex");
+        var rejection = function.Types.Single(t => t.Text == "EncodingError");
+        Assert.Equal(function.Types.Single(t => t.Text == "Result<Bytes, EncodingError>").Parts.Single(p => p.Text == "EncodingError").Target,
+            rejection.Parts.Single().Target);
+        var page = DocumentationMarkdownEmitter.Emit(model, model.Modules.Single());
+        var start = page.IndexOf("### `public extern FromHex`(", StringComparison.Ordinal);
+        Assert.Equal("**Rejects:** [EncodingError](Standard.Encoding.md#/declarations/error/456e636f64696e674572726f72)",
+            page[start..].Split('\n').First(line => line.StartsWith("**Rejects:**", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void EveryRenderedTypePosition_HasOneProjectionEntry()
+    {
+        var root = Trulic.Compiler.Config.TrulicRoot.Find(GoldenFile.RepoRoot())!;
+        var modules = root.Sources.Select(path => TrulicParser.Parse(File.ReadAllText(path))).ToList();
+        var model = DocSystemBuilder.Build(modules).System;
+        var positions = new List<(string Module, string Kind, string Name, string Type)>();
+        foreach (var module in model.Modules)
+        {
+            void Add(string kind, string name, IEnumerable<string> spellings) => positions.AddRange(spellings.Select(type => (module.Name, kind, name, type)));
+            foreach (var alias in module.Types) Add("alias", alias.Name, [alias.BaseType]);
+            foreach (var trait in module.Traits) Add("trait", trait.Name, trait.Fields.Select(f => f.Type));
+            foreach (var union in module.Unions) Add("union", union.Name, union.Cases.Where(c => c.Type is not null).Select(c => c.Type!)
+                .Concat(union.Variants.SelectMany(v => v.Fields.Select(f => f.Type))));
+            foreach (var error in module.Errors) Add("error", error.Name, error.Variants.SelectMany(v => v.Fields.Select(f => f.Type)));
+            foreach (var shape in module.Shapes) Add("shape", shape.Name, shape.Fields.Select(f => f.Type).Concat(shape.Traits));
+            foreach (var entity in module.Entities) Add("entity", entity.Name, entity.Fields.Select(f => f.Type).Concat(entity.Traits));
+            foreach (var function in module.Functions) Add("function", function.Name, function.Params.Select(p => p.Type).Concat([function.Returns]).Concat(function.RejectsChannels));
+        }
+        Assert.NotEmpty(positions);
+        foreach (var position in positions.Distinct())
+        {
+            var links = model.Modules.Single(m => m.Name == position.Module).DeclarationLinks.Single(d => d.Target.Kind == position.Kind && d.Target.Name == position.Name);
+            Assert.Single(links.Types, t => t.Text == position.Type);
+            var module = model.Modules.Single(m => m.Name == position.Module);
+            var incomplete = module with { DeclarationLinks = module.DeclarationLinks.Select(d => d == links
+                ? d with { Types = d.Types.Where(t => t.Text != position.Type).ToList() } : d).ToList() };
+            Assert.Throws<InvalidOperationException>(() => DocumentationMarkdownEmitter.Emit(model, incomplete));
+        }
+        Assert.All(model.Modules, module => DocumentationMarkdownEmitter.Emit(model, module));
+    }
+
     public static IEnumerable<object[]> TypeOwnershipScopes()
     {
         foreach (var reverse in new[] { false, true })

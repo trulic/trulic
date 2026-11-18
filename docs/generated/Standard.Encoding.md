@@ -32,7 +32,7 @@ Used for checksums, binary data display, and debugging.
 
 <a id="/declarations/function/46726f6d486578"></a>
 
-### `public extern FromHex`(text: `String`): Result<Bytes, [EncodingError](Standard.Encoding.md#/declarations/error/456e636f64696e674572726f72)>
+### `public extern FromHex`(text: `String`): Result\<Bytes, [EncodingError](Standard.Encoding.md#/declarations/error/456e636f64696e674572726f72)\>
 
 Converts hexadecimal string to bytes.
 Accepts both lowercase and uppercase hex.
@@ -40,7 +40,7 @@ Returns error for invalid hex characters or odd-length strings.
 
 **Trusted because:** a hand-written check names an odd length or the first non-hex character, then TrulicBytes.FromHex decodes either case
 
-**Rejects:** `EncodingError`
+**Rejects:** [EncodingError](Standard.Encoding.md#/declarations/error/456e636f64696e674572726f72)
 
 **Verified behaviors:**
 
@@ -67,7 +67,7 @@ Uses standard Base64 alphabet with padding.
 
 <a id="/declarations/function/46726f6d426173653634"></a>
 
-### `public extern FromBase64`(text: `String`): Result<Bytes, [EncodingError](Standard.Encoding.md#/declarations/error/456e636f64696e674572726f72)>
+### `public extern FromBase64`(text: `String`): Result\<Bytes, [EncodingError](Standard.Encoding.md#/declarations/error/456e636f64696e674572726f72)\>
 
 Converts Base64 string to bytes.
 Accepts standard Base64 with or without padding.
@@ -76,7 +76,7 @@ or wrong padding counts — each with its own variant.
 
 **Trusted because:** a hand-written validator names a bad character, length or padding before System.Convert.FromBase64String decodes
 
-**Rejects:** `EncodingError`
+**Rejects:** [EncodingError](Standard.Encoding.md#/declarations/error/456e636f64696e674572726f72)
 
 **Verified behaviors:**
 
@@ -107,14 +107,14 @@ All valid Unicode strings can be encoded.
 
 <a id="/declarations/function/46726f6d55746638"></a>
 
-### `public extern FromUtf8`(data: `Bytes`): Result<String, [EncodingError](Standard.Encoding.md#/declarations/error/456e636f64696e674572726f72)>
+### `public extern FromUtf8`(data: `Bytes`): Result\<String, [EncodingError](Standard.Encoding.md#/declarations/error/456e636f64696e674572726f72)\>
 
 Converts UTF-8 bytes to string.
 Returns error for invalid UTF-8 byte sequences.
 
 **Trusted because:** a strict UTF8Encoding throws on invalid bytes, and the binding turns that into InvalidUtf8Sequence at the failing offset
 
-**Rejects:** `EncodingError`
+**Rejects:** [EncodingError](Standard.Encoding.md#/declarations/error/456e636f64696e674572726f72)
 
 **Verified behaviors:**
 

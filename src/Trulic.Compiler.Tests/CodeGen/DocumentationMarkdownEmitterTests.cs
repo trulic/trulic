@@ -169,7 +169,7 @@ public class DocumentationMarkdownEmitterTests
             """);
 
         Assert.Contains("**Rejects:** `ExternFault`", md);
-        Assert.Contains("**Rejects:** `EncodingError`", md);
+        Assert.Contains("**Rejects:** [EncodingError](Standard.Encoding.md#/declarations/error/456e636f64696e674572726f72)", md);
     }
 
     [Fact]

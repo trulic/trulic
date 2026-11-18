@@ -88,7 +88,7 @@ Used for enhanced message authentication.
 
 <a id="/declarations/function/50626b646632"></a>
 
-### `public extern Pbkdf2`(password: `String`, salt: `Bytes`, iterations: `Integer`, hashAlgorithm: [HashAlgorithm](Standard.Security.md#/declarations/union/48617368416c676f726974686d)): Result<String, [SecurityError](Standard.Security.md#/declarations/error/53656375726974794572726f72)>
+### `public extern Pbkdf2`(password: `String`, salt: `Bytes`, iterations: `Integer`, hashAlgorithm: [HashAlgorithm](Standard.Security.md#/declarations/union/48617368416c676f726974686d)): Result\<String, [SecurityError](Standard.Security.md#/declarations/error/53656375726974794572726f72)\>
 
 Derives a password hash using PBKDF2 (FIPS-compliant).
 Returns the derived key as a Base64 string.
@@ -99,7 +99,7 @@ derivations, not a recommendation; prefer current OWASP guidance
 
 **Trusted because:** Rfc2898DeriveBytes.Pbkdf2 is deterministic for its inputs, and the checks above it keep the salt and iteration floors
 
-**Rejects:** `SecurityError`
+**Rejects:** [SecurityError](Standard.Security.md#/declarations/error/53656375726974794572726f72)
 
 **Preconditions:**
 
@@ -121,7 +121,7 @@ derivations, not a recommendation; prefer current OWASP guidance
 
 <a id="/declarations/function/50626b6466324279746573"></a>
 
-### `public extern Pbkdf2Bytes`(password: `String`, salt: `Bytes`, iterations: `Integer`, hashAlgorithm: [HashAlgorithm](Standard.Security.md#/declarations/union/48617368416c676f726974686d)): Result<Bytes, [SecurityError](Standard.Security.md#/declarations/error/53656375726974794572726f72)>
+### `public extern Pbkdf2Bytes`(password: `String`, salt: `Bytes`, iterations: `Integer`, hashAlgorithm: [HashAlgorithm](Standard.Security.md#/declarations/union/48617368416c676f726974686d)): Result\<Bytes, [SecurityError](Standard.Security.md#/declarations/error/53656375726974794572726f72)\>
 
 Derives a password hash using PBKDF2 returning raw bytes.
 For applications that need the raw hash bytes for custom encoding.
@@ -129,7 +129,7 @@ Same parameter floors as Pbkdf2: salt >= 8 bytes, iterations >= 100_000.
 
 **Trusted because:** Rfc2898DeriveBytes.Pbkdf2 is deterministic for its inputs, and the checks above it keep the salt and iteration floors
 
-**Rejects:** `SecurityError`
+**Rejects:** [SecurityError](Standard.Security.md#/declarations/error/53656375726974794572726f72)
 
 **Preconditions:**
 

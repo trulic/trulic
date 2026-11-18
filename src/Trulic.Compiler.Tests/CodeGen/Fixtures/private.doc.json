@@ -103,6 +103,14 @@
           "calledBy": [],
           "types": [
             {
+              "text": "ExternFault",
+              "parts": [
+                {
+                  "text": "ExternFault"
+                }
+              ]
+            },
+            {
               "text": "Integer",
               "parts": [
                 {
@@ -123,6 +131,14 @@
           "calls": [],
           "calledBy": [],
           "types": [
+            {
+              "text": "ExternFault",
+              "parts": [
+                {
+                  "text": "ExternFault"
+                }
+              ]
+            },
             {
               "text": "Integer",
               "parts": [

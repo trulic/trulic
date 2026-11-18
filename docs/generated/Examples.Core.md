@@ -473,7 +473,7 @@ UnitPrice: 10.00
 | `Id` | `Uuid` |
 | `CustomerEmail` | [Email](Examples.Shared.md#/declarations/alias/456d61696c) |
 | `Status` | [OrderStatus](Examples.Core.md#/declarations/union/4f72646572537461747573) |
-| `Items` | List<[LineItem](Examples.Core.md#/declarations/shape/4c696e654974656d)> |
+| `Items` | List\<[LineItem](Examples.Core.md#/declarations/shape/4c696e654974656d)\> |
 | `Total` | [Money](Examples.Shared.md#/declarations/alias/4d6f6e6579) |
 | `Flags` | [Flags](Examples.Core.md#/declarations/shape/466c616773) |
 | `Audit` | [Audit](Examples.Core.md#/declarations/shape/4175646974) |

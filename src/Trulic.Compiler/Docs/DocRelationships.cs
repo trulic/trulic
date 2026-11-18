@@ -20,5 +20,5 @@ public sealed record DocDeclarationLinks(
     IReadOnlyList<DocDeclarationTarget> Calls,
     [property: Description("Static inverse of Calls, including local callers. Distinct from measured caller-credit rows.")]
     IReadOnlyList<DocDeclarationTarget> CalledBy,
-    [property: Description("Declared type spellings and ordered linkable parts, sorted by spelling. Punctuation, built-ins, type parameters and unresolved names have no target.")]
+    [property: Description("Displayed type spellings and ordered linkable parts, sorted by spelling. Punctuation, built-ins, type parameters and unresolved names have no target.")]
     IReadOnlyList<DocTypeText> Types);

@@ -23,14 +23,9 @@ internal static class CrossModuleGraph
     /// committed goldens.
     /// </summary>
     /// <remarks>
-    /// The graph is derived directly from the module ASTs rather than the
-    /// analyzer's <c>SymbolTable</c>. <c>SemanticAnalyzer.Analyze</c>
-    /// returns only the first module's symbol table (with its imports
-    /// merged in), which would make the reference index silently drop
-    /// edges whose defining module is not transitively imported by the
-    /// first module — i.e. the output would depend on module input
-    /// order. Walking the modules directly is the only way to get a
-    /// truly repo-wide view.
+    /// Declaration positions use each module's semantic owner. Expression uses
+    /// reuse its bound identities; the first module's symbol table cannot
+    /// describe the whole system.
     /// </remarks>
     internal static IReadOnlyList<ReferenceEdge> Build(IReadOnlyList<ModuleDecl> modules)
     {
@@ -49,7 +44,9 @@ internal static class CrossModuleGraph
         // walks below go through the effective domain, not raw declarations.
         var scope = VariantDomains.InjectionScope.Build(modules);
 
-        foreach (var module in modules)
+        var uniqueModules = new HashSet<string>(modules.GroupBy(m => m.Name, StringComparer.Ordinal)
+            .Where(group => group.Count() == 1).Select(group => group.Key), StringComparer.Ordinal);
+        foreach (var module in modules.Where(m => uniqueModules.Contains(m.Name)))
         {
             var analysis = ModuleAnalysis.Build(module, modules);
             UnionDecl? UnionNamed(string name) => TransitionOwnership.UnionNamed(module, name, moduleLookup)?.Union;
@@ -57,11 +54,29 @@ internal static class CrossModuleGraph
             {
                 if (analysis.VisibleTypeIdentity(name) is not { } declared)
                     continue; // built-in type, unknown, or generic parameter
-                var definingModule = declared.ModuleName;
-                if (string.Equals(definingModule, module.Name, StringComparison.Ordinal))
-                    continue; // intra-module reference — not cross-module
+                Add(declared.ModuleName, declared.Name);
+            }
+            foreach (var type in analysis.Typed.ReferencedTypes) AddBound(type);
 
-                var key = (definingModule, declared.Name);
+            void AddBound(BoundType type)
+            {
+                var identity = type.Identity switch
+                {
+                    BoundTypeIdentity.Declared declared => declared,
+                    BoundTypeIdentity.Case narrowed => new BoundTypeIdentity.Declared(narrowed.ModuleName, narrowed.UnionName),
+                    _ => null,
+                };
+                if (identity is not null
+                    && analysis.DeclarationOf(type with { Identity = identity }) is { } declaration
+                    && (identity.ModuleName == module.Name || (VisibilityRules.Of(declaration.Declaration)?.IsImportable() ?? true)))
+                    Add(identity.ModuleName, identity.Name);
+                foreach (var argument in type.TypeArguments) AddBound(argument);
+            }
+
+            void Add(string definingModule, string name)
+            {
+                if (definingModule == module.Name || !uniqueModules.Contains(definingModule)) return;
+                var key = (definingModule, name);
                 if (!edges.TryGetValue(key, out var referrers))
                 {
                     referrers = new SortedSet<string>(StringComparer.Ordinal);

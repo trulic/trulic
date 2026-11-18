@@ -145,7 +145,7 @@ MoneyValue {
 
 <a id="/declarations/function/416c6c6f63617465"></a>
 
-### `pure Allocate`(total: [MoneyValue](Patterns.Money.md#/declarations/shape/4d6f6e657956616c7565), weights: `List<Decimal>`): List<[MoneyValue](Patterns.Money.md#/declarations/shape/4d6f6e657956616c7565)>
+### `pure Allocate`(total: [MoneyValue](Patterns.Money.md#/declarations/shape/4d6f6e657956616c7565), weights: `List<Decimal>`): List\<[MoneyValue](Patterns.Money.md#/declarations/shape/4d6f6e657956616c7565)\>
 
 Splits `total` across `weights` proportionally without losing or
 inventing a minor unit. There is deliberately no scalar `Divide`:
@@ -224,7 +224,7 @@ DECISION (minor unit): cents — `unitsPerMajor` 100.0 and `minorUnit`
 
 <a id="/declarations/function/416c6c6f636174654576656e6c79"></a>
 
-### `pure AllocateEvenly`(total: [MoneyValue](Patterns.Money.md#/declarations/shape/4d6f6e657956616c7565), parts: `Integer`): List<[MoneyValue](Patterns.Money.md#/declarations/shape/4d6f6e657956616c7565)>
+### `pure AllocateEvenly`(total: [MoneyValue](Patterns.Money.md#/declarations/shape/4d6f6e657956616c7565), parts: `Integer`): List\<[MoneyValue](Patterns.Money.md#/declarations/shape/4d6f6e657956616c7565)\>
 
 Even N-way split: allocation with equal weights.
 

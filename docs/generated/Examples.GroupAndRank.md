@@ -158,7 +158,7 @@ One row folded into the running totals.
 
 <a id="/declarations/function/546f74616c73"></a>
 
-### `pure Totals`(rows: List<[MediaImpression](Examples.GroupAndRank.md#/declarations/shape/4d65646961496d7072657373696f6e)>): `Map<String, Integer>`
+### `pure Totals`(rows: List\<[MediaImpression](Examples.GroupAndRank.md#/declarations/shape/4d65646961496d7072657373696f6e)\>): `Map<String, Integer>`
 
 Impressions summed per grouping key.
 
@@ -197,7 +197,7 @@ sharing one key order.
 
 <a id="/declarations/function/546f704d65646961"></a>
 
-### `pure TopMedia`(rows: List<[MediaImpression](Examples.GroupAndRank.md#/declarations/shape/4d65646961496d7072657373696f6e)>, n: `Integer`): `List<String>`
+### `pure TopMedia`(rows: List\<[MediaImpression](Examples.GroupAndRank.md#/declarations/shape/4d65646961496d7072657373696f6e)\>, n: `Integer`): `List<String>`
 
 The top `n` media keys by impressions, best first.
 

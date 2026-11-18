@@ -224303,6 +224303,20 @@
           "calledBy": [],
           "types": [
             {
+              "text": "EncodingError",
+              "parts": [
+                {
+                  "text": "EncodingError",
+                  "target": {
+                    "module": "Standard.Encoding",
+                    "kind": "error",
+                    "name": "EncodingError",
+                    "anchor": "/declarations/error/456e636f64696e674572726f72"
+                  }
+                }
+              ]
+            },
+            {
               "text": "Result<Bytes, EncodingError>",
               "parts": [
                 {
@@ -224352,6 +224366,20 @@
           "calls": [],
           "calledBy": [],
           "types": [
+            {
+              "text": "EncodingError",
+              "parts": [
+                {
+                  "text": "EncodingError",
+                  "target": {
+                    "module": "Standard.Encoding",
+                    "kind": "error",
+                    "name": "EncodingError",
+                    "anchor": "/declarations/error/456e636f64696e674572726f72"
+                  }
+                }
+              ]
+            },
             {
               "text": "Result<Bytes, EncodingError>",
               "parts": [
@@ -224411,6 +224439,20 @@
               ]
             },
             {
+              "text": "EncodingError",
+              "parts": [
+                {
+                  "text": "EncodingError",
+                  "target": {
+                    "module": "Standard.Encoding",
+                    "kind": "error",
+                    "name": "EncodingError",
+                    "anchor": "/declarations/error/456e636f64696e674572726f72"
+                  }
+                }
+              ]
+            },
+            {
               "text": "Result<String, EncodingError>",
               "parts": [
                 {
@@ -224461,6 +224503,14 @@
               ]
             },
             {
+              "text": "ExternFault",
+              "parts": [
+                {
+                  "text": "ExternFault"
+                }
+              ]
+            },
+            {
               "text": "String",
               "parts": [
                 {
@@ -224490,6 +224540,14 @@
               ]
             },
             {
+              "text": "ExternFault",
+              "parts": [
+                {
+                  "text": "ExternFault"
+                }
+              ]
+            },
+            {
               "text": "String",
               "parts": [
                 {
@@ -224515,6 +224573,14 @@
               "parts": [
                 {
                   "text": "Bytes"
+                }
+              ]
+            },
+            {
+              "text": "ExternFault",
+              "parts": [
+                {
+                  "text": "ExternFault"
                 }
               ]
             },
@@ -226232,6 +226298,14 @@
                   "text": "Integer"
                 }
               ]
+            },
+            {
+              "text": "String",
+              "parts": [
+                {
+                  "text": "String"
+                }
+              ]
             }
           ]
         },
@@ -226251,6 +226325,14 @@
               "parts": [
                 {
                   "text": "Bytes"
+                }
+              ]
+            },
+            {
+              "text": "ExternFault",
+              "parts": [
+                {
+                  "text": "ExternFault"
                 }
               ]
             },
@@ -226280,6 +226362,14 @@
               "parts": [
                 {
                   "text": "Bytes"
+                }
+              ]
+            },
+            {
+              "text": "ExternFault",
+              "parts": [
+                {
+                  "text": "ExternFault"
                 }
               ]
             },
@@ -226319,6 +226409,14 @@
               ]
             },
             {
+              "text": "ExternFault",
+              "parts": [
+                {
+                  "text": "ExternFault"
+                }
+              ]
+            },
+            {
               "text": "HmacSha512Tag",
               "parts": [
                 {
@@ -226350,6 +226448,14 @@
               "parts": [
                 {
                   "text": "Bytes"
+                }
+              ]
+            },
+            {
+              "text": "ExternFault",
+              "parts": [
+                {
+                  "text": "ExternFault"
                 }
               ]
             },
@@ -226440,6 +226546,20 @@
               ]
             },
             {
+              "text": "SecurityError",
+              "parts": [
+                {
+                  "text": "SecurityError",
+                  "target": {
+                    "module": "Standard.Security",
+                    "kind": "error",
+                    "name": "SecurityError",
+                    "anchor": "/declarations/error/53656375726974794572726f72"
+                  }
+                }
+              ]
+            },
+            {
               "text": "String",
               "parts": [
                 {
@@ -226520,6 +226640,20 @@
               ]
             },
             {
+              "text": "SecurityError",
+              "parts": [
+                {
+                  "text": "SecurityError",
+                  "target": {
+                    "module": "Standard.Security",
+                    "kind": "error",
+                    "name": "SecurityError",
+                    "anchor": "/declarations/error/53656375726974794572726f72"
+                  }
+                }
+              ]
+            },
+            {
               "text": "String",
               "parts": [
                 {
@@ -226545,6 +226679,14 @@
               "parts": [
                 {
                   "text": "Bytes"
+                }
+              ]
+            },
+            {
+              "text": "ExternFault",
+              "parts": [
+                {
+                  "text": "ExternFault"
                 }
               ]
             },
@@ -226584,6 +226726,14 @@
               ]
             },
             {
+              "text": "ExternFault",
+              "parts": [
+                {
+                  "text": "ExternFault"
+                }
+              ]
+            },
+            {
               "text": "Sha256Digest",
               "parts": [
                 {
@@ -226615,6 +226765,14 @@
               "parts": [
                 {
                   "text": "Bytes"
+                }
+              ]
+            },
+            {
+              "text": "ExternFault",
+              "parts": [
+                {
+                  "text": "ExternFault"
                 }
               ]
             },
@@ -226658,6 +226816,14 @@
               "parts": [
                 {
                   "text": "Bytes"
+                }
+              ]
+            },
+            {
+              "text": "ExternFault",
+              "parts": [
+                {
+                  "text": "ExternFault"
                 }
               ]
             },

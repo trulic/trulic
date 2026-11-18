@@ -200,6 +200,30 @@ public sealed class DocsIndexTests : IDisposable
         Assert.Equal(first, Directory.GetFiles(output).Order(StringComparer.Ordinal).ToDictionary(p => Path.GetFileName(p)!, File.ReadAllText));
     }
 
+    [Theory]
+    [InlineData("Item", "shape", "let item = Item { V: n }; return item.V;")]
+    [InlineData("Item", "shape", "return Item.One.V * n;")]
+    [InlineData("Flag", "enum", "let flag = Flag.On; return n;")]
+    public void BodyOnlyTypeReferences_KeepTheImportUsedThroughDocsOutput(string name, string kind, string body)
+    {
+        var (input, output) = WorkspaceWith("""{ "docs": { "formats": ["markdown", "json", "html"] } }""",
+            "module Links.Library\nshape Item { V: Integer\nexample One { V: 1 } }\nenum Flag { On\nOff }",
+            "module Links.Unused\nshape Spare { V: Integer }",
+            $"module Links.Use\nimport Links.Library\nimport Links.Unused\npure Run(n: Integer): Integer verify \"one\" {{ (1) == 1 }} {{ {body} }}");
+        var (exit, transcript) = CliCommandHarness.RunIn<CompileCommand>(input, "compile");
+        Assert.True(exit == 0, transcript);
+        using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "docs.json")));
+        var root = json.RootElement;
+        Assert.Equal([$"Links.Library:{kind}:{name}:Links.Use"], root.GetProperty("referenceIndex").EnumerateArray().Select(e =>
+            $"{e.GetProperty("module").GetString()}:{e.GetProperty("kind").GetString()}:{e.GetProperty("name").GetString()}:{string.Join(',', e.GetProperty("referencedBy").EnumerateArray().Select(n => n.GetString()))}"));
+        var declarations = root.GetProperty("modules").EnumerateArray().SelectMany(m => m.GetProperty("declarationLinks").EnumerateArray()).ToList();
+        Assert.Equal([$"{name}:Links.Use"], declarations.Where(d => d.GetProperty("usedBy").GetArrayLength() > 0).Select(d =>
+            d.GetProperty("target").GetProperty("name").GetString() + ":" + string.Join(',', d.GetProperty("usedBy").EnumerateArray().Select(n => n.GetString()))));
+        Assert.All(declarations, d => { Assert.Empty(d.GetProperty("calls").EnumerateArray()); Assert.Empty(d.GetProperty("calledBy").EnumerateArray()); });
+        Assert.Equal("**Imports:** [Links.Library](Links.Library.md), [Links.Unused](Links.Unused.md) (unused)",
+            File.ReadAllLines(Path.Combine(output, "Links.Use.md")).Single(line => line.StartsWith("**Imports:**", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public void AmbiguousTypes_AbortBeforeDocs_AndPreserveExistingFiles()
     {

@@ -291,6 +291,9 @@ public class AliasWalkConvergenceTests
                     + "scope-retaining helpers had no caller left. One more since Codex round 3 on #1286: AliasChainContains' "
                     + "BoundType form binds each alias's base in its declaring module, so the first hop of an alias chain is "
                     + "compared by identity, not by name"),
+            ["src/Trulic.Compiler/Docs/DocSystemBuilder.Relationships.cs"] =
+                (1, 2, "independent displayed positions: an alias contributes its direct base; "
+                    + "unions and errors contribute effective variant payloads. Neither follows an alias chain"),
             ["src/Trulic.Compiler/CodeGen/CrossModuleGraph.cs"] =
                 (1, 1, "alias mentions are declaration-kind switch arms collecting exported names; "
                     + "the domain lookup is a single DomainOf per declaration, with no chain"),

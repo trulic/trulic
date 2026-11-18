@@ -228,7 +228,7 @@ Satisfies Billable through a field alias.
 | `Id` | `Uuid` |
 | `Status` | [OrderStatus](Test.FullCoverage.md#/declarations/union/4f72646572537461747573) |
 | `Total` | [Money](Test.FullCoverage.md#/declarations/alias/4d6f6e6579) |
-| `Items` | List<[LineItem](Test.FullCoverage.md#/declarations/shape/4c696e654974656d)> |
+| `Items` | List\<[LineItem](Test.FullCoverage.md#/declarations/shape/4c696e654974656d)\> |
 
 **Example `Draft`**
 

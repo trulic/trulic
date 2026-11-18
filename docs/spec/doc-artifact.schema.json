@@ -576,7 +576,7 @@
           "items": {
             "$ref": "#/$defs/typeText"
           },
-          "description": "Declared type spellings and ordered linkable parts, sorted by spelling. Punctuation, built-ins, type parameters and unresolved names have no target."
+          "description": "Displayed type spellings and ordered linkable parts, sorted by spelling. Punctuation, built-ins, type parameters and unresolved names have no target."
         }
       }
     },

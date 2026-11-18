@@ -314,7 +314,7 @@ public static class DocumentationMarkdownEmitter
 
         if (module.Imports.Count > 0)
             sb.Append("**Imports:** ").Append(string.Join(", ", module.Imports.Select(i =>
-                (docs.Modules.Any(m => m.Name == i.Module) ? $"[{i.Module}]({i.Module}.md)" : i.Module)
+                (docs.Modules.Count(m => m.Name == i.Module) == 1 ? $"[{i.Module}]({i.Module}.md)" : i.Module)
                 + (i.Alias is null ? "" : " as `" + i.Alias + "`")
                 + (i.Symbols.Count == 0 ? "" : " { " + string.Join(", ", i.Symbols) + " }")
                 + (docs.ReferenceIndex.Any(e => e.Module == i.Module && e.ReferencedBy.Contains(module.Name)) ? "" : " (unused)"))))
@@ -459,8 +459,10 @@ public static class DocumentationMarkdownEmitter
         public string Type(string spelling)
         {
             var type = Current?.Types.SingleOrDefault(t => t.Text == spelling);
+            if (Current is not null && type is null)
+                throw new InvalidOperationException($"Missing type text for {Current.Target.Module}.{Current.Target.Name}: {spelling}");
             return type is null || type.Parts.All(p => p.Target is null) ? $"`{spelling}`" : string.Concat(type.Parts.Select(p =>
-                p.Target is { } t ? $"[{p.Text}]({t.Module}.md#{t.Anchor})" : p.Text));
+                p.Target is { } t ? $"[{p.Text}]({t.Module}.md#{t.Anchor})" : p.Text.Replace("<", "\\<").Replace(">", "\\>")));
         }
 
     }

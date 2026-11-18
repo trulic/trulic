@@ -16,7 +16,7 @@
 
 <a id="/declarations/function/4e656172657374"></a>
 
-### `pure Nearest`(couriers: List<[Courier](Examples.CourierDispatch.md#/declarations/shape/436f7572696572)>, radiusKm: `Integer`): [Dispatch](Examples.CourierDispatch.md#/declarations/union/4469737061746368)
+### `pure Nearest`(couriers: List\<[Courier](Examples.CourierDispatch.md#/declarations/shape/436f7572696572)\>, radiusKm: `Integer`): [Dispatch](Examples.CourierDispatch.md#/declarations/union/4469737061746368)
 
 The nearest free courier within the radius; of two equally near, the one
 listed first. Nobody qualifying leaves the job unassigned.
@@ -56,7 +56,7 @@ listed first. Nobody qualifying leaves the job unassigned.
 
 <a id="/declarations/function/4669727374496e5175657565"></a>
 
-### `pure FirstInQueue`(queue: List<[Courier](Examples.CourierDispatch.md#/declarations/shape/436f7572696572)>): [Dispatch](Examples.CourierDispatch.md#/declarations/union/4469737061746368)
+### `pure FirstInQueue`(queue: List\<[Courier](Examples.CourierDispatch.md#/declarations/shape/436f7572696572)\>): [Dispatch](Examples.CourierDispatch.md#/declarations/union/4469737061746368)
 
 A queued job goes to the first free courier in queue order, however far.
 
@@ -82,7 +82,7 @@ A queued job goes to the first free courier in queue order, however far.
 
 <a id="/declarations/function/427944697374616e6365"></a>
 
-### `pure ByDistance`(couriers: List<[Courier](Examples.CourierDispatch.md#/declarations/shape/436f7572696572)>): `List<String>`
+### `pure ByDistance`(couriers: List\<[Courier](Examples.CourierDispatch.md#/declarations/shape/436f7572696572)\>): `List<String>`
 
 The ids of the couriers, nearest first, for the dispatcher's screen.
 
@@ -124,7 +124,7 @@ the next.
 
 <a id="/declarations/function/53746166666564"></a>
 
-### `pure Staffed`(couriers: List<[Courier](Examples.CourierDispatch.md#/declarations/shape/436f7572696572)>, radiusKm: `Integer`): `Boolean`
+### `pure Staffed`(couriers: List\<[Courier](Examples.CourierDispatch.md#/declarations/shape/436f7572696572)\>, radiusKm: `Integer`): `Boolean`
 
 Whether the zone is staffed: some courier is free, and every courier is
 within the zone's radius.
@@ -148,7 +148,7 @@ within the zone's radius.
 
 <a id="/declarations/function/4d6f73746c7946726565"></a>
 
-### `pure MostlyFree`(couriers: List<[Courier](Examples.CourierDispatch.md#/declarations/shape/436f7572696572)>): `Boolean`
+### `pure MostlyFree`(couriers: List\<[Courier](Examples.CourierDispatch.md#/declarations/shape/436f7572696572)\>): `Boolean`
 
 Whether more than half the fleet is free.
 
