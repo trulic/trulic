@@ -1056,12 +1056,7 @@ public static partial class ExpressionEmitter
                     var emittedTarget = EmitCallTarget(call.Target);
                     if (ResolveVariantFactory(emittedTarget, call) is { } factory
                         && factory.Fields.Count == call.Arguments.Count)
-                    {
-                        var arguments = string.Join(", ", call.Arguments.Select(
-                            (argument, index) => Value(
-                                argument, FieldTypeAt(call, factory.Fields[index].Name, factory.Fields[index].Type))));
-                        return $"{emittedTarget}({arguments})";
-                    }
+                        return $"{emittedTarget}({VariantArguments(call, factory, Value)})";
                 }
 
                 if (resolved.AliasHops == 0)
@@ -1580,9 +1575,13 @@ public static partial class ExpressionEmitter
     /// each converted at the payload field it fills; an argument past the
     /// payload is emitted as written.</summary>
     private static string VariantArguments(CallExpr call, VariantFactory factory) =>
+        VariantArguments(call, factory, (argument, target) => EmitCoerced(argument, target));
+
+    private static string VariantArguments(
+        CallExpr call, VariantFactory factory, Func<AstNode, TypeRef?, string> emitValue) =>
         string.Join(", ", call.Arguments.Select((argument, index) =>
             index < factory.Fields.Count
-                ? EmitCoerced(argument, FieldTypeAt(call, factory.Fields[index].Name, factory.Fields[index].Type))
+                ? emitValue(argument, FieldTypeAt(call, factory.Fields[index].Name, factory.Fields[index].Type))
                 : Emit(argument)));
 
     /// <summary>The arguments of a construction of the variant
