@@ -2050,8 +2050,9 @@ an example, the record itself, a member of its generated type such as
 such as `Message`), an error type, a member of a visible `error` or a function
 the module calls by its bare name: each is **`TRULIC2003`** at the check. A
 generic record's rejections sit on its companion, with its examples and nested
-types, so there a rejection may take the name of a field or of a member the
-generic type holds (`rejects Parse` in `shape Box<T>`). The `Command` a
+types, so there a rejection may take the name of a field or of a member only
+the generic type holds, such as `Parse` or `Create` (`rejects Parse` in
+`shape Box<T>`). The `Command` a
 `transitions` block generates is taken only where the block generates it, so
 not beside a generic host's block or one whose transitions overload a name. A
 field named like a nested type the checks generate is the field's refusal,
