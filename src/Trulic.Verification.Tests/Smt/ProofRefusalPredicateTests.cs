@@ -276,6 +276,20 @@ pure Mixed(n: Decimal): Decimal
         Assert.Equal("call to `Opaque` reaches a function whose body is not visible in this module", r.Reason);
     }
 
+    private static void AssertOptionOrderingRefusal(
+        ProofRefusalPredicate.Refusal? refusal, int line, int column, bool expected)
+    {
+        if (!expected)
+        {
+            Assert.Null(refusal);
+            return;
+        }
+        Assert.NotNull(refusal);
+        Assert.Equal(ProofRefusalPredicate.Kind.Operator, refusal!.RefusalKind);
+        Assert.StartsWith("this tier cannot state `>` over an `Option`", refusal.Reason, StringComparison.Ordinal);
+        Assert.Equal((line, column), (refusal.Location.Line, refusal.Location.Column));
+    }
+
     [Fact]
     public void Refuses_AnOpaqueCallInAWithExpression()
     {
@@ -364,15 +378,7 @@ pure Pick(n: Integer): Integer
   }};
 }}
 ");
-        if (!refused)
-        {
-            Assert.Null(r);
-            return;
-        }
-        Assert.NotNull(r);
-        Assert.Equal(ProofRefusalPredicate.Kind.Operator, r!.RefusalKind);
-        Assert.StartsWith("this tier cannot state `>` over an `Option`", r.Reason, StringComparison.Ordinal);
-        Assert.Equal((10, column), (r.Location.Line, r.Location.Column));
+        AssertOptionOrderingRefusal(r, 10, column, refused);
     }
 
     /// <summary>
@@ -398,15 +404,7 @@ pure Pick(n: Integer): Integer
   }};
 }}
 ");
-        if (!refused)
-        {
-            Assert.Null(r);
-            return;
-        }
-        Assert.NotNull(r);
-        Assert.Equal(ProofRefusalPredicate.Kind.Operator, r!.RefusalKind);
-        Assert.StartsWith("this tier cannot state `>` over an `Option`", r.Reason, StringComparison.Ordinal);
-        Assert.Equal((line, column), (r.Location.Line, r.Location.Column));
+        AssertOptionOrderingRefusal(r, line, column, refused);
     }
 
     /// <summary>
@@ -439,15 +437,7 @@ pure Pick(n: Integer): Integer
   return 2;
 }}
 ");
-        if (!refused)
-        {
-            Assert.Null(r);
-            return;
-        }
-        Assert.NotNull(r);
-        Assert.Equal(ProofRefusalPredicate.Kind.Operator, r!.RefusalKind);
-        Assert.StartsWith("this tier cannot state `>` over an `Option`", r.Reason, StringComparison.Ordinal);
-        Assert.Equal((14, column), (r.Location.Line, r.Location.Column));
+        AssertOptionOrderingRefusal(r, 14, column, refused);
     }
 
     /// <summary>
