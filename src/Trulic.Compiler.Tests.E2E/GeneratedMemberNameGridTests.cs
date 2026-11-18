@@ -1730,6 +1730,167 @@ public sealed class GeneratedMemberNameGridTests
         Assert.Equal([VerificationState.Verified], run.Rows[cell.Id]);
     }
 
+    public static TheoryData<string> GenericRecordKinds() => ["shape", "entity"];
+
+    /// <summary>
+    /// A generic record's inline rejections live on its non-generic companion
+    /// class with its examples and nested types, apart from the generic
+    /// record's fields and parser. Each member name of either class names the
+    /// rejection: a name the companion or the rejection's own record holds is
+    /// TRULIC2003, and any other analyses clean, compiles and runs, so
+    /// <c>rejects Parse</c> or a rejection named like a field is free there.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(GenericRecordKinds))]
+    public void AGenericRecordsInlineRejection_IsRefusedOnlyForItsCompanionsNames(string kind)
+    {
+        var control = GenericRecordCell(kind, ControlName, 0);
+        Assert.Empty(Analyse(control).Errors);
+        var controlRun = CompileAndRun([control]);
+        Assert.Empty(controlRun.Errors);
+        Assert.Equal(4, controlRun.Rows[control.Id].Count);
+        Assert.All(controlRun.Rows[control.Id], row => Assert.Equal(VerificationState.Verified, row));
+
+        string[] template = ["Box", "Fault", "Low", "Make", "Sample"];
+        var names = MemberNames(controlRun.Assembly!, control.Module, ["Box", "Box`1"])
+            .Where(name => name != ControlName && !template.Contains(name) && !name.Contains('`'))
+            .ToList();
+        string[] refused = [.. NestedTypes, .. RejectionRecordMembers, "One"];
+
+        var failures = new List<string>();
+        var legal = new List<CellSource>();
+        for (var index = 0; index < names.Count; index++)
+        {
+            var cell = GenericRecordCell(kind, names[index], index + 1);
+            var errors = Analyse(cell).Errors;
+            if (refused.Contains(names[index]))
+            {
+                if (errors is not [{ Code: "TRULIC2003" } clash] || !clash.Message.Contains($"'{names[index]}'", StringComparison.Ordinal))
+                    failures.Add($"{names[index]}: expected one TRULIC2003 naming it, got {string.Join("; ", errors)}");
+            }
+            else if (errors.Count > 0)
+                failures.Add($"{names[index]}: {string.Join("; ", errors)}");
+            else
+                legal.Add(cell);
+        }
+        var run = CompileAndRun(legal);
+        foreach (var cell in legal)
+        {
+            if (run.Errors.TryGetValue(cell.Id, out var errors))
+                failures.Add($"{cell.Name}: {errors[0]}");
+            else if (run.Rows.GetValueOrDefault(cell.Id) is not { Count: 4 } rows || rows.Any(r => r != VerificationState.Verified))
+                failures.Add($"{cell.Name}: rows {string.Join(", ", run.Rows.GetValueOrDefault(cell.Id) ?? [])}");
+        }
+        Assert.True(failures.Count == 0, $"generic {kind}: {failures.Count} of {names.Count} cells fail:\n" + string.Join("\n", failures));
+        Assert.Contains("Parse", names);
+        Assert.Contains("K", names);
+        Assert.Equal(GenericRecordCounts[kind], (names.Count, legal.Count));
+    }
+
+    /// <summary>The names and legal cells of each generic record kind.</summary>
+    private static readonly Dictionary<string, (int Names, int Legal)> GenericRecordCounts = new(StringComparer.Ordinal)
+    {
+        ["shape"] = (0, 0),
+        ["entity"] = (0, 0),
+    };
+
+    /// <summary>A generic shape or entity whose check names the inline
+    /// rejection <paramref name="n"/> beside a second owner, with an example.</summary>
+    private static CellSource GenericRecordCell(string kind, string n, int index)
+    {
+        var entity = kind == "entity";
+        var id = $"G{index}";
+        var module = $"Test.{id}";
+        var source = $$"""
+            module {{module}}
+
+            error Fault {
+              Low
+            }
+
+            {{kind}} Box<T> {
+            {{(entity ? "  Id: Integer\n" : "")}}  K: Integer
+              V: T
+              check K > 0 rejects {{n}}
+              check K != 5 rejects Fault.Low
+              example One: Box<Integer> {
+            {{(entity ? "    Id: 1\n" : "")}}    K: 1
+                V: 2
+              }
+            }
+
+            pure Make(a: Integer): Integer
+              rejects Box.{{n}} | Fault
+              verify "make" {
+                (1) == 1
+                (0) rejects Box.{{n}}
+                (5) rejects Fault.Low
+              }
+            {
+              let b = Box<Integer> { {{(entity ? "Id: 1, " : "")}}K: a, V: 2 };
+              return b.K;
+            }
+
+            pure Sample(): Integer
+              verify "sample" {
+                () == 1
+              }
+            {
+              return Box.One.K;
+            }
+            """.ReplaceLineEndings("\n");
+        return new CellSource(id, n, module, [($"{id}.trulic", source)]);
+    }
+
+    public static TheoryData<string, bool> CommandRejectionCells() => new()
+    {
+        { "shape", true },
+        { "entity", true },
+        { "generic shape", false },
+        { "overloaded", false },
+    };
+
+    /// <summary>
+    /// An inline rejection named <c>Command</c> is refused (TRULIC2003) only
+    /// beside a block that generates the nested <c>Command</c> union: a
+    /// generic host's block and a block whose transitions overload a name
+    /// generate none, so the name is free there and the module runs.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(CommandRejectionCells))]
+    public void AnInlineRejectionNamedCommand_IsRefusedOnlyBesideTheCommandUnion(string host, bool refused)
+    {
+        var generic = host == "generic shape";
+        var entity = host == "entity";
+        var door = generic ? "Door<Integer>" : "Door";
+        var fill = (entity ? "Id: 1, " : "") + (generic ? "V: 1, " : "");
+        var second = host == "overloaded"
+            ? "\n    Go(x: Integer, y: Integer) {\n      _ => with { Q: x + y }\n    }\n"
+            : "";
+        var rows = generic ? "" : $"\n    verify \"door\" {{\n      Go(Door {{ {fill}Q: 0 }}, 1) is {{ Q: 1 }}\n    }}\n";
+        var source = $"module Test.D0\n\n{(entity ? "entity" : "shape")} Door{(generic ? "<T>" : "")} {{\n"
+            + (entity ? "  Id: Integer\n" : "") + "  Q: Integer\n" + (generic ? "  V: T\n" : "")
+            + "  check Q >= 0 rejects Command\n\n  transitions {\n"
+            + "    Go(x: Integer) {\n      _ => with { Q: x }\n    }\n" + second + rows + "  }\n}\n\n"
+            + "pure Make(a: Integer): Integer\n  rejects Door.Command\n  verify \"make\" {\n    (1) == 1\n    (-1) rejects Door.Command\n  }\n"
+            + $"{{\n  let d = {door} {{ {fill}Q: a }};\n  return d.Q;\n}}\n";
+        var cell = new CellSource("D0", host, "Test.D0", [("D0.trulic", source)]);
+        var errors = Analyse(cell).Errors;
+        var run = CompileAndRun([cell]);
+        if (refused)
+        {
+            var clash = Assert.Single(errors);
+            Assert.Equal("TRULIC2003", clash.Code);
+            Assert.Contains("'Command'", clash.Message, StringComparison.Ordinal);
+            Assert.True(run.Errors.ContainsKey(cell.Id), "the refused module compiles past analysis");
+            return;
+        }
+        Assert.Empty(errors);
+        Assert.Empty(run.Errors);
+        Assert.NotEmpty(run.Rows[cell.Id]);
+        Assert.All(run.Rows[cell.Id], row => Assert.Equal(VerificationState.Verified, row));
+    }
+
     /// <summary>The C# classes a host's members belong to, by name in the
     /// control module.</summary>
     private static string[] HostClasses(string host, string use) => host switch
