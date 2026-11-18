@@ -84,6 +84,8 @@ public class StoredContainerAliasLandingGridTests
                 File.WriteAllText(Path.Combine(dir, kind + ".trulic"), KindModule(KindOf(kind), cells));
             File.WriteAllText(Path.Combine(dir, "Shapes.trulic"), ShapesModule(shapes));
             File.WriteAllText(Path.Combine(dir, "Places.trulic"), PlacesModule(places));
+            File.WriteAllText(Path.Combine(dir, "Grid.ImportLib.trulic"), ImportLib);
+            File.WriteAllText(Path.Combine(dir, "Grid.ImportApp.trulic"), ImportApp);
             foreach (var (module, text) in VariantModules())
                 File.WriteAllText(Path.Combine(dir, module + ".trulic"), text);
             return new Grid(VerifyRunner.Run(dir), cells, shapes, places);
@@ -596,6 +598,107 @@ public class StoredContainerAliasLandingGridTests
     [Fact]
     public void AGenericUnionsBareTarget_TakesItsOwnPayload_BesideAnotherUnionsVariant() =>
         AssertModuleCompilesAndRuns(Shared.Value, "Grid.VariantCodex");
+
+    // An imported union and a local one of the same name, with payloads of
+    // different numbers: each construction takes the payload of the union it
+    // binds, whichever module declares it (Codex round 3 on AH). The imported
+    // `Box` is reached through its module's qualifier only, so it stands where
+    // no slot names it; a slot of the imported type beside the local namesake
+    // binds the local union (plan item BD) and is not a cell here.
+    private const string ImportLib = """
+        module Grid.ImportLib
+
+        union Box {
+          Full(V: Integer)
+          Empty
+        }
+
+        type Marker: String
+
+        """;
+
+    private const string ImportApp = """
+        module Grid.ImportApp
+
+        import Grid.ImportLib as L { Marker }
+
+        union Box {
+          Full(V: Decimal)
+          Empty
+
+          transitions {
+            FillBare(v: Decimal): Empty => Full(v)
+            FillQualified(v: Decimal): Empty => Box.Full(v)
+
+            verify "rows" {
+              FillBare(Empty, 1.5) is Full(1.5)
+              FillQualified(Empty, 1.5) is Box.Full(1.5)
+            }
+          }
+        }
+
+        pure LetImported(): Integer
+          verify "row" { () == 1 }
+        {
+          let v = L.Box.Full(1);
+          return 1;
+        }
+
+        pure LetImportedRecord(): Integer
+          verify "row" { () == 1 }
+        {
+          let v = L.Box.Full { V: 1 };
+          return 1;
+        }
+
+        pure ReturnLocalQualified(): Box
+          verify "row" { () == Box.Full(1.5) }
+        {
+          return Box.Full(1.5);
+        }
+
+        pure ReturnLocalBare(): Box
+          verify "row" { () == Full(1.5) }
+        {
+          return Full(1.5);
+        }
+
+        pure ReturnLocalRecord(): Box
+          verify "row" { () == Box.Full { V: 1.5 } }
+        {
+          return Full { V: 1.5 };
+        }
+
+        """;
+
+    public static TheoryData<string> ImportCells => new()
+    {
+        "FillBare(Empty, 1.5) is Full(1.5)",
+        "FillQualified(Empty, 1.5) is Box.Full(1.5)",
+        "LetImported",
+        "LetImportedRecord",
+        "ReturnLocalQualified",
+        "ReturnLocalBare",
+        "ReturnLocalRecord",
+    };
+
+    /// <summary>A cell is a function, whose rows must all run and pass, or a
+    /// transition's row, which must run and pass at its own line.</summary>
+    [Theory]
+    [MemberData(nameof(ImportCells))]
+    public void AnImportedAndALocalUnionOfOneName_EachTakeTheirOwnPayload(string cell)
+    {
+        var grid = Shared.Value;
+        AssertModuleCompilesAndRuns(grid, "Grid.ImportApp");
+        var lines = ImportApp.ReplaceLineEndings("\n").Split('\n');
+        var row = Array.FindIndex(lines, l => l.Contains(cell, StringComparison.Ordinal)) + 1;
+        var results = cell.Contains('(', StringComparison.Ordinal)
+            ? grid.Run.Results.Where(r => r.SourceFile.EndsWith("Grid.ImportApp.trulic", StringComparison.Ordinal) && r.Line == row).ToList()
+            : grid.Run.Results.Where(r => r.TargetFunction == $"Grid.ImportApp.{cell}").ToList();
+        Assert.True(row > 0);
+        Assert.NotEmpty(results);
+        Assert.All(results, r => Assert.True(r.State == VerificationState.Verified, $"{r.EntryName}: {r.State} {r.Message}"));
+    }
 
     private static List<VerificationResult> ResultsByLines(Grid grid, Cell cell) =>
         grid.Run.Results.Where(r => r.SourceFile.EndsWith("Places.trulic", StringComparison.Ordinal)

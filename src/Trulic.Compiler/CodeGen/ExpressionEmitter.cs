@@ -1604,8 +1604,10 @@ public static partial class ExpressionEmitter
     private static VariantFactory? ResolveVariantFactory(string typeName, AstNode? node = null)
     {
         if (_variantFactories is null) return null;
-        if (node is not null && BoundVariantKey(node) is { } bound && _variantFactories.TryGetValue(bound, out var byBound))
-            return byBound;
+        if (node is not null)
+            foreach (var bound in BoundVariantKeys(node))
+                if (_variantFactories.TryGetValue(bound, out var byBound))
+                    return byBound;
         return ResolveSpelledVariantFactory(typeName) ?? ResolveBareVariantFactory(typeName);
     }
 
@@ -1670,13 +1672,15 @@ public static partial class ExpressionEmitter
             : null;
     }
 
-    /// <summary>The registry key of the variant the typed table binds
-    /// <paramref name="node"/> to: <c>Owner.Variant</c>, the owner read
-    /// through its aliases to its declaration; null where it binds none.</summary>
-    private static string? BoundVariantKey(AstNode node)
+    /// <summary>The registry keys of the variant the typed table binds
+    /// <paramref name="node"/> to, the owner read through its aliases to its
+    /// declaration: first <c>Module.Owner.Variant</c>, which names one union
+    /// across modules, then <c>Owner.Variant</c>, which two modules' unions of
+    /// one name share. None where it binds none.</summary>
+    private static IEnumerable<string> BoundVariantKeys(AstNode node)
     {
         if (_typeAnalysis is not { } analysis)
-            return null;
+            yield break;
         var (owner, variant) = node switch
         {
             CallExpr call when analysis.Typed.SymbolOf(call.Target) is Analysis.Binding.Symbol.Variant bound
@@ -1685,10 +1689,11 @@ public static partial class ExpressionEmitter
                 => (built, construct.Type.Name[(construct.Type.Name.LastIndexOf('.') + 1)..]),
             _ => (null, null),
         };
-        return owner is not null
-            && analysis.ResolveBaseType(owner)?.Base.Identity is Analysis.BoundTypeIdentity.Declared { Name: var union }
-                ? $"{union}.{variant}"
-                : null;
+        if (owner is null
+            || analysis.ResolveBaseType(owner)?.Base.Identity is not Analysis.BoundTypeIdentity.Declared declared)
+            yield break;
+        yield return $"{CommonEmitter.ResolveDeclaredTypeName(declared.ModuleName, declared.Name)}.{variant}";
+        yield return $"{declared.Name}.{variant}";
     }
 
     /// <summary><paramref name="name"/> without each <c>&lt;…&gt;</c> it
