@@ -1061,15 +1061,6 @@ internal static class VariantDomains
         TypeDeclaringModule(owner, name, moduleLookup) is not null;
 
     /// <summary>
-    /// The module that DECLARES the type name <paramref name="name"/> within
-    /// <paramref name="owner"/>'s scope — its own declarations first, then its
-    /// direct imports with their selective lists honoured, exactly the
-    /// visibility <see cref="VisibleAlias"/> walks — or null when that scope
-    /// binds no such declaration (a built-in, or an unresolvable name).
-    /// <see cref="BindsTypeName"/> is this question collapsed to a Boolean;
-    /// they share one body so the two can never disagree about a scope.
-    /// </summary>
-    /// <summary>
     /// The module whose type <paramref name="name"/> names in
     /// <paramref name="owner"/>'s scope: <paramref name="owner"/> itself,
     /// whatever the type's visibility, or one it imports the name from, where
@@ -1094,6 +1085,15 @@ internal static class VariantDomains
         return null;
     }
 
+    /// <summary>
+    /// The module that DECLARES the type name <paramref name="name"/> within
+    /// <paramref name="owner"/>'s scope — its own declarations first, then its
+    /// direct imports with their selective lists honoured, exactly the
+    /// visibility <see cref="VisibleAlias"/> walks — or null when that scope
+    /// binds no such declaration (a built-in, or an unresolvable name).
+    /// <see cref="BindsTypeName"/> is this question collapsed to a Boolean;
+    /// they share one body so the two can never disagree about a scope.
+    /// </summary>
     internal static ModuleDecl? TypeDeclaringModule(
         ModuleDecl owner, string name, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
     {
