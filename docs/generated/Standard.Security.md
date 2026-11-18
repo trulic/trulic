@@ -2,6 +2,8 @@
 
 _Implemented by: `Security.impl.cs`_
 
+**Imports:** [Standard.Digests](Standard.Digests.md)
+
 ## Rationale
 
 > Security operations require deterministic, pure implementations for
@@ -18,7 +20,9 @@ _Implemented by: `Security.impl.cs`_
 
 ## Functions
 
-### `public extern Sha256(data: Bytes): Sha256Digest`
+<a id="/declarations/function/536861323536"></a>
+
+### `public extern Sha256`(data: `Bytes`): [Sha256Digest](Standard.Digests.md#/declarations/alias/536861323536446967657374)
 
 Computes SHA-256 hash of the input data.
 Used for data integrity, checksums, and PII masking.
@@ -33,7 +37,9 @@ Used for data integrity, checksums, and PII masking.
   - `Bytes.Empty` == Bytes.FromHex("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
   - `Bytes.FromString("abc")` == Bytes.FromHex("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
 
-### `public extern Sha512(data: Bytes): Sha512Digest`
+<a id="/declarations/function/536861353132"></a>
+
+### `public extern Sha512`(data: `Bytes`): [Sha512Digest](Standard.Digests.md#/declarations/alias/536861353132446967657374)
 
 Computes SHA-512 hash of the input data.
 Used for enhanced security requirements.
@@ -48,7 +54,9 @@ Used for enhanced security requirements.
   - `Bytes.Empty` == Bytes.FromHex("cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e")
   - `Bytes.FromString("abc")` == Bytes.FromHex("ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f")
 
-### `public extern HmacSha256(key: Bytes, data: Bytes): HmacSha256Tag`
+<a id="/declarations/function/486d6163536861323536"></a>
+
+### `public extern HmacSha256`(key: `Bytes`, data: `Bytes`): [HmacSha256Tag](Standard.Digests.md#/declarations/alias/486d6163536861323536546167)
 
 Computes HMAC-SHA256 using the provided key and data.
 Used for message authentication and API key generation.
@@ -62,7 +70,9 @@ Used for message authentication and API key generation.
 - **RFC 4231 test case 1** _[verified]_
   - `(key: Bytes.FromHex("0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"), data: Bytes.FromString("Hi There"))` == Bytes.FromHex("b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7")
 
-### `public extern HmacSha512(key: Bytes, data: Bytes): HmacSha512Tag`
+<a id="/declarations/function/486d6163536861353132"></a>
+
+### `public extern HmacSha512`(key: `Bytes`, data: `Bytes`): [HmacSha512Tag](Standard.Digests.md#/declarations/alias/486d6163536861353132546167)
 
 Computes HMAC-SHA512 using the provided key and data.
 Used for enhanced message authentication.
@@ -76,7 +86,9 @@ Used for enhanced message authentication.
 - **RFC 4231 test case 1** _[verified]_
   - `(key: Bytes.FromHex("0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"), data: Bytes.FromString("Hi There"))` == Bytes.FromHex("87aa7cdea5ef619d4ff0b4241a1d6cb02379f4e2ce4ec2787ad0b30545e17cdedaa833b7d6b8a702038b274eaea3f4e4be9d914eeb61f1702e696c203a126854")
 
-### `public extern Pbkdf2(password: String, salt: Bytes, iterations: Integer, hashAlgorithm: HashAlgorithm): Result<String, SecurityError>`
+<a id="/declarations/function/50626b646632"></a>
+
+### `public extern Pbkdf2`(password: `String`, salt: `Bytes`, iterations: `Integer`, hashAlgorithm: [HashAlgorithm](Standard.Security.md#/declarations/union/48617368416c676f726974686d)): Result<String, [SecurityError](Standard.Security.md#/declarations/error/53656375726974794572726f72)>
 
 Derives a password hash using PBKDF2 (FIPS-compliant).
 Returns the derived key as a Base64 string.
@@ -107,7 +119,9 @@ derivations, not a recommendation; prefer current OWASP guidance
 
 **Mutation:** 4 variants · 4 by rows
 
-### `public extern Pbkdf2Bytes(password: String, salt: Bytes, iterations: Integer, hashAlgorithm: HashAlgorithm): Result<Bytes, SecurityError>`
+<a id="/declarations/function/50626b6466324279746573"></a>
+
+### `public extern Pbkdf2Bytes`(password: `String`, salt: `Bytes`, iterations: `Integer`, hashAlgorithm: [HashAlgorithm](Standard.Security.md#/declarations/union/48617368416c676f726974686d)): Result<Bytes, [SecurityError](Standard.Security.md#/declarations/error/53656375726974794572726f72)>
 
 Derives a password hash using PBKDF2 returning raw bytes.
 For applications that need the raw hash bytes for custom encoding.
@@ -135,7 +149,9 @@ Same parameter floors as Pbkdf2: salt >= 8 bytes, iterations >= 100_000.
 
 **Mutation:** 4 variants · 4 by rows
 
-### `public extern VerifyPbkdf2Bytes(storedHash: Bytes, password: String, salt: Bytes, iterations: Integer, hashAlgorithm: HashAlgorithm): Boolean`
+<a id="/declarations/function/56657269667950626b6466324279746573"></a>
+
+### `public extern VerifyPbkdf2Bytes`(storedHash: `Bytes`, password: `String`, salt: `Bytes`, iterations: `Integer`, hashAlgorithm: [HashAlgorithm](Standard.Security.md#/declarations/union/48617368416c676f726974686d)): `Boolean`
 
 Verifies a PBKDF2-derived key against stored bytes in constant time.
 Deliberately floor-free: stored hashes derived under legacy parameters
@@ -151,7 +167,9 @@ must remain verifiable; the floors apply where new hashes are created.
   - `(storedHash: Bytes.FromHex("0eafc548013d68314b86779309857c240d5e252ee9760af9d4edbc7ae05cc547"), password: "password", salt: Bytes.FromString("saltsalt"), iterations: 100000, hashAlgorithm: HashAlgorithm.SHA256)` == true
   - `(storedHash: Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000"), password: "password", salt: Bytes.FromString("saltsalt"), iterations: 100000, hashAlgorithm: HashAlgorithm.SHA256)` == false
 
-### `public extern Crc32(data: Bytes): Integer`
+<a id="/declarations/function/4372633332"></a>
+
+### `public extern Crc32`(data: `Bytes`): `Integer`
 
 Computes CRC32 checksum for data integrity checks.
 Not cryptographically secure - use for error detection only.
@@ -165,7 +183,9 @@ Not cryptographically secure - use for error detection only.
 - **canonical check value (0xCBF43926)** _[verified]_
   - `Bytes.FromString("123456789")` == 3421780262
 
-### `public extern Md5(data: Bytes): Md5Digest`
+<a id="/declarations/function/4d6435"></a>
+
+### `public extern Md5`(data: `Bytes`): [Md5Digest](Standard.Digests.md#/declarations/alias/4d6435446967657374)
 
 Computes MD5 hash (INSECURE - legacy systems only).
 DO NOT use for new systems. Retained only for legacy integration.
@@ -180,7 +200,9 @@ DO NOT use for new systems. Retained only for legacy integration.
   - `Bytes.Empty` == Bytes.FromHex("d41d8cd98f00b204e9800998ecf8427e")
   - `Bytes.FromString("abc")` == Bytes.FromHex("900150983cd24fb0d6963f7d28e17f72")
 
-### `public extern Sha1(data: Bytes): Sha1Digest`
+<a id="/declarations/function/53686131"></a>
+
+### `public extern Sha1`(data: `Bytes`): [Sha1Digest](Standard.Digests.md#/declarations/alias/53686131446967657374)
 
 Computes SHA-1 hash (INSECURE - legacy systems only).
 DO NOT use for new systems. Retained only for legacy integration.
@@ -197,6 +219,8 @@ DO NOT use for new systems. Retained only for legacy integration.
 
 ## Unions
 
+<a id="/declarations/union/48617368416c676f726974686d"></a>
+
 ### `HashAlgorithm`
 
 Hash algorithm for password derivation functions.
@@ -206,14 +230,16 @@ Hash algorithm for password derivation functions.
 
 ## Errors
 
+<a id="/declarations/error/53656375726974794572726f72"></a>
+
 ### `SecurityError`
 
 Domain rejections for the key-derivation functions: parameter floors
 that prevent silently-broken derivations (#436).
 
-- **`WeakSalt`(ActualLength: Integer, MinimumLength: Integer)**
-- **`WeakIterations`(Actual: Integer, Minimum: Integer)**
-- **`Unexpected`(Extern: String, ExceptionType: String, Detail: String)** _(injected)_
+- **`WeakSalt`(ActualLength: `Integer`, MinimumLength: `Integer`)**
+- **`WeakIterations`(Actual: `Integer`, Minimum: `Integer`)**
+- **`Unexpected`(Extern: `String`, ExceptionType: `String`, Detail: `String`)** _(injected)_
 
 ## Module evidence
 

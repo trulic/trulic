@@ -38,7 +38,7 @@ public class ZoneDocArtifactTests
         Assert.Contains("zone", markdown, System.StringComparison.Ordinal);
         Assert.Contains("Zone", markdown, System.StringComparison.Ordinal);
         Assert.Contains(
-            "InDeletionWindow(at: Instant, zone: Zone): Boolean",
+            "InDeletionWindow`(at: `Instant`, zone: `Zone`): `Boolean`",
             markdown,
             System.StringComparison.Ordinal);
     }

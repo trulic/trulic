@@ -2,11 +2,15 @@
 
 ## Functions
 
-### `pure Identity(t: Tiny): Tiny`
+<a id="/declarations/function/4964656e74697479"></a>
+
+### `pure Identity`(t: [Tiny](Test.Degenerate.md#/declarations/shape/54696e79)): [Tiny](Test.Degenerate.md#/declarations/shape/54696e79)
 
 **Rule:** `t`
 
 ## Types
+
+<a id="/declarations/alias/436f6465"></a>
 
 ### `Code`
 
@@ -18,11 +22,15 @@
 
 ## Unions
 
+<a id="/declarations/union/4d6f6465"></a>
+
 ### `Mode`
 
 - **`Sole`**
 
 ## Shapes
+
+<a id="/declarations/shape/54696e79"></a>
 
 ### `Tiny`
 

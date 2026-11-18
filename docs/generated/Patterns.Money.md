@@ -13,9 +13,11 @@
 
 ## Functions
 
-### `pure Add(a: MoneyValue, b: MoneyValue): MoneyValue`
+<a id="/declarations/function/416464"></a>
 
-**Rejects:** `MoneyError`
+### `pure Add`(a: [MoneyValue](Patterns.Money.md#/declarations/shape/4d6f6e657956616c7565), b: [MoneyValue](Patterns.Money.md#/declarations/shape/4d6f6e657956616c7565)): [MoneyValue](Patterns.Money.md#/declarations/shape/4d6f6e657956616c7565)
+
+**Rejects:** [MoneyError](Patterns.Money.md#/declarations/error/4d6f6e65794572726f72)
 
 **Preconditions:**
 
@@ -41,9 +43,11 @@ MoneyValue {
 
 **Mutation:** 4 variants · 3 by rows · 1 equivalent (Z3)
 
-### `pure Subtract(a: MoneyValue, b: MoneyValue): MoneyValue`
+<a id="/declarations/function/5375627472616374"></a>
 
-**Rejects:** `MoneyError`
+### `pure Subtract`(a: [MoneyValue](Patterns.Money.md#/declarations/shape/4d6f6e657956616c7565), b: [MoneyValue](Patterns.Money.md#/declarations/shape/4d6f6e657956616c7565)): [MoneyValue](Patterns.Money.md#/declarations/shape/4d6f6e657956616c7565)
+
+**Rejects:** [MoneyError](Patterns.Money.md#/declarations/error/4d6f6e65794572726f72)
 
 **Preconditions:**
 
@@ -69,7 +73,9 @@ MoneyValue {
 
 **Mutation:** 4 variants · 4 by rows
 
-### `pure Multiply(money: MoneyValue, factor: Decimal): MoneyValue`
+<a id="/declarations/function/4d756c7469706c79"></a>
+
+### `pure Multiply`(money: [MoneyValue](Patterns.Money.md#/declarations/shape/4d6f6e657956616c7565), factor: `Decimal`): [MoneyValue](Patterns.Money.md#/declarations/shape/4d6f6e657956616c7565)
 
 **Rule:**
 
@@ -89,9 +95,11 @@ MoneyValue {
 
 **Mutation:** 1 variants · 1 by analysis
 
-### `pure LessThan(a: MoneyValue, b: MoneyValue): Boolean`
+<a id="/declarations/function/4c6573735468616e"></a>
 
-**Rejects:** `MoneyError`
+### `pure LessThan`(a: [MoneyValue](Patterns.Money.md#/declarations/shape/4d6f6e657956616c7565), b: [MoneyValue](Patterns.Money.md#/declarations/shape/4d6f6e657956616c7565)): `Boolean`
+
+**Rejects:** [MoneyError](Patterns.Money.md#/declarations/error/4d6f6e65794572726f72)
 
 **Preconditions:**
 
@@ -111,9 +119,11 @@ MoneyValue {
 
 **Mutation:** 4 variants · 4 by rows
 
-### `pure GreaterThan(a: MoneyValue, b: MoneyValue): Boolean`
+<a id="/declarations/function/477265617465725468616e"></a>
 
-**Rejects:** `MoneyError`
+### `pure GreaterThan`(a: [MoneyValue](Patterns.Money.md#/declarations/shape/4d6f6e657956616c7565), b: [MoneyValue](Patterns.Money.md#/declarations/shape/4d6f6e657956616c7565)): `Boolean`
+
+**Rejects:** [MoneyError](Patterns.Money.md#/declarations/error/4d6f6e65794572726f72)
 
 **Preconditions:**
 
@@ -133,7 +143,9 @@ MoneyValue {
 
 **Mutation:** 4 variants · 4 by rows
 
-### `pure Allocate(total: MoneyValue, weights: List<Decimal>): List<MoneyValue>`
+<a id="/declarations/function/416c6c6f63617465"></a>
+
+### `pure Allocate`(total: [MoneyValue](Patterns.Money.md#/declarations/shape/4d6f6e657956616c7565), weights: `List<Decimal>`): List<[MoneyValue](Patterns.Money.md#/declarations/shape/4d6f6e657956616c7565)>
 
 Splits `total` across `weights` proportionally without losing or
 inventing a minor unit. There is deliberately no scalar `Divide`:
@@ -146,7 +158,7 @@ break toward the earliest part, so the result is deterministic.
 DECISION (minor unit): cents — `unitsPerMajor` 100.0 and `minorUnit`
 0.01 must agree; adjust both for currencies like JPY (1) or BHD (1000).
 
-**Rejects:** `AllocationError`
+**Rejects:** [AllocationError](Patterns.Money.md#/declarations/error/416c6c6f636174696f6e4572726f72)
 
 **Preconditions:**
 
@@ -186,6 +198,8 @@ DECISION (minor unit): cents — `unitsPerMajor` 100.0 and `minorUnit`
 
 </details>
 
+**Called by:** [Patterns.Money.AllocateEvenly](Patterns.Money.md#/declarations/function/416c6c6f636174654576656e6c79), [Patterns.Money.AllocationDrift](Patterns.Money.md#/declarations/function/416c6c6f636174696f6e4472696674)
+
 **Verified behaviors:**
 
 - **even three-way split gives the extra cent to the first part** _[verified]_
@@ -208,17 +222,21 @@ DECISION (minor unit): cents — `unitsPerMajor` 100.0 and `minorUnit`
 
 **Mutation:** 38 variants · 28 by rows · 9 by analysis · 1 equivalent (Z3)
 
-### `pure AllocateEvenly(total: MoneyValue, parts: Integer): List<MoneyValue>`
+<a id="/declarations/function/416c6c6f636174654576656e6c79"></a>
+
+### `pure AllocateEvenly`(total: [MoneyValue](Patterns.Money.md#/declarations/shape/4d6f6e657956616c7565), parts: `Integer`): List<[MoneyValue](Patterns.Money.md#/declarations/shape/4d6f6e657956616c7565)>
 
 Even N-way split: allocation with equal weights.
 
-**Rejects:** `AllocationError`
+**Rejects:** [AllocationError](Patterns.Money.md#/declarations/error/416c6c6f636174696f6e4572726f72)
 
 **Preconditions:**
 
 - `parts > 0` rejects `AllocationError.InvalidWeights("no parts")`
 
 **Rule:** `Allocate(total, List.Repeat(1.0, parts))`
+
+**Calls:** [Patterns.Money.Allocate](Patterns.Money.md#/declarations/function/416c6c6f63617465)
 
 **Verified behaviors:**
 
@@ -233,13 +251,15 @@ Even N-way split: allocation with equal weights.
 
 **Mutation:** 2 variants · 2 by rows
 
-### `pure AllocationDrift(total: MoneyValue, weights: List<Decimal>): Rational`
+<a id="/declarations/function/416c6c6f636174696f6e4472696674"></a>
+
+### `pure AllocationDrift`(total: [MoneyValue](Patterns.Money.md#/declarations/shape/4d6f6e657956616c7565), weights: `List<Decimal>`): `Rational`
 
 Conservation witness: whatever the weights, the allocated parts sum
 back to the whole — allocation neither creates nor destroys money.
 Kept in the template so the property survives every local edit.
 
-**Rejects:** `AllocationError`
+**Rejects:** [AllocationError](Patterns.Money.md#/declarations/error/416c6c6f636174696f6e4572726f72)
 
 **Preconditions:**
 
@@ -258,6 +278,8 @@ Kept in the template so the property survives every local edit.
 ```
 
 </details>
+
+**Calls:** [Patterns.Money.Allocate](Patterns.Money.md#/declarations/function/416c6c6f63617465)
 
 **Verified behaviors:**
 
@@ -280,16 +302,22 @@ Kept in the template so the property survives every local edit.
 
 ## Errors
 
+<a id="/declarations/error/4d6f6e65794572726f72"></a>
+
 ### `MoneyError`
 
-- **`CurrencyMismatch`(Expected: String, Actual: String)**
+- **`CurrencyMismatch`(Expected: `String`, Actual: `String`)**
+
+<a id="/declarations/error/416c6c6f636174696f6e4572726f72"></a>
 
 ### `AllocationError`
 
 - **`OffGridTotal`**
-- **`InvalidWeights`(Reason: String)**
+- **`InvalidWeights`(Reason: `String`)**
 
 ## Shapes
+
+<a id="/declarations/shape/4d6f6e657956616c7565"></a>
 
 ### `MoneyValue`
 
@@ -318,6 +346,8 @@ Currency: "EUR"
 Amount: -2.50
 Currency: "USD"
 ```
+
+<a id="/declarations/shape/416c6c6f636174696f6e5368617265"></a>
 
 ### `AllocationShare`
 

@@ -14,7 +14,9 @@
 
 ## Functions
 
-### `pure SignalOf(state: RowState, reason: RowReason): RowSignal`
+<a id="/declarations/function/5369676e616c4f66"></a>
+
+### `pure SignalOf`(state: [RowState](Trulic.Verification.MutationPolicy.md#/declarations/union/526f775374617465), reason: [RowReason](Trulic.Verification.MutationPolicy.md#/declarations/union/526f77526561736f6e)): [RowSignal](Trulic.Verification.MutationPolicy.md#/declarations/union/526f775369676e616c)
 
 Classify one executed row's evidence. A Failed row is the oracle doing
 its job; an Unverified row with a defect reason is the variant crashing
@@ -52,7 +54,9 @@ nothing.
 
 **Mutation:** 5 variants · 5 by rows
 
-### `pure CombineSignals(acc: RowSignal, next: RowSignal): RowSignal`
+<a id="/declarations/function/436f6d62696e655369676e616c73"></a>
+
+### `pure CombineSignals`(acc: [RowSignal](Trulic.Verification.MutationPolicy.md#/declarations/union/526f775369676e616c), next: [RowSignal](Trulic.Verification.MutationPolicy.md#/declarations/union/526f775369676e616c)): [RowSignal](Trulic.Verification.MutationPolicy.md#/declarations/union/526f775369676e616c)
 
 Fold two row signals. Distinguishing evidence dominates — one failing
 row separates the variant no matter what the others did — and an
@@ -84,7 +88,9 @@ distinguished. The fold's identity is Agrees.
 
 **Mutation:** 2 variants · 2 by rows
 
-### `pure Classify(analysisRejected: Boolean, oracleEmpty: Boolean, folded: RowSignal): MutationOutcome`
+<a id="/declarations/function/436c617373696679"></a>
+
+### `pure Classify`(analysisRejected: `Boolean`, oracleEmpty: `Boolean`, folded: [RowSignal](Trulic.Verification.MutationPolicy.md#/declarations/union/526f775369676e616c)): [MutationOutcome](Trulic.Verification.MutationPolicy.md#/declarations/union/4d75746174696f6e4f7574636f6d65)
 
 Classify a variant run. Analysis rejection is decided before any
 compile or execution; an entitled oracle emptied by entanglement is a
@@ -118,7 +124,9 @@ if (analysisRejected) { MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis
 
 **Mutation:** 7 variants · 7 by rows
 
-### `pure ProofFlipDistinguishes(variantOutcome: RowState): Boolean`
+<a id="/declarations/function/50726f6f66466c697044697374696e67756973686573"></a>
+
+### `pure ProofFlipDistinguishes`(variantOutcome: [RowState](Trulic.Verification.MutationPolicy.md#/declarations/union/526f775374617465)): `Boolean`
 
 Whether a re-discharged forall claim's outcome, against its
 baseline-Verified self, distinguishes the variant: a flip to Failed or
@@ -146,7 +154,9 @@ Verified is no flip at all.
 
 **Mutation:** 3 variants · 3 by rows
 
-### `pure ApplyProofTier(rowOutcome: MutationOutcome, proofDistinguishes: Boolean): MutationOutcome`
+<a id="/declarations/function/4170706c7950726f6f6654696572"></a>
+
+### `pure ApplyProofTier`(rowOutcome: [MutationOutcome](Trulic.Verification.MutationPolicy.md#/declarations/union/4d75746174696f6e4f7574636f6d65), proofDistinguishes: `Boolean`): [MutationOutcome](Trulic.Verification.MutationPolicy.md#/declarations/union/4d75746174696f6e4f7574636f6d65)
 
 Fold the opt-in forall tier into a row-based outcome. Its evidence
 can only upgrade an Indistinguishable variant — every other outcome is
@@ -173,7 +183,9 @@ entitled channel.
 
 **Mutation:** 3 variants · 3 by rows
 
-### `pure GuidanceForComparison(evidence: ComparisonEvidence, variant: ObservedOutcome, rowPresent: Boolean): SurvivorGuidance`
+<a id="/declarations/function/47756964616e6365466f72436f6d70617269736f6e"></a>
+
+### `pure GuidanceForComparison`(evidence: [ComparisonEvidence](Trulic.Verification.MutationPolicy.md#/declarations/union/436f6d70617269736f6e45766964656e6365), variant: [ObservedOutcome](Trulic.Verification.MutationPolicy.md#/declarations/union/4f627365727665644f7574636f6d65), rowPresent: `Boolean`): [SurvivorGuidance](Trulic.Verification.MutationPolicy.md#/declarations/union/5375727669766f7247756964616e6365)
 
 Select guidance from typed evidence, never from diagnostic prose.
 
@@ -201,7 +213,9 @@ Select guidance from typed evidence, never from diagnostic prose.
 
 **Mutation:** 8 variants · 8 by rows
 
-### `pure ApplyEquivalence(rowOutcome: MutationOutcome, verdict: EquivalenceVerdict): MutationOutcome`
+<a id="/declarations/function/4170706c794571756976616c656e6365"></a>
+
+### `pure ApplyEquivalence`(rowOutcome: [MutationOutcome](Trulic.Verification.MutationPolicy.md#/declarations/union/4d75746174696f6e4f7574636f6d65), verdict: [EquivalenceVerdict](Trulic.Verification.MutationPolicy.md#/declarations/union/4571756976616c656e636556657264696374)): [MutationOutcome](Trulic.Verification.MutationPolicy.md#/declarations/union/4d75746174696f6e4f7574636f6d65)
 
 Fold proof or sampled evidence into an outcome. Only an
 Indistinguishable candidate is submitted; disproof and refusal leave it.
@@ -227,7 +241,9 @@ Indistinguishable candidate is submitted; disproof and refusal leave it.
 
 **Mutation:** 3 variants · 3 by rows
 
-### `pure ChannelCountsInDenominator(channel: DistinguishedBy): Boolean`
+<a id="/declarations/function/4368616e6e656c436f756e7473496e44656e6f6d696e61746f72"></a>
+
+### `pure ChannelCountsInDenominator`(channel: [DistinguishedBy](Trulic.Verification.MutationPolicy.md#/declarations/union/44697374696e677569736865644279)): `Boolean`
 
 Whether a distinguishing channel enters the distinguishing-power
 denominator: analysis rejection is evidence about the type system, not
@@ -239,6 +255,8 @@ the rows, so it is reported separately and excluded (ADR-0019).
 |---|---|---|
 | `ByAnalysis` | `false` | ["Channel denominator membership", row 4](Trulic.Verification.MutationPolicy.md#/functions/ChannelCountsInDenominator/verify/1/row/4), ["Denominator membership", row 4](Trulic.Verification.MutationPolicy.md#/functions/CountsInDenominator/verify/1/row/4) |
 | `_` | `true` | ["Channel denominator membership", row 1](Trulic.Verification.MutationPolicy.md#/functions/ChannelCountsInDenominator/verify/1/row/1), ["Channel denominator membership", row 2](Trulic.Verification.MutationPolicy.md#/functions/ChannelCountsInDenominator/verify/1/row/2), ["Channel denominator membership", row 3](Trulic.Verification.MutationPolicy.md#/functions/ChannelCountsInDenominator/verify/1/row/3), ["Denominator membership", row 1](Trulic.Verification.MutationPolicy.md#/functions/CountsInDenominator/verify/1/row/1), ["Denominator membership", row 2](Trulic.Verification.MutationPolicy.md#/functions/CountsInDenominator/verify/1/row/2), ["Denominator membership", row 3](Trulic.Verification.MutationPolicy.md#/functions/CountsInDenominator/verify/1/row/3) |
+
+**Called by:** [Trulic.Verification.MutationPolicy.CountsInDenominator](Trulic.Verification.MutationPolicy.md#/declarations/function/436f756e7473496e44656e6f6d696e61746f72)
 
 **Verified behaviors:**
 
@@ -252,7 +270,9 @@ the rows, so it is reported separately and excluded (ADR-0019).
 
 **Mutation:** 2 variants · 2 by rows
 
-### `pure MutateMeasurementLoss(unassessed: Integer, noIndependentOracle: Integer, denominator: Integer, derived: Integer): MutationLoss`
+<a id="/declarations/function/4d75746174654d6561737572656d656e744c6f7373"></a>
+
+### `pure MutateMeasurementLoss`(unassessed: `Integer`, noIndependentOracle: `Integer`, denominator: `Integer`, derived: `Integer`): [MutationLoss](Trulic.Verification.MutationPolicy.md#/declarations/union/4d75746174696f6e4c6f7373)
 
 What the run lost. A run that derived nothing reports NothingDerived:
 the catalog, not the verify surface, is what it measured. A dropped
@@ -286,7 +306,9 @@ reads it, and the build fails on VariantsLost and NothingAssessed.
 
 **Mutation:** 12 variants · 12 by rows
 
-### `pure SurfacesContractDiagnostic(outcome: MutationOutcome, isLibraryInternalExtern: Boolean): Boolean`
+<a id="/declarations/function/5375726661636573436f6e7472616374446961676e6f73746963"></a>
+
+### `pure SurfacesContractDiagnostic`(outcome: [MutationOutcome](Trulic.Verification.MutationPolicy.md#/declarations/union/4d75746174696f6e4f7574636f6d65), isLibraryInternalExtern: `Boolean`): `Boolean`
 
 Whether an assessed variant surfaces the per-declaration contract
 diagnostic (TRULIC3017): only an indistinguishable variant, the
@@ -318,7 +340,9 @@ and proved-equivalent variants carry no under-constraint claim.
 
 **Mutation:** 2 variants · 2 by rows
 
-### `pure CountsInDenominator(outcome: MutationOutcome): Boolean`
+<a id="/declarations/function/436f756e7473496e44656e6f6d696e61746f72"></a>
+
+### `pure CountsInDenominator`(outcome: [MutationOutcome](Trulic.Verification.MutationPolicy.md#/declarations/union/4d75746174696f6e4f7574636f6d65)): `Boolean`
 
 Whether an outcome enters the distinguishing-power denominator.
 Analysis-rejected variants are evidence about the type system, not the
@@ -333,6 +357,8 @@ nothing either way.
 | `Distinguished(channel)` | `ChannelCountsInDenominator(channel)` | ["Denominator membership", row 1](Trulic.Verification.MutationPolicy.md#/functions/CountsInDenominator/verify/1/row/1), ["Denominator membership", row 2](Trulic.Verification.MutationPolicy.md#/functions/CountsInDenominator/verify/1/row/2), ["Denominator membership", row 3](Trulic.Verification.MutationPolicy.md#/functions/CountsInDenominator/verify/1/row/3), ["Denominator membership", row 4](Trulic.Verification.MutationPolicy.md#/functions/CountsInDenominator/verify/1/row/4) |
 | `Indistinguishable` | `true` | ["Denominator membership", row 5](Trulic.Verification.MutationPolicy.md#/functions/CountsInDenominator/verify/1/row/5) |
 | `_` | `false` | ["Denominator membership", row 6](Trulic.Verification.MutationPolicy.md#/functions/CountsInDenominator/verify/1/row/6), ["Denominator membership", row 7](Trulic.Verification.MutationPolicy.md#/functions/CountsInDenominator/verify/1/row/7), ["Denominator membership", row 8](Trulic.Verification.MutationPolicy.md#/functions/CountsInDenominator/verify/1/row/8) |
+
+**Calls:** [Trulic.Verification.MutationPolicy.ChannelCountsInDenominator](Trulic.Verification.MutationPolicy.md#/declarations/function/4368616e6e656c436f756e7473496e44656e6f6d696e61746f72)
 
 **Verified behaviors:**
 
@@ -350,7 +376,9 @@ nothing either way.
 
 **Mutation:** 2 variants · 2 by rows
 
-### `pure ExecutedRowReason(noOutcome: Boolean, operationalFailure: Boolean): RowReason`
+<a id="/declarations/function/4578656375746564526f77526561736f6e"></a>
+
+### `pure ExecutedRowReason`(noOutcome: `Boolean`, operationalFailure: `Boolean`): [RowReason](Trulic.Verification.MutationPolicy.md#/declarations/union/526f77526561736f6e)
 
 Operational failure and missing outcomes carry no mutation evidence.
 
@@ -368,7 +396,9 @@ Operational failure and missing outcomes carry no mutation evidence.
 
 **Mutation:** 4 variants · 3 by rows · 1 equivalent (Z3)
 
-### `pure ReuseEvidence(catalogMatches: Boolean, sourceMatches: Boolean, currentMeasurement: Boolean, complete: Boolean): Boolean`
+<a id="/declarations/function/526575736545766964656e6365"></a>
+
+### `pure ReuseEvidence`(catalogMatches: `Boolean`, sourceMatches: `Boolean`, currentMeasurement: `Boolean`, complete: `Boolean`): `Boolean`
 
 Reuse requires current producer evidence, matching source and a complete assessment.
 
@@ -400,6 +430,8 @@ Reuse requires current producer evidence, matching source and a complete assessm
 
 ## Unions
 
+<a id="/declarations/union/526f775374617465"></a>
+
 ### `RowState`
 
 The four-state verification outcome model (ADR-0002) as observed on a
@@ -409,6 +441,8 @@ variant run's executed oracle rows.
 - **`Failed`**
 - **`Unverified`**
 - **`Refused`**
+
+<a id="/declarations/union/526f77526561736f6e"></a>
 
 ### `RowReason`
 
@@ -423,6 +457,8 @@ covers Verified, Failed, and Refused rows, whose reason plays no part.
 - **`Defect`**
 - **`Infrastructure`**
 
+<a id="/declarations/union/44697374696e677569736865644279"></a>
+
 ### `DistinguishedBy`
 
 Which channel separated a variant from the original.
@@ -432,6 +468,8 @@ Which channel separated a variant from the original.
 - **`ByAnalysis`** — Semantic analysis rejected the mutated module — evidence about the type system, excluded from the distinguishing-power denominator.
 - **`ByProof`** — A baseline-Verified `verify … forall` claim on the mutated declaration flipped under re-discharge (the opt-in forall tier). A proven claim is judged by Z3 and a sampled one by the sampler (#922).
 
+<a id="/declarations/union/4571756976616c656e636545766964656e6365"></a>
+
 ### `EquivalenceEvidence`
 
 How a variant was judged equivalent to the original.
@@ -439,24 +477,30 @@ How a variant was judged equivalent to the original.
 - **`Proved`** — The SMT tier proved variant and original compute the same function over the declared input domain, with equal modeled fault behavior and equal successful observations (ADR-0019).
 - **`Sampled`** — The deterministic sample found no distinguishing input.
 
+<a id="/declarations/union/4d75746174696f6e4f7574636f6d65"></a>
+
 ### `MutationOutcome`
 
 The native mutation outcome vocabulary (ADR-0019, CONTEXT.md).
 
-- **`Distinguished`(By: DistinguishedBy)**
+- **`Distinguished`(By: [DistinguishedBy](Trulic.Verification.MutationPolicy.md#/declarations/union/44697374696e677569736865644279))**
 - **`Indistinguishable`**
 - **`NoIndependentOracle`**
 - **`Unassessed`**
-- **`Equivalent`(Evidence: EquivalenceEvidence)**
+- **`Equivalent`(Evidence: [EquivalenceEvidence](Trulic.Verification.MutationPolicy.md#/declarations/union/4571756976616c656e636545766964656e6365))**
+
+<a id="/declarations/union/526f775369676e616c"></a>
 
 ### `RowSignal`
 
 The evidence one executed oracle row contributes to a variant's
 classification.
 
-- **`Distinguishes`(By: DistinguishedBy)** — The row separated the variant from the original.
+- **`Distinguishes`(By: [DistinguishedBy](Trulic.Verification.MutationPolicy.md#/declarations/union/44697374696e677569736865644279))** — The row separated the variant from the original.
 - **`NoEvidence`** — The row was lost to the harness; its verdict is unknown.
 - **`Agrees`** — The row held on the variant exactly as on the baseline.
+
+<a id="/declarations/union/4571756976616c656e636556657264696374"></a>
 
 ### `EquivalenceVerdict`
 
@@ -468,6 +512,8 @@ candidate.
 - **`Disproved`** — The check found a separating input — the variant is distinguishable in principle, just not by the current rows.
 - **`RefusedCheck`** — Neither mechanism can compare the variant. The runner records the diagnostic code and cause; the variant stays indistinguishable.
 
+<a id="/declarations/union/436f6d70617269736f6e45766964656e6365"></a>
+
 ### `ComparisonEvidence`
 
 Omitted when the run stored no comparison evidence kind.
@@ -476,6 +522,8 @@ Omitted when the run stored no comparison evidence kind.
 - **`SampledEquivalent`** — Sampling compared whole-subject outcomes and found agreement.
 - **`Inconclusive`** — Whole-subject comparison ran but did not decide equivalence.
 - **`OperationalLoss`** — A resource failure stopped comparison, possibly before any input was compared.
+
+<a id="/declarations/union/5375727669766f7247756964616e6365"></a>
 
 ### `SurvivorGuidance`
 
@@ -487,12 +535,16 @@ The user action justified by whole-subject comparison evidence.
 - **`ExplainInconclusive`**
 - **`ExplainOperationalLoss`**
 
+<a id="/declarations/union/4f627365727665644f7574636f6d65"></a>
+
 ### `ObservedOutcome`
 
 - **`Returned`**
 - **`Rejected`**
 - **`Faulted`**
 - **`Unknown`**
+
+<a id="/declarations/union/4d75746174696f6e4c6f7373"></a>
 
 ### `MutationLoss`
 
@@ -507,6 +559,8 @@ none of them can disagree.
 - **`NothingDerived`** — The catalog derived no variant at all, so the run measured its own reach rather than the verify surface (#755).
 
 ## Enums
+
+<a id="/declarations/enum/4571756976616c656e636553616d706c696e67"></a>
 
 ### `EquivalenceSampling`
 

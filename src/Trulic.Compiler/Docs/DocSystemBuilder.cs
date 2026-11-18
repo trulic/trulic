@@ -87,12 +87,16 @@ public static partial class DocSystemBuilder
         foreach (var module in modules)
             built.Add(BuildModule(context, module, diagnostics));
 
+        built = Relationships(modules, built);
         var system = new DocSystem(
             DocSystem.ArtifactVersion,
             DocSystem.ExactNumericModel,
             context.Run.Evidence?.Total(),
             built,
-            [.. CrossModuleGraph.Build(modules).Select(edge => new DocReferenceEdge(edge.Module, edge.Name, edge.ReferencedBy))],
+            [.. built.SelectMany(m => m.DeclarationLinks).Where(d => d.UsedBy.Count > 0)
+                .OrderBy(d => d.Target.Module, StringComparer.Ordinal).ThenBy(d => d.Target.Kind, StringComparer.Ordinal)
+                .ThenBy(d => d.Target.Name, StringComparer.Ordinal)
+                .Select(d => new DocReferenceEdge(d.Target.Module, d.Target.Name, d.UsedBy, d.Target.Kind))],
             [.. GovernanceViews.BuildRequirements(modules).Select(entry => Requirement(entry, built))],
             [.. GovernanceViews.BuildTagGovernance(modules).Select(TagGovernance)],
             context.Config.Trackers);

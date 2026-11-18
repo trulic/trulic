@@ -14,7 +14,9 @@
 
 ## Functions
 
-### `pure Nearest(couriers: List<Courier>, radiusKm: Integer): Dispatch`
+<a id="/declarations/function/4e656172657374"></a>
+
+### `pure Nearest`(couriers: List<[Courier](Examples.CourierDispatch.md#/declarations/shape/436f7572696572)>, radiusKm: `Integer`): [Dispatch](Examples.CourierDispatch.md#/declarations/union/4469737061746368)
 
 The nearest free courier within the radius; of two equally near, the one
 listed first. Nobody qualifying leaves the job unassigned.
@@ -52,7 +54,9 @@ listed first. Nobody qualifying leaves the job unassigned.
 
 **Mutation:** 2 variants · 2 by rows
 
-### `pure FirstInQueue(queue: List<Courier>): Dispatch`
+<a id="/declarations/function/4669727374496e5175657565"></a>
+
+### `pure FirstInQueue`(queue: List<[Courier](Examples.CourierDispatch.md#/declarations/shape/436f7572696572)>): [Dispatch](Examples.CourierDispatch.md#/declarations/union/4469737061746368)
 
 A queued job goes to the first free courier in queue order, however far.
 
@@ -76,7 +80,9 @@ A queued job goes to the first free courier in queue order, however far.
 
 **Mutation:** 1 variants · 1 by rows
 
-### `pure ByDistance(couriers: List<Courier>): List<String>`
+<a id="/declarations/function/427944697374616e6365"></a>
+
+### `pure ByDistance`(couriers: List<[Courier](Examples.CourierDispatch.md#/declarations/shape/436f7572696572)>): `List<String>`
 
 The ids of the couriers, nearest first, for the dispatcher's screen.
 
@@ -91,7 +97,9 @@ The ids of the couriers, nearest first, for the dispatcher's screen.
 
 **Mutation:** no variants
 
-### `pure RoomLeftKg(capacityKg: Integer, parcelsKg: List<Integer>): Integer`
+<a id="/declarations/function/526f6f6d4c6566744b67"></a>
+
+### `pure RoomLeftKg`(capacityKg: `Integer`, parcelsKg: `List<Integer>`): `Integer`
 
 The room left in a van after loading the parcels in list order. A parcel
 that does not fit in the room left stays behind, and loading goes on with
@@ -114,7 +122,9 @@ the next.
 
 **Mutation:** 2 variants · 2 by rows
 
-### `pure Staffed(couriers: List<Courier>, radiusKm: Integer): Boolean`
+<a id="/declarations/function/53746166666564"></a>
+
+### `pure Staffed`(couriers: List<[Courier](Examples.CourierDispatch.md#/declarations/shape/436f7572696572)>, radiusKm: `Integer`): `Boolean`
 
 Whether the zone is staffed: some courier is free, and every courier is
 within the zone's radius.
@@ -136,7 +146,9 @@ within the zone's radius.
 
 **Mutation:** 2 variants · 2 by rows
 
-### `pure MostlyFree(couriers: List<Courier>): Boolean`
+<a id="/declarations/function/4d6f73746c7946726565"></a>
+
+### `pure MostlyFree`(couriers: List<[Courier](Examples.CourierDispatch.md#/declarations/shape/436f7572696572)>): `Boolean`
 
 Whether more than half the fleet is free.
 
@@ -155,14 +167,18 @@ Whether more than half the fleet is free.
 
 ## Unions
 
+<a id="/declarations/union/4469737061746368"></a>
+
 ### `Dispatch`
 
 The outcome of a dispatch: the courier who gets the job, or none.
 
-- **`Assigned`(CourierId: String)**
+- **`Assigned`(CourierId: `String`)**
 - **`Unassigned`**
 
 ## Shapes
+
+<a id="/declarations/shape/436f7572696572"></a>
 
 ### `Courier`
 
@@ -178,7 +194,9 @@ A courier as the dispatch rules see one.
 
 Only this module uses these declarations: another module cannot import them, and the host cannot call or name them.
 
-### `private pure CourierAt(id: String, distanceKm: Integer, free: Boolean): Courier`
+<a id="/declarations/function/436f75726965724174"></a>
+
+### `private pure CourierAt`(id: `String`, distanceKm: `Integer`, free: `Boolean`): [Courier](Examples.CourierDispatch.md#/declarations/shape/436f7572696572)
 
 A courier at a distance from the pickup, free or busy.
 

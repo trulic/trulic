@@ -100,6 +100,25 @@ public class DocumentationHtmlEmitterTests
     }
 
     [Fact]
+    public void CanonicalDeclarationAnchors_BelongToTheirOwnFilterBlocks()
+    {
+        var source = TrulicParser.Parse("module Links.Blocks\npure First(n: Integer): Integer verify \"one\" { (1) == 1 } { return n; }\npure Second(n: Integer): Integer verify \"one\" { (1) == 1 } { return First(n); }");
+        var analysis = SemanticAnalyzer.Analyze([source]);
+        Assert.Empty(analysis.Diagnostics);
+        var model = Trulic.Compiler.Docs.DocSystemBuilder.Build([source], analysis).System;
+        var markdown = DocumentationMarkdownEmitter.Emit(model, model.Modules.Single());
+        var html = DocumentationHtmlEmitter.Emit(model, [new HtmlDocPage("m-Links.Blocks", "Blocks", markdown, source.Name)], "");
+        var blocks = System.Text.RegularExpressions.Regex.Matches(html, "<div class=\"decl\"[^>]*>[\\s\\S]*?</div>");
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Count(html, "<div class=\"decl\""));
+        foreach (var (name, anchor) in new[] { ("first", "4669727374"), ("second", "5365636f6e64") })
+        {
+            var block = Assert.Single(blocks.Cast<System.Text.RegularExpressions.Match>(), b => b.Value.Contains($"data-name=\"{name}\"", StringComparison.Ordinal));
+            Assert.Equal(["m-Links.Blocks/declarations/function/" + anchor],
+                System.Text.RegularExpressions.Regex.Matches(block.Value, "<a id=\"([^\"]*/declarations/[^\"]+)\"").Select(m => m.Groups[1].Value));
+        }
+    }
+
+    [Fact]
     public void EachDeclaration_CarriesWhatTheFilterMatches()
     {
         var html = Emit();

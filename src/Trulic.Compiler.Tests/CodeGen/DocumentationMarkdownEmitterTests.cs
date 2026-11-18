@@ -224,7 +224,7 @@ public class DocumentationMarkdownEmitterTests
             }
             """);
         Assert.Contains(
-            "- **`Card`** _(type case: `Card`)_\n- **`List<Integer>`** _(type case: `List<Integer>`)_\n- **`Cash`(Amount: Integer)**",
+            "- **`Card`** _(type case: [Card](Test.Union.md#/declarations/shape/43617264))_\n- **`List<Integer>`** _(type case: `List<Integer>`)_\n- **`Cash`(Amount: `Integer`)**",
             md, StringComparison.Ordinal);
     }
 
@@ -257,7 +257,7 @@ public class DocumentationMarkdownEmitterTests
               return n + n;
             }
             """);
-        Assert.Contains("### `pure Double(n: Integer): Integer`", md);
+        Assert.Contains("### `pure Double`(n: `Integer`): `Integer`", md);
         Assert.Contains("Doubles the value.", md);
         Assert.Contains("**Verified behaviors:**", md);
         Assert.Contains("positive path", md);
@@ -456,7 +456,7 @@ public class DocumentationMarkdownEmitterTests
             """);
         Assert.Contains("| `UpdatedAt` | `Option<Instant>` |", md);
         Assert.Contains("| `Events` | `List<Map<String, Integer>>` |", md);
-        Assert.Contains("): Option<String>`", md);
+        Assert.Contains("): `Option<String>`", md);
     }
 
     [Fact]
@@ -593,7 +593,7 @@ public class DocumentationMarkdownEmitterTests
               }
             }
             """);
-        Assert.Contains("**Rejects:** `OrderError`", md);
+        Assert.Contains("**Rejects:** [OrderError](Test.FuncClauses.md#/declarations/error/4f726465724572726f72)", md);
         Assert.Contains("**Uses capabilities:** `Moment`", md);
     }
 
@@ -628,15 +628,15 @@ public class DocumentationMarkdownEmitterTests
             """);
         // The whole section, not a line of it: a channel list that drops or
         // reorders a channel, or a row that loses its owner, reddens here.
-        var start = md.IndexOf("### `pure Both(", StringComparison.Ordinal);
+        var start = md.IndexOf("### `pure Both`(", StringComparison.Ordinal);
         Assert.True(start >= 0, md);
         var end = md.IndexOf("\n## ", start, StringComparison.Ordinal);
         var section = (end < 0 ? md.Substring(start) : md.Substring(start, end - start)).TrimEnd();
         Assert.Equal(
             string.Join("\n",
-                "### `pure Both(i: Integer, d: Integer): WireId`",
+                "### `pure Both`(i: `Integer`, d: `Integer`): [WireId](Test.Channels.md#/declarations/alias/576972654964)",
                 "",
-                "**Rejects:** `MathError.DivideByZero | WireId.OutOfRange`",
+                "**Rejects:** `MathError.DivideByZero` | `WireId.OutOfRange`",
                 "",
                 "**Rule:**",
                 "",
@@ -730,11 +730,11 @@ public class DocumentationMarkdownEmitterTests
             """);
         // The signature line shows both the parameter's and the return type's
         // tag annotations, matching the source form.
-        Assert.Contains("`pure Anonymize(input: @PII String): @Public String`", md);
+        Assert.Contains("`pure Anonymize`(input: @PII `String`): @Public `String`", md);
     }
 
     [Fact]
-    public void Function_NoTags_SignatureUnchanged()
+    public void Function_NoTags_KeepsItsNameAndTypeSpelling()
     {
         var md = EmitMarkdown("""
             module Test.Plain
@@ -744,7 +744,7 @@ public class DocumentationMarkdownEmitterTests
               return x;
             }
             """);
-        Assert.Contains("`pure Identity(x: String): String`", md);
+        Assert.Contains("`pure Identity`(x: `String`): `String`", md);
     }
 
     [Fact]
@@ -1506,7 +1506,7 @@ public class DocumentationMarkdownEmitterTests
     }
 
     [Fact]
-    public void UnlabelledConstraint_RendersNoAnchor()
+    public void UnlabelledConstraint_RendersOnlyTheDeclarationAnchor()
     {
         var md = EmitMarkdown("""
             module Demo.Labels
@@ -1514,7 +1514,8 @@ public class DocumentationMarkdownEmitterTests
             type Age: Integer
               check value >= 18 rejects InvalidAge
             """);
-        Assert.DoesNotContain("<a id=", md);
+        Assert.Equal(["/declarations/alias/416765"],
+            System.Text.RegularExpressions.Regex.Matches(md, "<a id=\"([^\"]+)\"></a>").Select(m => m.Groups[1].Value));
         Assert.Contains("- `value >= 18` rejects `InvalidAge`", md);
     }
 

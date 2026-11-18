@@ -13,7 +13,9 @@
 
 ## Functions
 
-### `pure ParcelFee(weightKg: Integer): Integer`
+<a id="/declarations/function/50617263656c466565"></a>
+
+### `pure ParcelFee`(weightKg: `Integer`): `Integer`
 
 Flat shipping fee: parcels over 20 kg pay the bulk rate.
 

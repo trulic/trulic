@@ -16,7 +16,9 @@
 
 ## Functions
 
-### `pure ClassOfType(name: String): ScalarClass`
+<a id="/declarations/function/436c6173734f6654797065"></a>
+
+### `pure ClassOfType`(name: `String`): [ScalarClass](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/union/5363616c6172436c617373)
 
 The scalar class a Trulic type name denotes. The name is the terminal
 of the subject's alias chain, so a refined alias over Integer arrives
@@ -92,7 +94,9 @@ through unnoticed.
 
 **Mutation:** 15 variants · 15 by rows
 
-### `pure ClassOfLiteral(kind: String): ScalarClass`
+<a id="/declarations/function/436c6173734f664c69746572616c"></a>
+
+### `pure ClassOfLiteral`(kind: `String`): [ScalarClass](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/union/5363616c6172436c617373)
 
 The scalar class a lexed literal kind denotes. HexByte is Integral:
 `0xFF` lowers to the C# literal `0xFF`, so it fits exactly where an
@@ -124,7 +128,9 @@ Integer literal does. None declines because the parser never builds one:
 
 **Mutation:** 6 variants · 6 by rows
 
-### `pure ClassifyLiteralPattern(literal: ScalarClass, subject: ScalarClass): LiteralPatternFit`
+<a id="/declarations/function/436c6173736966794c69746572616c5061747465726e"></a>
+
+### `pure ClassifyLiteralPattern`(literal: [ScalarClass](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/union/5363616c6172436c617373), subject: [ScalarClass](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/union/5363616c6172436c617373)): [LiteralPatternFit](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/union/4c69746572616c5061747465726e466974)
 
 The verdict for a literal pattern of class `literal` against a subject
 of class `subject`. Undetermined whenever either side is Unclassified —
@@ -202,7 +208,9 @@ second answer, rather than per-width classes squaring this table.
 
 **Mutation:** 9 variants · 9 by rows
 
-### `pure ClosableByWildcard(subject: ScalarClass): Boolean`
+<a id="/declarations/function/436c6f7361626c65427957696c6463617264"></a>
+
+### `pure ClosableByWildcard`(subject: [ScalarClass](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/union/5363616c6172436c617373)): `Boolean`
 
 Whether a subject of this class has a domain the value-match
 exhaustiveness rule (TRULIC2102) can reason about: a closed or open
@@ -244,7 +252,9 @@ ValueMatchExhaustivenessE2ETests.OpaqueSubject_ReachesTheSynthesisedThrow.
 
 **Mutation:** 6 variants · 6 by rows
 
-### `pure RemediesFor(subject: ScalarClass): LiteralRemedy`
+<a id="/declarations/function/52656d6564696573466f72"></a>
+
+### `pure RemediesFor`(subject: [ScalarClass](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/union/5363616c6172436c617373)): [LiteralRemedy](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/union/4c69746572616c52656d656479)
 
 The remedies a TRULIC2101 message may name, beyond the guard and the
 wildcard that compile for every class. LiteralPatternRemedyGateTests.
@@ -279,6 +289,8 @@ TRULIC2101, for every built-in subject in each covered class.
 
 ## Unions
 
+<a id="/declarations/union/5363616c6172436c617373"></a>
+
 ### `ScalarClass`
 
 The scalar class a literal pattern or a subject type belongs to.
@@ -298,6 +310,8 @@ user-declared name.
 - **`Opaque`**
 - **`Unclassified`**
 
+<a id="/declarations/union/4c69746572616c5061747465726e466974"></a>
+
 ### `LiteralPatternFit`
 
 Whether a literal pattern of one class can match a subject of another.
@@ -305,6 +319,8 @@ Whether a literal pattern of one class can match a subject of another.
 - **`Compatible`**
 - **`Incompatible`**
 - **`Undetermined`**
+
+<a id="/declarations/union/4c69746572616c52656d656479"></a>
 
 ### `LiteralRemedy`
 

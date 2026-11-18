@@ -203,7 +203,7 @@ public class AliasWalkConvergenceTests
                     + "the two domain lookups read effective union/error payloads; alias resolution "
                     + "itself delegates to ModuleAnalysis.ResolveBaseType"),
             ["src/Trulic.Compiler/Analysis/VariantDomains.cs"] =
-                (3, 8, "the owner itself, plus the index's domain of a constrained alias's own "
+                (2, 8, "VisibleAlias delegates to the declaration owner; the remaining walks are the owner itself and the index's domain of a constrained alias's own "
                     + "rejections, read off that alias's checks by its own name with no chain (#751), "
                     + "and the same domain of a shape's or an entity's own rejections, read off the "
                     + "record's checks by its own name"),

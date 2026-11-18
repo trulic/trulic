@@ -94,7 +94,7 @@ public sealed class DocsTransitionCoverageTests
         return (md, doc.RootElement.GetProperty("modules")[0].Clone());
     }
 
-    /// <summary>Each row link of the page reaches one anchor on it (#1383).</summary>
+    /// <summary>Each generated link of the page reaches one anchor on it (#1383).</summary>
     private static void AssertEachLinkReachesOneAnchor(string md, string moduleName, int links)
     {
         var fragments = Regex.Matches(md, Regex.Escape(moduleName + ".md#") + "([^)]+)\\)").Select(match => match.Groups[1].Value).ToList();
@@ -159,7 +159,8 @@ public sealed class DocsTransitionCoverageTests
             "| `Closed` | not allowed |",
         }, md.Split('\n').Where(line => line.StartsWith("| `Open` |", StringComparison.Ordinal)
             || line.StartsWith("| `Closed` |", StringComparison.Ordinal)));
-        AssertEachLinkReachesOneAnchor(md, "Test.Docs.Decorated", links: 6);
+        AssertEachLinkReachesOneAnchor(md, "Test.Docs.Decorated", links: 7);
+        Assert.Equal(1, Regex.Count(md, Regex.Escape("[Door](Test.Docs.Decorated.md#/declarations/union/446f6f72)")));
         Assert.True(CellOf(module.GetProperty("unions")[0], "Open", "Shut").GetProperty("uncertified").GetBoolean());
         Assert.True(CellOf(module.GetProperty("shapes")[0], "Open", "Shut").GetProperty("uncertified").GetBoolean());
     }

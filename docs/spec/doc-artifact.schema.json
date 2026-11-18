@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.39",
+      "const": "0.40",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -40,7 +40,7 @@
       "items": {
         "$ref": "#/$defs/referenceEdge"
       },
-      "description": "Cross-module type reference graph: each defined symbol that another module references, with those modules."
+      "description": "Cross-module declaration references, including direct declared function calls. Sorted by module, kind and name."
     },
     "requirements": {
       "type": "array",
@@ -533,6 +533,74 @@
         "none": {
           "type": "integer",
           "minimum": 0
+        }
+      }
+    },
+    "declarationLinks": {
+      "type": "object",
+      "required": [
+        "target",
+        "usedBy",
+        "calls",
+        "calledBy",
+        "types"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/declarationTarget"
+        },
+        "usedBy": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Sorted distinct cross-module users of this declaration. Empty when no module references it."
+        },
+        "calls": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/declarationTarget"
+          },
+          "description": "Direct accessible declared function calls, including own checks; excludes construction and verify-row calls. Empty for a non-function or sink."
+        },
+        "calledBy": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/declarationTarget"
+          },
+          "description": "Static inverse of Calls, including local callers. Distinct from measured caller-credit rows."
+        },
+        "types": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/typeText"
+          },
+          "description": "Declared type spellings and ordered linkable parts, sorted by spelling. Punctuation, built-ins, type parameters and unresolved names have no target."
+        }
+      }
+    },
+    "declarationTarget": {
+      "type": "object",
+      "required": [
+        "module",
+        "kind",
+        "name",
+        "anchor"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "module": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "anchor": {
+          "type": "string"
         }
       }
     },
@@ -1544,7 +1612,9 @@
         "shapes",
         "entities",
         "functions",
-        "trust"
+        "trust",
+        "usedBy",
+        "declarationLinks"
       ],
       "additionalProperties": false,
       "properties": {
@@ -1661,6 +1731,18 @@
             "failed"
           ],
           "description": "The worst outcome across the module's claims. Absent when the build ran no claims."
+        },
+        "usedBy": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "declarationLinks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/declarationLinks"
+          }
         }
       }
     },
@@ -2310,7 +2392,8 @@
       "required": [
         "module",
         "name",
-        "referencedBy"
+        "referencedBy",
+        "kind"
       ],
       "additionalProperties": false,
       "properties": {
@@ -2320,7 +2403,7 @@
         },
         "name": {
           "type": "string",
-          "description": "Unqualified symbol name (matches the `name` field on types, shapes, entities, unions, errors, traits, and aliases elsewhere in the artifact)."
+          "description": "Unqualified declaration name in its module; `kind` distinguishes a type and function with the same spelling."
         },
         "referencedBy": {
           "type": "array",
@@ -2328,6 +2411,10 @@
             "type": "string"
           },
           "description": "Sorted, distinct list of modules that reference the symbol. The symbol's defining module is excluded."
+        },
+        "kind": {
+          "type": "string",
+          "description": "Canonical declaration kind, distinguishing types and functions with the same spelling."
         }
       }
     },
@@ -3386,6 +3473,40 @@
           }
         }
       ]
+    },
+    "typePart": {
+      "type": "object",
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "target": {
+          "$ref": "#/$defs/declarationTarget"
+        }
+      }
+    },
+    "typeText": {
+      "type": "object",
+      "required": [
+        "text",
+        "parts"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/typePart"
+          }
+        }
+      }
     },
     "union": {
       "type": "object",

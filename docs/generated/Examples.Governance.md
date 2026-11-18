@@ -1,5 +1,7 @@
 # Module: Examples.Governance
 
+**Imports:** [Examples.Shared](Examples.Shared.md)
+
 ## Rationale
 
 > This file groups typed tags, governance metadata, and safe boundary
@@ -9,7 +11,9 @@
 
 ## Functions
 
-### `pure ExtractEmailDomain(email: @PII Email): String`
+<a id="/declarations/function/45787472616374456d61696c446f6d61696e"></a>
+
+### `pure ExtractEmailDomain`(email: @PII [Email](Examples.Shared.md#/declarations/alias/456d61696c)): `String`
 
 **Rule:** `email.split("@")[1]`
 
@@ -22,11 +26,15 @@
 
 **Mutation:** no variants
 
-### `pure RedactEmail(email: @PII Email): @Public String`
+<a id="/declarations/function/526564616374456d61696c"></a>
+
+### `pure RedactEmail`(email: @PII [Email](Examples.Shared.md#/declarations/alias/456d61696c)): @Public `String`
 
 **Fulfills:** [PRIV-14](https://example.com/privacy/14)
 
 **Rule:** `"***"`
+
+**Called by:** [Examples.Governance.SanitizeForPublic](Examples.Governance.md#/declarations/function/53616e6974697a65466f725075626c6963)
 
 **Verified behaviors:**
 
@@ -37,9 +45,13 @@
 
 **Mutation:** no variants
 
-### `pure RedactName(name: @PII String): @Public String`
+<a id="/declarations/function/5265646163744e616d65"></a>
+
+### `pure RedactName`(name: @PII `String`): @Public `String`
 
 **Rule:** `"Member"`
+
+**Called by:** [Examples.Governance.SanitizeForPublic](Examples.Governance.md#/declarations/function/53616e6974697a65466f725075626c6963)
 
 **Verified behaviors:**
 
@@ -50,7 +62,9 @@
 
 **Mutation:** no variants
 
-### `pure SanitizeForPublic(user: User): PublicProfile`
+<a id="/declarations/function/53616e6974697a65466f725075626c6963"></a>
+
+### `pure SanitizeForPublic`(user: [User](Examples.Governance.md#/declarations/shape/55736572)): [PublicProfile](Examples.Governance.md#/declarations/shape/5075626c696350726f66696c65)
 
 **Fulfills:** [PRIV-12](https://example.com/privacy/12)
 
@@ -63,6 +77,8 @@ PublicProfile {
     EmailDomain: RedactEmail(user.Email),
 }
 ```
+
+**Calls:** [Examples.Governance.RedactEmail](Examples.Governance.md#/declarations/function/526564616374456d61696c), [Examples.Governance.RedactName](Examples.Governance.md#/declarations/function/5265646163744e616d65)
 
 **Verified behaviors:**
 
@@ -84,11 +100,15 @@ PublicProfile {
 
 ## Errors
 
+<a id="/declarations/error/53656375726974794572726f72"></a>
+
 ### `SecurityError`
 
-- **`InvalidOperation`(Message: String)**
+- **`InvalidOperation`(Message: `String`)**
 
 ## Shapes
+
+<a id="/declarations/shape/55736572"></a>
 
 ### `User`
 
@@ -97,7 +117,7 @@ PublicProfile {
 | Field | Type | Tags |
 |-------|------|------|
 | `Id` | `Uuid` | — |
-| `Email` | `Email` | `@PII` |
+| `Email` | [Email](Examples.Shared.md#/declarations/alias/456d61696c) | `@PII` |
 | `FullName` | `String` | `@PII` |
 | `PasswordHash` | `String` | `@Secret` |
 
@@ -109,6 +129,8 @@ Email: "alice@example.com"
 FullName: "Alice Smith"
 PasswordHash: [redacted]
 ```
+
+<a id="/declarations/shape/5075626c696350726f66696c65"></a>
 
 ### `PublicProfile`
 

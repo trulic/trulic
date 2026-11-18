@@ -1,5 +1,7 @@
 # Module: Examples.Shared
 
+**Used by (imports):** [Examples.AdvancedPatterns](Examples.AdvancedPatterns.md), [Examples.Core](Examples.Core.md), [Examples.EventsAndProjections](Examples.EventsAndProjections.md), [Examples.FunctionImports](Examples.FunctionImports.md), [Examples.Governance](Examples.Governance.md)
+
 ## Rationale
 
 > Shared aliases used across examples to demonstrate module imports
@@ -9,9 +11,11 @@
 
 ## Functions
 
-### `pure Clamp(value: Integer, min: Integer, max: Integer): Integer`
+<a id="/declarations/function/436c616d70"></a>
 
-**Rejects:** `ClampError`
+### `pure Clamp`(value: `Integer`, min: `Integer`, max: `Integer`): `Integer`
+
+**Rejects:** [ClampError](Examples.Shared.md#/declarations/error/436c616d704572726f72)
 
 **Preconditions:**
 
@@ -35,6 +39,10 @@
 
 </details>
 
+**Used by:** [Examples.FunctionImports](Examples.FunctionImports.md)
+
+**Called by:** [Examples.FunctionImports.BoundedValue](Examples.FunctionImports.md#/declarations/function/426f756e64656456616c7565), [Examples.FunctionImports.BoundedValueQualified](Examples.FunctionImports.md#/declarations/function/426f756e64656456616c75655175616c6966696564)
+
 **Verified behaviors:**
 
 - **below minimum is clamped up** _[verified]_
@@ -54,7 +62,11 @@
 
 ## Types
 
+<a id="/declarations/alias/4d6f6e6579"></a>
+
 ### `Money`
+
+**Used by:** [Examples.AdvancedPatterns](Examples.AdvancedPatterns.md), [Examples.Core](Examples.Core.md), [Examples.EventsAndProjections](Examples.EventsAndProjections.md)
 
 **Base type:** `Rational`
 
@@ -72,7 +84,11 @@
 
 - checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 1 by rows · 1 by analysis
 
+<a id="/declarations/alias/5175616e74697479"></a>
+
 ### `Quantity`
+
+**Used by:** [Examples.Core](Examples.Core.md), [Examples.EventsAndProjections](Examples.EventsAndProjections.md)
 
 **Base type:** `Integer`
 
@@ -90,7 +106,11 @@
 
 - checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by analysis
 
+<a id="/declarations/alias/536b75"></a>
+
 ### `Sku`
+
+**Used by:** [Examples.Core](Examples.Core.md)
 
 **Base type:** `String`
 
@@ -108,7 +128,11 @@
 
 - checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by rows
 
+<a id="/declarations/alias/456d61696c"></a>
+
 ### `Email`
+
+**Used by:** [Examples.AdvancedPatterns](Examples.AdvancedPatterns.md), [Examples.Core](Examples.Core.md), [Examples.Governance](Examples.Governance.md)
 
 **Base type:** `String`
 
@@ -126,7 +150,11 @@
 
 - checks: 2 outcomes · 2 by rows · CC 2; mutation: 1 variants · 1 by rows
 
+<a id="/declarations/alias/5a6970436f6465"></a>
+
 ### `ZipCode`
+
+**Used by:** [Examples.Core](Examples.Core.md)
 
 **Base type:** `String`
 
@@ -144,7 +172,11 @@
 
 - checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 1 by rows · 1 by analysis
 
+<a id="/declarations/alias/52617465"></a>
+
 ### `Rate`
+
+**Used by:** [Examples.Core](Examples.Core.md), [Examples.EventsAndProjections](Examples.EventsAndProjections.md)
 
 **Base type:** `Decimal`
 
@@ -166,7 +198,11 @@
 
 ## Errors
 
+<a id="/declarations/error/436c616d704572726f72"></a>
+
 ### `ClampError`
+
+**Used by:** [Examples.FunctionImports](Examples.FunctionImports.md)
 
 - **`BoundsCrossed`**
 

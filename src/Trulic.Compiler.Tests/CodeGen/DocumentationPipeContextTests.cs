@@ -45,8 +45,8 @@ public class DocumentationPipeContextTests
         var json = DocumentationJsonEmitter.Emit(docs);
         var md = DocumentationMarkdownEmitter.Emit(docs, docs.Modules.Single());
         var html = MarkdownHtml.Render(md, new(_ => null));
-        Assert.Equal(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "CodeGen/Fixtures/pipe-context.md")).ReplaceLineEndings("\n"), md);
-        Assert.Equal(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "CodeGen/Fixtures/pipe-context.html")).ReplaceLineEndings("\n"), html);
+        Pin("pipe-context.md", md);
+        Pin("pipe-context.html", html);
         Assert.DoesNotContain('\r', md);
         Assert.Equal(json, DocumentationJsonEmitter.Emit(docs));
         Assert.Equal(md, DocumentationMarkdownEmitter.Emit(docs, docs.Modules.Single()));
@@ -56,15 +56,18 @@ public class DocumentationPipeContextTests
     [Fact]
     public void SupplementalConsumers_RenderTheCompleteFrozenModel()
     {
-        var folder = Path.Combine(AppContext.BaseDirectory, "CodeGen/Fixtures");
         var docs = ConsumerModel();
         var json = DocumentationJsonEmitter.Emit(docs);
         var md = DocumentationMarkdownEmitter.Emit(docs, docs.Modules.Single());
-        Assert.Equal(File.ReadAllText(Path.Combine(folder, "pipe-consumers.md")).ReplaceLineEndings("\n"), md);
-        Assert.Equal(File.ReadAllText(Path.Combine(folder, "pipe-consumers.html")).ReplaceLineEndings("\n"), MarkdownHtml.Render(md, new(_ => null)));
+        Pin("pipe-consumers.md", md);
+        Pin("pipe-consumers.html", MarkdownHtml.Render(md, new(_ => null)));
         Assert.DoesNotContain('\r', md);
         Assert.Equal(json, DocumentationJsonEmitter.Emit(docs));
     }
+
+    private static void Pin(string name, string text) => GoldenFile.AssertMatches(
+        Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests", "CodeGen", "Fixtures", name), text,
+        "The complete pipe-context page differs.");
 
     internal static DocSystem ConsumerModel()
     {

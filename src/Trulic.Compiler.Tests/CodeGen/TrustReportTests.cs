@@ -248,17 +248,31 @@ public class TrustReportTests
 
             _Implemented by: `Host.impl.cs`_
 
+            **Used by (imports):** [Test.Domain](Test.Domain.md)
+
             ## Functions
 
-            ### `public extern Stamp(text: String): String`
+            <a id="/declarations/function/5374616d70"></a>
+
+            ### `public extern Stamp`(text: `String`): `String`
 
             **Trusted because:** the host appends a fixed | suffix
 
             **Rejects:** `ExternFault`
 
-            ### `public extern Raw(text: String): String`
+            **Used by:** [Test.Domain](Test.Domain.md)
+
+            **Called by:** [Test.Domain.Signed](Test.Domain.md#/declarations/function/5369676e6564)
+
+            <a id="/declarations/function/526177"></a>
+
+            ### `public extern Raw`(text: `String`): `String`
 
             **Rejects:** `ExternFault`
+
+            **Used by:** [Test.Domain](Test.Domain.md)
+
+            **Called by:** [Test.Domain.Both](Test.Domain.md#/declarations/function/426f7468), [Test.Domain.Unsigned](Test.Domain.md#/declarations/function/556e7369676e6564)
 
             ## Trust
 
@@ -292,7 +306,9 @@ public class TrustReportTests
 
             ## Functions
 
-            ### `public extern Raw(text: String): String`
+            <a id="/declarations/function/526177"></a>
+
+            ### `public extern Raw`(text: `String`): `String`
 
             **Rejects:** `ExternFault`
 

@@ -13,7 +13,9 @@ _Implemented by: `Encoding.impl.cs`_
 
 ## Functions
 
-### `public extern ToHex(data: Bytes): String`
+<a id="/declarations/function/546f486578"></a>
+
+### `public extern ToHex`(data: `Bytes`): `String`
 
 Converts bytes to hexadecimal string (lowercase).
 Used for checksums, binary data display, and debugging.
@@ -28,7 +30,9 @@ Used for checksums, binary data display, and debugging.
   - `Bytes.Empty` == ""
   - `Bytes.FromString("abc")` == "616263"
 
-### `public extern FromHex(text: String): Result<Bytes, EncodingError>`
+<a id="/declarations/function/46726f6d486578"></a>
+
+### `public extern FromHex`(text: `String`): Result<Bytes, [EncodingError](Standard.Encoding.md#/declarations/error/456e636f64696e674572726f72)>
 
 Converts hexadecimal string to bytes.
 Accepts both lowercase and uppercase hex.
@@ -44,7 +48,9 @@ Returns error for invalid hex characters or odd-length strings.
   - `"616263"` == Bytes.FromString("abc")
   - `"0g"` rejects EncodingError.InvalidHexCharacter
 
-### `public extern ToBase64(data: Bytes): String`
+<a id="/declarations/function/546f426173653634"></a>
+
+### `public extern ToBase64`(data: `Bytes`): `String`
 
 Converts bytes to Base64 string.
 Uses standard Base64 alphabet with padding.
@@ -59,7 +65,9 @@ Uses standard Base64 alphabet with padding.
   - `Bytes.Empty` == ""
   - `Bytes.FromString("abc")` == "YWJj"
 
-### `public extern FromBase64(text: String): Result<Bytes, EncodingError>`
+<a id="/declarations/function/46726f6d426173653634"></a>
+
+### `public extern FromBase64`(text: `String`): Result<Bytes, [EncodingError](Standard.Encoding.md#/declarations/error/456e636f64696e674572726f72)>
 
 Converts Base64 string to bytes.
 Accepts standard Base64 with or without padding.
@@ -79,7 +87,9 @@ or wrong padding counts — each with its own variant.
   - `"AAAAA"` rejects EncodingError.InvalidBase64Length
   - `"AA="` rejects EncodingError.InvalidBase64Padding
 
-### `public extern ToUtf8(text: String): Bytes`
+<a id="/declarations/function/546f55746638"></a>
+
+### `public extern ToUtf8`(text: `String`): `Bytes`
 
 Converts string to UTF-8 bytes.
 All valid Unicode strings can be encoded.
@@ -95,7 +105,9 @@ All valid Unicode strings can be encoded.
   - `"abc"` == Bytes.FromHex("616263")
   - `"é"` == Bytes.FromHex("c3a9")
 
-### `public extern FromUtf8(data: Bytes): Result<String, EncodingError>`
+<a id="/declarations/function/46726f6d55746638"></a>
+
+### `public extern FromUtf8`(data: `Bytes`): Result<String, [EncodingError](Standard.Encoding.md#/declarations/error/456e636f64696e674572726f72)>
 
 Converts UTF-8 bytes to string.
 Returns error for invalid UTF-8 byte sequences.
@@ -112,17 +124,19 @@ Returns error for invalid UTF-8 byte sequences.
 
 ## Errors
 
+<a id="/declarations/error/456e636f64696e674572726f72"></a>
+
 ### `EncodingError`
 
 Errors that can occur during encoding/decoding operations.
 
-- **`InvalidHexCharacter`(Position: Integer, Character: String)** — Invalid hexadecimal character encountered
-- **`InvalidHexLength`(Length: Integer)** — Hexadecimal string has odd length (must be even)
-- **`InvalidBase64Character`(Position: Integer, Character: String)** — Invalid Base64 character encountered
-- **`InvalidBase64Length`(Length: Integer)** — Base64 data length is structurally impossible (data length ≡ 1 mod 4)
-- **`InvalidBase64Padding`(Expected: Integer, Actual: Integer)** — Base64 padding count does not match the data length
-- **`InvalidUtf8Sequence`(Position: Integer)** — Invalid UTF-8 byte sequence
-- **`Unexpected`(Extern: String, ExceptionType: String, Detail: String)** _(injected)_
+- **`InvalidHexCharacter`(Position: `Integer`, Character: `String`)** — Invalid hexadecimal character encountered
+- **`InvalidHexLength`(Length: `Integer`)** — Hexadecimal string has odd length (must be even)
+- **`InvalidBase64Character`(Position: `Integer`, Character: `String`)** — Invalid Base64 character encountered
+- **`InvalidBase64Length`(Length: `Integer`)** — Base64 data length is structurally impossible (data length ≡ 1 mod 4)
+- **`InvalidBase64Padding`(Expected: `Integer`, Actual: `Integer`)** — Base64 padding count does not match the data length
+- **`InvalidUtf8Sequence`(Position: `Integer`)** — Invalid UTF-8 byte sequence
+- **`Unexpected`(Extern: `String`, ExceptionType: `String`, Detail: `String`)** _(injected)_
 
 ## Module evidence
 

@@ -48,14 +48,15 @@ public sealed class DocumentationObligationPresentationTests
         if (surface == "markdown")
         {
             var markdown = DocRender.Markdown(module);
-            var start = markdown.IndexOf("### `pure F(", StringComparison.Ordinal);
-            var end = markdown.IndexOf("### `pure Caller(", start, StringComparison.Ordinal);
-            var expected = "### `pure F(n: Integer): Integer`\n\n"
-                + (rejects ? "**Rejects:** `E`\n\n" : "")
+            var start = markdown.IndexOf("<a id=\"/declarations/function/46\"></a>", StringComparison.Ordinal);
+            var end = markdown.IndexOf("<a id=\"/declarations/function/43616c6c6572\"></a>", start, StringComparison.Ordinal);
+            var expected = "<a id=\"/declarations/function/46\"></a>\n\n### `pure F`(n: `Integer`): `Integer`\n\n"
+                + (rejects ? "**Rejects:** [E](Test.Presentation.md#/declarations/error/45)\n\n" : "")
                 // #1384: the rule, above the rows.
                 + (rejects
                     ? "**Rule:**\n\n<details><summary>Source</summary>\n\n```trulic\n{\n    if (n < 0) {\n        reject E.No;\n    }\n    return n;\n}\n```\n\n</details>\n\n"
                     : "**Rule:** `n`\n\n")
+                + (!rejects ? "**Called by:** [Test.Presentation.Caller](Test.Presentation.md#/declarations/function/43616c6c6572)\n\n" : "")
                 + (rows.Length > 0 ? "**Verified behaviors:**\n\n- **own** _[not run]_\n"
                     + (happy ? "  - `1` == 1\n" : "")
                     + (rejection == "demonstrated" ? "  - `-1` rejects E.No\n" : "") + "\n" : "");

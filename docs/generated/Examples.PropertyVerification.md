@@ -22,7 +22,9 @@
 
 ## Functions
 
-### `pure Double(n: Integer): Integer`
+<a id="/declarations/function/446f75626c65"></a>
+
+### `pure Double`(n: `Integer`): `Integer`
 
 Doubling is the same as adding a number to itself --- a linear
 identity SMT discharges in microseconds. The `where` bound is
@@ -47,7 +49,9 @@ Bounding the domain proves both the identity and that no defect is reachable.
 
 **Mutation:** 1 variants · 1 by rows
 
-### `pure Sum(a: Amount, b: Amount): Rational`
+<a id="/declarations/function/53756d"></a>
+
+### `pure Sum`(a: [Amount](Examples.PropertyVerification.md#/declarations/alias/416d6f756e74), b: [Amount](Examples.PropertyVerification.md#/declarations/alias/416d6f756e74)): `Rational`
 
 Exact addition commutes and preserves every supplied Decimal digit.
 The result remains Rational until an explicit representation conversion.
@@ -70,7 +74,9 @@ The result remains Rational until an explicit representation conversion.
 
 **Mutation:** 1 variants · 1 by rows
 
-### `pure Abs(n: Integer): Integer`
+<a id="/declarations/function/416273"></a>
+
+### `pure Abs`(n: `Integer`): `Integer`
 
 `where` narrows the universe the claim quantifies over: a
 non-negative input must pass through `Abs` unchanged. The
@@ -107,7 +113,9 @@ quantify over a type that isn't a parameter of the function.
 
 **Mutation:** 2 variants · 1 by rows · 1 equivalent (Z3)
 
-### `pure ApplyDiscount(amount: Decimal, rate: Decimal): Rational`
+<a id="/declarations/function/4170706c79446973636f756e74"></a>
+
+### `pure ApplyDiscount`(amount: `Decimal`, rate: `Decimal`): `Rational`
 
 A discount never inflates a non-negative amount when the rate sits
 in `[0.0, 1.0]`. Z3 proves both claims here. Had it refused one,
@@ -135,6 +143,8 @@ surfaces on reruns.
 
 ## Types
 
+<a id="/declarations/alias/416d6f756e74"></a>
+
 ### `Amount`
 
 A ledger input amount. The type check states its accepted range.
@@ -160,6 +170,8 @@ domain check before it can become another Amount.
 - checks: 4 outcomes · 4 by rows · CC 3; mutation: 5 variants · 3 by rows · 2 by defect
 
 ## Errors
+
+<a id="/declarations/error/416d6f756e744572726f72"></a>
 
 ### `AmountError`
 

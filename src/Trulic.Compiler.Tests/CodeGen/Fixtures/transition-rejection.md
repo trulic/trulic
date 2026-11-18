@@ -2,7 +2,9 @@
 
 ## Functions
 
-### `pure Bad(pin: Integer): Boolean`
+<a id="/declarations/function/426164"></a>
+
+### `pure Bad`(pin: `Integer`): `Boolean`
 
 **Rule:** `true`
 
@@ -18,6 +20,8 @@
 | `@Secret` | yes | Logging |
 
 ## Unions
+
+<a id="/declarations/union/446f6f72"></a>
 
 ### `Door`
 
@@ -54,9 +58,11 @@ flowchart LR
 
 ## Errors
 
+<a id="/declarations/error/4661756c74"></a>
+
 ### `Fault`
 
-- **`Bad`(N: Integer)**
+- **`Bad`(N: `Integer`)**
 
 ## Trust
 

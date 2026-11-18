@@ -111,11 +111,11 @@ internal sealed class MemberTypeScope(
 
         var declaringOwner = VariantDomains.TypeDeclaringModule(
             consumer, ownerTypeName!, moduleLookup);
-        return declaringOwner is null || Agree(declaringOwner, consumer, typeName);
+        return declaringOwner is not null ? Agree(declaringOwner, consumer, typeName)
+            : SymbolTable.IsBuiltInTypeName(ownerTypeName!, includeErrorTypes: true)
+              && !VariantDomains.BindsTypeName(consumer, ownerTypeName!, moduleLookup);
     }
 
     private bool Agree(ModuleDecl declaringOwner, ModuleDecl consumer, string typeName) =>
-        ReferenceEquals(
-            VariantDomains.TypeDeclaringModule(declaringOwner, typeName, moduleLookup!),
-            VariantDomains.TypeDeclaringModule(consumer, typeName, moduleLookup!));
+        VariantDomains.SameTypeOwner(declaringOwner, consumer, typeName, moduleLookup!);
 }

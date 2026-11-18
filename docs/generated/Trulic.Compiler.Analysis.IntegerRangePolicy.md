@@ -10,7 +10,9 @@
 
 ## Functions
 
-### `pure Judge(outsideHostRange: Boolean, deadBoundary: Boolean): RangeJudgment`
+<a id="/declarations/function/4a75646765"></a>
+
+### `pure Judge`(outsideHostRange: `Boolean`, deadBoundary: `Boolean`): [RangeJudgment](Trulic.Compiler.Analysis.IntegerRangePolicy.md#/declarations/union/52616e67654a7564676d656e74)
 
 One range: Integer is the only whole number and runs as a long
 (ADR-0008, ADR-0038), so a literal past it is unrepresentable, and a
@@ -37,6 +39,8 @@ representable literal can only make a boundary comparison dead.
 **Mutation:** 4 variants · 4 by rows
 
 ## Unions
+
+<a id="/declarations/union/52616e67654a7564676d656e74"></a>
 
 ### `RangeJudgment`
 

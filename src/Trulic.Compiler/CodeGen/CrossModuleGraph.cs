@@ -3,15 +3,7 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
 
-/// <summary>
-/// Builds a repo-wide cross-module type reference graph for inclusion in the
-/// documentation JSON artifact. The graph answers "which modules reference
-/// symbol X?" without requiring a renderer to re-parse source or re-run
-/// semantic analysis. Scope: cross-module type references only — function
-/// calls would require full name resolution to distinguish a module prefix
-/// from a union-variant accessor (e.g. <c>OrderStatus.Draft</c>), so that
-/// slice of the graph is deliberately deferred.
-/// </summary>
+/// <summary>Cross-module type references resolved in the scope of each occurrence.</summary>
 internal static class CrossModuleGraph
 {
     /// <summary>One edge in the reference graph: a symbol (defined in one
@@ -42,18 +34,6 @@ internal static class CrossModuleGraph
     /// </remarks>
     internal static IReadOnlyList<ReferenceEdge> Build(IReadOnlyList<ModuleDecl> modules)
     {
-        // Repo-wide index: every declared referenceable type (aliases,
-        // traits, unions, errors, shapes, entities) mapped back to the
-        // module that declares it. Built by walking the ASTs directly so
-        // this is independent of the analyzer's per-module symbol
-        // tables. Name collisions across modules would have been flagged
-        // as diagnostics earlier in the pipeline; last-writer-wins is a
-        // tolerant fallback that still produces a valid-shaped artifact.
-        var symbolToModule = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var module in modules)
-            foreach (var name in CollectDeclaredTypeNames(module))
-                symbolToModule[name] = module.Name;
-
         // A transitions block's heads and sources name a type case by its
         // type (#1241, D8), which only the union that lists it tells from a
         // variant: that union is the one the name reaches from the module, by
@@ -71,15 +51,17 @@ internal static class CrossModuleGraph
 
         foreach (var module in modules)
         {
+            var analysis = ModuleAnalysis.Build(module, modules);
             UnionDecl? UnionNamed(string name) => TransitionOwnership.UnionNamed(module, name, moduleLookup)?.Union;
-            foreach (var name in CollectReferencedTypeNames(module, scope, UnionNamed).Distinct(StringComparer.Ordinal))
+            foreach (var name in CollectReferencedTypeNames(module, scope, UnionNamed))
             {
-                if (!symbolToModule.TryGetValue(name, out var definingModule))
+                if (analysis.VisibleTypeIdentity(name) is not { } declared)
                     continue; // built-in type, unknown, or generic parameter
+                var definingModule = declared.ModuleName;
                 if (string.Equals(definingModule, module.Name, StringComparison.Ordinal))
                     continue; // intra-module reference — not cross-module
 
-                var key = (definingModule, name);
+                var key = (definingModule, declared.Name);
                 if (!edges.TryGetValue(key, out var referrers))
                 {
                     referrers = new SortedSet<string>(StringComparer.Ordinal);
@@ -99,35 +81,7 @@ internal static class CrossModuleGraph
             .ToList();
     }
 
-    /// <summary>Enumerate every type-name *defined* (not referenced) by
-    /// a module. Covers every kind that another module can reference
-    /// through a <see cref="TypeRef"/> or an implement-block trait name.
-    /// <see cref="FunctionDecl"/> is omitted for
-    /// the same reason the reference side is: function-call references
-    /// need name resolution we don't do here.</summary>
-    private static IEnumerable<string> CollectDeclaredTypeNames(ModuleDecl module)
-    {
-        foreach (var decl in module.Declarations)
-        {
-            switch (decl)
-            {
-                case TypeAliasDecl t: yield return t.Name; break;
-                case TraitDecl tr: yield return tr.Name; break;
-                case UnionDecl u: yield return u.Name; break;
-                case EnumDecl en: yield return en.Name; break;
-                case ErrorDecl e: yield return e.Name; break;
-                case ShapeDecl s: yield return s.Name; break;
-                case EntityDecl en: yield return en.Name; break;
-            }
-        }
-    }
-
-    /// <summary>Enumerate every type-name token referenced by a module's
-    /// declarations. Generic arguments are flattened
-    /// (<c>List&lt;Order&gt;</c> yields both <c>List</c> and <c>Order</c>),
-    /// so downstream resolution can drop built-ins and generic containers
-    /// without extra logic here.</summary>
-    private static IEnumerable<string> CollectReferencedTypeNames(
+    private static IEnumerable<TypeRef> CollectReferencedTypeNames(
         ModuleDecl module, VariantDomains.InjectionScope scope, Func<string, UnionDecl?> unionNamed)
     {
         foreach (var decl in module.Declarations)
@@ -146,7 +100,7 @@ internal static class CrossModuleGraph
                 case TypeAliasDecl t:
                     foreach (var n in FlattenTypeRef(t.BaseType)) yield return n;
                     foreach (var check in t.Checks)
-                        if (RejectedErrorOwner(check.RejectsExpr) is { } owner) yield return owner;
+                        if (RejectedErrorOwner(check.RejectsExpr) is { } owner) yield return TypeRef.Simple(owner);
                     break;
                 case TraitDecl tr:
                     foreach (var f in tr.Fields)
@@ -198,7 +152,7 @@ internal static class CrossModuleGraph
     /// other inputs it takes the block's lists, not the block: this helper
     /// lowers a shape and an entity alike, and a node parameter would make it
     /// a co-lowered witness of the two (CoLoweredKindConvergenceTests).</summary>
-    private static IEnumerable<string> CollectFromShapeOrEntity(
+    private static IEnumerable<TypeRef> CollectFromShapeOrEntity(
         IReadOnlyList<FieldDecl> fields,
         IReadOnlyList<TypeRef> traitImpls,
         IReadOnlyList<ImplementBlock> implementBlocks,
@@ -212,7 +166,7 @@ internal static class CrossModuleGraph
         foreach (var t in traitImpls)
             foreach (var n in FlattenTypeRef(t)) yield return n;
         foreach (var b in implementBlocks)
-            yield return b.TraitName;
+            yield return TypeRef.Simple(b.TraitName);
         var states = fields.FirstOrDefault(f => f.Name == targetField) is { } target
             ? unionNamed(target.Type.Name)
             : null;
@@ -232,7 +186,7 @@ internal static class CrossModuleGraph
     /// <see cref="TransitionArrow.Inherited"/>) are the union's module's
     /// references, not the block's.
     /// </summary>
-    private static IEnumerable<string> CollectFromTransitions(
+    private static IEnumerable<TypeRef> CollectFromTransitions(
         IReadOnlyList<TransitionEntry> entries,
         IReadOnlyList<HandlesGroup> handles,
         UnionDecl? states,
@@ -261,7 +215,7 @@ internal static class CrossModuleGraph
 
     /// <summary>The type cases of <paramref name="states"/> the sources of
     /// <paramref name="arrows"/> name, the block's own arrows only.</summary>
-    private static IEnumerable<string> SourceTypeCases(IReadOnlyList<TransitionArrow> arrows, UnionDecl? states) =>
+    private static IEnumerable<TypeRef> SourceTypeCases(IReadOnlyList<TransitionArrow> arrows, UnionDecl? states) =>
         arrows.Where(arrow => !arrow.Inherited)
             .SelectMany(arrow => arrow.SourceVariants)
             .Select(name => TypeCaseNamed(states, name))
@@ -284,9 +238,9 @@ internal static class CrossModuleGraph
         _ => null,
     };
 
-    private static IEnumerable<string> FlattenTypeRef(TypeRef type)
+    private static IEnumerable<TypeRef> FlattenTypeRef(TypeRef type)
     {
-        yield return type.Name;
+        yield return type;
         foreach (var arg in type.TypeArgs)
             foreach (var n in FlattenTypeRef(arg))
                 yield return n;

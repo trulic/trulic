@@ -8,7 +8,9 @@
 
 ## Functions
 
-### `pure CanCancel(status: OrderStatus): Boolean`
+<a id="/declarations/function/43616e43616e63656c"></a>
+
+### `pure CanCancel`(status: [OrderStatus](Test.FullCoverage.md#/declarations/union/4f72646572537461747573)): `Boolean`
 
 Returns whether an order can still be cancelled.
 
@@ -30,14 +32,16 @@ _No run joined these cases to examples._
   - `OrderStatus.Draft` == true
   - `OrderStatus.Paid` == false
 
-### `contextual SubmitOrder(order: Order): Order`
+<a id="/declarations/function/5375626d69744f72646572"></a>
+
+### `contextual SubmitOrder`(order: [Order](Test.FullCoverage.md#/declarations/entity/4f72646572)): [Order](Test.FullCoverage.md#/declarations/entity/4f72646572)
 
 Records the submission of a draft order by emitting a tracking event.
 The Status change itself goes through the Confirm transition — a direct
 `with { Status: … }` write is rejected (TRULIC2092) because Status is
 governed by the transitions block.
 
-**Rejects:** `OrderError`
+**Rejects:** [OrderError](Test.FullCoverage.md#/declarations/error/4f726465724572726f72)
 
 **Uses capabilities:** `Moment`
 
@@ -50,7 +54,9 @@ governed by the transitions block.
 
 _No run joined these cases to examples._
 
-### `pure AnonymizeEmail(email: @PII String): @Public String`
+<a id="/declarations/function/416e6f6e796d697a65456d61696c"></a>
+
+### `pure AnonymizeEmail`(email: @PII `String`): @Public `String`
 
 Strips personal data; the return contract proves the output is clean.
 
@@ -72,6 +78,8 @@ Strips personal data; the return contract proves the output is clean.
 
 ## Types
 
+<a id="/declarations/alias/4d6f6e6579"></a>
+
 ### `Money`
 
 Non-negative monetary amount.
@@ -81,6 +89,8 @@ Non-negative monetary amount.
 **Constraints:**
 
 - `value >= 0.0` rejects `InvalidMoney("must be non-negative")` — orders can't be negative
+
+<a id="/declarations/alias/5175616e74697479"></a>
 
 ### `Quantity`
 
@@ -98,15 +108,19 @@ Non-negative monetary amount.
 
 ## Traits
 
+<a id="/declarations/trait/42696c6c61626c65"></a>
+
 ### `Billable`
 
 Anything priceable carries a monetary total.
 
 | Field | Type |
 |-------|------|
-| `Total` | `Money` |
+| `Total` | [Money](Test.FullCoverage.md#/declarations/alias/4d6f6e6579) |
 
 ## Unions
+
+<a id="/declarations/union/4f72646572537461747573"></a>
 
 ### `OrderStatus`
 
@@ -115,24 +129,32 @@ Possible lifecycle states of an order.
 - **`Draft`** — Customer is still editing.
 - **`Confirmed`** — Order has been confirmed but not yet paid.
 - **`Paid`**
-- **`Cancelled`(Reason: String)**
+- **`Cancelled`(Reason: `String`)**
+
+<a id="/declarations/union/4f726465724576656e74"></a>
 
 ### `OrderEvent`
 
-- **`OrderPlaced`(OrderId: Uuid)**
+- **`OrderPlaced`(OrderId: `Uuid`)**
+
+<a id="/declarations/union/41756469744576656e74"></a>
 
 ### `AuditEvent`
 
-- **`CustomerContacted`(OrderId: Uuid, @PII Email: String)** — Records contact with a customer; the address legitimately carries PII.
+- **`CustomerContacted`(OrderId: `Uuid`, @PII Email: `String`)** — Records contact with a customer; the address legitimately carries PII.
 
 ## Errors
 
+<a id="/declarations/error/4f726465724572726f72"></a>
+
 ### `OrderError`
 
-- **`InvalidStateTransition`(From: String, To: String)** — Tried to move between states the lifecycle forbids.
-- **`InvalidAmount`(Expected: Money, Received: Money)**
+- **`InvalidStateTransition`(From: `String`, To: `String`)** — Tried to move between states the lifecycle forbids.
+- **`InvalidAmount`(Expected: [Money](Test.FullCoverage.md#/declarations/alias/4d6f6e6579), Received: [Money](Test.FullCoverage.md#/declarations/alias/4d6f6e6579))**
 
 ## Shapes
+
+<a id="/declarations/shape/4c696e654974656d"></a>
 
 ### `LineItem`
 
@@ -143,7 +165,7 @@ A line item in a cart.
 | Field | Type | Tags | Description |
 |-------|------|------|-------------|
 | `Sku` | `String` | — | Stock keeping unit |
-| `Quantity` | `Quantity` | — | — |
+| `Quantity` | [Quantity](Test.FullCoverage.md#/declarations/alias/5175616e74697479) | — | — |
 | `ReservationToken` | `String` | `@Secret` | Reservation token — never rendered in docs. |
 
 **Example `Standard`**
@@ -154,19 +176,23 @@ Quantity: 2
 ReservationToken: [redacted]
 ```
 
+<a id="/declarations/shape/496e766f696365"></a>
+
 ### `Invoice`
 
 Satisfies Billable through a field alias.
 
-**Implements:** `Billable`
+**Implements:** [Billable](Test.FullCoverage.md#/declarations/trait/42696c6c61626c65)
 
 | Field | Type |
 |-------|------|
-| `GrandTotal` | `Money` |
+| `GrandTotal` | [Money](Test.FullCoverage.md#/declarations/alias/4d6f6e6579) |
 
 **Trait mappings:**
 
 - `Billable.Total` ← `GrandTotal`
+
+<a id="/declarations/shape/4f72646572436f756e74"></a>
 
 ### `OrderCount`
 
@@ -189,18 +215,20 @@ Satisfies Billable through a field alias.
 
 ## Entities
 
+<a id="/declarations/entity/4f72646572"></a>
+
 ### `Order`
 
-**Implements:** `Billable`
+**Implements:** [Billable](Test.FullCoverage.md#/declarations/trait/42696c6c61626c65)
 
 **Identity:** `Id`
 
 | Field | Type |
 |-------|------|
 | `Id` | `Uuid` |
-| `Status` | `OrderStatus` |
-| `Total` | `Money` |
-| `Items` | `List<LineItem>` |
+| `Status` | [OrderStatus](Test.FullCoverage.md#/declarations/union/4f72646572537461747573) |
+| `Total` | [Money](Test.FullCoverage.md#/declarations/alias/4d6f6e6579) |
+| `Items` | List<[LineItem](Test.FullCoverage.md#/declarations/shape/4c696e654974656d)> |
 
 **Example `Draft`**
 

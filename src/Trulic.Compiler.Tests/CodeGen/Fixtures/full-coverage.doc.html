@@ -57,7 +57,8 @@ with its docs, fields, and verify assertions intact.</p>
 </blockquote>
 <h2>Functions</h2>
 <div class="decl" id="d-Test.FullCoverage.CanCancel" data-name="cancancel" data-reqs="spec-cancel-001 spec-cancel-002">
-<h3><code>pure CanCancel(status: OrderStatus): Boolean</code></h3>
+<p><a id="m-Test.FullCoverage/declarations/function/43616e43616e63656c"></a></p>
+<h3><code>pure CanCancel</code>(status: <a href="#m-Test.FullCoverage/declarations/union/4f72646572537461747573">OrderStatus</a>): <code>Boolean</code></h3>
 <p>Returns whether an order can still be cancelled.</p>
 <p><strong>Fulfills:</strong> <code>SPEC-CANCEL-001</code>, <code>SPEC-CANCEL-002</code></p>
 <p><strong>Rule:</strong> cases of <code>status</code></p>
@@ -83,12 +84,13 @@ with its docs, fields, and verify assertions intact.</p>
 </ul>
 </div>
 <div class="decl" id="d-Test.FullCoverage.SubmitOrder" data-name="submitorder" data-missing="obligations invalidstatetransition">
-<h3><code>contextual SubmitOrder(order: Order): Order</code></h3>
+<p><a id="m-Test.FullCoverage/declarations/function/5375626d69744f72646572"></a></p>
+<h3><code>contextual SubmitOrder</code>(order: <a href="#m-Test.FullCoverage/declarations/entity/4f72646572">Order</a>): <a href="#m-Test.FullCoverage/declarations/entity/4f72646572">Order</a></h3>
 <p>Records the submission of a draft order by emitting a tracking event.
 The Status change itself goes through the Confirm transition — a direct
 <code>with { Status: … }</code> write is rejected (TRULIC2092) because Status is
 governed by the transitions block.</p>
-<p><strong>Rejects:</strong> <code>OrderError</code></p>
+<p><strong>Rejects:</strong> <a href="#m-Test.FullCoverage/declarations/error/4f726465724572726f72">OrderError</a></p>
 <p><strong>Uses capabilities:</strong> <code>Moment</code></p>
 <p><strong>Rule:</strong> cases of <code>order.Status</code></p>
 <table>
@@ -103,7 +105,8 @@ governed by the transitions block.</p>
 <p><em>No run joined these cases to examples.</em></p>
 </div>
 <div class="decl" id="d-Test.FullCoverage.AnonymizeEmail" data-name="anonymizeemail" data-tags="pii public">
-<h3><code>pure AnonymizeEmail(email: @PII String): @Public String</code></h3>
+<p><a id="m-Test.FullCoverage/declarations/function/416e6f6e796d697a65456d61696c"></a></p>
+<h3><code>pure AnonymizeEmail</code>(email: @PII <code>String</code>): @Public <code>String</code></h3>
 <p>Strips personal data; the return contract proves the output is clean.</p>
 <p><strong>Rule:</strong> <code>"REDACTED"</code></p>
 <p><strong>Verified behaviors:</strong></p>
@@ -129,6 +132,7 @@ governed by the transitions block.</p>
 </table>
 <h2>Types</h2>
 <div class="decl" id="d-Test.FullCoverage.Money" data-name="money">
+<p><a id="m-Test.FullCoverage/declarations/alias/4d6f6e6579"></a></p>
 <h3><code>Money</code></h3>
 <p>Non-negative monetary amount.</p>
 <p><strong>Base type:</strong> <code>Decimal</code></p>
@@ -138,6 +142,7 @@ governed by the transitions block.</p>
 </ul>
 </div>
 <div class="decl" id="d-Test.FullCoverage.Quantity" data-name="quantity" data-reqs="spec-qty-001">
+<p><a id="m-Test.FullCoverage/declarations/alias/5175616e74697479"></a></p>
 <h3><code>Quantity</code></h3>
 <p><strong>Base type:</strong> <code>Integer</code></p>
 <p><strong>Constraints:</strong></p>
@@ -156,6 +161,7 @@ governed by the transitions block.</p>
 </div>
 <h2>Traits</h2>
 <div class="decl" id="d-Test.FullCoverage.Billable" data-name="billable">
+<p><a id="m-Test.FullCoverage/declarations/trait/42696c6c61626c65"></a></p>
 <h3><code>Billable</code></h3>
 <p>Anything priceable carries a monetary total.</p>
 <table>
@@ -163,43 +169,48 @@ governed by the transitions block.</p>
 <tr><th>Field</th><th>Type</th></tr>
 </thead>
 <tbody>
-<tr><td><code>Total</code></td><td><code>Money</code></td></tr>
+<tr><td><code>Total</code></td><td><a href="#m-Test.FullCoverage/declarations/alias/4d6f6e6579">Money</a></td></tr>
 </tbody>
 </table>
 </div>
 <h2>Unions</h2>
 <div class="decl" id="d-Test.FullCoverage.OrderStatus" data-name="orderstatus">
+<p><a id="m-Test.FullCoverage/declarations/union/4f72646572537461747573"></a></p>
 <h3><code>OrderStatus</code></h3>
 <p>Possible lifecycle states of an order.</p>
 <ul>
 <li><strong><code>Draft</code></strong> — Customer is still editing.</li>
 <li><strong><code>Confirmed</code></strong> — Order has been confirmed but not yet paid.</li>
 <li><strong><code>Paid</code></strong></li>
-<li><strong><code>Cancelled</code>(Reason: String)</strong></li>
+<li><strong><code>Cancelled</code>(Reason: <code>String</code>)</strong></li>
 </ul>
 </div>
 <div class="decl" id="d-Test.FullCoverage.OrderEvent" data-name="orderevent">
+<p><a id="m-Test.FullCoverage/declarations/union/4f726465724576656e74"></a></p>
 <h3><code>OrderEvent</code></h3>
 <ul>
-<li><strong><code>OrderPlaced</code>(OrderId: Uuid)</strong></li>
+<li><strong><code>OrderPlaced</code>(OrderId: <code>Uuid</code>)</strong></li>
 </ul>
 </div>
 <div class="decl" id="d-Test.FullCoverage.AuditEvent" data-name="auditevent" data-tags="pii">
+<p><a id="m-Test.FullCoverage/declarations/union/41756469744576656e74"></a></p>
 <h3><code>AuditEvent</code></h3>
 <ul>
-<li><strong><code>CustomerContacted</code>(OrderId: Uuid, @PII Email: String)</strong> — Records contact with a customer; the address legitimately carries PII.</li>
+<li><strong><code>CustomerContacted</code>(OrderId: <code>Uuid</code>, @PII Email: <code>String</code>)</strong> — Records contact with a customer; the address legitimately carries PII.</li>
 </ul>
 </div>
 <h2>Errors</h2>
 <div class="decl" id="d-Test.FullCoverage.OrderError" data-name="ordererror">
+<p><a id="m-Test.FullCoverage/declarations/error/4f726465724572726f72"></a></p>
 <h3><code>OrderError</code></h3>
 <ul>
-<li><strong><code>InvalidStateTransition</code>(From: String, To: String)</strong> — Tried to move between states the lifecycle forbids.</li>
-<li><strong><code>InvalidAmount</code>(Expected: Money, Received: Money)</strong></li>
+<li><strong><code>InvalidStateTransition</code>(From: <code>String</code>, To: <code>String</code>)</strong> — Tried to move between states the lifecycle forbids.</li>
+<li><strong><code>InvalidAmount</code>(Expected: <a href="#m-Test.FullCoverage/declarations/alias/4d6f6e6579">Money</a>, Received: <a href="#m-Test.FullCoverage/declarations/alias/4d6f6e6579">Money</a>)</strong></li>
 </ul>
 </div>
 <h2>Shapes</h2>
 <div class="decl" id="d-Test.FullCoverage.LineItem" data-name="lineitem" data-tags="owner secret">
+<p><a id="m-Test.FullCoverage/declarations/shape/4c696e654974656d"></a></p>
 <h3><code>LineItem</code></h3>
 <p>A line item in a cart.</p>
 <p><strong>Tags:</strong> <code>@Owner(Team: "Checkout")</code></p>
@@ -209,7 +220,7 @@ governed by the transitions block.</p>
 </thead>
 <tbody>
 <tr><td><code>Sku</code></td><td><code>String</code></td><td>—</td><td>Stock keeping unit</td></tr>
-<tr><td><code>Quantity</code></td><td><code>Quantity</code></td><td>—</td><td>—</td></tr>
+<tr><td><code>Quantity</code></td><td><a href="#m-Test.FullCoverage/declarations/alias/5175616e74697479">Quantity</a></td><td>—</td><td>—</td></tr>
 <tr><td><code>ReservationToken</code></td><td><code>String</code></td><td><code>@Secret</code></td><td>Reservation token — never rendered in docs.</td></tr>
 </tbody>
 </table>
@@ -221,15 +232,16 @@ ReservationToken: [redacted]
 </pre>
 </div>
 <div class="decl" id="d-Test.FullCoverage.Invoice" data-name="invoice">
+<p><a id="m-Test.FullCoverage/declarations/shape/496e766f696365"></a></p>
 <h3><code>Invoice</code></h3>
 <p>Satisfies Billable through a field alias.</p>
-<p><strong>Implements:</strong> <code>Billable</code></p>
+<p><strong>Implements:</strong> <a href="#m-Test.FullCoverage/declarations/trait/42696c6c61626c65">Billable</a></p>
 <table>
 <thead>
 <tr><th>Field</th><th>Type</th></tr>
 </thead>
 <tbody>
-<tr><td><code>GrandTotal</code></td><td><code>Money</code></td></tr>
+<tr><td><code>GrandTotal</code></td><td><a href="#m-Test.FullCoverage/declarations/alias/4d6f6e6579">Money</a></td></tr>
 </tbody>
 </table>
 <p><strong>Trait mappings:</strong></p>
@@ -238,6 +250,7 @@ ReservationToken: [redacted]
 </ul>
 </div>
 <div class="decl" id="d-Test.FullCoverage.OrderCount" data-name="ordercount" data-reqs="spec-count-001">
+<p><a id="m-Test.FullCoverage/declarations/shape/4f72646572436f756e74"></a></p>
 <h3><code>OrderCount</code></h3>
 <table>
 <thead>
@@ -268,8 +281,9 @@ ReservationToken: [redacted]
 </div>
 <h2>Entities</h2>
 <div class="decl" id="d-Test.FullCoverage.Order" data-name="order" data-reqs="spec-life-001">
+<p><a id="m-Test.FullCoverage/declarations/entity/4f72646572"></a></p>
 <h3><code>Order</code></h3>
-<p><strong>Implements:</strong> <code>Billable</code></p>
+<p><strong>Implements:</strong> <a href="#m-Test.FullCoverage/declarations/trait/42696c6c61626c65">Billable</a></p>
 <p><strong>Identity:</strong> <code>Id</code></p>
 <table>
 <thead>
@@ -277,9 +291,9 @@ ReservationToken: [redacted]
 </thead>
 <tbody>
 <tr><td><code>Id</code></td><td><code>Uuid</code></td></tr>
-<tr><td><code>Status</code></td><td><code>OrderStatus</code></td></tr>
-<tr><td><code>Total</code></td><td><code>Money</code></td></tr>
-<tr><td><code>Items</code></td><td><code>List&lt;LineItem&gt;</code></td></tr>
+<tr><td><code>Status</code></td><td><a href="#m-Test.FullCoverage/declarations/union/4f72646572537461747573">OrderStatus</a></td></tr>
+<tr><td><code>Total</code></td><td><a href="#m-Test.FullCoverage/declarations/alias/4d6f6e6579">Money</a></td></tr>
+<tr><td><code>Items</code></td><td>List&lt;<a href="#m-Test.FullCoverage/declarations/shape/4c696e654974656d">LineItem</a>&gt;</td></tr>
 </tbody>
 </table>
 <p><strong>Example <code>Draft</code></strong></p>

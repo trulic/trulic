@@ -25,8 +25,9 @@ public class DocRowRootDisclosureTests
             """)!;
         Assert.Equal(expected.ToJsonString(), JsonSerializer.SerializeToNode(row, DocJson.Options)!.ToJsonString());
         var page = DocumentationMarkdownEmitter.Emit(docs, docs.Modules.Single());
-        Assert.Equal(File.ReadAllText(Path.Combine(folder, "row-root.md")).ReplaceLineEndings("\n"), page);
-        Assert.Equal(File.ReadAllText(Path.Combine(folder, "row-root.html")).ReplaceLineEndings("\n"), MarkdownHtml.Render(page, new(_ => null)));
+        var goldens = Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests", "CodeGen", "Fixtures");
+        GoldenFile.AssertMatches(Path.Combine(goldens, "row-root.md"), page, "The complete row-root page differs.");
+        GoldenFile.AssertMatches(Path.Combine(goldens, "row-root.html"), MarkdownHtml.Render(page, new(_ => null)), "The complete row-root HTML differs.");
     }
     public static IEnumerable<object[]> CoreCases() => RowRootDisclosureFixture.Cases();
 

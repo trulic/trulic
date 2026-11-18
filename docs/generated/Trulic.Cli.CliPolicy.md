@@ -12,7 +12,9 @@
 
 ## Functions
 
-### `pure NeedsCompileDefault(command: String, buildInvocation: Boolean, requestsHelp: Boolean): Boolean`
+<a id="/declarations/function/4e65656473436f6d70696c6544656661756c74"></a>
+
+### `pure NeedsCompileDefault`(command: `String`, buildInvocation: `Boolean`, requestsHelp: `Boolean`): `Boolean`
 
 Select the build before parsing its options; help remains on the branch.
 
@@ -34,7 +36,9 @@ Select the build before parsing its options; help remains on the branch.
 
 **Mutation:** 5 variants · 5 by rows
 
-### `pure ReportKindOf(name: String): ReportKind`
+<a id="/declarations/function/5265706f72744b696e644f66"></a>
+
+### `pure ReportKindOf`(name: `String`): [ReportKind](Trulic.Cli.CliPolicy.md#/declarations/union/5265706f72744b696e64)
 
 The report kind a `--report` name selects. Names are case-sensitive.
 
@@ -62,7 +66,9 @@ The report kind a `--report` name selects. Names are case-sensitive.
 
 **Mutation:** 5 variants · 5 by rows
 
-### `pure ProofArtifactIsChecked(status: ProofArtifactStatus): Boolean`
+<a id="/declarations/function/50726f6f6641727469666163744973436865636b6564"></a>
+
+### `pure ProofArtifactIsChecked`(status: [ProofArtifactStatus](Trulic.Cli.CliPolicy.md#/declarations/union/50726f6f664172746966616374537461747573)): `Boolean`
 
 Whether the operation produced a proof log that passed inspection and
 the Z3 proof checker. Generation alone cannot satisfy the request.
@@ -90,6 +96,8 @@ the Z3 proof checker. Generation alone cannot satisfy the request.
 
 ## Unions
 
+<a id="/declarations/union/5265706f72744b696e64"></a>
+
 ### `ReportKind`
 
 A `--report <kind>=<path>` kind after vocabulary translation.
@@ -99,6 +107,8 @@ A `--report <kind>=<path>` kind after vocabulary translation.
 - **`Cobertura`** — Cobertura XML of the .trulic lines and decisions the rows exercised.
 - **`Proofs`** — A directory of checked Z3 proof artifacts for the verified proofs.
 - **`Unknown`** — A kind the command does not write. The command line is rejected, because a CI job that asked for an artifact must not get none.
+
+<a id="/declarations/union/50726f6f664172746966616374537461747573"></a>
 
 ### `ProofArtifactStatus`
 
