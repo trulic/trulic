@@ -157,7 +157,7 @@ A source measure of paths that sets no number of rows, with an optional project 
 _Avoid_: TCC (the retired name).
 
 **Forall claim**:
-A universal verification claim, written `verify "label" forall (…) [where …] { … }` on a function. Z3 attempts it first; when Z3 refuses an unsupported expression or exhausts its operational budget, the sampler answers it with randomized inputs. Its badge is one of **Proven**, **Sampled(N)**, **Failed** or **Refused** (#922).
+A universal verification claim, written `verify "label" forall (…) [where …] { … }` on a function. Z3 attempts it first; when Z3 refuses, the sampler answers it with randomized inputs. Its badge is **Proven**, **Sampled(N)**, **Failed**, **Unverified** or **Refused**; see [the discharge states](docs/language-reference.md#693-four-state-outcome).
 _Avoid_: proof, conjecture (removed keywords).
 
 **Proven**:
@@ -187,7 +187,7 @@ A passed verify row whose execution demonstrates an existential claim concretely
 _Avoid_: example, sample, evidence.
 
 **Refused** vs **unverified**:
-Distinct states. **Refused** means the toolchain reached a documented boundary and explicitly declined to discharge the claim (yellow signal in LSP). **Unverified** means the claim has not yet been attempted. Silent fallback between them is not allowed — see the "Refuse Rather Than Pretend" principle.
+Distinct states. **Refused** means the toolchain reached a documented boundary and explicitly declined to discharge the claim (yellow signal in LSP). **Unverified** means the toolchain has no certified answer, including an unattempted claim, an unsupported execution form, or operational loss. An encoder discharge can refuse a form while the public result is Unverified; see [the language reference §6.9.2](docs/language-reference.md#692-discharge). Silent fallback between them is not allowed — see the "Refuse Rather Than Pretend" principle.
 
 **Refusal boundary**:
 The documented line where the encoder declines a claim instead of guessing at it. A refusal is a deliberate position, never an accident: an encoding the solver cannot decide reports **unverified**, which fails the build, so a stated decline is the safer of the two. Widening the boundary is therefore a design act with its own ADR, not a repair.

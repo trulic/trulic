@@ -351,8 +351,11 @@ public class EmissionBoundaryMatchGridTests
     private static IReadOnlyList<string> RuleCodesOf(string source)
     {
         var module = TrulicParser.Parse(source);
+        var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics;
+        Assert.All(diagnostics.Where(d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch),
+            d => Assert.Equal(DiagnosticSeverity.Error, d.Severity));
         var axis = Enum.GetValues<MatchRule>().Select(CodeOf).ToHashSet(StringComparer.Ordinal);
-        return [.. SemanticAnalyzer.Analyze([module]).Diagnostics
+        return [.. diagnostics
             .Select(d => d.Code)
             .Where(axis.Contains)
             .GroupBy(code => code, StringComparer.Ordinal)

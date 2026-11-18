@@ -199,6 +199,7 @@ public class DocsSnippetsCompilationTests
         // in the same file, which is the stronger claim: the section states a
         // fix that this gate re-measures, rather than a refusal nothing reads.
         "docs/planning/unknown-unknowns-audit-2026-09.md#Probe.PureCallsContextual",
+        "docs/planning/unknown-unknowns-audit-2026-09.md#Q3",
     ];
 
     [Fact]
@@ -605,11 +606,9 @@ public class DocsSnippetsCompilationTests
             !s.IsIgnored && s.DemonstratedFailure is null && !s.SkipsVerifyExecution);
 
         Assert.Equal(26, ignored);
-        // 11 since §3.5.3's `Docs.Tally` demonstrated TRULIC2168 beside a row
-        // (#1241, D8).
-        Assert.Equal(12, demonstratesFailure);
+        Assert.Equal(13, demonstratesFailure);
         Assert.Equal(0, optedOut);
-        Assert.Equal(18, checkedOnly);
+        Assert.Equal(17, checkedOnly);
         Assert.Equal(56, unexecuted.Count);
     }
 

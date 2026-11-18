@@ -15,8 +15,8 @@ amended: 2026-10-22
 > removed. A universal claim has one spelling, `verify "label" forall (…) [where
 > …] { … }`, allowed only on a function's `verify` block. Z3 answers it first.
 > Only when Z3 refuses does the sampler answer it, and the refusal still warns
-> (`TRULIC3006`). The claim carries one of four badges: `proven`, `sampled(N)`,
-> `failed` or `refused`. Below, read "`proof`" as the Z3 tier of a `verify …
+> (`TRULIC3006`). Claim badges follow
+> [the language reference §6.9](../language-reference.md#69-universal-claims-verify--forall). Below, read "`proof`" as the Z3 tier of a `verify …
 > forall` claim and "`conjecture`" as the sampler tier that answers after a Z3
 > refusal. The **Axioms** rule now reads: only a `proven` forall claim is
 > asserted as a Z3 axiom. A `sampled(N)` claim is never an axiom, because no
@@ -261,8 +261,9 @@ structural analyzers that ship today:
 - Closed-rejection-set enforcement and syntactic dead variants —
   `ContractValidator`.
 - Variant-coverage match exhaustiveness — `TransitionAnalyzer.CheckMatch`
-  (TRULIC2030). Match exhaustiveness *under guards* fires only when this
-  structural check already passes; it covers the remaining gap.
+  (TRULIC2077, a locked error). The existing guard-cover fragment defers
+  coverage to the proof, including variant coverage; arm typing and
+  reachability still run. See the language reference §4.7.6.
   `MatchArmSubsumption.ClosedByUnguardedArms` is the one definition of "what
   closes a match", and the VC is raised only for a match it does not close —
   so a structurally derived cover leaves no obligation for this tier. A

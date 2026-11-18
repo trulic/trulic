@@ -203,7 +203,7 @@ public sealed class RejectionHeadFamilyGridTests : IDisposable
             caller = $"\npure C(x: Integer): Integer\n{(several ? $"  rejects {clause}\n" : "")}"
                 + $"  verify \"c\" {{\n    (1) == 1\n    (-1) == {(head.ArmValue == "at" ? "-1" : "0")}\n"
                 + (several ? extraRows : "")
-                + $"  }}\n{{\n  return match F(x) {{\n    {head.Arm} => {head.ArmValue}\n    v => v\n  }};\n}}\n";
+                + $"  }}\n{{\n  return match F(x) {{\n    {head.Arm} => {head.ArmValue}\n    _ => x\n  }};\n}}\n";
         }
 
         var subjectModule = subject.Extern ? "extern module Test.Grid impl \"Grid.impl.cs\"" : "module Test.Grid";

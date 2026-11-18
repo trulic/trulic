@@ -773,7 +773,7 @@ public static class DiagnosticCodes
     /// Variant coverage is decidable — the union enumerates its cases — so this
     /// is a soundness-adjacent semantic diagnostic that stays band-2
     /// non-overridable: unlike the predicate-domain case (TRULIC2030), it can
-    /// never be legitimately silenced. Emitted at Warning severity today; the
+    /// never be legitimately silenced. Emitted at Error severity; the
     /// message names the union and the uncovered variant.
     /// <para>
     /// Coverage is <see cref="Analysis.MatchArmSubsumption.CoveredVariants"/>'s

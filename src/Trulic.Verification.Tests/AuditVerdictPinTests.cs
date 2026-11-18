@@ -163,15 +163,14 @@ public class AuditVerdictPinTests : IDisposable
     /// <summary>
     /// A literal-payload arm covers one <c>Rect</c>, not every one, and no
     /// sibling arm closes the field, so TRULIC2077 names <c>Rect</c> at check
-    /// time (#979). The code is a WARNING, so the run proceeds and the "big
-    /// rect" row still reports <c>Unverified</c> carrying the host's message.
+    /// time. The error stops verification before any row executes.
     /// <para><see cref="NonExhaustiveVariantMatch_IsRaised_WhenAVariantIsTrulyUncovered"/>
     /// is the positive control. Reference §4.7.6 states the rule; no command
     /// prints the <c>help:</c> line today, and
     /// <c>MessageSnapshotTests</c> renders it.</para>
     /// </summary>
     [Fact]
-    public void PartialDestructuringPattern_DrawsTheVariantDiagnostic_AndTheRowStaysUnverified()
+    public void PartialDestructuringPattern_DrawsTheVariantError_AndStopsVerification()
     {
         WriteSource("partial.trulic", """
             module Audit.PartialPattern
@@ -197,18 +196,14 @@ public class AuditVerdictPinTests : IDisposable
 
         var diagnostic = Assert.Single(
             run.Diagnostics, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
-        Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         Assert.Equal("Match on 'Shape' does not cover variant 'Rect'", diagnostic.Message);
         Assert.Equal(
             "Arm 1 matches only some 'Rect' values because it constrains a field. "
             + "Add an unguarded wildcard (_) arm.",
             diagnostic.Help);
 
-        // A warning does not stop the run, so the row the author has not fixed
-        // yet still reaches the fallback and reports the host's message.
-        var bigRect = Assert.Single(run.Results, r => r.EntryName == "Area_big_rect");
-        Assert.Equal(VerificationState.Unverified, bigRect.State);
-        Assert.Contains("Non-exhaustive match", bigRect.Message, StringComparison.Ordinal);
+        Assert.Empty(run.Results);
     }
 
     /// <summary>

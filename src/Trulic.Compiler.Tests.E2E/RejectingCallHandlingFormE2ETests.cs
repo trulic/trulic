@@ -895,7 +895,7 @@ public class RejectingCallHandlingFormE2ETests
     private static readonly Refusal[] ExternRefusals =
     [
         new("injected-kind-left-out", "DivideByZero => -1\nBad(why) => -2\nv => v",
-            "TRULIC2077", "'Unexpected'", 0, IsError: false, ["TRULIC2077"]),
+            "TRULIC2077", "'Unexpected'", 0, IsError: true, ["TRULIC2077"]),
         new("misspelled-injected-kind", "DivideByZero => -1\nBad(why) => -2\nUnexpectd => 0\n_ => 1",
             "TRULIC2100", "'Unexpectd'", 3, IsError: true, ["TRULIC2100"]),
         new("some-arm", "DivideByZero => -1\nBad(why) => -2\nSome(x) => 0\n_ => 1",
@@ -966,11 +966,11 @@ public class RejectingCallHandlingFormE2ETests
         new("unknown-payload-kind", "Nope(x) => fallback\n_ => OTHER",
             "TRULIC2100", "'Nope'", 1, IsError: true, ["TRULIC2100"]),
         new("no-kind-and-no-value", "K1 => fallback",
-            "TRULIC2077", "'K2'", 0, IsError: false, ["TRULIC2077", "TRULIC2077"]),
+            "TRULIC2077", "'K2'", 0, IsError: true, ["TRULIC2077", "TRULIC2077"]),
         new("kinds-and-no-value", "K1 => fallback\nK2 => fallback",
-            "TRULIC2077", "success value", 0, IsError: false, ["TRULIC2077"]),
+            "TRULIC2077", "success value", 0, IsError: true, ["TRULIC2077"]),
         new("value-and-no-kind", "K1 => fallback\nv => v",
-            "TRULIC2077", "'K2'", 0, IsError: false, ["TRULIC2077"]),
+            "TRULIC2077", "'K2'", 0, IsError: true, ["TRULIC2077"]),
         new("second-binding-arm", "K1 => fallback\nK2 => fallback\nv => v\nw => w",
             "TRULIC2049", "arm 3 binds the success value", 4, IsError: false, ["TRULIC2049"]),
         new("arm-after-wildcard", "_ => fallback\nv => v",
@@ -1323,7 +1323,7 @@ public class RejectingCallHandlingFormE2ETests
         var armLine = app.Split('\n').Select((l, i) => (l, i))
             .First(x => x.i > hostLine && x.l.TrimStart().StartsWith(name + " =>", StringComparison.Ordinal)).i;
         Assert.Equal(armLine + 1, error.Location.Line);
-        Assert.Equal(readsAnotherUnion ? ["TRULIC2099", "TRULIC2100"] : ["TRULIC2100"],
+        Assert.Equal(readsAnotherUnion ? ["TRULIC2077", "TRULIC2099", "TRULIC2100"] : ["TRULIC2077", "TRULIC2100"],
             errors.Select(d => d.Code).Order(StringComparer.Ordinal).ToArray());
     }
 
@@ -1375,7 +1375,9 @@ public class RejectingCallHandlingFormE2ETests
         Assert.StartsWith(
             "Pattern 'Integer' names the type of the match subject, not a case", error.Message, StringComparison.Ordinal);
         Assert.Equal((28, 5), (error.Location.Line, error.Location.Column));
-        var read = Assert.Single(errors, d => d.Code != "TRULIC2100");
+        Assert.Single(errors, d => d.Code == "TRULIC2077");
+        Assert.Equal(3, errors.Count);
+        var read = Assert.Single(errors, d => d.Code == "TRULIC2157");
         Assert.Equal(("TRULIC2157", 28, 16), (read.Code, read.Location.Line, read.Location.Column));
     }
 
@@ -1395,7 +1397,7 @@ public class RejectingCallHandlingFormE2ETests
     [InlineData("() == match it { Bad => 1\n      v => v }", "", "", "Pick")]
     [InlineData("() == match it { v => v }", "", "TRULIC2077", "Pick")]
     public void ASubjectApplicationInARow_IsTheHandlingForm(
-        string row, string error, string warning, string host = "Flip")
+        string row, string error, string coverageCode, string host = "Flip")
     {
         var app = $$"""
             module App
@@ -1437,12 +1439,14 @@ public class RejectingCallHandlingFormE2ETests
             .Where(d => d.Code != "TRULIC3001")
             .Select(d => d.Code)
             .ToList();
-        Assert.Equal(error.Length == 0 ? [] : [error], errors);
+        Assert.Equal(new[] { error, coverageCode }.Where(code => code.Length > 0).Order(StringComparer.Ordinal),
+            errors.Order(StringComparer.Ordinal));
         var coverage = diagnostics.Where(d => d.Code == "TRULIC2077").ToList();
-        if (warning.Length == 0)
+        Assert.All(coverage, d => Assert.Equal(Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error, d.Severity));
+        if (coverageCode.Length == 0)
             Assert.Empty(coverage);
         else
-            Assert.Contains(coverage, d => d.Message.Contains("does not cover variant 'Bad'"));
+            Assert.Contains("does not cover variant 'Bad'", Assert.Single(coverage).Message, StringComparison.Ordinal);
     }
 
     /// <summary>

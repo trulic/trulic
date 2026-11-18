@@ -65,7 +65,7 @@ public class PartialPatternCoverageTests
                 Circle(r) => r
             """));
 
-        Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         Assert.Equal(
             "Match on 'Shape' does not cover variant 'Rect'",
             diagnostic.Message);
@@ -171,23 +171,13 @@ public class PartialPatternCoverageTests
         Assert.True(Uncovered(arms).Count == 0, shape);
     }
 
-    /// <summary>
-    /// A guard is an arbitrary runtime predicate, so a guarded arm covers
-    /// nothing whatever its pattern shape — the rule the totality owner already
-    /// applies, asserted here on the coverage rule as well.
-    /// </summary>
     [Fact]
-    public void AGuardedTotalArm_CoversNothing()
+    public void AGuardedTotalArm_LeavesCoverageToTheProof()
     {
-        var diagnostic = Assert.Single(Uncovered("""
+        Assert.Empty(Uncovered("""
                 Rect { Width: w, Height: h } when w > 0 => w * h
                 Circle(r) => r
             """));
-
-        Assert.Equal("Match on 'Shape' does not cover variant 'Rect'", diagnostic.Message);
-        Assert.Equal(
-            "Add an arm for 'Rect', or an unguarded wildcard (_) arm.",
-            diagnostic.Help);
     }
 
     /// <summary>
