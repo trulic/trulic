@@ -133,7 +133,7 @@ public static class ScalarEqualityAnalyzer
             CheckBinary(
                 ClaimRowComparison.Lower(assertion), scope, analysis, diagnostics, subject,
                 checkAliasOwner: ClaimRowComparison.DispatchesAliasOwner(
-                    assertion, forall, scope, analysis));
+                    assertion, forall, scope, subject, analysis));
         }
     }
 
@@ -202,8 +202,8 @@ public static class ScalarEqualityAnalyzer
                 node.Location));
             return;
         }
-        var leftDeclared = ExpressionTypes.TypeNameOf(node.Left, scope, analysis);
-        var rightDeclared = ExpressionTypes.TypeNameOf(node.Right, scope, analysis);
+        var leftDeclared = ExpressionTypes.Read(node.Left, scope, site.Types, site.BoundTypes, analysis, site.Binders);
+        var rightDeclared = ExpressionTypes.Read(node.Right, scope, site.Types, site.BoundTypes, analysis, site.Binders);
         if (AliasMixingAnalyzer.OwnsDistinctAliasComparison(
                 leftDeclared, rightDeclared, analysis))
         {
@@ -706,8 +706,8 @@ public static class ScalarEqualityAnalyzer
         string? right,
         string op,
         SourceLocation location,
-        string? leftDeclared,
-        string? rightDeclared,
+        BoundType? leftDeclared,
+        BoundType? rightDeclared,
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics)
     {

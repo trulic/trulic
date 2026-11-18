@@ -26,10 +26,8 @@ namespace Trulic.Compiler.Analysis;
 /// <see cref="ClaimRowComparison.DispatchesAliasOwner"/>. Scope/shadowing comes from
 /// <see cref="BoundSites"/>, operand types from
 /// <see cref="TypedModule"/>, and alias chains from
-/// <see cref="ModuleAnalysis"/>. An operand the binder cannot type — a call
-/// result, a lambda parameter, an explicit <c>.Value</c> unwrap — stays
-/// SILENT (honest refusal, no false positives); the full expression-level
-/// type checker remains future work.</para>
+/// <see cref="ModuleAnalysis"/>. An operand the binder cannot type stays
+/// silent.</para>
 /// </summary>
 public static class AliasMixingAnalyzer
 {
@@ -71,6 +69,12 @@ public static class AliasMixingAnalyzer
     private static BoundType? OperandType(
         AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
         analysis.Typed.TryGetType(node, out var type) ? type : ExpressionTypes.BoundTypeOf(node, scope, analysis);
+
+    private static string DisplayName(BoundType type, AstNode site, ModuleAnalysis analysis) =>
+        ExpressionTypes.NameHere(type, site, analysis)
+        ?? (type.Identity is BoundTypeIdentity.Declared declared
+            ? $"{declared.ModuleName}.{declared.Name}"
+            : type.Type.Name);
 
     private static bool TakesTheOtherSide(AstNode operand) =>
         operand is ListExpr or SomeExpr
@@ -219,8 +223,8 @@ public static class AliasMixingAnalyzer
         ModuleAnalysis analysis, List<Diagnostic> diagnostics)
     {
         if (leftType.Identity == rightType.Identity) return false;
-        var left = leftType.Type.Name;
-        var right = rightType.Type.Name;
+        var left = DisplayName(leftType, comparison, analysis);
+        var right = DisplayName(rightType, comparison, analysis);
         var leftAlias = IsAlias(leftType, analysis);
         var rightAlias = IsAlias(rightType, analysis);
         if (!leftAlias && !rightAlias) return false;
@@ -244,8 +248,8 @@ public static class AliasMixingAnalyzer
         if (leftAlias && rightAlias) return false;
 
         var (aliasType, otherType) = leftAlias ? (leftType, rightType) : (rightType, leftType);
-        var alias = aliasType.Type.Name;
-        var other = otherType.Type.Name;
+        var alias = DisplayName(aliasType, comparison, analysis);
+        var other = DisplayName(otherType, comparison, analysis);
         var onChain = analysis.AliasChainContains(aliasType, otherType);
         if (!onChain && !NumericRepresentationsMeet(aliasType, otherType, analysis))
             return false; // unrelated types — a plain type error, not an alias-coercion hazard
@@ -282,8 +286,8 @@ public static class AliasMixingAnalyzer
         ModuleAnalysis analysis, List<Diagnostic> diagnostics)
     {
         if (sourceType.Identity == targetType.Identity) return false;
-        var source = sourceType.Type.Name;
-        var target = targetType.Type.Name;
+        var source = DisplayName(sourceType, comparison, analysis);
+        var target = DisplayName(targetType, comparison, analysis);
         var sourceAlias = IsAlias(sourceType, analysis);
         var targetAlias = IsAlias(targetType, analysis);
         if (!sourceAlias && !targetAlias) return false;
@@ -417,20 +421,11 @@ public static class AliasMixingAnalyzer
         }
     }
 
-    internal static bool OwnsDistinctAliasComparison(
-        string? left, string? right, ModuleAnalysis analysis)
-    {
-        return left is not null && right is not null
-            && analysis.BindTypeName(left) is { } leftType
-            && analysis.BindTypeName(right) is { } rightType
-            && OwnsDistinctAliasComparison(leftType, rightType, analysis);
-    }
-
     private static bool IsAlias(BoundType type, ModuleAnalysis analysis) =>
         analysis.DeclarationOf(type)?.Declaration is TypeAliasDecl;
 
-    private static bool OwnsDistinctAliasComparison(BoundType left, BoundType right, ModuleAnalysis analysis) =>
-        left.Identity != right.Identity && IsAlias(left, analysis) && IsAlias(right, analysis)
+    internal static bool OwnsDistinctAliasComparison(BoundType? left, BoundType? right, ModuleAnalysis analysis) =>
+        left is not null && right is not null && left.Identity != right.Identity && IsAlias(left, analysis) && IsAlias(right, analysis)
         && !analysis.AliasChainContains(left, right) && !analysis.AliasChainContains(right, left);
 
     /// <summary>
@@ -456,13 +451,14 @@ public static class AliasMixingAnalyzer
 
         for (var i = 0; i < call.Arguments.Count; i++)
         {
+            // Bind the parameter where its declaration writes it; a same-named caller alias is another type.
             var param = callee.Params[i];
             if (OperandType(call.Arguments[i], scope, analysis) is not { } argBound
                 || analysis.BindType(param.Type) is not { } paramBound
                 || !OwnsDistinctAliasComparison(argBound, paramBound, analysis))
                 continue;
-            var argType = argBound.Type.Name;
-            var paramType = param.Type.Name;
+            var argType = DisplayName(argBound, call, analysis);
+            var paramType = DisplayName(paramBound, call, analysis);
 
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.DistinctAliasMixing,

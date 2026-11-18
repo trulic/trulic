@@ -28,6 +28,88 @@ public class AliasMixingAnalyzerTests
             yield return new object[] { alias, raw, reverse, op, carrier };
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void TransitiveRowProbe_UsesBoundIdentity(bool direct, bool body)
+    {
+        var c = TrulicParser.Parse("module C\ntype UserId: Integer\ntype OrderId: Integer");
+        var b = TrulicParser.Parse("""
+            module B
+            import C
+            pure Other(o: OrderId): OrderId
+            verify "other" { (1) == 1 }
+            { return o; }
+            """);
+        var a = TrulicParser.Parse($$"""
+            module A
+            import B
+            {{(direct ? "import C" : "")}}
+            type Mine: Integer
+            pure Same(m: Mine): {{(body ? "Boolean" : "Mine")}}
+            verify "mixed" { (1) == {{(body ? "true" : "Other(1)")}} }
+            { return {{(body ? "m == Other(1)" : "m")}}; }
+            """);
+        var diagnostic = Assert.Single(SemanticAnalyzer.Analyze([c, b, a]).Diagnostics);
+        Assert.Equal(DiagnosticCodes.DistinctAliasMixing, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        var function = Assert.Single(a.Declarations.OfType<FunctionDecl>());
+        var location = body
+            ? Assert.Single(BoundSites.Collect(Assert.Single(CodeRootEnumerator.Enumerate(a, [c, b, a])),
+                ModuleAnalysis.Build(a, [c, b, a]), n => n is BinaryExpr)).Node.Location
+            : function.VerifyBlocks[0].Assertions[0].Location;
+        Assert.Equal(location, diagnostic.Location);
+        Assert.Equal($"operator `==` mixes distinct constrained aliases `Mine` and `{(direct ? "OrderId" : "C.OrderId")}` \u2014 sibling aliases are nominally distinct even when they share a base type, so comparing them defeats the distinction the aliases exist to create", diagnostic.Message);
+    }
+
+    [Fact]
+    public void SameSpellingProbe_NamesBothDeclaringModules()
+    {
+        var c = TrulicParser.Parse("module C\ntype UserId: Integer\nshape Pair { Item: UserId }");
+        var d = TrulicParser.Parse("module D\ntype UserId: Integer\nshape Other { Item: UserId }");
+        var a = TrulicParser.Parse("""
+            module A
+            import C { Pair }
+            import D { Other }
+            pure Same(p: Pair, q: Other): Boolean
+            verify "same" { (Pair { Item: 1 }, Other { Item: 1 }) == true }
+            { return p.Item == q.Item; }
+            """);
+        var diagnostic = Assert.Single(SemanticAnalyzer.Analyze([c, d, a]).Diagnostics);
+        Assert.Equal(DiagnosticCodes.DistinctAliasMixing, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal(6, diagnostic.Location.Line);
+        Assert.Equal(10, diagnostic.Location.Column);
+        Assert.Equal("operator `==` mixes distinct constrained aliases `C.UserId` and `D.UserId` \u2014 sibling aliases are nominally distinct even when they share a base type, so comparing them defeats the distinction the aliases exist to create", diagnostic.Message);
+    }
+
+    [Fact]
+    public void ShadowedSpellingProbe_NamesTheForeignAlias()
+    {
+        var b = TrulicParser.Parse("""
+            module B.Lib
+            type Bit: Boolean
+            type Flag: Bit
+            shape Row { F: Flag }
+            """);
+        var a = TrulicParser.Parse("""
+            module App.Uses
+            import B.Lib { Row }
+            type Bit: Integer
+            pure Get(r: Row): Boolean
+            verify "set" { (Row { F: true }) == true }
+            { return r.F.Value == true; }
+            """);
+        var diagnostic = Assert.Single(SemanticAnalyzer.Analyze([b, a]).Diagnostics);
+        Assert.Equal(DiagnosticCodes.AliasBaseComparison, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal(6, diagnostic.Location.Line);
+        Assert.Equal(10, diagnostic.Location.Column);
+        Assert.Equal("operator `==` compares `B.Lib.Bit` with its base type `Boolean` \u2014 the base operand has not passed `B.Lib.Bit`'s validation, so the comparison crosses the alias's nominal boundary", diagnostic.Message);
+    }
+
     [Fact]
     public void SynthesizedRowOperands_UseSuppliedTypes()
     {
@@ -160,11 +242,13 @@ public class AliasMixingAnalyzerTests
             : Assert.Single(BoundSites.Collect(root, analysis,
                 n => n is BinaryExpr)).Node;
         Assert.Equal(siteNode.Location, diagnostic.Location);
+        var userName = direct ? "UserId" : "C.UserId";
+        var orderName = direct ? "OrderId" : "C.OrderId";
         var expected = carrier == "call"
-            ? "argument 1 of `Takes` has type `UserId`, but parameter `x` is declared `OrderId` — distinct constrained aliases never coerce to each other"
+            ? $"argument 1 of `Takes` has type `{userName}`, but parameter `x` is declared `{orderName}` — distinct constrained aliases never coerce to each other"
             : carrier is "builder" or "someBuilder" or "repeatBuilder"
-                ? $"operator `{op}` converts `UserId` to `OrderId` inside its operands, because the {(carrier == "builder" ? "list literal" : carrier == "someBuilder" ? "`Some(…)`" : "`List.Repeat(…)`")} takes the type of the other operand — distinct constrained aliases never coerce to each other"
-                : $"operator `{op}` mixes distinct constrained aliases `UserId` and `OrderId`{(carrier == "scalar" ? "" : " inside its operands")} — sibling aliases are nominally distinct even when they share a base type, so comparing them defeats the distinction the aliases exist to create";
+                ? $"operator `{op}` converts `{userName}` to `{orderName}` inside its operands, because the {(carrier == "builder" ? "list literal" : carrier == "someBuilder" ? "`Some(…)`" : "`List.Repeat(…)`")} takes the type of the other operand — distinct constrained aliases never coerce to each other"
+                : $"operator `{op}` mixes distinct constrained aliases `{userName}` and `{orderName}`{(carrier == "scalar" ? "" : " inside its operands")} — sibling aliases are nominally distinct even when they share a base type, so comparing them defeats the distinction the aliases exist to create";
         Assert.Equal(expected, diagnostic.Message);
     }
 
