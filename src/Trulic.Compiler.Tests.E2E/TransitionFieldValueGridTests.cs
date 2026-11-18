@@ -831,6 +831,10 @@ public sealed class TransitionFieldValueGridTests
     [InlineData("collision landing")]
     [InlineData("collision renamed")]
     [InlineData("collision value")]
+    [InlineData("held landing")]
+    [InlineData("private row")]
+    [InlineData("private landing")]
+    [InlineData("private value")]
     [InlineData("decorating")]
     public void AnErrorTheImportLeavesOut_IsOwedRowsItsModuleCanWrite(string cell)
     {
@@ -874,18 +878,20 @@ public sealed class TransitionFieldValueGridTests
         {
             var row = cell switch
             {
-                "named row" or "imported row" or "collision row" or "held row" => "Fault.Worse",
+                "named row" or "imported row" or "collision row" or "held row" or "private row" => "Fault.Worse",
                 "qualified row" => "L.Fault.Worse",
-                "bare row" or "landing" or "collision landing" or "collision renamed" or "collision value" => "Worse",
+                "bare row" or "landing" or "collision landing" or "collision renamed" or "collision value" or "held landing"
+                    or "private landing" or "private value" => "Worse",
                 _ => null,
             };
             // An invariant the arrow may break (TRULIC3020), and where a
             // remedy is applied, the arrow's check and the rows it owes.
-            var landing = cell is "landing" or "collision landing" or "collision renamed" or "collision value";
+            var landing = cell is "landing" or "collision landing" or "collision renamed" or "collision value" or "held landing"
+                or "private landing" or "private value";
             var applied = cell switch
             {
                 "collision renamed" => "check n != 7 rejects Fault.Worse",
-                "collision value" => "check n != 7 rejects Kind.Bad",
+                "collision value" or "private value" => "check n != 7 rejects Kind.Bad",
                 _ => null,
             };
             var lines = new List<string>
@@ -894,10 +900,17 @@ public sealed class TransitionFieldValueGridTests
             };
             if (cell == "collision renamed")
                 lines.Add("import P.L { Fault }");
-            if (cell == "held row")
+            // P.D's `Fault` holds the name where it is public; a private one
+            // never enters P.M's scope (O5-S5), so the name stays free.
+            if (cell is "held row" or "held landing")
             {
                 lines.Add("import P.D");
                 files.Add(("D.trulic", "module P.D\n\nshape Fault {\n  X: Integer\n}\n"));
+            }
+            if (cell is "private row" or "private landing" or "private value")
+            {
+                lines.Add("import P.D");
+                files.Add(("D.trulic", "module P.D\n\nprivate shape Fault {\n  X: Integer\n}\n\nshape Keep {\n  X: Integer\n}\n"));
             }
             lines.AddRange(["", "error Kind {", "  Bad", "}", ""]);
             if (cell is "collision row" or "collision landing" or "collision value")
@@ -972,7 +985,7 @@ public sealed class TransitionFieldValueGridTests
             IReadOnlyList<string> expected = cell switch
             {
                 "no row" => [owedRow],
-                "named row" =>
+                "named row" or "private row" =>
                 [
                     "TRULIC2001 Verify row rejects 'Fault.Worse', but 'Fault' is not a declared error type; "
                         + $"'Box' transitions rejects 'P.L.Fault'. | {import}",
@@ -994,9 +1007,14 @@ public sealed class TransitionFieldValueGridTests
                         + $"'Box' transitions rejects 'P.L.Fault'. | "
                         + Held("module 'P.D' declares", "import only the names you use from 'P.D', leaving out 'Fault'"),
                 ],
-                "landing" => Landing(
+                "landing" or "private landing" => Landing(
                     "`check n != 7 rejects Fault.<Member>`, with a member of Fault, the error type the block rejects with, "
                     + "once this module imports it: `import P.L { Fault }`"),
+                "held landing" => Landing(
+                    "`check n != 7 rejects Fault.<Member>`, with a member of Fault, the error type the block rejects with, "
+                    + "once this module imports only the names it uses from 'P.D', leaving out 'Fault', and imports it: "
+                    + "`import P.L { Fault }`; or reject with the value the block reads, which needs no import: "
+                    + "`check n != 7 rejects Kind.Bad`"),
                 "collision landing" => Landing(
                     "`check n != 7 rejects Fault.<Member>`, with a member of Fault, the error type the block rejects with, "
                     + "once this module renames the 'Fault' it declares and imports it: `import P.L { Fault }`; or reject "
