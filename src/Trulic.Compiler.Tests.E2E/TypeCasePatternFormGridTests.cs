@@ -229,6 +229,11 @@ public class TypeCasePatternFormGridTests
         ("after-bound", "match x {{\n    {1} => 1\n    {0} => 2\n    _ => 0\n  }}", "TRULIC2086"),
         ("after-wildcard", "match x {{\n    _ => 0\n    {0} => 1\n  }}", "TRULIC2049"),
         ("dead-row", "table (x) {{\n    (_) => 1\n    ({0}) => 2\n  }}", "TRULIC2013"),
+        // The body of a dropped arm is checked as any other code is
+        // (§3.15.12), so a match in it refuses its own positional arm.
+        ("nested-in-dead-arm",
+            "match x {{\n    _ => 0\n    Other o => match x {{\n      {0} => 1\n      _ => 0\n    }}\n  }}",
+            "TRULIC2049"),
     ];
 
     public static IEnumerable<object[]> DeadCells() =>
@@ -238,9 +243,10 @@ public class TypeCasePatternFormGridTests
         select new object[] { form.Id, context.Id };
 
     /// <summary>A positional pattern in an arm or a row an earlier one makes
-    /// unreachable is the same one refusal, beside the reachability
-    /// warning: the emitter drops the arm, but the form is no less
-    /// refused.</summary>
+    /// unreachable, or in a match inside such an arm's body, is the same one
+    /// refusal, beside the reachability warning: the emitter drops the arm,
+    /// but the form is no less refused (§3.15.12 exempts only TRULIC2101,
+    /// TRULIC2147 and TRULIC2158).</summary>
     [Theory]
     [MemberData(nameof(DeadCells))]
     public void APositionalPatternInAnUnreachableArm_IsStillOneRefusal(string formId, string contextId)

@@ -5310,7 +5310,8 @@ comparison pattern orders numbers, so `> "m"` over a `String` subject is
 `TRULIC2101`. An arm or a decision-table row the emitter drops as unreachable
 never runs, so `TRULIC2101`, `TRULIC2147` and `TRULIC2158` do not check its
 patterns, and the proof tier does not encode it. `TRULIC2100` still checks its
-patterns, and its body is checked as any other code is. A dropped arm is
+patterns, as does `TRULIC2096` for a positional pattern on a type case
+(§3.5.3), and its body is checked as any other code is. A dropped arm is
 reported as `TRULIC2049`, or as `TRULIC2086` for a duplicate case. A dropped
 row of a table in a function body is `TRULIC2013`; a table in a `verify` row
 drops the row with no warning.
