@@ -40,13 +40,20 @@ public sealed class DiscardedOutcomeTests
         foreach (var referenced in new[] { false, true })
         foreach (var (call, loss) in calls)
         foreach (var form in new[] { "bare", "lambda", "delegate", "voidMethod", "assign", "discard", "forward", "return", "handle", "valueLambda" })
-            yield return [referenced, call, loss, form];
+        {
+            yield return [referenced, call, loss, form, false];
+            // A delegate invocation does not retain the generated validator's method attribute.
+            if (!call.StartsWith("Quantity.Validate(", StringComparison.Ordinal))
+                yield return [referenced, call, loss, form, true];
+        }
     }
 
     [Theory]
     [MemberData(nameof(Cases))]
-    public void WholeValueDiscard(bool referenced, string call, string loss, string form)
+    public void WholeValueDiscard(bool referenced, string call, string loss, string form, bool conditional)
     {
+        var setup = conditional ? "var callback = () => " + call + "; " : "";
+        if (conditional) call = "callback?.Invoke()";
         var body = form switch {
             "bare" => call + ";",
             "lambda" => "System.Action action = () => " + call + ";",
@@ -56,18 +63,18 @@ public sealed class DiscardedOutcomeTests
             "discard" => "_ = " + call + ";",
             "forward" => "Accept(" + call + ");",
             "return" => "object Local() => " + call + ";",
-            "handle" => "if (" + call + ".Equals(null)) {}",
+            "handle" => "if ((" + call + ").Equals(null)) {}",
             _ => "System.Func<object> action = () => " + call + ";" };
-        var source = "using Discard.Domain; class Host { void Run() { " + body + " } void Accept(object value) {} }";
+        var source = "using Discard.Domain; class Host { void Run() { " + setup + body + " } void Accept(object value) {} }";
         var diagnostics = HostCompilation.AnalyzeDiscards(source, Module, referenced);
         if (form is "bare" or "lambda" or "delegate" or "voidMethod")
         {
             var diagnostic = Assert.Single(diagnostics);
             Assert.Equal("TRULICA002", diagnostic.Id);
             Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity);
-            var owner = call[..call.IndexOf('(')];
+            var owner = conditional ? "Func.Invoke" : call[..call.IndexOf('(')];
             Assert.Equal($"Call '{owner}' implicitly discards {loss}. Use the value or write '_ = ...' to discard it explicitly.", diagnostic.GetMessage());
-            Assert.Equal(call, source.Substring(diagnostic.Location.SourceSpan.Start, diagnostic.Location.SourceSpan.Length));
+            Assert.Equal(conditional ? ".Invoke()" : call, source.Substring(diagnostic.Location.SourceSpan.Start, diagnostic.Location.SourceSpan.Length));
             Assert.Equal(HostCompilation.HostFilePath, diagnostic.Location.SourceTree!.FilePath);
         }
         else Assert.Empty(diagnostics);
