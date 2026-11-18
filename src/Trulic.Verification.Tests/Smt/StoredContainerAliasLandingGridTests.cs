@@ -599,17 +599,28 @@ public class StoredContainerAliasLandingGridTests
     public void AGenericUnionsBareTarget_TakesItsOwnPayload_BesideAnotherUnionsVariant() =>
         AssertModuleCompilesAndRuns(Shared.Value, "Grid.VariantCodex");
 
-    // An imported union and a local one of the same name, with payloads of
-    // different numbers: each construction takes the payload of the union it
-    // binds, whichever module declares it (Codex round 3 on AH). The imported
-    // `Box` is reached through its module's qualifier only, so it stands where
-    // no slot names it; a slot of the imported type beside the local namesake
-    // binds the local union (plan item BD) and is not a cell here.
+    // An imported union and a local one of the same name: each construction
+    // takes the payload of the union it binds, whichever module declares it
+    // (Codex round 3 on AH). Each pair's payloads differ so that taking the
+    // other union's fields fails in the host: `Box` writes a `Decimal` into an
+    // `Integer`, and `Tag` a `String` into a `Decimal`. The call reaches the
+    // variant registry; the qualified record literal does not (a seeded wrong
+    // registry answer for `Tag.Full` leaves it green), so `Tag` guards the
+    // record lowering's own field types. The imported
+    // unions are reached through their module's qualifier only, so they stand
+    // where no slot names them; a slot of the imported type beside the local
+    // namesake binds the local union, and analysis types a qualified call's
+    // argument at the local payload (plan item BD), so neither is a cell here.
     private const string ImportLib = """
         module Grid.ImportLib
 
         union Box {
           Full(V: Integer)
+          Empty
+        }
+
+        union Tag {
+          Full(V: String)
           Empty
         }
 
@@ -637,6 +648,11 @@ public class StoredContainerAliasLandingGridTests
           }
         }
 
+        union Tag {
+          Full(V: Decimal)
+          Empty
+        }
+
         pure LetImported(): Integer
           verify "row" { () == 1 }
         {
@@ -647,7 +663,7 @@ public class StoredContainerAliasLandingGridTests
         pure LetImportedRecord(): Integer
           verify "row" { () == 1 }
         {
-          let v = L.Box.Full { V: 1 };
+          let v = L.Tag.Full { V: "abc" };
           return 1;
         }
 
