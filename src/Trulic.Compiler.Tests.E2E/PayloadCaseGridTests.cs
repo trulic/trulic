@@ -794,6 +794,82 @@ public sealed class PayloadCaseGridTests
         Assert.Equal(FixConsumer, VerifyGrammarRewriter.Rewrite(FixConsumer).Output);
     }
 
+    private const string TransitionRight = """
+        module Probe.Right
+
+        shape RInner {
+          B: Integer
+        }
+
+        error Fault {
+          Bad(N: RInner)
+          Spent
+        }
+
+        shape Holder {
+          Kind: Fault
+        }
+
+        """;
+
+    private static string TransitionConsumer(string bad) => $$"""
+        module Probe.Consumer
+
+        import Probe.Right { Fault, RInner, Holder }
+
+        union Local {
+          Bad(Q: Integer)
+          Done
+        }
+
+        union Phase {
+          Draft
+          Paid
+
+          transitions {
+            init Draft
+            Pay(k: Holder, at: Integer): Draft => Paid
+              check at > 0 rejects {{bad}}
+              check at < 100 rejects k.Kind
+
+            verify "pay" {
+              Pay(Draft, Holder { Kind: Fault.Spent }, 1) is Paid
+              Pay(Draft, Holder { Kind: Fault.Spent }, 0) rejects Fault.Bad { N: RInner { B: 1 } }
+              Pay(Draft, Holder { Kind: Fault.Spent }, 100) rejects Fault.Spent
+            }
+          }
+        }
+
+        """;
+
+    /// <summary>
+    /// A transition that rejects with a field's value of an imported error
+    /// and with a payload case of that error, beside a local union that
+    /// declares a case of the same name holding another field (#1419 composed
+    /// with #1374). The block's one typed error
+    /// (<see cref="TransitionRejections.BlockErrors"/>: the value's type and
+    /// the written owner) and the payload's case
+    /// (<see cref="VariantConstructionAnalyzer.PayloadCases"/>, read from the
+    /// binder) are both <c>Fault</c>'s: the valid payload compiles, its rows
+    /// run and the block is no TRULIC2056, and the local case's field
+    /// <c>Q</c> is judged against <c>Fault.Bad</c>, which declares <c>N</c>.
+    /// </summary>
+    [Fact]
+    public void ATransitionsTypedErrorAndItsPayloadsCase_AreTheSameDeclaration()
+    {
+        CompilesAndRuns([],
+            ("Right.trulic", TransitionRight),
+            ("Consumer.trulic", TransitionConsumer("Fault.Bad { N: RInner { B: 1 } }")));
+
+        var refused = TransitionConsumer("Fault.Bad { Q: 1 }");
+        Assert.Equal(
+            [
+                $"TRULIC2070 {LocationOf(refused, refused.IndexOf("Fault.Bad { Q", StringComparison.Ordinal))} Variant 'Fault.Bad' construction is missing field 'N'.",
+                $"TRULIC2070 {LocationOf(refused, refused.IndexOf("Q: 1", StringComparison.Ordinal))} Variant 'Fault.Bad' has no field 'Q'. Declared fields: N.",
+            ],
+            AnalysisErrors(TransitionRight, refused));
+    }
+
     private static string MixedMatch(string arms) => $$"""
         module Probe.Mixed
 
