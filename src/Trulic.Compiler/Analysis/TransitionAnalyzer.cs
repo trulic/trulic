@@ -1713,15 +1713,16 @@ public static class TransitionAnalyzer
     private static bool LeftToGuardCoverProof(
         MatchExpr match, Binding.BoundSite site, ModuleAnalysis analysis, Binding.CodeRoot root)
     {
-        var candidate = match.Arms.Any(arm => arm.Guard is not null)
-            || match.Arms.All(arm => arm.Guard is null
+        var arms = MatchArmSubsumption.GuardCoverArms(match, analysis).ToList();
+        var candidate = arms.Any(arm => arm.Guard is not null)
+            || arms.All(arm => arm.Guard is null
                 && ExpressionTypes.CaseOf(arm.Pattern) is LiteralExpr
                     { Kind: LiteralKind.Integer or LiteralKind.Decimal });
         return candidate
            && root.InitialGuards.Count == 0
            && MatchArmSubsumption.GuardCoverSubjectOf(match, site, analysis) is { } subject
            && MatchArmSubsumption.GuardCoverOwns(match, subject, analysis)
-           && MatchArmSubsumption.GuardCoverContextDecline(match, subject, site, root.ContextName) is null
+           && MatchArmSubsumption.GuardCoverContextDecline(match, subject, site, root.ContextName, analysis) is null
            && MatchArmSubsumption.GuardCoverFormDecline(match, subject, site, analysis) is null;
     }
 

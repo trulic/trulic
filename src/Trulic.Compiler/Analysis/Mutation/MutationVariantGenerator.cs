@@ -76,6 +76,14 @@ internal static class MutationVariantGenerator
                     && !DefinesAliasRejection(declaration, root.Node))
                     AddRejectionSwaps(ctx, root.Node, root.Scope, root.TargetFqn);
 
+                // Sites in an arm the emitter drops are not filtered out with
+                // MatchArmSubsumption.LiveArms: this walks the written tree,
+                // which lacks the rewrite's coverage annotations, so it would
+                // keep an arm a numeric cover or a Boolean pair drops. Each
+                // variant is judged on the normalized tree instead: the proof
+                // tier encodes only the arms the emitter keeps and the sampler
+                // runs first match, so an edit in a dropped arm changes nothing
+                // either reads, and it is judged equivalent, not a survivor.
                 var sites = WrittenSites(
                     BoundSites.CollectMemberOperations(root, ctx.Analysis, node => IsCandidate(ctx, node)), root.Node);
                 if (sites.Count == 0)

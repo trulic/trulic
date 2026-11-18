@@ -25,7 +25,9 @@ namespace Trulic.Compiler.Analysis;
 /// their enclosing position; everything reached as a sub-expression is
 /// expression position. Emittability is decided by the shared
 /// <see cref="ExpressionEmitter.CanEmit"/> gate, so this diagnostic and the
-/// codegen guard can never disagree about what is emittable.
+/// codegen guard can never disagree about what is emittable; the one addition
+/// is the subject keyword, which is lowered to a call before emission
+/// (<see cref="IsExpressionBody"/>).
 /// </para>
 /// </summary>
 public static class ExpressionPositionMatchAnalyzer
@@ -71,7 +73,7 @@ public static class ExpressionPositionMatchAnalyzer
                     // In expression position every arm body must lower as a C#
                     // expression. A block- or statement-bodied arm cannot, so it
                     // is the violation — reported per arm so all offenders surface.
-                    if (!inStatementPosition && !ExpressionEmitter.CanEmit(arm.Body))
+                    if (!inStatementPosition && !IsExpressionBody(arm.Body))
                         diagnostics.Add(NonExpressionArm(match, arm));
 
                     // Arm bodies inherit the match's position: statement-position
@@ -91,6 +93,16 @@ public static class ExpressionPositionMatchAnalyzer
                 return;
         }
     }
+
+    /// <summary>
+    /// Whether an arm body lowers as an expression. This rule reads the tree
+    /// before <see cref="SubjectApplicationLowerer"/> turns a bare <c>it</c>
+    /// into a call, so the subject keyword counts as the expression it becomes;
+    /// a bare <c>it</c> that cannot apply is TRULIC2069 or TRULIC2128 at the
+    /// <c>it</c>, not a statement.
+    /// </summary>
+    private static bool IsExpressionBody(AstNode body) =>
+        ExpressionEmitter.CanEmit(body) || body is ItExpr or ExprStatement { Expression: ItExpr };
 
     private static Diagnostic NonExpressionArm(MatchExpr match, MatchArm arm)
     {

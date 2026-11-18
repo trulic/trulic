@@ -192,12 +192,12 @@ internal static class MatchExhaustivenessGenerator
         // because enumerating them is how the second revision missed the guard
         // clause.
         var unmodelledContext = MatchArmSubsumption.GuardCoverContextDecline(
-            match, modeled, site, root.ContextName);
+            match, modeled, site, root.ContextName, analysis);
 
         // The other names a guard reads, each a free value of its declared
         // type. Leaving one unconstrained beyond what its type implies widens
         // the search, so it can only report a gap, never hide one (#605).
-        var otherNames = MatchArmSubsumption.GuardCoverOtherNames(match, modeled, site)
+        var otherNames = MatchArmSubsumption.GuardCoverOtherNames(match, modeled, site, analysis)
             .Select(name => (Name: name, DeclaredTypeName: site.Scope[name]))
             .ToList();
 
