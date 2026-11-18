@@ -30,6 +30,7 @@ public readonly record struct Flag : global::System.IComparable<Flag>
         return new Flag(value, __checked: true);
     }
 
+    [global::Trulic.Runtime.TrulicAliasValidatorAttribute]
     public static bool Validate(bool value)
     {
         return true;

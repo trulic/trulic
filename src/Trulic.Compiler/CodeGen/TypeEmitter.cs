@@ -496,6 +496,7 @@ public static class TypeEmitter
 
     private static void EmitValidateMethod(StringBuilder sb, TypeAliasDecl decl, string name, string baseType)
     {
+        sb.AppendLine($"    [{EmittedTypeNames.TrulicAliasValidatorAttribute}]");
         sb.AppendLine($"    public static bool Validate({baseType} value)");
         sb.AppendLine("    {");
         sb.Append(CommonEmitter.EmitInstantParameterNormalization(

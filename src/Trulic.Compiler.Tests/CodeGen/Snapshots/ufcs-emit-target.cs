@@ -58,6 +58,7 @@ public readonly record struct PositivePoint : global::System.IComparable<Positiv
         return new PositivePoint(value, __checked: true);
     }
 
+    [global::Trulic.Runtime.TrulicAliasValidatorAttribute]
     public static bool Validate(Point value)
     {
         if (!(__Check0(value))) return false;

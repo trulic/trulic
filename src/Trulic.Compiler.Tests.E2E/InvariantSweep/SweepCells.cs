@@ -123,7 +123,7 @@ internal static class SweepCells
 
     private static string RuntimeUse(string name) => name switch
     {
-        "AliasValidationException" or "ValidationError" => """
+        "AliasValidationException" or "ValidationError" or "TrulicAliasValidatorAttribute" => """
             error RuntimeAliasError { Invalid(Reason: String) }
 
             type RuntimeChecked: Integer

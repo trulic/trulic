@@ -84,6 +84,7 @@ public readonly record struct Quantity : global::System.IComparable<Quantity>
         return new Quantity(value, __checked: true);
     }
 
+    [global::Trulic.Runtime.TrulicAliasValidatorAttribute]
     public static bool Validate(long value)
     {
         if (!(__Check0(value))) return false;
