@@ -248,8 +248,7 @@ public static class AliasMixingAnalyzer
         if (leftAlias && rightAlias) return false;
 
         var (aliasType, otherType) = leftAlias ? (leftType, rightType) : (rightType, leftType);
-        var alias = DisplayName(aliasType, comparison, analysis);
-        var other = DisplayName(otherType, comparison, analysis);
+        var (alias, other) = leftAlias ? (left, right) : (right, left);
         var onChain = analysis.AliasChainContains(aliasType, otherType);
         if (!onChain && !NumericRepresentationsMeet(aliasType, otherType, analysis))
             return false; // unrelated types — a plain type error, not an alias-coercion hazard
@@ -381,7 +380,7 @@ public static class AliasMixingAnalyzer
             }
             var bound = OperandType(node, scope, analysis);
             if (bound is not null
-                && Container(bound, node, analysis, new HashSet<BoundTypeIdentity>()) is { } container)
+                && Container(bound, analysis, new HashSet<BoundTypeIdentity>()) is { } container)
                 return new Side(bound, container.Head, container.Elements, Built: false, builder);
             return bound is null ? null : new Side(bound, null, [], Built: false, builder);
         }
@@ -393,7 +392,7 @@ public static class AliasMixingAnalyzer
         /// and where it recurs it is read by its name alone, as a type that is
         /// no container is.</summary>
         private static (string Head, IReadOnlyList<Side?> Elements)? Container(
-            BoundType type, AstNode node, ModuleAnalysis analysis, HashSet<BoundTypeIdentity> open)
+            BoundType type, ModuleAnalysis analysis, HashSet<BoundTypeIdentity> open)
         {
             if ((analysis.ResolveBaseType(type)?.Base ?? type) is not
                 {
@@ -404,7 +403,7 @@ public static class AliasMixingAnalyzer
             var declared = type.Identity is BoundTypeIdentity.Declared && open.Add(type.Identity);
             try
             {
-                return (name, resolved.TypeArguments.Select(argument => Element(argument, node, analysis, open)).ToList());
+                return (name, resolved.TypeArguments.Select(argument => Element(argument, analysis, open)).ToList());
             }
             finally
             {
@@ -413,9 +412,9 @@ public static class AliasMixingAnalyzer
             }
         }
 
-        private static Side? Element(BoundType type, AstNode node, ModuleAnalysis analysis, HashSet<BoundTypeIdentity> open)
+        private static Side Element(BoundType type, ModuleAnalysis analysis, HashSet<BoundTypeIdentity> open)
         {
-            if (!open.Contains(type.Identity) && Container(type, node, analysis, open) is { } container)
+            if (!open.Contains(type.Identity) && Container(type, analysis, open) is { } container)
                 return new Side(type, container.Head, container.Elements, Built: false);
             return new Side(type, null, [], Built: false);
         }
