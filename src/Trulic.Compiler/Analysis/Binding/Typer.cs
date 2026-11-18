@@ -4003,10 +4003,9 @@ internal sealed partial class Typer
                         : null;
                     // A type case destructures through its type's own
                     // fields: `Card { Number: n }` over a `Payment` (#1241, D8).
-                    var typeCase = variantHead is not null
-                        && _analysis.VariantDomainOf(variantHead.Owner, typer.InjectionScope)?.TypeCaseOf(variantHead.Name) is not null
-                            ? _analysis.CaseTypeOf(variantHead.Owner, variantHead.Name, typer.InjectionScope)
-                            : null;
+                    var typeCase = variantHead is not null && typer.IsTypeCase(variantHead)
+                        ? _analysis.CaseTypeOf(variantHead.Owner, variantHead.Name, typer.InjectionScope)
+                        : null;
                     var writtenOwner = _analysis.ConstructType(construct.Type);
                     var subjectBase = subject is null ? null : _analysis.ResolveBaseType(subject)?.Base;
                     var writtenBase = writtenOwner is null ? null : _analysis.ResolveBaseType(writtenOwner)?.Base;

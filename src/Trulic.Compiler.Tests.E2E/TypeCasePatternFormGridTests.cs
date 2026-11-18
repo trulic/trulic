@@ -1,4 +1,5 @@
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Xunit;
 
@@ -191,10 +192,10 @@ public class TypeCasePatternFormGridTests
         + $"write `{head} {binder}` to bind its value, `{head} {{ … }}` to match its fields, "
         + $"or `{head} {binder} when …` to test it";
 
-    private static List<string> Errors(IReadOnlyList<Trulic.Compiler.Diagnostics.Diagnostic> diagnostics) =>
+    private static List<string> Errors(IReadOnlyList<Diagnostic> diagnostics) =>
         [.. diagnostics
-            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
-                && d.Code != Trulic.Compiler.Diagnostics.DiagnosticCodes.MissingHappyPathVerification)
+            .Where(d => d.Severity == DiagnosticSeverity.Error
+                && d.Code != DiagnosticCodes.MissingHappyPathVerification)
             .Select(d => $"{d.Code} {d.Message}")];
 
     public static IEnumerable<object[]> RefusedCells() =>
@@ -218,12 +219,7 @@ public class TypeCasePatternFormGridTests
         var union = Unions.Single(u => u.Id == unionId);
         var analysis = SemanticAnalyzer.Analyze(
             [.. Sources(union, Function("F", position, form.Pattern, "")).Select(TrulicParser.Parse)]);
-        var errors = analysis.Diagnostics
-            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
-                && d.Code != Trulic.Compiler.Diagnostics.DiagnosticCodes.MissingHappyPathVerification)
-            .Select(d => $"{d.Code} {d.Message}")
-            .ToList();
-        Assert.Equal([$"TRULIC2096 {Refusal(form)}"], errors);
+        Assert.Equal([$"TRULIC2096 {Refusal(form)}"], Errors(analysis.Diagnostics));
     }
 
     /// <summary>A context that makes the positional arm unreachable, and the
@@ -297,11 +293,7 @@ public class TypeCasePatternFormGridTests
             }
             """;
         var analysis = SemanticAnalyzer.Analyze([.. Sources(Unions[0], functions).Select(TrulicParser.Parse)]);
-        var errors = analysis.Diagnostics
-            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
-                && d.Code != Trulic.Compiler.Diagnostics.DiagnosticCodes.MissingHappyPathVerification)
-            .Select(d => $"{d.Code} {d.Message}")
-            .ToList();
+        var errors = Errors(analysis.Diagnostics);
         string[] expected = alsoReported.Length == 0
             ? [$"TRULIC2096 {Refusal(form)}"]
             : [$"TRULIC2096 {Refusal(form)}", alsoReported];
@@ -388,11 +380,7 @@ public class TypeCasePatternFormGridTests
             """;
         var analysis = SemanticAnalyzer.Analyze(
             [.. Sources(Unions[0], functions).Select(TrulicParser.Parse)]);
-        var errors = analysis.Diagnostics
-            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
-                && d.Code != Trulic.Compiler.Diagnostics.DiagnosticCodes.MissingHappyPathVerification)
-            .Select(d => $"{d.Code} {d.Message}")
-            .ToList();
+        var errors = Errors(analysis.Diagnostics);
         Assert.True(errors.SequenceEqual(
             ["TRULIC2070 `Hold.Box` is a type case, which holds one value of type `Box` and declares no field of its own; "
              + "build that value and write it alone, or as `Hold.Box(value)`"]),
