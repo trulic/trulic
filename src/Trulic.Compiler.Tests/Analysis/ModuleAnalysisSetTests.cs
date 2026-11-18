@@ -9,6 +9,21 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 public class ModuleAnalysisSetTests
 {
+    [Theory]
+    [InlineData("Box", "T")]
+    [InlineData("Probe.Box", "T")]
+    [InlineData("Box", "Item")]
+    [InlineData("Probe.Box", "Item")]
+    public void UninstantiatedGenericField_PreservesItsTypeParameter(string owner, string parameter)
+    {
+        var module = TrulicParser.Parse($"module Probe\nshape Box<{parameter}> {{ Value: {parameter}\nNumber: Integer }}");
+        Assert.Empty(SemanticAnalyzer.Analyze([module]).Diagnostics);
+        var analysis = ModuleAnalysis.Build(module, [module]);
+        Assert.Equal(parameter, analysis.MemberBaseTypeName(owner, "Value"));
+        Assert.Equal("Integer", analysis.MemberBaseTypeName(owner, "Number"));
+        Assert.Null(analysis.MemberBaseTypeName(owner, "Missing"));
+    }
+
     [Fact]
     public void Build_OwnsOneAnalysisPerRewrittenModuleAndTheCompleteClosure()
     {

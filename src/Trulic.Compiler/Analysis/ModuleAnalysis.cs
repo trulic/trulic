@@ -2676,18 +2676,22 @@ internal sealed class ModuleAnalysis
     /// <see langword="null"/> when neither a shape/entity nor a visible variant
     /// owns the key, or the member isn't a declared field (e.g. a built-in
     /// projection like <c>String.Length</c>), so the caller can fall back to
-    /// its heuristic.
+    /// its heuristic. An uninstantiated type parameter keeps its name, so
+    /// consumers decline its unsupported type instead of guessing a primitive.
     /// </summary>
     public string? MemberBaseTypeName(string typeName, string memberName)
     {
+        string? FieldBaseName(TypeRef field) => IsTypeParameter(field)
+            ? field.Name : TypeNameHere(field, throughAliases: true);
+
         var key = FieldOwnerKey(typeName);
         if (key is null) return null;
         if (FieldTypesByIdentity().TryGetValue((key, memberName), out var byIdentity))
-            return TypeNameHere(byIdentity, throughAliases: true);
+            return FieldBaseName(byIdentity);
         if (!_fieldTypes.TryGetValue((typeName, memberName), out var fieldType))
             return null;
         if (BindType(fieldType) is not null)
-            return TypeNameHere(fieldType, throughAliases: true);
+            return FieldBaseName(fieldType);
         if (_ambiguousFieldAliases.Contains(fieldType.Name)
             || VariantDomains.ResolveTypeOwnership(ScopeOf(fieldType), fieldType.Name, _moduleLookup).IsContested)
             return null;
