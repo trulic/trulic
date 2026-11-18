@@ -46,7 +46,10 @@ internal static class LandingSites
     /// <summary>
     /// The aliases with a check that <paramref name="node"/> lands at through
     /// the conversion the typing pass records for it, each with the module
-    /// that declares it. Empty where the node converts to no alias. The one
+    /// that declares it, and, for a stored container the table converts
+    /// nowhere because only its elements differ, the aliases over the
+    /// container that the emitter builds it as (<see cref="ContainerAliasLandings"/>).
+    /// Empty where the node converts to no alias. The one
     /// reading of "this value enters an alias slot": the obligations, the
     /// emitter and the Z3 tier all ask here.
     /// </summary>
