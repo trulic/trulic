@@ -37,8 +37,9 @@ public static class DeadOutcomeRule
         /// Where the dead code ends (end-exclusive, as
         /// <see cref="AstNode.End"/>), from the diagnostic's location: the
         /// branch body, the match arm, the guard condition, or for the code
-        /// after an <c>if</c> the rest of the block that holds it. The editor
-        /// greys that span. Null when the source has no end there.
+        /// after an <c>if</c> the rest of the block that holds it; a terminal
+        /// chain can instead name its redundant condition. The editor
+        /// greys that span. Null when no safe dead span exists.
         /// </summary>
         public SourceLocation? End { get; init; }
 
@@ -234,14 +235,31 @@ public static class DeadOutcomeRule
         {
             case BranchSiteKind.If when sites.Ifs.TryGetValue(site, out var ifNode):
             {
+                if (ifNode is IfStatement { ElseBlock: null } statement && key.OutcomeId == 0)
+                {
+                    var (owner, following) = sites.After(statement);
+                    var canDrop = DeadOutcomeRemoval.CannotFail(statement.Condition);
+                    if (following is null)
+                    {
+                        var action = canDrop ? "Make this `if` unconditional."
+                            : "Preserve evaluation of the condition when making this branch unconditional.";
+                        return (Report(fn, statement.Condition.Location,
+                            (canDrop ? $"{fn.Name}: condition of the `if` on line {statement.Location.Line} is always true here: "
+                                : $"{fn.Name}: false outcome of the `if` on line {statement.Location.Line} is unreachable: ")
+                            + $"{Reason(outcome, "that makes it false")}. {action}") with { Help = action }, canDrop ? statement.Condition.End : null);
+                    }
+                    var guidance = canDrop ? "Make the last `if` unconditional, then remove the dead code."
+                        : "Preserve evaluation of the condition when restructuring this unreachable continuation.";
+                    var diagnostic = Report(fn, following.Location,
+                        $"{fn.Name}: code after the `if` on line {owner.Location.Line} (line {following.Location.Line}) "
+                        + $"is unreachable: {Reason(outcome, "for it")}. {guidance}");
+                    return (diagnostic with { Help = diagnostic.Help + " " + guidance },
+                        EndOfBlockHolding(fn.Body, owner) ?? following.End);
+                }
                 var (what, at, end) = (ifNode, key.OutcomeId) switch
                 {
                     (IfStatement s, 1) => ("then branch", s.ThenBlock.Location, s.ThenBlock.End),
                     (IfStatement { ElseBlock: { } e }, _) => ("else branch", e.Location, e.End),
-                    (IfStatement s, _) => sites.Following.GetValueOrDefault(s) is { } following
-                        ? ($"code after the `if` on line {s.Location.Line}", following.Location,
-                            EndOfBlockHolding(fn.Body, s) ?? following.End)
-                        : ($"code after the `if` on line {s.Location.Line}", s.Location, null),
                     (IfExpr e, 1) => ("then branch", e.ThenBranch.Location, e.ThenBranch.End),
                     (IfExpr e, _) => ("else branch", e.ElseBranch.Location, e.ElseBranch.End),
                     _ => ("branch", site, (SourceLocation?)null),
