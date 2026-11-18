@@ -810,6 +810,14 @@ public sealed class TransitionFieldValueGridTests
     /// (TRULIC3020) is remedied with the name the import brings in. A
     /// decorating shape owes none of the union's rejections, so it builds
     /// without the import.
+    /// <para>
+    /// Where another type holds the error's name in the module (O5-S3: a
+    /// <c>shape Fault</c> it declares, or one <c>import P.D</c> brings in),
+    /// importing the error is TRULIC2003, so the row's help and the arrow's
+    /// remedy first free the name. The arrow may instead reject with the
+    /// value the block reads, which needs no name. Each remedy is applied in
+    /// its own cell, and the module then builds.
+    /// </para>
     /// </summary>
     [Theory]
     [InlineData("no row")]
@@ -818,6 +826,11 @@ public sealed class TransitionFieldValueGridTests
     [InlineData("bare row")]
     [InlineData("imported row")]
     [InlineData("landing")]
+    [InlineData("collision row")]
+    [InlineData("held row")]
+    [InlineData("collision landing")]
+    [InlineData("collision renamed")]
+    [InlineData("collision value")]
     [InlineData("decorating")]
     public void AnErrorTheImportLeavesOut_IsOwedRowsItsModuleCanWrite(string cell)
     {
@@ -843,6 +856,7 @@ public sealed class TransitionFieldValueGridTests
 
             """;
         var files = new List<(string File, string Text)> { ("L.trulic", library) };
+        var invariantLine = 0;
         if (cell == "decorating")
         {
             files.Add(("A.trulic", string.Join("\n", [
@@ -860,28 +874,61 @@ public sealed class TransitionFieldValueGridTests
         {
             var row = cell switch
             {
-                "named row" or "imported row" => "Fault.Worse",
+                "named row" or "imported row" or "collision row" or "held row" => "Fault.Worse",
                 "qualified row" => "L.Fault.Worse",
-                "bare row" or "landing" => "Worse",
+                "bare row" or "landing" or "collision landing" or "collision renamed" or "collision value" => "Worse",
+                _ => null,
+            };
+            // An invariant the arrow may break (TRULIC3020), and where a
+            // remedy is applied, the arrow's check and the rows it owes.
+            var landing = cell is "landing" or "collision landing" or "collision renamed" or "collision value";
+            var applied = cell switch
+            {
+                "collision renamed" => "check n != 7 rejects Fault.Worse",
+                "collision value" => "check n != 7 rejects Kind.Bad",
                 _ => null,
             };
             var lines = new List<string>
             {
-                "module P.M", "", cell == "imported row" ? "import P.L as L { Holder, MakeHolder, Fault }" : "import P.L as L { Holder, MakeHolder }", "",
-                "error Kind {", "  Bad", "}", "",
+                "module P.M", "", cell == "imported row" ? "import P.L as L { Holder, MakeHolder, Fault }" : "import P.L as L { Holder, MakeHolder }",
             };
-            if (cell == "landing")
+            if (cell == "collision renamed")
+                lines.Add("import P.L { Fault }");
+            if (cell == "held row")
+            {
+                lines.Add("import P.D");
+                files.Add(("D.trulic", "module P.D\n\nshape Fault {\n  X: Integer\n}\n"));
+            }
+            lines.AddRange(["", "error Kind {", "  Bad", "}", ""]);
+            if (cell is "collision row" or "collision landing" or "collision value")
+                lines.AddRange(["shape Fault {", "  X: Integer", "}", ""]);
+            if (cell == "collision renamed")
+                lines.AddRange(["shape LocalFault {", "  X: Integer", "}", ""]);
+            if (landing)
                 lines.AddRange(["error Inv {", "  Low", "}", ""]);
             lines.AddRange(["shape Box {", "  Kind: Holder", "  N: Integer"]);
-            if (cell == "landing")
+            if (landing)
+            {
                 lines.Add("  check N != 7 rejects Inv.Low");
+                invariantLine = lines.Count;
+            }
             lines.AddRange([
                 "", "  transitions {", "    init { Kind: MakeHolder(), N: 0 }", "",
-                "    Go(n: Integer): _ => with { N: n }", "      check n != 3 rejects Kind.Bad", "",
-                "    verify \"go\" {", "      Go(Box { Kind: MakeHolder(), N: 0 }, 1) is { N: 1 }"]);
+                "    Go(n: Integer): _ => with { N: n }", "      check n != 3 rejects Kind.Bad"]);
+            if (applied is not null)
+                lines.Add($"      {applied}");
+            lines.AddRange(["", "    verify \"go\" {", "      Go(Box { Kind: MakeHolder(), N: 0 }, 1) is { N: 1 }"]);
             if (row is not null)
                 lines.Add($"      Go(Box {{ Kind: MakeHolder(), N: 0 }}, 3) rejects {row}");
+            if (applied is not null)
+                lines.Add("      Go(Box { Kind: MakeHolder(), N: 0 }, 7) rejects Worse");
             lines.AddRange(["    }", "  }", "}", ""]);
+            // The invariant's own refusal is owed a row, which a build of the
+            // record meets.
+            if (applied is not null)
+                lines.AddRange([
+                    "pure Build(n: Integer): Box rejects Inv", "  verify \"build\" {", "    (1) is { N: 1 }", "    (7) rejects Inv.Low", "  }",
+                    "{", "  return Box { Kind: MakeHolder(), N: n };", "}", ""]);
             files.Add(("M.trulic", string.Join("\n", lines)));
         }
 
@@ -900,6 +947,28 @@ public sealed class TransitionFieldValueGridTests
                 + "(`rejects Worse`) is read in the block's error and needs no import.";
             const string owedRow = "TRULIC3005 P.M.Box.Go: Check outcome 0 is reached by no verify row. The verifier could not "
                 + "name inputs a row can write that reach it, so no row is suggested | ";
+            string Held(string holder, string freeIt) =>
+                $"'Fault' in this module is the type {holder}, so a row cannot name the block's error 'P.L.Fault'. A row that "
+                + "writes the member alone (`rejects Worse`) is read in the block's error and needs no import. To name the "
+                + $"error, {freeIt}, then import it: `import P.L {{ Fault }}`.";
+            // The invariant the arrow may break: its own refusal is owed a
+            // row, and the arrow's update is TRULIC3020 with its remedies,
+            // which the run's result repeats.
+            IReadOnlyList<string> Landing(string checkIt)
+            {
+                const string broken = "`Go`'s `with { N: n }` may not be a valid Box: Z3 found that for n = 7, N = 0 it fails "
+                    + "`N != 7` (Inv.Low).";
+                var remedies = $"Remedies, in order: 1) guard the arrow with `when n != 7`; 2) check it on the arrow: {checkIt}.";
+                return
+                [
+                    $"TRULIC3005 Box: the false side of check `N != 7` (line {invariantLine}) is reached by no verify row. The "
+                        + "verifier could not name inputs a row can write that reach it, so no row is suggested | add a verify "
+                        + "row whose path takes it, or a `verify … forall` claim that reaches it; a row of a function that calls "
+                        + "`Box` counts too",
+                    $"TRULIC3020 {broken} | {remedies}",
+                    $"Failed vc.invariant.Box.Go.0.0: {broken}\n{remedies}",
+                ];
+            }
             IReadOnlyList<string> expected = cell switch
             {
                 "no row" => [owedRow],
@@ -914,17 +983,26 @@ public sealed class TransitionFieldValueGridTests
                         + "'Box' transitions rejects 'P.L.Fault'. | 'L' does not bring 'Fault' into scope. "
                         + $"A qualifier reaches only the names its import brings in. {import}",
                 ],
+                "collision row" =>
+                [
+                    "TRULIC2001 Verify row rejects 'Fault.Worse', but 'Fault' is not a declared error type; "
+                        + $"'Box' transitions rejects 'P.L.Fault'. | {Held("it declares", "rename the 'Fault' this module declares")}",
+                ],
+                "held row" =>
+                [
+                    "TRULIC2001 Verify row rejects 'Fault.Worse', but 'Fault' is not a declared error type; "
+                        + $"'Box' transitions rejects 'P.L.Fault'. | "
+                        + Held("module 'P.D' declares", "import only the names you use from 'P.D', leaving out 'Fault'"),
+                ],
+                "landing" => Landing(
+                    "`check n != 7 rejects Fault.<Member>`, with a member of Fault, the error type the block rejects with, "
+                    + "once this module imports it: `import P.L { Fault }`"),
+                "collision landing" => Landing(
+                    "`check n != 7 rejects Fault.<Member>`, with a member of Fault, the error type the block rejects with, "
+                    + "once this module renames the 'Fault' it declares and imports it: `import P.L { Fault }`; or reject "
+                    + "with the value the block reads, which needs no import: `check n != 7 rejects Kind.Bad`"),
                 _ => [],
             };
-            if (cell == "landing")
-            {
-                var landing = Assert.Single(found, line => line.StartsWith("TRULIC3020 ", StringComparison.Ordinal));
-                Assert.Contains(
-                    "2) check it on the arrow: `check n != 7 rejects Fault.<Member>`, with a member of Fault, the error type "
-                    + "the block rejects with, once this module imports it: `import P.L { Fault }`.",
-                    landing, StringComparison.Ordinal);
-                return;
-            }
             Assert.Equal(expected, found);
             if (expected.Count == 0)
                 Assert.NotEmpty(run.Results);
