@@ -996,7 +996,8 @@ public static class TrulicCoverage
                         foreach (var decision in state.Decisions.Ifs.Values)
                             if (decision is IfStatement { ElseBlock: null } continuation
                                 && !ReferenceEquals(continuation, guard)
-                                && ReferenceEquals(state.Decisions.After(continuation).Owner, guard)
+                                && ReferenceEquals(state.Decisions.After(continuation,
+                                    then => Coverage.EmittedArms.Exits(then, match => MatchSite(match, state))).Owner, guard)
                                 && state.SiteByLocation.TryGetValue(
                                     (continuation.Location.Line, continuation.Location.Column, BranchSiteKind.If), out var site))
                                 currentChain = Extend(currentChain, site, 0);
@@ -1203,7 +1204,9 @@ public static class TrulicCoverage
     /// <summary>The arms of <paramref name="match"/> its emitted site records an
     /// outcome for, or every arm when no site is known.</summary>
     private static List<MatchArm> EmittedArms(MatchExpr match, WalkState state) =>
-        state.SiteByLocation.TryGetValue((match.Location.Line, match.Location.Column, BranchSiteKind.Match), out var site)
-            ? [.. match.Arms.Where((_, i) => site.Outcomes.Any(outcome => outcome.OutcomeId == i))]
-            : [.. match.Arms];
+        Coverage.EmittedArms.Recorded(match, MatchSite(match, state))?.Select(live => live.Arm).ToList()
+            ?? [.. match.Arms];
+
+    private static EmittedBranchSite? MatchSite(MatchExpr match, WalkState state) =>
+        state.SiteByLocation.GetValueOrDefault((match.Location.Line, match.Location.Column, BranchSiteKind.Match));
 }

@@ -5348,10 +5348,16 @@ with it in a guard instead, `_ when … == …`. A built-in constructor such as
 comparison pattern orders numbers, so `> "m"` over a `String` subject is
 `TRULIC2101`. An arm or a decision-table row the emitter drops as unreachable
 never runs, so `TRULIC2101`, `TRULIC2147` and `TRULIC2158` do not check its
-patterns, the proof tier neither encodes nor refuses it, and it adds nothing to
-cyclomatic complexity (§6.6.2) or to coverage. `TRULIC2100` still checks its
-patterns, as does `TRULIC2096` for a positional pattern on a type case
-(§3.5.3), and its body is checked as any other code is. A dropped arm is
+patterns, the proof tier does not encode it, no operation in it refuses a
+proof, and it adds nothing to cyclomatic complexity (§6.6.2) or to coverage.
+Nor does it decide whether its `match` exits: code that only a dropped arm
+falling off the `match` would reach is dead to `TRULIC3022` and to coverage,
+as it is without the arm. Extern taint still reads every written arm: a call
+to an `extern` in a dropped arm makes the function reach that extern, so a
+`forall` claim on it is `TRULIC3013` and the docs publish `reachesExtern`
+(Extern Functions). `TRULIC2100` still checks its patterns, as does
+`TRULIC2096` for a positional pattern on a type case (§3.5.3), and its body is
+checked as any other code is. A dropped arm is
 reported as `TRULIC2049`, or as `TRULIC2086` for a duplicate case. A dropped
 row of a table in a function body is `TRULIC2013`; a table in a `verify` row
 drops the row with no warning.

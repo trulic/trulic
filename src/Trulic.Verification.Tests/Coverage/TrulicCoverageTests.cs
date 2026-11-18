@@ -658,6 +658,48 @@ public class TrulicCoverageTests : IDisposable
         Assert.Equal((0, evidence, sampledHits), (entry.Hits, entry.Evidence, entry.SampledHits));
     }
 
+    /// <summary>
+    /// The if chain's lift reads the same exits: an arm the emitter drops
+    /// after a Boolean pair cannot make the `return 99` Z3 proves dead a live,
+    /// uncovered line. With or without it, that line is dead and every other
+    /// line is covered.
+    /// </summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("\n          _ => { let unused = 9; }")]
+    public void DroppedArm_DoesNotDecideWhetherTheIfChainExits(string dropped)
+    {
+        var source = $$"""
+            module Test.ChainArm
+
+            pure Pick(n: Integer, b: Boolean): Integer
+              verify "rows" {
+                (-1, true) == 1
+                (1, true) == 2
+                (1, false) == 3
+              }
+            {
+              if (n < 0) { return 1; } else {
+                if (n >= 0) {
+                  match b {
+                    true => return 2
+                    false => return 3{{dropped}}
+                  };
+                }
+              }
+              return 99;
+            }
+            """.ReplaceLineEndings("\n");
+        var run = RunSource("ChainArm.trulic", source);
+
+        var coverage = Assert.Single(TrulicCoverage.Compute(run));
+
+        var line = Array.FindIndex(source.Split('\n'), l => l.Trim() == "return 99;") + 1;
+        var entry = Assert.Single(coverage.Lines, l => l.Line == line);
+        Assert.Equal((0, CoverageEvidence.Dead), (entry.Hits, entry.Evidence));
+        Assert.All(coverage.Lines.Where(l => l.Line != line), l => Assert.True(l.Hits > 0, $"line {l.Line} has no hits"));
+    }
+
     [Fact]
     public void TransitionArrows_WithSameTarget_RemainDistinctOutcomes()
     {

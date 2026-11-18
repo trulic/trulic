@@ -94,7 +94,7 @@ public sealed class DeadOutcomeRuleTests : IDisposable
         var function = Assert.Single(Assert.Single(run.Modules).Declarations.OfType<Compiler.Ast.FunctionDecl>());
         var sites = Trulic.Verification.Coverage.DecisionSites.Of(function);
         var innerNode = Assert.Single(sites.Ifs.Values.OfType<Compiler.Ast.IfStatement>(), n => n.Location.Line == inner);
-        Assert.Same(innerNode, sites.After(innerNode).Owner);
+        Assert.Same(innerNode, sites.After(innerNode, block => Trulic.Verification.Coverage.EmittedArms.Exits(block, _ => null)).Owner);
         if (liveOuterThen)
         {
             var diagnostic = Assert.Single(run.Diagnostics);
@@ -533,6 +533,48 @@ public sealed class DeadOutcomeRuleTests : IDisposable
         Assert.Equal(dropped.Length == 0 ? 0 : 1, run.Diagnostics.Count(d => d.Code == DiagnosticCodes.UnreachableMatchArm));
         Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.ProofRefusedNonExactOperation);
         Assert.Equal("", Dead(run));
+    }
+
+    /// <summary>
+    /// Whether a then-block exits is the emitter's answer: an arm it drops
+    /// after a Boolean pair never runs, so a non-exiting one cannot stop the
+    /// if chain's lift. With or without it, the code after the outer `if` is
+    /// the dead code TRULIC3022 names.
+    /// </summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("|_ => { let unused = 9; }")]
+    public void DroppedArm_DoesNotDecideWhetherTheIfChainExits(string dropped)
+    {
+        var source = $$"""
+            module Test.Dead
+
+            pure Pick(n: Integer, b: Boolean): Integer
+              verify "rows" {
+                (-1, true) == 1
+                (1, true) == 2
+                (1, false) == 3
+              }
+            {
+              if (n < 0) { return 1; } else {
+                if (n >= 0) {
+                  match b {
+                    {{("true => return 2|false => return 3" + dropped).Replace("|", Environment.NewLine + "        ", StringComparison.Ordinal)}}
+                  };
+                }
+              }
+              return 99;
+            }
+            """;
+        var run = Run(source);
+
+        var at = Array.FindIndex(source.Split('\n'), l => l.Trim() == "return 99;") + 1;
+        Assert.Equal(
+            $"Error {at}:3 Pick: code after the `if` on line 10 (line {at}) is unreachable: "
+            + "the conditions on lines 10 and 11 leave no input for it. Make the last `if` unconditional, then remove the dead code."
+            + " | Z3 proves that no input of `Pick` reaches this code; a verify row cannot take it. Make the last `if` unconditional, then remove the dead code.",
+            Dead(run));
+        Assert.Equal(dropped.Length == 0 ? 0 : 1, run.Diagnostics.Count(d => d.Code == DiagnosticCodes.UnreachableMatchArm));
     }
 
     [Fact]

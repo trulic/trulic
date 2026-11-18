@@ -353,12 +353,10 @@ public static class ProofRefusalPredicate
                         ?? WalkExpression(ife.ThenBranch)
                         ?? WalkExpression(ife.ElseBranch);
 
-                case ReturnStatement ret2:
-                    return WalkExpression(ret2.Value);
-
-                // An expression-bodied match arm.
-                case ExprStatement statement:
-                    return WalkExpression(statement.Expression);
+                // A match arm whose body is a statement reads it as a block
+                // reads that statement.
+                case ReturnStatement or ExprStatement or LetStatement or RejectStatement or EmitStatement or IfStatement:
+                    return WalkStatement(node);
 
                 case ListExpr l:
                     foreach (var e in l.Elements)

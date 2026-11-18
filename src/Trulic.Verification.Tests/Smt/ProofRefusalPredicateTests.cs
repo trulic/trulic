@@ -376,6 +376,81 @@ pure Pick(n: Integer): Integer
     }
 
     /// <summary>
+    /// A table row reads the same way: an ordering over `Option` in a kept
+    /// row's result is refused at the ordering, and in a row the emitter drops
+    /// after `(_)` it is refused nowhere.
+    /// </summary>
+    [Theory]
+    [InlineData("(0) => 1|(5) => if (Some(n) > None) { 3 } else { 4 }|(_) => 2", 11, 16, true)]
+    [InlineData("(0) => 1|(_) => 2|(5) => if (Some(n) > None) { 3 } else { 4 }", 0, 0, false)]
+    public void Refuses_AnOptionOrderingOnlyInATableRowTheEmitterKeeps(string rows, int line, int column, bool refused)
+    {
+        var r = Check($@"
+module Test.Refuse
+
+pure Pick(n: Integer): Integer
+  verify ""pick"" forall (n) {{
+    (n) == 2
+  }}
+{{
+  return table (n) {{
+    {rows.Replace("|", "\n    ", StringComparison.Ordinal)}
+  }};
+}}
+");
+        if (!refused)
+        {
+            Assert.Null(r);
+            return;
+        }
+        Assert.NotNull(r);
+        Assert.Equal(ProofRefusalPredicate.Kind.Operator, r!.RefusalKind);
+        Assert.StartsWith("this tier cannot state `>` over an `Option`", r.Reason, StringComparison.Ordinal);
+        Assert.Equal((line, column), (r.Location.Line, r.Location.Column));
+    }
+
+    /// <summary>
+    /// A kept arm of a statement `match` reads whatever statement its body
+    /// is, as a block does: an `if`, a `let`, a `reject` and an expression.
+    /// In an arm the emitter drops after `_` it is refused nowhere.
+    /// </summary>
+    [Theory]
+    [InlineData("0 => return 1|_ => if (Some(n) > None) { return 2; }", 14, true)]
+    [InlineData("0 => return 1|_ => let unused = if (Some(n) > None) { 2 } else { 3 }", 27, true)]
+    [InlineData("0 => return 1|_ => reject Fault.Bad(if (Some(n) > None) { 2 } else { 3 })", 31, true)]
+    [InlineData("0 => return 1|_ => Some(n) > None", 10, true)]
+    [InlineData("_ => return 1|0 => if (Some(n) > None) { return 2; }", 0, false)]
+    public void Refuses_AnOptionOrderingInAnyStatementArmTheEmitterKeeps(string arms, int column, bool refused)
+    {
+        var r = Check($@"
+module Test.Refuse
+
+error Fault {{ Bad(Code: Integer) }}
+
+pure Pick(n: Integer): Integer
+  rejects Fault
+  verify ""pick"" forall (n) {{
+    (n) == 2
+  }}
+{{
+  match n {{
+    {arms.Replace("|", "\n    ", StringComparison.Ordinal)}
+  }};
+  return 2;
+}}
+");
+        if (!refused)
+        {
+            Assert.Null(r);
+            return;
+        }
+        Assert.NotNull(r);
+        Assert.Equal(ProofRefusalPredicate.Kind.Operator, r!.RefusalKind);
+        Assert.StartsWith("this tier cannot state `>` over an `Option`", r.Reason, StringComparison.Ordinal);
+        Assert.Equal((14, column), (r.Location.Line, r.Location.Column));
+    }
+
+    /// <summary>
     /// Extern reach is the call graph's, which reads every arm and which the
     /// docs publish as `reachesExtern`. So an extern call in an arm the emitter
     /// drops still refuses as extern taint, at the call, and the predicate

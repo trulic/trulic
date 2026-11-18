@@ -45,12 +45,8 @@ public static class FallOffOutcomes
     private static void AddSides(
         MatchExpr match, HashSet<OutcomeKey> keys, ModuleAnalysis analysis, IReadOnlyList<EmittedBranchSite> sites)
     {
-        var site = sites.FirstOrDefault(site => site.Kind == BranchSiteKind.Match
-            && site.Location.Line == match.Location.Line && site.Location.Column == match.Location.Column);
-        IReadOnlyList<(MatchArm Arm, int Index)> live = site is null
-            ? MatchArmSubsumption.LiveArms(match, analysis)
-            : [.. match.Arms.Select((arm, index) => (arm, index))
-                .Where(entry => site.Outcomes.Any(outcome => outcome.OutcomeId == entry.index))];
+        var live = EmittedArms.Recorded(match, EmittedArms.SiteOf(match, sites))
+            ?? MatchArmSubsumption.LiveArms(match, analysis);
         for (var i = 0; i < live.Count; i++)
             if (live[i].Arm.Guard is { } guard && NoLaterArmMatches(live, i))
                 AddSides(guard, keys);
