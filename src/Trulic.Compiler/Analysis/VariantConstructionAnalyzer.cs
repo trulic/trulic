@@ -338,14 +338,15 @@ public static class VariantConstructionAnalyzer
     /// more payload fields that <c>compile fix</c> rewrites to the bare brace
     /// with the case's field names, in declaration order over the module. It
     /// takes only the subset where that brace provably names the same case
-    /// (D45): a bare call (which carries no type arguments) of a case its own
-    /// module declares, whose owner declares no type parameters, where no type
-    /// of that name is in scope and no other visible union or error declares
-    /// the case. A generic owner is left out because the call and the brace
-    /// infer its parameters differently: unslotted, a call of a case whose
-    /// fields do not use the parameter types, and its brace is TRULIC2157,
-    /// and a call that joins two field types is accepted where the brace takes
-    /// the first. Given the modules of the
+    /// (D45): a bare call or bare positional pattern (neither carries type
+    /// arguments) of a case its own module declares, whose owner declares no
+    /// type parameters, where no type of that name is in scope and no other
+    /// visible union or error declares the case. A generic owner is left out
+    /// because the call and the brace infer its parameters differently:
+    /// unslotted, a call of a case whose fields do not use the parameter is
+    /// accepted while its brace is TRULIC2157, and a call that joins two field
+    /// types is accepted while the brace takes the type of the first field
+    /// (TRULIC2115). Given the modules of the
     /// system, the case is the binder's (<see cref="PayloadCases"/>); without
     /// them, a module that imports another is left alone, since an imported
     /// union may declare the name. Every other site is left to its author,

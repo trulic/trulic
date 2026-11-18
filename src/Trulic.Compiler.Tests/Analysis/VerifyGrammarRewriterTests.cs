@@ -33,7 +33,37 @@ public class VerifyGrammarRewriterTests
         Assert.DoesNotContain("InvalidPayment(10, 20)", result.Output);
     }
 
-    /// <summary>The fixer rewrites only a bare call (D45): a positional case
+    /// <summary>A bare positional pattern is rewritten under the same D45
+    /// conditions as a bare call: the arm destructures the case by name, with
+    /// or without a system to read.</summary>
+    [Fact]
+    public void ABarePositionalPattern_IsRewritten_ToTheRecordPattern()
+    {
+        var source = """
+            module Test
+            union Shape {
+              Rect(Width: Integer, Height: Integer)
+              Dot
+            }
+            pure Area(s: Shape): Integer {
+              return match s {
+                Rect(w, h) => w * h,
+                Dot => 0,
+              };
+            }
+            """;
+        var expected = source.Replace("Rect(w, h) =>", "Rect { Width: w, Height: h } =>", StringComparison.Ordinal);
+        Assert.NotEqual(source, expected);
+
+        var alone = VerifyGrammarRewriter.Rewrite(source);
+        Assert.Equal(1, alone.Applied);
+        Assert.Equal(expected, alone.Output);
+        var withSystem = VerifyGrammarRewriter.Rewrite(source, [TrulicParser.Parse(source)]);
+        Assert.Equal(1, withSystem.Applied);
+        Assert.Equal(expected, withSystem.Output);
+    }
+
+    /// <summary>The fixer rewrites only a bare call or pattern (D45): a positional case
     /// written under its owner keeps its TRULIC2067 and is left to its
     /// author.</summary>
     [Fact]

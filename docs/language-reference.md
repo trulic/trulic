@@ -2411,9 +2411,10 @@ How a variant is constructed follows from its payload **arity**:
   (`TooManyItems { Count: n, Max: 10 }`). Positional construction is the error
   `TRULIC2067` — two same-typed fields could otherwise be silently swapped. Its
   message names the case and its fields in prose. `compile fix` rewrites a bare
-  call of a case its own module declares, whose owner has no type parameters,
-  with no type of that name in scope and no other visible declarer, to the bare
-  record literal, and leaves every other positional case to its author.
+  call or bare positional pattern (`Pair(1, 2)`, `Pair(a, b)`) of a case its own
+  module declares, whose owner has no type parameters, with no type of that name
+  in scope and no other visible declarer, to the bare record literal, and leaves
+  every other positional case to its author.
 - The same arity rule governs **patterns**: destructuring a multi-field variant in
   `match` names each field, closing the mirror-image swap bug. Each field's
   pattern is read by case, as every pattern is (§4.7.6,
