@@ -57,13 +57,14 @@ internal static class HostMemberNameAnalyzer
             if (kind is null || name is null || reserved is null)
                 continue;
             var nested = GeneratedByChecks(declaration, named).ToList();
+            var byBlock = GeneratedByTransitions(module, declaration, governedUnions);
             var generic = declaration switch
             {
                 ShapeDecl shape => shape.TypeParams.Count > 0,
                 EntityDecl entity => entity.TypeParams.Count > 0,
                 _ => false,
             };
-            if (reserved.Contains(name) || GeneratedByTransitions(module, declaration, governedUnions).Contains(name))
+            if (reserved.Contains(name) || byBlock.Contains(name))
                 yield return new Diagnostic(
                     DiagnosticCodes.HostMemberName,
                     $"{kind} `{name}` emits as a C# {form} with a member `{name}` it declares or inherits, and inside "
@@ -80,12 +81,8 @@ internal static class HostMemberNameAnalyzer
                     + $", and a type cannot declare a member of its own name. Rename the {kind}.",
                     DiagnosticSeverity.Error,
                     declaration.Location);
-            // A field is a member of the record too, so it may not take a name
-            // the record declares (review N2: a field `Create` beside a check),
-            // or a nested type its checks generate there. The table holds
-            // `Create` for a record without a check, so a check added later
-            // cannot break the field. A generic record's nested types sit on
-            // its companion class, apart from its fields.
+            // A generic record's nested types sit on its companion class,
+            // apart from its fields.
             IReadOnlyCollection<string> declared = generic ? reserved : [.. reserved, .. nested];
             foreach (var field in fields ?? [])
             {
@@ -107,7 +104,6 @@ internal static class HostMemberNameAnalyzer
                 EntityDecl entity => entity.Examples,
                 _ => (IReadOnlyList<ExampleBlock>)[],
             };
-            var byBlock = GeneratedByTransitions(module, declaration, governedUnions);
             IReadOnlyCollection<string> beside = generic
                 ? [.. nested, .. byBlock]
                 : [.. declared, .. byBlock, .. (fields ?? []).Select(f => f.Name)];

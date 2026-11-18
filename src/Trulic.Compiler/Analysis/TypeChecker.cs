@@ -505,7 +505,6 @@ public sealed partial class TypeChecker
             }
         }
 
-        // A second example of one name is a second member of that name.
         var seenExamples = new HashSet<string>(StringComparer.Ordinal);
         foreach (var example in examples)
         {
