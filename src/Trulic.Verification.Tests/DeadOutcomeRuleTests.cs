@@ -466,6 +466,75 @@ public sealed class DeadOutcomeRuleTests : IDisposable
         Assert.DoesNotContain(run.Results, r => r.State != VerificationState.Verified);
     }
 
+    /// <summary>
+    /// A guard the proof tier cannot state (an ordering over `Option`) on an
+    /// arm the emitter drops refuses nothing: the arm never runs and the
+    /// encoder never reads it. So the claim stays proved, and Z3 still names
+    /// the live guarded arm no input reaches. The control has no dropped arm.
+    /// </summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("|5 when Some(n) > None => 3")]
+    public void DroppedArmGuard_DoesNotRefuseTheProof(string dropped)
+    {
+        var run = Run($$"""
+            module Test.Dead
+
+            pure Pick(n: Integer): Integer
+              verify "rows" {
+                (0) == 1
+                (3) == 2
+              }
+              verify "small" forall (n: Integer) where n < 0 {
+                (n) == 2
+              }
+            {
+              return match n {
+                {{("0 => 1|1 when n > 1 => 7|_ => 2" + dropped).Replace("|", Environment.NewLine + "    ", StringComparison.Ordinal)}}
+              };
+            }
+            """);
+
+        Assert.Equal(
+            "Error 14:5 Pick: match arm 2 (line 14) is unreachable: the conditions on lines 13 and 14 leave no input for it. Remove it."
+            + " | Z3 proves that no input of `Pick` reaches this code; a verify row cannot take it.",
+            Dead(run));
+        Assert.True(VerificationStatePolicy.IsProven(Assert.Single(run.Results, r => VerificationStatePolicy.IsForall(r))));
+        Assert.Equal(dropped.Length == 0 ? 0 : 1, run.Diagnostics.Count(d => d.Code == DiagnosticCodes.UnreachableMatchArm));
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.ProofRefusedNonExactOperation);
+    }
+
+    /// <summary>The same after a Boolean pair, which only the rewritten tree
+    /// closes: the claim over the dropped guard is proved, not sampled.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("|_ when Some(n) > None => 3")]
+    public void DroppedArmGuard_AfterABooleanPair_DoesNotRefuseTheProof(string dropped)
+    {
+        var run = Run($$"""
+            module Test.Dead
+
+            pure Pick(b: Boolean, n: Integer): Integer
+              verify "rows" {
+                (true, 0) == 1
+                (false, 0) == 2
+              }
+              verify "all" forall (b: Boolean, n: Integer) where b {
+                (b, n) == 1
+              }
+            {
+              return match b {
+                {{("true => 1|false => 2" + dropped).Replace("|", Environment.NewLine + "    ", StringComparison.Ordinal)}}
+              };
+            }
+            """);
+
+        Assert.True(VerificationStatePolicy.IsProven(Assert.Single(run.Results, r => VerificationStatePolicy.IsForall(r))));
+        Assert.Equal(dropped.Length == 0 ? 0 : 1, run.Diagnostics.Count(d => d.Code == DiagnosticCodes.UnreachableMatchArm));
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.ProofRefusedNonExactOperation);
+        Assert.Equal("", Dead(run));
+    }
+
     [Fact]
     public void OutcomeZ3CannotDecide_IsNotReported()
     {

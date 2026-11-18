@@ -5348,7 +5348,8 @@ with it in a guard instead, `_ when … == …`. A built-in constructor such as
 comparison pattern orders numbers, so `> "m"` over a `String` subject is
 `TRULIC2101`. An arm or a decision-table row the emitter drops as unreachable
 never runs, so `TRULIC2101`, `TRULIC2147` and `TRULIC2158` do not check its
-patterns, and the proof tier does not encode it. `TRULIC2100` still checks its
+patterns, the proof tier neither encodes nor refuses it, and it adds nothing to
+cyclomatic complexity (§6.6.2) or to coverage. `TRULIC2100` still checks its
 patterns, as does `TRULIC2096` for a positional pattern on a type case
 (§3.5.3), and its body is checked as any other code is. A dropped arm is
 reported as `TRULIC2049`, or as `TRULIC2086` for a duplicate case. A dropped
@@ -7854,8 +7855,12 @@ CC = 1
   (`CyclomaticComplexityTests.CC_TableExpression_AddsRowsMinusOne`), and a
   table nested in a cell counts its own rows
   (`CyclomaticComplexityTests.CC_NestedAndOneRowTables_CountRowsMinusOneEach`).
-- An arm the pattern rules shadow is not counted
-  (`CyclomaticComplexityTests.CC_MatchWithDeadArm_CountsOnlyLiveArms`). An
+- An arm or a table row the emitter drops (§3.15.12) is not counted
+  (`CyclomaticComplexityTests.CC_MatchWithDeadArm_CountsOnlyLiveArms`). That
+  includes an arm after both Boolean values or after a numeric cover, so
+  `match b { true => 7, false => 8, _ => 99 }` adds 1, in the ceiling, the
+  docs, the evidence and the coverage report alike
+  (`TrulicCoverageTests.DeadMatchArm_IsNoOutcomeNoLineAndNoComplexity`). An
   outcome Z3 proves dead still counts: CC is a property of the text.
 - Each decision outcome the runtime records is one CC counts, so CC and the
   recorded sites agree: `1 + sites − tables`, where a table counts one site

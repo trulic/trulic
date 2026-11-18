@@ -337,6 +337,81 @@ pure Pick(x: Decimal, n: Decimal, flag: Boolean): Decimal
         AssertRefusedAtTheOpaqueCall(r);
     }
 
+    /// <summary>
+    /// A match arm reads its guard and its body wherever it stands: an
+    /// ordering over `Option` the tier cannot state is refused in a kept arm's
+    /// guard and in its expression body, at the ordering.
+    /// In an arm the emitter drops after an unguarded `_` it is refused
+    /// nowhere, since the arm never runs and the encoder never reads it.
+    /// </summary>
+    [Theory]
+    [InlineData("1 when Some(n) > None => 2|_ => 3", 12, true)]
+    [InlineData("1 => if (Some(n) > None) { 2 } else { 3 }|_ => 3", 14, true)]
+    [InlineData("_ => 3|1 when Some(n) > None => 2", 0, false)]
+    [InlineData("_ => 3|1 => if (Some(n) > None) { 2 } else { 3 }", 0, false)]
+    public void Refuses_AnOptionOrderingOnlyInAnArmTheEmitterKeeps(string arms, int column, bool refused)
+    {
+        var r = Check($@"
+module Test.Refuse
+
+pure Pick(n: Integer): Integer
+  verify ""pick"" forall (n) {{
+    (n) == 3
+  }}
+{{
+  return match n {{
+    {arms.Replace("|", "\n    ", StringComparison.Ordinal)}
+  }};
+}}
+");
+        if (!refused)
+        {
+            Assert.Null(r);
+            return;
+        }
+        Assert.NotNull(r);
+        Assert.Equal(ProofRefusalPredicate.Kind.Operator, r!.RefusalKind);
+        Assert.StartsWith("this tier cannot state `>` over an `Option`", r.Reason, StringComparison.Ordinal);
+        Assert.Equal((10, column), (r.Location.Line, r.Location.Column));
+    }
+
+    /// <summary>
+    /// Extern reach is the call graph's, which reads every arm and which the
+    /// docs publish as `reachesExtern`. So an extern call in an arm the emitter
+    /// drops still refuses as extern taint, at the call, and the predicate
+    /// agrees with the analyzer.
+    /// </summary>
+    [Fact]
+    public void Refuses_AnExternCallInADroppedArm_AsExternTaintAtTheCall()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Refuse
+
+            extern Hash(x: Integer): Integer
+
+            pure Pick(n: Integer): Integer
+              verify "pick" forall (n) {
+                (n) == 1
+              }
+            {
+              return match n {
+                _ => 1
+                5 when Hash(n) > 0 => 2
+              };
+            }
+            """);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Pick");
+        var taint = ExternTaintAnalyzer.Analyze(new[] { module });
+
+        var r = ProofRefusalPredicate.Check(
+            fn.ForallBlocks[0].Where, fn.ForallBlocks[0].Assertions, fn, module, ModuleAnalysis.Build(module), taint);
+
+        Assert.True(taint.ReachesExtern("Test.Refuse.Pick"));
+        Assert.NotNull(r);
+        Assert.Equal((ProofRefusalPredicate.Kind.ExternTaint, 12, 12), (r!.RefusalKind, r.Location.Line, r.Location.Column));
+        Assert.StartsWith("call to `Hash`", r.Reason, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Refuses_AnOpaqueCallInAListLiteral()
     {

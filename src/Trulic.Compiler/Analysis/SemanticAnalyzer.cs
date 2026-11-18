@@ -896,7 +896,7 @@ public sealed class SemanticAnalyzer
                 if (!moduleDiagnostics.Any(d => d.ModuleName == module.Name && d.Diagnostic.Severity == DiagnosticSeverity.Error
                     && string.CompareOrdinal(d.Diagnostic.Code, "TRULIC3000") < 0))
                     AddModuleDiagnostics(module.Name, ComplexityCeilingAnalyzer.Analyze(
-                        module, maximum, analyses.For(rewrittenModules[i])));
+                        rewrittenModules[i], maximum, analyses.For(rewrittenModules[i])));
             }
         return new AnalysisResult(primaryTable, diagnostics, moduleDiagnostics, annotated) { Analyses = analyses };
     }
