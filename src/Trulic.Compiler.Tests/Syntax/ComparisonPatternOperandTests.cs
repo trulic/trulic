@@ -77,6 +77,8 @@ public class ComparisonPatternOperandTests
         "(-1)",                 // parenthesized negative expression
         "(1 + 2).Length",       // parenthesized expression, then a member
         "Row { X: 1 }",         // construction — ParseTypeIdentExpr reads the block
+        "it",                   // the subject keyword
+        "it(1)",                // the subject keyword, applied
     ];
 
     /// <summary>
@@ -199,6 +201,7 @@ public class ComparisonPatternOperandTests
             "limit",        // a plain name the operand grammar reads whole
             "Money.Max",    // a qualified name, which absorbs a following dot
             "5",            // a literal
+            "it",           // the subject keyword
             "(1 + 2)",      // a head the printer already wraps
             "(None)",       // a head no atom of the operand grammar reads
             "([1])",

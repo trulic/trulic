@@ -231,6 +231,7 @@ internal sealed partial class DocBuilder
         IdentifierExpr id => !ReadsAsAPlainOrTypeName(id.Name),
         QualifiedIdentifierExpr => false,
         ConstructExpr => false,
+        ItExpr => false,
         _ => true,
     };
 

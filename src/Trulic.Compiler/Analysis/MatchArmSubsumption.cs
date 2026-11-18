@@ -107,19 +107,29 @@ internal static class MatchArmSubsumption
     /// a free value of its declared type.
     /// </summary>
     public static IReadOnlyList<string> GuardCoverOtherNames(
-        MatchExpr match, GuardCoverSubject subject, BoundSite site)
+        MatchExpr match, GuardCoverSubject subject, BoundSite site, ModuleAnalysis analysis)
     {
         var heads = new SortedSet<string>(System.StringComparer.Ordinal);
-        foreach (var arm in match.Arms)
+        foreach (var arm in GuardCoverArms(match, analysis))
             FreeIdentifiers.CollectHeads(arm.Guard, heads);
         return heads.Where(name => name != subject.Name && site.Scope.ContainsKey(name)).ToList();
     }
 
+    /// <summary>
+    /// The arms the guard-cover tier reads: the arms the emitter keeps
+    /// (<see cref="LiveArms(MatchExpr, ModuleAnalysis)"/>), which are the arms
+    /// the proof's coverage encodes. An arm the emitter drops never runs, so
+    /// its pattern, its guard and the names its guard reads take no match away
+    /// from the proof.
+    /// </summary>
+    public static IEnumerable<MatchArm> GuardCoverArms(MatchExpr match, ModuleAnalysis analysis) =>
+        LiveArms(match, analysis).Select(entry => entry.Arm);
+
     public static bool GuardCoverOwns(
         MatchExpr match, GuardCoverSubject subject, ModuleAnalysis analysis) =>
-        match.Arms.Any(arm => arm.Guard is not null)
+        GuardCoverArms(match, analysis).Any(arm => arm.Guard is not null)
         || analysis.CollectInheritedChecks(subject.DeclaredTypeName).Count > 0
-           && match.Arms.All(arm => arm.Guard is null
+           && GuardCoverArms(match, analysis).All(arm => arm.Guard is null
                && UnwrapPattern(arm.Pattern) is LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal });
 
     /// <summary>
@@ -142,9 +152,9 @@ internal static class MatchArmSubsumption
     /// </para>
     /// </summary>
     public static string? GuardCoverContextDecline(
-        MatchExpr match, GuardCoverSubject subject, BoundSite site, string contextName)
+        MatchExpr match, GuardCoverSubject subject, BoundSite site, string contextName, ModuleAnalysis analysis)
     {
-        var names = GuardCoverOtherNames(match, subject, site).Prepend(subject.Name).ToList();
+        var names = GuardCoverOtherNames(match, subject, site, analysis).Prepend(subject.Name).ToList();
         if (site.Guards.Any(guard => Mentions(guard, names)))
             return "the site is under a path guard this tier does not encode";
         foreach (var name in names)
@@ -219,7 +229,7 @@ internal static class MatchArmSubsumption
             : null;
         // The proof asserts the `check` clauses of the subject's type and of
         // each other guard name's type, so each must be a form it states too.
-        foreach (var name in GuardCoverOtherNames(match, subject, site).Prepend(subject.Name))
+        foreach (var name in GuardCoverOtherNames(match, subject, site, analysis).Prepend(subject.Name))
         {
             var declared = name == subject.Name ? subject.DeclaredTypeName : site.Scope[name];
             if (analysis.BaseTypeName(declared) != declared && !analysis.AliasChainReadsAsDeclared(declared))
@@ -237,7 +247,7 @@ internal static class MatchArmSubsumption
         // The module that declares the subject's union, so a qualified arm is
         // read against that declaration and not a same-named one.
         var unionModule = union is null ? null : analysis.DeclaringModuleOfTypeName(subject.TypeName);
-        foreach (var arm in match.Arms)
+        foreach (var arm in GuardCoverArms(match, analysis))
         {
             var bindings = new Dictionary<string, GuardSort>(inScope, System.StringComparer.Ordinal);
             bindings[subject.Name] = numericSubject ? GuardSort.Number : GuardSort.None;

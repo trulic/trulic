@@ -2073,6 +2073,10 @@ public sealed partial class ConjectureSampler
                     $"match over a rejecting call, whose arms name the kinds of `{handled.Name}`");
             var subject = Eval(match.Subject, env);
 
+            // Every arm in source order, not MatchArmSubsumption.LiveArms: this
+            // runs the match as the host does, first match wins, so an arm the
+            // emitter drops is one an earlier arm always takes first, and it is
+            // never reached here.
             for (var armIndex = 0; armIndex < match.Arms.Count; armIndex++)
             {
                 var arm = match.Arms[armIndex];

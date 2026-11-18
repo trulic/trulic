@@ -528,6 +528,46 @@ public class TrulicCoverageTests : IDisposable
         Assert.All(xml.Descendants("line"), line => Assert.True((int)line.Attribute("hits")! > 0, line.ToString()));
     }
 
+    /// <summary>
+    /// A match arm the emitter drops after a Boolean pair is no outcome and no
+    /// line of the program: no TRULIC3022, and Cobertura leaves no line
+    /// uncovered. Complexity is not pinned here: the owners that count it read
+    /// the written tree, which lacks the Boolean annotation, so they still
+    /// count the dropped arm (a recorded gap).
+    /// </summary>
+    [Theory]
+    [InlineData("\n    _ => 99")]
+    [InlineData("")]
+    public void DeadMatchArm_IsNoOutcomeAndNoLine(string deadArm)
+    {
+        var dir = Directory.CreateDirectory(Path.Combine(_dir, Guid.NewGuid().ToString("N"))).FullName;
+        var file = Path.Combine(dir, "Match.trulic");
+        File.WriteAllText(file, $$"""
+            module Test.DeadArm
+
+            pure Pick(b: Boolean): Integer
+              verify "both" {
+                (true) == 7
+                (false) == 8
+              }
+            {
+              return match b {
+                true => 7
+                false => 8{{deadArm}}
+              };
+            }
+            """.ReplaceLineEndings("\n"));
+
+        var run = VerifyRunner.RunFiles([file]);
+
+        Assert.Equal(deadArm.Length == 0 ? 0 : 1,
+            run.Diagnostics.Count(d => d.Code == Compiler.Diagnostics.DiagnosticCodes.UnreachableMatchArm));
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == Compiler.Diagnostics.DiagnosticCodes.UnreachableOutcome);
+        var coverage = Assert.Single(TrulicCoverage.Compute(run), owner => owner.Target == "Test.DeadArm.Pick");
+        var xml = System.Xml.Linq.XDocument.Parse(CoberturaExporter.ToCoberturaXml([coverage], dir));
+        Assert.All(xml.Descendants("line"), line => Assert.True((int)line.Attribute("hits")! > 0, line.ToString()));
+    }
+
     [Fact]
     public void TransitionArrows_WithSameTarget_RemainDistinctOutcomes()
     {

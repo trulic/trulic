@@ -2276,7 +2276,8 @@ internal sealed class SmtExprEncoder
         RefuseHandlingForm(match);
         var subject = Encode(match.Subject, env);
 
-        var union = UnionNamedByArms(match);
+        var liveArms = LiveArms(match);
+        var union = UnionNamedByArms(liveArms);
         IReadOnlyList<EffectiveVariant>? variants = null;
         if (union is not null)
         {
@@ -2321,9 +2322,8 @@ internal sealed class SmtExprEncoder
         // arm's pattern (unless it matches every subject) and its guard.
         var conditionLines = new List<int>(match.Arms.Count);
 
-        for (var armIndex = 0; armIndex < match.Arms.Count; armIndex++)
+        foreach (var (arm, armIndex) in liveArms)
         {
-            var arm = match.Arms[armIndex];
             var bindings = new Dictionary<string, Expr>(StringComparer.Ordinal);
             var pattern = PatternPredicate(arm.Pattern, subject, bindings);
             var armEnv = bindings.Count == 0 ? env : ChildEnvironment(env, bindings);
@@ -2430,7 +2430,8 @@ internal sealed class SmtExprEncoder
         // Read the arms BEFORE recording anything. A mismatch refuses, and a
         // refusal that had already written axioms would leave the encoder
         // carrying facts about a discharge that did not happen.
-        var named = UnionNamedByArms(match);
+        var liveArms = LiveArms(match);
+        var named = UnionNamedByArms(liveArms);
         if (named is not null
             && subjectUnion is not null
             && !string.Equals(named, subjectUnion, StringComparison.Ordinal))
@@ -2450,8 +2451,11 @@ internal sealed class SmtExprEncoder
         if (subjectUnion is not null && subjectVariants is not null)
             RecordVariantAxioms(subject, subjectUnion, subjectVariants);
 
-        var disjuncts = new List<BoolExpr>(match.Arms.Count);
-        foreach (var arm in match.Arms)
+        // An arm the emitter drops is covered by an unguarded arm before it,
+        // so the disjunction over the kept arms is the same, and a dropped
+        // arm's pattern cannot refuse the question.
+        var disjuncts = new List<BoolExpr>(liveArms.Count);
+        foreach (var (arm, _) in liveArms)
         {
             var bindings = new Dictionary<string, Expr>(StringComparer.Ordinal);
             var pattern = PatternPredicate(arm.Pattern, subject, bindings);
@@ -2597,6 +2601,16 @@ internal sealed class SmtExprEncoder
             throw new EncoderUnknownException(HandlingFormRefusal(handling));
     }
 
+    /// <summary>
+    /// The arms the emitter keeps (<see cref="MatchArmSubsumption.LiveArms(MatchExpr, ModuleAnalysis)"/>),
+    /// with their source indices: an arm it drops as unreachable never runs,
+    /// so nothing in it is encoded or refused (§3.15.12).
+    /// </summary>
+    private IReadOnlyList<(MatchArm Arm, int Index)> LiveArms(MatchExpr match) =>
+        PatternAnalysis?.AnalysisOwning(match) is { } owner
+            ? MatchArmSubsumption.LiveArms(match, owner)
+            : MatchArmSubsumption.LiveArms(match);
+
     private static string HandlingFormRefusal(RejectionHandling handling) =>
         $"match over `{handling.Errors.Name}` kinds and a success value of type `{handling.Success.Name}` "
         + "(a match over a rejecting call) is not encoded by the SMT expression encoder: the "
@@ -2607,10 +2621,10 @@ internal sealed class SmtExprEncoder
     /// pattern. Two unions in one match is a program this tier cannot read, so
     /// it refuses rather than pick one.
     /// </summary>
-    private static string? UnionNamedByArms(MatchExpr match)
+    private static string? UnionNamedByArms(IReadOnlyList<(MatchArm Arm, int Index)> arms)
     {
         string? union = null;
-        foreach (var arm in match.Arms)
+        foreach (var (arm, _) in arms)
         {
             // A case that binds names its union as the bare case does (#1241, D16).
             var head = arm.Pattern is BindingPattern binding ? binding.Case : arm.Pattern;

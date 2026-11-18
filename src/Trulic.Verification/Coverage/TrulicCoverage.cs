@@ -1035,6 +1035,12 @@ public static class TrulicCoverage
                         Walk(match.Subject, state, ch);
                         for (int i = 0; i < match.Arms.Count; i++)
                         {
+                            // An arm the emitted code leaves out (the site's
+                            // outcomes are MatchArmSubsumption.LiveArms) records
+                            // no outcome, so it is no line of the program, as
+                            // a dropped table row is not.
+                            if (site is not null && !site.Outcomes.Any(outcome => outcome.OutcomeId == i))
+                                continue;
                             var arm = match.Arms[i];
                             var armChain = Extend(ch, site, i);
                             AddLine(state, arm.Location.Line, armChain);
