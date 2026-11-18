@@ -95,17 +95,20 @@ public sealed partial class TypeChecker
                     CheckShape(s);
                     CheckInlineRejectionNames(s);
                     CheckBareMembers(s.Transitions, s.Fields);
+                    CheckTransitionsCapabilities(s.Name, s.Transitions);
                     CheckWrittenOwners($"shape '{s.Name}'", s.Checks.Select(c => c.RejectsExpr), fields: s.Fields);
                     break;
                 case EntityDecl en:
                     CheckEntity(en);
                     CheckInlineRejectionNames(en);
                     CheckBareMembers(en.Transitions, en.Fields);
+                    CheckTransitionsCapabilities(en.Name, en.Transitions);
                     CheckWrittenOwners($"entity '{en.Name}'", en.Checks.Select(c => c.RejectsExpr), fields: en.Fields);
                     break;
                 case UnionDecl u:
                     CheckUnion(u);
                     CheckBareMembers(u.Transitions);
+                    CheckTransitionsCapabilities(u.Name, u.Transitions);
                     break;
                 case EnumDecl en:
                     CheckEnum(en);
@@ -1024,22 +1027,81 @@ public sealed partial class TypeChecker
             if (binding.Type is not null)
                 CheckTypeRef(binding.Type);
 
-        // Capabilities
-        foreach (var cap in func.Capabilities)
-        {
-            if (!Capabilities.Declared.Contains(cap))
+        // Capabilities. Only a contextual function's capabilities become
+        // parameters of the emitted method.
+        var clause = func.CapabilitiesClauseLocation ?? func.Location;
+        if (func.Kind != FunctionKind.Contextual && func.Capabilities.Count > 0)
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.InvalidCapability,
+                $"Function '{func.Name}' is {func.Kind.ToString().ToLowerInvariant()} and declares "
+                    + $"`using [{string.Join(", ", func.Capabilities)}]`, but only a contextual function takes capabilities.",
+                DiagnosticSeverity.Error,
+                clause)
             {
-                _diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.InvalidCapability,
-                    $"Unknown capability '{cap}' in function '{func.Name}'",
-                    DiagnosticSeverity.Error,
-                    func.Location));
-            }
-        }
+                Help = $"Declare '{func.Name}' contextual, or delete the `using` clause.",
+            });
+        CheckCapabilityList(
+            func.Capabilities,
+            $"in function '{func.Name}'",
+            cap => $"Function '{func.Name}' names capability '{cap}' more than once in its `using` clause.",
+            clause);
 
         // Check with-expressions in body (skip for bodiless stdlib functions)
         if (func.Body is not null)
             CheckWithExpressionsInBlock(func.Body);
+    }
+
+    /// <summary>
+    /// A <c>using</c> clause names declared capabilities, each once: each
+    /// capability becomes one parameter of the emitted method, so a repeat
+    /// declares the same parameter twice.
+    /// </summary>
+    private void CheckCapabilityList(
+        IReadOnlyList<string> capabilities,
+        string owner,
+        Func<string, string> repeated,
+        SourceLocation clauseLocation)
+    {
+        foreach (var cap in capabilities
+            .Where(cap => !Capabilities.Declared.Contains(cap))
+            .Distinct(StringComparer.Ordinal))
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.InvalidCapability,
+                $"Unknown capability '{cap}' {owner}",
+                DiagnosticSeverity.Error,
+                clauseLocation)
+            {
+                Help = "Name a declared capability: "
+                    + string.Join(", ", Capabilities.Declared.OrderBy(name => name, StringComparer.Ordinal)) + ".",
+            });
+
+        foreach (var cap in capabilities
+            .Where(Capabilities.Declared.Contains)
+            .GroupBy(cap => cap, StringComparer.Ordinal)
+            .Where(group => group.Count() > 1)
+            .Select(group => group.Key))
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.InvalidCapability,
+                repeated(cap),
+                DiagnosticSeverity.Error,
+                clauseLocation)
+            {
+                Help = $"Name '{cap}' once.",
+            });
+    }
+
+    private void CheckTransitionsCapabilities(string host, TransitionsBlock? transitions)
+    {
+        if (transitions is null)
+            return;
+
+        // A decorating block's Capabilities holds the union's too; each is
+        // checked in the clause that writes it.
+        CheckCapabilityList(
+            transitions.WrittenCapabilities ?? transitions.Capabilities,
+            $"in transitions on '{host}'",
+            cap => $"Transitions on '{host}' name capability '{cap}' more than once in their `using` clause.",
+            transitions.Location);
     }
 
     // -----------------------------------------------------------------------

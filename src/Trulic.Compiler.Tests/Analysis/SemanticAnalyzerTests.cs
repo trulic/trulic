@@ -825,6 +825,47 @@ public class SemanticAnalyzerTests
         Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.InvalidCapability);
     }
 
+    /// <summary>
+    /// Only a contextual function declares capabilities, and its clause names
+    /// each once. <c>UsingClauseGridTests</c> crosses the kinds, clause
+    /// shapes and uses, and runs the legal cells.
+    /// </summary>
+    [Fact]
+    public void UsingClause_OnAPureFunctionOrWithARepeat_ProducesTRULIC2008AtTheClause()
+    {
+        var module = ParseModule("""
+            module Test.Cap
+
+            pure Plain(n: Integer): Integer
+              using [Moment]
+            {
+              return n;
+            }
+
+            contextual Twice(n: Integer): Integer
+              using [Moment, CauseId, Moment]
+            {
+              return n;
+            }
+            """);
+
+        var hits = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.InvalidCapability)
+            .Select(d => (d.Severity, d.Location.Line, d.Location.Column, d.Message, d.Help))
+            .ToList();
+
+        Assert.Equal(
+            [
+                (DiagnosticSeverity.Error, 4, 3,
+                    "Function 'Plain' is pure and declares `using [Moment]`, but only a contextual function takes capabilities.",
+                    "Declare 'Plain' contextual, or delete the `using` clause."),
+                (DiagnosticSeverity.Error, 10, 3,
+                    "Function 'Twice' names capability 'Moment' more than once in its `using` clause.",
+                    "Name 'Moment' once."),
+            ],
+            hits);
+    }
+
     // =========================================================================
     // Partial examples (#502): every declared field must be assigned
     // =========================================================================

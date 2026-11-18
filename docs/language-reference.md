@@ -361,6 +361,8 @@ Capabilities are:
 - Only accessible inside contextual functions
 - Must be explicitly declared per function
 
+Only a `contextual` function declares capabilities, because only its capabilities become parameters of the generated method. A `pure` function with a capability in its `using [...]` clause is refused with `TRULIC2008`; declare it `contextual`, or delete the clause. An `extern` takes no `using` clause at all ([§4.1](#extern-functions)). A clause names each capability once: `using [Moment, CauseId, Moment]` is `TRULIC2008` as well, on a function and on a `transitions` block alike. An empty `using []` declares nothing on any function kind, and `trulic compile fix` deletes it.
+
 ### Handling Contextual Logic in Verifications
 
 Verifications must be deterministic, so a row observes frozen capability values rather than a live clock. A row supplies them by **label** or **positionally**, both described above.
@@ -5378,7 +5380,7 @@ pure Transfer(
 }
 ```
 
-**Host Mapping (Illustrative)**: Pure functions can be emitted as static methods with only user-declared parameters (no context or capability parameters).
+**Host Mapping (Illustrative)**: Pure functions can be emitted as static methods with only user-declared parameters (no context or capability parameters). A pure function therefore declares no capability ([Available Capabilities](#available-capabilities)).
 
 ### Contextual Functions
 

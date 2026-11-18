@@ -90,6 +90,14 @@ public static class DiagnosticCodes
     /// error channel the return type does not carry.
     /// </summary>
     public const string UndeclaredRejection = "TRULIC2007";
+    /// <summary>
+    /// A capability that cannot stand in its <c>using</c> clause: a name that
+    /// is not a declared capability, any capability on a function that is not
+    /// <c>contextual</c> (only a contextual function's capabilities become
+    /// parameters of the emitted method), or a capability the clause names
+    /// more than once. A function's clause and a <c>transitions</c> block's
+    /// clause are both checked. <see cref="Analysis.TypeChecker"/> raises it.
+    /// </summary>
     public const string InvalidCapability = "TRULIC2008";
     public const string UnresolvedImport = "TRULIC2009";
     public const string InvalidFieldAccess = "TRULIC2010";
