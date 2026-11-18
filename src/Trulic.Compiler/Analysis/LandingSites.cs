@@ -58,6 +58,11 @@ internal static class LandingSites
             return [];
         if (LiteralTypedAsAlias(node, analysis) is { } literal)
             return Checked(literal.TargetLandings, analysis);
+        if (typed.SlotAt(node) is null
+            && StoredContainerAt(node, analysis) is ({ } source, { } target)
+            && Binding.ExpressionTypes.IsStoredContainer(source, analysis)
+            && Binding.ConversionLattice.StoredLands(source, target, analysis))
+            return Checked(ContainerAliasLandings(source, target, analysis), analysis);
         if (!typed.HasConversionEntry(node)
             || typed.SlotAt(node) is not { } slot
             || typed.TypeOf(node) is not { } type
@@ -91,15 +96,19 @@ internal static class LandingSites
             new Binding.Conversion.ToAlias(resolution.AliasHops), resolution.Base, type, analysis);
     }
 
+    /// <summary>
+    /// The aliases with a check that an element of the stored container
+    /// <paramref name="node"/> lands at, converted one by one as the emitter
+    /// converts it (#1216): an element, a payload, a key or a value that
+    /// enters an alias, at any depth, an alias over a container among them.
+    /// The container's own alias is a landing of the whole value
+    /// (<see cref="ConversionLandingsAt"/>).
+    /// </summary>
     internal static IReadOnlyList<(TypeAliasDecl Alias, ModuleDecl Declaring)> StoredContainerLandingsAt(
         AstNode node, ModuleAnalysis analysis)
     {
         var found = new List<(TypeAliasDecl, ModuleDecl)>();
-        if (node is SomeExpr or NoneExpr || Binding.ListBuilders.Builds(node)
-            || node is ConstructExpr { Type.Name: "Map" or "Set" or "List" }
-            || analysis.Typed.IsOperand(node) || (analysis.Typed.SlotAt(node) ?? analysis.Typed.MisfitSlotAt(node)) is not { } slot
-            || analysis.Typed.TypeOf(node) is not { } source
-            || analysis.Typed.ResultsAt(node, slot, analysis).Any(result => !ReferenceEquals(result.Node, node)))
+        if (StoredContainerAt(node, analysis) is not ({ } source, { } slot))
             return found;
         Visit(source, slot, false);
         return found.Distinct().ToList();
@@ -107,8 +116,11 @@ internal static class LandingSites
         void Visit(BoundType value, BoundType target, bool element)
         {
             if (ModuleAnalysis.SameType(value, target)) return;
-            if (element && Binding.ConversionLattice.Spelled(value, target, analysis) is { } conversion)
-                found.AddRange(Checked(conversion.TargetLandings, analysis));
+            if (element)
+                found.AddRange(Checked(
+                    Binding.ConversionLattice.Spelled(value, target, analysis)?.TargetLandings
+                        ?? ContainerAliasLandings(value, target, analysis),
+                    analysis));
             if (analysis.ResolveBaseType(value)?.Base is not { } from
                 || analysis.ResolveBaseType(target)?.Base is not { } to
                 || from.Identity is not BoundTypeIdentity.BuiltIn { Name: "List" or "Option" or "Map" }
@@ -117,6 +129,41 @@ internal static class LandingSites
             for (var i = 0; i < from.TypeArguments.Count; i++)
                 Visit(from.TypeArguments[i], to.TypeArguments[i], true);
         }
+    }
+
+    /// <summary>A stored value at its slot, with its type and the slot's:
+    /// null for a builder, a <c>Some</c>, a <c>None</c> or a branch, which land
+    /// their parts at the slot themselves, and for an operand.</summary>
+    private static (BoundType Source, BoundType Slot)? StoredContainerAt(AstNode node, ModuleAnalysis analysis)
+    {
+        if (node is SomeExpr or NoneExpr || Binding.ListBuilders.Builds(node)
+            || node is ConstructExpr { Type.Name: "Map" or "Set" or "List" }
+            || analysis.Typed.IsOperand(node) || (analysis.Typed.SlotAt(node) ?? analysis.Typed.MisfitSlotAt(node)) is not { } slot
+            || analysis.Typed.TypeOf(node) is not { } source
+            || analysis.Typed.ResultsAt(node, slot, analysis).Any(result => !ReferenceEquals(result.Node, node)))
+            return null;
+        return (source, slot);
+    }
+
+    /// <summary>
+    /// The aliases a stored container of <paramref name="value"/> enters at
+    /// <paramref name="target"/> when the two are one kind of container that
+    /// differ below their aliases: the value reads down to its container, and
+    /// the converted container lands back up through each alias of the
+    /// target's chain, innermost first, as the emitter's
+    /// <c>LandUpThePath</c> writes it. Empty for any other pair.
+    /// </summary>
+    private static List<BoundType> ContainerAliasLandings(BoundType value, BoundType target, ModuleAnalysis analysis)
+    {
+        var landings = new List<BoundType>();
+        if (analysis.ResolveBaseType(value)?.Base is not { } from
+            || analysis.ResolveBaseType(target) is not { AliasHops: > 0 } to
+            || !Binding.ConversionLattice.IsStoredContainer(from)
+            || from.Identity != to.Base.Identity || from.TypeArguments.Count != to.Base.TypeArguments.Count)
+            return landings;
+        for (var i = to.AliasHops - 1; i >= 0; i--)
+            landings.Add(to.AliasPath[i]);
+        return landings;
     }
 
     private static List<(TypeAliasDecl, ModuleDecl)> Checked(IReadOnlyList<BoundType> landings, ModuleAnalysis analysis)

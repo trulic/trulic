@@ -1,0 +1,188 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.Analysis;
+
+/// <summary>
+/// A stored container whose elements convert to an alias over a container
+/// lands at that alias as a whole value (§3.3): the emitter converts the
+/// container element by element and then builds the alias, running its
+/// checks. So it is a landing of the alias like any other, which the
+/// obligations count and the gate proves; an element that enters an alias
+/// over a container is an element landing.
+/// </summary>
+public class StoredContainerLandingTests
+{
+    // The codes are spelled out, not read from DiagnosticCodes, so the file
+    // states the contract on its own.
+    private const string NeverRaised = "TRULIC3003";
+    private const string MissingRow = "TRULIC3002";
+
+    private const string Header = """
+        module Sc.Sites
+
+        error E { Bad }
+
+        shape B { N: Integer }
+
+        type BA: B
+
+        type Prices: Map<String, BA>
+          check value.Length > 1 rejects E.Bad
+
+        type Few: Prices
+
+        type Bare: Map<String, BA>
+
+        type Rows: List<Prices>
+
+        shape Book { Items: Prices }
+
+        pure Take(p: Prices): Prices
+          verify "rows" { (Map { "a": B { N: 1 }, "b": B { N: 2 } }) == Map { "a": B { N: 1 }, "b": B { N: 2 } } }
+        {
+          return p;
+        }
+
+        """;
+
+    private const string Sites = """
+        pure Sites(m: Map<String, B>, flag: Boolean): List<Prices>
+          verify "rows" { (Map { "a": B { N: 1 }, "b": B { N: 2 } }, true) == [] }
+        {
+          let annotated: Prices = m;
+          let chained: Few = m;
+          let bare: Bare = m;
+          let boxed = Book { Items: m };
+          let passed = Take(m);
+          let some: Option<Prices> = Some(m);
+          let branched: Prices = if (flag) { m } else { m };
+          let compared = annotated.Length == m.Length;
+          return [m];
+        }
+        """;
+
+    private static (ModuleDecl Module, ModuleAnalysis Analysis) Build(string body)
+    {
+        var module = TrulicParser.Parse(Header + body);
+        return (module, ModuleAnalysis.Build(module, [module]));
+    }
+
+    private static List<Diagnostic> Errors(string body, string code) =>
+        SemanticAnalyzer.Analyze([TrulicParser.Parse(Header + body)]).Diagnostics
+            .Where(d => d.Code == code)
+            .ToList();
+
+    /// <summary>The line and column of the <paramref name="skip"/>th value
+    /// <c>m</c>, a name standing alone, on the line that holds
+    /// <paramref name="line"/>.</summary>
+    private static (int Line, int Column) ValueAt(string line, int skip = 0)
+    {
+        var lines = (Header + Sites).ReplaceLineEndings("\n").Split('\n');
+        var number = Array.FindIndex(lines, l => l.Contains(line, StringComparison.Ordinal));
+        var text = lines[number];
+        var seen = 0;
+        for (var i = 0; i < text.Length; i++)
+        {
+            var alone = text[i] == 'm'
+                && (i == 0 || !char.IsLetterOrDigit(text[i - 1]))
+                && (i + 1 == text.Length || !char.IsLetterOrDigit(text[i + 1]));
+            if (alone && seen++ == skip)
+                return (number + 1, i + 1);
+        }
+        throw new InvalidOperationException($"no value in `{line}`");
+    }
+
+    [Theory]
+    [InlineData("let annotated: Prices = m;", 0)]
+    [InlineData("let chained: Few = m;", 0)]
+    [InlineData("let boxed = Book { Items: m };", 0)]
+    [InlineData("let passed = Take(m);", 0)]
+    [InlineData("let some: Option<Prices> = Some(m);", 0)]
+    [InlineData("let branched: Prices = if (flag) { m } else { m };", 0)]
+    [InlineData("let branched: Prices = if (flag) { m } else { m };", 1)]
+    [InlineData("return [m];", 0)]
+    public void AStoredContainer_LandsAtTheAliasOverItsContainer(string line, int skip)
+    {
+        var (module, analysis) = Build(Sites);
+        var function = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Sites");
+        var at = ValueAt(line, skip);
+
+        var landing = Assert.Single(LandingSites.InFunction(function, analysis),
+            l => (l.Node.Location.Line, l.Node.Location.Column) == at);
+        Assert.Equal("Prices", landing.Type.Name);
+    }
+
+    [Theory]
+    // An alias without a check runs nothing.
+    [InlineData("let bare: Bare = m;")]
+    // An operand reads the base value and builds no alias value.
+    [InlineData("let compared = annotated.Length == m.Length;")]
+    public void AStoredContainer_ThatRunsNoCheck_IsNoLanding(string line)
+    {
+        var (module, analysis) = Build(Sites);
+        var function = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Sites");
+        var number = ValueAt(line).Line;
+
+        Assert.DoesNotContain(LandingSites.InFunction(function, analysis), l => l.Node.Location.Line == number);
+    }
+
+    [Fact]
+    public void AnElementAliasOverAContainer_IsAnElementLanding()
+    {
+        var (module, analysis) = Build("""
+            pure Nest(ms: List<Map<String, B>>): Rows
+              verify "rows" { ([]) == [] }
+            {
+              return ms;
+            }
+            """);
+        var function = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Nest");
+        var value = ((ReturnStatement)function.Body!.Statements[0]).Value;
+
+        var element = Assert.Single(LandingSites.StoredContainerLandingsAt(value, analysis));
+        Assert.Equal("Prices", element.Alias.Name);
+        Assert.DoesNotContain(LandingSites.InFunction(function, analysis), l => ReferenceEquals(l.Node, value));
+    }
+
+    [Fact]
+    public void ACarriedContainerRejection_IsRaised_AndNeedsItsRow()
+    {
+        const string body = """
+            pure Open(m: Map<String, B>): Prices
+              rejects E.Bad
+              verify "rows" { (Map { "a": B { N: 1 }, "b": B { N: 2 } }) == Map { "a": B { N: 1 }, "b": B { N: 2 } } }
+            {
+              return m;
+            }
+            """;
+
+        Assert.Empty(Errors(body, NeverRaised));
+        var missing = Assert.Single(Errors(body, MissingRow));
+        Assert.Equal("Rejection 'E.Bad' is used in function 'Open' but has no verification", missing.Message);
+    }
+
+    [Fact]
+    public void ACarriedContainerRejection_WithItsRow_IsClean()
+    {
+        const string body = """
+            pure Open(m: Map<String, B>): Prices
+              rejects E.Bad
+              verify "rows" {
+                (Map { "a": B { N: 1 }, "b": B { N: 2 } }) == Map { "a": B { N: 1 }, "b": B { N: 2 } }
+                (Map { "a": B { N: 1 } }) rejects E.Bad
+              }
+            {
+              return m;
+            }
+            """;
+
+        Assert.Empty(Errors(body, NeverRaised));
+        Assert.Empty(Errors(body, MissingRow));
+    }
+}

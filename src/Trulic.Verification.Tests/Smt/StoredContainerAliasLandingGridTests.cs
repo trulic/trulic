@@ -1,0 +1,437 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using Trulic.Compiler.Diagnostics;
+using Xunit;
+
+namespace Trulic.Verification.Tests.Smt;
+
+/// <summary>
+/// A stored container that lands at an alias over a container lands at that
+/// alias as a whole value (§3.3): <c>return m;</c> with <c>m: Map&lt;String, B&gt;</c>
+/// at <c>type Gate: Map&lt;String, BA&gt; check value.Length &gt; 1</c> runs the
+/// alias's check, so it owes the landing proof (<c>TRULIC3020</c>) as a value of
+/// the alias's own container does, with the same remedies, and a guard, the
+/// function's own check or the clause discharges it. The grid crosses the
+/// container kind, the position the value lands at, the alias's shape, the
+/// state of its proof and the source: a <c>stored</c> container whose elements
+/// convert to the alias's, against the <c>base</c> twin of the alias's own
+/// container, which lands through the typed conversion. Each cell's outcome is
+/// stated by rule, and each stored cell must equal its base twin.
+/// </summary>
+public class StoredContainerAliasLandingGridTests
+{
+    // The code is spelled out, not read from DiagnosticCodes, so the file
+    // states the contract on its own.
+    private const string Unproven = "TRULIC3020";
+
+    private static readonly string[] Kinds = ["Map", "List", "Nested", "Option"];
+    private static readonly string[] Positions = ["return", "let", "argument", "field", "some", "element"];
+    // Bare has no check; Gate has one; Outer is an alias over Gate.
+    private static readonly string[] Shapes = ["Bare", "Gate", "Outer"];
+    private static readonly string[] States = ["open", "guarded", "checked", "carried"];
+    private static readonly string[] Sources = ["stored", "base"];
+
+    private sealed record Kind(string Name, string Stored, string Base, string Check, string Guard, string Two, string One);
+
+    private static Kind KindOf(string name) => name switch
+    {
+        "Map" => new(name, "Map<String, B>", "Map<String, BA>", "value.Length > 1", "m.Length > 1",
+            "Map { \"a\": B { N: 1 }, \"b\": B { N: 2 } }", "Map { \"a\": B { N: 1 } }"),
+        "List" => new(name, "List<B>", "List<BA>", "value.Length > 1", "m.Length > 1",
+            "[B { N: 1 }, B { N: 2 }]", "[B { N: 1 }]"),
+        "Nested" => new(name, "List<Option<B>>", "List<Option<BA>>", "value.Length > 1", "m.Length > 1",
+            "[Some(B { N: 1 }), Some(B { N: 2 })]", "[Some(B { N: 1 })]"),
+        "Option" => new(name, "Option<B>", "Option<BA>", "value != None", "m != None", "Some(B { N: 1 })", "None"),
+        _ => throw new ArgumentOutOfRangeException(nameof(name)),
+    };
+
+    public static IEnumerable<object[]> Cells =>
+        from kind in Kinds
+        from position in Positions
+        from shape in Shapes
+        from state in shape == "Bare" ? ["open"] : States
+        from source in Sources
+        select new object[] { kind, position, shape, state, source };
+
+    [Fact]
+    public void Population() => Assert.Equal(4 * 6 * (1 + 4 + 4) * 2, Cells.Count());
+
+    /// <summary>One generated function: its module, name, first and last
+    /// line, and the line and column of the value that lands.</summary>
+    private sealed record Cell(string Module, string Function, int First, int Last, int Line, int Column);
+
+    private sealed record Grid(VerifyRun Run, Dictionary<string, Cell> Cells, Dictionary<string, Cell> Shapes);
+
+    private static readonly Lazy<Grid> Shared = new(Build);
+
+    private static string Key(string kind, string position, string shape, string state, string source) =>
+        $"{kind}/{position}/{shape}/{state}/{source}";
+
+    private static Grid Build()
+    {
+        var cells = new Dictionary<string, Cell>(StringComparer.Ordinal);
+        var shapes = new Dictionary<string, Cell>(StringComparer.Ordinal);
+        var dir = Path.Combine(Path.GetTempPath(), "trulic-container-alias-landing-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "trulic.json"), "{}");
+            foreach (var kind in Kinds)
+                File.WriteAllText(Path.Combine(dir, kind + ".trulic"), KindModule(KindOf(kind), cells));
+            File.WriteAllText(Path.Combine(dir, "Shapes.trulic"), ShapesModule(shapes));
+            return new Grid(VerifyRunner.Run(dir), cells, shapes);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); }
+            catch (IOException) { /* best-effort */ }
+            catch (UnauthorizedAccessException) { /* best-effort */ }
+        }
+    }
+
+    /// <summary>Appends lines and records where each cell stands.</summary>
+    private sealed class Writer(string module)
+    {
+        private readonly StringBuilder _text = new();
+        private int _line;
+
+        public string Module => module;
+
+        public int Line => _line;
+
+        public void Add(string text)
+        {
+            foreach (var line in text.ReplaceLineEndings("\n").Split('\n'))
+            {
+                _text.Append(line).Append('\n');
+                _line++;
+            }
+        }
+
+        /// <summary>The line and column of the last <paramref name="value"/> in the
+        /// first line from <paramref name="from"/> that holds <paramref name="marker"/>.</summary>
+        public (int Line, int Column) Find(int from, string marker, string value)
+        {
+            var lines = _text.ToString().Split('\n');
+            for (var i = from - 1; i < lines.Length; i++)
+                if (lines[i].IndexOf(marker, StringComparison.Ordinal) is var at and >= 0)
+                    return (i + 1, at + marker.LastIndexOf(value, StringComparison.Ordinal) + 1);
+            throw new InvalidOperationException($"`{marker}` is not in {module}");
+        }
+
+        public override string ToString() => _text.ToString();
+    }
+
+    private static string KindModule(Kind kind, Dictionary<string, Cell> cells)
+    {
+        var w = new Writer($"Grid.{kind.Name}Cells");
+        w.Add($$"""
+            module {{w.Module}}
+
+            error E { Bad, Short }
+
+            shape B { N: Integer }
+
+            type BA: B
+
+            type Bare: {{kind.Base}}
+
+            type Gate: {{kind.Base}}
+              check {{kind.Check}} rejects E.Bad
+
+            type Outer: Gate
+
+            """);
+        foreach (var shape in Shapes)
+            w.Add($$"""
+                shape Holder{{shape}} { Items: {{shape}} }
+
+                pure Take{{shape}}(p: {{shape}}): {{shape}}
+                  verify "take" { ({{kind.Two}}) == {{kind.Two}} }
+                {
+                  return p;
+                }
+
+                """);
+        foreach (var cell in Cells.Where(c => (string)c[0] == kind.Name))
+        {
+            var (position, shape, state, source) = ((string)cell[1], (string)cell[2], (string)cell[3], (string)cell[4]);
+            var (returns, expected, body, marker) = position switch
+            {
+                "return" => (shape, kind.Two, "return m;", "return m;"),
+                "let" => (shape, kind.Two, $"let p: {shape} = m;\n  return p;", "= m;"),
+                "argument" => (shape, kind.Two, $"return Take{shape}(m);", "(m)"),
+                "field" => (shape, kind.Two, $"let h = Holder{shape} {{ Items: m }};\n  return h.Items;", "Items: m"),
+                "some" => ($"Option<{shape}>", $"Some({kind.Two})", "return Some(m);", "Some(m)"),
+                "element" => ($"List<{shape}>", $"[{kind.Two}]", "return [m];", "[m]"),
+                _ => throw new InvalidOperationException(position),
+            };
+            var head = new List<string>();
+            var rows = new List<string> { $"({kind.Two}) == {expected}" };
+            switch (state)
+            {
+                case "guarded":
+                    head.Add("rejects E.Short");
+                    rows.Add($"({kind.One}) rejects E.Short");
+                    body = $"if (!({kind.Guard})) {{\n    reject E.Short;\n  }}\n  {body}";
+                    break;
+                case "checked":
+                    head.Add("rejects E.Short");
+                    head.Add($"check {kind.Guard} rejects E.Short");
+                    rows.Add($"({kind.One}) rejects E.Short");
+                    break;
+                case "carried":
+                    head.Add("rejects E.Bad");
+                    rows.Add($"({kind.One}) rejects E.Bad");
+                    break;
+            }
+            var name = $"F_{position}_{shape}_{state}_{source}";
+            var first = w.Line + 1;
+            w.Add($"pure {name}(m: {(source == "stored" ? kind.Stored : kind.Base)}): {returns}");
+            foreach (var line in head)
+                w.Add("  " + line);
+            w.Add("  verify \"cell\" {");
+            foreach (var row in rows)
+                w.Add("    " + row);
+            w.Add("  }\n{");
+            w.Add("  " + body);
+            w.Add("}\n");
+            var (at, column) = w.Find(first, marker, "m");
+            cells[Key(kind.Name, position, shape, state, source)] = new Cell(w.Module, name, first, w.Line, at, column);
+        }
+        return w.ToString();
+    }
+
+    /// <summary>
+    /// The shapes the main grid holds fixed, over a list: an alias over a
+    /// container as an element of another, a chain whose two aliases each
+    /// check, an aliased source, a sibling alias over the same container, the
+    /// results of a branch, an argument in a lambda, and a row input.
+    /// </summary>
+    private static string ShapesModule(Dictionary<string, Cell> shapes)
+    {
+        var w = new Writer("Grid.Shapes");
+        w.Add("""
+            module Grid.Shapes
+
+            error E { Bad, Many }
+
+            shape B { N: Integer }
+
+            type BA: B
+
+            type Gate: List<BA>
+              check value.Length > 1 rejects E.Bad
+
+            type Capped: Gate
+              check value.Length < 4 rejects E.Many
+
+            type Rows: List<Gate>
+
+            type Loose: List<B>
+
+            type Other: List<BA>
+
+            pure Count(g: Gate): Integer
+              verify "count" { ([BA(B { N: 1 }), BA(B { N: 2 })]) == 2 }
+            {
+              return g.Length;
+            }
+
+            """);
+        void Add(string name, string signature, string rows, string body, string marker)
+        {
+            var first = w.Line + 1;
+            w.Add($"pure {name}{signature}\n  verify \"cell\" {{\n{rows}\n  }}\n{{\n  {body}\n}}\n");
+            var (at, column) = w.Find(first, marker, "m");
+            shapes[name] = new Cell(w.Module, name, first, w.Line, at, column);
+        }
+        const string two = "[B { N: 1 }, B { N: 2 }]";
+        Add("ElementAlias", "(m: List<List<B>>): Rows", $"    ([{two}]) == [{two}]", "return m;", "return m;");
+        Add("TwoChecks", "(m: List<B>): Capped", $"    ({two}) == {two}", "return m;", "return m;");
+        Add("TwoChecksCarried", "(m: List<B>): Capped\n  rejects E",
+            $"    ({two}) == {two}\n    ([B {{ N: 1 }}]) rejects E.Bad\n"
+            + "    ([B { N: 1 }, B { N: 2 }, B { N: 3 }, B { N: 4 }]) rejects E.Many",
+            "return m;", "return m;");
+        Add("AliasSource", "(m: Loose): Gate", $"    ({two}) == {two}", "return m;", "return m;");
+        Add("Sibling", "(m: Other): Gate",
+            "    ([BA(B { N: 1 }), BA(B { N: 2 })]) == [BA(B { N: 1 }), BA(B { N: 2 })]", "return m;", "return m;");
+        Add("Branch", "(m: List<B>, flag: Boolean): Gate",
+            $"    ({two}, true) == {two}\n    ({two}, false) == {two}",
+            "return if (flag) { m } else { m };", "{ m } else");
+        Add("Lambda", "(ms: List<List<B>>): Integer", $"    ([{two}]) == 1",
+            "return ms.map(m => Count(m)).Length;", "Count(m)");
+        Add("RowInput", "(m: Gate): Integer", "    ([BA(B { N: 1 }), BA(B { N: 2 })]) == 2", "return m.Length;", "m.Length");
+        return w.ToString();
+    }
+
+    private static List<Diagnostic> DiagnosticsOf(Grid grid, Cell cell) =>
+        grid.Run.ModuleDiagnostics
+            .Where(d => d.ModuleName == cell.Module
+                && d.Diagnostic.Location.Line >= cell.First && d.Diagnostic.Location.Line <= cell.Last)
+            .Select(d => d.Diagnostic)
+            .ToList();
+
+    private static List<VerificationResult> ResultsOf(Grid grid, Cell cell) =>
+        grid.Run.Results.Where(r => r.TargetFunction == $"{cell.Module}.{cell.Function}").ToList();
+
+    private static string Message(string kind) => kind switch
+    {
+        "Map" => "`m` may not be a valid Gate: Z3 found a value of it, which fails `value.Length > 1` (E.Bad).",
+        "Option" => "cannot prove that `m` is a valid Gate: Z3 does not read the checks of Gate (expression form `NoneExpr` is not encoded).",
+        _ => "`m` may not be a valid Gate: Z3 found it can be (as seq.empty (Seq __trulic_sort_ListElement)), which fails `value.Length > 1` (E.Bad).",
+    };
+
+    private static string Remedies(Kind kind) =>
+        "Remedies, in order: 1) take `m` as a `Gate` parameter, so the caller lands it; "
+        + $"2) guard the landing with `if ({kind.Guard}) {{ … }}`; "
+        + "3) handle it with `match Gate(m) { E.Bad => …  w => … }`; 4) declare the rejection: `rejects E.Bad`.";
+
+    /// <summary>
+    /// Whether the cell owes a proof it does not have: an open landing at an
+    /// alias with a check. A guard or a check over <c>None</c> restates the
+    /// Option's check, yet the gate refuses it before it reads the guard, for
+    /// the alias's own container too (the base twin), so those cells owe it as
+    /// well.
+    /// </summary>
+    private static bool Owes(string kind, string shape, string state) =>
+        shape != "Bare" && (state == "open" || kind == "Option" && state is "guarded" or "checked");
+
+    [Theory]
+    [MemberData(nameof(Cells))]
+    public void EachCell_HasItsRulesOutcome(string kind, string position, string shape, string state, string source)
+    {
+        var grid = Shared.Value;
+        var cell = grid.Cells[Key(kind, position, shape, state, source)];
+        var diagnostics = DiagnosticsOf(grid, cell);
+        var results = ResultsOf(grid, cell);
+        Assert.NotEmpty(results);
+        // A guard that rejects reads as a precondition, which a hint offers.
+        var hints = diagnostics.Where(d => d.Severity == DiagnosticSeverity.Info).ToList();
+        Assert.Equal(state == "guarded" ? new[] { "TRULIC6001" } : [], hints.Select(h => h.Code));
+        diagnostics = diagnostics.Except(hints).ToList();
+        if (!Owes(kind, shape, state))
+        {
+            Assert.Empty(diagnostics);
+            Assert.All(results, r => Assert.Equal(VerificationState.Verified, r.State));
+            return;
+        }
+        var error = Assert.Single(diagnostics);
+        Assert.Equal(Unproven, error.Code);
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.Equal(Message(kind), error.Message);
+        Assert.Equal(Remedies(KindOf(kind)), error.Help);
+        Assert.Equal((cell.Line, cell.Column), (error.Location.Line, error.Location.Column));
+        var landing = Assert.Single(results, r => r.State != VerificationState.Verified);
+        Assert.Equal(ModuleVcClaim.AliasLanding, landing.Claim);
+        Assert.Equal(kind == "Option" ? VerificationState.Refused : VerificationState.Failed, landing.State);
+        Assert.Equal((cell.Line, cell.Column), (landing.Line, landing.Column));
+    }
+
+    /// <summary>A stored container lands as the alias's own container does:
+    /// the same errors, at the same column, with the same remedies, and rows
+    /// and claims in the same states.</summary>
+    [Theory]
+    [MemberData(nameof(Cells))]
+    public void EachStoredCell_MatchesItsBaseTwin(string kind, string position, string shape, string state, string source)
+    {
+        if (source != "stored")
+            return;
+        var grid = Shared.Value;
+        var stored = grid.Cells[Key(kind, position, shape, state, "stored")];
+        var twin = grid.Cells[Key(kind, position, shape, state, "base")];
+        static IEnumerable<string> Errors(Grid g, Cell c) =>
+            DiagnosticsOf(g, c).Select(d => $"{d.Code} {d.Severity} {d.Location.Line - c.First}:{d.Location.Column} {d.Message} | {d.Help}");
+        static IEnumerable<string> States(Grid g, Cell c) =>
+            ResultsOf(g, c).Select(r => $"{r.Claim} {r.State}").Order(StringComparer.Ordinal);
+        Assert.Equal(Errors(grid, twin), Errors(grid, stored));
+        Assert.Equal(States(grid, twin), States(grid, stored));
+    }
+
+    public static TheoryData<string, string[]> ShapeCells => new()
+    {
+        { "ElementAlias", ["implicit stored-container landing into `Gate` requires an element proof the encoder cannot express"] },
+        {
+            "TwoChecks",
+            [
+                "`m` may not be a valid Gate: Z3 found it can be (as seq.empty (Seq __trulic_sort_ListElement)), which fails `value.Length > 1` (E.Bad).",
+                "`m` may not be a valid Capped: Z3 found a value of it, which fails `value.Length < 4` (E.Many).",
+            ]
+        },
+        { "TwoChecksCarried", [] },
+        { "AliasSource", ["`m` may not be a valid Gate: Z3 found it can be (as seq.empty (Seq __trulic_sort_ListElement)), which fails `value.Length > 1` (E.Bad)."] },
+        { "Sibling", ["`m` may not be a valid Gate: Z3 found it can be (as seq.empty (Seq __trulic_sort_ListElement)), which fails `value.Length > 1` (E.Bad)."] },
+        { "Lambda", ["`m` may not be a valid Gate: Z3 found it can be (as seq.empty (Seq __trulic_sort_ListElement)), which fails `value.Length > 1` (E.Bad)."] },
+        { "RowInput", [] },
+    };
+
+    [Theory]
+    [MemberData(nameof(ShapeCells))]
+    public void EachShape_HasItsOutcome(string function, string[] messages)
+    {
+        var grid = Shared.Value;
+        var cell = grid.Shapes[function];
+        var diagnostics = DiagnosticsOf(grid, cell);
+        Assert.Equal(messages, diagnostics.Select(d => d.Message));
+        Assert.All(diagnostics, d =>
+        {
+            Assert.Equal(Unproven, d.Code);
+            Assert.Equal((cell.Line, cell.Column), (d.Location.Line, d.Location.Column));
+        });
+        var results = ResultsOf(grid, cell);
+        Assert.Equal(messages.Length, results.Count(r => r.Claim == ModuleVcClaim.AliasLanding && r.State != VerificationState.Verified));
+        Assert.All(results.Where(r => r.Claim != ModuleVcClaim.AliasLanding), r => Assert.Equal(VerificationState.Verified, r.State));
+    }
+
+    [Fact]
+    public void AnElementAlias_IsRefusedAsAnElementLanding()
+    {
+        var grid = Shared.Value;
+        var error = Assert.Single(DiagnosticsOf(grid, grid.Shapes["ElementAlias"]));
+        Assert.Equal(
+            "construct each checked element explicitly, proving its checks or handling its rejection before storing the container",
+            error.Help);
+        var landing = Assert.Single(ResultsOf(grid, grid.Shapes["ElementAlias"]), r => r.Claim == ModuleVcClaim.AliasLanding);
+        Assert.Equal(VerificationState.Refused, landing.State);
+    }
+
+    [Fact]
+    public void EachResultOfABranch_LandsOnItsOwn()
+    {
+        var grid = Shared.Value;
+        var cell = grid.Shapes["Branch"];
+        var errors = DiagnosticsOf(grid, cell);
+        var line = cell.Line;
+        Assert.Equal([(line, cell.Column), (line, cell.Column + "m } else { ".Length)],
+            errors.Select(e => (e.Location.Line, e.Location.Column)));
+        Assert.All(errors, e => Assert.Equal(Unproven, e.Code));
+    }
+
+    [Fact]
+    public void ALandingInALambda_KeepsItsThrow_SoTheClauseIsNoRemedy()
+    {
+        var grid = Shared.Value;
+        var error = Assert.Single(DiagnosticsOf(grid, grid.Shapes["Lambda"]));
+        Assert.Equal(
+            "Remedies, in order: 1) take `m` as a `Gate` parameter, so the caller lands it; "
+            + "2) guard the landing with `if (m.Length > 1) { … }`; 3) handle it with `match Gate(m) { E.Bad => …  w => … }`.",
+            error.Help);
+    }
+
+    [Fact]
+    public void TheGridRunsClean_OutsideItsCells()
+    {
+        var grid = Shared.Value;
+        var inCells = grid.Cells.Values.Concat(grid.Shapes.Values).ToList();
+        var outside = grid.Run.ModuleDiagnostics
+            .Where(d => d.Diagnostic.Severity == DiagnosticSeverity.Error
+                && !inCells.Any(c => c.Module == d.ModuleName
+                    && d.Diagnostic.Location.Line >= c.First && d.Diagnostic.Location.Line <= c.Last))
+            .Select(d => $"{d.ModuleName} {d.Diagnostic}")
+            .ToList();
+        Assert.Empty(outside);
+    }
+}
