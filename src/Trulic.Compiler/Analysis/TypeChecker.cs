@@ -1062,12 +1062,18 @@ public sealed partial class TypeChecker
         Func<string, string> repeated,
         SourceLocation clauseLocation)
     {
-        foreach (var cap in capabilities.Where(cap => !Capabilities.Declared.Contains(cap)))
+        foreach (var cap in capabilities
+            .Where(cap => !Capabilities.Declared.Contains(cap))
+            .Distinct(StringComparer.Ordinal))
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.InvalidCapability,
                 $"Unknown capability '{cap}' {owner}",
                 DiagnosticSeverity.Error,
-                clauseLocation));
+                clauseLocation)
+            {
+                Help = "Name a declared capability: "
+                    + string.Join(", ", Capabilities.Declared.OrderBy(name => name, StringComparer.Ordinal)) + ".",
+            });
 
         foreach (var cap in capabilities
             .Where(Capabilities.Declared.Contains)

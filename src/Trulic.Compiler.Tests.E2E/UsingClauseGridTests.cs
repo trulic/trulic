@@ -15,12 +15,14 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <para>
 /// The kind axis is <see cref="FunctionKind"/> itself, so a new kind fails
 /// <see cref="KindAxis_IsEveryFunctionKind"/> until it has cells. The shape
-/// and use axes are hand-kept. A row that passes a capability (<c>cap-row</c>,
-/// <c>nested</c>) is crossed only with the shapes that declare <c>Moment</c>,
-/// the capability those rows pass: over any other shape the row names a
-/// capability the function does not declare, which is a different refusal.
-/// A body that reads a capability is not a use: the refusal stands at the
-/// clause whatever the body reads.
+/// and use axes are hand-kept. A use that passes or reads a capability
+/// (<c>cap-row</c>, <c>nested</c>, <c>body</c>) is crossed only with the
+/// shapes that declare <c>Moment</c>, the capability those uses pass or read:
+/// over any other shape the row or the body names a capability the function
+/// does not declare, which is a different refusal. In a <c>body</c> cell,
+/// <c>F</c>'s body branches on <c>Moment</c>, and its rows supply it by label;
+/// a legal cell also runs the rows with the two values swapped, and both
+/// fail, so the value the row supplies is the one the body reads.
 /// </para>
 /// </summary>
 public class UsingClauseGridTests
@@ -40,7 +42,10 @@ public class UsingClauseGridTests
         ("unknown", "using [Seed]", ["Seed"]),
     ];
 
-    private static readonly string[] Uses = ["row", "cap-row", "nested", "call"];
+    private static readonly string[] Uses = ["row", "cap-row", "nested", "call", "body"];
+
+    private const string March = "\"2026-03-01T00:00:00Z\"";
+    private const string January = "\"2026-01-01T00:00:00Z\"";
 
     /// <summary>The kinds that take a body. <c>extern</c> takes no clause at
     /// all, which <see cref="Extern_TakesNoUsingClause"/> pins.</summary>
@@ -114,6 +119,13 @@ public class UsingClauseGridTests
         {
             var rows = ListSlotElementGridTests.RunRows([source], withActual: true, fullNames: true);
             Assert.Equal(ExpectedRows(use), rows);
+            if (use == "body")
+            {
+                var swapped = Source(kind, shape.Clause, shape.Capabilities, use, swapMoments: true);
+                Assert.Equal(
+                    ["Hold_rows: Pass", "HoldU_rows: Pass", "F_rows_Case1: Fail 0", "F_rows_Case2: Fail 2"],
+                    ListSlotElementGridTests.RunRows([swapped], withActual: true, fullNames: true));
+            }
             return;
         }
 
@@ -171,6 +183,38 @@ public class UsingClauseGridTests
         Assert.Equal(
             ["Declare 'F' contextual, or delete the `using` clause.", "Name 'Moment' once."],
             help);
+    }
+
+    /// <summary>
+    /// An unknown capability is reported once per name, in the order the
+    /// clause first names it, however often the clause repeats it; its help
+    /// lists the capabilities a clause can name (§ Available Capabilities). A
+    /// function's clause and a <c>transitions</c> block's clause share the
+    /// check, and each error stands at its clause.
+    /// </summary>
+    [Fact]
+    public void UnknownCapability_IsReportedOncePerName()
+    {
+        const string help = "Name a declared capability: CauseId, Collation, Moment.";
+        var function = Source(FunctionKind.Contextual, "using [Seed, Moment, Seed, Bogus]", ["Seed", "Moment", "Seed", "Bogus"], "row");
+        var functionLine = function.Split('\n').TakeWhile(line => !line.StartsWith("  using [", StringComparison.Ordinal)).Count() + 1;
+        Assert.Equal(
+            [
+                (functionLine, "Unknown capability 'Seed' in function 'F'", help),
+                (functionLine, "Unknown capability 'Bogus' in function 'F'", help),
+            ],
+            Unknowns(function));
+
+        var transitions = TransitionsSource("shape", "using [Seed, Seed]");
+        var transitionsLine = transitions.Split('\n').TakeWhile(line => !line.Contains("using [Seed, Seed]", StringComparison.Ordinal)).Count();
+        Assert.Equal(
+            [(transitionsLine, "Unknown capability 'Seed' in transitions on 'Door'", help)],
+            Unknowns(transitions));
+
+        static List<(int, string, string?)> Unknowns(string source) =>
+            [.. Analysis.SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+                .Where(d => d.Code == DiagnosticCodes.InvalidCapability)
+                .Select(d => (d.Location.Line, d.Message, d.Help))];
     }
 
     /// <summary>
@@ -256,15 +300,21 @@ public class UsingClauseGridTests
             actual);
     }
 
-    private static string Source(FunctionKind kind, string? clause, string[] capabilities, string use)
+    private static string Source(FunctionKind kind, string? clause, string[] capabilities, string use, bool swapMoments = false)
     {
-        var rows = "(1) == 1" + use switch
+        // A body cell supplies Moment on every row, so no row reads the
+        // default the run would supply.
+        var (late, early) = swapMoments ? (January, March) : (March, January);
+        var rows = use == "body" ? $"(1, Moment: {late}) == 1\n    (2, Moment: {early}) == 0" : "(1) == 1" + use switch
         {
             "cap-row" => $"\n    (2, Moment: {Instant}) == 2\n    (3, {Instant}) == 3",
             "nested" => $"\n    (2) == it(2{string.Concat(capabilities.Select(c => c == "Moment" ? $", Hold({Instant})" : $", HoldU({Id})"))})",
             _ => "",
         };
         var verify = $"\n  verify \"rows\" {{\n    {rows}\n  }}";
+        var body = use == "body"
+            ? "  if (Moment > \"2026-02-01T00:00:00Z\") {\n    return n;\n  }\n  return 0;"
+            : "  return n;";
         var caller = use == "call"
             ? """
 
@@ -305,7 +355,7 @@ public class UsingClauseGridTests
             /// Under test.
             {{kind.ToString().ToLowerInvariant()}} F(n: Integer): Integer{{(clause is null ? "" : "\n  " + clause)}}{{verify}}
             {
-              return n;
+            {{body}}
             }{{caller}}
 
             """.Replace("\r\n", "\n", StringComparison.Ordinal);
@@ -317,6 +367,7 @@ public class UsingClauseGridTests
         "cap-row" => ["Hold_rows: Pass", "HoldU_rows: Pass", "F_rows_Case1: Pass", "F_rows_Case2: Pass", "F_rows_Case3: Pass"],
         "nested" => ["Hold_rows: Pass", "HoldU_rows: Pass", "F_rows_Case1: Pass", "F_rows_Case2: Pass"],
         "call" => ["Hold_rows: Pass", "HoldU_rows: Pass", "F_rows: Pass", "Caller_calls_Case1: Pass", "Caller_calls_Case2: Pass"],
+        "body" => ["Hold_rows: Pass", "HoldU_rows: Pass", "F_rows_Case1: Pass", "F_rows_Case2: Pass"],
         _ => ["Hold_rows: Pass", "HoldU_rows: Pass", "F_rows: Pass"],
     };
 
