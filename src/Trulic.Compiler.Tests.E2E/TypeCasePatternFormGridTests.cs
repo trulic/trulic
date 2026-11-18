@@ -339,6 +339,115 @@ public class TypeCasePatternFormGridTests
             ListSlotElementGridTests.RunRows(Sources(union, functions), withActual: true, fullNames: true));
     }
 
+    /// <summary>A record pattern on a type case whose type is an alias of a
+    /// record, bare or qualified by the union: its form, the row that reads
+    /// what it binds, and the answers for a box whose <c>In.A</c> is 1, one
+    /// whose <c>In.A</c> is 7, and the other case.</summary>
+    private static readonly (string Id, string Pattern, string Body, int For1, int For7)[] AliasForms =
+    [
+        ("bare-binder", "BoxA { In: i }", "i.A", 1, 7),
+        ("bare-path", "BoxA { In.A: 1 }", "1", 1, 0),
+        ("bare-nested", "BoxA { In: { A: 1 } }", "1", 1, 0),
+        ("qualified-binder", "Hold.BoxA { In: i }", "i.A", 1, 7),
+        ("qualified-path", "Hold.BoxA { In.A: 1 }", "1", 1, 0),
+        ("qualified-nested", "Hold.BoxA { In: { A: 1 } }", "1", 1, 0),
+    ];
+
+    /// <summary>A union whose type case is an alias of a record, declared
+    /// beside the function or in another module.</summary>
+    private static readonly UnionKind[] AliasUnions =
+    [
+        new("alias-local", "union Hold(BoxA, Other)", Imported: false),
+        new("alias-imported", "union Hold(BoxA, Other)", Imported: true),
+    ];
+
+    public static IEnumerable<object[]> AliasCells() =>
+        from position in Positions
+        from union in AliasUnions
+        select new object[] { position.Id, union.Id };
+
+    /// <summary>
+    /// A type case whose type is an alias of a record matches through the
+    /// record's fields as any type case does (§3.5.3), bare or through its
+    /// union: the alias holds its record, and the pattern reads the fields of
+    /// that record. Each form compiles and runs; the box whose <c>In.A</c> is
+    /// 7 and the other case are its non-matching controls.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(AliasCells))]
+    public void ARecordPatternOnAnAliasTypeCase_MatchesTheRecordItHolds(string positionId, string unionId)
+    {
+        var position = Positions.Single(p => p.Id == positionId);
+        var union = AliasUnions.Single(u => u.Id == unionId);
+        static string NameOf(string id) =>
+            "A" + string.Concat(id.Split('-').Select(part => char.ToUpperInvariant(part[0]) + part[1..]));
+        var functions = string.Join("\n\n", AliasForms.Select(form =>
+        {
+            var rows = $$"""
+
+                  verify "rows" {
+                    ({{Input(position, "BoxA(Box { In: Inner { A: 1 } })")}}) == {{form.For1}}
+                    ({{Input(position, "BoxA(Box { In: Inner { A: 7 } })")}}) == {{form.For7}}
+                    ({{Input(position, "Other { Z: 3 }")}}) == 0
+                  }
+                """;
+            return Function(NameOf(form.Id), position, form.Pattern, rows, null, form.Body);
+        }));
+        Assert.Equal(
+            AliasForms.SelectMany(form => Enumerable.Range(1, 3).Select(row => $"{NameOf(form.Id)}_rows_Case{row}: Pass")),
+            ListSlotElementGridTests.RunRows(AliasSources(union, functions), withActual: true, fullNames: true));
+    }
+
+    /// <summary>The sources of an alias cell: the records, the alias of
+    /// <c>Box</c>, and the union over it, beside the functions or in a
+    /// library module.</summary>
+    private static IReadOnlyList<string> AliasSources(UnionKind union, string functions) =>
+        Sources(union with { Union = "type BoxA: Box\n\n/// Hold.\n" + union.Union }, functions);
+
+    /// <summary>A generic type case written through its module and its
+    /// union, <c>Lib.Hold.Pair&lt;String&gt; { V: s }</c>, reads as the
+    /// unqualified form does; <c>Lib.Hold.Box { In.A: 1 }</c> is its
+    /// non-generic control. Each runs the legal rows.</summary>
+    private static readonly Form[] ModuleQualifiedForms =
+    [
+        new("module-box", "Lib.Hold.Box { In.A: 1 }", Positional: false),
+        new("module-text-binder", "Lib.Hold.Pair<String> { V: s }", Positional: false, AnswerFor1: 0,
+            Head: "Lib.Hold.Pair<String>", Body: "s.Length", AnswerForText: 3),
+        new("module-field-binder", "Lib.Hold.Pair<Integer> { V: v }", Positional: false, AnswerFor1: 0,
+            Head: "Lib.Hold.Pair<Integer>", Body: "v", AnswerForPair: 4, AnswerForPair5: 5),
+    ];
+
+    public static IEnumerable<object[]> ModuleQualifiedCells() =>
+        Positions.Select(position => new object[] { position.Id });
+
+    [Theory]
+    [MemberData(nameof(ModuleQualifiedCells))]
+    public void AGenericCaseThroughItsModuleAndUnion_ReadsAsTheBareForm(string positionId)
+    {
+        var position = Positions.Single(p => p.Id == positionId);
+        var union = Unions.Single(u => u.Id == "imported");
+        static string NameOf(Form form) =>
+            "M" + string.Concat(form.Id.Split('-').Select(part => char.ToUpperInvariant(part[0]) + part[1..]));
+        var functions = string.Join("\n\n", ModuleQualifiedForms.Select(form =>
+        {
+            var rows = $$"""
+
+                  verify "rows" {
+                    ({{Input(position, "Box { In: Inner { A: 1 } }")}}) == {{form.AnswerFor1}}
+                    ({{Input(position, "Box { In: Inner { A: 7 } }")}}) == {{form.AnswerFor7}}
+                    ({{Input(position, "Other { Z: 3 }")}}) == 0
+                    ({{Input(position, "Pair<Integer> { V: 4 }")}}) == {{form.AnswerForPair}}
+                    ({{Input(position, "Pair<Integer> { V: 5 }")}}) == {{form.AnswerForPair5}}
+                    ({{Input(position, "Pair<String> { V: \"abc\" }")}}) == {{form.AnswerForText}}
+                  }
+                """;
+            return Function(NameOf(form), position, form.Pattern, rows, form.Guard, form.Body);
+        }));
+        Assert.Equal(
+            ModuleQualifiedForms.SelectMany(form => Enumerable.Range(1, 6).Select(row => $"{NameOf(form)}_rows_Case{row}: Pass")),
+            ListSlotElementGridTests.RunRows(Sources(union, functions), withActual: true, fullNames: true));
+    }
+
     /// <summary>A positional pattern on a type case inside another case's
     /// payload names its own name, not the outer case's: <c>Held w(Box(i))</c>
     /// names <c>Box i</c>, since <c>w</c> already binds the holder.</summary>

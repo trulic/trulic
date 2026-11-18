@@ -3749,22 +3749,31 @@ internal sealed partial class Typer
         /// <summary>
         /// The type case a record head written with type arguments names: bare
         /// (<c>Pair&lt;Integer&gt; { … }</c>), or through the subject's union
-        /// or an alias along its chain (<c>Hold.Pair&lt;Integer&gt; { … }</c>),
-        /// as the slot variant reads <c>Hold.Box</c>.
+        /// or an alias along its chain, under a module qualifier or not
+        /// (<c>Hold.Pair&lt;Integer&gt; { … }</c>,
+        /// <c>Lib.Hold.Pair&lt;Integer&gt; { … }</c>), as the slot variant reads
+        /// <c>Hold.Box</c>.
         /// </summary>
         private (Symbol.Variant Case, BoundType? CaseType)? GenericTypeCaseHead(TypeRef written, BoundType? subject)
         {
             var parts = written.Name.Split('.');
-            if (written.TypeArgs.Count == 0 || parts.Length > 2)
+            if (written.TypeArgs.Count == 0)
                 return null;
-            if (parts.Length == 2
+            if (parts.Length > 1
                 && (subject is null || _analysis.ResolveBaseType(subject) is not { } resolved
-                    || !resolved.AliasPath.Append(resolved.Base)
-                        .Any(step => string.Equals(step.Type.Name, parts[0], StringComparison.Ordinal))))
+                    || !resolved.AliasPath.Append(resolved.Base).Any(step => NamesUnion(step, [.. parts.Take(parts.Length - 1)]))))
                 return null;
             return TypeCaseHead(
-                parts.Length == 1 ? written : new TypeRef(parts[1], written.TypeArgs, written.Location) { End = written.End },
+                parts.Length == 1 ? written : new TypeRef(parts[^1], written.TypeArgs, written.Location) { End = written.End },
                 subject);
+
+            // The qualifier names a step of the subject's chain: by its own
+            // name, or as the pattern-qualifier owner binds it, in the module
+            // its prefix names (`Lib.Hold`), as for `Lib.Hold.Box { … }`.
+            bool NamesUnion(BoundType step, string[] qualifier) =>
+                qualifier.Length == 1 && string.Equals(step.Type.Name, qualifier[0], StringComparison.Ordinal)
+                || _analysis.BindPatternQualifier(new ConstructExpr(written, [], written.Location)) is { } named
+                   && ModuleAnalysis.SameType(named, step);
         }
 
         /// <summary>
