@@ -487,6 +487,15 @@ public record TransitionsBlock(
     public bool Decorating { get; init; }
 
     /// <summary>
+    /// On a <see cref="Decorating"/> block: the capabilities its own
+    /// <c>using</c> clause lists, before <c>TransitionDecoration.Expand</c>
+    /// joined the union's into <see cref="Capabilities"/>. The checker reads
+    /// this list, so a capability is checked in the clause that writes it.
+    /// Null on every other block.
+    /// </summary>
+    internal IReadOnlyList<string>? WrittenCapabilities { get; init; }
+
+    /// <summary>
     /// On a shape's or an entity's block that decorates a union's graph (#744,
     /// Q5): the error union the union's block rejects, which the shape's
     /// entries pass on from the union's, so the block's channel carries it.
