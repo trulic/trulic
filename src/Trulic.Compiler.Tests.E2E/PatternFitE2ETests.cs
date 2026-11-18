@@ -158,8 +158,9 @@ public class PatternFitE2ETests
 
     /// <summary>
     /// An arm after an unguarded wildcard never runs and the emitter drops it,
-    /// so nothing in it is checked (§3.15.12): a call, a list and a comparison
-    /// with a parameter there, which a live arm refuses with TRULIC2158, run.
+    /// so the constant-pattern rule does not check it (§3.15.12): a call, a list
+    /// and a comparison with a parameter there, which a live arm refuses with
+    /// TRULIC2158, run.
     /// </summary>
     [Theory]
     [InlineData("Sink(3) => 1")]

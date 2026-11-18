@@ -45,7 +45,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <c>it</c> (§3.15.12). It reached the emitter un-lowered before and stopped
 /// <c>trulic compile</c> with an internal error. The <c>dead-…</c> positions put
 /// the same patterns after an unguarded <c>_</c>: the emitter drops that arm and
-/// nothing in it is checked, so each cell there is clean, compiles and runs,
+/// <c>TRULIC2158</c> does not check it, so each cell there is clean, compiles and runs,
 /// with the one <c>TRULIC2049</c> warning for the dead arm.
 /// </para>
 /// </summary>
