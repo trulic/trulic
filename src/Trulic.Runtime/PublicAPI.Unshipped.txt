@@ -446,3 +446,6 @@ static Trulic.Runtime.TrulicMath.AddInteger(long left, long right) -> long
 static Trulic.Runtime.TrulicMath.SubtractInteger(long left, long right) -> long
 static Trulic.Runtime.TrulicMath.MultiplyInteger(long left, long right) -> long
 static Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(System.Exception! exception) -> bool
+
+Trulic.Runtime.TrulicAliasValidatorAttribute
+Trulic.Runtime.TrulicAliasValidatorAttribute.TrulicAliasValidatorAttribute() -> void

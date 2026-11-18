@@ -15,6 +15,7 @@ public static class EmittedTypeNames
     private const string RuntimeNamespace = "global::Trulic.Runtime.";
     private const string RuntimeVerificationNamespace = RuntimeNamespace + "Verification.";
 
+    public const string TrulicAliasValidatorAttribute = RuntimeNamespace + "TrulicAliasValidatorAttribute";
     public const string AliasValidationException = RuntimeNamespace + "AliasValidationException";
     public const string RecordValidationException = RuntimeNamespace + "RecordValidationException";
     public const string CalendarDuration = RuntimeNamespace + "CalendarDuration";

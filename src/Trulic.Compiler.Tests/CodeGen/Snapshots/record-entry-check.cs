@@ -45,6 +45,7 @@ public readonly record struct Pile : global::System.IComparable<Pile>, global::T
         return new Pile(value, __checked: true);
     }
 
+    [global::Trulic.Runtime.TrulicAliasValidatorAttribute]
     public static bool Validate(global::Trulic.Runtime.TrulicMap<Account, Pile> value)
     {
         return true;

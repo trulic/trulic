@@ -76,6 +76,7 @@ public readonly record struct Rating : global::System.IComparable<Rating>
         return new Rating(value, __checked: true);
     }
 
+    [global::Trulic.Runtime.TrulicAliasValidatorAttribute]
     public static bool Validate(Shape value)
     {
         if (!(__Check0(value))) return false;
