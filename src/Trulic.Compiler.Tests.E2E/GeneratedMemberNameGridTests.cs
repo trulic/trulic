@@ -1790,8 +1790,8 @@ public sealed class GeneratedMemberNameGridTests
     /// <summary>The names and legal cells of each generic record kind.</summary>
     private static readonly Dictionary<string, (int Names, int Legal)> GenericRecordCounts = new(StringComparer.Ordinal)
     {
-        ["shape"] = (0, 0),
-        ["entity"] = (0, 0),
+        ["shape"] = (24, 13),
+        ["entity"] = (25, 14),
     };
 
     /// <summary>A generic shape or entity whose check names the inline

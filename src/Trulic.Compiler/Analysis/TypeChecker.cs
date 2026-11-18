@@ -1593,26 +1593,35 @@ public sealed partial class TypeChecker
     /// examples, the members its emitted type holds, the nested types its
     /// checks generate, the members of the rejection's own record and the
     /// record itself. A field named like a nested type is the field's
-    /// refusal (<see cref="HostMemberNameAnalyzer"/>).
+    /// refusal (<see cref="HostMemberNameAnalyzer"/>). The names follow the
+    /// class that holds the rejection: a generic record's rejections sit on
+    /// its non-generic companion with its examples and nested types, apart
+    /// from the generic record's fields and parser, and a block's
+    /// <c>Command</c> exists only where the block generates it.
     /// </summary>
     private void CheckInlineRejectionNames(AstNode record)
     {
         if (AliasRejectionKinds.CheckedRecordOf(record) is not { } owner)
             return;
-        var (examples, reserved, transitions) = record switch
+        var (examples, reserved, transitions, typeParams) = record switch
         {
-            ShapeDecl shape => (shape.Examples, Trulic.Compiler.CodeGen.ShapeEmitter.ReservedNames, shape.Transitions),
-            EntityDecl entity => (entity.Examples, Trulic.Compiler.CodeGen.EntityEmitter.ReservedNames, entity.Transitions),
+            ShapeDecl shape => (shape.Examples, Trulic.Compiler.CodeGen.ShapeEmitter.ReservedNames, shape.Transitions, shape.TypeParams),
+            EntityDecl entity => (entity.Examples, Trulic.Compiler.CodeGen.EntityEmitter.ReservedNames, entity.Transitions, entity.TypeParams),
             _ => throw new InvalidOperationException(),
         };
-        var taken = new HashSet<string>(reserved, StringComparer.Ordinal) { "CompareTo" };
+        var taken = new HashSet<string>(StringComparer.Ordinal);
+        if (typeParams.Count == 0)
+        {
+            taken.UnionWith(reserved);
+            taken.Add("CompareTo");
+            foreach (var field in owner.Fields)
+                taken.Add(field.Name);
+        }
         taken.UnionWith(Trulic.Compiler.CodeGen.TypeEmitter.GeneratedTypeNames(owner.Name, owner.Checks, DeclaredOwner));
         taken.UnionWith(Trulic.Compiler.CodeGen.TypeEmitter.InlineRejectionRecordMembers);
-        foreach (var field in owner.Fields)
-            taken.Add(field.Name);
         foreach (var example in examples)
             taken.Add(example.Name);
-        if (transitions is not null)
+        if (transitions is not null && TransitionOwnership.GeneratesCommands(transitions, typeParams))
             taken.Add(TransitionOwnership.CommandUnion);
         var kind = owner.Kind == "shape" ? "Shape" : "Entity";
         CheckInlineRejectionNames(kind, owner.Name, owner.Checks, taken,
