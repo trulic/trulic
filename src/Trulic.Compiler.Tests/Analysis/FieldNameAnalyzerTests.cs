@@ -205,13 +205,13 @@ public class FieldNameAnalyzerTests
         Assert.Equal(errors, Errors(Payloads + declarations));
     }
 
-    /// <summary>A payload in a pattern destructures and builds nothing, so
-    /// it keeps the payload's own words.</summary>
+    /// <summary>A payload in a pattern destructures and builds nothing, so a
+    /// path there is no build's TRULIC2010: it reads the field at its end
+    /// (#1414, §4.7.6), and the pattern compiles.</summary>
     [Fact]
     public void APayloadInAPattern_IsNoBuild()
     {
-        Assert.Equal(
-            ["TRULIC2070 (26,15) Variant 'Status.Held' construction is missing field 'H'."],
+        Assert.Empty(
             Errors(Payloads + "shape Wrap {\n  S: Status\n}\n"
                 + "pure One(w: Wrap): Boolean {\n  return match w {\n    Wrap { S: Status.Held { H.A: 1 } } => true\n    _ => false\n  };\n}"));
     }
