@@ -2847,7 +2847,7 @@ internal sealed class ModuleAnalysis
     }
 
     private bool HasContestedFieldAlias(TypeRef type) =>
-        FieldAliasBasesDisagree(ScopeOf(type), type.Name, accessibleOnly: false)
+        VariantDomains.ResolveTypeOwnership(ScopeOf(type), type.Name, _moduleLookup).IsContested
         || FieldAliasBasesDisagree(_module, type.Name, accessibleOnly: true);
 
     private bool FieldAliasBasesDisagree(ModuleDecl scope, string name, bool accessibleOnly) =>

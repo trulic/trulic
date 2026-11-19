@@ -106,7 +106,7 @@ public class DocumentationJsonEmitterTests
         var clean = route is "private-callers" or "sole-public";
         Assert.Equal(clean ? [] : new[] { "TRULIC2082" }, SemanticAnalyzer.Analyze(modules).Diagnostics.Select(d => d.Code));
         var owner = ModuleAnalysis.Build(modules[^1], modules);
-        var refuses = !clean && rightBase == "String";
+        var refuses = route is "owner" or "owner-private" or "local" || (!clean && rightBase == "String");
         Assert.Equal(refuses ? null : api == "base" ? "Integer" : "Item", api == "base"
             ? owner.MemberBaseTypeName("Added", "Value") : owner.MemberDeclaredTypeRef("Added", "Value")?.Name);
         var field = modules.SelectMany(m => m.Declarations.OfType<UnionDecl>()).Single().Variants.Single().Fields.Single().Type;
@@ -117,6 +117,23 @@ public class DocumentationJsonEmitterTests
             _ => "Audit.Owner",
         };
         Assert.Equal(new BoundTypeIdentity.Declared(identity, "Item"), owner.BindType(field)?.Identity);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void ContestedDeclaringAlias_ExposesNoMemberChecks(bool ownerReverse, bool privateCaller)
+    {
+        var modules = Trulic.Compiler.Tests.Analysis.AliasFieldScopeCases.ContradictorySources(ownerReverse, privateCaller)
+            .Select(TrulicParser.Parse).ToList();
+        Assert.Equal(["TRULIC2082"], SemanticAnalyzer.Analyze(modules).Diagnostics.Select(d => d.Code));
+        var owner = ModuleAnalysis.Build(modules[^1], modules);
+        var checks = owner.MemberAliasChecks("Added", "Value");
+        Assert.Equal(((string?)null, (string?)null, "0:"),
+            (owner.MemberBaseTypeName("Added", "Value"), owner.MemberDeclaredTypeRef("Added", "Value")?.Name,
+                checks.Count + ":" + string.Join(",", checks.Select(c => Assert.IsType<BinaryExpr>(c.Condition).Operator))));
     }
 
     public static IEnumerable<object[]> ImportedAliasFields()
@@ -743,9 +760,10 @@ public class DocumentationJsonEmitterTests
         var owner = ModuleAnalysis.Build(modules[2], modules);
         Assert.Equal(new BoundTypeIdentity.Declared("Links.Left", "Item"), owner.BindType(modules[2].Declarations.OfType<TypeAliasDecl>().Single().BaseType)?.Identity);
         Assert.True(owner.AliasChainContains("Wrapper", "Item"));
-        Assert.Equal(rightBase == "Integer" ? "Integer" : null, owner.MemberBaseTypeName("Added", "Value"));
-        Assert.Equal(rightBase == "Integer" ? "Item" : null, owner.MemberDeclaredTypeRef("Added", "Value")?.Name);
-        Assert.Equal(rightBase == "Integer" ? "Item" : null, owner.MemberDeclaredTypeName("Added", "Value"));
+        Assert.Null(owner.MemberBaseTypeName("Added", "Value"));
+        Assert.Null(owner.MemberDeclaredTypeRef("Added", "Value"));
+        Assert.Null(owner.MemberDeclaredTypeName("Added", "Value"));
+        Assert.Empty(owner.MemberAliasChecks("Added", "Value"));
     }
 
     [Fact]

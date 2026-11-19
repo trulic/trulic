@@ -290,7 +290,7 @@ public class AliasWalkConvergenceTests
                     + "Four fewer walks since #1241: the TypeRef forms of ValueFitsSlot and HasDeclaredEquality and their "
                     + "scope-retaining helpers had no caller left. One more since Codex round 3 on #1286: AliasChainContains' "
                     + "BoundType form binds each alias's base in its declaring module, so the first hop of an alias chain is "
-                    + "compared by identity, not by name. FieldAliasBasesDisagree compares direct base names in each access scope; "
+                    + "compared by identity, not by name. FieldAliasBasesDisagree compares accessible direct base names in the caller scope; "
                     + "it does not follow a chain or resolve a domain"),
             ["src/Trulic.Compiler/Docs/DocSystemBuilder.Relationships.cs"] =
                 (1, 2, "independent displayed positions: an alias contributes its direct base; "

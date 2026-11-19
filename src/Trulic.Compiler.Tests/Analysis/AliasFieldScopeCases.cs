@@ -12,6 +12,14 @@ public static class AliasFieldScopeCases
             yield return [route, ownerReverse, callerReverse, rightBase, api];
     }
 
+    public static string[] ContradictorySources(bool ownerReverse, bool privateCaller)
+    {
+        var sources = Sources(privateCaller ? "owner-private" : "owner", ownerReverse, false, "Integer");
+        sources[0] += " check value >= 0 rejects TooLow(\"too low\")";
+        sources[1] += " check value < 0 rejects TooHigh(\"too high\")";
+        return sources;
+    }
+
     public static string[] Sources(string route, bool ownerReverse, bool callerReverse, string rightBase)
     {
         var number = "module Audit.Number\ntype Item: Integer";
