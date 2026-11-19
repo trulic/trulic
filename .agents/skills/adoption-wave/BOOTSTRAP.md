@@ -49,9 +49,9 @@ Port nothing yet. Add one trivial module with one `verify` row, wire the generat
 
 A host rule that rejects generated code is a Trulic surprise, not a host setting to switch off. Suppressing it in the host hides the finding from every later adopter.
 
-## Turn mutation on
+## Check mutation analysis
 
-Mutation is off until `mutation-baseline.json` exists at the adoption root, and a build without it still passes; only one dim line in the output says so. Run `trulic compile --update-baseline` on the trivial module, commit the file, and check that the next `trulic compile` prints a `Mutation:` count rather than `Mutation analysis off`. A first adoption once ran eight waves before anyone measured its rows this way.
+Check the `Mutation:` summary in the smoke build. Run `trulic compile --update-baseline` to record the typed evidence, then commit the baseline. See [Mutation analysis](../../../docs/language-reference.md#612-mutation-analysis).
 
 ## Take the census
 

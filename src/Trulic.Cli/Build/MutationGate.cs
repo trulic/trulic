@@ -52,7 +52,8 @@ internal static class MutationGate
 
         IReadOnlyDictionary<string, MutationRatchet.Entry> stored = new Dictionary<string, MutationRatchet.Entry>();
         var storedCatalog = MutationRatchet.CatalogVersion;
-        if (File.Exists(baselinePath))
+        var baselineExists = File.Exists(baselinePath);
+        if (baselineExists)
         {
             var (read, problem) = MutationRatchet.Read(File.ReadAllText(baselinePath));
             if (read is not null)
@@ -209,9 +210,12 @@ internal static class MutationGate
         MutationResults.Record(system.Directory, evidence, diagnostics);
         var declarations = report.Variants.Select(result => (result.Variant.TargetFqn, result.Variant.SubjectKind)).Distinct().Count();
         var skipped = baseline.SkippedTargets.Count > 0 ? $"; {baseline.SkippedTargets.Count} declaration(s) skipped because their rows failed" : "";
-        var comparison = stored.Count > 0 ? $" (against {BaselineFileName})" : "";
-        if (stored.Count == 0 && !updateBaseline)
-            comparison = " (use --update-baseline to record a baseline)";
+        var comparison = baselineExists switch
+        {
+            true when stored.Count > 0 => $" (against {BaselineFileName})",
+            false when !updateBaseline => " (use --update-baseline to record a baseline)",
+            _ => "",
+        };
         AnsiConsole.MarkupLine($"Mutation: {report.Variants.Count} variant(s) from {declarations} changed declaration(s) with variants{comparison}, "
             + $"{all.Count(variant => variant.Verdict == DocMutationVerdict.Indistinguishable)} survivor(s){skipped}.");
         return new MutationGateResult(errors, evidence);

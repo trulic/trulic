@@ -231,7 +231,7 @@ trulic compile fix --check
 
 **`verify.failOn` in `trulic.json` selects the failing states.** The default set holds `failed` and `unverified`; `refused` is warning-level. `"verify": { "failOn": ["failed", "unverified", "refused"] }` adds `refused`, `["failed"]` drops `unverified`, `"sampled"` fails a `forall` claim that Z3 refused and sampling held, and `[]` is the explicit empty set. A value outside those states is an error (`TRULIC4001`).
 
-**The verdict names the states it left out.** A state that occurs but sits outside the failing set does not flip the exit code, so the verdict says which: `Build passed (1 failed excluded by verify.failOn — see the rows above).` A build fails if it cannot run mutation analysis.
+**The verdict names the states it left out.** A state outside the failing set leaves the exit code alone. The verdict names it in `Build passed (1 failed excluded by verify.failOn — see the rows above).` A bare `Build passed.` means the build evaluated verification and ran mutation analysis. With the default severity, it also means no mutation survived on a public declaration.
 
 **A system with no source is an error.** A `trulic.json` whose root holds no `.trulic` file, or whose `exclude` globs drop every one, is reported as `TRULIC4014` and the build exits 1: a system that a rename emptied is a defect in the pipeline, not a pass.
 

@@ -294,7 +294,7 @@ public sealed class MutationGateTests : IDisposable
     }
 
     [Fact]
-    public void EmptyBaseline_ProducesTheSameOutputAsNoBaseline()
+    public void EmptyBaseline_ChangesOnlyTheSummaryHint()
     {
         Write("Weak.trulic", WeakSource);
 
@@ -303,7 +303,17 @@ public sealed class MutationGateTests : IDisposable
         var empty = Compile();
 
         Assert.Equal(empty.ExitCode, missing.ExitCode);
-        Assert.Equal(AfterSummary(empty.Output, includeDocs: true), AfterSummary(missing.Output, includeDocs: true));
+        var missingLines = AfterSummary(missing.Output, includeDocs: true).Split('\n');
+        var emptyLines = AfterSummary(empty.Output, includeDocs: true).Split('\n');
+        Assert.Equal(
+            "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (use --update-baseline to record a baseline), 1 survivor(s).",
+            Assert.Single(missingLines, IsSummary));
+        Assert.Equal(
+            "Mutation: 1 variant(s) from 1 changed declaration(s) with variants, 1 survivor(s).",
+            Assert.Single(emptyLines, IsSummary));
+        Assert.Equal(emptyLines.Where(line => !IsSummary(line)), missingLines.Where(line => !IsSummary(line)));
+
+        static bool IsSummary(string line) => line.StartsWith("Mutation:", StringComparison.Ordinal);
     }
 
     [Fact]
@@ -367,7 +377,7 @@ public sealed class MutationGateTests : IDisposable
             + "  ERR TRULIC3017 Weak.trulic(10,14): Indistinguishable mutation variant of "
             + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — 2 oracle row(s) ran and passed. An input tells it apart \n"
             + "(weightKg = 20): add the row `(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.\n"
-            + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (use --update-baseline to record a baseline), 1 survivor(s).\n"
+            + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants, 1 survivor(s).\n"
             + "Build failed.\n",
             AfterSummary(output));
     }
@@ -387,7 +397,7 @@ public sealed class MutationGateTests : IDisposable
             "  ERR TRULIC3017 Weak.trulic(10,14): Indistinguishable mutation variant of "
             + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — 2 oracle row(s) ran and passed. An input tells it apart \n"
             + "(weightKg = 20): add the row `(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.\n"
-            + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (use --update-baseline to record a baseline), 1 survivor(s).\n"
+            + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants, 1 survivor(s).\n"
             + "Build failed.\n",
             AfterSummary(output));
     }
@@ -416,7 +426,7 @@ public sealed class MutationGateTests : IDisposable
                 + "drop `&& value <= 1.0` from its check — 3 oracle row(s) ran and passed. An input tells it apart "
                 + "(value = 1.1): add the row `(1.1) rejects InvalidPercentage` to a verify block of `Percentage`. Its expected side is read "
                 + "from the code, so check it against the rule first. If the rule should accept that input, delete the operand instead.\n"
-                + "Mutation: 5 variant(s) from 1 changed declaration(s) with variants (use --update-baseline to record a baseline), 1 survivor(s).\n"
+                + "Mutation: 5 variant(s) from 1 changed declaration(s) with variants, 1 survivor(s).\n"
                 + "Build failed.\n"),
             Flat(AfterSummary(output)));
     }
@@ -1549,7 +1559,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(1, exit);
         var variants = failedAlias ? 0 : 2;
         var declarations = failedAlias ? 0 : 1;
-        Assert.Equal(Flat($"Mutation: {variants} variant(s) from {declarations} changed declaration(s) with variants (use --update-baseline to record a baseline), "
+        Assert.Equal(Flat($"Mutation: {variants} variant(s) from {declarations} changed declaration(s) with variants, "
             + "0 survivor(s); 1 declaration(s) skipped because their rows failed.\nBuild failed.\n"), Flat(AfterSummary(output)));
         Assert.Equal(EmptyBaseline, File.ReadAllText(BaselinePath));
     }
@@ -1741,7 +1751,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(0, exit);
         Assert.DoesNotContain("TRULIC3017", output, StringComparison.Ordinal);
         Assert.Equal(
-            "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (use --update-baseline to record a baseline), 1 survivor(s).\n"
+            "Mutation: 1 variant(s) from 1 changed declaration(s) with variants, 1 survivor(s).\n"
             + "Build passed.\n",
             AfterSummary(output));
     }
@@ -1811,7 +1821,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(
             "Mutation analysis assessed nothing: 2 of 2 variant(s) report no independent oracle "
             + "and none entered the denominator.\n"
-            + "Mutation: 2 variant(s) from 1 changed declaration(s) with variants (use --update-baseline to record a baseline), 0 survivor(s).\n"
+            + "Mutation: 2 variant(s) from 1 changed declaration(s) with variants, 0 survivor(s).\n"
             + "Build failed.\n",
             AfterSummary(output));
     }
@@ -1832,7 +1842,7 @@ public sealed class MutationGateTests : IDisposable
             "  ERR TRULIC3017 Weak.trulic(10,14): Indistinguishable mutation variant of "
             + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — 2 oracle row(s) ran and passed. An input tells it apart \n"
             + "(weightKg = 20): add the row `(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.\n"
-            + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (use --update-baseline to record a baseline), 1 survivor(s); "
+            + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants, 1 survivor(s); "
             + "1 declaration(s) skipped because their rows failed.\n"
             + "Build failed.\n",
             AfterSummary(output));
@@ -1925,7 +1935,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(
             "  ERR TRULIC3017 Sample.trulic(7,33): Indistinguishable mutation variant of 'Probe.SampledWitness.Grade': `<` -> `<=` \u2014 2 oracle row(s) ran and passed. Sampling found an input that tells it apart (n =\n"
             + "10): add the row `(10.0) == (5.0 / 2.0)` to a verify block of `Grade`. Its expected side is read from the code, so check it against the rule first.\n"
-            + "Mutation: 3 variant(s) from 1 changed declaration(s) with variants (use --update-baseline to record a baseline), 1 survivor(s).\nBuild failed.\n",
+            + "Mutation: 3 variant(s) from 1 changed declaration(s) with variants, 1 survivor(s).\nBuild failed.\n",
             AfterSummary(result.Output));
     }
 }
