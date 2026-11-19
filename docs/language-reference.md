@@ -5348,8 +5348,9 @@ with it in a guard instead, `_ when … == …`. A built-in constructor such as
 comparison pattern orders numbers, so `> "m"` over a `String` subject is
 `TRULIC2101`. An arm or a decision-table row the emitter drops as unreachable
 never runs, so `TRULIC2101`, `TRULIC2147` and `TRULIC2158` do not check its
-patterns, the proof tier does not encode it, no operation in it refuses a
-proof, and it adds nothing to cyclomatic complexity (§6.6.2) or to coverage.
+patterns, the proof tier does not encode it, no operation in it but a call to
+an `extern` refuses a proof, and it adds nothing to cyclomatic complexity
+(§6.6.2) or to coverage.
 Nor does it decide whether its `match` exits: code that only a dropped arm
 falling off the `match` would reach is dead to `TRULIC3022` and to coverage,
 as it is without the arm. Extern taint still reads every written arm: a call
