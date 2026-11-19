@@ -505,6 +505,19 @@ public sealed partial class TypeChecker
             }
         }
 
+        var seenExamples = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var example in examples)
+        {
+            if (!seenExamples.Add(example.Name))
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.DuplicateDeclaration,
+                    $"{capitalizedKind} '{name}' declares the example '{example.Name}' twice.",
+                    DiagnosticSeverity.Error,
+                    example.Location));
+            }
+        }
+
         // Check field types
         foreach (var field in fields)
             CheckTypeRef(field.Type);
@@ -1443,14 +1456,6 @@ public sealed partial class TypeChecker
         }
     }
 
-    /// <summary>The members an alias's emitted type already has, which an
-    /// inline rejection of the same name would collide with (#751).</summary>
-    private static readonly HashSet<string> AliasMemberNames = new(StringComparer.Ordinal)
-    {
-        "Value", "Create", "Checked", "Validate", "Parse", "ParseDraft", "ParseAt",
-        "Rejection", "Variants", "Deconstruct", "Equals", "GetHashCode", "ToString", "CompareTo",
-    };
-
     /// <summary>
     /// TRULIC2172 (#751): an alias's own rejection is named, never built. The
     /// text a check writes after the name is the check's message, so a verify
@@ -1570,49 +1575,62 @@ public sealed partial class TypeChecker
     /// An inline rejection name is a real error member (#751), so it may not
     /// share its name with an error type, an error member the module can see,
     /// or a member the alias's emitted type already has: a bare spelling would
-    /// name two things (TRULIC2003).
+    /// name two things (TRULIC2003). Its own record may not take the name of a
+    /// member it declares either (<see cref="Trulic.Compiler.CodeGen.TypeEmitter.InlineRejectionRecordMembers"/>).
     /// </summary>
     private void CheckInlineRejectionNames(TypeAliasDecl alias) =>
-        CheckInlineRejectionNames("Alias", alias.Name, alias.Checks, AliasMemberNames, [],
+        CheckInlineRejectionNames("Alias", alias.Name, alias.Checks,
+            [.. Trulic.Compiler.CodeGen.TypeEmitter.ReservedNames,
+             .. Trulic.Compiler.CodeGen.TypeEmitter.GeneratedTypeNames(
+                 alias.Name, RejectionForms.OwnerKey(_checkedModule?.Name, alias.Name), alias.Checks, DeclaredOwner),
+             .. Trulic.Compiler.CodeGen.TypeEmitter.InlineRejectionRecordMembers],
             "is a name the alias already has as a type");
 
     /// <summary>
     /// A shape's or an entity's inline rejection is scoped to the record as an
     /// alias's is to the alias (<c>Account.Negative</c>), so the same rule
     /// holds, against the names the record already has: its fields, its
-    /// examples, the members its emitted type holds and the record itself.
-    /// The record's rejections take the names <c>Rejection</c> and
-    /// <c>Variants</c> in it, so a field of either name is refused too.
+    /// examples, the members its emitted type holds, the nested types its
+    /// checks generate, the members of the rejection's own record and the
+    /// record itself. A field named like a nested type is the field's
+    /// refusal (<see cref="HostMemberNameAnalyzer"/>). The names follow the
+    /// class that holds the rejection: a generic record's rejections sit on
+    /// its non-generic companion with its examples and nested types, apart
+    /// from the generic record's fields and parser, and a block's
+    /// <c>Command</c> exists only where the block generates it.
     /// </summary>
     private void CheckInlineRejectionNames(AstNode record)
     {
         if (AliasRejectionKinds.CheckedRecordOf(record) is not { } owner)
             return;
-        var (examples, reserved, transitions) = record switch
+        var (examples, reserved, transitions, typeParams) = record switch
         {
-            ShapeDecl shape => (shape.Examples, Trulic.Compiler.CodeGen.ShapeEmitter.ReservedNames, shape.Transitions),
-            EntityDecl entity => (entity.Examples, Trulic.Compiler.CodeGen.EntityEmitter.ReservedNames, entity.Transitions),
+            ShapeDecl shape => (shape.Examples, Trulic.Compiler.CodeGen.ShapeEmitter.ReservedNames, shape.Transitions, shape.TypeParams),
+            EntityDecl entity => (entity.Examples, Trulic.Compiler.CodeGen.EntityEmitter.ReservedNames, entity.Transitions, entity.TypeParams),
             _ => throw new InvalidOperationException(),
         };
-        var taken = new HashSet<string>(reserved, StringComparer.Ordinal) { "Rejection", "Variants", "CompareTo", "CreateRejection" };
-        foreach (var field in owner.Fields)
-            taken.Add(field.Name);
+        var taken = new HashSet<string>(StringComparer.Ordinal);
+        if (typeParams.Count == 0)
+        {
+            taken.UnionWith(reserved);
+            taken.Add("CompareTo");
+            foreach (var field in owner.Fields)
+                taken.Add(field.Name);
+        }
+        taken.UnionWith(Trulic.Compiler.CodeGen.TypeEmitter.GeneratedTypeNames(
+            owner.Name, RejectionForms.OwnerKey(_checkedModule?.Name, owner.Name), owner.Checks, DeclaredOwner));
+        taken.UnionWith(Trulic.Compiler.CodeGen.TypeEmitter.InlineRejectionRecordMembers);
         foreach (var example in examples)
             taken.Add(example.Name);
-        if (transitions is not null)
+        if (transitions is not null && TransitionOwnership.GeneratesCommands(transitions, typeParams))
             taken.Add(TransitionOwnership.CommandUnion);
         var kind = owner.Kind == "shape" ? "Shape" : "Entity";
-        var typeNames = owner.Fields
-            .Select(f => f.Name)
-            .Where(n => n is "Rejection" or "Variants")
-            .ToList();
-        CheckInlineRejectionNames(kind, owner.Name, owner.Checks, taken, typeNames,
+        CheckInlineRejectionNames(kind, owner.Name, owner.Checks, taken,
             $"is a name the {owner.Kind} already has");
     }
 
     private void CheckInlineRejectionNames(
-        string kind, string owner, IReadOnlyList<CheckClause> checks, HashSet<string> taken,
-        List<string> fieldsTakingTypeNames, string takenClause)
+        string kind, string owner, IReadOnlyList<CheckClause> checks, HashSet<string> taken, string takenClause)
     {
         if (_checkedModule is null)
             return;
@@ -1635,19 +1653,6 @@ public sealed partial class TypeChecker
                     check.RejectsExpr.Location)
                 {
                     Help = $"Rename the rejection, for example `{owner}{form.Variant}`.",
-                });
-                continue;
-            }
-            if (reported.Count == 1 && fieldsTakingTypeNames.Count > 0)
-            {
-                _diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.DuplicateDeclaration,
-                    $"{kind} '{owner}' names the rejection '{form.Variant}', but its field "
-                    + $"'{fieldsTakingTypeNames[0]}' is the name its rejections' types take.",
-                    DiagnosticSeverity.Error,
-                    check.RejectsExpr.Location)
-                {
-                    Help = $"Rename the field, or name a declared error member in the check.",
                 });
                 continue;
             }
@@ -1969,6 +1974,13 @@ public sealed partial class TypeChecker
     /// <summary>The functions the checked module calls by their bare name
     /// (<see cref="ModuleAnalysis.BareFunctionNames"/>).</summary>
     private HashSet<string> BareFunctionNames() => _activeAnalysis!.BareFunctionNames;
+
+    /// <summary>The rejection a check names, where its owner resolves
+    /// (<see cref="RejectionForms.DeclaredOwner"/>); without an analysis, as written.</summary>
+    private (RejectionForm Form, string Owner)? DeclaredOwner(CheckClause check) =>
+        _activeAnalysis is { } analysis
+            ? RejectionForms.DeclaredOwner(check, analysis)
+            : RejectionForms.Resolve(check.RejectsExpr) is { } form ? (form, form.OwnerType ?? string.Empty) : null;
 
     // -----------------------------------------------------------------------
     // Rejection call-graph analysis
