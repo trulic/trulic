@@ -2652,7 +2652,7 @@ enum Channel {
   constant, so applying it as a call or a record, `Channel.Web()` or
   `Channel.Web {}`, is `TRULIC2138`; the value is written `Channel.Web`.
 - **Not self-named.** A member with the enum's own name is `TRULIC2061`, as a
-  union variant named after its union is: the host enum cannot carry it.
+  union variant named after its union is.
 - **Not orderable.** `<` and `>` over enum values are refused as they are over
   unions; compare with `==` or `match`.
 - **Not a transition subject.** A `transitions on Field` block (§3.6.1) still
