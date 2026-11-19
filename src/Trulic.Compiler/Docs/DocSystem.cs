@@ -31,7 +31,7 @@ public sealed record DocSystem(
     IReadOnlyDictionary<string, string> Trackers)
 {
     /// <summary>The version of the artifact shape.</summary>
-    public const string ArtifactVersion = "0.40";
+    public const string ArtifactVersion = "0.41";
 
     /// <summary>The numeric model every module of the system uses.</summary>
     public const string ExactNumericModel = "exact-rational-v1";
@@ -176,7 +176,7 @@ public sealed record DocCheck(
     string Anchor,
     [property: Description("The guard, as written.")]
     string Condition,
-    [property: Description("The rejection value, as written.")]
+    [property: Description("The rejection value, as written. A rejection that reads a value is followed by the declared error it rejects with (`Kind.Bad: Fault`).")]
     string Rejects,
     [property: DocOptional]
     [property: Description("On a type alias's, a shape's or an entity's check: the rejection the check raises, scoped to the type when the name is its own (`WireId.OutOfRange`).")]

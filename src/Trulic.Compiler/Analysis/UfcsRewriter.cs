@@ -2082,7 +2082,14 @@ internal static class UfcsRewriter
             case ConstructExpr construct:
                 var typeParts = construct.Type.Name.Split('.');
                 var aliasVariantDomain = AliasVariantValue(typeParts, scope);
-                var bareConstructUnion = BareVariantUnion(construct);
+                // A generic union an import list hides is left bare on the code-gen
+                // path: its global name carries no instance, which the emitter
+                // reads from the typing pass (EmitConstruct).
+                var bareConstructUnion = BareVariantUnion(construct) is { } constructUnion
+                    && !(_codeGenPath && constructUnion.TypeParameters.Count > 0
+                         && HiddenHere(constructUnion.Name, constructUnion.DeclaringModule))
+                    ? constructUnion
+                    : null;
                 return construct with
                 {
                     // A rejection head is written as its author could write
@@ -2388,7 +2395,11 @@ internal static class UfcsRewriter
             || _variantDomains?.DomainOf(owner) is { DeclaringModule: var visible }
                && string.Equals(visible, declaring, StringComparison.Ordinal)
             || !_moduleLookup.TryGetValue(declaring, out var declaringModule)
-            || LookupDomain(declaringModule, owner)?.Owner?.PayloadOf(parts[^1]) is not { } fields
+            || LookupDomain(declaringModule, owner)?.Owner is not { } domain
+            // A generic union's case is built at the instance the typing pass
+            // gave it, which a new call node no longer carries (EmitConstruct).
+            || domain.TypeParameters.Count > 0
+            || domain.PayloadOf(parts[^1]) is not { } fields
             || construct.Assignments.Count != fields.Count
             || construct.Assignments.Any(a => a.Path.Count != 1 || a.IsMapEntry))
             return null;
@@ -3465,8 +3476,13 @@ internal static class UfcsRewriter
     /// name reaches it there.
     /// </summary>
     private static bool HiddenOnEmission(string unionName, string? declaringModule) =>
-        _codeGenPath
-        && declaringModule is not null
+        _codeGenPath && HiddenHere(unionName, declaringModule);
+
+    /// <summary>Whether this module's import list leaves out the union
+    /// <paramref name="unionName"/> of <paramref name="declaringModule"/>: the
+    /// name names another declaration here, or none.</summary>
+    private static bool HiddenHere(string unionName, string? declaringModule) =>
+        declaringModule is not null
         && !string.Equals(declaringModule, _rewrittenModuleName, StringComparison.Ordinal)
         && !string.Equals(
             _variantDomains?.DomainOf(unionName)?.DeclaringModule, declaringModule, StringComparison.Ordinal);
@@ -5059,12 +5075,17 @@ internal static class UfcsRewriter
         && value.RejectionHead;
 
     /// <summary>The union a bare variant value resolved to, or null — see
-    /// <see cref="_bareVariantValues"/>.</summary>
+    /// <see cref="_bareVariantValues"/>. The analysis path writes a union in
+    /// by its name, so a union this module cannot name (one an alias reaches,
+    /// `type SB: Status` behind `import R { SB }`) stays bare there, and the
+    /// typing pass reads its slot again. The code-gen path writes its global
+    /// name (<see cref="EmittedUnionName"/>).</summary>
     private static VariantDomain? BareVariantUnion(AstNode node) =>
         _bareVariantValues is { Count: > 0 } resolved
         && TypeChecker.BareVariantSpelling(node) is { } name
         && resolved.TryGetValue(TypeChecker.BareVariantNameLocation(node), out var value)
         && string.Equals(value.Variant, name, StringComparison.Ordinal)
+        && (_codeGenPath || !HiddenHere(value.Union.Name, value.Union.DeclaringModule))
             ? value.Union
             : null;
 }

@@ -17,8 +17,8 @@ internal static class RejectionUnionEmitter
     internal readonly record struct Group(string Variant, string Type);
 
     /// <summary>The members each variant record declares: its value, the
-    /// <c>Kind</c> it wraps and the deconstructor of its positional form.</summary>
-    private static readonly string[] RecordMemberNames = ["Value", "Kind", "Deconstruct"];
+    /// <c>Kind</c> it wraps and the members of a positional record.</summary>
+    private static readonly string[] RecordMemberNames = ["Value", "Kind", .. CommonEmitter.PositionalRecordMembers];
 
     /// <summary>
     /// The groups with each variant record named apart from the members it

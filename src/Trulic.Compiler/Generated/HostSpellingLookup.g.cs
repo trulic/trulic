@@ -106,7 +106,7 @@ public abstract record HostSpellingLookup : global::System.IComparable<HostSpell
     public static readonly HostSpellingLookup Unknown = new Variants.Unknown();
 
     public static global::Trulic.Runtime.ParseResult<HostSpellingLookup> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<HostSpellingLookup> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<HostSpellingLookup>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<HostSpellingLookup>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<HostSpellingLookup> ParseAt(object? input, string path, bool draft)
     {
@@ -121,7 +121,7 @@ public abstract record HostSpellingLookup : global::System.IComparable<HostSpell
                 string __vp = __TrulicParseSupport.Combine(path, "Found");
                 string Member = default!;
                 bool __present_Member = map.TryGetValue("Member", out object? __raw_Member);
-                if (__raw_Member is null) { if (!draft || __present_Member) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Member"), "MissingRequired")); }
+                if (__TrulicParseSupport.IsNull(__raw_Member)) { if (!draft || __present_Member) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Member"), "MissingRequired")); }
                 else
                 {
                     if (__TrulicParseSupport.TryString(__raw_Member, out string __v_0)) { Member = __v_0; _ = true; }

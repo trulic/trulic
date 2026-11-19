@@ -18,8 +18,8 @@ namespace Trulic.Compiler.CodeGen;
 /// it fails.</item>
 /// <item>A host C# <c>with</c> runs the copy constructor and no check; Trulic's
 /// own <c>with</c> re-runs every check through <c>__Rechecked</c>.</item>
-/// <item><c>ParseDraft</c> builds a draft through <c>__Unguarded</c>: a draft
-/// may hold a value the checks refuse, which is what it is for.</item>
+/// <item>Draft parsing uses <c>__Unguarded</c> for intermediate values so it
+/// can defer completeness and cross-field checks.</item>
 /// </list>
 /// The accumulating <c>Parse</c> is unchanged, and the old accumulating
 /// <c>Validate()</c> is gone.
@@ -136,9 +136,7 @@ internal static class RecordGuardEmitter
         sb.AppendLine($"        {{ {rethrow} }}");
         sb.AppendLine("    }");
         sb.AppendLine();
-        sb.AppendLine("    /// <summary>Builds without the guard: a draft may hold a value the checks refuse.</summary>");
-        sb.AppendLine("    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]");
-        sb.AppendLine($"    public static {type} __Unguarded(global::System.Func<{type}> build)");
+        sb.AppendLine($"    private static {type} __Unguarded(global::System.Func<{type}> build)");
         sb.AppendLine("    {");
         sb.AppendLine("        __unguarded++;");
         sb.AppendLine("        try { return build(); }");

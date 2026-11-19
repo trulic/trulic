@@ -89,7 +89,7 @@ public abstract record SignatureLookup : global::System.IComparable<SignatureLoo
     public static readonly SignatureLookup Unknown = new Variants.Unknown();
 
     public static global::Trulic.Runtime.ParseResult<SignatureLookup> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<SignatureLookup> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<SignatureLookup>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<SignatureLookup>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<SignatureLookup> ParseAt(object? input, string path, bool draft)
     {
@@ -104,7 +104,7 @@ public abstract record SignatureLookup : global::System.IComparable<SignatureLoo
                 string __vp = __TrulicParseSupport.Combine(path, "Found");
                 global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature Value = default!;
                 bool __present_Value = map.TryGetValue("Value", out object? __raw_Value);
-                if (__raw_Value is null) { if (!draft || __present_Value) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Value"), "MissingRequired")); }
+                if (__TrulicParseSupport.IsNull(__raw_Value)) { if (!draft || __present_Value) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Value"), "MissingRequired")); }
                 else
                 {
                     global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature> __r_0 = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature.ParseAt(__raw_Value, __TrulicParseSupport.Combine(__vp, "Value"), draft);

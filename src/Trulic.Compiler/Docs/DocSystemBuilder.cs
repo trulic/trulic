@@ -59,7 +59,8 @@ public static partial class DocSystemBuilder
 {
     /// <summary>Builds the model of <paramref name="modules"/>.</summary>
     /// <param name="modules">Every module of the system.</param>
-    /// <param name="analysis">The analysis, which gives each row and example value its type; null renders no types.</param>
+    /// <param name="analysis">The analysis, which gives each row and example value its type and each outcome
+    /// owner its complexity; null renders no types, and the build analyzes the modules for the complexities.</param>
     /// <param name="config">The system's <c>trulic.json</c>, for the namespace prefix and the trackers.</param>
     /// <param name="run">What the build measured; null for a build that ran no claims.</param>
     public static DocBuild Build(
@@ -67,20 +68,32 @@ public static partial class DocSystemBuilder
         AnalysisResult? analysis = null,
         TrulicProjectConfig? config = null,
         DocRunFacts? run = null) =>
-        Build(modules, analysis is null ? DocInferredTypes.None : DocInferredTypes.From(analysis), config, run);
+        Build(modules, analysis is null ? DocInferredTypes.None : DocInferredTypes.From(analysis), analysis, config, run);
 
-    /// <summary>Builds the model with the types <paramref name="inferred"/> gives each row and example value.</summary>
+    /// <summary>Builds the model with the types <paramref name="inferred"/> gives each row and example value.
+    /// The modules are analyzed for each outcome owner's complexity.</summary>
     internal static DocBuild Build(
         IReadOnlyList<ModuleDecl> modules,
         DocInferredTypes inferred,
         TrulicProjectConfig? config,
+        DocRunFacts? run) =>
+        Build(modules, inferred, analysis: null, config, run);
+
+    private static DocBuild Build(
+        IReadOnlyList<ModuleDecl> modules,
+        DocInferredTypes inferred,
+        AnalysisResult? analysis,
+        TrulicProjectConfig? config,
         DocRunFacts? run)
     {
         if (modules is null) throw new ArgumentNullException(nameof(modules));
-        var context = new Context(modules, inferred, config ?? TrulicProjectConfig.Empty, run ?? new DocRunFacts());
+        var context = new Context(modules, inferred,
+            DocOutcomeOwners.Complexities(analysis ?? SemanticAnalyzer.Analyze(modules, config)),
+            config ?? TrulicProjectConfig.Empty, run ?? new DocRunFacts());
         // ADR-0017, review N20: a row's literal reads its tagged fields as the
         // placeholder, in every section that writes a row.
         using var taggedFields = DocTaggedFields.Use(DocTaggedFields.Of(modules, context.RedactingTagNames));
+        using var rejections = DocRejections.Use(inferred.RejectionErrors(modules));
 
         var diagnostics = new List<DocDiagnostic>();
         var built = new List<DocModule>();
@@ -105,9 +118,13 @@ public static partial class DocSystemBuilder
 
     /// <summary>What every module of one build shares.</summary>
     private sealed class Context(
-        IReadOnlyList<ModuleDecl> modules, DocInferredTypes inferred, TrulicProjectConfig config, DocRunFacts run)
+        IReadOnlyList<ModuleDecl> modules, DocInferredTypes inferred, IReadOnlyDictionary<string, int> complexities,
+        TrulicProjectConfig config, DocRunFacts run)
     {
         public IReadOnlyList<ModuleDecl> Modules { get; } = modules;
+
+        /// <summary>Each outcome owner's complexity, measured on the rewritten tree (<see cref="DocOutcomeOwners.Complexities"/>).</summary>
+        public IReadOnlyDictionary<string, int> Complexities { get; } = complexities;
         public TrulicProjectConfig Config { get; } = config;
         public DocRunFacts Run { get; } = run;
         public DocInferredTypes Inferred { get; } = inferred;
@@ -181,7 +198,7 @@ public static partial class DocSystemBuilder
                 OwnerKind(owner.Kind),
                 owner.Declaration,
                 transitionNames.TryGetValue(owner.Target, out var name) ? name : null,
-                owner.Cc,
+                DocOutcomeOwners.ComplexityOf(context.Complexities, owner.Target),
                 evidence is not null && evidence.Owners.TryGetValue(owner.Target, out var details) ? details : null,
                 figures?.Lines,
                 figures?.Outcomes);

@@ -18,7 +18,10 @@ public static class CyclomaticComplexity
     /// <para>
     /// The walk descends through <see cref="AstWalk.EvaluatedChildren"/>, so
     /// every evaluated position counts, including a <c>LambdaExpr</c> body
-    /// (#659), and no pattern position does. A dead outcome still counts:
+    /// (#659), and no pattern position does. An arm or a row the emitter
+    /// drops does not count, which only the rewritten tree tells for an arm
+    /// after a Boolean pair or a numeric cover
+    /// (<see cref="DocOutcomeOwners.Complexities"/>). A dead outcome still counts:
     /// CC is the text's, and TRULIC3022 is that outcome's diagnostic. Its body contribution is
     /// kept in lockstep with <see cref="BranchSites"/> (invariant test
     /// <c>Site_Count_Aligns_With_CyclomaticComplexity</c>:

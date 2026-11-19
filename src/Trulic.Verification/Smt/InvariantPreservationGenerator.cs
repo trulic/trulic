@@ -89,6 +89,30 @@ internal static class InvariantPreservationGenerator
         return subjects;
     }
 
+    /// <summary>The error a remedy names: as the module writes it, or by the
+    /// name the import brings in, with that import, where the module does not
+    /// import it by name and so cannot write it (O5-S1).</summary>
+    /// <remarks>Where another type holds the name in the module (O5-S3), the
+    /// import collides until the module gives the name up, which the remedy
+    /// says first; an arrow of <paramref name="block"/> may instead reject
+    /// with a field's value of the error, which names no type.</remarks>
+    private static ArrowError Named(VariantDomain error, ModuleAnalysis analysis, TransitionsBlock? block = null)
+    {
+        if (TransitionRejections.HiddenOf(error, analysis) is not { } hidden)
+            return new(TransitionRejections.Spelling(error, analysis), null, null, null);
+        if (hidden.Holder is not { } holder)
+            return new(error.Name, hidden.Import, null, null);
+        var free = hidden.HeldHere(analysis)
+            ? $"renames the '{error.Name}' it declares"
+            : $"imports only the names it uses from '{holder}', leaving out '{error.Name}',";
+        return new(error.Name, hidden.Import, free,
+            block is null ? null : TransitionRejections.FieldValueOf(block, error, analysis));
+    }
+
+    /// <summary>The error a remedy names, and what the module writes to
+    /// reach it (<see cref="LandingProofGenerator.ArrowObligation"/>).</summary>
+    private sealed record ArrowError(string Name, string? Import, string? FreeName, string? Value);
+
     private static void CollectShape(
         ModuleDecl module,
         string sourceFile,
@@ -102,7 +126,9 @@ internal static class InvariantPreservationGenerator
     {
         var targetField = transitions.TargetField;
         var record = CheckedType.OfRecord(host)!;
-        var blockError = TransitionRejections.BlockErrorType(transitions);
+        var blockError = TransitionRejections.BlockError(transitions, analysis) is { } error
+            ? Named(error, analysis, transitions)
+            : null;
 
         // The arrows a transition's name has before each entry's, so the
         // overloads of one name (#744: a decorating block takes each overload
@@ -135,7 +161,11 @@ internal static class InvariantPreservationGenerator
             var groupError = group.Facts
                 .SelectMany(fact => fact.Arrows)
                 .SelectMany(arrow => arrow.Checks)
-                .Select(check => TransitionRejections.ErrorUnionOf(check.RejectsExpr))
+                .Select(check => TransitionRejections.ErrorOf(check.RejectsExpr, analysis) is { } checkError
+                    ? Named(checkError, analysis)
+                    : TransitionRejections.ErrorUnionOf(check.RejectsExpr) is { } written
+                        ? new ArrowError(written, null, null, null)
+                        : null)
                 .FirstOrDefault(union => union is not null);
             foreach (var fact in group.Facts)
             {
@@ -148,7 +178,7 @@ internal static class InvariantPreservationGenerator
         }
 
         void Add(string transformer, string shownName, int arrowIndex, TransitionArrow arrow, SourceLocation site,
-            bool isFact, string? errorUnion)
+            bool isFact, ArrowError? errorUnion)
         {
             // An arrow assigns the target-field (the field the transitions
             // block is keyed on) unless it keeps the state (`=> unchanged`,
@@ -174,7 +204,9 @@ internal static class InvariantPreservationGenerator
             var owed = Enumerable.Range(0, checks.Count).Where(i => !disjointAt[i]).ToList();
             var proved = new System.Lazy<LandingProofGenerator.ArrowAnswer>(
                 () => LandingProofGenerator.ProveArrow(
-                    new LandingProofGenerator.ArrowObligation(module, record, arrow, shownName, targetField, isFact, errorUnion),
+                    new LandingProofGenerator.ArrowObligation(
+                        module, record, arrow, shownName, targetField, isFact, errorUnion?.Name, errorUnion?.Import,
+                        errorUnion?.FreeName, errorUnion?.Value),
                     owed, analysis),
                 System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
 

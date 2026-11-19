@@ -469,14 +469,13 @@ public class PatternSubjectFitGridTests
     /// The further pattern forms the editor grid renames through
     /// (<c>PatternFieldRenameGridTests.AFurtherPatternForm_IsRenamedAtEveryWrittenPlace</c>)
     /// have illegal neighbours, each refused with one diagnostic: a payload of
-    /// another record at a generic payload's instance, a payload on an enum
-    /// case that has none, and a type case spelled through its union with
-    /// fields. A named head over an alias of the record (<c>BoxA { … }</c>) is
-    /// legal and a grid row there. A type case written with a positional
-    /// payload (<c>Box(Inner { … })</c> over <c>union Hold(Box, Other)</c>) is
-    /// no row of either list: a type case has no positional pattern (§3.5.3),
-    /// yet analysis accepts it and the emitter drops the payload, so plan item
-    /// AB refuses it. A path or a nested destructure in a transition source is
+    /// another record at a generic payload's instance, and a payload on an
+    /// enum case that has none. A named head over an alias of the record
+    /// (<c>BoxA { … }</c>) is legal and a grid row there. A type case, bare or
+    /// spelled through its union, is matched by name or by its fields, and a
+    /// positional payload on it is refused
+    /// (<see cref="TypeCasePatternFormGridTests"/>). A path or a nested
+    /// destructure in a transition source is
     /// TRULIC1014
     /// (<c>RetiredTransitionSpellingTests.SourcePathOrNestedDestructure_Produces_TRULIC1014_WithItsReason</c>).
     /// </summary>
@@ -486,10 +485,6 @@ public class PatternSubjectFitGridTests
         + "write `_`, which matches any value at this position and so broadens the arm")]
     [InlineData("payload-on-a-case-without-one", "x: Tag", "Via(Email(1))", "TRULIC2096",
         "Variant 'Channel.Email' has no payload but is applied to 1 argument.")]
-    // Known defect: this pins the current, wrong field list ('Declared fields: .');
-    // plan item AB decides the form and fixes the message.
-    [InlineData("type-case-spelled-through-its-union", "x: Hold", "Hold.Box { In.A: 1 }", "TRULIC2070",
-        "Variant 'Hold.Box' has no field 'In'. Declared fields: .")]
     public void AnIllegalFurtherForm_IsOneDiagnostic(string id, string parameter, string arm, string code, string message)
     {
         var source = $$"""

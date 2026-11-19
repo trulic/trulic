@@ -64,8 +64,12 @@ public sealed partial class TypeChecker
         // whether it reaches the binder.
         if (slotted.Count > 0)
             return true;
+        // A slot reaches a union the import list leaves out, through an alias
+        // (`type SB: Status`) or a field, so the names are those of every
+        // union the import closure declares, as the binder reads a slot.
         var variantNames = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var domain in VariantDomains.BuildIndex(module, scope, lookup).Domains)
+        foreach (var domain in VariantDomains.BuildIndex(module, scope, lookup).Domains
+                     .Concat(VariantDomains.BuildIndex(ImportClosure(module, scope, lookup)).Domains))
             foreach (var variant in domain.EffectiveVariants)
                 variantNames.Add(variant.Name);
         if (variantNames.Count == 0)
@@ -89,6 +93,29 @@ public sealed partial class TypeChecker
             if (Visit(root.Node))
                 return true;
         return false;
+    }
+
+    /// <summary><paramref name="module"/> and every module it imports,
+    /// directly or through another, found in <paramref name="lookup"/> or
+    /// else in <paramref name="scope"/>.</summary>
+    private static List<ModuleDecl> ImportClosure(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> scope, IReadOnlyDictionary<string, ModuleDecl>? lookup)
+    {
+        var closure = new List<ModuleDecl>();
+        var seen = new HashSet<string>(StringComparer.Ordinal) { module.Name };
+        var queue = new Queue<ModuleDecl>();
+        queue.Enqueue(module);
+        while (queue.Count > 0)
+        {
+            var next = queue.Dequeue();
+            closure.Add(next);
+            foreach (var import in next.Imports)
+                if (seen.Add(import.ModulePath)
+                    && (lookup is not null && lookup.TryGetValue(import.ModulePath, out var found)
+                        || (found = scope.FirstOrDefault(m => string.Equals(m.Name, import.ModulePath, StringComparison.Ordinal))) is not null))
+                    queue.Enqueue(found!);
+        }
+        return closure;
     }
 
     /// <summary>
@@ -122,22 +149,24 @@ public sealed partial class TypeChecker
         value is CallExpr call ? call.Target.Location : value.Location;
 
     /// <summary>
-    /// The rejection heads a declared clause slots (language reference
-    /// §4.2): each check of a function, or of an extern whose result names
-    /// its error, and each <c>reject</c> in a function's body. The binder
-    /// gives a bare member there the one channel of the clause that carries
-    /// it; a transitions block declares no error type, so its heads have no
-    /// slot (TRULIC2095).
+    /// The rejection heads the binder slots (language reference §4.2): each
+    /// check of a function, or of an extern whose result names its error, and
+    /// each <c>reject</c> in a function's body. A declared clause gives a bare
+    /// member the one channel that carries it; a function with no clause gives
+    /// its check's head the one visible case
+    /// (<see cref="RejectionHeads.JudgeUnclosed"/>), which may be a union's. A
+    /// transitions block declares no error type, so its heads have no slot
+    /// (TRULIC2095).
     /// </summary>
     internal static HashSet<SourceLocation> SlottedBareRejections(ModuleDecl module)
     {
         var locations = new HashSet<SourceLocation>();
         foreach (var function in module.Declarations.OfType<FunctionDecl>())
         {
-            if (ExternContracts.GetEffectiveRejects(function) is null)
-                continue;
             foreach (var check in function.Checks)
                 Add(check.RejectsExpr);
+            if (ExternContracts.GetEffectiveRejects(function) is null)
+                continue;
             if (function.Body is not null)
                 foreach (var reject in RejectionSites.FindRejectStatements(function.Body))
                     Add(reject.Error);
@@ -417,7 +446,8 @@ public sealed partial class TypeChecker
         }
     }
 
-    private void ReportBareVariantWithoutUnion(AstNode value, string name, List<VariantDomain> owners)
+    private void ReportBareVariantWithoutUnion(
+        AstNode value, string name, List<VariantDomain> owners, string? help = null)
     {
         var labels = OwnerLabels(owners);
         var qualified = string.Join(" or ", labels.Select(label => $"'{label}.{name}'"));
@@ -443,7 +473,7 @@ public sealed partial class TypeChecker
                      && end.Line == written.Location.Line
                 ? end.Column - written.Location.Column
                 : name.Length,
-            Help = "a bare variant takes its union from a declared type: a return type, an annotated " +
+            Help = help ?? "a bare variant takes its union from a declared type: a return type, an annotated " +
                 "`let`, a parameter, a field, a variant payload, or the other operand of `==` or `!=`",
         });
     }
@@ -484,7 +514,8 @@ public sealed partial class TypeChecker
     /// The expected side of a verify row: <c>== value</c> / <c>is value</c>
     /// against the row's result type, each <c>is { Field: value }</c> item
     /// against that field, a <c>rejects</c> payload against the fields of the
-    /// member it names in <paramref name="rejectsChannel"/>, and the
+    /// member it names in <paramref name="rejectsChannel"/> (resolved as
+    /// <paramref name="rejectsChannels"/> where the caller holds it), and the
     /// constructions nested in any of them or in an <c>emits</c> event. Read for
     /// the bare-variant rule alone; the foreign-variant rule declines this side
     /// (see <see cref="CheckVerifyRowInputs"/>).
@@ -500,7 +531,8 @@ public sealed partial class TypeChecker
         IReadOnlyDictionary<string, string>? rowScope = null,
         string rowKind = "verify",
         bool patternItemsChecked = false,
-        FunctionDecl? subject = null)
+        FunctionDecl? subject = null,
+        ChannelSet? rejectsChannels = null)
     {
         var emptyScope = rowScope ?? new Dictionary<string, string>(StringComparer.Ordinal);
         void CheckNested(AstNode value)
@@ -513,7 +545,7 @@ public sealed partial class TypeChecker
         {
             if (expected.RejectsValue is { } rejected)
             {
-                CheckRejectionPayload(rejected, rejectsChannel, emptyScope, subject);
+                CheckRejectionPayload(rejected, rejectsChannel, emptyScope, subject, rejectsChannels);
                 CheckNested(rejected);
             }
             if (expected.EmitsValues is { } emitted)
@@ -564,14 +596,17 @@ public sealed partial class TypeChecker
     /// — every channel of a function's clause, as the row's own check and its
     /// manifest read.</summary>
     private void CheckRejectionPayload(
-        AstNode rejected, string? channel, IReadOnlyDictionary<string, string> scope, FunctionDecl? subject)
+        AstNode rejected, string? channel, IReadOnlyDictionary<string, string> scope, FunctionDecl? subject,
+        ChannelSet? channels = null)
     {
         if (channel is null)
             return;
         _rejectionScope ??= RejectionScope.For(_currentModule!, _allModules ?? []);
         var target = subject is not null
             ? RejectionForms.ResolveTarget(rejected, RejectionChannels.Of(subject, _rejectionScope.Value.Domains), _rejectionScope.Value)
-            : RejectionForms.ResolveTarget(rejected, channel, _rejectionScope.Value);
+            : channels is not null
+                ? RejectionForms.ResolveTarget(rejected, channels, _rejectionScope.Value)
+                : RejectionForms.ResolveTarget(rejected, channel, _rejectionScope.Value);
         if (target.Kind is not (RejectionTargetKind.Resolved or RejectionTargetKind.ForeignOwner)
             || target.Domain is not { } domain
             || target.Member is not { } member)

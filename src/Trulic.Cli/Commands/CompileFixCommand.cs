@@ -98,22 +98,29 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
                 return 1;
             }
 
-            // Verify-surface grammar migrations (ADR-0012 / ADR-0013): positional
-            // → named variant construction, and the colon binder for single-field
-            // `is { … }` comparisons. Applied after the precondition rewrite over
-            // its (already comment-safe) output.
-            var grammar = VerifyGrammarRewriter.Rewrite(result.Output);
+            pending.Add((filePath, fileName, original, result.Output, namespaceStripped + result.Applied));
+            systemSources.Add(result.Output);
+            systemPaths.Add(filePath);
+        }
+
+        // Verify-surface grammar migrations (ADR-0012 / ADR-0013): positional
+        // → named variant construction, and the colon binder for single-field
+        // `is { … }` comparisons, over each file's precondition-rewritten (and
+        // comment-safe) text. The positional rewrite reads each call's case from
+        // the system, so it writes the fields of the case the binder resolves.
+        var grammarSystem = systemSources.Select(TrulicParser.Parse).ToList();
+        for (var i = 0; i < pending.Count; i++)
+        {
+            var (filePath, fileName, original, input, fixes) = pending[i];
+            var grammar = VerifyGrammarRewriter.Rewrite(input, grammarSystem);
             if (grammar.Output is null)
             {
                 AnsiConsole.MarkupLine($"  [red]✗[/] {Markup.Escape(fileName)} (cannot parse)");
-                DiagnosticOutput.WriteParseDiagnostics(grammar.Diagnostics, result.Output, fileName);
+                DiagnosticOutput.WriteParseDiagnostics(grammar.Diagnostics, input, fileName);
                 return 1;
             }
-
-            pending.Add((filePath, fileName, original, grammar.Output,
-                namespaceStripped + result.Applied + grammar.Applied));
-            systemSources.Add(grammar.Output);
-            systemPaths.Add(filePath);
+            pending[i] = (filePath, fileName, original, grammar.Output, fixes + grammar.Applied);
+            systemSources[systemPaths.IndexOf(filePath)] = grammar.Output;
         }
 
         // A claim predicate can name a field of an imported return type. Plan

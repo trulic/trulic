@@ -12,26 +12,53 @@ namespace Trulic.Compiler.CodeGen;
 public sealed class DocInferredTypes
 {
     private readonly Dictionary<string, (TypedModule Typed, IReadOnlyDictionary<SourceLocation, (AstNode Node, BoundType Type)> Values)> _byModule;
+    private readonly Dictionary<string, ModuleAnalysis> _analyses;
 
     private DocInferredTypes(
-        Dictionary<string, (TypedModule, IReadOnlyDictionary<SourceLocation, (AstNode, BoundType)>)> byModule) =>
+        Dictionary<string, (TypedModule, IReadOnlyDictionary<SourceLocation, (AstNode, BoundType)>)> byModule,
+        Dictionary<string, ModuleAnalysis>? analyses = null)
+    {
         _byModule = byModule;
+        _analyses = analyses ?? new Dictionary<string, ModuleAnalysis>(StringComparer.Ordinal);
+    }
 
     /// <summary>No types: a page rendered without an analysis shows none.</summary>
     public static DocInferredTypes None { get; } = new([]);
+
+    /// <summary>
+    /// The declared error each transition rejection of <paramref name="modules"/>
+    /// rejects with where the binder reads it as a value, read in the module
+    /// that writes it (<see cref="DocRejections"/>). A decorating block's
+    /// displayed graph holds its union's checks, so each payload is looked up
+    /// by the module whose block holds it.
+    /// </summary>
+    internal Func<AstNode, string?> RejectionErrors(IReadOnlyList<ModuleDecl> modules)
+    {
+        var owners = new Dictionary<AstNode, string>(ByReference.Instance);
+        foreach (var module in modules)
+            foreach (var block in TransitionRejections.BlocksOf(module))
+                foreach (var payload in TransitionRejections.RejectionPayloads(block)
+                    .Concat(block.Entries.SelectMany(entry => entry.Clauses?.Checks.Select(check => check.RejectsExpr) ?? [])))
+                    if (!owners.ContainsKey(payload)) owners[payload] = module.Name;
+        return payload => owners.TryGetValue(payload, out var module) && _analyses.TryGetValue(module, out var analysis)
+            ? TransitionRejections.ValueErrorSpelling(payload, analysis)
+            : null;
+    }
 
     /// <summary>The types the analysis gave each module's values.</summary>
     public static DocInferredTypes From(AnalysisResult result)
     {
         var byModule = new Dictionary<string, (TypedModule, IReadOnlyDictionary<SourceLocation, (AstNode, BoundType)>)>(StringComparer.Ordinal);
+        var byName = new Dictionary<string, ModuleAnalysis>(StringComparer.Ordinal);
         if (result.Analyses is not { } analyses) return new(byModule);
         foreach (var module in analyses.Modules)
         {
             if (byModule.ContainsKey(module.Name)) continue;
-            var typed = analyses.For(module).Typed;
-            byModule[module.Name] = (typed, InferredTypes.RootValues(module, typed));
+            var analysis = analyses.For(module);
+            byName[module.Name] = analysis;
+            byModule[module.Name] = (analysis.Typed, InferredTypes.RootValues(module, analysis.Typed));
         }
-        return new(byModule);
+        return new(byModule, byName);
     }
 
     /// <summary>The type of the value at <paramref name="value"/>'s place, or
@@ -55,4 +82,11 @@ public sealed class DocInferredTypes
     /// <summary>A row binds a capability by name (`Moment: "…"`): the value
     /// is what it binds.</summary>
     private static AstNode Written(AstNode value) => value is FieldAssignment named ? named.Value : value;
+
+    private sealed class ByReference : IEqualityComparer<AstNode>
+    {
+        public static readonly ByReference Instance = new();
+        public bool Equals(AstNode? x, AstNode? y) => ReferenceEquals(x, y);
+        public int GetHashCode(AstNode obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+    }
 }

@@ -133,6 +133,7 @@ public sealed partial class TypeChecker
                 case FunctionDecl f:
                     CheckFunction(f);
                     CheckBareHeadsThatCall(f);
+                    CheckUnclosedHeads(f);
                     break;
                 case TagDecl t:
                     CheckTag(t);
@@ -501,6 +502,19 @@ public sealed partial class TypeChecker
                     $"{capitalizedKind} '{name}' declares duplicate field '{field.Name}'",
                     DiagnosticSeverity.Error,
                     field.Location));
+            }
+        }
+
+        var seenExamples = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var example in examples)
+        {
+            if (!seenExamples.Add(example.Name))
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.DuplicateDeclaration,
+                    $"{capitalizedKind} '{name}' declares the example '{example.Name}' twice.",
+                    DiagnosticSeverity.Error,
+                    example.Location));
             }
         }
 
@@ -1442,14 +1456,6 @@ public sealed partial class TypeChecker
         }
     }
 
-    /// <summary>The members an alias's emitted type already has, which an
-    /// inline rejection of the same name would collide with (#751).</summary>
-    private static readonly HashSet<string> AliasMemberNames = new(StringComparer.Ordinal)
-    {
-        "Value", "Create", "Checked", "Validate", "Parse", "ParseDraft", "ParseAt",
-        "Rejection", "Variants", "Deconstruct", "Equals", "GetHashCode", "ToString", "CompareTo",
-    };
-
     /// <summary>
     /// TRULIC2172 (#751): an alias's own rejection is named, never built. The
     /// text a check writes after the name is the check's message, so a verify
@@ -1569,49 +1575,62 @@ public sealed partial class TypeChecker
     /// An inline rejection name is a real error member (#751), so it may not
     /// share its name with an error type, an error member the module can see,
     /// or a member the alias's emitted type already has: a bare spelling would
-    /// name two things (TRULIC2003).
+    /// name two things (TRULIC2003). Its own record may not take the name of a
+    /// member it declares either (<see cref="Trulic.Compiler.CodeGen.TypeEmitter.InlineRejectionRecordMembers"/>).
     /// </summary>
     private void CheckInlineRejectionNames(TypeAliasDecl alias) =>
-        CheckInlineRejectionNames("Alias", alias.Name, alias.Checks, AliasMemberNames, [],
+        CheckInlineRejectionNames("Alias", alias.Name, alias.Checks,
+            [.. Trulic.Compiler.CodeGen.TypeEmitter.ReservedNames,
+             .. Trulic.Compiler.CodeGen.TypeEmitter.GeneratedTypeNames(
+                 alias.Name, RejectionForms.OwnerKey(_checkedModule?.Name, alias.Name), alias.Checks, DeclaredOwner),
+             .. Trulic.Compiler.CodeGen.TypeEmitter.InlineRejectionRecordMembers],
             "is a name the alias already has as a type");
 
     /// <summary>
     /// A shape's or an entity's inline rejection is scoped to the record as an
     /// alias's is to the alias (<c>Account.Negative</c>), so the same rule
     /// holds, against the names the record already has: its fields, its
-    /// examples, the members its emitted type holds and the record itself.
-    /// The record's rejections take the names <c>Rejection</c> and
-    /// <c>Variants</c> in it, so a field of either name is refused too.
+    /// examples, the members its emitted type holds, the nested types its
+    /// checks generate, the members of the rejection's own record and the
+    /// record itself. A field named like a nested type is the field's
+    /// refusal (<see cref="HostMemberNameAnalyzer"/>). The names follow the
+    /// class that holds the rejection: a generic record's rejections sit on
+    /// its non-generic companion with its examples and nested types, apart
+    /// from the generic record's fields and parser, and a block's
+    /// <c>Command</c> exists only where the block generates it.
     /// </summary>
     private void CheckInlineRejectionNames(AstNode record)
     {
         if (AliasRejectionKinds.CheckedRecordOf(record) is not { } owner)
             return;
-        var (examples, reserved, transitions) = record switch
+        var (examples, reserved, transitions, typeParams) = record switch
         {
-            ShapeDecl shape => (shape.Examples, Trulic.Compiler.CodeGen.ShapeEmitter.ReservedNames, shape.Transitions),
-            EntityDecl entity => (entity.Examples, Trulic.Compiler.CodeGen.EntityEmitter.ReservedNames, entity.Transitions),
+            ShapeDecl shape => (shape.Examples, Trulic.Compiler.CodeGen.ShapeEmitter.ReservedNames, shape.Transitions, shape.TypeParams),
+            EntityDecl entity => (entity.Examples, Trulic.Compiler.CodeGen.EntityEmitter.ReservedNames, entity.Transitions, entity.TypeParams),
             _ => throw new InvalidOperationException(),
         };
-        var taken = new HashSet<string>(reserved, StringComparer.Ordinal) { "Rejection", "Variants", "CompareTo", "CreateRejection" };
-        foreach (var field in owner.Fields)
-            taken.Add(field.Name);
+        var taken = new HashSet<string>(StringComparer.Ordinal);
+        if (typeParams.Count == 0)
+        {
+            taken.UnionWith(reserved);
+            taken.Add("CompareTo");
+            foreach (var field in owner.Fields)
+                taken.Add(field.Name);
+        }
+        taken.UnionWith(Trulic.Compiler.CodeGen.TypeEmitter.GeneratedTypeNames(
+            owner.Name, RejectionForms.OwnerKey(_checkedModule?.Name, owner.Name), owner.Checks, DeclaredOwner));
+        taken.UnionWith(Trulic.Compiler.CodeGen.TypeEmitter.InlineRejectionRecordMembers);
         foreach (var example in examples)
             taken.Add(example.Name);
-        if (transitions is not null)
+        if (transitions is not null && TransitionOwnership.GeneratesCommands(transitions, typeParams))
             taken.Add(TransitionOwnership.CommandUnion);
         var kind = owner.Kind == "shape" ? "Shape" : "Entity";
-        var typeNames = owner.Fields
-            .Select(f => f.Name)
-            .Where(n => n is "Rejection" or "Variants")
-            .ToList();
-        CheckInlineRejectionNames(kind, owner.Name, owner.Checks, taken, typeNames,
+        CheckInlineRejectionNames(kind, owner.Name, owner.Checks, taken,
             $"is a name the {owner.Kind} already has");
     }
 
     private void CheckInlineRejectionNames(
-        string kind, string owner, IReadOnlyList<CheckClause> checks, HashSet<string> taken,
-        List<string> fieldsTakingTypeNames, string takenClause)
+        string kind, string owner, IReadOnlyList<CheckClause> checks, HashSet<string> taken, string takenClause)
     {
         if (_checkedModule is null)
             return;
@@ -1634,19 +1653,6 @@ public sealed partial class TypeChecker
                     check.RejectsExpr.Location)
                 {
                     Help = $"Rename the rejection, for example `{owner}{form.Variant}`.",
-                });
-                continue;
-            }
-            if (reported.Count == 1 && fieldsTakingTypeNames.Count > 0)
-            {
-                _diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.DuplicateDeclaration,
-                    $"{kind} '{owner}' names the rejection '{form.Variant}', but its field "
-                    + $"'{fieldsTakingTypeNames[0]}' is the name its rejections' types take.",
-                    DiagnosticSeverity.Error,
-                    check.RejectsExpr.Location)
-                {
-                    Help = $"Rename the field, or name a declared error member in the check.",
                 });
                 continue;
             }
@@ -1724,12 +1730,10 @@ public sealed partial class TypeChecker
     /// union's entry the shape's block takes over does not repeat the union's.
     /// <paramref name="ownerNamedElsewhere"/> is set for a transitions block,
     /// whose unqualified unknown owner the transition rules already name.
-    /// <paramref name="fields"/> are the record's whose check or block writes
-    /// the heads: a head one of them names is that field ("Qualified names"),
-    /// not an owner, and the member rule judges the path (TRULIC2123). A
-    /// transition may reject with a declared error a field holds, so
-    /// <paramref name="valueRejects"/> is set there; a record's check rejects
-    /// with a rejection only (<see cref="FieldHeadedRejection"/>).
+    /// In a record's check (<paramref name="fields"/>) and a transition
+    /// (<paramref name="valueRejects"/>), a head the binder reads as a value
+    /// (<see cref="TransitionRejections.ReadsAValue"/>, D38) names no owner and
+    /// is judged as a value (<see cref="ValueRejection"/>).
     /// </summary>
     private void CheckWrittenOwners(
         string subject, IEnumerable<AstNode> heads, bool ownerNamedElsewhere = false,
@@ -1739,23 +1743,17 @@ public sealed partial class TypeChecker
             return;
         foreach (var head in heads)
         {
-            if (RejectionForms.Resolve(head) is not { Owner: not null } form)
-                continue;
             var analysis = _activeAnalysis ?? _analysis;
-            if (fields is not null && analysis is not null
-                && RejectionForms.FieldHeaded(
-                    head,
-                    name => fields.Any(f => f.Name == name),
-                    name => fields.FirstOrDefault(f => f.Name == name)?.Type,
-                    analysis))
+            if ((fields is not null || valueRejects) && analysis is not null
+                && TransitionRejections.ReadsAValue(head, analysis.Typed))
             {
-                var headName = ((QualifiedIdentifierExpr)(head is CallExpr call ? call.Target : head)).Parts[0];
-                var field = fields.First(f => f.Name == headName);
-                if (FieldHeadedRejection(form, field, subject, head, analysis, valueRejects) is { } refused
+                if (ValueRejection(subject, head, analysis, valueRejects) is { } refused
                     && (_ownerReported ??= []).Add(head.Location))
                     _diagnostics.Add(refused);
                 continue;
             }
+            if (RejectionForms.Resolve(head) is not { Owner: not null } form)
+                continue;
             var judged = RejectionHeads.Judge(form, ChannelSet.Empty, _activeAnalysis!.RejectionScope);
             var diagnostic = judged.Verdict switch
             {
@@ -1781,27 +1779,61 @@ public sealed partial class TypeChecker
     private HashSet<SourceLocation>? _ownerReported;
 
     /// <summary>
-    /// A record check's rejection that reads a field
-    /// (<see cref="RejectionForms.FieldHeaded"/>). Where a segment of the path
-    /// names no member, the member rule refuses it (TRULIC2123), as in a
-    /// transition, and this answers null. Where the whole path reads a value,
-    /// a record's check rejects with a rejection, not a value. A transition
-    /// accepts a value only when its type is a declared error.
+    /// A rejection the binder reads as a value (D38). A value the table could
+    /// not type is the member rule's (TRULIC2123, TRULIC2002), and this
+    /// answers null. A record's check rejects with a rejection, not a value
+    /// (TRULIC2123). A transition rejects with the value when its type is a
+    /// declared error, through any alias chain
+    /// (<see cref="TransitionRejections.ValueError"/>); a value of a built-in
+    /// error is TRULIC2059, as a built-in owner is, and a value of any other
+    /// type is TRULIC2103.
     /// </summary>
-    private static Diagnostic? FieldHeadedRejection(
-        RejectionForm form, FieldDecl field, string subject, AstNode head, ModuleAnalysis analysis, bool valueRejects) =>
-        analysis.Typed.TypeOf(head) is { } value
-        && (!valueRejects || analysis.DeclarationOf(value)?.Declaration is not ErrorDecl)
-            ? new Diagnostic(
+    private static Diagnostic? ValueRejection(string subject, AstNode head, ModuleAnalysis analysis, bool transition)
+    {
+        if (analysis.Typed.TypeOf(head) is not { } value)
+            return null;
+        var spelled = RejectionForms.Resolve(head)?.Spelling ?? CodeGen.TrulicExpressionFormatter.Format(head);
+        var field = (head is CallExpr call ? call.Target : head) switch
+        {
+            QualifiedIdentifierExpr path when analysis.Typed.PathHeadSymbolOf(path) is Analysis.Binding.Symbol.Field => path.Parts[0],
+            IdentifierExpr name when analysis.Typed.SymbolOf(name) is Analysis.Binding.Symbol.Field => name.Name,
+            _ => null,
+        };
+        var reads = field is null ? "reads a value" : $"reads its field '{field}', a value";
+        if (!transition)
+            return new Diagnostic(
                 DiagnosticCodes.UndeclaredMember,
-                $"Rejection '{form.Spelling}' in {subject} reads its field '{field.Name}', a value; "
-                    + (valueRejects ? "a transition rejects with a declared error." : "a check rejects with a rejection."),
+                $"Rejection '{spelled}' in {subject} {reads}; a check rejects with a rejection.",
                 DiagnosticSeverity.Error,
                 head.Location)
             {
-                Help = $"Rename the field or the error '{field.Name}'.",
-            }
-            : null;
+                Help = field is null ? null : $"Rename the field '{field}', or name the rejection without it.",
+            };
+        if (TransitionRejections.ValueError(value, analysis) is not null)
+            return null;
+        var help = field is null
+            ? "Reject with a member of a declared error."
+            : $"Reject with a member of a declared error, or rename the field '{field}'.";
+        if (TransitionRejections.BuiltInError(value, analysis) is { } builtIn)
+            return new Diagnostic(
+                DiagnosticCodes.BuiltInTransitionRejectionType,
+                $"Rejection '{spelled}' in {subject} {reads} of the built-in error '{builtIn.Name}'; "
+                    + "a transition rejects with a declared error.",
+                DiagnosticSeverity.Error,
+                head.Location)
+            {
+                Help = help,
+            };
+        return new Diagnostic(
+            DiagnosticCodes.NonErrorTransitionRejectionType,
+            $"Rejection '{spelled}' in {subject} {reads} of type '{value.Type.Format()}', which is not a declared error; "
+                + "a transition rejects with a declared error.",
+            DiagnosticSeverity.Error,
+            head.Location)
+        {
+            Help = help,
+        };
+    }
 
     /// <summary>
     /// A transitions block declares no error type: its error is the one its
@@ -1816,9 +1848,11 @@ public sealed partial class TypeChecker
         if (_checkedModule is null)
             return;
         List<VariantDomain>? errors = null;
+        var analysis = _activeAnalysis ?? _analysis;
         foreach (var head in forms)
         {
-            if (RejectionForms.Resolve(head) is not { Owner: null } bare)
+            if (RejectionForms.Resolve(head) is not { Owner: null } bare
+                || analysis is not null && TransitionRejections.ReadsAValue(head, analysis.Typed))
                 continue;
             errors ??= ChannelIndex().Domains.Where(d => d.IsError).ToList();
             var owners = errors.Where(e => e.Declares(bare.Variant)).Select(e => $"`{e.Name}.{bare.Variant}`").ToList();
@@ -1879,9 +1913,74 @@ public sealed partial class TypeChecker
         }
     }
 
+    /// <summary>
+    /// A head of a check that no <c>rejects</c> clause closes
+    /// (<see cref="RejectionHeads.JudgeUnclosed"/>, language reference §4.2).
+    /// A bare head two visible unions or errors declare names no single case,
+    /// since the emitter would build one of them by its name (TRULIC2133). A
+    /// qualified head names the owner it writes, judged as a command's is
+    /// (<see cref="CheckWrittenOwners"/>).
+    /// </summary>
+    private void CheckUnclosedHeads(FunctionDecl function)
+    {
+        if (_checkedModule is null)
+            return;
+        var heads = RejectionHeads.UnclosedHeads(function, BareFunctionNames(), _activeAnalysis!.RejectionDomains).ToList();
+        CheckWrittenOwners($"function '{function.Name}'", heads.Where(h => h.Form.Owner is not null).Select(h => h.Head));
+        foreach (var (head, form) in heads.Where(h => h.Form.Owner is null))
+        {
+            var judged = RejectionHeads.JudgeUnclosed(form, _activeAnalysis!.RejectionScope);
+            if (judged.Verdict == HeadVerdict.Ambiguous)
+                ReportBareVariantWithoutUnion(
+                    head, form.Variant, [.. judged.Candidates.Select(kind => kind.Group)],
+                    $"function '{function.Name}' declares no `rejects` clause, so its check takes no union from one");
+            else if (judged.Verdict == HeadVerdict.Outside && HiddenOwners(form.Variant) is { Count: > 0 } hidden)
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.UndefinedType,
+                    $"Rejection '{form.Variant}' in function '{function.Name}' names no visible union or error: "
+                        + $"{JoinLabels([.. hidden.Select(owner => $"{owner.DeclaringModule}.{owner.Name}").OrderBy(label => label, StringComparer.Ordinal)])} "
+                        + $"{(hidden.Count == 1 ? "declares" : "each declare")} it, "
+                        + "and no import brings it in by name.",
+                    DiagnosticSeverity.Error,
+                    BareVariantNameLocation(head))
+                {
+                    Help = "the emitter builds the case by its visible name: import its union or error by name, "
+                        + "or declare a `rejects` clause",
+                });
+            // A braced head no declaration declares is TRULIC2001 at its type
+            // (CheckConstruction); a bare name or call is refused here alike.
+            else if (judged.Verdict == HeadVerdict.Outside && head is not ConstructExpr)
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.UndefinedType,
+                    $"Rejection '{form.Variant}' in function '{function.Name}' names no union or error: "
+                        + "no declaration the module can reach declares it.",
+                    DiagnosticSeverity.Error,
+                    BareVariantNameLocation(head))
+                {
+                    Help = $"declare '{form.Variant}' in an error, or declare a `rejects` clause",
+                });
+        }
+    }
+
+    /// <summary>The unions and errors of the import closure that declare
+    /// <paramref name="name"/>, which no import makes visible by name.</summary>
+    private List<VariantDomain> HiddenOwners(string name) =>
+        VariantDomains.BuildIndex(ImportClosure(_checkedModule!, [.. _activeAnalysis!.VisibleModules], null)).Domains
+            .Where(domain => domain.DeclaringModule is { } declaring
+                && !string.Equals(declaring, VariantDomains.BuiltInModule, StringComparison.Ordinal)
+                && domain.Variant(name) is { } variant && UnionCases.TypeOf(variant) is null)
+            .ToList();
+
     /// <summary>The functions the checked module calls by their bare name
     /// (<see cref="ModuleAnalysis.BareFunctionNames"/>).</summary>
     private HashSet<string> BareFunctionNames() => _activeAnalysis!.BareFunctionNames;
+
+    /// <summary>The rejection a check names, where its owner resolves
+    /// (<see cref="RejectionForms.DeclaredOwner"/>); without an analysis, as written.</summary>
+    private (RejectionForm Form, string Owner)? DeclaredOwner(CheckClause check) =>
+        _activeAnalysis is { } analysis
+            ? RejectionForms.DeclaredOwner(check, analysis)
+            : RejectionForms.Resolve(check.RejectsExpr) is { } form ? (form, form.OwnerType ?? string.Empty) : null;
 
     // -----------------------------------------------------------------------
     // Rejection call-graph analysis

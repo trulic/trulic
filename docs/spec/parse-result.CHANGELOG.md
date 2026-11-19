@@ -17,7 +17,18 @@ When the contract changes:
 3. Update `docs/parse-codes.md` if the error-code vocabulary changes.
 4. Add an entry below describing what changed and why.
 
-## 0.5 — 2026-10 (current)
+## 0.6 — 2026-11 (current)
+
+### 2026-11 — C# draft type (#1432)
+
+Generated `ParseDraft` returns `ParseResult<Draft<T>>`. A host can inspect the
+input through `Draft<T>.Input`, including whether a required field was supplied.
+Call `Draft<T>.Validate()` to obtain the full parse result. The draft retains the
+original input and uses the same parser as `Parse`, with the same values and
+ordered errors for unchanged input. The required-field and null rules in 0.2
+still apply, including to boxed JSON nulls.
+
+## 0.5 — 2026-10
 
 ### 2026-10 — `UnknownEnumValue` for `enum` declarations (#353)
 

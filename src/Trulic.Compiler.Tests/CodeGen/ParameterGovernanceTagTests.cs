@@ -175,7 +175,17 @@ public class ParameterGovernanceTagTests
             """);
 
         var shape = module.Declarations.OfType<ShapeDecl>().First(s => s.Transitions is not null);
-        var code = TransitionEmitter.Emit(shape, EmitContext.Build([module]));
+        // The emission's analysis types the block, as CSharpEmitter sets it.
+        CommonEmitter.SetTypeAnalysis(Trulic.Compiler.Analysis.ModuleAnalysis.Build(module));
+        string code;
+        try
+        {
+            code = TransitionEmitter.Emit(shape, EmitContext.Build([module]));
+        }
+        finally
+        {
+            CommonEmitter.ClearEmissionContext();
+        }
 
         Assert.Contains(ParamPiiAttrs, code, StringComparison.Ordinal);
         Assert.Contains($"{ParamPiiAttrs} string recipient", code, StringComparison.Ordinal);

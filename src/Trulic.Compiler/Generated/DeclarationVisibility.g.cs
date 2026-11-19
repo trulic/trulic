@@ -42,12 +42,12 @@ public static class DeclarationVisibilityBoundary
     };
 
     public static global::Trulic.Runtime.ParseResult<DeclarationVisibility> Parse(object? input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<DeclarationVisibility> ParseDraft(object? input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<DeclarationVisibility>> ParseDraft(object? input) => global::Trulic.Runtime.Draft.Parse<DeclarationVisibility>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<DeclarationVisibility> ParseAt(object? input, string path, bool draft)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        if (input is null) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<DeclarationVisibility>(errors); }
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<DeclarationVisibility>(errors); }
         if (__TrulicParseSupport.TryString(input, out string __text))
         {
             switch (__text)

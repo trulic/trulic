@@ -1576,7 +1576,11 @@ public static partial class ExpressionEmitter
         return map;
     }
 
-    private static VariantFactory? ResolveVariantFactory(string typeName)
+    private static VariantFactory? ResolveVariantFactory(string typeName) =>
+        ResolveSpelledVariantFactory(typeName) ?? ResolveBareVariantFactory(typeName);
+
+    /// <summary>The factory a written or rewritten spelling keys exactly.</summary>
+    private static VariantFactory? ResolveSpelledVariantFactory(string typeName)
     {
         if (_variantFactories is null) return null;
         if (_variantFactories.TryGetValue(typeName, out var byFull)) return byFull;
@@ -1587,6 +1591,34 @@ public static partial class ExpressionEmitter
             if (_variantFactories.TryGetValue(emittedKey, out var byEmittedIdentity))
                 return byEmittedIdentity;
         }
+        return null;
+    }
+
+    /// <summary>
+    /// The factory of the case the typing pass resolved a construction to
+    /// (<see cref="Analysis.VariantConstructionAnalyzer.PayloadCases"/>), and
+    /// that owner's spelling in this file: the instance the typing pass gave a
+    /// generic union (<c>Box&lt;long&gt;</c>), else its name by its declaring
+    /// module. Null where the table gives no declared union or error. A
+    /// module- or import-qualified spelling (<c>Right.Status.Held</c>) has no
+    /// registry key, and its bare name may be another union's.
+    /// </summary>
+    private static (VariantFactory Factory, string Owner)? TypedVariantFactory(ConstructExpr ctor)
+    {
+        if (_typeAnalysis is not { } analysis
+            || Analysis.VariantConstructionAnalyzer.PayloadCases.For(analysis).Of(ctor) is not { } found
+            || found.Union.DeclaringModule is not { } module)
+            return null;
+        var owner = analysis.Typed.TypeOf(ctor.Type) is { } typed
+                    && analysis.ResolveBaseType(typed)?.Base is { TypeArguments.Count: > 0 } instance
+            ? CommonEmitter.SpellBoundType(instance, BoundTypeNamespace)
+            : CommonEmitter.ResolveEmissionTypeName(module, found.Union.Name);
+        return (new VariantFactory(found.Union.Name, found.Variant.Name, found.Variant.Fields), owner);
+    }
+
+    private static VariantFactory? ResolveBareVariantFactory(string typeName)
+    {
+        if (_variantFactories is null) return null;
         // Only a qualified name has a distinct bare form worth a second lookup;
         // for a bare name the first lookup already covered it.
         var lastDot = typeName.LastIndexOf('.');
@@ -3439,12 +3471,38 @@ public static partial class ExpressionEmitter
         _callTargetDepth++;
         try
         {
-            return Emit(target);
+            return HiddenOwnerVariantTarget(target) ?? Emit(target);
         }
         finally
         {
             _callTargetDepth--;
         }
+    }
+
+    /// <summary>
+    /// The target of an owner-qualified case call (<c>Status.Held(x)</c>) whose
+    /// owner name names no visible declaration here, an import list leaving it
+    /// out: the binder resolved it through the slot's union, so the target is
+    /// that union, spelled by its declaring module (at its instance for a
+    /// generic one). Null for every other target, which <see cref="Emit"/>
+    /// spells as written.
+    /// </summary>
+    private static string? HiddenOwnerVariantTarget(AstNode target)
+    {
+        if (target is not QualifiedIdentifierExpr { Parts.Count: 2 } qualified
+            || _typeAnalysis is not { } analysis
+            || analysis.Typed.SymbolOf(qualified) is not Analysis.Binding.Symbol.Variant variant
+            || analysis.ResolveBaseType(variant.Owner)?.Base is not { } owner
+            || analysis.DeclarationOf(owner) is null
+            || analysis.VariantDomainOf(owner, analysis.VariantInjectionScope()) is not { DeclaringModule: { } module, IsEnum: false } domain
+            || _variantOwnerCSharpNames is null
+            || _variantOwnerCSharpNames.TryGetValue(qualified.Parts[0], out var visible)
+               && string.Equals(visible, CommonEmitter.ResolveEmissionTypeName(module, domain.Name), StringComparison.Ordinal))
+            return null;
+        var spelled = owner.TypeArguments.Count > 0
+            ? CommonEmitter.SpellBoundType(owner, BoundTypeNamespace)
+            : CommonEmitter.ResolveEmissionTypeName(module, domain.Name);
+        return $"{spelled}.{CommonEmitter.EscapeCSharpIdentifier(variant.Name)}";
     }
 
     /// <summary>
@@ -6049,7 +6107,7 @@ public static partial class ExpressionEmitter
         if (body is Block block)
         {
             sb.Append(EmitBlock(block, indent, resultReturnType, resultErrorType, rejectingFunctions));
-            return BlockAlwaysExits(block);
+            return AlwaysExits(block);
         }
 
         sb.Append(EmitStatement(body, indent, resultReturnType, resultErrorType, rejectingFunctions, ref tempCounter));
@@ -6063,8 +6121,6 @@ public static partial class ExpressionEmitter
     /// live arm exits.
     /// </summary>
     private static bool AlwaysExits(AstNode body) => FallOff(body, _typeAnalysis) is null;
-
-    internal static bool BlockAlwaysExits(Block block) => AlwaysExits(block);
 
     /// <summary>
     /// Where control reaches the end of <paramref name="body"/> without a
@@ -6080,39 +6136,47 @@ public static partial class ExpressionEmitter
     /// <c>TRULIC2185</c> read this one rule, so analysis refuses exactly the
     /// bodies the host would refuse with CS0161. The live arms are the typed
     /// ones when <paramref name="analysis"/> is given, as <see cref="LiveArms"/>
-    /// reads them.
+    /// reads them. A reader outside emission that holds the written tree passes
+    /// <paramref name="keptArms"/>, the arms the emitter kept, which only the
+    /// rewritten tree or the emitted branch site tells; where it answers null
+    /// the arms are read as without it.
     /// </summary>
-    internal static AstNode? FallOff(AstNode body, Analysis.ModuleAnalysis? analysis) => body switch
+    internal static AstNode? FallOff(
+        AstNode body, Analysis.ModuleAnalysis? analysis,
+        Func<MatchExpr, IReadOnlyList<(MatchArm Arm, int Index)>?>? keptArms = null) => body switch
     {
         ReturnStatement or RejectStatement => null,
-        Block block => BlockFallOff(block, analysis),
+        Block block => BlockFallOff(block, analysis, keptArms),
         IfStatement { ElseBlock: { } elseBlock } closed =>
-            FallOff(closed.ThenBlock, analysis) ?? FallOff(elseBlock, analysis),
-        ExprStatement { Expression: MatchExpr match } => MatchFallOff(match, analysis),
-        MatchExpr match => MatchFallOff(match, analysis),
+            FallOff(closed.ThenBlock, analysis, keptArms) ?? FallOff(elseBlock, analysis, keptArms),
+        ExprStatement { Expression: MatchExpr match } => MatchFallOff(match, analysis, keptArms),
+        MatchExpr match => MatchFallOff(match, analysis, keptArms),
         _ => body,
     };
 
     /// <summary>A block exits when one of its statements exits; otherwise it
     /// falls off where its last statement does, or at itself when empty. Each
     /// statement is read once, so nested open branches stay linear.</summary>
-    private static AstNode? BlockFallOff(Block block, Analysis.ModuleAnalysis? analysis)
+    private static AstNode? BlockFallOff(
+        Block block, Analysis.ModuleAnalysis? analysis, Func<MatchExpr, IReadOnlyList<(MatchArm Arm, int Index)>?>? keptArms)
     {
         AstNode? open = block;
         foreach (var statement in block.Statements)
-            if ((open = FallOff(statement, analysis)) is null)
+            if ((open = FallOff(statement, analysis, keptArms)) is null)
                 return null;
         return block.TrailingExpr switch
         {
-            MatchExpr trailing when BlockReturnSemantics.IsStatementShaped(trailing) => FallOff(trailing, analysis),
+            MatchExpr trailing when BlockReturnSemantics.IsStatementShaped(trailing) => FallOff(trailing, analysis, keptArms),
             not null => null,
             _ => open,
         };
     }
 
-    private static AstNode? MatchFallOff(MatchExpr match, Analysis.ModuleAnalysis? analysis) =>
-        (analysis is null ? Analysis.MatchArmSubsumption.LiveArms(match) : Analysis.MatchArmSubsumption.LiveArms(match, analysis))
-            .Select(live => FallOff(live.Arm.Body, analysis))
+    private static AstNode? MatchFallOff(
+        MatchExpr match, Analysis.ModuleAnalysis? analysis, Func<MatchExpr, IReadOnlyList<(MatchArm Arm, int Index)>?>? keptArms) =>
+        (keptArms?.Invoke(match)
+            ?? (analysis is null ? Analysis.MatchArmSubsumption.LiveArms(match) : Analysis.MatchArmSubsumption.LiveArms(match, analysis)))
+            .Select(live => FallOff(live.Arm.Body, analysis, keptArms))
             .FirstOrDefault(point => point is not null);
 
     /// <summary>
@@ -6614,11 +6678,23 @@ public static partial class ExpressionEmitter
                 EntityDecl entity => entity.Fields,
                 _ => (IReadOnlyList<FieldDecl>)Array.Empty<FieldDecl>(),
             };
-            return EmitPropertyPattern(spelled, construct.Assignments.Select(a =>
-            {
-                var field = a.Path[a.Path.Count - 1];
-                return (field, declared.FirstOrDefault(f => f.Name == field)?.Type, a.Value);
-            }));
+            // A case whose type is an alias of a record emits as the alias's
+            // wrapper, which holds the record in `Value` (one per hop): the
+            // fields are the record's, read through it.
+            var resolved = analysis.ResolveBaseType(caseType);
+            var hops = resolved?.AliasHops ?? 0;
+            var fields = EmitPropertyPattern(
+                hops > 0 ? CommonEmitter.SpellBoundType(resolved!.Base, BoundTypeNamespace) : spelled,
+                construct.Assignments.Select(a =>
+                {
+                    var field = a.Path[a.Path.Count - 1];
+                    return (field, declared.FirstOrDefault(f => f.Name == field)?.Type, a.Value);
+                }));
+            if (hops == 0)
+                return fields;
+            for (var hop = 1; hop < hops; hop++)
+                fields = $"{{ Value: {fields} }}";
+            return $"{spelled} {{ Value: {fields} }}";
         }
         var record = $"{CommonEmitter.SpellBoundType(union, BoundTypeNamespace)}.Variants.{name}";
         var payload = domain.PayloadOf(name) ?? [];
@@ -7021,9 +7097,21 @@ public static partial class ExpressionEmitter
         var resolvedFields = resolvedConstruct is null
             ? null
             : _typeAnalysis?.ConstructFields(ctor.Type);
+        // The typed table decides shape against case: a shape or entity it
+        // resolved, then the case it resolved (PayloadCases). The bare-name
+        // registry of every module's shapes answers only where it resolved
+        // neither: a shape of the case's name in a module this one does not
+        // see would otherwise take a bare case (an arrow target's
+        // `Pair { X: 1, Y: 2 }`, which the fixer writes).
+        var typedCase = resolvedFields is null ? TypedVariantFactory(ctor) : null;
         var isKnownShapeOrEntity = resolvedFields is not null
-            || (_constructFieldTypes?.ContainsKey(ctor.Type.Name) ?? false);
-        if (!isKnownShapeOrEntity && ResolveVariantFactory(ctor.Type.Name) is { } vf)
+            || typedCase is null && (_constructFieldTypes?.ContainsKey(ctor.Type.Name) ?? false);
+        // A spelling with no key of its own builds the case the typing pass
+        // resolved, before its bare name, which another union may share.
+        var spelledFactory = isKnownShapeOrEntity || !ctor.Type.Name.Contains('.') ? null : ResolveSpelledVariantFactory(ctor.Type.Name);
+        var typedFactory = isKnownShapeOrEntity || spelledFactory is not null ? null : typedCase;
+        if (!isKnownShapeOrEntity
+            && (spelledFactory ?? typedFactory?.Factory ?? ResolveBareVariantFactory(ctor.Type.Name)) is { } vf)
         {
             var byName = new Dictionary<string, AstNode>(StringComparer.Ordinal);
             foreach (var a in ctor.Assignments)
@@ -7045,10 +7133,19 @@ public static partial class ExpressionEmitter
                 if (!byName.TryGetValue(f.Name, out var value)) { allFound = false; break; }
                 ordered.Add(emitValue(value, FieldTypeAt(ctor, f.Name, f.Type)));
             }
+            // A bare case the rewrite qualified under its union's global name
+            // (`global::M.Status.Variants.Held`) is spelled by that name: the
+            // factory's owner is a short name, which here may be hidden or
+            // another module's union.
+            var holder = ctor.Type.Name.IndexOf(".Variants.", StringComparison.Ordinal);
             if (allFound)
-                return (unionInstance is null
-                        ? MapVariantOwner(vf.OwnerName)
-                        : CommonEmitter.SpellBoundType(unionInstance, BoundTypeNamespace))
+                return (unionInstance is not null
+                        ? CommonEmitter.SpellBoundType(unionInstance, BoundTypeNamespace)
+                        : typedFactory is { Owner: var typedOwner }
+                            ? typedOwner
+                        : holder > 0 && ctor.Type.Name.StartsWith("global::", StringComparison.Ordinal)
+                            ? ctor.Type.Name[..holder]
+                            : MapVariantOwner(vf.OwnerName))
                     + $".{vf.VariantName}({string.Join(", ", ordered)})";
         }
 

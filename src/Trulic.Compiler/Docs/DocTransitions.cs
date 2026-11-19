@@ -139,7 +139,7 @@ public sealed record DocCommand(
     [property: Description("The command's arrows. An arrow an earlier unguarded arrow takes first is left out.")]
     IReadOnlyList<DocCommandArrow> Arrows,
     [property: DocOptional]
-    [property: Description("The rendered `rejects` value of the command's `otherwise`, taken when no guard of its chain holds. Omitted when it has none.")]
+    [property: Description("The rendered `rejects` value of the command's `otherwise`, taken when no guard of its chain holds. Omitted when it has none. A rejection that reads a value is followed by the declared error it rejects with (`Kind.Bad: Fault`).")]
     string? Otherwise);
 
 /// <summary>One arrow of a whole record's command.</summary>
@@ -207,7 +207,7 @@ public sealed record DocOtherwise(
     string From,
     [property: Description("Named transition (e.g. `Fail`).")]
     string Name,
-    [property: Description("Rendered `otherwise rejects` value: what the transition rejects with when no guard of the chain holds.")]
+    [property: Description("Rendered `otherwise rejects` value: what the transition rejects with when no guard of the chain holds. A rejection that reads a value is followed by the declared error it rejects with (`Kind.Bad: Fault`).")]
     string Rejects);
 
 /// <summary>A <c>never</c> claim.</summary>
@@ -257,7 +257,7 @@ public sealed record DocCoverageCell(
     [property: Description("The arrows of the chain top down, without an arrow an earlier unguarded arrow takes.")]
     IReadOnlyList<DocCoverageArrow> Arrows,
     [property: DocOptional]
-    [property: Description("The rejection the chain falls through to.")]
+    [property: Description("The rejection the chain falls through to. A rejection that reads a value is followed by the declared error it rejects with (`Kind.Bad: Fault`).")]
     string? Otherwise,
     [property: DocOptional]
     [property: Description("True when the solver could not state the chain.")]

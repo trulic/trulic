@@ -393,21 +393,22 @@ public sealed class SemanticAnalyzer
             // A target's call is a function's as the typed table resolved its
             // head (Codex 4408041126); an inherited arrow's target is checked
             // in its union's module.
-            var calls = TransitionTargets.CallsBy(analyses.For(module));
+            var analysis = analyses.For(module);
+            var calls = TransitionTargets.CallsBy(analysis);
             foreach (var shape in module.Declarations.OfType<ShapeDecl>())
             {
                 if (shape.Transitions is not null)
-                    AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckExhaustiveness(shape, table, entered, calls));
+                    AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckExhaustiveness(shape, table, entered, calls, analysis));
             }
             foreach (var entity in module.Declarations.OfType<EntityDecl>())
             {
                 if (entity.Transitions is not null)
-                    AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckExhaustiveness(entity, table, entered, calls));
+                    AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckExhaustiveness(entity, table, entered, calls, analysis));
             }
             foreach (var union in module.Declarations.OfType<UnionDecl>())
             {
                 if (union.Transitions is not null)
-                    AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckExhaustiveness(union, table, entered, calls));
+                    AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckExhaustiveness(union, table, entered, calls, analysis));
             }
         }
 
@@ -532,7 +533,12 @@ public sealed class SemanticAnalyzer
         // Phase 11c: a declaration named after a member of the C# type it
         // emits as, or a field named after its own type (#1241, TRULIC2169).
         foreach (var module in rewrittenModules)
-            AddModuleDiagnostics(module.Name, HostMemberNameAnalyzer.Analyze(module, governedUnions));
+        {
+            var analysis = analyses.For(module);
+            AddModuleDiagnostics(
+                module.Name,
+                HostMemberNameAnalyzer.Analyze(module, governedUnions, check => RejectionForms.DeclaredOwner(check, analysis)));
+        }
 
         // Phase 12: property-based verification — validate forall
         // bindings resolve to a parameter or carry an explicit type annotation
@@ -549,12 +555,6 @@ public sealed class SemanticAnalyzer
         // colon binder required for single-field `is { … }` expectations
         // (TRULIC2068). Runs on the original AST so positions match the source
         // the `compile fix` migrations rewrite.
-        // First-wins on a duplicate module name (itself reported elsewhere);
-        // ToDictionary would throw on the collision.
-        var modulesByName = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
-        foreach (var m in modules)
-            if (!modulesByName.ContainsKey(m.Name))
-                modulesByName[m.Name] = m;
         // The rewritten tree of an original module, whose analysis holds the
         // typed table this phase reads by place.
         ModuleDecl RewrittenOf(ModuleDecl original)
@@ -565,23 +565,12 @@ public sealed class SemanticAnalyzer
         }
         foreach (var module in modules)
         {
-            // Imported modules make their ≥2-field variants visible; index them
-            // too so a positionally-constructed imported variant is flagged.
-            var imported = module.Imports
-                .Select(i => i.ModulePath)
-                .Distinct(StringComparer.Ordinal)
-                .Where(p => !string.Equals(p, module.Name, StringComparison.Ordinal))
-                .Select(p => modulesByName.TryGetValue(p, out var m) ? m : null)
-                .Where(m => m is not null)
-                .Select(m => m!)
-                .ToList();
             var rewrittenAnalysis = analyses.For(RewrittenOf(module));
-            AddModuleDiagnostics(module.Name, VariantConstructionAnalyzer.Analyze(
-                module, imported, target => VariantConstructionAnalyzer.NamesAVariant(target, rewrittenAnalysis)));
+            AddModuleDiagnostics(module.Name, VariantConstructionAnalyzer.Analyze(module, rewrittenAnalysis));
             // The PROJECT set, for the reason `RejectionRowAnalyzer.Analyze`
             // states; probes/989-injected-member-named-in-its-declaring-module
             // holds it.
-            AddModuleDiagnostics(module.Name, RejectionRowAnalyzer.Analyze(module, modules));
+            AddModuleDiagnostics(module.Name, RejectionRowAnalyzer.Analyze(module, modules, rewrittenAnalysis));
             AddModuleDiagnostics(module.Name, VerifyExpectationAnalyzer.Analyze(module));
             AddModuleDiagnostics(module.Name, SubjectKeywordAnalyzer.Analyze(module));
             AddModuleDiagnostics(module.Name, VerifyRowLabelAnalyzer.Analyze(
@@ -698,8 +687,14 @@ public sealed class SemanticAnalyzer
                 .Where(d => d.ModuleName == module.Name
                     && d.Diagnostic.Code == DiagnosticCodes.ForallParameterNotBound)
                 .Select(d => d.Diagnostic.Location));
+            // A name a refused pattern leaves unread (§3.5.3) has no type to
+            // read a member of: the typed table answers, and the refusal is
+            // the one mistake.
+            var typed = analyses.For(module).Typed;
             AddModuleDiagnostics(module.Name, MemberSurfaceAnalyzer.Analyze(
-                module, tables[module.Name], rewrittenModules, analyses.For(module), refusedHeads));
+                module, tables[module.Name], rewrittenModules, analyses.For(module), refusedHeads,
+                receiver => typed.SymbolOf(receiver) is Symbol.ArmBinder binder
+                    && typed.FollowsARefusedPattern(binder.Binder)));
         }
 
         // Slot diagnostics use the same rewritten binding map as emission.
@@ -889,7 +884,7 @@ public sealed class SemanticAnalyzer
                 if (!moduleDiagnostics.Any(d => d.ModuleName == module.Name && d.Diagnostic.Severity == DiagnosticSeverity.Error
                     && string.CompareOrdinal(d.Diagnostic.Code, "TRULIC3000") < 0))
                     AddModuleDiagnostics(module.Name, ComplexityCeilingAnalyzer.Analyze(
-                        module, maximum, analyses.For(rewrittenModules[i])));
+                        rewrittenModules[i], maximum, analyses.For(rewrittenModules[i])));
             }
         return new AnalysisResult(primaryTable, diagnostics, moduleDiagnostics, annotated) { Analyses = analyses };
     }

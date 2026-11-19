@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.40",
+      "const": "0.41",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -176,7 +176,7 @@
         },
         "rejects": {
           "type": "string",
-          "description": "The rejection value, as written."
+          "description": "The rejection value, as written. A rejection that reads a value is followed by the declared error it rejects with (`Kind.Bad: Fault`)."
         },
         "rejection": {
           "type": "string",
@@ -360,7 +360,7 @@
         },
         "otherwise": {
           "type": "string",
-          "description": "The rendered `rejects` value of the command's `otherwise`, taken when no guard of its chain holds. Omitted when it has none."
+          "description": "The rendered `rejects` value of the command's `otherwise`, taken when no guard of its chain holds. Omitted when it has none. A rejection that reads a value is followed by the declared error it rejects with (`Kind.Bad: Fault`)."
         }
       }
     },
@@ -490,7 +490,7 @@
         },
         "otherwise": {
           "type": "string",
-          "description": "The rejection the chain falls through to."
+          "description": "The rejection the chain falls through to. A rejection that reads a value is followed by the declared error it rejects with (`Kind.Bad: Fault`)."
         },
         "uncertified": {
           "type": "boolean",
@@ -2122,7 +2122,7 @@
         },
         "rejects": {
           "type": "string",
-          "description": "Rendered `otherwise rejects` value: what the transition rejects with when no guard of the chain holds."
+          "description": "Rendered `otherwise rejects` value: what the transition rejects with when no guard of the chain holds. A rejection that reads a value is followed by the declared error it rejects with (`Kind.Bad: Fault`)."
         }
       }
     },

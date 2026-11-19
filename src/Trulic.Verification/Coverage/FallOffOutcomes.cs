@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
@@ -20,25 +21,32 @@ namespace Trulic.Verification.Coverage;
 /// </summary>
 public static class FallOffOutcomes
 {
-    /// <summary>The fall-off sides of every match in <paramref name="fn"/>'s body.</summary>
-    internal static IReadOnlySet<OutcomeKey> Of(FunctionDecl fn, ModuleAnalysis analysis)
+    /// <summary>The fall-off sides of every match in <paramref name="fn"/>'s body. A
+    /// match reads the arms its emitted site in <paramref name="sites"/> records,
+    /// which are the arms the emitter keeps; a match with no site reads
+    /// <see cref="MatchArmSubsumption.LiveArms(MatchExpr, ModuleAnalysis)"/>.</summary>
+    internal static IReadOnlySet<OutcomeKey> Of(
+        FunctionDecl fn, ModuleAnalysis analysis, IReadOnlyList<EmittedBranchSite> sites)
     {
         ArgumentNullException.ThrowIfNull(fn);
         var keys = new HashSet<OutcomeKey>();
-        if (fn.Body is not null) Visit(fn.Body, keys, analysis);
+        if (fn.Body is not null) Visit(fn.Body, keys, analysis, sites);
         return keys;
     }
 
-    private static void Visit(AstNode node, HashSet<OutcomeKey> keys, ModuleAnalysis analysis)
+    private static void Visit(
+        AstNode node, HashSet<OutcomeKey> keys, ModuleAnalysis analysis, IReadOnlyList<EmittedBranchSite> sites)
     {
-        if (node is MatchExpr match) AddSides(match, keys, analysis);
+        if (node is MatchExpr match) AddSides(match, keys, analysis, sites);
         foreach (var child in AstWalk.EvaluatedChildren(node))
-            Visit(child, keys, analysis);
+            Visit(child, keys, analysis, sites);
     }
 
-    private static void AddSides(MatchExpr match, HashSet<OutcomeKey> keys, ModuleAnalysis analysis)
+    private static void AddSides(
+        MatchExpr match, HashSet<OutcomeKey> keys, ModuleAnalysis analysis, IReadOnlyList<EmittedBranchSite> sites)
     {
-        var live = MatchArmSubsumption.LiveArms(match, analysis);
+        var live = EmittedArms.Recorded(match, EmittedArms.SiteOf(match, sites))
+            ?? MatchArmSubsumption.LiveArms(match, analysis);
         for (var i = 0; i < live.Count; i++)
             if (live[i].Arm.Guard is { } guard && NoLaterArmMatches(live, i))
                 AddSides(guard, keys);

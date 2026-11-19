@@ -40,7 +40,9 @@ public static class RejectionRowAnalyzer
 {
     /// <summary>One rejection expectation: the value the row wrote, the error
     /// channel its subject returns (null when the subject rejects nothing), and
-    /// the subject named in a message.</summary>
+    /// the subject named in a message. <paramref name="Hidden"/> is a
+    /// transition block's error its module does not import by name, with the
+    /// import that brings it in (O5-S1).</summary>
     private readonly record struct Row(
         AstNode Value,
         string? Channel,
@@ -48,7 +50,8 @@ public static class RejectionRowAnalyzer
         HashSet<string>? AliasRejections = null,
         bool TransitionRow = false,
         IReadOnlyList<(string Module, TypeAliasDecl Alias)>? AliasChain = null,
-        ChannelSet? Channels = null);
+        ChannelSet? Channels = null,
+        TransitionRejections.HiddenError? Hidden = null);
 
     /// <summary>
     /// <paramref name="scopeModules"/> is the module set the analysis runs
@@ -59,12 +62,22 @@ public static class RejectionRowAnalyzer
     /// another module injects <c>Unexpected</c>).
     /// </summary>
     public static IEnumerable<Diagnostic> Analyze(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> scopeModules)
+        ModuleDecl module, IReadOnlyList<ModuleDecl> scopeModules) =>
+        Analyze(module, scopeModules, analysis: null);
+
+    /// <remarks><paramref name="analysis"/> types <paramref name="module"/>
+    /// and answers a transitions block's error
+    /// (<see cref="TransitionRejections.BlockError"/>); without it the module
+    /// is typed over <paramref name="scopeModules"/>.</remarks>
+    internal static IEnumerable<Diagnostic> Analyze(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> scopeModules, ModuleAnalysis? analysis)
     {
         var names = RejectionScope.For(module, scopeModules);
         var slots = NumericNarrowingAnalyzer.VisibleAliases.For(module, scopeModules);
+        var typed = new Lazy<ModuleAnalysis>(() => analysis
+            ?? ModuleAnalysis.Build(module, scopeModules.Contains(module) ? scopeModules : [module, .. scopeModules]));
 
-        foreach (var row in Rows(module, scopeModules, names))
+        foreach (var row in Rows(module, scopeModules, names, typed))
         {
             // A spelling that LOOKS like a member application and is neither
             // of the two the language defines states a payload nothing reads.
@@ -162,10 +175,14 @@ public static class RejectionRowAnalyzer
                         DiagnosticSeverity.Error,
                         row.Value.Location)
                     {
-                        Help = target.Form.OwnerPrefix is { } prefix
-                            ? $"'{prefix}' does not bring '{target.Form.OwnerType}' into scope. "
-                              + "A qualifier reaches only the names its import brings in."
-                            : null,
+                        Help = JoinHelp(
+                            target.Form.OwnerPrefix is { } prefix
+                                ? $"'{prefix}' does not bring '{target.Form.OwnerType}' into scope. "
+                                  + "A qualifier reaches only the names its import brings in."
+                                : null,
+                            row.Hidden is { } hidden && target.Form.OwnerType == hidden.Error.Name
+                                ? HiddenErrorHelp(hidden, target.Form.Variant, typed.Value)
+                                : null),
                     };
                     break;
 
@@ -203,6 +220,28 @@ public static class RejectionRowAnalyzer
                     break;
             }
         }
+    }
+
+    private static string? JoinHelp(string? first, string? second) =>
+        first is null ? second : second is null ? first : $"{first} {second}";
+
+    /// <summary>The help for a row that names a block's error its module does
+    /// not import by name (O5-S1): the generated code needs no import, but the
+    /// row's spelling does, and a member written alone needs none. Where
+    /// another type holds the name (O5-S3), the import is TRULIC2003 until
+    /// the module gives the name up, so the help says that first.</summary>
+    private static string HiddenErrorHelp(TransitionRejections.HiddenError hidden, string member, ModuleAnalysis analysis)
+    {
+        var name = hidden.Error.Name;
+        var alone = $"A row that writes the member alone (`rejects {member}`) is read in the block's error and needs no import.";
+        if (hidden.Holder is not { } holder)
+            return $"'{name}' is declared in '{hidden.Error.DeclaringModule}', and this module does not import it by name. "
+                + $"A row that names the block's error needs it in scope: `{hidden.Import}`. {alone}";
+        var here = hidden.HeldHere(analysis);
+        return $"'{name}' in this module is the type {(here ? "it declares" : $"module '{holder}' declares")}, so a row cannot "
+            + $"name the block's error '{TransitionRejections.Spelling(hidden.Error, analysis)}'. {alone} To name the error, "
+            + (here ? $"rename the '{name}' this module declares" : $"import only the names you use from '{holder}', leaving out '{name}'")
+            + $", then import it: `{hidden.Import}`.";
     }
 
     /// <summary>The members the channel does carry, so the author can pick one.
@@ -411,7 +450,8 @@ public static class RejectionRowAnalyzer
     private static IEnumerable<Row> Rows(
         ModuleDecl module,
         IReadOnlyList<ModuleDecl> scopeModules,
-        RejectionScope names)
+        RejectionScope names,
+        Lazy<ModuleAnalysis> analysis)
     {
         foreach (var decl in module.Declarations)
         {
@@ -440,17 +480,17 @@ public static class RejectionRowAnalyzer
                 }
 
                 case ShapeDecl { Transitions: { } shapeTransitions } shape:
-                    foreach (var row in TransitionRows(shapeTransitions, shape.Name, TransitionFacts.UnionsIn(module, scopeModules)))
+                    foreach (var row in TransitionRows(shapeTransitions, shape.Name, TransitionFacts.UnionsIn(module, scopeModules), analysis))
                         yield return row;
                     break;
 
                 case EntityDecl { Transitions: { } entityTransitions } entity:
-                    foreach (var row in TransitionRows(entityTransitions, entity.Name, TransitionFacts.UnionsIn(module, scopeModules)))
+                    foreach (var row in TransitionRows(entityTransitions, entity.Name, TransitionFacts.UnionsIn(module, scopeModules), analysis))
                         yield return row;
                     break;
 
                 case UnionDecl { Transitions: { } unionTransitions } union:
-                    foreach (var row in TransitionRows(unionTransitions, union.Name, TransitionFacts.UnionsIn(module, scopeModules)))
+                    foreach (var row in TransitionRows(unionTransitions, union.Name, TransitionFacts.UnionsIn(module, scopeModules), analysis))
                         yield return row;
                     break;
 
@@ -490,7 +530,7 @@ public static class RejectionRowAnalyzer
     /// it is not a row of the author's error union.
     /// </summary>
     private static IEnumerable<Row> TransitionRows(
-        TransitionsBlock block, string ownerName, Func<string, UnionDecl?> unionNamed)
+        TransitionsBlock block, string ownerName, Func<string, UnionDecl?> unionNamed, Lazy<ModuleAnalysis> analysis)
     {
         foreach (var assertion in block.VerifyBlocks.SelectMany(b => b.Assertions))
         {
@@ -505,9 +545,29 @@ public static class RejectionRowAnalyzer
             }
             if (TransitionRejections.NamesNotAllowed(value) || TransitionRejections.NamesRetiredInvalidState(value))
                 continue;
-            yield return new Row(value, TransitionRejections.BlockErrorType(block), $"'{ownerName}' transitions") { TransitionRow = true };
+            // The block's error as the binder answers it, which a row's module
+            // may not name: the judgment reads the declaration, not its name.
+            // A block whose rejections resolve to no declared error is refused
+            // where they are written, so its row meets a channel that names no
+            // domain and is not judged a second time.
+            // It is spelled as the row's module writes it (O5-S1), from its
+            // module where that module does not import it by name.
+            var error = TransitionRejections.BlockError(block, analysis.Value);
+            yield return new Row(
+                value,
+                error is null
+                    ? TransitionRejections.Rejects(block) ? UnresolvedChannel : null
+                    : TransitionRejections.Spelling(error, analysis.Value),
+                $"'{ownerName}' transitions",
+                Channels: error is null ? null : RejectionHeads.SingleChannel(error),
+                Hidden: error is null ? null : TransitionRejections.HiddenOf(error, analysis.Value)) { TransitionRow = true };
         }
     }
+
+    /// <summary>The channel of a block that rejects with nothing a declared
+    /// error answers: a name no domain carries
+    /// (<see cref="RejectionTargetKind.UnknownChannel"/>).</summary>
+    private const string UnresolvedChannel = "";
 
     private static IEnumerable<Row> RowsIn(
         IReadOnlyList<VerifyBlock> blocks, string? channel, string subject)

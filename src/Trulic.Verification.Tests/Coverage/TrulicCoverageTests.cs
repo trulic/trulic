@@ -76,7 +76,7 @@ public class TrulicCoverageTests : IDisposable
         if (nested)
             Assert.Equal($"{(facts ? "Fact group" : "Transition")} '{target}' has cyclomatic complexity {expected}, above the configured maximum of {baseline}.", findings[0].Message);
         var coverage = TrulicCoverage.Compute(analysis.Modules, [Path.Combine(_dir, "Fallback.trulic")],
-            Array.Empty<VerificationResult>(), new Dictionary<string, IReadOnlyList<Compiler.CodeGen.EmittedBranchSite>>());
+            Array.Empty<VerificationResult>(), new Dictionary<string, IReadOnlyList<Compiler.CodeGen.EmittedBranchSite>>(), semantic: analysis);
         Assert.Equal(new int?[] { expected }, coverage.Select(o => o.CyclomaticComplexity));
         var rendered = CoberturaExporter.ToCoberturaXml(coverage, _dir);
         var expectedLines = (facts ? new[] { 10, 12 } : new[] { 10 }).Concat(secondArrow ? new[] { 11 } : []).Order().ToArray();
@@ -529,43 +529,223 @@ public class TrulicCoverageTests : IDisposable
     }
 
     /// <summary>
-    /// A match arm the emitter drops after a Boolean pair is no outcome and no
-    /// line of the program: no TRULIC3022, and Cobertura leaves no line
-    /// uncovered. Complexity is not pinned here: the owners that count it read
-    /// the written tree, which lacks the Boolean annotation, so they still
-    /// count the dropped arm (a recorded gap).
+    /// A match arm the emitter drops after a Boolean pair or a numeric cover is
+    /// no outcome, no line and no complexity: no TRULIC3022, Cobertura leaves
+    /// no line uncovered, and the ceiling (TRULIC3023 at a maximum of 2), the
+    /// docs, the evidence and coverage count the match as the two arms it runs.
+    /// Only the rewritten tree carries the annotations that close these matches.
     /// </summary>
     [Theory]
-    [InlineData("\n    _ => 99")]
-    [InlineData("")]
-    public void DeadMatchArm_IsNoOutcomeAndNoLine(string deadArm)
+    [InlineData("Boolean", "true => 7\n    false => 8", "(true) == 7\n    (false) == 8", "\n    _ => 99")]
+    [InlineData("Boolean", "true => 7\n    false => 8", "(true) == 7\n    (false) == 8", "")]
+    [InlineData("Integer", ">= 0 => 7\n    < 0 => 8", "(1) == 7\n    (-1) == 8", "\n    _ => 99")]
+    [InlineData("Integer", ">= 0 => 7\n    < 0 => 8", "(1) == 7\n    (-1) == 8", "")]
+    public void DeadMatchArm_IsNoOutcomeNoLineAndNoComplexity(string subject, string arms, string rows, string deadArm)
     {
         var dir = Directory.CreateDirectory(Path.Combine(_dir, Guid.NewGuid().ToString("N"))).FullName;
         var file = Path.Combine(dir, "Match.trulic");
         File.WriteAllText(file, $$"""
             module Test.DeadArm
 
-            pure Pick(b: Boolean): Integer
+            pure Pick(b: {{subject}}): Integer
               verify "both" {
-                (true) == 7
-                (false) == 8
+                {{rows}}
               }
             {
               return match b {
-                true => 7
-                false => 8{{deadArm}}
+                {{arms}}{{deadArm}}
               };
             }
             """.ReplaceLineEndings("\n"));
+        var config = Compiler.Config.TrulicProjectConfig.Empty with { Complexity = new Compiler.Config.ComplexityConfig(2) };
 
-        var run = VerifyRunner.RunFiles([file]);
+        var run = VerifyRunner.RunFiles([file], config: config);
 
         Assert.Equal(deadArm.Length == 0 ? 0 : 1,
             run.Diagnostics.Count(d => d.Code == Compiler.Diagnostics.DiagnosticCodes.UnreachableMatchArm));
         Assert.DoesNotContain(run.Diagnostics, d => d.Code == Compiler.Diagnostics.DiagnosticCodes.UnreachableOutcome);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == Compiler.Diagnostics.DiagnosticCodes.ComplexityCeilingExceeded);
         var coverage = Assert.Single(TrulicCoverage.Compute(run), owner => owner.Target == "Test.DeadArm.Pick");
+        using var json = System.Text.Json.JsonDocument.Parse(DocRender.Json(run.Modules, run.Analysis!));
+        var documented = json.RootElement.GetProperty("modules")[0].GetProperty("outcomeOwners").EnumerateArray()
+            .Single(owner => owner.GetProperty("target").GetString() == "Test.DeadArm.Pick").GetProperty("cc").GetInt32();
+        var evidence = DocEvidenceEntries.From(run, null).Owners["Test.DeadArm.Pick"].Cc;
+        Assert.Equal((2, 2, 2), (coverage.CyclomaticComplexity, (int?)documented, (int?)evidence));
         var xml = System.Xml.Linq.XDocument.Parse(CoberturaExporter.ToCoberturaXml([coverage], dir));
+        Assert.Equal(2, (int)xml.Root!.Attribute("complexity")!);
         Assert.All(xml.Descendants("line"), line => Assert.True((int)line.Attribute("hits")! > 0, line.ToString()));
+    }
+
+    /// <summary>
+    /// A guarded arm the emitter drops after a Boolean pair leaves no guard
+    /// side that falls off the match: the emitted site records no such arm.
+    /// Asked of the written tree with no site, which lacks the Boolean
+    /// annotation, the arm is the last kept one, so its false side falls off.
+    /// </summary>
+    [Fact]
+    public void FallOffOutcomes_ReadTheArmsTheEmittedSiteRecords()
+    {
+        var source = """
+            module Test.FallOff
+
+            pure Pick(b: Boolean, n: Integer): Integer
+              verify "rows" {
+                (true, 0) == 1
+                (false, 0) == 2
+              }
+            {
+              return match b {
+                true => 1
+                false => 2
+                _ when n > 0 => 99
+              };
+            }
+            """.ReplaceLineEndings("\n");
+        var run = RunSource("FallOff.trulic", source);
+        var module = Assert.Single(run.Modules);
+        var fn = module.Declarations.OfType<Compiler.Ast.FunctionDecl>().Single();
+        var analysis = Compiler.Analysis.ModuleAnalysis.Build(module, run.Modules);
+        var guard = new Compiler.Ast.SourceLocation(12, 12);
+
+        Assert.Empty(FallOffOutcomes.Of(fn, analysis, run.BranchTables["Test.FallOff.Pick"]));
+        Assert.Equal(new[] { OutcomeKey.At(guard, Compiler.CodeGen.BranchSiteKind.Guard, 0) }, FallOffOutcomes.Of(fn, analysis, []));
+    }
+
+    /// <summary>
+    /// A sampled claim whose samples take the `if` and both Boolean arms, all
+    /// of which return, never runs the `return 0` after the `if`. An arm the
+    /// emitter drops after the pair never runs either, so whether it returns
+    /// cannot make coverage credit that line to the samples. A kept arm that
+    /// does not return can.
+    /// </summary>
+    [Theory]
+    [InlineData("{ return 1; }", "\n      _ => { let unused = 99; }", CoverageEvidence.None, 0)]
+    [InlineData("{ return 1; }", "\n      _ => { return 7; }", CoverageEvidence.None, 0)]
+    [InlineData("{ return 1; }", "", CoverageEvidence.None, 0)]
+    [InlineData("{ let unused = 1; }", "", CoverageEvidence.SampledOnly, 1)]
+    public void DeadMatchArm_DoesNotDecideWhetherTheMatchExits(
+        string falseArm, string deadArm, CoverageEvidence evidence, int sampledHits)
+    {
+        var source = $$"""
+            module Test.ExitArm
+
+            pure Pick(n: Integer, b: Boolean): Integer
+              verify "row" { (1, true) == 1 }
+            {
+              if (n > 0) {
+                match b {
+                  true => { return 1; }
+                  false => {{falseArm}}{{deadArm}}
+                };
+              }
+              return 0;
+            }
+            """.ReplaceLineEndings("\n");
+        var run = RunSource("ExitArm.trulic", source);
+        var sites = run.BranchTables["Test.ExitArm.Pick"];
+        var reached = sites.Where(site => site.Kind == Compiler.CodeGen.BranchSiteKind.If)
+            .Select(site => OutcomeKey.At(site.Location, site.Kind, 1))
+            .Concat(sites.Where(site => site.Kind == Compiler.CodeGen.BranchSiteKind.Match)
+                .SelectMany(site => site.Outcomes.Select(outcome => OutcomeKey.At(site.Location, site.Kind, outcome.OutcomeId))))
+            .ToHashSet();
+        var sampled = new ClaimCredit("Test.ExitArm.Pick", reached, Sampled: true) { Name = "positive" };
+
+        var coverage = Assert.Single(TrulicCoverage.Compute(
+            run.Modules, run.ModulePaths, run.Results, run.BranchTables, [sampled], run.DeadOutcomes));
+
+        var line = Array.FindIndex(source.Split('\n'), l => l.Trim() == "return 0;") + 1;
+        var entry = Assert.Single(coverage.Lines, l => l.Line == line);
+        Assert.Equal((0, evidence, sampledHits), (entry.Hits, entry.Evidence, entry.SampledHits));
+    }
+
+    /// <summary>
+    /// The if chain's lift reads the same exits: an arm the emitter drops
+    /// after a Boolean pair cannot make the `return 99` Z3 proves dead a live,
+    /// uncovered line. With or without it, that line is dead and every other
+    /// line is covered.
+    /// </summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("\n          _ => { let unused = 9; }")]
+    public void DroppedArm_DoesNotDecideWhetherTheIfChainExits(string dropped)
+    {
+        var source = $$"""
+            module Test.ChainArm
+
+            pure Pick(n: Integer, b: Boolean): Integer
+              verify "rows" {
+                (-1, true) == 1
+                (1, true) == 2
+                (1, false) == 3
+              }
+            {
+              if (n < 0) { return 1; } else {
+                if (n >= 0) {
+                  match b {
+                    true => return 2
+                    false => return 3{{dropped}}
+                  };
+                }
+              }
+              return 99;
+            }
+            """.ReplaceLineEndings("\n");
+        var run = RunSource("ChainArm.trulic", source);
+
+        var coverage = Assert.Single(TrulicCoverage.Compute(run));
+
+        var line = Array.FindIndex(source.Split('\n'), l => l.Trim() == "return 99;") + 1;
+        var entry = Assert.Single(coverage.Lines, l => l.Line == line);
+        Assert.Equal((0, CoverageEvidence.Dead), (entry.Hits, entry.Evidence));
+        Assert.All(coverage.Lines.Where(l => l.Line != line), l => Assert.True(l.Hits > 0, $"line {l.Line} has no hits"));
+    }
+
+    /// <summary>
+    /// A then block exits through a statement `match` whose arms all return,
+    /// as the emitter lowers it, whichever form the arms take and whatever
+    /// dead statement follows the `match`. So a sampled claim whose samples
+    /// take the `if` and every arm never runs the `return 99` after it, and
+    /// coverage does not credit that line to it.
+    /// </summary>
+    [Theory]
+    [InlineData("return 2", "return 3", "")]
+    [InlineData("{ return 2; }", "{ return 3; }", "")]
+    [InlineData("return 2", "return 3", "\n    let unused = 1;")]
+    public void ThenBlockExitingThroughAStatementMatch_GatesTheCodeAfterTheIf(string trueArm, string falseArm, string after)
+    {
+        var source = $$"""
+            module Test.MatchExit
+
+            pure Pick(n: Integer, b: Boolean): Integer
+              verify "rows" {
+                (1, true) == 2
+                (1, false) == 3
+              }
+            {
+              if (n >= 0) {
+                match b {
+                  true => {{trueArm}}
+                  false => {{falseArm}}
+                };{{after}}
+              }
+              return 99;
+            }
+            """.ReplaceLineEndings("\n");
+        var run = RunSource("MatchExit.trulic", source);
+        var sites = run.BranchTables["Test.MatchExit.Pick"];
+        var reached = sites.Where(site => site.Kind == Compiler.CodeGen.BranchSiteKind.If)
+            .Select(site => OutcomeKey.At(site.Location, site.Kind, 1))
+            .Concat(sites.Where(site => site.Kind == Compiler.CodeGen.BranchSiteKind.Match)
+                .SelectMany(site => site.Outcomes.Select(outcome => OutcomeKey.At(site.Location, site.Kind, outcome.OutcomeId))))
+            .ToHashSet();
+        var sampled = new ClaimCredit("Test.MatchExit.Pick", reached, Sampled: true) { Name = "positive" };
+
+        var coverage = Assert.Single(TrulicCoverage.Compute(
+            run.Modules, run.ModulePaths, run.Results, run.BranchTables, [sampled], run.DeadOutcomes));
+
+        var line = Array.FindIndex(source.Split('\n'), l => l.Trim() == "return 99;") + 1;
+        var entry = Assert.Single(coverage.Lines, l => l.Line == line);
+        Assert.Equal((0, CoverageEvidence.None, 0), (entry.Hits, entry.Evidence, entry.SampledHits));
     }
 
     [Fact]
@@ -1284,7 +1464,7 @@ public class TrulicCoverageTests : IDisposable
     public void CoberturaReport_PinsTheWholeDocument()
     {
         var run = RunSource("Partial.trulic", PartialSource);
-        var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
+        var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables, semantic: run.Analysis);
 
         var xml = CoberturaExporter.ToCoberturaXml(coverage, _dir);
 

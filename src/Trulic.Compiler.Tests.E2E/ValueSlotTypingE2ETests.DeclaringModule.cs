@@ -102,7 +102,7 @@ public partial class ValueSlotTypingE2ETests
                 (Row { F: false }) == false
               }
             {
-              return r.F == true;
+              return r.F.Value.Value == true;
             }
             """);
 

@@ -18,7 +18,7 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
-## 0.40 — Declaration links, imports and direct calls (#1385)
+## 0.41 — Declaration links, imports and direct calls (#1385)
 
 Each module adds required `usedBy` and `declarationLinks` arrays. `usedBy`
 lists importing modules, including unused imports, in sorted distinct order.
@@ -43,6 +43,20 @@ declarations by kind and name; calls by module, kind and name.
 bodies, and direct cross-module function references. Its entries are sorted
 by module, kind and name, with sorted distinct module users. Emitters use
 the same targets in every format.
+
+## 0.40 — The error a value rejection rejects with
+
+A transition may reject with a value, such as a field's member
+(`otherwise rejects Kind.Bad` beside a field `Kind` whose `Bad` holds a
+`Fault`). The value's type decides the error, not the owner its spelling
+looks like, so each rendered rejection that reads a value is followed by
+that declared error: `Kind.Bad: Fault`. A static rejection (`Fault.Bad`)
+renders as before.
+
+- `checks[].rejects`, `otherwise[].rejects`, `commands[].otherwise` and
+  `coverage.cells[].otherwise`: the spelling, then `: ` and the error, where
+  the rejection reads a value. The error is qualified by its module where
+  the module that writes the rejection names another declaration so.
 
 ## 0.39 — The rule of a function and the outcomes each row took (#1384)
 

@@ -2,13 +2,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/parse-result.schema.json",
   "title": "Trulic Parse Result",
-  "description": "Schema for the accumulating boundary-parse result (`ParseResult`) and its errors (`ParseError`) produced by generated `Parse` / `ParseDraft` parsers. Frozen at version 0.5; hosts and tooling can rely on the shape described here. Any change MUST bump the schema version in the description and add an entry to the accompanying CHANGELOG (`parse-result.CHANGELOG.md`). Schema version: 0.5.",
+  "description": "Schema for the accumulating boundary-parse result (`ParseResult`) and its errors (`ParseError`) produced by generated `Parse` / `ParseDraft` parsers. Any change MUST bump the schema version in the description and add an entry to the accompanying CHANGELOG (`parse-result.CHANGELOG.md`). Schema version: 0.6.",
   "type": "object",
   "required": ["Errors", "IsSuccess"],
   "additionalProperties": false,
   "properties": {
     "Value": {
-      "description": "The parsed value. Populated if and only if `Errors` is empty; absent or null on failure. Its shape is the parsed Trulic type `T` and is therefore not constrained here.",
+      "description": "The success payload. Populated if and only if `Errors` is empty; absent or null on failure. The generated C# API uses `T` for `Parse` and `Draft<T>` for `ParseDraft`. The payload shape is unconstrained here.",
       "default": null
     },
     "Errors": {

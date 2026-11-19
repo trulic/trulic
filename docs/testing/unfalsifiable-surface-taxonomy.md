@@ -477,6 +477,20 @@ writes the analyzer's violation inside the member it does not classify and
 requires the diagnostic. The triage found one row that is a defect (#1118); see
 its probe.
 
+**A read of the typed table reads as classifying every kind the typing pass
+classifies.** Measured in the #1374 review: `MemberSurfaceAnalyzer` read
+`analysis.Typed`, whose getter runs the whole `Typer`, and the crossing credited
+it with `BinaryExpr`, so its half-reached row (#1036) retired although its rule
+judged nothing new. `HelpersBelow` stops at the table's owners; the analyzer
+walk does not. Drawing the boundary there adds 59 half-reached rows across 13
+analyzers when it stops at the `Typed` getter, and 65 across 14 when it stops at
+every method of `Typer` and `TypedModule`: most of those analyzers reach their
+`match` and `table` kinds only through the table.
+That is an accepted limit: a row an analyzer reaches through the table may
+retire without a change to its rule. `MemberSurfaceAnalyzer` takes the table's
+answer from its caller, `SemanticAnalyzer`, and keeps its row
+(`CoLoweredKindConvergenceTests.EveryAnalyzer_ReachesAWholeCoLoweredKindClass_OrTheBaselineNamesIt`).
+
 **A marker cell whose diagnostic comes from a different walk than the one its
 exemption names.** Measured in the #690 triage review: the `ComplexityAnalyzer`
 cell put a `table` under the arm-body wrapper, and TRULIC3005 for a table comes

@@ -110,6 +110,7 @@ public static class UndefinedReferenceAnalyzer
         };
 
         var analysis = ModuleAnalysis.BuildWithoutCallReturnTypes(module, allModules);
+        context.Analysis = analysis;
         RefuseBareBuiltInCalls(module, analysis, context);
         RefuseUnansweredQualifiedCalls(module, analysis, context);
         RefuseTwoReadingsInClaims(module, analysis, context);
@@ -212,6 +213,7 @@ public static class UndefinedReferenceAnalyzer
             if (site.Binders.Contains(target.Name)
                 || context.IsFunction(target.Name)
                 || context.VariantNames.Contains(target.Name)
+                || context.Analysis?.Typed.SymbolOf(target) is Binding.Symbol.Variant
                 || ScalarLiteralConstructors.Classify(call, analysis) is not null)
                 continue;
 
@@ -238,7 +240,7 @@ public static class UndefinedReferenceAnalyzer
     ///   function that takes the value first answers such a call too
     ///   (<see cref="Binding.ColorColorCalls"/>), <c>TRULIC2130</c> refuses it. A
     ///   transition entry parameter that TRULIC2104 reports
-    ///   (<see cref="TransitionAnalyzer.CapturingParameters(ModuleDecl)"/>) is
+    ///   (<see cref="TransitionAnalyzer.CapturingParameters(ModuleDecl, ModuleAnalysis)"/>) is
     ///   that rule's alone. Any other value that shadows a union is refused
     ///   here.</item>
     ///   <item>A MODULE qualifier (an import spelling or this module's own path)
@@ -255,7 +257,7 @@ public static class UndefinedReferenceAnalyzer
         var builtInHeads = Binding.BuiltInHeadedQualifiedNames.Collect(module, analysis);
         var qualifiers = UfcsRewriter.ModuleQualifiers(module);
         var captured = new HashSet<(string, string)>(
-            TransitionAnalyzer.CapturingParameters(module).Select(p => (p.Name, p.Type.Name)));
+            TransitionAnalyzer.CapturingParameters(module, analysis).Select(p => (p.Name, p.Type.Name)));
         foreach (var root in Binding.ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver))
         foreach (var site in Binding.BoundSites.CollectEvaluated(
                      root,
@@ -499,6 +501,11 @@ public static class UndefinedReferenceAnalyzer
         private HashSet<string>? _declarationHeads;
 
         public bool PreciseValueScope { get; set; }
+
+        /// <summary>The analysis whose typed table resolves each name: a call
+        /// target it binds to a variant constructs that case (#1374), whether or
+        /// not its name is visible here.</summary>
+        public ModuleAnalysis? Analysis { get; set; }
 
         public HashSet<string> OmittedClaimParameters { get; set; } = new(StringComparer.Ordinal);
 
@@ -1349,6 +1356,7 @@ public static class UndefinedReferenceAnalyzer
         if (scope.Contains(target.Name)
             || context.IsFunction(target.Name)
             || context.VariantNames.Contains(target.Name)
+            || context.Analysis?.Typed.SymbolOf(target) is Binding.Symbol.Variant
             || context.IsTypeName(target.Name))
             return;
         if (RefuseOmittedClaimParameter(target.Name, target.Location, context))

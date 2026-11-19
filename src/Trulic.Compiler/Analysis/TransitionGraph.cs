@@ -257,7 +257,9 @@ public sealed class TransitionGraph
     /// (<c>Cancelled(reason)</c>) all name a variant (#494), and so does a
     /// record literal of a case (<c>Checking { Rid: rid, Nights: n }</c>,
     /// bare or qualified): the form ADR-0013 asks for two fields, which
-    /// <c>compile fix</c> writes for a positional one (#744, local review N5).
+    /// <c>compile fix</c> writes for a positional one where D45's subset holds
+    /// (<see cref="VariantConstructionAnalyzer.CollectSites"/>; #744, local
+    /// review N5).
     /// </summary>
     public static string? TargetName(AstNode target) => target switch
     {

@@ -38,7 +38,7 @@ internal sealed class MutationOracleIndex
     {
         ArgumentNullException.ThrowIfNull(baseline);
         _branchTables = baseline.BranchTables;
-        _prerequisites = ControlPrerequisites.Of(baseline.Modules);
+        _prerequisites = ControlPrerequisites.Of(baseline.Modules, baseline.BranchTables);
         (_, _refs) = LogicHasher.BuildReferenceGraph(baseline.Modules);
 
         // Precompute every declaration's closure now: the variant loop is

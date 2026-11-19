@@ -115,7 +115,7 @@ public abstract record ArgumentContract : global::System.IComparable<ArgumentCon
     public static readonly ArgumentContract Element = new Variants.Element();
 
     public static global::Trulic.Runtime.ParseResult<ArgumentContract> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<ArgumentContract> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<ArgumentContract>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<ArgumentContract>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<ArgumentContract> ParseAt(object? input, string path, bool draft)
     {
@@ -130,7 +130,7 @@ public abstract record ArgumentContract : global::System.IComparable<ArgumentCon
                 string __vp = __TrulicParseSupport.Combine(path, "Exact");
                 string TypeName = default!;
                 bool __present_TypeName = map.TryGetValue("TypeName", out object? __raw_TypeName);
-                if (__raw_TypeName is null) { if (!draft || __present_TypeName) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "TypeName"), "MissingRequired")); }
+                if (__TrulicParseSupport.IsNull(__raw_TypeName)) { if (!draft || __present_TypeName) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "TypeName"), "MissingRequired")); }
                 else
                 {
                     if (__TrulicParseSupport.TryString(__raw_TypeName, out string __v_0)) { TypeName = __v_0; _ = true; }

@@ -258,6 +258,9 @@ internal sealed class ModuleAnalysis
     internal VariantDomainIndex RejectionDomains =>
         _rejectionDomains ??= VariantDomains.BuildIndex(_module, _moduleLookup.Values.ToList(), _moduleLookup);
 
+    /// <summary>Every module this analysis sees, by name.</summary>
+    internal IReadOnlyDictionary<string, ModuleDecl> ModuleLookup => _moduleLookup;
+
     internal ModuleDecl? ModuleNamed(string name) =>
         _moduleLookup.TryGetValue(name, out var module) ? module : null;
 

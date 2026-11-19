@@ -907,6 +907,11 @@ internal static class GateProvenanceAudit
                 StatedUnowned, "Grid_HasEveryCombinationOfItsDeclaredAxes",
                 "the regression axes are hand-kept; the class states that a new call form "
                 + "or expression position needs an explicit addition to Cells"),
+            ["TransitionFieldValueGridTests"] = new(
+                StatedUnowned, "Population_IsComplete",
+                "the position, held-type, identity and contribution axes are hand-kept, with three "
+                + "named exclusions; the class states that the other forms and heads are named facts, "
+                + "and a new rejection position needs an explicit addition to the axes"),
             ["CustomFactFixture"] = new(
                 NoClaim, "",
                 "the fixture that separates asking xunit from matching a name. Its one fact "
@@ -1412,6 +1417,11 @@ internal static class GateProvenanceAudit
             ["PathSegmentLoweringTests"] = new(
                 NoClaim, "",
                 "nine fixtures, each its own program run end to end: one per spelling whose path segment needs the identity of its path to lower, and a parameter spelled like a capability. The set of such spellings is IntrinsicReceiverGridTests' claim; these rows take one of each to execution"),
+            ["PayloadCaseGridTests"] = new(
+                StatedUnowned, "TheGrid_HasItsDeclaredSize",
+                "the spelling, owner-name, import-order, slot, payload and kind axes are hand-kept "
+                + "and the cells are their product; each exclusion is named with "
+                + "its reason and count, and a new slot or spelling is not crossed until a value names it"),
             ["PatternPositionGridTests"] = new(
                 StatedUnowned, "TheGrid_IsTheCrossOfItsAxesLessTheOmittedCells",
                 "the position, subject-kind and spelling axes are hand-kept; the cells are "
@@ -1524,6 +1534,11 @@ internal static class GateProvenanceAudit
                 "the pattern-kind and subject axes are hand-kept, and the class says so beside the "
                 + "grid: nothing enumerates the ways a value reaches an arm, so a missing one is a "
                 + "cell no test runs"),
+            ["TypeCasePatternFormGridTests"] = new(
+                StatedUnowned, "APositionalPatternOnATypeCase_IsOneRefusal",
+                "the form, position and union axes are hand-kept, and the class says so beside the "
+                + "grid: nothing enumerates the positions a pattern holds or the spellings of a "
+                + "case, so a missing one is a cell no test runs"),
             ["RejectingCallHandlingFormE2ETests"] = new(
                 StatedUnowned, "EveryCell_IsCleanCompilesAndAnswers",
                 "the subject, arm-shape, host and refusal axes are hand-kept, and the class says "
@@ -1642,6 +1657,10 @@ internal static class GateProvenanceAudit
             ["ShadowedAliasTerminalE2ETests"] = new(
                 NoClaim, "",
                 "one module shape, with the hazard executed on the fixture that emits"),
+            ["SharedCasePayloadTests"] = new(
+                NoClaim, "",
+                "one module with two unions that share their case names, crossing three payload "
+                + "mistakes with two slots, and the whole payload as the control that runs"),
             ["SiblingCallManifestE2ETests"] = new(
                 NoClaim, "",
                 "manifest round-trips over named fixtures, each asserting its row's outcome"),

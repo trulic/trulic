@@ -130,11 +130,12 @@ public class VariantConstructionAnalyzerTests
     }
 
     [Fact]
-    public void AmbiguousBareVariantName_IsNotFlagged()
+    public void ABareVariantNameTwoUnionsShare_IsTheCaseOfItsSlot()
     {
-        // Two unions each declare a >=2-field variant named `Pair`; a bare
-        // `Pair(...)` cannot be resolved unambiguously, so the analyzer leaves it
-        // to the type checker rather than guessing.
+        // Two unions each declare a >=2-field variant named `Pair`. The
+        // return slot is `A`, so the typing pass reads `Pair(n, n)` as `A.Pair`
+        // and the positional form is refused for it. With no slot the name
+        // has no case here, and TRULIC2133 refuses it.
         var diags = Analyze("""
             module Test
             union A { Pair(X: Integer, Y: Integer) }
@@ -142,8 +143,15 @@ public class VariantConstructionAnalyzerTests
             pure Make(n: Integer): A {
               return Pair(n, n);
             }
+            pure Loose(n: Integer): Boolean {
+              let p = Pair(n, n);
+              return true;
+            }
             """);
-        Assert.Empty(diags);
+        var d = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.PositionalVariantConstruction, d.Code);
+        Assert.Equal((5, 10), (d.Location.Line, d.Location.Column));
+        Assert.StartsWith("Variant 'A.Pair' has 2 payload fields", d.Message);
     }
 
     [Fact]
@@ -236,10 +244,12 @@ public class VariantConstructionAnalyzerTests
     }
 
     [Fact]
-    public void BareNameSharedWithShape_IsNotFlaggedAsPositionalVariant()
+    public void ABareCallAtAUnionSlot_IsTheSlotsVariant_WhateverShapeSharesItsName()
     {
-        // A union variant and a shape share the bare name `Rect`; a bare
-        // `Rect(...)` resolves to the shape/type, not the variant.
+        // A union variant and a shape share the bare name `Rect`. A call at a
+        // `Shape` slot is the variant, as the typing pass reads it and the
+        // emitter builds it (`Shape.Rect(n, n)`), so its positional form is
+        // refused. A shape is built by braces, never called.
         var diags = Analyze("""
             module Test
             union Shape {
@@ -254,8 +264,9 @@ public class VariantConstructionAnalyzerTests
               return Rect(n, n);
             }
             """);
-        // No TRULIC2067: the bare form is not treated as a positional variant.
-        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.PositionalVariantConstruction);
+        var d = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.PositionalVariantConstruction, d.Code);
+        Assert.StartsWith("Variant 'Shape.Rect' has 2 payload fields", d.Message);
     }
 
     [Fact]

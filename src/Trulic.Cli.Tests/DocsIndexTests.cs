@@ -182,7 +182,7 @@ public sealed class DocsIndexTests : IDisposable
         Assert.Equal(0, Build(input));
         var first = Directory.GetFiles(output).Order(StringComparer.Ordinal).ToDictionary(p => Path.GetFileName(p)!, File.ReadAllText);
         using var json = JsonDocument.Parse(first["docs.json"]);
-        Assert.Equal("0.40", json.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.41", json.RootElement.GetProperty("version").GetString());
         Assert.Equal(["Links.Right:function:Item:Links.Use", "Links.Right:function:Leaf:Links.Use", "Links.Right:shape:Item:Links.Use"],
             json.RootElement.GetProperty("referenceIndex").EnumerateArray().Select(e =>
                 e.GetProperty("module").GetString() + ":" + e.GetProperty("kind").GetString() + ":" + e.GetProperty("name").GetString() + ":" + string.Join(',', e.GetProperty("referencedBy").EnumerateArray().Select(n => n.GetString()))));

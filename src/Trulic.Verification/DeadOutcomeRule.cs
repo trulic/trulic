@@ -221,6 +221,18 @@ public static class DeadOutcomeRule
         return LogicHasher.Combine(LogicHasher.NodeHash(function), EvidenceLocationFingerprint.Of(function));
     }
 
+    /// <summary>
+    /// Whether the written <paramref name="block"/> exits as the emitter
+    /// lowers it: each match keeps the arms its normalized counterpart, at the
+    /// same location, keeps (<see cref="ExpressionEmitter.FallOff"/>).
+    /// A match with no counterpart reads the arms its text keeps.
+    /// </summary>
+    private static bool Exits(Block block, DecisionSites emitted, ModuleAnalysis analysis) =>
+        ExpressionEmitter.FallOff(block, analysis: null, match => emitted.Matches.TryGetValue(match.Location, out var normalized)
+            ? [.. MatchArmSubsumption.LiveArms(normalized, analysis).Where(live => live.Index < match.Arms.Count)
+                .Select(live => (match.Arms[live.Index], live.Index))]
+            : null) is null;
+
     private static (CompilerDiagnostic Diagnostic, SourceLocation? End)? Describe(
         FunctionDecl fn,
         DecisionSites sites,
@@ -237,7 +249,7 @@ public static class DeadOutcomeRule
             {
                 if (ifNode is IfStatement { ElseBlock: null } statement && key.OutcomeId == 0)
                 {
-                    var (owner, following) = sites.After(statement);
+                    var (owner, following) = sites.After(statement, block => Exits(block, emitted, analysis));
                     var canDrop = DeadOutcomeRemoval.CannotFail(statement.Condition);
                     if (following is null)
                     {

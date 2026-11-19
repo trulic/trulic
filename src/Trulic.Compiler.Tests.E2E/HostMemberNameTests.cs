@@ -27,12 +27,31 @@ public class HostMemberNameTests
 {
     private sealed record Kind(Func<string, string> Declaration, IReadOnlyCollection<string> Table, string[] OwnMembers);
 
+    /// <summary>A kind whose table is <paramref name="reserved"/> and the
+    /// nested types the checks of its sample generate
+    /// (<see cref="TypeEmitter.GeneratedTypeNames"/>).</summary>
+    private static Kind Checked(Func<string, string> declaration, IReadOnlyCollection<string> reserved, string[] ownMembers)
+    {
+        var checks = TrulicParser.Parse("module Test.Names\n\n" + declaration("Sample")).Declarations
+            .Select(d => d switch
+            {
+                Ast.TypeAliasDecl { Name: "Sample" } alias => alias.Checks,
+                Ast.ShapeDecl { Name: "Sample" } shape => shape.Checks,
+                Ast.EntityDecl { Name: "Sample" } entity => entity.Checks,
+                _ => null,
+            })
+            .Single(c => c is not null)!;
+        var named = TypeEmitter.GeneratedTypeNames("Sample", "Test.Names.Sample", checks,
+            check => RejectionForms.Resolve(check.RejectsExpr) is { } form ? (form, form.OwnerType ?? string.Empty) : null);
+        return new(declaration, [.. reserved, .. named], ownMembers);
+    }
+
     private static readonly Dictionary<string, Kind> Kinds = new(StringComparer.Ordinal)
     {
-        ["shape"] = new(
+        ["shape"] = Checked(
             name => $"error Fault {{\n  Low\n}}\n\nshape {name} {{\n  K: Integer\n  check K > 0 rejects Fault.Low\n}}\n",
             ShapeEmitter.ReservedNames, ["K"]),
-        ["entity"] = new(
+        ["entity"] = Checked(
             name => $"error Fault {{\n  Low\n}}\n\nentity {name} {{\n  Id: Uuid\n  K: Integer\n  check K > 0 rejects Fault.Low\n}}\n",
             EntityEmitter.ReservedNames, ["Id", "K"]),
         ["union"] = new(
@@ -47,9 +66,23 @@ public class HostMemberNameTests
         ["enum"] = new(
             name => $"enum {name} {{\n  Alpha\n  Beta\n}}\n",
             EnumEmitter.ReservedNames, ["Alpha", "Beta"]),
-        ["type"] = new(
+        ["type"] = Checked(
             name => $"error Fault {{\n  Low\n}}\n\ntype {name}: Integer\n  check value > 0 rejects Fault.Low\n",
             TypeEmitter.ReservedNames, []),
+        // A rejection a check names inline adds `Rejection` and `Variants`,
+        // and checks of two owners add `CreateRejection`.
+        ["type with an inline rejection"] = Checked(
+            name => $"error Fault {{\n  Low\n}}\n\ntype {name}: Integer\n  check value > 0 rejects Small\n"
+                + "  check value != 5 rejects Fault.Low\n",
+            TypeEmitter.ReservedNames, ["Small"]),
+        ["shape with an inline rejection"] = Checked(
+            name => $"error Fault {{\n  Low\n}}\n\nshape {name} {{\n  K: Integer\n  check K > 0 rejects Small\n"
+                + "  check K != 5 rejects Fault.Low\n}\n",
+            ShapeEmitter.ReservedNames, ["K", "Small"]),
+        ["entity with an inline rejection"] = Checked(
+            name => $"error Fault {{\n  Low\n}}\n\nentity {name} {{\n  Id: Uuid\n  K: Integer\n  check K > 0 rejects Small\n"
+                + "  check K != 5 rejects Fault.Low\n}\n",
+            EntityEmitter.ReservedNames, ["Id", "K", "Small"]),
         // A transitions block adds members to the type it governs (#744).
         ["union with a block"] = new(
             name => $"union {name} {{\n  Open(K: Integer)\n  Done\n\n  transitions {{\n    Finish: Open => Done\n  }}\n}}\n",

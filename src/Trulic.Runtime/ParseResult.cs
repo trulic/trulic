@@ -5,8 +5,8 @@ using System.Linq;
 namespace Trulic.Runtime;
 
 /// <summary>
-/// The outcome of an accumulating boundary parse: either a fully-validated
-/// <typeparamref name="T"/> value, or the complete set of
+/// The outcome of an accumulating boundary parse: either a successful
+/// <typeparamref name="T"/> payload, or the complete set of
 /// <see cref="ParseError"/>s gathered in deterministic declaration order. The
 /// shape is the binding contract from <c>docs/spec/parse-result.schema.json</c>:
 /// <see cref="Value"/> is populated iff <see cref="Errors"/> is empty, and

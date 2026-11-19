@@ -77,7 +77,7 @@ public static partial class DocSystemBuilder
                 .SelectMany(entry => TransitionChains.OpenSources(entry).Select(source => new DocOtherwise(
                     source == TransitionChains.Init ? TransitionGraph.Entry : source,
                     entry.Name,
-                    TrulicExpressionFormatter.Format(entry.OtherwiseRejects!))))],
+                    DocRejections.Text(entry.OtherwiseRejects!))))],
             [.. transitions.Never.Select(claim => new DocNeverClaim(
                 claim.FromInit ? claim.SourceVariants.Prepend(TransitionGraph.Entry).ToList() : claim.SourceVariants.ToList(),
                 claim.TargetVariant,
@@ -293,7 +293,7 @@ public static partial class DocSystemBuilder
                 entry.StatedRationale,
                 [.. entry.Params.Select(p => new DocParam(p.Name, p.Type.Format(), TagUses(p.Tags)))],
                 arrows,
-                entry.OtherwiseRejects is { } otherwise ? TrulicExpressionFormatter.Format(otherwise) : null);
+                entry.OtherwiseRejects is { } otherwise ? DocRejections.Text(otherwise) : null);
         })];
 
     /// <summary>

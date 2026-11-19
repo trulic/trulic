@@ -408,6 +408,7 @@ ModuleDecl @1:1-46:3
         Decorated: false
         Decorating: false
         LentErrorUnion: <null>
+        LentErrorModule: <null>
   Rationale: <null>
   IsExtern: false
   ImplPaths: []

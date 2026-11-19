@@ -1059,6 +1059,15 @@ internal static class VariantDomains
         ModuleDecl owner, string name, IReadOnlyDictionary<string, ModuleDecl> moduleLookup) =>
         ResolveTypeOwnership(owner, name, moduleLookup).Declaring;
 
+    /// <summary>The single accessible declaration that holds the name in this scope.
+    /// Inaccessible and contested recovery declarations hold no visible name.</summary>
+    internal static ModuleDecl? VisibleTypeDeclaringModule(
+        ModuleDecl owner, string name, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+    {
+        var resolution = ResolveTypeOwnership(owner, name, moduleLookup);
+        return resolution.IsAccessible && !resolution.IsContested ? resolution.Declaring : null;
+    }
+
     internal static TypeOwnership ResolveTypeOwnership(
         ModuleDecl owner, string name, IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
         ModuleDecl? qualifiedFrom = null)

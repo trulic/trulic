@@ -188,7 +188,8 @@ public sealed record EvidenceMix(int ByExample, int ByProofOnly, int SampledOnly
 public sealed record FunctionCoverage(
     string Target, string ModuleName, string SourceFile, IReadOnlyList<LineCoverage> Lines)
 {
-    /// <summary>Source CC, absent only when source-owner metadata is unavailable.</summary>
+    /// <summary>Source CC over the arms and rows the emitter keeps (§6.6.2), absent when the
+    /// coverage was computed with no semantic analysis to measure it on.</summary>
     public int? CyclomaticComplexity { get; init; }
 
     /// <summary>Source metadata without a modeled body measurement.</summary>
@@ -353,7 +354,7 @@ public static class TrulicCoverage
     {
         ArgumentNullException.ThrowIfNull(run);
         return Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables,
-            ClaimCredits(run), run.DeadOutcomes);
+            ClaimCredits(run), run.DeadOutcomes, run.Analysis);
     }
 
     /// <summary>
@@ -425,11 +426,12 @@ public static class TrulicCoverage
         IReadOnlyList<VerificationResult> results,
         IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> branchTables,
         IReadOnlyList<ClaimCredit>? claims = null,
-        IReadOnlyDictionary<string, IReadOnlySet<OutcomeKey>>? deadOutcomes = null)
+        IReadOnlyDictionary<string, IReadOnlySet<OutcomeKey>>? deadOutcomes = null,
+        AnalysisResult? semantic = null)
     {
         ArgumentNullException.ThrowIfNull(results);
         ArgumentNullException.ThrowIfNull(branchTables);
-        return Compute(modules, modulePaths, RowOutcomes.Of(results, branchTables), branchTables, claims, deadOutcomes);
+        return Compute(modules, modulePaths, RowOutcomes.Of(results, branchTables), branchTables, claims, deadOutcomes, semantic);
     }
 
     /// <summary>
@@ -444,7 +446,8 @@ public static class TrulicCoverage
         IReadOnlyList<RowOutcomes> rows,
         IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> sites,
         IReadOnlyList<ClaimCredit>? claims = null,
-        IReadOnlyDictionary<string, IReadOnlySet<OutcomeKey>>? deadOutcomes = null)
+        IReadOnlyDictionary<string, IReadOnlySet<OutcomeKey>>? deadOutcomes = null,
+        AnalysisResult? semantic = null)
     {
         ArgumentNullException.ThrowIfNull(modules);
         modules = TransitionDecoration.Expand(modules);
@@ -481,6 +484,10 @@ public static class TrulicCoverage
         var claimsByTarget = (claims ?? Array.Empty<ClaimCredit>())
             .ToLookup(c => c.Target, StringComparer.Ordinal);
         var noDead = new HashSet<OutcomeKey>();
+        // Complexity is measured on the rewritten tree the semantic analysis
+        // holds (DocOutcomeOwners.Complexities); without one it is not measured.
+        var measured = semantic is null ? null : DocOutcomeOwners.Complexities(semantic);
+        int? Complexity(string target) => measured is null ? null : DocOutcomeOwners.ComplexityOf(measured, target);
 
         var coverage = new List<FunctionCoverage>();
         for (int i = 0; i < modules.Count; i++)
@@ -488,17 +495,16 @@ public static class TrulicCoverage
             var module = modules[i];
             var analysis = ModuleAnalysis.Build(module, modules);
             var path = modulePaths[i];
-            var complexities = DocOutcomeOwners.Of(module, analysis)
-                .ToDictionary(owner => owner.Target, owner => owner.Cc, StringComparer.Ordinal);
+            var owners = DocOutcomeOwners.Of(module, analysis).Select(owner => owner.Target).ToHashSet(StringComparer.Ordinal);
             foreach (var fn in CheckOwners.Functions(module))
             {
                 var target = CheckOwners.Target(module, fn);
                 if (fn.Body is null)
                 {
-                    if (complexities.TryGetValue(target, out var complexity))
+                    if (owners.Contains(target))
                         coverage.Add(new FunctionCoverage(target, module.Name, path, [])
                         {
-                            CyclomaticComplexity = complexity,
+                            CyclomaticComplexity = Complexity(target),
                             IsMetadataOnly = true,
                         });
                     continue;
@@ -514,13 +520,13 @@ public static class TrulicCoverage
                 // Z3's dead outcomes, and the guard sides that leave a match
                 // with no arm (FallOffOutcomes): neither is a path a row can take.
                 var dead = new HashSet<OutcomeKey>(deadOutcomes?.GetValueOrDefault(target) ?? noDead);
-                dead.UnionWith(FallOffOutcomes.Of(fn, analysis));
+                dead.UnionWith(FallOffOutcomes.Of(fn, analysis, decisions));
                 var evidence = new ClaimEvidence([.. claimsByTarget[target]], dead);
                 coverage.Add(new FunctionCoverage(
                     target, module.Name, path,
                     CollectLines(fn, decisions, runs, evidence))
                 {
-                    CyclomaticComplexity = complexities[target],
+                    CyclomaticComplexity = Complexity(target),
                     RowsThatRanBody = runs.Count(r => r.Calls.Any(call => call.BodyEntered)),
                     Runs = [.. runs.Select(r => (r.Row, (IReadOnlyList<(CallRecord, IReadOnlySet<OutcomeKey>)>)
                         [.. r.Calls.Zip(r.CallRuns, (call, ran) => (call, ran.Outcomes))]))],
@@ -598,7 +604,7 @@ public static class TrulicCoverage
                 }
                 coverage.Add(new FunctionCoverage(owner.Target, module.Name, path, lines.ToLines())
                 {
-                    CyclomaticComplexity = complexities[owner.Target],
+                    CyclomaticComplexity = Complexity(owner.Target),
                     RowsThatRanBody = ownerRows.Count(r => r.Calls.Any(call => call.BodyEntered)),
                     Runs = ownerRows.Select(row => (row.Row, row.CallRuns)).ToArray(),
                 });
@@ -981,8 +987,8 @@ public static class TrulicCoverage
                         && state.SiteByLocation.TryGetValue(
                             (guard.Location.Line, guard.Location.Column, BranchSiteKind.If), out var guardSite))
                     {
-                        var thenExits = AlwaysExits(guard.ThenBlock);
-                        var elseExits = guard.ElseBlock is not null && AlwaysExits(guard.ElseBlock);
+                        var thenExits = Exits(guard.ThenBlock, state);
+                        var elseExits = guard.ElseBlock is not null && Exits(guard.ElseBlock, state);
                         if (thenExits)
                             currentChain = Extend(currentChain, guardSite, 0);
                         if (elseExits)
@@ -990,7 +996,7 @@ public static class TrulicCoverage
                         foreach (var decision in state.Decisions.Ifs.Values)
                             if (decision is IfStatement { ElseBlock: null } continuation
                                 && !ReferenceEquals(continuation, guard)
-                                && ReferenceEquals(state.Decisions.After(continuation).Owner, guard)
+                                && ReferenceEquals(state.Decisions.After(continuation, then => Exits(then, state)).Owner, guard)
                                 && state.SiteByLocation.TryGetValue(
                                     (continuation.Location.Line, continuation.Location.Column, BranchSiteKind.If), out var site))
                                 currentChain = Extend(currentChain, site, 0);
@@ -1170,25 +1176,14 @@ public static class TrulicCoverage
     }
 
     /// <summary>
-    /// Conservative exit analysis for the block-progress gating above: true
-    /// only when every path through <paramref name="node"/> returns or
-    /// rejects. Unsure means false, which degrades to the coarser
-    /// hit-if-function-executed accounting rather than under-reporting.
+    /// Whether <paramref name="block"/> returns or rejects on every path, by
+    /// the emitter's one rule (<see cref="Coverage.EmittedArms.Exits"/>), each
+    /// match keeping the arms its emitted site records. The block-progress
+    /// gating and the if-chain lift above both ask it, so they agree.
     /// </summary>
-    private static bool AlwaysExits(AstNode node) => node switch
-    {
-        ReturnStatement or RejectStatement => true,
-        // A trailing expression is an implicit return — except a
-        // statement-shaped match (BlockReturnSemantics), which lowers to a
-        // switch statement whose arms drive control flow themselves and can
-        // fall through.
-        Block { TrailingExpr: MatchExpr trailing } when BlockReturnSemantics.IsStatementShaped(trailing) =>
-            AlwaysExits(trailing),
-        Block block => block.TrailingExpr is not null
-            || (block.Statements.Count > 0 && AlwaysExits(block.Statements[^1])),
-        IfStatement ifs => ifs.ElseBlock is not null
-            && AlwaysExits(ifs.ThenBlock) && AlwaysExits(ifs.ElseBlock),
-        MatchExpr match => match.Arms.Count > 0 && match.Arms.All(a => AlwaysExits(a.Body)),
-        _ => false,
-    };
+    private static bool Exits(Block block, WalkState state) =>
+        Coverage.EmittedArms.Exits(block, match => MatchSite(match, state));
+
+    private static EmittedBranchSite? MatchSite(MatchExpr match, WalkState state) =>
+        state.SiteByLocation.GetValueOrDefault((match.Location.Line, match.Location.Column, BranchSiteKind.Match));
 }

@@ -9,10 +9,6 @@
 # A defect is not a pass-through: it goes in half-reached-baseline.txt with
 # the issue that owns it. Edit by hand; UPDATE_GOLDENS=1 does not write this file.
 # Format: analyzer | dispatch method | class | reason
-AliasMixingAnalyzer | ExpressionEmitter.FallOff | ExprStatement MatchExpr | the arm-body wrapper is reached only through NumericNarrowingAnalyzer's constant test; the rule judges an equality, and the walk enters a match through its arms
-AliasMixingAnalyzer | ExpressionEmitter.EmitStatementCore | ExprStatement MatchExpr ReturnStatement TableExpr | a return wrapper adds no equality; the walk enters its value; a table adds no equality; the walk enters its row results
-AliasMixingAnalyzer | ExpressionEmitter.EmitStatementCore | ExprStatement MatchExpr ReturnStatement | a return wrapper adds no equality; the walk enters its value
-AliasMixingAnalyzer | ExpressionEmitter.EmitStatementCore | ExprStatement MatchExpr | the arm-body wrapper is reached only through NumericNarrowingAnalyzer's constant test; the rule judges an equality, and the walk enters a match through its arms
 BuiltInConstructorAnalyzer | ExpressionEmitter.FallOff | ExprStatement MatchExpr | a match is a site only because an arm pattern is no binder site; an arm-body wrapper holds no pattern
 BuiltInConstructorAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr TableExpr | a match is a site only because an arm pattern is no binder site; an if holds no pattern; a table is no site: the binder visits its row patterns, and the walk enters its row results
 BuiltInConstructorAnalyzer | ExpressionEmitter.Emit | MatchExpr TableExpr | a table is no site: the binder visits its row patterns, and the walk enters its row results

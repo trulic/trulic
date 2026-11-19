@@ -95,7 +95,7 @@ public abstract record ConfigSeverity : global::System.IComparable<ConfigSeverit
     public static readonly ConfigSeverity Suppressed = new Variants.Suppressed();
 
     public static global::Trulic.Runtime.ParseResult<ConfigSeverity> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<ConfigSeverity> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<ConfigSeverity>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<ConfigSeverity>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<ConfigSeverity> ParseAt(object? input, string path, bool draft)
     {

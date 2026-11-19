@@ -276,6 +276,20 @@ pure Mixed(n: Decimal): Decimal
         Assert.Equal("call to `Opaque` reaches a function whose body is not visible in this module", r.Reason);
     }
 
+    private static void AssertOptionOrderingRefusal(
+        ProofRefusalPredicate.Refusal? refusal, int line, int column, bool expected)
+    {
+        if (!expected)
+        {
+            Assert.Null(refusal);
+            return;
+        }
+        Assert.NotNull(refusal);
+        Assert.Equal(ProofRefusalPredicate.Kind.Operator, refusal!.RefusalKind);
+        Assert.StartsWith("this tier cannot state `>` over an `Option`", refusal.Reason, StringComparison.Ordinal);
+        Assert.Equal((line, column), (refusal.Location.Line, refusal.Location.Column));
+    }
+
     [Fact]
     public void Refuses_AnOpaqueCallInAWithExpression()
     {
@@ -335,6 +349,168 @@ pure Pick(x: Decimal, n: Decimal, flag: Boolean): Decimal
 }
 ");
         AssertRefusedAtTheOpaqueCall(r);
+    }
+
+    /// <summary>
+    /// A match arm reads its guard and its body wherever it stands: an
+    /// ordering over `Option` the tier cannot state is refused in a kept arm's
+    /// guard and in its expression body, at the ordering.
+    /// In an arm the emitter drops after an unguarded `_` it is refused
+    /// nowhere, since the arm never runs and the encoder never reads it.
+    /// </summary>
+    [Theory]
+    [InlineData("1 when Some(n) > None => 2|_ => 3", 12, true)]
+    [InlineData("1 => if (Some(n) > None) { 2 } else { 3 }|_ => 3", 14, true)]
+    [InlineData("_ => 3|1 when Some(n) > None => 2", 0, false)]
+    [InlineData("_ => 3|1 => if (Some(n) > None) { 2 } else { 3 }", 0, false)]
+    public void Refuses_AnOptionOrderingOnlyInAnArmTheEmitterKeeps(string arms, int column, bool refused)
+    {
+        var r = Check($@"
+module Test.Refuse
+
+pure Pick(n: Integer): Integer
+  verify ""pick"" forall (n) {{
+    (n) == 3
+  }}
+{{
+  return match n {{
+    {arms.Replace("|", "\n    ", StringComparison.Ordinal)}
+  }};
+}}
+");
+        AssertOptionOrderingRefusal(r, 10, column, refused);
+    }
+
+    /// <summary>
+    /// A table row reads the same way: an ordering over `Option` in a kept
+    /// row's result is refused at the ordering, and in a row the emitter drops
+    /// after `(_)` it is refused nowhere.
+    /// </summary>
+    [Theory]
+    [InlineData("(0) => 1|(5) => if (Some(n) > None) { 3 } else { 4 }|(_) => 2", 11, 16, true)]
+    [InlineData("(0) => 1|(_) => 2|(5) => if (Some(n) > None) { 3 } else { 4 }", 0, 0, false)]
+    public void Refuses_AnOptionOrderingOnlyInATableRowTheEmitterKeeps(string rows, int line, int column, bool refused)
+    {
+        var r = Check($@"
+module Test.Refuse
+
+pure Pick(n: Integer): Integer
+  verify ""pick"" forall (n) {{
+    (n) == 2
+  }}
+{{
+  return table (n) {{
+    {rows.Replace("|", "\n    ", StringComparison.Ordinal)}
+  }};
+}}
+");
+        AssertOptionOrderingRefusal(r, line, column, refused);
+    }
+
+    /// <summary>
+    /// A kept arm of a statement `match` reads whatever statement its body
+    /// is, as a block does: an `if`, a `let`, a `reject` and an expression.
+    /// In an arm the emitter drops after `_` it is refused nowhere.
+    /// </summary>
+    [Theory]
+    [InlineData("0 => return 1|_ => if (Some(n) > None) { return 2; }", 14, true)]
+    [InlineData("0 => return 1|_ => let unused = if (Some(n) > None) { 2 } else { 3 }", 27, true)]
+    [InlineData("0 => return 1|_ => reject Fault.Bad(if (Some(n) > None) { 2 } else { 3 })", 31, true)]
+    [InlineData("0 => return 1|_ => Some(n) > None", 10, true)]
+    [InlineData("_ => return 1|0 => if (Some(n) > None) { return 2; }", 0, false)]
+    public void Refuses_AnOptionOrderingInAnyStatementArmTheEmitterKeeps(string arms, int column, bool refused)
+    {
+        var r = Check($@"
+module Test.Refuse
+
+error Fault {{ Bad(Code: Integer) }}
+
+pure Pick(n: Integer): Integer
+  rejects Fault
+  verify ""pick"" forall (n) {{
+    (n) == 2
+  }}
+{{
+  match n {{
+    {arms.Replace("|", "\n    ", StringComparison.Ordinal)}
+  }};
+  return 2;
+}}
+");
+        AssertOptionOrderingRefusal(r, 14, column, refused);
+    }
+
+    /// <summary>
+    /// Extern reach is the call graph's, which reads every arm and which the
+    /// docs publish as `reachesExtern`. So an extern call in an arm the emitter
+    /// drops still refuses as extern taint, at the call, and the predicate
+    /// agrees with the analyzer.
+    /// </summary>
+    [Fact]
+    public void Refuses_AnExternCallInADroppedArm_AsExternTaintAtTheCall()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Refuse
+
+            extern Hash(x: Integer): Integer
+
+            pure Pick(n: Integer): Integer
+              verify "pick" forall (n) {
+                (n) == 1
+              }
+            {
+              return match n {
+                _ => 1
+                5 when Hash(n) > 0 => 2
+              };
+            }
+            """);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Pick");
+        var taint = ExternTaintAnalyzer.Analyze(new[] { module });
+
+        var r = ProofRefusalPredicate.Check(
+            fn.ForallBlocks[0].Where, fn.ForallBlocks[0].Assertions, fn, module, ModuleAnalysis.Build(module), taint);
+
+        Assert.True(taint.ReachesExtern("Test.Refuse.Pick"));
+        Assert.NotNull(r);
+        Assert.Equal((ProofRefusalPredicate.Kind.ExternTaint, 12, 12), (r!.RefusalKind, r.Location.Line, r.Location.Column));
+        Assert.StartsWith("call to `Hash`", r.Reason, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// An arm whose body is an `if` statement is read as a block reads it, so
+    /// an extern call inside it refuses as extern taint at the call, not at the
+    /// function through a check clause it does not have.
+    /// </summary>
+    [Fact]
+    public void Refuses_AnExternCallInAnIfBodiedArm_AsExternTaintAtTheCall()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Refuse
+
+            extern Hash(x: Integer): Integer
+
+            pure Pick(n: Integer): Integer
+              verify "pick" forall (n) {
+                (n) == 1
+              }
+            {
+              match n {
+                0 => return 1
+                _ => if (n < 0) { return 1; } else { return Hash(n); }
+              };
+              return 1;
+            }
+            """);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Pick");
+        var taint = ExternTaintAnalyzer.Analyze(new[] { module });
+
+        var r = ProofRefusalPredicate.Check(
+            fn.ForallBlocks[0].Where, fn.ForallBlocks[0].Assertions, fn, module, ModuleAnalysis.Build(module), taint);
+
+        Assert.NotNull(r);
+        Assert.Equal((ProofRefusalPredicate.Kind.ExternTaint, 12, 49), (r!.RefusalKind, r.Location.Line, r.Location.Column));
+        Assert.StartsWith("call to `Hash`", r.Reason, StringComparison.Ordinal);
     }
 
     [Fact]

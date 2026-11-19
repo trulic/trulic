@@ -1828,13 +1828,13 @@ public class TransitionAnalyzerTests
     }
 
     [Fact]
-    public void BlockErrorType_ModuleQualifiedReject_ResolvesUnionSimpleName()
+    public void ErrorUnionOf_ModuleQualifiedReject_IsTheUnionsSimpleName()
     {
         // A module-qualified reject target (`Shared.OrderError.Bad`) must yield
         // the union's simple name `OrderError` — the second-to-last segment —
         // not the module alias `Shared` (the prior `Parts[0]`) and not the full
-        // qualified path. The simple name is what the error declaration is keyed
-        // by and what the emitter references for `Result<Shape, U>`.
+        // qualified path. The simple name is what the transition rules check
+        // a static owner by.
         var (shape, _) = ParseShapeWithUnion("""
             module Test.Trans
             union Status {
@@ -1852,7 +1852,8 @@ public class TransitionAnalyzerTests
               }
             }
             """);
-        Assert.Equal("OrderError", TransitionRejections.BlockErrorType(shape.Transitions!));
+        Assert.Equal("OrderError", TransitionRejections.ErrorUnionOf(
+            Assert.Single(TransitionRejections.RejectionPayloads(shape.Transitions!))));
     }
 
     // =========================================================================
