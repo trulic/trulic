@@ -82,7 +82,7 @@ public abstract record RenderedSeverity : global::System.IComparable<RenderedSev
     public static readonly RenderedSeverity Info = new Variants.Info();
 
     public static global::Trulic.Runtime.ParseResult<RenderedSeverity> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<RenderedSeverity> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<RenderedSeverity>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<RenderedSeverity>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<RenderedSeverity> ParseAt(object? input, string path, bool draft)
     {

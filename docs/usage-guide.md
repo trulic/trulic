@@ -902,10 +902,10 @@ making the choice for you.
 
 §15.1 covers the facts the host *gathers* before calling Trulic. This section covers the other half of the boundary: how the host *wraps raw input on its way in*. The domain core validates fail-fast — the first invalid value stops construction. A UX form, an API endpoint, or a CSV import needs the opposite: **every** error at once, anchored to where it occurred.
 
-Each top-level type gets two accumulating parsers alongside its fail-fast `Validate`:
+Generated boundary parsers offer two entry points.
 
 - `Parse(input) → ParseResult<T>` — all errors at once.
-- `ParseDraft(input) → ParseResult<T>` — draft mode: present-field validation only.
+- `ParseDraft(input) → ParseResult<Draft<T>>` — present-field validation for a draft.
 
 The `input` is framework-agnostic untyped data — an `IReadOnlyDictionary<string, object?>` for a shape, `object?` for a scalar alias, `IReadOnlyList<object?>` for a list. JSON deserializers, form collections, and CSV rows all map onto it. Values may be boxed CLR primitives (as Newtonsoft, form, and CSV layers produce) or `System.Text.Json.JsonElement` (as `System.Text.Json` produces when deserializing to `object`) — the generated parser unwraps `JsonElement` scalars, objects, and arrays automatically. Numeric boundary conversion is exact. Boxed integers and supplied Decimal values retain their value; boxed float/double values are rejected as `InvalidFormat`, including integral ones. JSON number tokens retain their original text until exact conversion. Integer and Decimal fields reject values they cannot represent exactly. Rational fields accept exact decimal or fraction text; canonical output is fraction text, or whole-number text when the denominator is one. Exponent text is unsupported. No conversion recovers information lost before the boundary.
 
@@ -1006,7 +1006,9 @@ Note the `@PII` discipline: an error for a PII-tagged field never carries the of
 
 `ParseDraft` is for in-progress form input — the user hasn't filled everything yet, but each *filled* field must already be valid. It **skips** `MissingRequired` for **absent** fields, every cross-field check, and any check on an absent field; it **enforces** every check on present fields, nested-shape validation (recursively in draft), and union discriminator validation. An **explicit `null`** on a required field is *not* an unfilled field — it is an affirmatively-sent invalid value, so it is reported as `MissingRequired` even in draft mode.
 
-**`ParseDraft` success does not imply `Validate` success.** Draft mode defers completeness and cross-field invariants by design — Draft ⊄ Valid — so a value it accepts can still fail the fail-fast `Validate`. A draft is a host-layer UX value; it must never reach the domain core without a full `Parse` / `Validate`.
+Inspect `Draft<T>.Input` to read the original input. A dictionary key lookup distinguishes an omitted field from a field supplied as zero. Optional null and omission both bind to `None` during full validation.
+
+Call `Draft<T>.Validate()` to run the full parser, including required-field and cross-field checks. On success, the result carries the domain value. Keep the host input unedited between calls. The generated parser retains the contents of sequences and JSON elements it consumes. Host-supplied generic element parsers must support both draft and full validation on the input they receive.
 
 For the partial input `{ Email: "nope" }`, `ParseDraft` reports only the present-field failure — the missing `Items`, `Subtotal`, `Total` and the cross-field check are all silent:
 
@@ -1018,11 +1020,17 @@ Draft mode is not "skip all validation" — that is not a mode, that is *don't c
 
 #### With generated parsers
 
-The generator emits these parsers as `static` members **on the type itself** (alongside `Validate`) for every type in `examples/` and `stdlib/`, so the handwritten wrapper above collapses to a one-liner and shows up under the type in IDE completion:
+The generated type exposes `Parse` and `ParseDraft` as `static` members. An enum exposes them on its boundary companion.
 
 ```csharp
 ParseResult<OrderForm> result = OrderForm.Parse(rawInput);
-ParseResult<OrderForm> draft  = OrderForm.ParseDraft(rawInput);
+ParseResult<Draft<OrderForm>> draft = OrderForm.ParseDraft(rawInput);
+if (draft.IsSuccess)
+{
+    ParseResult<OrderForm> validated = draft.Value.Validate();
+    if (validated.IsSuccess)
+        Save(validated.Value);
+}
 ```
 
 #### Host integration

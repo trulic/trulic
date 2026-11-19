@@ -141,7 +141,7 @@ public abstract record MutationContract : global::System.IComparable<MutationCon
     public static readonly MutationContract ReplaceWithEquality = new Variants.ReplaceWithEquality();
 
     public static global::Trulic.Runtime.ParseResult<MutationContract> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<MutationContract> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<MutationContract>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<MutationContract>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<MutationContract> ParseAt(object? input, string path, bool draft)
     {
@@ -156,7 +156,7 @@ public abstract record MutationContract : global::System.IComparable<MutationCon
                 string __vp = __TrulicParseSupport.Combine(path, "ReplaceMember");
                 string Name = default!;
                 bool __present_Name = map.TryGetValue("Name", out object? __raw_Name);
-                if (__raw_Name is null) { if (!draft || __present_Name) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Name"), "MissingRequired")); }
+                if (__TrulicParseSupport.IsNull(__raw_Name)) { if (!draft || __present_Name) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Name"), "MissingRequired")); }
                 else
                 {
                     if (__TrulicParseSupport.TryString(__raw_Name, out string __v_0)) { Name = __v_0; _ = true; }

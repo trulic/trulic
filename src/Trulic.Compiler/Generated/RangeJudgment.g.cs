@@ -79,7 +79,7 @@ public abstract record RangeJudgment : global::System.IComparable<RangeJudgment>
     public static readonly RangeJudgment DeadBoundary = new Variants.DeadBoundary();
 
     public static global::Trulic.Runtime.ParseResult<RangeJudgment> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<RangeJudgment> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<RangeJudgment>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<RangeJudgment>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<RangeJudgment> ParseAt(object? input, string path, bool draft)
     {

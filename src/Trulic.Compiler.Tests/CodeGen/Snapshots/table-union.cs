@@ -82,7 +82,7 @@ public abstract record Signal : global::System.IComparable<Signal>
     public static readonly Signal Red = new Variants.Red();
 
     public static global::Trulic.Runtime.ParseResult<Signal> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<Signal> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<Signal>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<Signal>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<Signal> ParseAt(object? input, string path, bool draft)
     {
@@ -200,6 +200,13 @@ internal static class __TrulicParseSupport
         }
     }
 
+    private static global::System.Text.Json.JsonElement ReadJson(object raw) =>
+        global::Trulic.Runtime.Draft.Read(raw, static value => (global::System.Text.Json.JsonElement)value,
+            static value => value.ValueKind == global::System.Text.Json.JsonValueKind.Undefined ? value : value.Clone());
+
+    internal static bool IsNull(object? raw) => raw is null || (raw is global::System.Text.Json.JsonElement
+        && ReadJson(raw).ValueKind is global::System.Text.Json.JsonValueKind.Null or global::System.Text.Json.JsonValueKind.Undefined);
+
     internal static bool AsMap(object? raw, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)
     {
         if (raw is global::System.Collections.Generic.IReadOnlyDictionary<string, object?> ro) { map = ro; return true; }
@@ -220,7 +227,7 @@ internal static class __TrulicParseSupport
             map = copy; return true;
         }
         // global::System.Text.Json object: project its properties into a boxed map.
-        if (raw is global::System.Text.Json.JsonElement jo && jo.ValueKind == global::System.Text.Json.JsonValueKind.Object)
+        if (raw is global::System.Text.Json.JsonElement && ReadJson(raw) is { ValueKind: global::System.Text.Json.JsonValueKind.Object } jo)
         {
             global::System.Collections.Generic.Dictionary<string, object?> copy = new global::System.Collections.Generic.Dictionary<string, object?>();
             foreach (global::System.Text.Json.JsonProperty prop in jo.EnumerateObject()) copy[prop.Name] = Unwrap(prop.Value);
@@ -235,7 +242,8 @@ internal static class __TrulicParseSupport
     // as JsonElement for AsMap/AsList to recurse into.
     internal static object? Unwrap(object? raw)
     {
-        if (raw is not global::System.Text.Json.JsonElement je) return raw;
+        if (raw is not global::System.Text.Json.JsonElement) return raw;
+        var je = ReadJson(raw);
         switch (je.ValueKind)
         {
             case global::System.Text.Json.JsonValueKind.String: return je.GetString();
@@ -253,8 +261,9 @@ internal static class __TrulicParseSupport
     {
         if (raw is global::System.Collections.Generic.IReadOnlyList<object?> rl) { list = rl; return true; }
         // global::System.Text.Json array: project its elements (scalars boxed).
-        if (raw is global::System.Text.Json.JsonElement je)
+        if (raw is global::System.Text.Json.JsonElement)
         {
+            var je = ReadJson(raw);
             if (je.ValueKind != global::System.Text.Json.JsonValueKind.Array) { list = global::System.Array.Empty<object?>(); return false; }
             global::System.Collections.Generic.List<object?> jl = new global::System.Collections.Generic.List<object?>();
             foreach (global::System.Text.Json.JsonElement __el in je.EnumerateArray()) jl.Add(Unwrap(__el));
@@ -265,9 +274,13 @@ internal static class __TrulicParseSupport
         if (raw is string || raw is global::System.Collections.IDictionary || raw is byte[]) { list = global::System.Array.Empty<object?>(); return false; }
         if (raw is global::System.Collections.IEnumerable e)
         {
-            global::System.Collections.Generic.List<object?> tmp = new global::System.Collections.Generic.List<object?>();
-            foreach (object? x in e) tmp.Add(x);
-            list = tmp; return true;
+            list = global::Trulic.Runtime.Draft.Read(e, static input =>
+            {
+                global::System.Collections.Generic.List<object?> items = new global::System.Collections.Generic.List<object?>();
+                foreach (object? item in (global::System.Collections.IEnumerable)input) items.Add(item);
+                return items;
+            });
+            return true;
         }
         list = global::System.Array.Empty<object?>(); return false;
     }

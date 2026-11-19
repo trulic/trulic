@@ -116,6 +116,16 @@ public static class ParserEmitter
 
     internal sealed record ParserType(int Arity, string CSharpType);
 
+    private static void EmitEntryPoints(StringBuilder sb, string resultType, string inputType,
+        string delegateParams = "", string delegateArgs = "")
+    {
+        var parse = delegateArgs.Length == 0
+            ? "ParseAt"
+            : $"(__input, __path, __draft) => ParseAt(__input, __path, __draft{delegateArgs})";
+        sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{resultType}> Parse({inputType} input{delegateParams}) => ParseAt(input, \"\", false{delegateArgs});");
+        sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{EmittedTypeNames.Draft}<{resultType}>> ParseDraft({inputType} input{delegateParams}) => {EmittedTypeNames.Draft}.Parse<{resultType}>(input, {parse});");
+    }
+
     /// <summary>
     /// Emits the <c>Parse</c> / <c>ParseDraft</c> / <c>ParseAt</c> members to
     /// splice into a type's body, or null when the declaration is not parseable.
@@ -142,13 +152,12 @@ public static class ParserEmitter
         var name = decl.Name;
         var sb = new StringBuilder();
 
-        sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{name}> Parse(object? input) => ParseAt(input, \"\", false);");
-        sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{name}> ParseDraft(object? input) => ParseAt(input, \"\", true);");
+        EmitEntryPoints(sb, name, "object?");
         sb.AppendLine();
         sb.AppendLine($"    internal static {EmittedTypeNames.ParseResult}<{name}> ParseAt(object? input, string path, bool draft)");
         sb.AppendLine("    {");
         sb.AppendLine($"        {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.ParseError}> errors = new {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.ParseError}>();");
-        sb.AppendLine($"        if (input is null) {{ errors.Add(new {EmittedTypeNames.ParseError}(path, \"MissingRequired\")); return {EmittedTypeNames.ParseResult}.Failure<{name}>(errors); }}");
+        sb.AppendLine($"        if ({NullExpr("input")}) {{ errors.Add(new {EmittedTypeNames.ParseError}(path, \"MissingRequired\")); return {EmittedTypeNames.ParseResult}.Failure<{name}>(errors); }}");
 
         EmitScalarCoercion(sb, "        ", "input", "value", decl.BaseType, registry, name,
             onFail: code => $"errors.Add(new {EmittedTypeNames.ParseError}(path, {code})); return {EmittedTypeNames.ParseResult}.Failure<{name}>(errors);");
@@ -200,14 +209,13 @@ public static class ParserEmitter
         var delegateArgs = string.Concat(typeParams.Select(tp => $", {DelegateName(tp)}"));
 
         var sb = new StringBuilder();
-        sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{resultType}> Parse({EmittedFrameworkTypeNames.IReadOnlyDictionary}<string, object?> input{delegateParams}) => ParseAt(input, \"\", false{delegateArgs});");
-        sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{resultType}> ParseDraft({EmittedFrameworkTypeNames.IReadOnlyDictionary}<string, object?> input{delegateParams}) => ParseAt(input, \"\", true{delegateArgs});");
+        EmitEntryPoints(sb, resultType, $"{EmittedFrameworkTypeNames.IReadOnlyDictionary}<string, object?>", delegateParams, delegateArgs);
         sb.AppendLine();
         sb.AppendLine($"    internal static {EmittedTypeNames.ParseResult}<{resultType}> ParseAt(object? input, string path, bool draft{delegateParams})");
         sb.AppendLine("    {");
         sb.AppendLine($"        {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.ParseError}> errors = new {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.ParseError}>();");
         sb.AppendLine($"        {EmittedFrameworkTypeNames.IReadOnlyDictionary}<string, object?> map;");
-        sb.AppendLine($"        if (input is null) map = {EmittedFrameworkTypeNames.ImmutableDictionary}<string, object?>.Empty;");
+        sb.AppendLine($"        if ({NullExpr("input")}) map = {EmittedFrameworkTypeNames.ImmutableDictionary}<string, object?>.Empty;");
         sb.AppendLine($"        else if (!{EmittedTypeNames.ParseSupportClass}.AsMap(input, out map)) {{ errors.Add(new {EmittedTypeNames.ParseError}(path, \"InvalidFormat\")); return {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors); }}");
 
         // A field's ok-flag is read only by check gating and Option wrapping;
@@ -293,7 +301,7 @@ public static class ParserEmitter
             // null ≡ absent ≡ None for an Option field (#379): a present-but-null
             // key binds to None exactly as an omitted key does, so the presence
             // bool is not needed here.
-            sb.AppendLine($"{ind}bool __has_{field.Name} = map.TryGetValue({Quote(field.Name)}, out object? {rawVar}) && {rawVar} is not null;");
+            sb.AppendLine($"{ind}bool __has_{field.Name} = map.TryGetValue({Quote(field.Name)}, out object? {rawVar}) && !{NullExpr(rawVar)};");
             var innerType = field.Type.TypeArgs[0];
             var innerCs = render(innerType);
             sb.AppendLine($"{ind}if (!__has_{field.Name}) {{ {local} = {EmittedTypeNames.Option}.None<{innerCs}>(); {ok} = true; }}");
@@ -313,7 +321,7 @@ public static class ParserEmitter
         // an affirmatively-sent invalid value, reported even in draft.
         var presentVar = "__present_" + field.Name;
         sb.AppendLine($"{ind}bool {presentVar} = map.TryGetValue({Quote(field.Name)}, out object? {rawVar});");
-        sb.AppendLine($"{ind}bool __has_{field.Name} = {presentVar} && {rawVar} is not null;");
+        sb.AppendLine($"{ind}bool __has_{field.Name} = {presentVar} && !{NullExpr(rawVar)};");
         sb.AppendLine($"{ind}if (!__has_{field.Name}) {{ if (!draft || {presentVar}) errors.Add(new {EmittedTypeNames.ParseError}({pathExpr}, \"MissingRequired\")); }}");
         sb.AppendLine($"{ind}else");
         sb.AppendLine($"{ind}{{");
@@ -347,7 +355,7 @@ public static class ParserEmitter
         sb.AppendLine("        bool ok = false;");
         // A null is none for an option, as a map's null value is, and
         // missing for anything else.
-        sb.AppendLine($"        if (input is null){NullElementBranch(type, registry, Render, "value", "ok", "path")}");
+        sb.AppendLine($"        if ({NullExpr("input")}){NullElementBranch(type, registry, Render, "value", "ok", "path")}");
         sb.AppendLine("        else");
         sb.AppendLine("        {");
         EmitParseValue(sb, "            ", "input", "path", type, "value", registry,
@@ -483,7 +491,7 @@ public static class ParserEmitter
         sb.AppendLine($"{ind}        bool __elemOk{t} = false;");
         // A null element of List<Option<T>> is None — consistent with how an
         // Option<T> field treats null/absent — not a missing element.
-        sb.AppendLine($"{ind}        if (__list{t}[__i{t}] is null){NullElementBranch(elem, registry, render, $"__elem{t}", $"__elemOk{t}", "__elemPath" + t)}");
+        sb.AppendLine($"{ind}        if ({NullExpr($"__list{t}[__i{t}]")}){NullElementBranch(elem, registry, render, $"__elem{t}", $"__elemOk{t}", "__elemPath" + t)}");
         sb.AppendLine($"{ind}        else");
         sb.AppendLine($"{ind}        {{");
         EmitParseValue(sb, ind + "            ", $"__list{t}[__i{t}]", $"__elemPath{t}", elem, $"__elem{t}", registry, typeParams, render, redact, $"__elemOk{t}", ctr);
@@ -533,7 +541,7 @@ public static class ParserEmitter
         sb.AppendLine($"{ind}        object? __rawVal{t} = __srcMap{t}[__k{t}];");
         // A null value of Map<K, Option<V>> is None for that key — consistent
         // with how an Option<T> field treats null/absent — not a missing entry.
-        sb.AppendLine($"{ind}        if (__rawVal{t} is null){NullElementBranch(valType, registry, render, $"__val{t}", $"__valOk{t}", "__entryPath" + t)}");
+        sb.AppendLine($"{ind}        if ({NullExpr($"__rawVal{t}")}){NullElementBranch(valType, registry, render, $"__val{t}", $"__valOk{t}", "__entryPath" + t)}");
         sb.AppendLine($"{ind}        else");
         sb.AppendLine($"{ind}        {{");
         EmitParseValue(sb, ind + "            ", $"__rawVal{t}", $"__entryPath{t}", valType, $"__val{t}", registry, typeParams, render, redact, $"__valOk{t}", ctr);
@@ -634,8 +642,7 @@ public static class ParserEmitter
         var unknownTag = $"errors.Add(new {EmittedTypeNames.ParseError}(path, \"UnknownUnionTag\", null, new {EmittedFrameworkTypeNames.Dictionary}<string, string> {{ [\"availableTags\"] = {Quote(available)} }}));";
 
         var sb = new StringBuilder();
-        sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{resultType}> Parse({EmittedFrameworkTypeNames.IReadOnlyDictionary}<string, object?> input{delegateParams}) => ParseAt(input, \"\", false{delegateArgs});");
-        sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{resultType}> ParseDraft({EmittedFrameworkTypeNames.IReadOnlyDictionary}<string, object?> input{delegateParams}) => ParseAt(input, \"\", true{delegateArgs});");
+        EmitEntryPoints(sb, resultType, $"{EmittedFrameworkTypeNames.IReadOnlyDictionary}<string, object?>", delegateParams, delegateArgs);
         sb.AppendLine();
         sb.AppendLine($"    internal static {EmittedTypeNames.ParseResult}<{resultType}> ParseAt(object? input, string path, bool draft{delegateParams})");
         sb.AppendLine("    {");
@@ -655,8 +662,8 @@ public static class ParserEmitter
             sb.AppendLine("            {");
             sb.AppendLine($"                {caseType} __value = default!;");
             sb.AppendLine(IsOption(typeCase, registry)
-                ? $"                if (__raw is null) {{ __value = {NoneOf(typeCase, registry)}; }}"
-                : $"                if (__raw is null) {{ if (!draft || __present) errors.Add(new {EmittedTypeNames.ParseError}(__vp, \"MissingRequired\")); }}");
+                ? $"                if ({NullExpr("__raw")}) {{ __value = {NoneOf(typeCase, registry)}; }}"
+                : $"                if ({NullExpr("__raw")}) {{ if (!draft || __present) errors.Add(new {EmittedTypeNames.ParseError}(__vp, \"MissingRequired\")); }}");
             sb.AppendLine("                else");
             sb.AppendLine("                {");
             EmitParseValue(sb, "                    ", "__raw", "__vp", typeCase, "__value",
@@ -686,12 +693,12 @@ public static class ParserEmitter
                 {
                     // Absent or null is None, as an inline union's field reads it.
                     sb.AppendLine($"                fields.TryGetValue({Quote(f.Name)}, out object? __raw_{f.Name});");
-                    sb.AppendLine($"                if (__raw_{f.Name} is null) {{ {fLocal} = {NoneOf(f.Type, registry)}; }}");
+                    sb.AppendLine($"                if ({NullExpr($"__raw_{f.Name}")}) {{ {fLocal} = {NoneOf(f.Type, registry)}; }}");
                 }
                 else
                 {
                     sb.AppendLine($"                bool __present_{f.Name} = fields.TryGetValue({Quote(f.Name)}, out object? __raw_{f.Name});");
-                    sb.AppendLine($"                if (__raw_{f.Name} is null) {{ if (!draft || __present_{f.Name}) errors.Add(new {EmittedTypeNames.ParseError}({fPath}, \"MissingRequired\")); }}");
+                    sb.AppendLine($"                if ({NullExpr($"__raw_{f.Name}")}) {{ if (!draft || __present_{f.Name}) errors.Add(new {EmittedTypeNames.ParseError}({fPath}, \"MissingRequired\")); }}");
                 }
                 sb.AppendLine("                else");
                 sb.AppendLine("                {");
@@ -735,8 +742,7 @@ public static class ParserEmitter
         var available = string.Join(", ", decl.Variants.Select(v => v.Name));
 
         var sb = new StringBuilder();
-        sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{resultType}> Parse({EmittedFrameworkTypeNames.IReadOnlyDictionary}<string, object?> input{delegateParams}) => ParseAt(input, \"\", false{delegateArgs});");
-        sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{resultType}> ParseDraft({EmittedFrameworkTypeNames.IReadOnlyDictionary}<string, object?> input{delegateParams}) => ParseAt(input, \"\", true{delegateArgs});");
+        EmitEntryPoints(sb, resultType, $"{EmittedFrameworkTypeNames.IReadOnlyDictionary}<string, object?>", delegateParams, delegateArgs);
         sb.AppendLine();
         sb.AppendLine($"    internal static {EmittedTypeNames.ParseResult}<{resultType}> ParseAt(object? input, string path, bool draft{delegateParams})");
         sb.AppendLine("    {");
@@ -777,14 +783,14 @@ public static class ParserEmitter
                         // An absent-or-null optional variant field is None (null ≡
                         // absent ≡ None, #379), not MissingRequired.
                         sb.AppendLine($"                map.TryGetValue({Quote(f.Name)}, out object? __raw_{f.Name});");
-                        sb.AppendLine($"                if (__raw_{f.Name} is null) {{ {fLocal} = {NoneOf(f.Type, registry)}; }}");
+                        sb.AppendLine($"                if ({NullExpr($"__raw_{f.Name}")}) {{ {fLocal} = {NoneOf(f.Type, registry)}; }}");
                     }
                     else
                     {
                         // Required variant field: an explicit null is reported even
                         // in draft; a genuinely absent field is deferred (#379).
                         sb.AppendLine($"                bool __present_{f.Name} = map.TryGetValue({Quote(f.Name)}, out object? __raw_{f.Name});");
-                        sb.AppendLine($"                if (__raw_{f.Name} is null) {{ if (!draft || __present_{f.Name}) errors.Add(new {EmittedTypeNames.ParseError}({fPath}, \"MissingRequired\")); }}");
+                        sb.AppendLine($"                if ({NullExpr($"__raw_{f.Name}")}) {{ if (!draft || __present_{f.Name}) errors.Add(new {EmittedTypeNames.ParseError}({fPath}, \"MissingRequired\")); }}");
                     }
                     sb.AppendLine("                else");
                     sb.AppendLine("                {");
@@ -820,13 +826,12 @@ public static class ParserEmitter
         var unknown = $"errors.Add(new {EmittedTypeNames.ParseError}(path, \"UnknownEnumValue\", null, new {EmittedFrameworkTypeNames.Dictionary}<string, string> {{ [\"availableValues\"] = {Quote(available)} }})); return {EmittedTypeNames.ParseResult}.Failure<{name}>(errors);";
 
         var sb = new StringBuilder();
-        sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{name}> Parse(object? input) => ParseAt(input, \"\", false);");
-        sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{name}> ParseDraft(object? input) => ParseAt(input, \"\", true);");
+        EmitEntryPoints(sb, name, "object?");
         sb.AppendLine();
         sb.AppendLine($"    internal static {EmittedTypeNames.ParseResult}<{name}> ParseAt(object? input, string path, bool draft)");
         sb.AppendLine("    {");
         sb.AppendLine($"        {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.ParseError}> errors = new {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.ParseError}>();");
-        sb.AppendLine($"        if (input is null) {{ errors.Add(new {EmittedTypeNames.ParseError}(path, \"MissingRequired\")); return {EmittedTypeNames.ParseResult}.Failure<{name}>(errors); }}");
+        sb.AppendLine($"        if ({NullExpr("input")}) {{ errors.Add(new {EmittedTypeNames.ParseError}(path, \"MissingRequired\")); return {EmittedTypeNames.ParseResult}.Failure<{name}>(errors); }}");
         sb.AppendLine($"        if ({EmittedTypeNames.ParseSupportClass}.TryString(input, out string __text))");
         sb.AppendLine("        {");
         sb.AppendLine("            switch (__text)");
@@ -1063,6 +1068,8 @@ public static class ParserEmitter
 
     private static string OkVar(string fieldName) => "__ok_" + fieldName;
 
+    private static string NullExpr(string raw) => $"{EmittedTypeNames.ParseSupportClass}.IsNull({raw})";
+
     private static string CombineExpr(string pathVar, string segment) =>
         $"{EmittedTypeNames.ParseSupportClass}.Combine({pathVar}, {Quote(segment)})";
 
@@ -1104,6 +1111,13 @@ public static class ParserEmitter
                 }
             }
 
+            private static {{EmittedFrameworkTypeNames.JsonElement}} ReadJson(object raw) =>
+                {{EmittedTypeNames.Draft}}.Read(raw, static value => ({{EmittedFrameworkTypeNames.JsonElement}})value,
+                    static value => value.ValueKind == {{EmittedFrameworkTypeNames.JsonValueKind}}.Undefined ? value : value.Clone());
+
+            internal static bool IsNull(object? raw) => raw is null || (raw is {{EmittedFrameworkTypeNames.JsonElement}}
+                && ReadJson(raw).ValueKind is {{EmittedFrameworkTypeNames.JsonValueKind}}.Null or {{EmittedFrameworkTypeNames.JsonValueKind}}.Undefined);
+
             internal static bool AsMap(object? raw, out {{EmittedFrameworkTypeNames.IReadOnlyDictionary}}<string, object?> map)
             {
                 if (raw is {{EmittedFrameworkTypeNames.IReadOnlyDictionary}}<string, object?> ro) { map = ro; return true; }
@@ -1124,7 +1138,7 @@ public static class ParserEmitter
                     map = copy; return true;
                 }
                 // global::System.Text.Json object: project its properties into a boxed map.
-                if (raw is {{EmittedFrameworkTypeNames.JsonElement}} jo && jo.ValueKind == {{EmittedFrameworkTypeNames.JsonValueKind}}.Object)
+                if (raw is {{EmittedFrameworkTypeNames.JsonElement}} && ReadJson(raw) is { ValueKind: {{EmittedFrameworkTypeNames.JsonValueKind}}.Object } jo)
                 {
                     {{EmittedFrameworkTypeNames.Dictionary}}<string, object?> copy = new {{EmittedFrameworkTypeNames.Dictionary}}<string, object?>();
                     foreach ({{EmittedFrameworkTypeNames.JsonProperty}} prop in jo.EnumerateObject()) copy[prop.Name] = Unwrap(prop.Value);
@@ -1139,7 +1153,8 @@ public static class ParserEmitter
             // as JsonElement for AsMap/AsList to recurse into.
             internal static object? Unwrap(object? raw)
             {
-                if (raw is not {{EmittedFrameworkTypeNames.JsonElement}} je) return raw;
+                if (raw is not {{EmittedFrameworkTypeNames.JsonElement}}) return raw;
+                var je = ReadJson(raw);
                 switch (je.ValueKind)
                 {
                     case {{EmittedFrameworkTypeNames.JsonValueKind}}.String: return je.GetString();
@@ -1157,8 +1172,9 @@ public static class ParserEmitter
             {
                 if (raw is {{EmittedFrameworkTypeNames.IReadOnlyList}}<object?> rl) { list = rl; return true; }
                 // global::System.Text.Json array: project its elements (scalars boxed).
-                if (raw is {{EmittedFrameworkTypeNames.JsonElement}} je)
+                if (raw is {{EmittedFrameworkTypeNames.JsonElement}})
                 {
+                    var je = ReadJson(raw);
                     if (je.ValueKind != {{EmittedFrameworkTypeNames.JsonValueKind}}.Array) { list = {{EmittedFrameworkTypeNames.Array}}.Empty<object?>(); return false; }
                     {{EmittedFrameworkTypeNames.List}}<object?> jl = new {{EmittedFrameworkTypeNames.List}}<object?>();
                     foreach ({{EmittedFrameworkTypeNames.JsonElement}} __el in je.EnumerateArray()) jl.Add(Unwrap(__el));
@@ -1169,9 +1185,13 @@ public static class ParserEmitter
                 if (raw is string || raw is {{EmittedFrameworkTypeNames.NonGenericIDictionary}} || raw is byte[]) { list = {{EmittedFrameworkTypeNames.Array}}.Empty<object?>(); return false; }
                 if (raw is {{EmittedFrameworkTypeNames.NonGenericIEnumerable}} e)
                 {
-                    {{EmittedFrameworkTypeNames.List}}<object?> tmp = new {{EmittedFrameworkTypeNames.List}}<object?>();
-                    foreach (object? x in e) tmp.Add(x);
-                    list = tmp; return true;
+                    list = {{EmittedTypeNames.Draft}}.Read(e, static input =>
+                    {
+                        {{EmittedFrameworkTypeNames.List}}<object?> items = new {{EmittedFrameworkTypeNames.List}}<object?>();
+                        foreach (object? item in ({{EmittedFrameworkTypeNames.NonGenericIEnumerable}})input) items.Add(item);
+                        return items;
+                    });
+                    return true;
                 }
                 list = {{EmittedFrameworkTypeNames.Array}}.Empty<object?>(); return false;
             }

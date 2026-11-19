@@ -82,7 +82,7 @@ public abstract record LiteralPatternFit : global::System.IComparable<LiteralPat
     public static readonly LiteralPatternFit Undetermined = new Variants.Undetermined();
 
     public static global::Trulic.Runtime.ParseResult<LiteralPatternFit> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<LiteralPatternFit> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<LiteralPatternFit>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<LiteralPatternFit>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<LiteralPatternFit> ParseAt(object? input, string path, bool draft)
     {

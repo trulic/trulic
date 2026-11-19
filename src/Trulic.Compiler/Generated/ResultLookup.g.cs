@@ -89,7 +89,7 @@ public abstract record ResultLookup : global::System.IComparable<ResultLookup>
     public static readonly ResultLookup Unknown = new Variants.Unknown();
 
     public static global::Trulic.Runtime.ParseResult<ResultLookup> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<ResultLookup> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<ResultLookup>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<ResultLookup>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<ResultLookup> ParseAt(object? input, string path, bool draft)
     {
@@ -104,7 +104,7 @@ public abstract record ResultLookup : global::System.IComparable<ResultLookup>
                 string __vp = __TrulicParseSupport.Combine(path, "Found");
                 global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract Value = default!;
                 bool __present_Value = map.TryGetValue("Value", out object? __raw_Value);
-                if (__raw_Value is null) { if (!draft || __present_Value) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Value"), "MissingRequired")); }
+                if (__TrulicParseSupport.IsNull(__raw_Value)) { if (!draft || __present_Value) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Value"), "MissingRequired")); }
                 else
                 {
                     global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract> __r_0 = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.ParseAt(__raw_Value, __TrulicParseSupport.Combine(__vp, "Value"), draft);

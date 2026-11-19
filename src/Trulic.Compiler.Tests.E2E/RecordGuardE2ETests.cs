@@ -1,7 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Syntax;
 using Trulic.Runtime;
 using Xunit;
 
@@ -283,6 +288,52 @@ public class RecordGuardE2ETests
         var draft = account.GetMethod("ParseDraft", BindingFlags.Public | BindingFlags.Static)!;
         var drafted = draft.Invoke(null, [input])!;
         Assert.True((bool)drafted.GetType().GetProperty("IsSuccess")!.GetValue(drafted)!);
+    }
+
+    [Fact]
+    public void AHostCannotSaveADraftAsAnAccount()
+    {
+        const string host = """
+            using System.Collections.Generic;
+            using Rg.Run;
+
+            static class Host
+            {
+                static void Save(Account account) { }
+
+                static void Submit(IReadOnlyDictionary<string, object?> input)
+                {
+                    var draft = Account.ParseDraft(input).Value;
+                    Save(draft);
+                }
+            }
+            """;
+
+        var module = TrulicParser.Parse(Source);
+        var sources = CSharpEmitter.Emit(module)
+            .Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName));
+        var hostTree = CSharpSyntaxTree.ParseText(host, path: "Host.cs");
+        var compilation = CSharpCompilation.Create("DraftHost", sources.Append(hostTree), RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        var error = Assert.Single(compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
+        Assert.Equal("CS1503", error.Id);
+        Assert.Same(hostTree, error.Location.SourceTree);
+        Assert.Equal("draft", hostTree.GetText().ToString(error.Location.SourceSpan));
+
+        var validatedHost = CSharpSyntaxTree.ParseText(host.Replace("Save(draft);", """
+            var validated = draft.Validate();
+            if (validated.IsSuccess) Save(validated.Value);
+            """, StringComparison.Ordinal), path: "Host.cs");
+        using var pe = new MemoryStream();
+        var emitted = compilation.ReplaceSyntaxTree(hostTree, validatedHost).Emit(pe);
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+    }
+
+    [Fact]
+    public void AHostCannotBypassTheAccountConstructorGuard()
+    {
+        Assert.Null(Record("Account").GetMethod("__Unguarded", BindingFlags.Public | BindingFlags.Static));
     }
 
     [Fact]

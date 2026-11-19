@@ -70,7 +70,7 @@ public abstract record NumericKind : global::System.IComparable<NumericKind>
     public static readonly NumericKind Decimal = new Variants.Decimal();
 
     public static global::Trulic.Runtime.ParseResult<NumericKind> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<NumericKind> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<NumericKind>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<NumericKind>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<NumericKind> ParseAt(object? input, string path, bool draft)
     {

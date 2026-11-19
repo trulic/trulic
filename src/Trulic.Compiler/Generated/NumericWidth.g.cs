@@ -84,7 +84,7 @@ public abstract record NumericWidth : global::System.IComparable<NumericWidth>
     public static readonly NumericWidth NotNumeric = new Variants.NotNumeric();
 
     public static global::Trulic.Runtime.ParseResult<NumericWidth> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<NumericWidth> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<NumericWidth>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<NumericWidth>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<NumericWidth> ParseAt(object? input, string path, bool draft)
     {

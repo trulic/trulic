@@ -135,7 +135,7 @@ public abstract record Step : global::System.IComparable<Step>
     public static readonly Step Refused = new Variants.Refused();
 
     public static global::Trulic.Runtime.ParseResult<Step> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<Step> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<Step>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<Step>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<Step> ParseAt(object? input, string path, bool draft)
     {

@@ -91,7 +91,7 @@ public abstract record JoinOutcome : global::System.IComparable<JoinOutcome>
     public static readonly JoinOutcome Ambiguous = new Variants.Ambiguous();
 
     public static global::Trulic.Runtime.ParseResult<JoinOutcome> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<JoinOutcome> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<JoinOutcome>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<JoinOutcome>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<JoinOutcome> ParseAt(object? input, string path, bool draft)
     {

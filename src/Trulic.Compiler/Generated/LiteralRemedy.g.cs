@@ -89,7 +89,7 @@ public abstract record LiteralRemedy : global::System.IComparable<LiteralRemedy>
     public static readonly LiteralRemedy NoLiteral = new Variants.NoLiteral();
 
     public static global::Trulic.Runtime.ParseResult<LiteralRemedy> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<LiteralRemedy> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<LiteralRemedy>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<LiteralRemedy>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<LiteralRemedy> ParseAt(object? input, string path, bool draft)
     {

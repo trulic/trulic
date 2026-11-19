@@ -69,18 +69,18 @@ public sealed record IntrinsicSignature(
     }
 
     public static global::Trulic.Runtime.ParseResult<IntrinsicSignature> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<IntrinsicSignature> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<IntrinsicSignature>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<IntrinsicSignature>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<IntrinsicSignature> ParseAt(object? input, string path, bool draft)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map;
-        if (input is null) map = global::System.Collections.Immutable.ImmutableDictionary<string, object?>.Empty;
+        if (__TrulicParseSupport.IsNull(input)) map = global::System.Collections.Immutable.ImmutableDictionary<string, object?>.Empty;
         else if (!__TrulicParseSupport.AsMap(input, out map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<IntrinsicSignature>(errors); }
         // Receiver
         global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract Receiver = default!;
         bool __present_Receiver = map.TryGetValue("Receiver", out object? __raw_Receiver);
-        bool __has_Receiver = __present_Receiver && __raw_Receiver is not null;
+        bool __has_Receiver = __present_Receiver && !__TrulicParseSupport.IsNull(__raw_Receiver);
         if (!__has_Receiver) { if (!draft || __present_Receiver) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Receiver"), "MissingRequired")); }
         else
         {
@@ -91,7 +91,7 @@ public sealed record IntrinsicSignature(
         // Arguments
         global::Trulic.Runtime.TrulicList<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract> Arguments = default!;
         bool __present_Arguments = map.TryGetValue("Arguments", out object? __raw_Arguments);
-        bool __has_Arguments = __present_Arguments && __raw_Arguments is not null;
+        bool __has_Arguments = __present_Arguments && !__TrulicParseSupport.IsNull(__raw_Arguments);
         if (!__has_Arguments) { if (!draft || __present_Arguments) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Arguments"), "MissingRequired")); }
         else
         {
@@ -105,7 +105,7 @@ public sealed record IntrinsicSignature(
                     string __elemPath_1 = __TrulicParseSupport.Index(__TrulicParseSupport.Combine(path, "Arguments"), __i_1);
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract __elem_1 = default!;
                     bool __elemOk_1 = false;
-                    if (__list_1[__i_1] is null) errors.Add(new global::Trulic.Runtime.ParseError(__elemPath_1, "MissingRequired"));
+                    if (__TrulicParseSupport.IsNull(__list_1[__i_1])) errors.Add(new global::Trulic.Runtime.ParseError(__elemPath_1, "MissingRequired"));
                     else
                     {
                         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract> __r_2 = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.ParseAt(__list_1[__i_1], __elemPath_1, draft);
@@ -120,7 +120,7 @@ public sealed record IntrinsicSignature(
         // Returns
         global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract Returns = default!;
         bool __present_Returns = map.TryGetValue("Returns", out object? __raw_Returns);
-        bool __has_Returns = __present_Returns && __raw_Returns is not null;
+        bool __has_Returns = __present_Returns && !__TrulicParseSupport.IsNull(__raw_Returns);
         if (!__has_Returns) { if (!draft || __present_Returns) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Returns"), "MissingRequired")); }
         else
         {
@@ -131,7 +131,7 @@ public sealed record IntrinsicSignature(
         // AllowsProperty
         bool AllowsProperty = default!;
         bool __present_AllowsProperty = map.TryGetValue("AllowsProperty", out object? __raw_AllowsProperty);
-        bool __has_AllowsProperty = __present_AllowsProperty && __raw_AllowsProperty is not null;
+        bool __has_AllowsProperty = __present_AllowsProperty && !__TrulicParseSupport.IsNull(__raw_AllowsProperty);
         if (!__has_AllowsProperty) { if (!draft || __present_AllowsProperty) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "AllowsProperty"), "MissingRequired")); }
         else
         {
@@ -141,7 +141,7 @@ public sealed record IntrinsicSignature(
         // RequiresDeclaredEquality
         bool RequiresDeclaredEquality = default!;
         bool __present_RequiresDeclaredEquality = map.TryGetValue("RequiresDeclaredEquality", out object? __raw_RequiresDeclaredEquality);
-        bool __has_RequiresDeclaredEquality = __present_RequiresDeclaredEquality && __raw_RequiresDeclaredEquality is not null;
+        bool __has_RequiresDeclaredEquality = __present_RequiresDeclaredEquality && !__TrulicParseSupport.IsNull(__raw_RequiresDeclaredEquality);
         if (!__has_RequiresDeclaredEquality) { if (!draft || __present_RequiresDeclaredEquality) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "RequiresDeclaredEquality"), "MissingRequired")); }
         else
         {
@@ -151,7 +151,7 @@ public sealed record IntrinsicSignature(
         // Mutation
         global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract Mutation = default!;
         bool __present_Mutation = map.TryGetValue("Mutation", out object? __raw_Mutation);
-        bool __has_Mutation = __present_Mutation && __raw_Mutation is not null;
+        bool __has_Mutation = __present_Mutation && !__TrulicParseSupport.IsNull(__raw_Mutation);
         if (!__has_Mutation) { if (!draft || __present_Mutation) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Mutation"), "MissingRequired")); }
         else
         {

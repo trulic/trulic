@@ -6008,10 +6008,11 @@ pure ShipOrder(order: Order, qty: Quantity): Receipt rejects OrderError
 ```
 
 **When you need all errors at once** — API responses, form rendering, batch
-imports — use the **accumulating parsers** (`Parse` / `ParseDraft`), a separate
-surface emitted on each type. They deep-recurse, accumulate every failure, and
-return a `ParseResult<T>` of structured `ParseError`s (dot/indexer paths, a fixed
-error-code vocabulary, draft-mode semantics, `@PII` subtree redaction). A shape
+imports — use the **accumulating parsers** (`Parse` / `ParseDraft`). `Parse`
+returns `ParseResult<T>`. `ParseDraft` returns `ParseResult<Draft<T>>` and
+defers required-field and cross-field checks as described in the usage guide.
+`Draft<T>.Validate()` invokes the full parser. Both entry points report
+structured `ParseError`s with dot-and-indexer paths and `@PII` subtree redaction. A shape
 or alias whose base type cannot be composed into an element parser fails the
 build with `TRULIC2052`. That `ParseError` / `ParseResult` shape is a versioned
 contract: see `docs/spec/parse-result.schema.json`, `docs/parse-codes.md`, and the

@@ -246,9 +246,11 @@ public sealed class EnumE2ETests
         Assert.True(ok);
         Assert.Equal(Member(expected), value);
 
-        var (okLong, valueLong, _) = Parse(Boundary, "ParseDraft", (long)input);
+        var (okLong, draft, _) = Parse(Boundary, "ParseDraft", (long)input);
         Assert.True(okLong);
-        Assert.Equal(Member(expected), valueLong);
+        var validated = draft!.GetType().GetMethod(nameof(Draft<object>.Validate))!.Invoke(draft, null)!;
+        Assert.True(Assert.IsType<bool>(validated.GetType().GetProperty("IsSuccess")!.GetValue(validated)));
+        Assert.Equal(Member(expected), validated.GetType().GetProperty("Value")!.GetValue(validated));
     }
 
     [Theory]
