@@ -41,33 +41,82 @@ public class DocumentationJsonEmitterTests
         Assert.Equal(["Timing.Decide<-Publication.Plan"], links.SelectMany(d => d.CalledBy.Select(t => d.Target.Module + "." + d.Target.Name + "<-" + t.Module + "." + t.Name)));
     }
 
+    public static IEnumerable<object[]> CallerPages()
+    {
+        foreach (var reverse in new[] { false, true })
+        foreach (var html in new[] { false, true })
+        foreach (var misplaced in new[] { false, true })
+            yield return [reverse, html, misplaced];
+    }
+
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public void AliasedCall_PagesNameTheTrulicCallerScope(bool reverse, bool html)
+    [MemberData(nameof(CallerPages))]
+    public void AliasedCall_PagesNameTheTrulicCallerScope(bool reverse, bool html, bool misplaced)
     {
         var model = CallerCollisionModel(reverse);
         var pages = model.Modules.Select(m => new HtmlDocPage("m-" + m.Name, m.Name,
             DocumentationMarkdownEmitter.Emit(model, m), m.Name)).ToList();
-        if (html)
+        var output = DocumentationHtmlEmitter.Emit(model, pages, "");
+        var sections = pages.Select(p => html
+            ? output.Substring(output.IndexOf($"<section id=\"{p.Id}\"", StringComparison.Ordinal))
+                .Split("</section>", StringSplitOptions.None)[0]
+            : p.Markdown).ToArray();
+        var backlink = CallerRelationRows(sections[0], html).Single();
+        if (misplaced)
         {
-            var output = DocumentationHtmlEmitter.Emit(model, pages, "");
-            Assert.Equal(new[] {
-                "<p><strong>Called by Trulic functions:</strong> <a href=\"#m-Publication/declarations/function/506c616e\">Publication.Plan</a></p>",
-                "<p><strong>Calls:</strong> <a href=\"#m-Timing/declarations/function/446563696465\">Timing.Decide</a></p>"
-            }, output.Split('\n').Where(line => line.StartsWith("<p><strong>Calls:", StringComparison.Ordinal)
-                || line.StartsWith("<p><strong>Called by", StringComparison.Ordinal)));
+            sections[0] = sections[0].Replace(backlink + "\n", "", StringComparison.Ordinal);
+            sections[1] += "\n" + backlink + "\n";
+            Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => AssertCallerPages(sections, html));
         }
-        else
+        else AssertCallerPages(sections, html);
+    }
+
+    private static IEnumerable<string> CallerRelationRows(string section, bool html) =>
+        section.Split('\n').Where(line => line.StartsWith(html ? "<p><strong>Calls:" : "**Calls:", StringComparison.Ordinal)
+            || line.StartsWith(html ? "<p><strong>Called by" : "**Called by", StringComparison.Ordinal));
+
+    private static void AssertCallerPages(string[] sections, bool html)
+    {
+        var backlink = html
+            ? "<p><strong>Called by Trulic functions:</strong> <a href=\"#m-Publication/declarations/function/506c616e\">Publication.Plan</a></p>"
+            : "**Called by Trulic functions:** [Publication.Plan](Publication.md#/declarations/function/506c616e)";
+        var call = html
+            ? "<p><strong>Calls:</strong> <a href=\"#m-Timing/declarations/function/446563696465\">Timing.Decide</a></p>"
+            : "**Calls:** [Timing.Decide](Timing.md#/declarations/function/446563696465)";
+        var modules = new[] { "Timing", "Retry", "Publication" };
+        var anchors = new[] { "446563696465", "446563696465", "506c616e" };
+        for (var i = 0; i < sections.Length; i++)
         {
-            Assert.Equal(new[] {
-                "**Called by Trulic functions:** [Publication.Plan](Publication.md#/declarations/function/506c616e)",
-                "**Calls:** [Timing.Decide](Timing.md#/declarations/function/446563696465)"
-            }, pages.SelectMany(p => p.Markdown.Split('\n')).Where(line => line.StartsWith("**Calls:", StringComparison.Ordinal)
-                || line.StartsWith("**Called by", StringComparison.Ordinal)));
+            var expected = i == 0 ? new[] { backlink } : i == 2 ? new[] { call } : [];
+            var anchor = $"<a id=\"{(html ? "m-" + modules[i] : "")}/declarations/function/{anchors[i]}\"></a>";
+            Assert.Contains(anchor, sections[i], StringComparison.Ordinal);
+            var declaration = sections[i].Substring(sections[i].IndexOf(anchor, StringComparison.Ordinal));
+            declaration = declaration.Split(html ? "</div>" : "\n## ", StringSplitOptions.None)[0];
+            Assert.Equal(expected, CallerRelationRows(declaration, html));
+            Assert.Equal(expected, CallerRelationRows(sections[i], html));
         }
+    }
+
+    [Theory]
+    [MemberData(nameof(Trulic.Compiler.Tests.Analysis.AliasFieldScopeCases.Rows), MemberType = typeof(Trulic.Compiler.Tests.Analysis.AliasFieldScopeCases))]
+    public void AliasFieldScopes_RefuseOnlyTheContributingDisagreement(string route, bool ownerReverse, bool callerReverse, string rightBase, string api)
+    {
+        var modules = Trulic.Compiler.Tests.Analysis.AliasFieldScopeCases.Sources(route, ownerReverse, callerReverse, rightBase)
+            .Select(TrulicParser.Parse).ToList();
+        var clean = route is "private-callers" or "sole-public";
+        Assert.Equal(clean ? [] : new[] { "TRULIC2082" }, SemanticAnalyzer.Analyze(modules).Diagnostics.Select(d => d.Code));
+        var owner = ModuleAnalysis.Build(modules[^1], modules);
+        var refuses = !clean && rightBase == "String";
+        Assert.Equal(refuses ? null : api == "base" ? "Integer" : "Item", api == "base"
+            ? owner.MemberBaseTypeName("Added", "Value") : owner.MemberDeclaredTypeRef("Added", "Value")?.Name);
+        var field = modules.SelectMany(m => m.Declarations.OfType<UnionDecl>()).Single().Variants.Single().Fields.Single().Type;
+        var identity = route switch {
+            "owner" or "owner-private" => ownerReverse ? "Audit.Text" : "Audit.Number",
+            "private-callers" => "Audit.Number",
+            "local" => callerReverse ? "Audit.Text" : "Audit.Number",
+            _ => "Audit.Owner",
+        };
+        Assert.Equal(new BoundTypeIdentity.Declared(identity, "Item"), owner.BindType(field)?.Identity);
     }
 
     public static IEnumerable<object[]> ImportedAliasFields()

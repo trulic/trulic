@@ -2847,8 +2847,16 @@ internal sealed class ModuleAnalysis
     }
 
     private bool HasContestedFieldAlias(TypeRef type) =>
-        _ambiguousFieldAliases.Contains(type.Name)
-        && VariantDomains.ResolveTypeOwnership(_module, type.Name, _moduleLookup).IsContested;
+        FieldAliasBasesDisagree(ScopeOf(type), type.Name, accessibleOnly: false)
+        || FieldAliasBasesDisagree(_module, type.Name, accessibleOnly: true);
+
+    private bool FieldAliasBasesDisagree(ModuleDecl scope, string name, bool accessibleOnly) =>
+        VariantDomains.ResolveTypeOwnership(scope, name, _moduleLookup).IsContested
+        && scope.Imports.Where(i => i.TypeList.Count == 0 || i.TypeList.Contains(name))
+            .Where(i => _moduleLookup.ContainsKey(i.ModulePath))
+            .SelectMany(i => _moduleLookup[i.ModulePath].Declarations.OfType<TypeAliasDecl>())
+            .Where(a => a.Name == name && (!accessibleOnly || (VisibilityRules.Of(a)?.IsImportable() ?? true)))
+            .Select(a => a.BaseType.Name).Distinct(StringComparer.Ordinal).Skip(1).Any();
 
     /// <summary>
     /// The example a dotted name's root names, and how many segments the root
