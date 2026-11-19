@@ -25,9 +25,14 @@ A fact's check may reject with a value, as a command's may
 `Fault`). The group's error is now the one the binder gives its first
 check, so `handles[].rejects` names `Fault` there, not the `Kind` its
 spelling looks like. It is spelled as the module spells it, qualified by
-its module (`P.L.Fault`) where the module does not reach it by name. A
-fact's check that reads a value renders with its error (`Kind.Bad: Fault`),
-as a command's does since 0.40. A static check renders as before.
+its module (`P.L.Fault`) where the module does not reach it by name. That
+holds for a group whose check names its owner too, which 0.40 wrote by the
+owner's name alone (`Fault`). A fact's check that reads a value renders with
+its error (`Kind.Bad: Fault`), as a command's does since 0.40; a static
+check's own text renders as before. `referenceIndex` reads each type name in
+the module that writes it, where 0.40 read a name two modules declare as the
+module listed last, and it lists a group of facts' error by its declaring
+module.
 
 - `handles[].rejects`: description changed.
 

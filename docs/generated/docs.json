@@ -214736,29 +214736,6 @@
   ],
   "referenceIndex": [
     {
-      "module": "Commerce.Orders",
-      "name": "Order",
-      "referencedBy": [
-        "Examples.Core",
-        "Examples.EventsAndProjections"
-      ]
-    },
-    {
-      "module": "Commerce.Orders",
-      "name": "OrderError",
-      "referencedBy": [
-        "Examples.EventsAndProjections"
-      ]
-    },
-    {
-      "module": "Commerce.Orders",
-      "name": "OrderStatus",
-      "referencedBy": [
-        "Examples.Core",
-        "Examples.EventsAndProjections"
-      ]
-    },
-    {
       "module": "Examples.Core",
       "name": "Billable",
       "referencedBy": [
@@ -214783,6 +214760,15 @@
     },
     {
       "module": "Examples.Shared",
+      "name": "Money",
+      "referencedBy": [
+        "Examples.AdvancedPatterns",
+        "Examples.Core",
+        "Examples.EventsAndProjections"
+      ]
+    },
+    {
+      "module": "Examples.Shared",
       "name": "Quantity",
       "referencedBy": [
         "Examples.Core",
@@ -214793,7 +214779,6 @@
       "module": "Examples.Shared",
       "name": "Rate",
       "referencedBy": [
-        "Commerce.Orders",
         "Examples.Core",
         "Examples.EventsAndProjections"
       ]
@@ -214810,23 +214795,6 @@
       "name": "ZipCode",
       "referencedBy": [
         "Examples.Core"
-      ]
-    },
-    {
-      "module": "Examples.WeightedSettlement",
-      "name": "Money",
-      "referencedBy": [
-        "Commerce.Orders",
-        "Examples.AdvancedPatterns",
-        "Examples.Core",
-        "Examples.EventsAndProjections"
-      ]
-    },
-    {
-      "module": "Patterns.Money",
-      "name": "AllocationError",
-      "referencedBy": [
-        "Examples.WeightedSettlement"
       ]
     },
     {
