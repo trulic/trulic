@@ -44,11 +44,12 @@ public static class ScalarLiteralTextRules
     {
         "Instant" => CheckInstant(text, position, location),
         "LocalDateTime" => CheckZonelessDateTime(text, position, location),
+        // `Duration` and the three after it THROW on a text they cannot read,
+        // where the two above would hand back a value nobody wrote. Both are
+        // this owner's business: the rule is that a literal names a value of
+        // the type it is written for, and a text denoting nothing fails it
+        // either way (#854).
         "Duration" => CheckDuration(text, position, location),
-        // These three THROW on a text they cannot read, where the three above
-        // would hand back a value nobody wrote. Both are this owner's business:
-        // the rule is that a literal names a value of the type it is written
-        // for, and a text denoting nothing fails it either way (#854).
         "Date" => CheckNamesAValue(
             text, "Date", NamesADateOrTime(text),
             "a calendar day, as in '2026-01-20'", position, location),

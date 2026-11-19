@@ -1212,11 +1212,12 @@ Alias verification compares the direct base type instead (§6.1.4).
 **A literal names a value of the type it is written for.** A text that names no
 such value is refused wherever it is written — as a spelling, as a bare literal
 at a stated position, or as a comparison operand. Which code depends on how the
-host would fail. `Instant`, `LocalDateTime` and `Duration` would hand back a value
-nobody wrote, and carry `TRULIC2105`, `TRULIC2109` and `TRULIC2108`. `Date`,
-`Time` and `Uuid` would THROW — they lower to `DateOnly.Parse`,
-`TimeOnly.Parse` and `new Guid(...)` — so `Date("abc")` is `TRULIC2114`, an
-unconditional throw out of a function that declares no rejection.
+host would fail. `Instant` and `LocalDateTime` would hand back a value nobody
+wrote, and carry `TRULIC2105` and `TRULIC2109`. `Duration`, `Date`, `Time` and
+`Uuid` would THROW — they lower to `TrulicDuration.Parse`, `DateOnly.Parse`,
+`TimeOnly.Parse` and `new Guid(...)` — so each is an unconditional throw out of
+a function that declares no rejection. A `Duration` text carries its own code,
+`TRULIC2108`, and `Date("abc")` is `TRULIC2114`.
 In a `verify` row every value the row writes at a typed slot is a stated
 position: an input, the expected value, an `is { … }` field or predicate, a
 `rejects` payload, an `emits` event, and the argument of a call or of `it(…)`

@@ -1440,8 +1440,8 @@ public static class DiagnosticCodes
     /// <para>
     /// The accepted set is <c>TrulicDuration</c>, the same one the boundary
     /// parser calls. A text the boundary refuses cannot compile as a literal.
-    /// Hard error, band-2 non-overridable: the alternative is a value the
-    /// author did not write.
+    /// Hard error, band-2 non-overridable: the literal lowers to
+    /// <c>TrulicDuration.Parse</c>, so the alternative is an unconditional throw.
     /// </para>
     /// </summary>
     public const string DurationLiteralNotADuration = "TRULIC2108";
