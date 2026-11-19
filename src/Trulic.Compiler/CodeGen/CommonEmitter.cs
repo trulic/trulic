@@ -707,15 +707,23 @@ public static class CommonEmitter
         $"{RuntimeOrdering}.ComparerOf<{type}>()";
 
     /// <summary>
+    /// The members every record the emitter writes declares itself. A record
+    /// with positional parameters adds <c>Deconstruct</c>
+    /// (<see cref="PositionalRecordMembers"/>).
+    /// </summary>
+    internal static readonly IReadOnlyCollection<string> RecordMembers = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract",
+    };
+
+    /// <summary>
     /// The members every positional record the emitter writes declares itself
     /// (TRULIC2169). A field of one of these names cannot sit beside it: a
     /// second member of that name is CS0102, and a positional parameter binds
     /// to the member it meets (CS8866).
     /// </summary>
-    internal static readonly IReadOnlyCollection<string> PositionalRecordMembers = new HashSet<string>(StringComparer.Ordinal)
-    {
-        "Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract", "Deconstruct",
-    };
+    internal static readonly IReadOnlyCollection<string> PositionalRecordMembers =
+        new HashSet<string>(RecordMembers.Append("Deconstruct"), StringComparer.Ordinal);
 
     /// <summary>
     /// The members of <c>object</c> that a record field is not allowed to take

@@ -695,7 +695,7 @@ non-overridable):
 | `enum` | `Equals`, `GetHashCode`, `ToString`, `GetType`, `MemberwiseClone`, `ReferenceEquals`, `Finalize` |
 | `type` (alias) | `Value`, `Create`, `CompareTo`, `Equals`, `GetHashCode`, `ToString`, `PrintMembers`, `Deconstruct`, `Parse`, `ParseDraft`, `ParseAt`, `Checked`, `Validate` |
 
-`Create` (a shape's or an entity's) and `Validate` (an alias's) are held for a
+`Create` (a shape's or an entity's) and `Checked` (an alias's) are held for a
 declaration without a `check` too, so adding a check later cannot break the
 name. A trait emits as an interface
 and holds none of these. The table limits only a declaration's own name: a name
@@ -2035,7 +2035,7 @@ alone (`rejects WireId`) is **`TRULIC2171`**. An inline name is a real error
 member, so a name that is also an error type, a member of a visible `error`, a
 member the alias's generated type has (`Value`, `Create`, `Rejection` and the
 others), a member its own record declares (`Message`, `Equals`, `GetHashCode`,
-`ToString`, `PrintMembers`, `EqualityContract` or `Deconstruct`), the alias
+`ToString`, `PrintMembers` or `EqualityContract`), the alias
 itself, or a function the module calls by its bare name (`rejects Neg("…")`
 beside `pure Neg`, which reads as a call to it) is **`TRULIC2003`** at the
 check, and only that: the text a call spelling passes is not reported again.
@@ -2054,11 +2054,12 @@ rejection of `Box<T>`. The name may not be one the record already has (a field,
 an example, the record itself, a member of its generated type such as
 `Parse`, `Create`, `Rejection` or `Variants`, or a member of its own record
 such as `Message`), an error type, a member of a visible `error` or a function
-the module calls by its bare name: each is **`TRULIC2003`** at the check. A
+the module calls by its bare name: each is **`TRULIC2003`** at the check. The
+record implements `CompareTo` explicitly, so `rejects CompareTo` is free. A
 generic record's rejections sit on its companion, with its examples and nested
 types, so there a rejection may take the name of a field or of a member only
-the generic type holds, such as `Parse` or `Create` (`rejects Parse` in
-`shape Box<T>`). The `Command` a
+the generic type holds, such as `Parse`, `Create` or `Deconstruct`
+(`rejects Parse` in `shape Box<T>`). The `Command` a
 `transitions` block generates is taken only where the block generates it, so
 not beside a generic host's block or one whose transitions overload a name. A
 field named like a nested type the checks generate is the field's refusal,
@@ -2824,10 +2825,11 @@ union Loaded<T>(T, Failure)
 
 An inline case may not take the name of a member of the struct the union
 emits as (below): `Value`, `Case`, `TryGet`, `Equals`, `GetHashCode`,
-`ToString`, `CompareTo`, `Parse`, `ParseDraft`, `ParseAt`, `GetType`,
+`ToString`, `Parse`, `ParseDraft`, `ParseAt`, `GetType`,
 `MemberwiseClone` and `ReferenceEquals`. The case's factory would sit
 beside that member, so the declaration is **`TRULIC2169`** (error,
-non-overridable) at the case. The union itself may not take the name of a
+non-overridable) at the case. The struct implements `CompareTo` explicitly,
+so a case may take that name. The union itself may not take the name of a
 member its struct declares or inherits, nor `Variants`: `Value`, `Case`,
 `TryGet`, `Equals`, `GetHashCode`, `ToString`, `Parse`, `ParseDraft`,
 `ParseAt`, `Variants`, `GetType`, `MemberwiseClone`, `ReferenceEquals` and

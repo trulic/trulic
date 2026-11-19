@@ -1597,7 +1597,9 @@ public sealed partial class TypeChecker
     /// class that holds the rejection: a generic record's rejections sit on
     /// its non-generic companion with its examples and nested types, apart
     /// from the generic record's fields and parser, and a block's
-    /// <c>Command</c> exists only where the block generates it.
+    /// <c>Command</c> exists only where the block generates it. The record
+    /// implements <c>CompareTo</c> explicitly, so it holds no member of that
+    /// name.
     /// </summary>
     private void CheckInlineRejectionNames(AstNode record)
     {
@@ -1613,7 +1615,6 @@ public sealed partial class TypeChecker
         if (typeParams.Count == 0)
         {
             taken.UnionWith(reserved);
-            taken.Add("CompareTo");
             foreach (var field in owner.Fields)
                 taken.Add(field.Name);
         }

@@ -306,11 +306,12 @@ public static class UnionEmitter
     /// case emits a factory member of its own name on the struct, so a case
     /// of one of these names would sit beside the member (TRULIC2169).
     /// <c>Variants</c>, the holder of the inline cases' records, is reserved
-    /// for every union (TRULIC2058) and is not repeated here.
+    /// for every union (TRULIC2058) and is not repeated here. <c>CompareTo</c>
+    /// is implemented explicitly and stays free.
     /// </summary>
     internal static readonly HashSet<string> WrapperMemberNames = new(StringComparer.Ordinal)
     {
-        "Value", "Case", "TryGet", "Equals", "GetHashCode", "ToString", "CompareTo",
+        "Value", "Case", "TryGet", "Equals", "GetHashCode", "ToString",
         "Parse", "ParseDraft", "ParseAt", "GetType", "MemberwiseClone", "ReferenceEquals",
     };
 

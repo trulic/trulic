@@ -15,8 +15,8 @@ public static class TypeEmitter
     /// beside the type's own name (CS0542): <c>Value</c>, <c>Create</c>,
     /// <c>CompareTo</c>, <c>Equals</c>, <c>GetHashCode</c>, <c>ToString</c>,
     /// <c>PrintMembers</c>, <c>Deconstruct</c>, the boundary parsers
-    /// <c>Parse</c>, <c>ParseDraft</c> and <c>ParseAt</c>, the throwing
-    /// factory <c>Checked</c> (#751), and <c>Validate</c>, each held for an
+    /// <c>Parse</c>, <c>ParseDraft</c> and <c>ParseAt</c>, <c>Validate</c>,
+    /// and the throwing factory <c>Checked</c> (#751), which is held for an
     /// alias without a <c>check</c> too.
     /// <c>HostMemberNameTests</c> compiles each against the emitted struct.
     /// </summary>
@@ -69,11 +69,13 @@ public static class TypeEmitter
 
     /// <summary>
     /// The members each inline rejection's record declares: its message and
-    /// the members of a record. A rejection of one of these names cannot be
-    /// its record's name (CS0542), so analysis refuses it (TRULIC2003).
+    /// the members of a record. The record has no positional parameters, so
+    /// it declares no <c>Deconstruct</c>. A rejection of one of these names
+    /// cannot be its record's name (CS0542), so analysis refuses it
+    /// (TRULIC2003).
     /// </summary>
     internal static readonly IReadOnlyCollection<string> InlineRejectionRecordMembers =
-        [MessageMember, .. CommonEmitter.PositionalRecordMembers];
+        [MessageMember, .. CommonEmitter.RecordMembers];
 
     /// <summary>
     /// The nested types the checks of <paramref name="owner"/> (an alias, a
