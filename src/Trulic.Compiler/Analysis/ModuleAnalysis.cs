@@ -1858,13 +1858,17 @@ internal sealed class ModuleAnalysis
             : null;
 
     /// <summary>The accessible declaration identity of a written type head.
-    /// Recovery-only private declarations never become documentation targets.</summary>
-    internal BoundTypeIdentity.Declared? VisibleTypeIdentity(TypeRef type)
+    /// Recovery declarations never become documentation targets.</summary>
+    internal BoundTypeIdentity.Declared? VisibleTypeIdentity(TypeRef type) =>
+        VisibleTypeHead(type)?.Identity as BoundTypeIdentity.Declared;
+
+    /// <summary>A declaration head for documentation, independent of unresolved arguments.</summary>
+    internal BoundType? VisibleTypeHead(TypeRef type)
     {
         if (_typeParameters.ContainsKey(type)) return null;
-        var ownership = VariantDomains.ResolveTypeOwnership(ScopeOf(type), type.Name, _moduleLookup);
-        return ownership is { IsAccessible: true, Declaring: { } declaring }
-            ? new BoundTypeIdentity.Declared(declaring.Name, type.Name) : null;
+        var head = type.TypeArgs.Count == 0 ? type : TypeRef.Simple(type.Name, type.Location);
+        return BindType(head, ScopeOf(type)) is { Identity: BoundTypeIdentity.Declared } bound
+            && BoundTypeOrigins.IsVisible(bound) ? bound : null;
     }
 
     public BoundType? BindType(TypeRef type) =>
@@ -1889,7 +1893,7 @@ internal sealed class ModuleAnalysis
         {
             return null;
         }
-        return BindType(new TypeRef(member, written.TypeArgs, written.Location), declaring);
+        return BindType(new TypeRef(member, written.TypeArgs, written.Location), declaring, _module);
     }
 
     /// <summary>The field slots a brace construction names after resolving a
@@ -2288,22 +2292,22 @@ internal sealed class ModuleAnalysis
         // union, at the union's type arguments.
         if (domain.TypeCaseOf(caseName) is { } caseType)
             return DeclaringModuleOf(resolved) is { } owner && BindType(caseType, owner) is { } bound
-                ? Instantiated(bound, resolved)
+                ? BoundTypeOrigins.Through(Instantiated(bound, resolved), resolved)
                 : null;
-        return Remember(new BoundType(
+        return Remember(BoundTypeOrigins.Derived(new BoundType(
             new TypeRef($"{resolved.Type.Name}.{caseName}", resolved.Type.TypeArgs, resolved.Type.Location),
             new BoundTypeIdentity.Case(declared.ModuleName, declared.Name, caseName),
-            resolved.TypeArguments));
+            resolved.TypeArguments), resolved));
     }
 
     /// <summary>The union a case type (<see cref="CaseTypeOf"/>) is a case
     /// of, at the same type arguments; null for any other type.</summary>
     internal BoundType? UnionOfCase(BoundType type) =>
         type.Identity is BoundTypeIdentity.Case @case
-            ? Remember(new BoundType(
+            ? Remember(BoundTypeOrigins.Derived(new BoundType(
                 new TypeRef(@case.UnionName, type.Type.TypeArgs, type.Type.Location),
                 new BoundTypeIdentity.Declared(@case.ModuleName, @case.UnionName),
-                type.TypeArguments))
+                type.TypeArguments), type))
             : null;
 
     /// <summary>
@@ -2328,7 +2332,7 @@ internal sealed class ModuleAnalysis
             return payload is not null
                    && DeclaringModuleOf(union) is { } owner
                    && BindType(payload.Type, owner) is { } payloadType
-                ? Instantiated(payloadType, union)
+                ? BoundTypeOrigins.Through(Instantiated(payloadType, union), union)
                 : null;
         }
         var resolved = ResolveBaseType(type);
@@ -2354,18 +2358,18 @@ internal sealed class ModuleAnalysis
         if (fieldType is null || typeParameters is null) return null;
         var bound = BindType(fieldType, declaration.Module);
         if (bound is null) return null;
-        if (typeParameters.Count == 0) return bound;
+        if (typeParameters.Count == 0) return BoundTypeOrigins.Through(bound, resolved.Base);
         if (typeParameters.Count != resolved.Base.TypeArguments.Count) return null;
         var substitutions = typeParameters
             .Select((name, index) => (name, type: resolved.Base.TypeArguments[index]))
             .ToDictionary(pair => pair.name, pair => pair.type, StringComparer.Ordinal);
-        return SubstituteTypeParameters(bound, declaration.Module.Name,
+        return BoundTypeOrigins.Through(SubstituteTypeParameters(bound, declaration.Module.Name,
             declaration.Declaration switch
             {
                 ShapeDecl shape => shape.Name,
                 EntityDecl entity => entity.Name,
                 _ => string.Empty,
-            }, substitutions);
+            }, substitutions), resolved.Base);
     }
 
     public ModuleDecl? DeclaringModuleOf(BoundType type) => type.Identity switch
@@ -2433,7 +2437,7 @@ internal sealed class ModuleAnalysis
                 return null;
             }
         }
-        return BindType(TypeRef.Simple(owner, pattern.Location), scope);
+        return BindType(TypeRef.Simple(owner, pattern.Location), scope, _module);
     }
 
     /// <summary>
@@ -2562,8 +2566,8 @@ internal sealed class ModuleAnalysis
                 return (path, current, false);
             var next = BindType(alias.BaseType, owner);
             if (next is null) return (path, null, false);
-            path.Add(next);
-            current = next;
+            current = BoundTypeOrigins.Through(next, current);
+            path.Add(current);
         }
     }
 
@@ -2688,12 +2692,12 @@ internal sealed class ModuleAnalysis
         if (key is null) return null;
         if (FieldTypesByIdentity().TryGetValue((key, memberName), out var byIdentity))
             return FieldBaseName(byIdentity);
-        if (!_fieldTypes.TryGetValue((typeName, memberName), out var fieldType))
+        if (!_fieldTypes.TryGetValue((typeName, memberName), out var fieldType)
+            || HasContestedFieldAlias(fieldType))
             return null;
         if (BindType(fieldType) is not null)
             return FieldBaseName(fieldType);
-        if (_ambiguousFieldAliases.Contains(fieldType.Name)
-            || VariantDomains.ResolveTypeOwnership(ScopeOf(fieldType), fieldType.Name, _moduleLookup).IsContested)
+        if (VariantDomains.ResolveTypeOwnership(ScopeOf(fieldType), fieldType.Name, _moduleLookup).IsContested)
             return null;
         var current = fieldType.Name;
         for (int i = 0; i < 32 && _fieldAliasBase.TryGetValue(current, out var next); i++)
@@ -2831,11 +2835,15 @@ internal sealed class ModuleAnalysis
         return key is null ? null
             : FieldTypesByIdentity().TryGetValue((key, memberName), out var byIdentity) ? byIdentity
             : _fieldTypes.TryGetValue((typeName, memberName), out var fieldType)
+                && !HasContestedFieldAlias(fieldType)
                 && (BindType(fieldType) is not null
-                    || (!_ambiguousFieldAliases.Contains(fieldType.Name)
-                        && !VariantDomains.ResolveTypeOwnership(ScopeOf(fieldType), fieldType.Name, _moduleLookup).IsContested))
+                    || !VariantDomains.ResolveTypeOwnership(ScopeOf(fieldType), fieldType.Name, _moduleLookup).IsContested)
                 ? fieldType : null;
     }
+
+    private bool HasContestedFieldAlias(TypeRef type) =>
+        _ambiguousFieldAliases.Contains(type.Name)
+        && VariantDomains.ResolveTypeOwnership(ScopeOf(type), type.Name, _moduleLookup).IsContested;
 
     /// <summary>
     /// The example a dotted name's root names, and how many segments the root
@@ -3256,7 +3264,7 @@ internal sealed class ModuleAnalysis
                 .FirstOrDefault(alias => string.Equals(alias.Name, hop, StringComparison.Ordinal));
             var here = VariantDomains.ResolveTypeOwnership(_module, hop, _moduleLookup);
             if (declared is null
-                || (here.IsAccessible && !Equals(declared, LookupAlias(hop)))) return false;
+                || ((here.IsAccessible || here.IsContested) && !Equals(declared, LookupAlias(hop)))) return false;
             hop = next.Name;
         }
         // The terminal names no alias by name here, and the same declaration
@@ -3320,13 +3328,14 @@ internal sealed class ModuleAnalysis
     private ModuleDecl ScopeOf(TypeRef type) =>
         _typeScopes.TryGetValue(type, out var scope) ? scope : _module;
 
-    private BoundType? BindType(TypeRef type, ModuleDecl scope)
+    private BoundType? BindType(TypeRef type, ModuleDecl scope, ModuleDecl? qualifiedFrom = null)
     {
         if (_boundTypes.TryGetValue(type, out var existing)) return existing;
         if (_typeParameters.TryGetValue(type, out var typeParameter))
             return Remember(new BoundType(type, typeParameter, Array.Empty<BoundType>()));
 
-        var declaring = VariantDomains.TypeDeclaringModule(scope, type.Name, _moduleLookup);
+        var ownership = VariantDomains.ResolveTypeOwnership(scope, type.Name, _moduleLookup, qualifiedFrom);
+        var declaring = ownership.Declaring;
         var declaration = declaring?.Declarations.FirstOrDefault(candidate =>
             string.Equals(DeclaredTypeName(candidate), type.Name, StringComparison.Ordinal));
         BoundTypeIdentity identity;
@@ -3350,10 +3359,10 @@ internal sealed class ModuleAnalysis
             if (bound is null) return null;
             arguments.Add(bound);
         }
-        return Remember(new BoundType(
+        return Remember(BoundTypeOrigins.Record(new BoundType(
             type,
             identity,
-            arguments));
+            arguments), ownership));
     }
 
     private BoundType Remember(BoundType type)
@@ -3380,10 +3389,10 @@ internal sealed class ModuleAnalysis
             .Select(argument => SubstituteTypeParameters(
                 argument, moduleName, declarationName, substitutions))
             .ToList();
-        return Remember(new BoundType(
+        return Remember(BoundTypeOrigins.Derived(new BoundType(
             new TypeRef(type.Type.Name, arguments.Select(argument => argument.Type).ToList(), type.Type.Location),
             type.Identity,
-            arguments));
+            arguments), type));
     }
 
     private static bool SameIdentity(BoundType left, BoundType right)

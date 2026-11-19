@@ -11,6 +11,205 @@ namespace Trulic.Compiler.Tests.CodeGen;
 public class DocumentationJsonEmitterTests
 {
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void BindingOrigin_CleanGenericHeadSurvivesAnUnresolvedArgument(bool supplied)
+    {
+        var modules = new[] {
+            "module Links.Library\nshape Box<T> { Value: T }",
+            "module Links.Use\nimport Links.Library\nshape Holder { Value: Box<Missing> }"
+        }.Select(TrulicParser.Parse).ToList();
+        var analysis = SemanticAnalyzer.Analyze(modules);
+        Assert.Equal(["TRULIC2001"], analysis.Diagnostics.Select(d => d.Code));
+        var model = DocSystemBuilder.Build(modules, supplied ? analysis : null).System;
+        Assert.Equal(["Links.Library.Box:Links.Use"], model.ReferenceIndex.Select(e => e.Module + "." + e.Name + ":" + string.Join(',', e.ReferencedBy)));
+        var parts = model.Modules[1].DeclarationLinks.Single().Types.Single().Parts;
+        Assert.Equal(new DocTypePart[] {
+            new("Box", new("Links.Library", "shape", "Box", "/declarations/shape/426f78")),
+            new("<", null), new("Missing", null), new(">", null)
+        }, parts);
+        var page = DocumentationMarkdownEmitter.Emit(model, model.Modules[1]);
+        Assert.Equal("| `Value` | [Box](Links.Library.md#/declarations/shape/426f78)\\<Missing\\> |",
+            page.Split('\n').Single(line => line.StartsWith("| `Value` |", StringComparison.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void BindingOrigin_CleanTransitionHeadSurvivesAnUnresolvedArgument(bool supplied)
+    {
+        var modules = new[] {
+            "module Links.Types\nshape Ready { V: Integer }",
+            "module Links.Library\nimport Links.Types\nunion Status<T>(Ready) { Closed }",
+            "module Links.Use\nimport Links.Library\nshape Host { State: Status<Missing>\ntransitions on State { Make: init => Closed\nFinish: Ready => Closed } }"
+        }.Select(TrulicParser.Parse).ToList();
+        var analysis = SemanticAnalyzer.Analyze(modules);
+        Assert.Equal(["TRULIC2001", "TRULIC2163", "TRULIC2021", "TRULIC2157", "TRULIC2157"], analysis.Diagnostics.Select(d => d.Code));
+        var model = DocSystemBuilder.Build(modules, supplied ? analysis : null).System;
+        Assert.Equal(["Links.Library.Status:Links.Use", "Links.Types.Ready:Links.Library,Links.Use"],
+            model.ReferenceIndex.Select(e => e.Module + "." + e.Name + ":" + string.Join(',', e.ReferencedBy)));
+        Assert.Equal(["Links.Library", "Links.Use"], model.Modules[0].DeclarationLinks.Single().UsedBy);
+    }
+
+    public static IEnumerable<object[]> OriginReferenceRoutes()
+    {
+        foreach (var route in new[] { "qualified", "field", "return" })
+        foreach (var reverse in new[] { false, true })
+        foreach (var supplied in new[] { false, true })
+            yield return [route, reverse, supplied];
+    }
+
+    [Theory]
+    [MemberData(nameof(OriginReferenceRoutes))]
+    public void BindingOrigin_ContestedUsesDoNotLeakAcrossModules(string route, bool reverse, bool supplied)
+    {
+        var imports = reverse ? "import Links.Right\nimport Links.Left as L" : "import Links.Left as L\nimport Links.Right";
+        var body = route switch
+        {
+            "qualified" => "pure Read(): Integer { return L.Item { V: 1 }.V; }",
+            "field" => "shape Holder { Value: Item }",
+            _ => "pure Make(): Item { return L.Item { V: 1 }; }",
+        };
+        var sources = new List<string> {
+            "module Links.Left\nshape Item { V: Integer }",
+            "module Links.Right\nshape Item { V: String }",
+            $"module Links.Conflict\n{imports}\n{body}"
+        };
+        if (route != "qualified") sources.Add("module Links.Use\nimport Links.Conflict\n" + (route == "field"
+            ? "pure Read(h: Holder): Integer { return h.Value.V; }"
+            : "pure Read(): Integer { return Make().V; }"));
+        var modules = sources.Select(TrulicParser.Parse).ToList();
+        var analysis = SemanticAnalyzer.Analyze(modules);
+        var expectedDiagnostics = new List<string> { "TRULIC2082", "TRULIC3001" };
+        if (route == "return") expectedDiagnostics.Add("TRULIC3001");
+        if (reverse && route != "qualified") expectedDiagnostics.Add("TRULIC2115");
+        if (reverse && route == "return") expectedDiagnostics.Add("TRULIC2147");
+        Assert.Equal(expectedDiagnostics, analysis.Diagnostics.Select(d => d.Code));
+        var model = DocSystemBuilder.Build(modules, supplied ? analysis : null).System;
+        var expected = route switch
+        {
+            "qualified" => new[] { "Links.Left.Item:Links.Conflict" },
+            "field" => ["Links.Conflict.Holder:Links.Use"],
+            _ => ["Links.Conflict.Make:Links.Use", "Links.Left.Item:Links.Conflict"],
+        };
+        Assert.Equal(expected, model.ReferenceIndex.Select(e => e.Module + "." + e.Name + ":" + string.Join(',', e.ReferencedBy)));
+        Assert.Equal(expected, model.Modules.SelectMany(m => m.DeclarationLinks.Where(d => d.UsedBy.Count > 0)
+            .Select(d => m.Name + "." + d.Target.Name + ":" + string.Join(',', d.UsedBy))).Order(StringComparer.Ordinal));
+        if (route != "qualified")
+        {
+            var link = model.Modules[2].DeclarationLinks.Single();
+            Assert.Equal([new DocTypePart("Item", null)], link.Types.Single(t => t.Text == "Item").Parts);
+            var page = DocumentationMarkdownEmitter.Emit(model, model.Modules[2]);
+            Assert.DoesNotContain("[Item]", page, StringComparison.Ordinal);
+        }
+        Assert.Equal(route == "return" ? new[] { "Read->Make" } : [], model.Modules.SelectMany(m => m.DeclarationLinks)
+            .SelectMany(d => d.Calls.Select(t => d.Target.Name + "->" + t.Name)));
+    }
+
+    public static IEnumerable<object[]> TransitiveOriginRoutes()
+    {
+        foreach (var route in new[] { "field", "return", "generic-field", "generic-return", "variant", "type-case" })
+        foreach (var reverse in new[] { false, true })
+        foreach (var supplied in new[] { false, true })
+            yield return [route, reverse, supplied];
+    }
+
+    [Theory]
+    [MemberData(nameof(TransitiveOriginRoutes))]
+    public void BindingOrigin_CleanTransitiveUsesKeepTheirEdges(string route, bool reverse, bool supplied)
+    {
+        var generic = route.StartsWith("generic", StringComparison.Ordinal);
+        var returning = route.EndsWith("return", StringComparison.Ordinal);
+        var valueType = generic ? "Box<Box<Item>>" : route == "variant" ? "Packet<Item>" : route == "type-case" ? "Choice" : "Item";
+        var value = generic ? "Box<Box<Item>> { Value: Box<Item> { Value: Item { V: 1 } } }" : "Item { V: 1 }";
+        var facade = returning
+            ? $"pure Make(): {valueType} verify \"one\" {{ () == {value} }} {{ return {value}; }}"
+            : $"shape Holder {{ Value: {valueType} }}";
+        var expression = route switch
+        {
+            "variant" => "match h.Value { Added(item) => item.V }",
+            "type-case" => "match h.Value { Item item => item.V\n_ => 0 }",
+            _ => (returning ? "Make()" : "h.Value") + (generic ? ".Value.Value.V" : ".V"),
+        };
+        var imports = reverse ? "import Links.Noise\nimport Links.Facade" : "import Links.Facade\nimport Links.Noise";
+        var modules = new[] {
+            "module Links.Types\nshape Item { V: Integer }\nshape Box<T> { Value: T }\nunion Packet<T> { Added(Value: T) }\nunion Choice(Item) { Empty }",
+            $"module Links.Facade\nimport Links.Types\n{facade}",
+            "module Links.Noise\nshape Other { V: String }",
+            $"module Links.Use\n{imports}\nprivate pure Read({(returning ? "" : "h: Holder")}): Integer {{ return {expression}; }}"
+        }.Select(TrulicParser.Parse).ToList();
+        var analysis = SemanticAnalyzer.Analyze(modules);
+        Assert.Empty(analysis.Diagnostics);
+        var model = DocSystemBuilder.Build(modules, supplied ? analysis : null).System;
+        var expected = new List<string> { "Links.Facade." + (returning ? "Make" : "Holder") + ":Links.Use" };
+        if (generic) expected.Add("Links.Types.Box:Links.Facade,Links.Use");
+        if (route == "type-case") expected.Add("Links.Types.Choice:Links.Facade,Links.Use");
+        expected.Add(route == "type-case" ? "Links.Types.Item:Links.Use" : "Links.Types.Item:Links.Facade,Links.Use");
+        if (route == "variant") expected.Add("Links.Types.Packet:Links.Facade,Links.Use");
+        Assert.Equal(expected.Order(StringComparer.Ordinal), model.ReferenceIndex.Select(e => e.Module + "." + e.Name + ":" + string.Join(',', e.ReferencedBy)).Order(StringComparer.Ordinal));
+        Assert.All(model.ReferenceIndex, edge => Assert.Equal(edge.ReferencedBy, model.Modules.Single(m => m.Name == edge.Module)
+            .DeclarationLinks.Single(d => d.Target.Name == edge.Name).UsedBy));
+    }
+
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, false)]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    [InlineData(true, true, true)]
+    public void BindingOrigin_RecoveredGenericArgumentsStayUnlinked(bool variant, bool reverse, bool supplied)
+    {
+        var imports = reverse ? "import Links.Right\nimport Links.Left" : "import Links.Left\nimport Links.Right";
+        var modules = new[] {
+            "module Links.Containers\nshape Box<T> { Value: T }\nunion Packet<T> { Added(Value: T) }",
+            "module Links.Left\nshape Item { V: Integer }",
+            "module Links.Right\nshape Item { V: Integer }",
+            $"module Links.Facade\nimport Links.Containers\n{imports}\nshape Holder {{ Value: {(variant ? "Packet<Item>" : "Box<Box<Item>>")} }}",
+            "module Links.Use\nimport Links.Facade\nprivate pure Read(h: Holder): Integer { return "
+                + (variant ? "match h.Value { Added(item) => item.V }" : "h.Value.Value.Value.V") + "; }"
+        }.Select(TrulicParser.Parse).ToList();
+        var analysis = SemanticAnalyzer.Analyze(modules);
+        Assert.Equal(["TRULIC2082"], analysis.Diagnostics.Select(d => d.Code));
+        var model = DocSystemBuilder.Build(modules, supplied ? analysis : null).System;
+        Assert.Equal(new[] { "Links.Containers." + (variant ? "Packet" : "Box") + ":Links.Facade,Links.Use", "Links.Facade.Holder:Links.Use" },
+            model.ReferenceIndex.Select(e => e.Module + "." + e.Name + ":" + string.Join(',', e.ReferencedBy)));
+        Assert.All(model.Modules.Where(m => m.Name is "Links.Left" or "Links.Right").SelectMany(m => m.DeclarationLinks), d => Assert.Empty(d.UsedBy));
+    }
+
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, false)]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    [InlineData(true, true, true)]
+    public void BindingOrigin_ContestedTransitionCannotSupplyCases(bool eventHead, bool reverse, bool supplied)
+    {
+        var imports = reverse ? "import Links.Right\nimport Links.Left" : "import Links.Left\nimport Links.Right";
+        var modules = new[] {
+            "module Links.Types\nshape Ready { V: Integer }",
+            "module Links.Left\nimport Links.Types\nunion Status(Ready) { Closed }",
+            "module Links.Right\nunion Status { Ready, Closed }",
+            $"module Links.Use\n{imports}\n" + (eventHead
+                ? "shape Host { Total: Integer\ntransitions { init { Total: 0 }\nStatus { Ready: _ => unchanged\nClosed: _ => unchanged } } }"
+                : "shape Host { State: Status\ntransitions on State { Make: init => Closed\nFinish: Ready => Closed } }")
+        }.Select(TrulicParser.Parse).ToList();
+        var analysis = SemanticAnalyzer.Analyze(modules);
+        Assert.Equal(eventHead ? new[] { "TRULIC2082" } : ["TRULIC2082", "TRULIC2163", "TRULIC2021"], analysis.Diagnostics.Select(d => d.Code));
+        var model = DocSystemBuilder.Build(modules, supplied ? analysis : null).System;
+        Assert.Equal(["Links.Types.Ready:Links.Left"], model.ReferenceIndex.Select(e => e.Module + "." + e.Name + ":" + string.Join(',', e.ReferencedBy)));
+        Assert.Equal(["Links.Left"], model.Modules[0].DeclarationLinks.Single().UsedBy);
+        var host = model.Modules[3].DeclarationLinks.Single();
+        if (!eventHead) Assert.Equal([new DocTypePart("Status", null)], host.Types.Single(t => t.Text == "Status").Parts);
+        Assert.DoesNotContain("[Status]", DocumentationMarkdownEmitter.Emit(model, model.Modules[3]), StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("construction", "Item", "shape", "let item = Item { V: n }; return item.V;")]
     [InlineData("example-member", "Item", "shape", "return Item.One.V * n;")]
     [InlineData("constant", "Flag", "enum", "let flag = Flag.On; return n;")]
@@ -388,10 +587,26 @@ public class DocumentationJsonEmitterTests
         }.Select(TrulicParser.Parse).ToList();
         Assert.Equal(["TRULIC2082"], SemanticAnalyzer.Analyze(modules).Diagnostics.Select(d => d.Code));
         var owner = ModuleAnalysis.Build(modules[2], modules);
+        Assert.Equal(new BoundTypeIdentity.Declared("Links.Left", "Item"), owner.BindType(modules[2].Declarations.OfType<TypeAliasDecl>().Single().BaseType)?.Identity);
         Assert.True(owner.AliasChainContains("Wrapper", "Item"));
-        Assert.Equal("Integer", owner.MemberBaseTypeName("Added", "Value"));
-        Assert.Equal("Item", owner.MemberDeclaredTypeRef("Added", "Value")?.Name);
-        Assert.Equal("Item", owner.MemberDeclaredTypeName("Added", "Value"));
+        Assert.Equal(rightBase == "Integer" ? "Integer" : null, owner.MemberBaseTypeName("Added", "Value"));
+        Assert.Equal(rightBase == "Integer" ? "Item" : null, owner.MemberDeclaredTypeRef("Added", "Value")?.Name);
+        Assert.Equal(rightBase == "Integer" ? "Item" : null, owner.MemberDeclaredTypeName("Added", "Value"));
+    }
+
+    [Fact]
+    public void AliasChain_ContestedHopMustMatchTheDeclaringModule()
+    {
+        var modules = new[] {
+            "module Links.Root\nunion State { Ready }",
+            "module Links.Left\nimport Links.Root\ntype Hop: State",
+            "module Links.Right\nimport Links.Root\ntype Hop: State\ntype Top: Hop",
+            "module Links.Use\nimport Links.Left\nimport Links.Right\nimport Links.Root"
+        }.Select(TrulicParser.Parse).ToList();
+        Assert.Equal(["TRULIC2082"], SemanticAnalyzer.Analyze(modules).Diagnostics.Select(d => d.Code));
+        var owner = ModuleAnalysis.Build(modules[3], modules);
+        Assert.True(owner.AliasChainReadsAsDeclared("Hop"));
+        Assert.False(owner.AliasChainReadsAsDeclared("Top"));
     }
 
     [Fact]

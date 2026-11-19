@@ -33,7 +33,6 @@ internal static class CrossModuleGraph
         // type (#1241, D8), which only the union that lists it tells from a
         // variant: that union is the one the name reaches from the module, by
         // the variant-domain owner's visibility walk (#613).
-        var moduleLookup = UfcsRewriter.BuildModuleLookup(modules);
 
         // Aggregate: (defining-module, symbol-name) -> set of referencing
         // modules. HashSet to dedupe within a module and to let us sort
@@ -49,7 +48,8 @@ internal static class CrossModuleGraph
         foreach (var module in modules.Where(m => uniqueModules.Contains(m.Name)))
         {
             var analysis = ModuleAnalysis.Build(module, modules);
-            UnionDecl? UnionNamed(string name) => TransitionOwnership.UnionNamed(module, name, moduleLookup)?.Union;
+            UnionDecl? UnionNamed(TypeRef type) => analysis.VisibleTypeHead(type) is { } bound
+                ? analysis.DeclarationOf(bound)?.Declaration as UnionDecl : null;
             foreach (var name in CollectReferencedTypeNames(module, scope, UnionNamed))
             {
                 if (analysis.VisibleTypeIdentity(name) is not { } declared)
@@ -67,7 +67,7 @@ internal static class CrossModuleGraph
                     _ => null,
                 };
                 if (identity is not null
-                    && !VariantDomains.ResolveTypeOwnership(module, identity.Name, moduleLookup).IsContested
+                    && BoundTypeOrigins.IsVisible(type)
                     && analysis.DeclarationOf(type with { Identity = identity }) is { } declaration
                     && (identity.ModuleName == module.Name || (VisibilityRules.Of(declaration.Declaration)?.IsImportable() ?? true)))
                     Add(identity.ModuleName, identity.Name);
@@ -98,7 +98,7 @@ internal static class CrossModuleGraph
     }
 
     private static IEnumerable<TypeRef> CollectReferencedTypeNames(
-        ModuleDecl module, VariantDomains.InjectionScope scope, Func<string, UnionDecl?> unionNamed)
+        ModuleDecl module, VariantDomains.InjectionScope scope, Func<TypeRef, UnionDecl?> unionNamed)
     {
         foreach (var decl in module.Declarations)
         {
@@ -175,7 +175,7 @@ internal static class CrossModuleGraph
         IReadOnlyList<TransitionEntry> entries,
         IReadOnlyList<HandlesGroup> handles,
         string? targetField,
-        Func<string, UnionDecl?> unionNamed)
+        Func<TypeRef, UnionDecl?> unionNamed)
     {
         foreach (var f in fields)
             foreach (var n in FlattenTypeRef(f.Type)) yield return n;
@@ -184,7 +184,7 @@ internal static class CrossModuleGraph
         foreach (var b in implementBlocks)
             yield return TypeRef.Simple(b.TraitName);
         var states = fields.FirstOrDefault(f => f.Name == targetField) is { } target
-            ? unionNamed(target.Type.Name)
+            ? unionNamed(target.Type)
             : null;
         foreach (var n in CollectFromTransitions(entries, handles, states, unionNamed))
             yield return n;
@@ -206,7 +206,7 @@ internal static class CrossModuleGraph
         IReadOnlyList<TransitionEntry> entries,
         IReadOnlyList<HandlesGroup> handles,
         UnionDecl? states,
-        Func<string, UnionDecl?> unionNamed)
+        Func<TypeRef, UnionDecl?> unionNamed)
     {
         foreach (var entry in entries.Where(e => e.LentFrom is null))
         {
@@ -219,7 +219,7 @@ internal static class CrossModuleGraph
             foreach (var n in FlattenTypeRef(group.Union)) yield return n;
             if (group.Rejects is { } rejects)
                 foreach (var n in FlattenTypeRef(rejects)) yield return n;
-            var events = unionNamed(group.Union.Name);
+            var events = unionNamed(group.Union);
             foreach (var fact in group.Facts)
             {
                 if (TypeCaseNamed(events, fact.Name) is { } typeCase)

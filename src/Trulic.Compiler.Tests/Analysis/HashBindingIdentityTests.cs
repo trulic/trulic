@@ -1,10 +1,152 @@
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.Analysis;
 
 public class HashBindingIdentityTests
 {
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void DocumentationOrigin_DoesNotChangeRecordOrSemanticEquality(bool accessible, bool contested)
+    {
+        var module = TrulicParser.Parse("module Origin.Library\nshape Item { V: Integer }");
+        var baseline = new BoundType(TypeRef.Simple("Item"), new BoundTypeIdentity.Declared(module.Name, "Item"), []);
+        var annotated = BoundTypeOrigins.Record(new BoundType(baseline.Type, baseline.Identity, baseline.TypeArguments),
+            new VariantDomains.TypeOwnership(module, accessible, contested));
+        Assert.Equal(accessible && !contested, BoundTypeOrigins.IsVisible(annotated));
+        Assert.False(BoundTypeOrigins.IsVisible(baseline));
+        Assert.Equal(baseline, annotated);
+        Assert.Equal(baseline.GetHashCode(), annotated.GetHashCode());
+        Assert.True(ModuleAnalysis.SameType(baseline, annotated));
+        Assert.Equal(baseline.ToString(), annotated.ToString());
+        var print = typeof(BoundType).GetMethod("PrintMembers", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        string Members(BoundType type)
+        {
+            var text = new System.Text.StringBuilder();
+            Assert.Equal(true, print.Invoke(type, [text]));
+            return text.ToString();
+        }
+        Assert.Equal(Members(baseline), Members(annotated));
+        var (type, identity, arguments) = annotated;
+        Assert.Same(baseline.Type, type);
+        Assert.Same(baseline.Identity, identity);
+        Assert.Same(baseline.TypeArguments, arguments);
+        Assert.Equal(BoundTypeOrigins.IsVisible(annotated), BoundTypeOrigins.IsVisible(annotated with { }));
+        Assert.Throws<ArgumentException>(() => BoundTypeOrigins.Record(annotated, new(module, true, false)));
+    }
+
+    [Theory]
+    [InlineData(true, false, false)]
+    [InlineData(true, false, true)]
+    [InlineData(false, true, false)]
+    [InlineData(false, true, true)]
+    [InlineData(false, false, false)]
+    [InlineData(false, false, true)]
+    public void DocumentationOrigin_NarrowingPreservesTheRoute(bool accessible, bool contested, bool typeCase)
+    {
+        var module = TrulicParser.Parse("module Origin.Library\nshape Item { V: Integer }\nunion Choice(Item) { Full(Value: Item) }");
+        var owner = ModuleAnalysis.Build(module);
+        var original = owner.BindType(TypeRef.Simple("Choice"))!;
+        var recovered = BoundTypeOrigins.Record(new BoundType(original.Type, original.Identity, original.TypeArguments),
+            new(module, accessible, contested));
+        var narrowed = owner.CaseTypeOf(recovered, typeCase ? "Item" : "Full", owner.VariantInjectionScope())!;
+        Assert.Equal(accessible && !contested, BoundTypeOrigins.IsVisible(narrowed));
+        if (!typeCase)
+        {
+            Assert.Equal(accessible && !contested, BoundTypeOrigins.IsVisible(owner.UnionOfCase(narrowed)!));
+            Assert.Equal(accessible && !contested, BoundTypeOrigins.IsVisible(owner.MemberTypeOf(narrowed, "Value")!));
+        }
+        Assert.True(ModuleAnalysis.SameType(original, recovered));
+        Assert.True(BoundTypeOrigins.IsVisible(original));
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void DocumentationOrigin_DerivedTypeArgumentsKeepTheirRoute(bool accessible, bool contested)
+    {
+        var module = TrulicParser.Parse("module Origin.Library\nshape Item { V: Integer }\nunion Choice(List<Item>) { Empty }");
+        var owner = ModuleAnalysis.Build(module);
+        var original = owner.BindType(TypeRef.Simple("Choice"))!;
+        var recovered = BoundTypeOrigins.Record(new BoundType(original.Type, original.Identity, original.TypeArguments),
+            new(module, accessible, contested));
+        var narrowed = owner.CaseTypeOf(recovered, "List<Item>", owner.VariantInjectionScope())!;
+        Assert.IsType<BoundTypeIdentity.BuiltIn>(narrowed.Identity);
+        Assert.False(BoundTypeOrigins.IsVisible(narrowed));
+        Assert.Equal(accessible && !contested, BoundTypeOrigins.IsVisible(narrowed.TypeArguments.Single()));
+        var clean = owner.CaseTypeOf(original, "List<Item>", owner.VariantInjectionScope())!;
+        Assert.True(ModuleAnalysis.SameType(clean, narrowed));
+        Assert.Equal(clean.ToString(), narrowed.ToString());
+    }
+
+    [Theory]
+    [InlineData(false, "bare")]
+    [InlineData(false, "construction")]
+    [InlineData(false, "pattern")]
+    [InlineData(true, "bare")]
+    [InlineData(true, "construction")]
+    [InlineData(true, "pattern")]
+    public void DocumentationOrigin_QualifiedRoutesKeepTheCallersAccess(bool hidden, string route)
+    {
+        var modules = new[] {
+            $"module Origin.Library\n{(hidden ? "private " : "")}union Choice {{ Full }}",
+            "module Origin.Use\nimport Origin.Library as L"
+        }.Select(TrulicParser.Parse).ToList();
+        var owner = ModuleAnalysis.Build(modules[1], modules);
+        var bound = route switch
+        {
+            "bare" => owner.BindType(TypeRef.Simple("Choice")),
+            "construction" => owner.ConstructType(TypeRef.Simple("L.Choice")),
+            _ => owner.BindPatternQualifier(new QualifiedIdentifierExpr(["L", "Choice", "Full"], new(0, 0))),
+        };
+        Assert.NotNull(bound);
+        Assert.Equal(new BoundTypeIdentity.Declared("Origin.Library", "Choice"), bound.Identity);
+        Assert.Equal(!hidden, BoundTypeOrigins.IsVisible(bound));
+    }
+
+    [Fact]
+    public void DocumentationOrigin_SharedDependenciesAreVisitedOnce()
+    {
+        const int depth = 20;
+        var module = TrulicParser.Parse("module Origin.Library\nshape Item { V: Integer }");
+        var type = BoundTypeOrigins.Record(new BoundType(TypeRef.Simple("Item"), new BoundTypeIdentity.Declared(module.Name, "Item"), []),
+            new(module, true, false));
+        for (var i = 0; i < depth; i++) type = BoundTypeOrigins.Through(type, type);
+        Assert.True(BoundTypeOrigins.IsVisible(type, out var visited));
+        Assert.Equal(depth + 1, visited);
+    }
+
+    [Fact]
+    public void DocumentationOrigin_CachedTypesAreAddOnly_AndBuiltInsRemainUnannotated()
+    {
+        var module = TrulicParser.Parse("module Origin.Library\nshape Item { V: Integer }\nprivate pure Read(item: Item): Integer { return item.V; }");
+        var owner = ModuleAnalysis.Build(module);
+        var written = ((FunctionDecl)module.Declarations[1]).Params[0].Type;
+        var cached = owner.BindType(written)!;
+        Assert.Same(cached, owner.BindType(written));
+        Assert.Throws<ArgumentException>(() => BoundTypeOrigins.Record(cached, new(module, false, true)));
+        var moved = owner.Relocate(cached, new SourceLocation(0, 0));
+        Assert.True(BoundTypeOrigins.IsVisible(moved));
+        var table = owner.Typed;
+        var adopted = ModuleAnalysis.Build(module);
+        Assert.Same(table, adopted.Typed);
+        Assert.True(BoundTypeOrigins.IsVisible(adopted.BindType(written)!));
+        var builtIn = owner.BuiltInType("Integer", new SourceLocation(0, 0));
+        Assert.Same(builtIn, BoundTypeOrigins.Record(builtIn, new(module, true, false)));
+        Assert.Same(builtIn, BoundTypeOrigins.Record(builtIn, new(module, false, true)));
+        Assert.False(BoundTypeOrigins.IsVisible(builtIn));
+        Assert.False(BoundTypeOrigins.IsVisible(builtIn with { }));
+        var missing = new BoundType(cached.Type, cached.Identity, cached.TypeArguments);
+        Assert.False(BoundTypeOrigins.IsVisible(missing));
+        Assert.False(BoundTypeOrigins.IsVisible(owner.Relocate(missing, new SourceLocation(0, 0))));
+        Assert.False(BoundTypeOrigins.IsVisible(BoundTypeOrigins.Through(cached, missing)));
+        Assert.True(BoundTypeOrigins.IsVisible(cached));
+    }
+
     [Theory]
     [InlineData("logic")]
     [InlineData("rows")]

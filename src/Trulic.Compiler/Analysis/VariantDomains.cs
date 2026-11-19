@@ -1060,9 +1060,12 @@ internal static class VariantDomains
         ResolveTypeOwnership(owner, name, moduleLookup).Declaring;
 
     internal static TypeOwnership ResolveTypeOwnership(
-        ModuleDecl owner, string name, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+        ModuleDecl owner, string name, IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
+        ModuleDecl? qualifiedFrom = null)
     {
-        if (owner.Declarations.Any(d => DeclaredTypeName(d) == name)) return new(owner, true, false);
+        if (owner.Declarations.FirstOrDefault(d => DeclaredTypeName(d) == name) is { } local)
+            return new(owner, qualifiedFrom is null || ReferenceEquals(owner, qualifiedFrom)
+                || (VisibilityRules.Of(local)?.IsImportable() ?? true), false);
         ModuleDecl? recovery = null;
         var visible = new HashSet<ModuleDecl>();
         var inaccessible = new HashSet<ModuleDecl>();

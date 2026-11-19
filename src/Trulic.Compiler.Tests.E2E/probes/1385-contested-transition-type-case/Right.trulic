@@ -1,0 +1,2 @@
+module Links.Right
+union Status { Ready, Closed }
