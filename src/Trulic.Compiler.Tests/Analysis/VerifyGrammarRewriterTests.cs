@@ -22,15 +22,89 @@ public class VerifyGrammarRewriterTests
             }
             pure Pay(n: Integer): Integer
               rejects OrderError
-              check n > 0 rejects OrderError.InvalidPayment(10, 20)
+              check n > 0 rejects InvalidPayment(10, 20)
             {
               return n;
             }
             """;
         var result = VerifyGrammarRewriter.Rewrite(source);
         Assert.Equal(1, result.Applied);
-        Assert.Contains("rejects OrderError.InvalidPayment { Expected: 10, Received: 20 }", result.Output);
+        Assert.Contains("rejects InvalidPayment { Expected: 10, Received: 20 }", result.Output);
         Assert.DoesNotContain("InvalidPayment(10, 20)", result.Output);
+    }
+
+    /// <summary>A bare positional pattern is rewritten under the same D45
+    /// conditions as a bare call: the arm destructures the case by name, with
+    /// or without a system to read.</summary>
+    [Fact]
+    public void ABarePositionalPattern_IsRewritten_ToTheRecordPattern()
+    {
+        var source = """
+            module Test
+            union Shape {
+              Rect(Width: Integer, Height: Integer)
+              Dot
+            }
+            pure Area(s: Shape): Integer {
+              return match s {
+                Rect(w, h) => w * h,
+                Dot => 0,
+              };
+            }
+            """;
+        var expected = source.Replace("Rect(w, h) =>", "Rect { Width: w, Height: h } =>", StringComparison.Ordinal);
+        Assert.NotEqual(source, expected);
+
+        var alone = VerifyGrammarRewriter.Rewrite(source);
+        Assert.Equal(1, alone.Applied);
+        Assert.Equal(expected, alone.Output);
+        var withSystem = VerifyGrammarRewriter.Rewrite(source, [TrulicParser.Parse(source)]);
+        Assert.Equal(1, withSystem.Applied);
+        Assert.Equal(expected, withSystem.Output);
+    }
+
+    /// <summary>The fixer rewrites only a bare call or pattern (D45): a positional case
+    /// written under its owner keeps its TRULIC2067 and is left to its
+    /// author.</summary>
+    [Fact]
+    public void AQualifiedPositionalConstruction_IsLeftToItsAuthor()
+    {
+        var source = """
+            module Test
+            error OrderError {
+              InvalidPayment(Expected: Integer, Received: Integer)
+            }
+            pure Pay(n: Integer): Integer
+              rejects OrderError
+              check n > 0 rejects OrderError.InvalidPayment(10, 20)
+            {
+              return n;
+            }
+            """;
+        Assert.Equal(source, VerifyGrammarRewriter.Rewrite(source).Output);
+        Assert.Equal(source, VerifyGrammarRewriter.Rewrite(source, [TrulicParser.Parse(source)]).Output);
+    }
+
+    /// <summary>The fixer leaves a bare call of a generic union's case (D45,
+    /// R-R17): unslotted, the call and the brace infer the parameter
+    /// differently, so the brace may not build. With or without a system to
+    /// read.</summary>
+    [Fact]
+    public void ABarePositionalCaseOfAGenericUnion_IsLeftToItsAuthor()
+    {
+        var source = """
+            module Test
+            union Box<T> {
+              Pair(X: Integer, Y: Integer)
+              Full(V: T)
+            }
+            pure F(): Integer {
+              let p = Pair(1, 2);
+              return 1;
+            }
+            """;
+        Assert.Equal(source, VerifyGrammarRewriter.Rewrite(source).Output);
+        Assert.Equal(source, VerifyGrammarRewriter.Rewrite(source, [TrulicParser.Parse(source)]).Output);
     }
 
     [Fact]
@@ -141,7 +215,7 @@ public class VerifyGrammarRewriterTests
             }
             pure Check(o: Order): Order
               rejects OrderError
-              check o.Total > 0.00 rejects OrderError.InvalidPayment(1, 2)
+              check o.Total > 0.00 rejects InvalidPayment(1, 2)
               verify "bad" {
                 (Order { Total: 40.00, Items: [1] }) is { Total > 30.00 }
               }
@@ -151,7 +225,7 @@ public class VerifyGrammarRewriterTests
             """;
         var result = VerifyGrammarRewriter.Rewrite(source);
         Assert.Equal(2, result.Applied);
-        Assert.Contains("OrderError.InvalidPayment { Expected: 1, Received: 2 }", result.Output);
+        Assert.Contains("rejects InvalidPayment { Expected: 1, Received: 2 }", result.Output);
         Assert.Contains("is { Total: > 30.00 }", result.Output);
     }
 
@@ -168,15 +242,15 @@ public class VerifyGrammarRewriterTests
               Inner(X: Integer, Y: Integer)
             }
             pure Make(): Nest {
-              return Nest.Outer(Nest.Inner(1, 2), 3);
+              return Outer(Inner(1, 2), 3);
             }
             """;
         var result = VerifyGrammarRewriter.Rewrite(source);
 
         Assert.Equal(2, result.Applied);
-        Assert.Contains("Nest.Outer { A: Nest.Inner { X: 1, Y: 2 }, B: 3 }", result.Output);
+        Assert.Contains("Outer { A: Inner { X: 1, Y: 2 }, B: 3 }", result.Output);
         Assert.DoesNotContain("Inner(1, 2)", result.Output);
-        Assert.DoesNotContain("Outer(Nest", result.Output);
+        Assert.DoesNotContain("Outer(Inner", result.Output);
 
         // The migrated output must be syntactically valid Trulic.
         var (module, diagnostics) = TrulicParser.TryParse(result.Output!);

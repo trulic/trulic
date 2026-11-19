@@ -39,7 +39,7 @@ public static class VerifyGrammarRewriter
 
     private readonly record struct Edit(int Start, int End, string NewText);
 
-    public static RewriteResult Rewrite(string source)
+    public static RewriteResult Rewrite(string source, IReadOnlyList<Ast.ModuleDecl>? system = null)
     {
         if (source is null) throw new ArgumentNullException(nameof(source));
 
@@ -64,7 +64,7 @@ public static class VerifyGrammarRewriter
             if (module is null || parseDiagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
                 return new RewriteResult(null, applied, parseDiagnostics);
 
-            var edits = CollectEdits(current, module);
+            var edits = CollectEdits(current, module, system);
             if (edits.Count == 0)
                 break;
 
@@ -85,13 +85,13 @@ public static class VerifyGrammarRewriter
             : new RewriteResult(current, applied, Array.Empty<Diagnostic>());
     }
 
-    private static List<Edit> CollectEdits(string source, Ast.ModuleDecl module)
+    private static List<Edit> CollectEdits(string source, Ast.ModuleDecl module, IReadOnlyList<Ast.ModuleDecl>? system)
     {
         var lineStarts = LineStartOffsets(source);
         var edits = new List<Edit>();
 
         // ADR-0013: positional → named record.
-        foreach (var site in VariantConstructionAnalyzer.CollectSites(module))
+        foreach (var site in VariantConstructionAnalyzer.CollectSites(module, system))
         {
             var edit = PositionalToNamed(site, source, lineStarts);
             if (edit is not null) edits.Add(edit.Value);

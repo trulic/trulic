@@ -18,6 +18,8 @@ public class GridPartitionTests
         ["IntrinsicReceiverGridTests.APathFromADeclaration_ReadsLikeAValue"] = IntrinsicReceiverGridTests.PathSpellingCells,
         ["ListSlotElementGridTests.ACell_PassesAndItsCounterpartFails"] = () =>
             GridSample.Of(ListSlotElementGridTests.Cells(), ListSlotElementGridTests.Axes),
+        ["PayloadCaseGridTests.AValidCell_CompilesAndItsRowsRun"] = () =>
+            GridSample.Of(PayloadCaseGridTests.RunCells(), PayloadCaseGridTests.RunAxes),
     };
 
     public static TheoryData<string> SplitTheories() => [.. Providers.Keys];
