@@ -38,6 +38,10 @@ internal sealed partial class Typer
     private readonly Dictionary<AstNode, FunctionDecl> _rowOwners = new(ByReference.Instance);
     private readonly Dictionary<AstNode, TransitionHead> _transitionHeads = new(ByReference.Instance);
     private readonly HashSet<AstNode> _opaqueRejections = new(ByReference.Instance);
+    /// <summary>The heads of checks no clause closes that the typing pass
+    /// slots at a case (<see cref="UnclosedCase"/>): the emitter builds them,
+    /// so a generic case whose instance nothing pins is refused there.</summary>
+    private readonly HashSet<AstNode> _unclosedHeads = new(ByReference.Instance);
 
     /// <summary>The calls arrows' targets make, by their bare heads: a head
     /// that names a state of the block's union builds it there, whatever
@@ -343,7 +347,13 @@ internal sealed partial class Typer
         foreach (var check in checks)
         {
             Condition(check.Condition, "a `check` condition");
-            if (function is not null && BareMember(check.RejectsExpr) is { } member)
+            if (function is not null && ExternContracts.GetEffectiveRejects(function) is null)
+            {
+                var unclosed = UnclosedCase(check.RejectsExpr);
+                if (unclosed is not null) _unclosedHeads.Add(check.RejectsExpr);
+                Rejection(check.RejectsExpr, unclosed);
+            }
+            else if (function is not null && BareMember(check.RejectsExpr) is { } member)
                 Rejection(check.RejectsExpr, ChannelOf(function, check.RejectsExpr, member));
             else
                 Rejection(check.RejectsExpr, rejects);
@@ -393,6 +403,17 @@ internal sealed partial class Typer
             : null;
     }
 
+    /// <summary>The slot of a check's head that no clause closes: the union or
+    /// error <see cref="RejectionHeads.JudgeUnclosed"/> resolves it to, which
+    /// the emitter builds. A head it leaves unresolved is an opaque rejection.
+    /// <see cref="RejectionHeads.UnclosedHead"/> leaves out an alias's own rejection.</summary>
+    private BoundType? UnclosedCase(AstNode form) =>
+        RejectionHeads.UnclosedHead(form, _analysis.BareFunctionNames, _analysis.RejectionDomains) is { } unclosed
+        && RejectionHeads.JudgeUnclosed(unclosed, _analysis.RejectionScope)
+            is { Verdict: HeadVerdict.Resolved, Kind.Group: { IsAliasRejection: false } group }
+            ? _analysis.BindTypeIn(TypeRef.Simple(group.Name), group.DeclaringModule)
+            : null;
+
     /// <summary>The slot a <c>reject</c> fills, as for a check
     /// (<see cref="ChannelOf"/>). A bare member no single channel carries is
     /// an opaque rejection, as a check's is, so the contract rules alone
@@ -413,18 +434,9 @@ internal sealed partial class Typer
     /// <summary>Whether <paramref name="form"/> names a constrained alias's
     /// own rejection, bare or under its alias (#751), and no declared variant
     /// of that name is visible.</summary>
-    private bool NamesAliasRejection(AstNode form)
-    {
-        if (RejectionForms.Resolve(form) is not { } written)
-            return false;
-        var index = _analysis.RejectionDomains;
-        return written.Owner is null
-            ? !index.Domains.Any(d => d.Declares(written.Variant))
-              && index.AliasRejections.Any(d => d.Declares(written.Variant))
-            : index.AliasRejectionsOf(written.OwnerType!) is { } alias
-              && alias.Declares(written.Variant)
-              && RejectionForms.DeclaredErrorDomainFor(written.OwnerType!, index) is null;
-    }
+    private bool NamesAliasRejection(AstNode form) =>
+        RejectionForms.Resolve(form) is { } written
+        && RejectionHeads.NamesAliasRejection(written, _analysis.RejectionDomains);
 
     private void Target(AstNode form)
     {
@@ -1858,7 +1870,8 @@ internal sealed partial class Typer
                     // refusal (TRULIC2145, raised at the row); a hole here
                     // would stand beneath it and hide it.
                     if (!typer._unpinnedRowValues.Contains(node))
-                        Hole(node, typer._rejectionTargets.Contains(node) || typer._unpinnedRowValues.Contains(typer._root!) ? null : unpinned);
+                        Hole(node, typer._rejectionTargets.Contains(node) && !typer._unclosedHeads.Contains(node)
+                            || typer._unpinnedRowValues.Contains(typer._root!) ? null : unpinned);
                 }
                 // A refused path's value has its slot as context only (BuildSlot).
                 else if (typer._pathValues.Contains(node) && type is not null)
@@ -3421,20 +3434,30 @@ internal sealed partial class Typer
                 var slot = name is null || type is null ? null : _analysis.MemberTypeOf(type, name);
                 if (slot is null && name is not null && fields?.FirstOrDefault(f => f.Name == name) is { } declared)
                     slot = _analysis.BindType(declared.Type);
-                // In a shape's or an entity's construction a path's value has
-                // the field at its end as context only, as in an example
-                // (BuildSlot). A payload keeps its head's slot.
-                if (builds && assignment.Path.Count > 1)
+                // In a shape's, an entity's or a case's construction a path's
+                // value has the field at its end as context only, as in an
+                // example (BuildSlot): the path is refused (TRULIC2010).
+                if (assignment.Path.Count > 1 && (builds ? record : PayloadCase(construct, type)) is { } holder)
                 {
                     typer._pathValues.Add(assignment.Value);
-                    slot = typer.PathSlot(record, assignment.Path);
-                    typer.Source(assignment.Value, FieldSource(record!, assignment.Path));
+                    slot = typer.PathSlot(holder, assignment.Path);
+                    typer.Source(assignment.Value, FieldSource(holder, assignment.Path));
                 }
                 else if (name is not null && type is not null)
                     typer.Source(assignment.Value, $"field '{name}' of '{type.Type.Name}'");
                 Value(assignment.Value, env, slot);
             }
         }
+
+        /// <summary>The case type of the variant a payload construction of
+        /// <paramref name="owner"/> builds, whose fields are its payload read
+        /// where the union is declared; null for any other construction.</summary>
+        private BoundType? PayloadCase(ConstructExpr construct, BoundType? owner) =>
+            owner is not null
+            && _analysis.CaseTypeOf(owner, construct.Type.Name.Split('.')[^1], typer.InjectionScope)
+                is { Identity: BoundTypeIdentity.Case } @case
+                ? @case
+                : null;
 
         /// <summary>The member a call names on a receiver, spelled
         /// <c>x.fold</c> or, over a path, <c>Holder.Sample.Value.fold</c>.</summary>

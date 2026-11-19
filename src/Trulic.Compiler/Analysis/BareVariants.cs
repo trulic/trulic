@@ -77,13 +77,14 @@ internal static class BareVariants
 
         void Visit(AstNode node)
         {
-            // A slotted rejection takes a member of a declared error; an
-            // alias's own rejection keeps its bare spelling (#751).
+            // A slotted rejection takes the case its slot names (a declared
+            // error, or a union no clause closes); an alias's own rejection
+            // keeps its bare spelling (#751).
             var slot = slotted.Contains(node.Location);
             if ((slot || !heads.Contains(node.Location))
                 && TypeChecker.BareVariantSpelling(node) is { } name
                 && Union(node, name, analysis, injection) is { } union
-                && (!slot || union is { IsError: true, IsAliasRejection: false }))
+                && (!slot || union is { IsAliasRejection: false }))
             {
                 var key = TypeChecker.BareVariantNameLocation(node);
                 if (!resolved.ContainsKey(key))

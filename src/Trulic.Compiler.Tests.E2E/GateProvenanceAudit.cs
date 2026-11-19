@@ -1417,6 +1417,11 @@ internal static class GateProvenanceAudit
             ["PathSegmentLoweringTests"] = new(
                 NoClaim, "",
                 "nine fixtures, each its own program run end to end: one per spelling whose path segment needs the identity of its path to lower, and a parameter spelled like a capability. The set of such spellings is IntrinsicReceiverGridTests' claim; these rows take one of each to execution"),
+            ["PayloadCaseGridTests"] = new(
+                StatedUnowned, "TheGrid_HasItsDeclaredSize",
+                "the spelling, owner-name, import-order, slot, payload and kind axes are hand-kept "
+                + "and the cells are their product; each exclusion is named with "
+                + "its reason and count, and a new slot or spelling is not crossed until a value names it"),
             ["PatternPositionGridTests"] = new(
                 StatedUnowned, "TheGrid_IsTheCrossOfItsAxesLessTheOmittedCells",
                 "the position, subject-kind and spelling axes are hand-kept; the cells are "
@@ -1652,6 +1657,10 @@ internal static class GateProvenanceAudit
             ["ShadowedAliasTerminalE2ETests"] = new(
                 NoClaim, "",
                 "one module shape, with the hazard executed on the fixture that emits"),
+            ["SharedCasePayloadTests"] = new(
+                NoClaim, "",
+                "one module with two unions that share their case names, crossing three payload "
+                + "mistakes with two slots, and the whole payload as the control that runs"),
             ["SiblingCallManifestE2ETests"] = new(
                 NoClaim, "",
                 "manifest round-trips over named fixtures, each asserting its row's outcome"),

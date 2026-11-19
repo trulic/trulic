@@ -1582,7 +1582,10 @@ internal static class ExpressionTypes
         {
             return null;
         }
-        return VariantValueBoundType([owner, variant], analysis, value.Location);
+        // A module prefix (`Right.Box.Full`) binds the owner in its module.
+        return VariantValueBoundType(
+            PatternOwnerPrefix(value) is { } prefix ? [.. prefix.Split('.'), owner, variant] : [owner, variant],
+            analysis, value.Location);
     }
 
     private static BoundType? VariantValueBoundType(

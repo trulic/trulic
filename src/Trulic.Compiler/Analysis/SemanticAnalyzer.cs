@@ -550,12 +550,6 @@ public sealed class SemanticAnalyzer
         // colon binder required for single-field `is { … }` expectations
         // (TRULIC2068). Runs on the original AST so positions match the source
         // the `compile fix` migrations rewrite.
-        // First-wins on a duplicate module name (itself reported elsewhere);
-        // ToDictionary would throw on the collision.
-        var modulesByName = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
-        foreach (var m in modules)
-            if (!modulesByName.ContainsKey(m.Name))
-                modulesByName[m.Name] = m;
         // The rewritten tree of an original module, whose analysis holds the
         // typed table this phase reads by place.
         ModuleDecl RewrittenOf(ModuleDecl original)
@@ -566,19 +560,8 @@ public sealed class SemanticAnalyzer
         }
         foreach (var module in modules)
         {
-            // Imported modules make their ≥2-field variants visible; index them
-            // too so a positionally-constructed imported variant is flagged.
-            var imported = module.Imports
-                .Select(i => i.ModulePath)
-                .Distinct(StringComparer.Ordinal)
-                .Where(p => !string.Equals(p, module.Name, StringComparison.Ordinal))
-                .Select(p => modulesByName.TryGetValue(p, out var m) ? m : null)
-                .Where(m => m is not null)
-                .Select(m => m!)
-                .ToList();
             var rewrittenAnalysis = analyses.For(RewrittenOf(module));
-            AddModuleDiagnostics(module.Name, VariantConstructionAnalyzer.Analyze(
-                module, imported, target => VariantConstructionAnalyzer.NamesAVariant(target, rewrittenAnalysis)));
+            AddModuleDiagnostics(module.Name, VariantConstructionAnalyzer.Analyze(module, rewrittenAnalysis));
             // The PROJECT set, for the reason `RejectionRowAnalyzer.Analyze`
             // states; probes/989-injected-member-named-in-its-declaring-module
             // holds it.
