@@ -89,7 +89,7 @@ public abstract record CollectionOperationLookup : global::System.IComparable<Co
     public static readonly CollectionOperationLookup Unknown = new Variants.Unknown();
 
     public static global::Trulic.Runtime.ParseResult<CollectionOperationLookup> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<CollectionOperationLookup> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<CollectionOperationLookup>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<CollectionOperationLookup>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<CollectionOperationLookup> ParseAt(object? input, string path, bool draft)
     {
@@ -104,7 +104,7 @@ public abstract record CollectionOperationLookup : global::System.IComparable<Co
                 string __vp = __TrulicParseSupport.Combine(path, "Found");
                 global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract Value = default!;
                 bool __present_Value = map.TryGetValue("Value", out object? __raw_Value);
-                if (__raw_Value is null) { if (!draft || __present_Value) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Value"), "MissingRequired")); }
+                if (__TrulicParseSupport.IsNull(__raw_Value)) { if (!draft || __present_Value) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Value"), "MissingRequired")); }
                 else
                 {
                     global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract> __r_0 = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract.ParseAt(__raw_Value, __TrulicParseSupport.Combine(__vp, "Value"), draft);

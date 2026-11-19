@@ -93,7 +93,7 @@ public abstract record OverrideEffect : global::System.IComparable<OverrideEffec
     public static OverrideEffect Adjusted(RenderedSeverity severity) => new Variants.Adjusted(severity);
 
     public static global::Trulic.Runtime.ParseResult<OverrideEffect> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<OverrideEffect> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<OverrideEffect>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<OverrideEffect>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<OverrideEffect> ParseAt(object? input, string path, bool draft)
     {
@@ -112,7 +112,7 @@ public abstract record OverrideEffect : global::System.IComparable<OverrideEffec
                 string __vp = __TrulicParseSupport.Combine(path, "Adjusted");
                 global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity Severity = default!;
                 bool __present_Severity = map.TryGetValue("Severity", out object? __raw_Severity);
-                if (__raw_Severity is null) { if (!draft || __present_Severity) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Severity"), "MissingRequired")); }
+                if (__TrulicParseSupport.IsNull(__raw_Severity)) { if (!draft || __present_Severity) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Severity"), "MissingRequired")); }
                 else
                 {
                     global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity> __r_0 = global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.ParseAt(__raw_Severity, __TrulicParseSupport.Combine(__vp, "Severity"), draft);

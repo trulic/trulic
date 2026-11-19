@@ -129,7 +129,7 @@ public abstract record ScalarClass : global::System.IComparable<ScalarClass>
     public static readonly ScalarClass Unclassified = new Variants.Unclassified();
 
     public static global::Trulic.Runtime.ParseResult<ScalarClass> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<ScalarClass> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<ScalarClass>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<ScalarClass>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<ScalarClass> ParseAt(object? input, string path, bool draft)
     {

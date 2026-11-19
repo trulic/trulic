@@ -5,6 +5,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Runtime;
 
 namespace Trulic.Compiler.Tests.E2E;
 
@@ -64,6 +65,32 @@ public class MapFieldJsonE2ETests
         Assert.Equal(KeysJson, written);
         Assert.Equal(parsed, Parse(keys, written));
         Assert.Equal(parsed, JsonSerializer.Deserialize(written, keys));
+    }
+
+    [Fact]
+    public void DraftValidationReusesDecodedStructuredMapKeys()
+    {
+        string[] keys = ["""{"X":1,"Y":2}""", """{"X":2,"Y":2}"""];
+        var support = Compile(Module).GetType("Test.Maps.__TrulicParseSupport", throwOnError: true)!;
+        var decode = support.GetMethod("KeyValue", BindingFlags.NonPublic | BindingFlags.Static)!
+            .CreateDelegate<Func<string, object?>>();
+
+        JsonElement[]? recorded = null;
+        var result = Draft.Parse(keys, (_, _, draft) =>
+        {
+            var decoded = keys.Select(key => Assert.IsType<JsonElement>(decode(new string(key.AsSpan())))).ToArray();
+            if (draft) recorded = decoded;
+            return ParseResult.Success(decoded);
+        });
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(keys, recorded!.Select(element => element.GetRawText()));
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var validated = result.Value.Validate();
+            Assert.True(validated.IsSuccess);
+            Assert.Equal(recorded, validated.Value);
+        }
     }
 
     /// <summary>An optional map that holds none is written as <c>null</c>,

@@ -89,7 +89,7 @@ public abstract record ArgumentLookup : global::System.IComparable<ArgumentLooku
     public static readonly ArgumentLookup Unknown = new Variants.Unknown();
 
     public static global::Trulic.Runtime.ParseResult<ArgumentLookup> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<ArgumentLookup> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<ArgumentLookup>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<ArgumentLookup>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<ArgumentLookup> ParseAt(object? input, string path, bool draft)
     {
@@ -104,7 +104,7 @@ public abstract record ArgumentLookup : global::System.IComparable<ArgumentLooku
                 string __vp = __TrulicParseSupport.Combine(path, "Found");
                 global::Trulic.Runtime.TrulicList<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract> Value = default!;
                 bool __present_Value = map.TryGetValue("Value", out object? __raw_Value);
-                if (__raw_Value is null) { if (!draft || __present_Value) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Value"), "MissingRequired")); }
+                if (__TrulicParseSupport.IsNull(__raw_Value)) { if (!draft || __present_Value) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Value"), "MissingRequired")); }
                 else
                 {
                     if (!__TrulicParseSupport.AsList(__raw_Value, out global::System.Collections.Generic.IReadOnlyList<object?> __list_1)) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Value"), "InvalidFormat"));
@@ -117,7 +117,7 @@ public abstract record ArgumentLookup : global::System.IComparable<ArgumentLooku
                             string __elemPath_1 = __TrulicParseSupport.Index(__TrulicParseSupport.Combine(__vp, "Value"), __i_1);
                             global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract __elem_1 = default!;
                             bool __elemOk_1 = false;
-                            if (__list_1[__i_1] is null) errors.Add(new global::Trulic.Runtime.ParseError(__elemPath_1, "MissingRequired"));
+                            if (__TrulicParseSupport.IsNull(__list_1[__i_1])) errors.Add(new global::Trulic.Runtime.ParseError(__elemPath_1, "MissingRequired"));
                             else
                             {
                                 global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract> __r_2 = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.ParseAt(__list_1[__i_1], __elemPath_1, draft);

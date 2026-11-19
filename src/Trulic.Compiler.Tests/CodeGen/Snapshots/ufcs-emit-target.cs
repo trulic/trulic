@@ -83,12 +83,12 @@ public readonly record struct PositivePoint : global::System.IComparable<Positiv
     public override string ToString() => global::Trulic.Runtime.TrulicRender.Describe(this.Value) ?? "";
 
     public static global::Trulic.Runtime.ParseResult<PositivePoint> Parse(object? input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<PositivePoint> ParseDraft(object? input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<PositivePoint>> ParseDraft(object? input) => global::Trulic.Runtime.Draft.Parse<PositivePoint>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<PositivePoint> ParseAt(object? input, string path, bool draft)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        if (input is null) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<PositivePoint>(errors); }
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<PositivePoint>(errors); }
         global::Trulic.Runtime.ParseResult<global::Test.UfcsEmitTarget.Point> __bv = global::Test.UfcsEmitTarget.Point.ParseAt(input, path, draft);
         if (!__bv.IsSuccess) { foreach (global::Trulic.Runtime.ParseError __e in __bv.Errors) errors.Add(__e); return global::Trulic.Runtime.ParseResult.Failure<PositivePoint>(errors); }
         global::Test.UfcsEmitTarget.Point value = __bv.Value;
@@ -168,7 +168,7 @@ public abstract record Phase : global::System.IComparable<Phase>
     public static readonly Phase Closed = new Variants.Closed();
 
     public static global::Trulic.Runtime.ParseResult<Phase> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<Phase> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<Phase>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<Phase>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<Phase> ParseAt(object? input, string path, bool draft)
     {
@@ -290,7 +290,7 @@ public abstract record Ev : global::System.IComparable<Ev>
     public static Ev Tick(long g) => new Variants.Tick(g);
 
     public static global::Trulic.Runtime.ParseResult<Ev> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<Ev> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<Ev>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<Ev>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<Ev> ParseAt(object? input, string path, bool draft)
     {
@@ -305,7 +305,7 @@ public abstract record Ev : global::System.IComparable<Ev>
                 string __vp = __TrulicParseSupport.Combine(path, "Tick");
                 long G = default!;
                 bool __present_G = map.TryGetValue("G", out object? __raw_G);
-                if (__raw_G is null) { if (!draft || __present_G) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "G"), "MissingRequired")); }
+                if (__TrulicParseSupport.IsNull(__raw_G)) { if (!draft || __present_G) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "G"), "MissingRequired")); }
                 else
                 {
                     if (__TrulicParseSupport.TryLong(__raw_G, out long __v_0)) { G = __v_0; _ = true; }
@@ -469,18 +469,18 @@ public sealed record Point(
 
 
     public static global::Trulic.Runtime.ParseResult<Point> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<Point> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<Point>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<Point>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<Point> ParseAt(object? input, string path, bool draft)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map;
-        if (input is null) map = global::System.Collections.Immutable.ImmutableDictionary<string, object?>.Empty;
+        if (__TrulicParseSupport.IsNull(input)) map = global::System.Collections.Immutable.ImmutableDictionary<string, object?>.Empty;
         else if (!__TrulicParseSupport.AsMap(input, out map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Point>(errors); }
         // X
         long X = default!;
         bool __present_X = map.TryGetValue("X", out object? __raw_X);
-        bool __has_X = __present_X && __raw_X is not null;
+        bool __has_X = __present_X && !__TrulicParseSupport.IsNull(__raw_X);
         if (!__has_X) { if (!draft || __present_X) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "X"), "MissingRequired")); }
         else
         {
@@ -490,7 +490,7 @@ public sealed record Point(
         // Y
         long Y = default!;
         bool __present_Y = map.TryGetValue("Y", out object? __raw_Y);
-        bool __has_Y = __present_Y && __raw_Y is not null;
+        bool __has_Y = __present_Y && !__TrulicParseSupport.IsNull(__raw_Y);
         if (!__has_Y) { if (!draft || __present_Y) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Y"), "MissingRequired")); }
         else
         {
@@ -612,9 +612,7 @@ public sealed record Amount(
         { throw new global::Trulic.Runtime.LandingRejectionException(__kind, __failed); }
     }
 
-    /// <summary>Builds without the guard: a draft may hold a value the checks refuse.</summary>
-    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
-    public static Amount __Unguarded(global::System.Func<Amount> build)
+    private static Amount __Unguarded(global::System.Func<Amount> build)
     {
         __unguarded++;
         try { return build(); }
@@ -640,19 +638,19 @@ public sealed record Amount(
 
 
     public static global::Trulic.Runtime.ParseResult<Amount> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<Amount> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<Amount>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<Amount>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<Amount> ParseAt(object? input, string path, bool draft)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map;
-        if (input is null) map = global::System.Collections.Immutable.ImmutableDictionary<string, object?>.Empty;
+        if (__TrulicParseSupport.IsNull(input)) map = global::System.Collections.Immutable.ImmutableDictionary<string, object?>.Empty;
         else if (!__TrulicParseSupport.AsMap(input, out map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Amount>(errors); }
         // V
         long V = default!;
         bool __ok_V = false;
         bool __present_V = map.TryGetValue("V", out object? __raw_V);
-        bool __has_V = __present_V && __raw_V is not null;
+        bool __has_V = __present_V && !__TrulicParseSupport.IsNull(__raw_V);
         if (!__has_V) { if (!draft || __present_V) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "V"), "MissingRequired")); }
         else
         {
@@ -736,18 +734,18 @@ public sealed record Crate(
 
 
     public static global::Trulic.Runtime.ParseResult<Crate> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<Crate> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<Crate>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<Crate>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<Crate> ParseAt(object? input, string path, bool draft)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map;
-        if (input is null) map = global::System.Collections.Immutable.ImmutableDictionary<string, object?>.Empty;
+        if (__TrulicParseSupport.IsNull(input)) map = global::System.Collections.Immutable.ImmutableDictionary<string, object?>.Empty;
         else if (!__TrulicParseSupport.AsMap(input, out map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Crate>(errors); }
         // Stage
         global::Test.UfcsEmitTarget.Phase Stage = default!;
         bool __present_Stage = map.TryGetValue("Stage", out object? __raw_Stage);
-        bool __has_Stage = __present_Stage && __raw_Stage is not null;
+        bool __has_Stage = __present_Stage && !__TrulicParseSupport.IsNull(__raw_Stage);
         if (!__has_Stage) { if (!draft || __present_Stage) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Stage"), "MissingRequired")); }
         else
         {
@@ -758,7 +756,7 @@ public sealed record Crate(
         // V
         long V = default!;
         bool __present_V = map.TryGetValue("V", out object? __raw_V);
-        bool __has_V = __present_V && __raw_V is not null;
+        bool __has_V = __present_V && !__TrulicParseSupport.IsNull(__raw_V);
         if (!__has_V) { if (!draft || __present_V) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "V"), "MissingRequired")); }
         else
         {
@@ -865,18 +863,18 @@ public sealed record Counter(
     }
 
     public static global::Trulic.Runtime.ParseResult<Counter> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<Counter> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<Counter>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<Counter>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<Counter> ParseAt(object? input, string path, bool draft)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map;
-        if (input is null) map = global::System.Collections.Immutable.ImmutableDictionary<string, object?>.Empty;
+        if (__TrulicParseSupport.IsNull(input)) map = global::System.Collections.Immutable.ImmutableDictionary<string, object?>.Empty;
         else if (!__TrulicParseSupport.AsMap(input, out map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Counter>(errors); }
         // Total
         long Total = default!;
         bool __present_Total = map.TryGetValue("Total", out object? __raw_Total);
-        bool __has_Total = __present_Total && __raw_Total is not null;
+        bool __has_Total = __present_Total && !__TrulicParseSupport.IsNull(__raw_Total);
         if (!__has_Total) { if (!draft || __present_Total) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Total"), "MissingRequired")); }
         else
         {
@@ -1092,18 +1090,26 @@ internal static class __TrulicParseSupport
     // A map key that is a shape or a union is the JSON text of its
     // value; a text that is no JSON stays a string, which its parser
     // refuses as InvalidFormat.
-    internal static object? KeyValue(string key)
-    {
-        try
+    internal static object? KeyValue(string key) =>
+        Unwrap(global::Trulic.Runtime.Draft.ReadKey(key, static (string text) =>
         {
-            using (global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.Parse(key))
-                return Unwrap(document.RootElement.Clone());
-        }
-        catch (global::System.Text.Json.JsonException)
-        {
-            return key;
-        }
-    }
+            try
+            {
+                using (global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.Parse(text))
+                    return document.RootElement.Clone();
+            }
+            catch (global::System.Text.Json.JsonException)
+            {
+                return text;
+            }
+        }));
+
+    private static global::System.Text.Json.JsonElement ReadJson(object raw) =>
+        global::Trulic.Runtime.Draft.Retain<global::System.Text.Json.JsonElement>((global::System.Text.Json.JsonElement)raw,
+            static (global::System.Text.Json.JsonElement value) => value.ValueKind == global::System.Text.Json.JsonValueKind.Undefined ? value : value.Clone());
+
+    internal static bool IsNull(object? raw) => raw is null || (raw is global::System.Text.Json.JsonElement
+        && ReadJson(raw).ValueKind is global::System.Text.Json.JsonValueKind.Null or global::System.Text.Json.JsonValueKind.Undefined);
 
     internal static bool AsMap(object? raw, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)
     {
@@ -1125,7 +1131,7 @@ internal static class __TrulicParseSupport
             map = copy; return true;
         }
         // global::System.Text.Json object: project its properties into a boxed map.
-        if (raw is global::System.Text.Json.JsonElement jo && jo.ValueKind == global::System.Text.Json.JsonValueKind.Object)
+        if (raw is global::System.Text.Json.JsonElement && ReadJson(raw) is { ValueKind: global::System.Text.Json.JsonValueKind.Object } jo)
         {
             global::System.Collections.Generic.Dictionary<string, object?> copy = new global::System.Collections.Generic.Dictionary<string, object?>();
             foreach (global::System.Text.Json.JsonProperty prop in jo.EnumerateObject()) copy[prop.Name] = Unwrap(prop.Value);
@@ -1140,7 +1146,8 @@ internal static class __TrulicParseSupport
     // as JsonElement for AsMap/AsList to recurse into.
     internal static object? Unwrap(object? raw)
     {
-        if (raw is not global::System.Text.Json.JsonElement je) return raw;
+        if (raw is not global::System.Text.Json.JsonElement) return raw;
+        global::System.Text.Json.JsonElement je = ReadJson(raw);
         switch (je.ValueKind)
         {
             case global::System.Text.Json.JsonValueKind.String: return je.GetString();
@@ -1158,8 +1165,9 @@ internal static class __TrulicParseSupport
     {
         if (raw is global::System.Collections.Generic.IReadOnlyList<object?> rl) { list = rl; return true; }
         // global::System.Text.Json array: project its elements (scalars boxed).
-        if (raw is global::System.Text.Json.JsonElement je)
+        if (raw is global::System.Text.Json.JsonElement)
         {
+            global::System.Text.Json.JsonElement je = ReadJson(raw);
             if (je.ValueKind != global::System.Text.Json.JsonValueKind.Array) { list = global::System.Array.Empty<object?>(); return false; }
             global::System.Collections.Generic.List<object?> jl = new global::System.Collections.Generic.List<object?>();
             foreach (global::System.Text.Json.JsonElement __el in je.EnumerateArray()) jl.Add(Unwrap(__el));
@@ -1170,9 +1178,13 @@ internal static class __TrulicParseSupport
         if (raw is string || raw is global::System.Collections.IDictionary || raw is byte[]) { list = global::System.Array.Empty<object?>(); return false; }
         if (raw is global::System.Collections.IEnumerable e)
         {
-            global::System.Collections.Generic.List<object?> tmp = new global::System.Collections.Generic.List<object?>();
-            foreach (object? x in e) tmp.Add(x);
-            list = tmp; return true;
+            list = global::Trulic.Runtime.Draft.Read<global::System.Collections.Generic.List<object?>>(e, static (object input) =>
+            {
+                global::System.Collections.Generic.List<object?> items = new global::System.Collections.Generic.List<object?>();
+                foreach (object? item in (global::System.Collections.IEnumerable)input) items.Add(item);
+                return items;
+            });
+            return true;
         }
         list = global::System.Array.Empty<object?>(); return false;
     }

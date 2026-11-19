@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using System.Text.Json;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.Analysis;
@@ -82,12 +83,6 @@ public sealed class BoundaryParserEquivalenceTests
         return (isSuccess, errors);
     }
 
-    /// <summary>
-    /// Invokes the generated <c>Parse</c> / <c>ParseDraft</c> and also returns
-    /// the parsed <c>Value</c> (null on failure), so a test can hand a
-    /// draft-parsed value to the record's fail-fast guard and pin the
-    /// draft-vs-guard divergence (#379).
-    /// </summary>
     private static (bool IsSuccess, IReadOnlyList<ParseError> Errors, object? Value) ParseWithValue(
         string typeName, IReadOnlyDictionary<string, object?> input, bool draft = false)
     {
@@ -95,7 +90,11 @@ public sealed class BoundaryParserEquivalenceTests
             ?? throw new InvalidOperationException($"{typeName} not emitted");
         var method = type.GetMethod(draft ? "ParseDraft" : "Parse", BindingFlags.Public | BindingFlags.Static)
             ?? throw new InvalidOperationException($"{typeName}.{(draft ? "ParseDraft" : "Parse")} not found");
-        var result = method.Invoke(null, new object?[] { input })!;
+        return ReadResult(method.Invoke(null, [input])!);
+    }
+
+    private static (bool IsSuccess, IReadOnlyList<ParseError> Errors, object? Value) ReadResult(object result)
+    {
         var isSuccess = (bool)result.GetType().GetProperty("IsSuccess")!.GetValue(result)!;
         var errorsObj = result.GetType().GetProperty("Errors")!.GetValue(result)!;
         var errors = ((IEnumerable)errorsObj).Cast<ParseError>().ToList();
@@ -103,22 +102,8 @@ public sealed class BoundaryParserEquivalenceTests
         return (isSuccess, errors, value);
     }
 
-    /// <summary>Re-runs the record's fail-fast guard over <paramref name="value"/>
-    /// (§3.6), returning the message of the check that failed, or null.</summary>
-    private static string? Guard(object value)
-    {
-        var method = value.GetType().GetMethod("__Rechecked", BindingFlags.Public | BindingFlags.Instance)
-            ?? throw new InvalidOperationException("__Rechecked not found");
-        try
-        {
-            method.Invoke(value, null);
-            return null;
-        }
-        catch (TargetInvocationException e) when (e.InnerException is RecordValidationException failed)
-        {
-            return failed.Error.Message;
-        }
-    }
+    private static (bool IsSuccess, IReadOnlyList<ParseError> Errors, object? Value) ValidateDraft(object draft) =>
+        ReadResult(draft.GetType().GetMethod(nameof(Draft<object>.Validate))!.Invoke(draft, null)!);
 
     /// <summary>Reads the boolean <c>Option&lt;string&gt;.IsNone</c> of the parsed Order's <c>Memo</c>.</summary>
     private static bool MemoIsNone(object order)
@@ -276,44 +261,143 @@ public sealed class BoundaryParserEquivalenceTests
         Assert.Equal("InvalidEmail", only.Code);
     }
 
-    // -------------------------------------------------------------------------
-    // #379: ParseDraft-vs-Validate divergence, and null-vs-absent for Option
-    // -------------------------------------------------------------------------
-
     [Fact]
-    public void ParseDraftSuccess_DoesNotImply_ValidateSuccess()
+    public void ValidateDraft_AccumulatesTheSameErrorsAsFullParse()
     {
-        // A partial value: Subtotal/Total present and individually valid, every
-        // other required field absent. Draft defers completeness (the absent
-        // required fields) and the cross-field Total >= Subtotal invariant, so
-        // ParseDraft accepts it — but that success is NOT the guard's guarantee.
-        var partial = new Dictionary<string, object?> { ["Subtotal"] = 100m, ["Total"] = 10m };
+        var partial = new Dictionary<string, object?>
+        {
+            ["Subtotal"] = 100m,
+            ["Total"] = 10m,
+            ["Items"] = new object?[] { new Dictionary<string, object?> { ["Sku"] = "SKU-1" } },
+            ["Pay"] = new Dictionary<string, object?> { ["$type"] = "Card" },
+        };
 
         var (draftOk, draftErrors, draftValue) = ParseWithValue("Order", partial, draft: true);
         Assert.True(draftOk, "ParseDraft should accept the partial value: " + string.Join("; ", draftErrors));
         Assert.Empty(draftErrors);
         Assert.NotNull(draftValue);
 
-        // Divergence, completeness half: full Parse of the same input rejects it,
-        // reporting the deferred MissingRequired for every absent required field
-        // (declaration order) followed by the now-enforced cross-field violation.
         var (fullOk, fullErrors, _) = ParseWithValue("Order", partial, draft: false);
+        var (validated, validationErrors, _) = ValidateDraft(draftValue!);
         Assert.False(fullOk);
+        Assert.False(validated);
+        Assert.Equal(fullErrors, validationErrors);
         Assert.Equal(
             new[]
             {
                 ("Email", "MissingRequired"),
                 ("Contact", "MissingRequired"),
-                ("Items", "MissingRequired"),
+                ("Items[0].Quantity", "MissingRequired"),
                 ("Tags", "MissingRequired"),
-                ("Pay", "MissingRequired"),
+                ("Pay.Card.Number", "MissingRequired"),
                 ("", "Custom:InvalidTotal"),
             },
             fullErrors.Select(e => (e.Path, e.Code)).ToArray());
+    }
 
-        // Divergence, cross-field half: the value ParseDraft accepted fails the
-        // record's fail-fast guard on the deferred invariant.
-        Assert.Equal("Total cannot be less than subtotal", Guard(draftValue!));
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ValidateDraft_ReturnsTheSameValueAsFullParse(bool includeOptionalNull)
+    {
+        var input = ValidOrder();
+        if (includeOptionalNull) input["Memo"] = null;
+
+        var (draftOk, draftErrors, draft) = ParseWithValue("Order", input, draft: true);
+        Assert.True(draftOk);
+        Assert.Empty(draftErrors);
+
+        var (fullOk, fullErrors, fullValue) = ParseWithValue("Order", input);
+        var (validated, validationErrors, value) = ValidateDraft(draft!);
+        Assert.True(fullOk);
+        Assert.True(validated);
+        Assert.Empty(fullErrors);
+        Assert.Empty(validationErrors);
+        Assert.Equal(fullValue, value);
+        Assert.True(MemoIsNone(value!));
+    }
+
+    [Fact]
+    public void ValidateDraft_ReusesTheItemsReadFromAOnePassSequence()
+    {
+        var original = ValidOrder();
+        var full = ParseWithValue("Order", original);
+        Assert.True(full.IsSuccess);
+
+        var input = ValidOrder();
+        var queue = new Queue<object?>((List<object?>)input["Items"]!);
+        input["Items"] = Consume();
+        IEnumerable<object?> Consume()
+        {
+            while (queue.TryDequeue(out var item)) yield return item;
+        }
+
+        var draft = ParseWithValue("Order", input, draft: true);
+        Assert.True(draft.IsSuccess);
+        Assert.Empty(queue);
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var validated = ValidateDraft(draft.Value!);
+            Assert.True(validated.IsSuccess);
+            Assert.Empty(validated.Errors);
+            Assert.Equal(full.Value, validated.Value);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ValidateDraft_RetainsTheJsonValuesItReads(bool projectDictionaryValues)
+    {
+        var input = ValidOrder();
+
+        object? fullValue;
+        object? draft;
+        using (var document = JsonDocument.Parse("""{"Phone":"555","Note":"vip"}"""))
+        using (var jsonString = JsonDocument.Parse("\"a@b.com\""))
+        {
+            var contact = document.RootElement;
+            input["Contact"] = projectDictionaryValues
+                ? new Dictionary<string, JsonElement>
+                {
+                    ["Phone"] = contact.GetProperty("Phone"),
+                    ["Note"] = contact.GetProperty("Note"),
+                }
+                : contact;
+            input["Email"] = jsonString.RootElement;
+            var full = ParseWithValue("Order", input);
+            Assert.True(full.IsSuccess);
+            Assert.Empty(full.Errors);
+            fullValue = full.Value;
+            var result = ParseWithValue("Order", input, draft: true);
+            Assert.True(result.IsSuccess);
+            draft = result.Value;
+        }
+
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var validated = ValidateDraft(draft!);
+            Assert.True(validated.IsSuccess);
+            Assert.Empty(validated.Errors);
+            Assert.Equal(fullValue, validated.Value);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DraftInspection_DistinguishesAbsentRequiredNumberFromZero(bool supplyZero)
+    {
+        var input = new Dictionary<string, object?>();
+        if (supplyZero) input["Subtotal"] = 0m;
+
+        var (ok, errors, draft) = ParseWithValue("Order", input, draft: true);
+        Assert.True(ok);
+        Assert.Empty(errors);
+        var fields = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(
+            draft!.GetType().GetProperty(nameof(Draft<object>.Input))!.GetValue(draft));
+        Assert.Equal(supplyZero, fields.TryGetValue("Subtotal", out var subtotal));
+        Assert.Equal(supplyZero ? (object)0m : null, subtotal);
     }
 
     [Fact]
@@ -336,19 +420,40 @@ public sealed class BoundaryParserEquivalenceTests
         Assert.True(MemoIsNone(valAbsent!));
     }
 
-    [Fact]
-    public void RequiredField_ExplicitNull_InDraft_IsReported()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RequiredField_ExplicitNull_InDraft_IsReported(bool json)
     {
         // #379 tightening: an explicit null on a REQUIRED field is an
         // affirmatively-sent invalid value, reported even in draft mode. Every
         // other required field here is absent, so draft defers all of them —
         // leaving exactly the explicit-null Email.
-        var (ok, errors, _) = ParseWithValue(
-            "Order", new Dictionary<string, object?> { ["Email"] = null }, draft: true);
+        using var document = JsonDocument.Parse("null");
+        var (ok, errors, _) = ParseWithValue("Order", new Dictionary<string, object?>
+        {
+            ["Email"] = json ? document.RootElement : null,
+        }, draft: true);
         Assert.False(ok);
         var only = Assert.Single(errors);
         Assert.Equal("Email", only.Path);
         Assert.Equal("MissingRequired", only.Code);
+    }
+
+    [Fact]
+    public void OptionalField_BoxedJsonNull_ValidatesToNone()
+    {
+        var input = ValidOrder();
+        using var document = JsonDocument.Parse("null");
+        input["Memo"] = document.RootElement;
+        var result = ParseWithValue("Order", input, draft: true);
+        Assert.True(result.IsSuccess);
+        Assert.Empty(result.Errors);
+
+        var validated = ValidateDraft(result.Value!);
+        Assert.True(validated.IsSuccess);
+        Assert.Empty(validated.Errors);
+        Assert.True(MemoIsNone(validated.Value!));
     }
 
     [Fact]

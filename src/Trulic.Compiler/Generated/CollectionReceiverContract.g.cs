@@ -123,7 +123,7 @@ public abstract record CollectionReceiverContract : global::System.IComparable<C
     public static readonly CollectionReceiverContract SequenceReceiver = new Variants.SequenceReceiver();
 
     public static global::Trulic.Runtime.ParseResult<CollectionReceiverContract> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<CollectionReceiverContract> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<CollectionReceiverContract>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<CollectionReceiverContract>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<CollectionReceiverContract> ParseAt(object? input, string path, bool draft)
     {

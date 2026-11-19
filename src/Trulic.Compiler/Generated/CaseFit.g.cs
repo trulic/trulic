@@ -108,7 +108,7 @@ public abstract record CaseFit : global::System.IComparable<CaseFit>
     public static readonly CaseFit NoCase = new Variants.NoCase();
 
     public static global::Trulic.Runtime.ParseResult<CaseFit> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<CaseFit> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<CaseFit>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<CaseFit>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<CaseFit> ParseAt(object? input, string path, bool draft)
     {
