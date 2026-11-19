@@ -81,14 +81,10 @@ internal static class MutationGate
         var baselineResult = MutationBaseline.From(run, system.Config, system.Directory, skipFailedDeclarations: true);
         if (baselineResult.IsError)
         {
-            if (updateBaseline)
-            {
-                AnsiConsole.MarkupLine(
-                    $"[red]Error:[/] {BaselineFileName} not written: {Markup.Escape(baselineResult.Error.Reason)}.");
-                return new MutationGateResult(1, null);
-            }
-            AnsiConsole.MarkupLine(
-                $"[yellow]Mutation analysis skipped — {Markup.Escape(baselineResult.Error.Reason)}.[/]");
+            var reason = Markup.Escape(baselineResult.Error.Reason);
+            AnsiConsole.MarkupLine(updateBaseline
+                ? $"[red]Error:[/] {BaselineFileName} not written: {reason}."
+                : $"[yellow]Mutation analysis skipped — {reason}.[/]");
             return new MutationGateResult(1, null);
         }
 
@@ -210,10 +206,10 @@ internal static class MutationGate
         MutationResults.Record(system.Directory, evidence, diagnostics);
         var declarations = report.Variants.Select(result => (result.Variant.TargetFqn, result.Variant.SubjectKind)).Distinct().Count();
         var skipped = baseline.SkippedTargets.Count > 0 ? $"; {baseline.SkippedTargets.Count} declaration(s) skipped because their rows failed" : "";
-        var comparison = baselineExists switch
+        var comparison = stored.Count switch
         {
-            true when stored.Count > 0 => $" (against {BaselineFileName})",
-            false when !updateBaseline => " (use --update-baseline to record a baseline)",
+            > 0 => $" (against {BaselineFileName})",
+            0 when !baselineExists && !updateBaseline => " (use --update-baseline to record a baseline)",
             _ => "",
         };
         AnsiConsole.MarkupLine($"Mutation: {report.Variants.Count} variant(s) from {declarations} changed declaration(s) with variants{comparison}, "

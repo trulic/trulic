@@ -631,18 +631,6 @@ internal sealed class MutationRunner : IMutationRunner
                 outcome, ProofTierDistinguishes(baseline, substituted, moduleIndex, variant, cancellationToken));
         }
 
-        return ApplyEquivalence(
-            baseline, moduleIndex, variant, options, ref outcome, cancellationToken);
-    }
-
-    private EquivalenceAssessment? ApplyEquivalence(
-        MutationBaseline baseline,
-        int moduleIndex,
-        MutationVariant variant,
-        MutationRunOptions options,
-        ref Policy.MutationOutcome outcome,
-        CancellationToken cancellationToken)
-    {
         if (!options.CheckEquivalence
             || outcome is not Policy.MutationOutcome.Variants.Indistinguishable)
         {

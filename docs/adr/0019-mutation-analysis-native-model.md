@@ -104,8 +104,7 @@ the four-state verification model. This ADR records the native re-derivation.
 > The baseline (current schema 0.4)
 > names the catalog version that measured it. Another catalog mutates every
 > declaration. Only `--update-baseline` writes the file, so a plain build
-> measures again until the new catalog is recorded. The #1445 amendment
-> applies the same rule when the file is absent. A
+> measures again until the new catalog is recorded. A
 > transposition declines when the body binds either name again, and when it
 > reads the pair symmetrically, up to the order of the operands of `==`, `!=`,
 > and of `+` and `*` over numbers whose operands call nothing, and the two
