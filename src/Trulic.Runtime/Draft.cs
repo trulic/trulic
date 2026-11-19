@@ -120,7 +120,7 @@ public static class Draft
             if (_keys is { } keys && keys.TryGetValue(key, out var previous)) return previous;
 
             var value = decode(key);
-            if (_positions is null) (_keys ??= new(StringComparer.Ordinal)).Add(key, value);
+            if (_positions is null) (_keys ??= new()).Add(key, value);
             return value;
         }
     }
