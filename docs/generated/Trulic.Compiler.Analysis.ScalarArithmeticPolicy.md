@@ -31,7 +31,7 @@ are numbers.
 | `"Rational"` | `NumericWidth.Real` | ["numeric widths", row 3](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/WidthOf/verify/1/row/3) |
 | `_` | `NumericWidth.NotNumeric` | ["numeric names", row 3](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/IsNumeric/verify/1/row/3), ["duration factor", row 3](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/ScaledDuration/verify/1/row/3), ["temporal arithmetic", row 16](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/16), ["numeric widths", row 4](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/WidthOf/verify/1/row/4), ["numeric widths", row 5](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/WidthOf/verify/1/row/5) |
 
-**Called by:** [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsNumeric](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/49734e756d65726963), [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScaledDuration](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/5363616c65644475726174696f6e)
+**Called by Trulic functions:** [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsNumeric](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/49734e756d65726963), [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScaledDuration](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/5363616c65644475726174696f6e)
 
 **Verified behaviors:**
 
@@ -89,7 +89,7 @@ analyzers that read them and the row rule ask one set (#908).
 | `">="` | `true` | ["ordering operators", row 4](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/IsOrderingOperator/verify/1/row/4), ["numeric arithmetic", row 9](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/9), ["temporal arithmetic", row 9](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/9), ["text arithmetic", row 3](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TextResult/verify/1/row/3) |
 | `_` | `false` | ["ordering operators", row 5](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/IsOrderingOperator/verify/1/row/5), ["ordering operators", row 6](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/IsOrderingOperator/verify/1/row/6), ["numeric arithmetic", row 10](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/10), ["ordering result", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/OrderingResult/verify/1/row/2), ["temporal arithmetic", row 12](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/12), ["temporal arithmetic", row 13](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/13), ["temporal arithmetic", row 14](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/14), ["temporal arithmetic", row 18](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/18), ["temporal arithmetic", row 19](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/19), ["text arithmetic", row 4](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TextResult/verify/1/row/4), ["text arithmetic", row 5](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TextResult/verify/1/row/5), ["timeline order result", row 4](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TimelineOrderResult/verify/1/row/4) |
 
-**Called by:** [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrderingResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/4f72646572696e67526573756c74), [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/54696d656c696e654f72646572526573756c74)
+**Called by Trulic functions:** [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrderingResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/4f72646572696e67526573756c74), [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/54696d656c696e654f72646572526573756c74)
 
 **Verified behaviors:**
 
@@ -164,7 +164,7 @@ The type a sum, difference or product over two numbers denotes.
 
 </details>
 
-**Called by:** [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/4e756d65726963526573756c74)
+**Called by Trulic functions:** [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/4e756d65726963526573756c74)
 
 **Verified behaviors:**
 
@@ -200,7 +200,7 @@ Boolean for an ordering, refused for every other operator.
 
 **Calls:** [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsOrderingOperator](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/49734f72646572696e674f70657261746f72)
 
-**Called by:** [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/4e756d65726963526573756c74), [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TextResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/54657874526573756c74)
+**Called by Trulic functions:** [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/4e756d65726963526573756c74), [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TextResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/54657874526573756c74)
 
 **Verified behaviors:**
 
@@ -269,7 +269,7 @@ no date (#798).
 | `"LocalDateTime"` | `true` | ["timeline order", row 5](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/OrdersOnTimeline/verify/1/row/5) |
 | `_` | `false` | ["timeline order", row 6](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/OrdersOnTimeline/verify/1/row/6), ["timeline order", row 7](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/OrdersOnTimeline/verify/1/row/7), ["temporal arithmetic", row 11](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/11), ["timeline order result", row 3](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TimelineOrderResult/verify/1/row/3) |
 
-**Called by:** [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/54696d656c696e654f72646572526573756c74)
+**Called by Trulic functions:** [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/54696d656c696e654f72646572526573756c74)
 
 **Verified behaviors:**
 
@@ -370,7 +370,7 @@ decision-table encoder cannot read refuses its reachability claims (#751).
 
 **Calls:** [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsOrderingOperator](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/49734f72646572696e674f70657261746f72), [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrdersOnTimeline](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/4f72646572734f6e54696d656c696e65)
 
-**Called by:** [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/54656d706f72616c526573756c74)
+**Called by Trulic functions:** [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/54656d706f72616c526573756c74)
 
 **Verified behaviors:**
 
@@ -400,7 +400,7 @@ round, and the language names no rounding mode there.
 
 **Calls:** [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.WidthOf](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/57696474684f66)
 
-**Called by:** [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/54656d706f72616c526573756c74)
+**Called by Trulic functions:** [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/54656d706f72616c526573756c74)
 
 **Verified behaviors:**
 

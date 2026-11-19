@@ -18,7 +18,7 @@ public sealed record DocDeclarationLinks(
     IReadOnlyList<string> UsedBy,
     [property: Description("Direct accessible declared function calls, including own checks; excludes construction and verify-row calls. Empty for a non-function or sink.")]
     IReadOnlyList<DocDeclarationTarget> Calls,
-    [property: Description("Static inverse of Calls, including local callers. Distinct from measured caller-credit rows.")]
+    [property: Description("Called by Trulic functions: static inverse of Calls, including local callers; excludes host callers. Distinct from measured caller-credit rows.")]
     IReadOnlyList<DocDeclarationTarget> CalledBy,
     [property: Description("Displayed type spellings and ordered linkable parts, sorted by spelling. Punctuation, built-ins, type parameters and unresolved names have no target.")]
     IReadOnlyList<DocTypeText> Types);

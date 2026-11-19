@@ -231,7 +231,7 @@ The badge of a verify block's outcome in the docs (#407).
 | `Unverified` | `ClaimBadge.Unverified` | ["Doc badge per state", row 3](Trulic.Verification.VerificationPolicy.md#/functions/DocBadge/verify/1/row/3), ["Forall badge per state", row 5](Trulic.Verification.VerificationPolicy.md#/functions/ForallDocBadge/verify/1/row/5), ["Forall badge per state", row 6](Trulic.Verification.VerificationPolicy.md#/functions/ForallDocBadge/verify/1/row/6) |
 | `Refused` | `ClaimBadge.Refused` | ["Doc badge per state", row 4](Trulic.Verification.VerificationPolicy.md#/functions/DocBadge/verify/1/row/4), ["Forall badge per state", row 7](Trulic.Verification.VerificationPolicy.md#/functions/ForallDocBadge/verify/1/row/7), ["Forall badge per state", row 8](Trulic.Verification.VerificationPolicy.md#/functions/ForallDocBadge/verify/1/row/8) |
 
-**Called by:** [Trulic.Verification.VerificationPolicy.ForallDocBadge](Trulic.Verification.VerificationPolicy.md#/declarations/function/466f72616c6c446f634261646765)
+**Called by Trulic functions:** [Trulic.Verification.VerificationPolicy.ForallDocBadge](Trulic.Verification.VerificationPolicy.md#/declarations/function/466f72616c6c446f634261646765)
 
 **Verified behaviors:**
 
@@ -295,7 +295,7 @@ block-level status: failed > unverified > refused > verified.
 | `Refused` | `1` | ["Precedence ranks", row 3](Trulic.Verification.VerificationPolicy.md#/functions/SeverityRank/verify/1/row/3), ["Worst outcome wins", row 2](Trulic.Verification.VerificationPolicy.md#/functions/WorstOf/verify/1/row/2), ["Worst outcome wins", row 3](Trulic.Verification.VerificationPolicy.md#/functions/WorstOf/verify/1/row/3) |
 | `Verified` | `0` | ["Precedence ranks", row 4](Trulic.Verification.VerificationPolicy.md#/functions/SeverityRank/verify/1/row/4), ["Worst outcome wins", row 1](Trulic.Verification.VerificationPolicy.md#/functions/WorstOf/verify/1/row/1), ["Worst outcome wins", row 3](Trulic.Verification.VerificationPolicy.md#/functions/WorstOf/verify/1/row/3), ["Worst outcome wins", row 4](Trulic.Verification.VerificationPolicy.md#/functions/WorstOf/verify/1/row/4) |
 
-**Called by:** [Trulic.Verification.VerificationPolicy.WorstOf](Trulic.Verification.VerificationPolicy.md#/declarations/function/576f7273744f66)
+**Called by Trulic functions:** [Trulic.Verification.VerificationPolicy.WorstOf](Trulic.Verification.VerificationPolicy.md#/declarations/function/576f7273744f66)
 
 **Verified behaviors:**
 
@@ -598,7 +598,7 @@ so it counts only when `"sampled"` is opted in too.
 
 </details>
 
-**Called by:** [Trulic.Verification.VerificationPolicy.VerifyExitCode](Trulic.Verification.VerificationPolicy.md#/declarations/function/56657269667945786974436f6465)
+**Called by Trulic functions:** [Trulic.Verification.VerificationPolicy.VerifyExitCode](Trulic.Verification.VerificationPolicy.md#/declarations/function/56657269667945786974436f6465)
 
 **Verified behaviors:**
 

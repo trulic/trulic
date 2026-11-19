@@ -198,7 +198,7 @@ DECISION (minor unit): cents — `unitsPerMajor` 100.0 and `minorUnit`
 
 </details>
 
-**Called by:** [Patterns.Money.AllocateEvenly](Patterns.Money.md#/declarations/function/416c6c6f636174654576656e6c79), [Patterns.Money.AllocationDrift](Patterns.Money.md#/declarations/function/416c6c6f636174696f6e4472696674)
+**Called by Trulic functions:** [Patterns.Money.AllocateEvenly](Patterns.Money.md#/declarations/function/416c6c6f636174654576656e6c79), [Patterns.Money.AllocationDrift](Patterns.Money.md#/declarations/function/416c6c6f636174696f6e4472696674)
 
 **Verified behaviors:**
 

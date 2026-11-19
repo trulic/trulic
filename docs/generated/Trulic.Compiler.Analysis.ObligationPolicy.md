@@ -26,7 +26,7 @@ none for a private one.
 
 **Rule:** `if (isPublic) { 1 } else { 0 }`
 
-**Called by:** [Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/4a756467654f776e526f7773)
+**Called by Trulic functions:** [Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/4a756467654f776e526f7773)
 
 **Verified behaviors:**
 

@@ -453,7 +453,7 @@ public static class DocumentationMarkdownEmitter
                         $"[{t.Module}.{t.Name}]({t.Module}.md#{t.Anchor})"))).Append("\n\n");
             }
             Write("Calls", links.Calls);
-            Write("Called by", links.CalledBy);
+            Write("Called by Trulic functions", links.CalledBy);
         }
 
         public string Type(string spelling)

@@ -262,7 +262,7 @@ public class TrustReportTests
 
             **Used by:** [Test.Domain](Test.Domain.md)
 
-            **Called by:** [Test.Domain.Signed](Test.Domain.md#/declarations/function/5369676e6564)
+            **Called by Trulic functions:** [Test.Domain.Signed](Test.Domain.md#/declarations/function/5369676e6564)
 
             <a id="/declarations/function/526177"></a>
 
@@ -272,7 +272,7 @@ public class TrustReportTests
 
             **Used by:** [Test.Domain](Test.Domain.md)
 
-            **Called by:** [Test.Domain.Both](Test.Domain.md#/declarations/function/426f7468), [Test.Domain.Unsigned](Test.Domain.md#/declarations/function/556e7369676e6564)
+            **Called by Trulic functions:** [Test.Domain.Both](Test.Domain.md#/declarations/function/426f7468), [Test.Domain.Unsigned](Test.Domain.md#/declarations/function/556e7369676e6564)
 
             ## Trust
 

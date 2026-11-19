@@ -109,7 +109,7 @@ order with {
 
 **Used by:** [Examples.EventsAndProjections](Examples.EventsAndProjections.md)
 
-**Called by:** [Examples.EventsAndProjections.DiscountedTotal](Examples.EventsAndProjections.md#/declarations/function/446973636f756e746564546f74616c)
+**Called by Trulic functions:** [Examples.EventsAndProjections.DiscountedTotal](Examples.EventsAndProjections.md#/declarations/function/446973636f756e746564546f74616c)
 
 **Verified behaviors:**
 

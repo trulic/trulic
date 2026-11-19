@@ -31,7 +31,7 @@ Whether the host can name the emitted declaration.
 
 **Rule:** `value == DeclarationVisibility.Public`
 
-**Called by:** [Trulic.Compiler.Analysis.VisibilityPolicy.CSharpAccessibility](Trulic.Compiler.Analysis.VisibilityPolicy.md#/declarations/function/4353686172704163636573736962696c697479)
+**Called by Trulic functions:** [Trulic.Compiler.Analysis.VisibilityPolicy.CSharpAccessibility](Trulic.Compiler.Analysis.VisibilityPolicy.md#/declarations/function/4353686172704163636573736962696c697479)
 
 **Verified behaviors:**
 

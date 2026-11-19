@@ -10,6 +10,66 @@ namespace Trulic.Compiler.Tests.CodeGen;
 
 public class DocumentationJsonEmitterTests
 {
+    private static DocSystem CallerCollisionModel(bool reverse)
+    {
+        var imports = reverse ? "import Retry\nimport Timing as T" : "import Timing as T\nimport Retry";
+        var modules = new[] {
+            "module Timing\npure Decide(n: Integer): Boolean verify \"positive\" { (1) == true } { return n > 0; }",
+            "module Retry\npure Decide(n: Integer): Boolean verify \"retry\" { (1) == false } { return n < 0; }",
+            $"module Publication\n{imports}\npure Plan(n: Integer): Boolean verify \"publish\" {{ (1) == true }} {{ return T.Decide(n); }}"
+        }.Select(TrulicParser.Parse).ToList();
+        Assert.Equal(["TRULIC2082"], SemanticAnalyzer.Analyze(modules).Diagnostics.Select(d => d.Code));
+        return DocSystemBuilder.Build(modules).System;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AliasedCall_WithCollidingShortNames_HasExactBacklinks(bool reverse)
+    {
+        var model = CallerCollisionModel(reverse);
+        var links = model.Modules.SelectMany(m => m.DeclarationLinks).ToArray();
+        var timing = new DocDeclarationTarget("Timing", "function", "Decide", "/declarations/function/446563696465");
+        var plan = new DocDeclarationTarget("Publication", "function", "Plan", "/declarations/function/506c616e");
+        Assert.Equal([timing], links.Single(d => d.Target == plan).Calls);
+        Assert.Equal([plan], links.Single(d => d.Target == timing).CalledBy);
+        Assert.Empty(links.Single(d => d.Target.Module == "Retry").CalledBy);
+        Assert.Equal(["Publication"], links.Single(d => d.Target == timing).UsedBy);
+        Assert.Empty(links.Single(d => d.Target.Module == "Retry").UsedBy);
+        Assert.Equal(["Timing.Decide:Publication"], model.ReferenceIndex.Select(e => e.Module + "." + e.Name + ":" + string.Join(',', e.ReferencedBy)));
+        Assert.Equal(["Publication.Plan->Timing.Decide"], links.SelectMany(d => d.Calls.Select(t => d.Target.Module + "." + d.Target.Name + "->" + t.Module + "." + t.Name)));
+        Assert.Equal(["Timing.Decide<-Publication.Plan"], links.SelectMany(d => d.CalledBy.Select(t => d.Target.Module + "." + d.Target.Name + "<-" + t.Module + "." + t.Name)));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void AliasedCall_PagesNameTheTrulicCallerScope(bool reverse, bool html)
+    {
+        var model = CallerCollisionModel(reverse);
+        var pages = model.Modules.Select(m => new HtmlDocPage("m-" + m.Name, m.Name,
+            DocumentationMarkdownEmitter.Emit(model, m), m.Name)).ToList();
+        if (html)
+        {
+            var output = DocumentationHtmlEmitter.Emit(model, pages, "");
+            Assert.Equal(new[] {
+                "<p><strong>Called by Trulic functions:</strong> <a href=\"#m-Publication/declarations/function/506c616e\">Publication.Plan</a></p>",
+                "<p><strong>Calls:</strong> <a href=\"#m-Timing/declarations/function/446563696465\">Timing.Decide</a></p>"
+            }, output.Split('\n').Where(line => line.StartsWith("<p><strong>Calls:", StringComparison.Ordinal)
+                || line.StartsWith("<p><strong>Called by", StringComparison.Ordinal)));
+        }
+        else
+        {
+            Assert.Equal(new[] {
+                "**Called by Trulic functions:** [Publication.Plan](Publication.md#/declarations/function/506c616e)",
+                "**Calls:** [Timing.Decide](Timing.md#/declarations/function/446563696465)"
+            }, pages.SelectMany(p => p.Markdown.Split('\n')).Where(line => line.StartsWith("**Calls:", StringComparison.Ordinal)
+                || line.StartsWith("**Called by", StringComparison.Ordinal)));
+        }
+    }
+
     public static IEnumerable<object[]> ImportedAliasFields()
     {
         foreach (var reverse in new[] { false, true })

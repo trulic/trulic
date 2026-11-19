@@ -256,7 +256,7 @@ the rows, so it is reported separately and excluded (ADR-0019).
 | `ByAnalysis` | `false` | ["Channel denominator membership", row 4](Trulic.Verification.MutationPolicy.md#/functions/ChannelCountsInDenominator/verify/1/row/4), ["Denominator membership", row 4](Trulic.Verification.MutationPolicy.md#/functions/CountsInDenominator/verify/1/row/4) |
 | `_` | `true` | ["Channel denominator membership", row 1](Trulic.Verification.MutationPolicy.md#/functions/ChannelCountsInDenominator/verify/1/row/1), ["Channel denominator membership", row 2](Trulic.Verification.MutationPolicy.md#/functions/ChannelCountsInDenominator/verify/1/row/2), ["Channel denominator membership", row 3](Trulic.Verification.MutationPolicy.md#/functions/ChannelCountsInDenominator/verify/1/row/3), ["Denominator membership", row 1](Trulic.Verification.MutationPolicy.md#/functions/CountsInDenominator/verify/1/row/1), ["Denominator membership", row 2](Trulic.Verification.MutationPolicy.md#/functions/CountsInDenominator/verify/1/row/2), ["Denominator membership", row 3](Trulic.Verification.MutationPolicy.md#/functions/CountsInDenominator/verify/1/row/3) |
 
-**Called by:** [Trulic.Verification.MutationPolicy.CountsInDenominator](Trulic.Verification.MutationPolicy.md#/declarations/function/436f756e7473496e44656e6f6d696e61746f72)
+**Called by Trulic functions:** [Trulic.Verification.MutationPolicy.CountsInDenominator](Trulic.Verification.MutationPolicy.md#/declarations/function/436f756e7473496e44656e6f6d696e61746f72)
 
 **Verified behaviors:**
 

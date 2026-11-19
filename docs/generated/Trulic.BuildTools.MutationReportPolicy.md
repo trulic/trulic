@@ -12,7 +12,7 @@ Whether a status contributes to the detected count.
 
 **Rule:** `status == "Killed" || status == "Timeout"`
 
-**Called by:** [Trulic.BuildTools.MutationReportPolicy.Scored](Trulic.BuildTools.MutationReportPolicy.md#/declarations/function/53636f726564)
+**Called by Trulic functions:** [Trulic.BuildTools.MutationReportPolicy.Scored](Trulic.BuildTools.MutationReportPolicy.md#/declarations/function/53636f726564)
 
 **Verified behaviors:**
 
@@ -39,7 +39,7 @@ Whether a status contributes to the score denominator.
 
 **Calls:** [Trulic.BuildTools.MutationReportPolicy.Detected](Trulic.BuildTools.MutationReportPolicy.md#/declarations/function/4465746563746564)
 
-**Called by:** [Trulic.BuildTools.MutationReportPolicy.Complete](Trulic.BuildTools.MutationReportPolicy.md#/declarations/function/436f6d706c657465)
+**Called by Trulic functions:** [Trulic.BuildTools.MutationReportPolicy.Complete](Trulic.BuildTools.MutationReportPolicy.md#/declarations/function/436f6d706c657465)
 
 **Verified behaviors:**
 
@@ -169,7 +169,7 @@ Only an aggregate without faults may rewrite the publication surface.
 
 **Calls:** [Trulic.BuildTools.MutationReportPolicy.HasScore](Trulic.BuildTools.MutationReportPolicy.md#/declarations/function/48617353636f7265)
 
-**Called by:** [Trulic.BuildTools.MutationReportPolicy.ReportFault](Trulic.BuildTools.MutationReportPolicy.md#/declarations/function/5265706f72744661756c74)
+**Called by Trulic functions:** [Trulic.BuildTools.MutationReportPolicy.ReportFault](Trulic.BuildTools.MutationReportPolicy.md#/declarations/function/5265706f72744661756c74)
 
 **Verified behaviors:**
 
@@ -226,7 +226,7 @@ Only an aggregate without faults may rewrite the publication surface.
 
 **Rule:** `scored > 0`
 
-**Called by:** [Trulic.BuildTools.MutationReportPolicy.ReportComplete](Trulic.BuildTools.MutationReportPolicy.md#/declarations/function/5265706f7274436f6d706c657465)
+**Called by Trulic functions:** [Trulic.BuildTools.MutationReportPolicy.ReportComplete](Trulic.BuildTools.MutationReportPolicy.md#/declarations/function/5265706f7274436f6d706c657465)
 
 **Verified behaviors:**
 

@@ -569,7 +569,7 @@
           "items": {
             "$ref": "#/$defs/declarationTarget"
           },
-          "description": "Static inverse of Calls, including local callers. Distinct from measured caller-credit rows."
+          "description": "Called by Trulic functions: static inverse of Calls, including local callers; excludes host callers. Distinct from measured caller-credit rows."
         },
         "types": {
           "type": "array",

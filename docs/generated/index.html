@@ -693,7 +693,7 @@ order with {
 <h3><code>pure ApplyDiscount</code>(item: <a href="#m-Examples.Core/declarations/trait/42696c6c61626c65">Billable</a>, rate: <a href="#m-Examples.Shared/declarations/alias/52617465">Rate</a>): <a href="#m-Examples.Shared/declarations/alias/4d6f6e6579">Money</a></h3>
 <p><strong>Rule:</strong> <code>item.Total * (1.0 - rate)</code></p>
 <p><strong>Used by:</strong> <a href="#m-Examples.EventsAndProjections">Examples.EventsAndProjections</a></p>
-<p><strong>Called by:</strong> <a href="#m-Examples.EventsAndProjections/declarations/function/446973636f756e746564546f74616c">Examples.EventsAndProjections.DiscountedTotal</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Examples.EventsAndProjections/declarations/function/446973636f756e746564546f74616c">Examples.EventsAndProjections.DiscountedTotal</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>10% off an Order</strong> <em>[verified]</em>
@@ -1746,7 +1746,7 @@ transformations. It keeps a small set of representative patterns.</p>
 <h3><code>pure RedactEmail</code>(email: @PII <a href="#m-Examples.Shared/declarations/alias/456d61696c">Email</a>): @Public <code>String</code></h3>
 <p><strong>Fulfills:</strong> <a href="https://example.com/privacy/14">PRIV-14</a></p>
 <p><strong>Rule:</strong> <code>"***"</code></p>
-<p><strong>Called by:</strong> <a href="#m-Examples.Governance/declarations/function/53616e6974697a65466f725075626c6963">Examples.Governance.SanitizeForPublic</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Examples.Governance/declarations/function/53616e6974697a65466f725075626c6963">Examples.Governance.SanitizeForPublic</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Redaction declassifies</strong> <em>[verified]</em> — fulfills <a href="https://example.com/privacy/14">PRIV-14</a>
@@ -1762,7 +1762,7 @@ transformations. It keeps a small set of representative patterns.</p>
 <p><a id="m-Examples.Governance/declarations/function/5265646163744e616d65"></a></p>
 <h3><code>pure RedactName</code>(name: @PII <code>String</code>): @Public <code>String</code></h3>
 <p><strong>Rule:</strong> <code>"Member"</code></p>
-<p><strong>Called by:</strong> <a href="#m-Examples.Governance/declarations/function/53616e6974697a65466f725075626c6963">Examples.Governance.SanitizeForPublic</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Examples.Governance/declarations/function/53616e6974697a65466f725075626c6963">Examples.Governance.SanitizeForPublic</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Name redaction declassifies</strong> <em>[verified]</em>
@@ -1885,7 +1885,7 @@ means the same thing on every machine.</p>
 <p>The placeholder row a reporting feed uses for everything it could not
 attribute. It is not a media channel, so it never ranks.</p>
 <p><strong>Rule:</strong> <code>"long tail"</code></p>
-<p><strong>Called by:</strong> <a href="#m-Examples.GroupAndRank/declarations/function/436f756e7473">Examples.GroupAndRank.Counts</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Examples.GroupAndRank/declarations/function/436f756e7473">Examples.GroupAndRank.Counts</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>the placeholder key</strong> <em>[verified]</em>
@@ -1922,7 +1922,7 @@ two spellings of one channel merge.</p>
 <p>The fold is INSIDE the rule because it IS the key. A host cannot pre-fold
 it without already knowing how the rule groups.</p>
 <p><strong>Rule:</strong> <code>row.Media.toLower(Locale.Invariant)</code></p>
-<p><strong>Called by:</strong> <a href="#m-Examples.GroupAndRank/declarations/function/416363756d756c617465">Examples.GroupAndRank.Accumulate</a>, <a href="#m-Examples.GroupAndRank/declarations/function/436f756e7473">Examples.GroupAndRank.Counts</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Examples.GroupAndRank/declarations/function/416363756d756c617465">Examples.GroupAndRank.Accumulate</a>, <a href="#m-Examples.GroupAndRank/declarations/function/436f756e7473">Examples.GroupAndRank.Counts</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>two spellings of one channel share a key</strong> <em>[verified]</em>
@@ -1942,7 +1942,7 @@ it without already knowing how the rule groups.</p>
 must not be the placeholder.</p>
 <p><strong>Rule:</strong> <code>row.Impressions &gt; 0 &amp;&amp; GroupingKey(row) != Placeholder()</code></p>
 <p><strong>Calls:</strong> <a href="#m-Examples.GroupAndRank/declarations/function/47726f7570696e674b6579">Examples.GroupAndRank.GroupingKey</a>, <a href="#m-Examples.GroupAndRank/declarations/function/506c616365686f6c646572">Examples.GroupAndRank.Placeholder</a></p>
-<p><strong>Called by:</strong> <a href="#m-Examples.GroupAndRank/declarations/function/546f74616c73">Examples.GroupAndRank.Totals</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Examples.GroupAndRank/declarations/function/546f74616c73">Examples.GroupAndRank.Totals</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>a zero-impression row does not count</strong> <em>[verified]</em>
@@ -1979,7 +1979,7 @@ must not be the placeholder.</p>
 <tr><td><code>None</code></td><td><code>0</code></td><td><a href="#m-Examples.GroupAndRank/functions/TopMedia/verify/3/row/1">"a cut at zero keeps nothing", row 1</a>, <a href="#m-Examples.GroupAndRank/functions/TopMedia/verify/2/row/1">"a cut past the end keeps everything", row 1</a>, <a href="#m-Examples.GroupAndRank/functions/TopMedia/verify/1/row/1">"ranks descending and cuts to the top n", row 1</a>, <a href="#m-Examples.GroupAndRank/functions/TotalFor/verify/1/row/1">"an absent key totals zero", row 1</a>, <a href="#m-Examples.GroupAndRank/functions/Totals/verify/1/row/1">"sums the two spellings into one entry", row 1</a></td></tr>
 </tbody>
 </table>
-<p><strong>Called by:</strong> <a href="#m-Examples.GroupAndRank/declarations/function/416363756d756c617465">Examples.GroupAndRank.Accumulate</a>, <a href="#m-Examples.GroupAndRank/declarations/function/546f704d65646961">Examples.GroupAndRank.TopMedia</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Examples.GroupAndRank/declarations/function/416363756d756c617465">Examples.GroupAndRank.Accumulate</a>, <a href="#m-Examples.GroupAndRank/declarations/function/546f704d65646961">Examples.GroupAndRank.TopMedia</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>an absent key totals zero</strong> <em>[verified]</em>
@@ -2002,7 +2002,7 @@ must not be the placeholder.</p>
 <p>One row folded into the running totals.</p>
 <p><strong>Rule:</strong> <code>acc.set(GroupingKey(row), TotalFor(acc, GroupingKey(row)) + row.Impressions)</code></p>
 <p><strong>Calls:</strong> <a href="#m-Examples.GroupAndRank/declarations/function/47726f7570696e674b6579">Examples.GroupAndRank.GroupingKey</a>, <a href="#m-Examples.GroupAndRank/declarations/function/546f74616c466f72">Examples.GroupAndRank.TotalFor</a></p>
-<p><strong>Called by:</strong> <a href="#m-Examples.GroupAndRank/declarations/function/546f74616c73">Examples.GroupAndRank.Totals</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Examples.GroupAndRank/declarations/function/546f74616c73">Examples.GroupAndRank.Totals</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>adds to the key's running total</strong> <em>[verified]</em>
@@ -2032,7 +2032,7 @@ sharing one key order.</p>
 </pre>
 </details>
 <p><strong>Calls:</strong> <a href="#m-Examples.GroupAndRank/declarations/function/416363756d756c617465">Examples.GroupAndRank.Accumulate</a>, <a href="#m-Examples.GroupAndRank/declarations/function/436f756e7473">Examples.GroupAndRank.Counts</a></p>
-<p><strong>Called by:</strong> <a href="#m-Examples.GroupAndRank/declarations/function/546f704d65646961">Examples.GroupAndRank.TopMedia</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Examples.GroupAndRank/declarations/function/546f704d65646961">Examples.GroupAndRank.TopMedia</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>sums the two spellings into one entry</strong> <em>[verified]</em>
@@ -2574,7 +2574,7 @@ and avoid repeating core primitives in every file.</p>
 </pre>
 </details>
 <p><strong>Used by:</strong> <a href="#m-Examples.FunctionImports">Examples.FunctionImports</a></p>
-<p><strong>Called by:</strong> <a href="#m-Examples.FunctionImports/declarations/function/426f756e64656456616c7565">Examples.FunctionImports.BoundedValue</a>, <a href="#m-Examples.FunctionImports/declarations/function/426f756e64656456616c75655175616c6966696564">Examples.FunctionImports.BoundedValueQualified</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Examples.FunctionImports/declarations/function/426f756e64656456616c7565">Examples.FunctionImports.BoundedValue</a>, <a href="#m-Examples.FunctionImports/declarations/function/426f756e64656456616c75655175616c6966696564">Examples.FunctionImports.BoundedValueQualified</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>below minimum is clamped up</strong> <em>[verified]</em>
@@ -2833,7 +2833,7 @@ This ordered remainder policy preserves the total and the settlement grid.</p>
 <li><code>totalWeight &gt; 0.0</code> rejects <code>AllocationError.ZeroWeight</code></li>
 </ul>
 <p><strong>Rule:</strong> <code>total * weight / totalWeight</code></p>
-<p><strong>Called by:</strong> <a href="#m-Examples.WeightedSettlement/declarations/function/416c6c6f63617465">Examples.WeightedSettlement.Allocate</a>, <a href="#m-Examples.WeightedSettlement/declarations/function/456e7469746c656d656e74436f6e736572766573">Examples.WeightedSettlement.EntitlementConserves</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Examples.WeightedSettlement/declarations/function/416c6c6f63617465">Examples.WeightedSettlement.Allocate</a>, <a href="#m-Examples.WeightedSettlement/declarations/function/456e7469746c656d656e74436f6e736572766573">Examples.WeightedSettlement.EntitlementConserves</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>exact variable divisor</strong> <em>[verified]</em>
@@ -2872,7 +2872,7 @@ This ordered remainder policy preserves the total and the settlement grid.</p>
 </pre>
 </details>
 <p><strong>Calls:</strong> <a href="#m-Examples.WeightedSettlement/declarations/function/456e7469746c656d656e74">Examples.WeightedSettlement.Entitlement</a></p>
-<p><strong>Called by:</strong> <a href="#m-Examples.WeightedSettlement/declarations/function/416c6c6f6361746553746f726564">Examples.WeightedSettlement.AllocateStored</a>, <a href="#m-Examples.WeightedSettlement/declarations/function/436f6e736572766573">Examples.WeightedSettlement.Conserves</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Examples.WeightedSettlement/declarations/function/416c6c6f6361746553746f726564">Examples.WeightedSettlement.AllocateStored</a>, <a href="#m-Examples.WeightedSettlement/declarations/function/436f6e736572766573">Examples.WeightedSettlement.Conserves</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>weighted settlement and final balance</strong> <em>[verified]</em>
@@ -2959,7 +2959,7 @@ This ordered remainder policy preserves the total and the settlement grid.</p>
 <h3><code>pure ToStorage</code>(amount: <a href="#m-Examples.WeightedSettlement/declarations/alias/4d6f6e6579">Money</a>): <code>Decimal</code></h3>
 <p>Storage conversion checks the representation after the domain has settled its amounts.</p>
 <p><strong>Rule:</strong> <code>amount.Value.toDecimalExact()</code></p>
-<p><strong>Called by:</strong> <a href="#m-Examples.WeightedSettlement/declarations/function/416c6c6f6361746553746f726564">Examples.WeightedSettlement.AllocateStored</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Examples.WeightedSettlement/declarations/function/416c6c6f6361746553746f726564">Examples.WeightedSettlement.AllocateStored</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>exact stored cents</strong> <em>[verified]</em>
@@ -3291,7 +3291,7 @@ DECISION (minor unit): cents — <code>unitsPerMajor</code> 100.0 and <code>mino
 }
 </pre>
 </details>
-<p><strong>Called by:</strong> <a href="#m-Patterns.Money/declarations/function/416c6c6f636174654576656e6c79">Patterns.Money.AllocateEvenly</a>, <a href="#m-Patterns.Money/declarations/function/416c6c6f636174696f6e4472696674">Patterns.Money.AllocationDrift</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Patterns.Money/declarations/function/416c6c6f636174654576656e6c79">Patterns.Money.AllocateEvenly</a>, <a href="#m-Patterns.Money/declarations/function/416c6c6f636174696f6e4472696674">Patterns.Money.AllocationDrift</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>even three-way split gives the extra cent to the first part</strong> <em>[verified]</em>
@@ -3486,7 +3486,7 @@ Currency: "USD"
 <h3><code>pure Detected</code>(status: <code>String</code>): <code>Boolean</code></h3>
 <p>Whether a status contributes to the detected count.</p>
 <p><strong>Rule:</strong> <code>status == "Killed" || status == "Timeout"</code></p>
-<p><strong>Called by:</strong> <a href="#m-Trulic.BuildTools.MutationReportPolicy/declarations/function/53636f726564">Trulic.BuildTools.MutationReportPolicy.Scored</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Trulic.BuildTools.MutationReportPolicy/declarations/function/53636f726564">Trulic.BuildTools.MutationReportPolicy.Scored</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Detection vocabulary</strong> <em>[verified]</em>
@@ -3510,7 +3510,7 @@ Currency: "USD"
 <p>Whether a status contributes to the score denominator.</p>
 <p><strong>Rule:</strong> <code>Detected(status) || status == "Survived" || status == "NoCoverage"</code></p>
 <p><strong>Calls:</strong> <a href="#m-Trulic.BuildTools.MutationReportPolicy/declarations/function/4465746563746564">Trulic.BuildTools.MutationReportPolicy.Detected</a></p>
-<p><strong>Called by:</strong> <a href="#m-Trulic.BuildTools.MutationReportPolicy/declarations/function/436f6d706c657465">Trulic.BuildTools.MutationReportPolicy.Complete</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Trulic.BuildTools.MutationReportPolicy/declarations/function/436f6d706c657465">Trulic.BuildTools.MutationReportPolicy.Complete</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Score vocabulary</strong> <em>[verified]</em>
@@ -3633,7 +3633,7 @@ Currency: "USD"
 <h3><code>pure ReportComplete</code>(known: <code>Boolean</code>, scored: <code>Integer</code>): <code>Boolean</code></h3>
 <p><strong>Rule:</strong> <code>known &amp;&amp; HasScore(scored)</code></p>
 <p><strong>Calls:</strong> <a href="#m-Trulic.BuildTools.MutationReportPolicy/declarations/function/48617353636f7265">Trulic.BuildTools.MutationReportPolicy.HasScore</a></p>
-<p><strong>Called by:</strong> <a href="#m-Trulic.BuildTools.MutationReportPolicy/declarations/function/5265706f72744661756c74">Trulic.BuildTools.MutationReportPolicy.ReportFault</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Trulic.BuildTools.MutationReportPolicy/declarations/function/5265706f72744661756c74">Trulic.BuildTools.MutationReportPolicy.ReportFault</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Shared completeness</strong> <em>[verified]</em>
@@ -3689,7 +3689,7 @@ Currency: "USD"
 <p><a id="m-Trulic.BuildTools.MutationReportPolicy/declarations/function/48617353636f7265"></a></p>
 <h3><code>pure HasScore</code>(scored: <code>Integer</code>): <code>Boolean</code></h3>
 <p><strong>Rule:</strong> <code>scored &gt; 0</code></p>
-<p><strong>Called by:</strong> <a href="#m-Trulic.BuildTools.MutationReportPolicy/declarations/function/5265706f7274436f6d706c657465">Trulic.BuildTools.MutationReportPolicy.ReportComplete</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Trulic.BuildTools.MutationReportPolicy/declarations/function/5265706f7274436f6d706c657465">Trulic.BuildTools.MutationReportPolicy.ReportComplete</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Score population</strong> <em>[verified]</em>
@@ -4033,7 +4033,7 @@ which is the order a row's positional capability inputs pair against.</p>
 <tr><td><code>_</code></td><td><code>""</code></td><td><a href="#m-Trulic.Compiler.Analysis.CapabilityPolicy/functions/DeclaredCapability/verify/1/row/2">"a spelling resolves to the declared name", row 2</a>, <a href="#m-Trulic.Compiler.Analysis.CapabilityPolicy/functions/DeclaredCapability/verify/1/row/3">"a spelling resolves to the declared name", row 3</a>, <a href="#m-Trulic.Compiler.Analysis.CapabilityPolicy/functions/DeclaredCapability/verify/1/row/5">"a spelling resolves to the declared name", row 5</a>, <a href="#m-Trulic.Compiler.Analysis.CapabilityPolicy/functions/DeclaredCapability/verify/1/row/7">"a spelling resolves to the declared name", row 7</a>, <a href="#m-Trulic.Compiler.Analysis.CapabilityPolicy/functions/DeclaredCapability/verify/1/row/8">"a spelling resolves to the declared name", row 8</a>, <a href="#m-Trulic.Compiler.Analysis.CapabilityPolicy/functions/DeclaredCapability/verify/1/row/9">"a spelling resolves to the declared name", row 9</a>, <a href="#m-Trulic.Compiler.Analysis.CapabilityPolicy/functions/SlotType/verify/1/row/2">"a capability's slot type", row 2</a>, <a href="#m-Trulic.Compiler.Analysis.CapabilityPolicy/functions/SlotType/verify/1/row/5">"a capability's slot type", row 5</a></td></tr>
 </tbody>
 </table>
-<p><strong>Called by:</strong> <a href="#m-Trulic.Compiler.Analysis.CapabilityPolicy/declarations/function/536c6f7454797065">Trulic.Compiler.Analysis.CapabilityPolicy.SlotType</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Trulic.Compiler.Analysis.CapabilityPolicy/declarations/function/536c6f7454797065">Trulic.Compiler.Analysis.CapabilityPolicy.SlotType</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>a spelling resolves to the declared name</strong> <em>[verified]</em>
@@ -4178,7 +4178,7 @@ for a name that is not a number.</p>
 <tr><td><code>_</code></td><td><code>0</code></td><td><a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/EqualityAccepts/verify/1/row/10">"equality domains", row 10</a>, <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/EqualityAccepts/verify/1/row/11">"equality domains", row 11</a>, <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/EqualityAccepts/verify/1/row/5">"equality domains", row 5</a>, <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/EqualityAccepts/verify/1/row/7">"equality domains", row 7</a>, <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/EqualityAccepts/verify/1/row/8">"equality domains", row 8</a>, <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/EqualityAccepts/verify/1/row/9">"equality domains", row 9</a>, <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/NumericJoin/verify/1/row/4">"numeric joins", row 4</a>, <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/NumericJoin/verify/1/row/5">"numeric joins", row 5</a>, <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/RankOf/verify/1/row/4">"numeric ranks", row 4</a>, <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/ScalarStep/verify/1/row/5">"scalar steps", row 5</a>, <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/ScalarStep/verify/1/row/6">"scalar steps", row 6</a>, <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/ScalarStep/verify/1/row/7">"scalar steps", row 7</a>, <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/ScalarStep/verify/1/row/8">"scalar steps", row 8</a></td></tr>
 </tbody>
 </table>
-<p><strong>Called by:</strong> <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/declarations/function/457175616c69747941636365707473">Trulic.Compiler.Analysis.ConversionLatticePolicy.EqualityAccepts</a>, <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/declarations/function/4e756d657269634a6f696e">Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin</a>, <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/declarations/function/5363616c617253746570">Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/declarations/function/457175616c69747941636365707473">Trulic.Compiler.Analysis.ConversionLatticePolicy.EqualityAccepts</a>, <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/declarations/function/4e756d657269634a6f696e">Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin</a>, <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/declarations/function/5363616c617253746570">Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>numeric ranks</strong> <em>[verified]</em>
@@ -4218,7 +4218,7 @@ widens to Decimal or Rational; Decimal widens to Rational. Other distinct pairs 
 </pre>
 </details>
 <p><strong>Calls:</strong> <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/declarations/function/52616e6b4f66">Trulic.Compiler.Analysis.ConversionLatticePolicy.RankOf</a></p>
-<p><strong>Called by:</strong> <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/declarations/function/537465704f66">Trulic.Compiler.Analysis.ConversionLatticePolicy.StepOf</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/declarations/function/537465704f66">Trulic.Compiler.Analysis.ConversionLatticePolicy.StepOf</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>scalar steps</strong> <em>[verified]</em>
@@ -5538,7 +5538,7 @@ judgement lives here.</p>
 <p>The verify rows a function owes of its own: one for a public function,
 none for a private one.</p>
 <p><strong>Rule:</strong> <code>if (isPublic) { 1 } else { 0 }</code></p>
-<p><strong>Called by:</strong> <a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/declarations/function/4a756467654f776e526f7773">Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/declarations/function/4a756467654f776e526f7773">Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Own rows per visibility</strong> <em>[verified]</em>
@@ -5661,7 +5661,7 @@ are numbers.</p>
 <tr><td><code>_</code></td><td><code>NumericWidth.NotNumeric</code></td><td><a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/IsNumeric/verify/1/row/3">"numeric names", row 3</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/ScaledDuration/verify/1/row/3">"duration factor", row 3</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/TemporalResult/verify/1/row/16">"temporal arithmetic", row 16</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/WidthOf/verify/1/row/4">"numeric widths", row 4</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/WidthOf/verify/1/row/5">"numeric widths", row 5</a></td></tr>
 </tbody>
 </table>
-<p><strong>Called by:</strong> <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/declarations/function/49734e756d65726963">Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsNumeric</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/declarations/function/5363616c65644475726174696f6e">Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScaledDuration</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/declarations/function/49734e756d65726963">Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsNumeric</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/declarations/function/5363616c65644475726174696f6e">Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScaledDuration</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>numeric widths</strong> <em>[verified]</em>
@@ -5723,7 +5723,7 @@ analyzers that read them and the row rule ask one set (#908).</p>
 <tr><td><code>_</code></td><td><code>false</code></td><td><a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/IsOrderingOperator/verify/1/row/5">"ordering operators", row 5</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/IsOrderingOperator/verify/1/row/6">"ordering operators", row 6</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/NumericResult/verify/1/row/10">"numeric arithmetic", row 10</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/OrderingResult/verify/1/row/2">"ordering result", row 2</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/TemporalResult/verify/1/row/12">"temporal arithmetic", row 12</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/TemporalResult/verify/1/row/13">"temporal arithmetic", row 13</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/TemporalResult/verify/1/row/14">"temporal arithmetic", row 14</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/TemporalResult/verify/1/row/18">"temporal arithmetic", row 18</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/TemporalResult/verify/1/row/19">"temporal arithmetic", row 19</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/TextResult/verify/1/row/4">"text arithmetic", row 4</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/TextResult/verify/1/row/5">"text arithmetic", row 5</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/TimelineOrderResult/verify/1/row/4">"timeline order result", row 4</a></td></tr>
 </tbody>
 </table>
-<p><strong>Called by:</strong> <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/declarations/function/4f72646572696e67526573756c74">Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrderingResult</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/declarations/function/54696d656c696e654f72646572526573756c74">Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/declarations/function/4f72646572696e67526573756c74">Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrderingResult</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/declarations/function/54696d656c696e654f72646572526573756c74">Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>ordering operators</strong> <em>[verified]</em>
@@ -5795,7 +5795,7 @@ fractional operand denote Rational; Integer-only +, -, * stay checked.</p>
 }
 </pre>
 </details>
-<p><strong>Called by:</strong> <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/declarations/function/4e756d65726963526573756c74">Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/declarations/function/4e756d65726963526573756c74">Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>sum result</strong> <em>[verified]</em>
@@ -5825,7 +5825,7 @@ fractional operand denote Rational; Integer-only +, -, * stay checked.</p>
 </pre>
 </details>
 <p><strong>Calls:</strong> <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/declarations/function/49734f72646572696e674f70657261746f72">Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsOrderingOperator</a></p>
-<p><strong>Called by:</strong> <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/declarations/function/4e756d65726963526573756c74">Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/declarations/function/54657874526573756c74">Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TextResult</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/declarations/function/4e756d65726963526573756c74">Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/declarations/function/54657874526573756c74">Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TextResult</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>ordering result</strong> <em>[verified]</em>
@@ -5891,7 +5891,7 @@ no date (#798).</p>
 <tr><td><code>_</code></td><td><code>false</code></td><td><a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/OrdersOnTimeline/verify/1/row/6">"timeline order", row 6</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/OrdersOnTimeline/verify/1/row/7">"timeline order", row 7</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/TemporalResult/verify/1/row/11">"temporal arithmetic", row 11</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/TimelineOrderResult/verify/1/row/3">"timeline order result", row 3</a></td></tr>
 </tbody>
 </table>
-<p><strong>Called by:</strong> <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/declarations/function/54696d656c696e654f72646572526573756c74">Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/declarations/function/54696d656c696e654f72646572526573756c74">Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>timeline order</strong> <em>[verified]</em>
@@ -5988,7 +5988,7 @@ decision-table encoder cannot read refuses its reachability claims (#751).</p>
 </pre>
 </details>
 <p><strong>Calls:</strong> <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/declarations/function/49734f72646572696e674f70657261746f72">Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsOrderingOperator</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/declarations/function/4f72646572734f6e54696d656c696e65">Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrdersOnTimeline</a></p>
-<p><strong>Called by:</strong> <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/declarations/function/54656d706f72616c526573756c74">Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/declarations/function/54656d706f72616c526573756c74">Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>timeline order result</strong> <em>[verified]</em>
@@ -6019,7 +6019,7 @@ round, and the language names no rounding mode there.</p>
 </tbody>
 </table>
 <p><strong>Calls:</strong> <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/declarations/function/57696474684f66">Trulic.Compiler.Analysis.ScalarArithmeticPolicy.WidthOf</a></p>
-<p><strong>Called by:</strong> <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/declarations/function/54656d706f72616c526573756c74">Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/declarations/function/54656d706f72616c526573756c74">Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>duration factor</strong> <em>[verified]</em>
@@ -6460,7 +6460,7 @@ compiled, so no source needs them migrated.</p>
 <h3><code>pure EmitsPublic</code>(value: <a href="#m-Trulic.Compiler.Analysis.VisibilityPolicy/declarations/enum/4465636c61726174696f6e5669736962696c697479">DeclarationVisibility</a>): <code>Boolean</code></h3>
 <p>Whether the host can name the emitted declaration.</p>
 <p><strong>Rule:</strong> <code>value == DeclarationVisibility.Public</code></p>
-<p><strong>Called by:</strong> <a href="#m-Trulic.Compiler.Analysis.VisibilityPolicy/declarations/function/4353686172704163636573736962696c697479">Trulic.Compiler.Analysis.VisibilityPolicy.CSharpAccessibility</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Trulic.Compiler.Analysis.VisibilityPolicy/declarations/function/4353686172704163636573736962696c697479">Trulic.Compiler.Analysis.VisibilityPolicy.CSharpAccessibility</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>host visibility</strong> <em>[verified]</em>
@@ -6772,7 +6772,7 @@ maps to the weakest severity to keep the function total.</p>
 <tr><td><code>_</code></td><td><code>RenderedSeverity.Info</code></td><td><a href="#m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/ApplyOverride/verify/1/row/4">"Override effect", row 4</a>, <a href="#m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/RenderSeverity/verify/1/row/3">"Severity rendering", row 3</a>, <a href="#m-Trulic.Compiler.Config.ConfigSeverityPolicy/functions/RenderSeverity/verify/1/row/4">"Severity rendering", row 4</a></td></tr>
 </tbody>
 </table>
-<p><strong>Called by:</strong> <a href="#m-Trulic.Compiler.Config.ConfigSeverityPolicy/declarations/function/4170706c794f76657272696465">Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Trulic.Compiler.Config.ConfigSeverityPolicy/declarations/function/4170706c794f76657272696465">Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Severity rendering</strong> <em>[verified]</em>
@@ -7377,7 +7377,7 @@ JUnit skipped).</p>
 <tr><td><code>Refused</code></td><td><code>ClaimBadge.Refused</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/DocBadge/verify/1/row/4">"Doc badge per state", row 4</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/ForallDocBadge/verify/1/row/7">"Forall badge per state", row 7</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/ForallDocBadge/verify/1/row/8">"Forall badge per state", row 8</a></td></tr>
 </tbody>
 </table>
-<p><strong>Called by:</strong> <a href="#m-Trulic.Verification.VerificationPolicy/declarations/function/466f72616c6c446f634261646765">Trulic.Verification.VerificationPolicy.ForallDocBadge</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Trulic.Verification.VerificationPolicy/declarations/function/466f72616c6c446f634261646765">Trulic.Verification.VerificationPolicy.ForallDocBadge</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Doc badge per state</strong> <em>[verified]</em>
@@ -7445,7 +7445,7 @@ block-level status: failed &gt; unverified &gt; refused &gt; verified.</p>
 <tr><td><code>Verified</code></td><td><code>0</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/SeverityRank/verify/1/row/4">"Precedence ranks", row 4</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/WorstOf/verify/1/row/1">"Worst outcome wins", row 1</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/WorstOf/verify/1/row/3">"Worst outcome wins", row 3</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/WorstOf/verify/1/row/4">"Worst outcome wins", row 4</a></td></tr>
 </tbody>
 </table>
-<p><strong>Called by:</strong> <a href="#m-Trulic.Verification.VerificationPolicy/declarations/function/576f7273744f66">Trulic.Verification.VerificationPolicy.WorstOf</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Trulic.Verification.VerificationPolicy/declarations/function/576f7273744f66">Trulic.Verification.VerificationPolicy.WorstOf</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Precedence ranks</strong> <em>[verified]</em>
@@ -7758,7 +7758,7 @@ so it counts only when <code>"sampled"</code> is opted in too.</p>
 }
 </pre>
 </details>
-<p><strong>Called by:</strong> <a href="#m-Trulic.Verification.VerificationPolicy/declarations/function/56657269667945786974436f6465">Trulic.Verification.VerificationPolicy.VerifyExitCode</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Trulic.Verification.VerificationPolicy/declarations/function/56657269667945786974436f6465">Trulic.Verification.VerificationPolicy.VerifyExitCode</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Fail-on selection</strong> <em>[verified]</em>
@@ -8528,7 +8528,7 @@ the rows, so it is reported separately and excluded (ADR-0019).</p>
 <tr><td><code>_</code></td><td><code>true</code></td><td><a href="#m-Trulic.Verification.MutationPolicy/functions/ChannelCountsInDenominator/verify/1/row/1">"Channel denominator membership", row 1</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/ChannelCountsInDenominator/verify/1/row/2">"Channel denominator membership", row 2</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/ChannelCountsInDenominator/verify/1/row/3">"Channel denominator membership", row 3</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/CountsInDenominator/verify/1/row/1">"Denominator membership", row 1</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/CountsInDenominator/verify/1/row/2">"Denominator membership", row 2</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/CountsInDenominator/verify/1/row/3">"Denominator membership", row 3</a></td></tr>
 </tbody>
 </table>
-<p><strong>Called by:</strong> <a href="#m-Trulic.Verification.MutationPolicy/declarations/function/436f756e7473496e44656e6f6d696e61746f72">Trulic.Verification.MutationPolicy.CountsInDenominator</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Trulic.Verification.MutationPolicy/declarations/function/436f756e7473496e44656e6f6d696e61746f72">Trulic.Verification.MutationPolicy.CountsInDenominator</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Channel denominator membership</strong> <em>[verified]</em>
@@ -8988,7 +8988,7 @@ encoder has arithmetic for it. <code>Zone</code> holds an ABI row and no arithme
 <tr><td><code>_</code></td><td><code>SmtSort.Uninterpreted</code></td><td><a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/SortFamily/verify/3/row/1">"Calendar, zone and datetime work is not linear, so it refuses", row 1</a>, <a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/SortFamily/verify/3/row/2">"Calendar, zone and datetime work is not linear, so it refuses", row 2</a>, <a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/SortFamily/verify/3/row/3">"Calendar, zone and datetime work is not linear, so it refuses", row 3</a>, <a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/SortFamily/verify/3/row/4">"Calendar, zone and datetime work is not linear, so it refuses", row 4</a>, <a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/SortFamily/verify/3/row/5">"Calendar, zone and datetime work is not linear, so it refuses", row 5</a>, <a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/SortFamily/verify/1/row/5">"Sort classification", row 5</a>, <a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/SortFamily/verify/1/row/6">"Sort classification", row 6</a>, <a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/SortFamily/verify/1/row/8">"Sort classification", row 8</a>, <a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/UndeclaredEquality/verify/3/row/2">"Containers, envelopes, unions and type parameters refuse", row 2</a>, <a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/UndeclaredEquality/verify/3/row/3">"Containers, envelopes, unions and type parameters refuse", row 3</a>, <a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/UndeclaredEquality/verify/3/row/4">"Containers, envelopes, unions and type parameters refuse", row 4</a>, <a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/UndeclaredEquality/verify/3/row/5">"Containers, envelopes, unions and type parameters refuse", row 5</a>, <a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/UndeclaredEquality/verify/3/row/6">"Containers, envelopes, unions and type parameters refuse", row 6</a>, <a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/UndeclaredEquality/verify/3/row/7">"Containers, envelopes, unions and type parameters refuse", row 7</a>, <a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/UndeclaredEquality/verify/3/row/8">"Containers, envelopes, unions and type parameters refuse", row 8</a></td></tr>
 </tbody>
 </table>
-<p><strong>Called by:</strong> <a href="#m-Trulic.Verification.SmtEncodingPolicy/declarations/function/556e6465636c61726564457175616c697479">Trulic.Verification.SmtEncodingPolicy.UndeclaredEquality</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Trulic.Verification.SmtEncodingPolicy/declarations/function/556e6465636c61726564457175616c697479">Trulic.Verification.SmtEncodingPolicy.UndeclaredEquality</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Sort classification</strong> <em>[verified]</em>
@@ -9095,7 +9095,7 @@ else falls to its sort family.</p>
 </tbody>
 </table>
 <p><strong>Calls:</strong> <a href="#m-Trulic.Verification.SmtEncodingPolicy/declarations/function/5072696d6974697665457175616c697479">Trulic.Verification.SmtEncodingPolicy.PrimitiveEquality</a>, <a href="#m-Trulic.Verification.SmtEncodingPolicy/declarations/function/536f727446616d696c79">Trulic.Verification.SmtEncodingPolicy.SortFamily</a></p>
-<p><strong>Called by:</strong> <a href="#m-Trulic.Verification.SmtEncodingPolicy/declarations/function/457175616c697479456e636f64696e67466f72">Trulic.Verification.SmtEncodingPolicy.EqualityEncodingFor</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Trulic.Verification.SmtEncodingPolicy/declarations/function/457175616c697479456e636f64696e67466f72">Trulic.Verification.SmtEncodingPolicy.EqualityEncodingFor</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Opaque scalars compare by value</strong> <em>[verified]</em>
@@ -9160,7 +9160,7 @@ was made for (#729, ADR-0028).</p>
 <tr><td><code>SmtSort.Uninterpreted</code></td><td><code>EqualityEncoding.Inexpressible</code></td><td><a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/PrimitiveEquality/verify/1/row/4">"Primitive sorts compare by value", row 4</a>, <a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/UndeclaredEquality/verify/3/row/2">"Containers, envelopes, unions and type parameters refuse", row 2</a>, <a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/UndeclaredEquality/verify/3/row/3">"Containers, envelopes, unions and type parameters refuse", row 3</a>, <a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/UndeclaredEquality/verify/3/row/4">"Containers, envelopes, unions and type parameters refuse", row 4</a>, <a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/UndeclaredEquality/verify/3/row/5">"Containers, envelopes, unions and type parameters refuse", row 5</a>, <a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/UndeclaredEquality/verify/3/row/6">"Containers, envelopes, unions and type parameters refuse", row 6</a>, <a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/UndeclaredEquality/verify/3/row/7">"Containers, envelopes, unions and type parameters refuse", row 7</a>, <a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/UndeclaredEquality/verify/3/row/8">"Containers, envelopes, unions and type parameters refuse", row 8</a></td></tr>
 </tbody>
 </table>
-<p><strong>Called by:</strong> <a href="#m-Trulic.Verification.SmtEncodingPolicy/declarations/function/556e6465636c61726564457175616c697479">Trulic.Verification.SmtEncodingPolicy.UndeclaredEquality</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Trulic.Verification.SmtEncodingPolicy/declarations/function/556e6465636c61726564457175616c697479">Trulic.Verification.SmtEncodingPolicy.UndeclaredEquality</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Primitive sorts compare by value</strong> <em>[verified]</em>

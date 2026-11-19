@@ -29,6 +29,9 @@ exclude constructions, verify rows and transitive calls. Cross-module calls
 require an importable target. Measured `callers`
 keeps its existing meaning.
 
+The reverse relation renders as "Called by Trulic functions" to exclude
+host callers. This wording does not change the artifact shape or version.
+
 Targets come from declarations in the supplied model. Type text has its
 canonical `text` and ordered `parts`; each part has `text` and an optional
 `target`. Built-ins, punctuation, type parameters and names without one

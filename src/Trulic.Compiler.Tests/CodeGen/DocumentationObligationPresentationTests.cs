@@ -56,7 +56,7 @@ public sealed class DocumentationObligationPresentationTests
                 + (rejects
                     ? "**Rule:**\n\n<details><summary>Source</summary>\n\n```trulic\n{\n    if (n < 0) {\n        reject E.No;\n    }\n    return n;\n}\n```\n\n</details>\n\n"
                     : "**Rule:** `n`\n\n")
-                + (!rejects ? "**Called by:** [Test.Presentation.Caller](Test.Presentation.md#/declarations/function/43616c6c6572)\n\n" : "")
+                + (!rejects ? "**Called by Trulic functions:** [Test.Presentation.Caller](Test.Presentation.md#/declarations/function/43616c6c6572)\n\n" : "")
                 + (rows.Length > 0 ? "**Verified behaviors:**\n\n- **own** _[not run]_\n"
                     + (happy ? "  - `1` == 1\n" : "")
                     + (rejection == "demonstrated" ? "  - `-1` rejects E.No\n" : "") + "\n" : "");

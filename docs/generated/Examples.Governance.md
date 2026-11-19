@@ -34,7 +34,7 @@
 
 **Rule:** `"***"`
 
-**Called by:** [Examples.Governance.SanitizeForPublic](Examples.Governance.md#/declarations/function/53616e6974697a65466f725075626c6963)
+**Called by Trulic functions:** [Examples.Governance.SanitizeForPublic](Examples.Governance.md#/declarations/function/53616e6974697a65466f725075626c6963)
 
 **Verified behaviors:**
 
@@ -51,7 +51,7 @@
 
 **Rule:** `"Member"`
 
-**Called by:** [Examples.Governance.SanitizeForPublic](Examples.Governance.md#/declarations/function/53616e6974697a65466f725075626c6963)
+**Called by Trulic functions:** [Examples.Governance.SanitizeForPublic](Examples.Governance.md#/declarations/function/53616e6974697a65466f725075626c6963)
 
 **Verified behaviors:**
 

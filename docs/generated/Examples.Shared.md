@@ -41,7 +41,7 @@
 
 **Used by:** [Examples.FunctionImports](Examples.FunctionImports.md)
 
-**Called by:** [Examples.FunctionImports.BoundedValue](Examples.FunctionImports.md#/declarations/function/426f756e64656456616c7565), [Examples.FunctionImports.BoundedValueQualified](Examples.FunctionImports.md#/declarations/function/426f756e64656456616c75655175616c6966696564)
+**Called by Trulic functions:** [Examples.FunctionImports.BoundedValue](Examples.FunctionImports.md#/declarations/function/426f756e64656456616c7565), [Examples.FunctionImports.BoundedValueQualified](Examples.FunctionImports.md#/declarations/function/426f756e64656456616c75655175616c6966696564)
 
 **Verified behaviors:**
 

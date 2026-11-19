@@ -28,7 +28,7 @@ attribute. It is not a media channel, so it never ranks.
 
 **Rule:** `"long tail"`
 
-**Called by:** [Examples.GroupAndRank.Counts](Examples.GroupAndRank.md#/declarations/function/436f756e7473)
+**Called by Trulic functions:** [Examples.GroupAndRank.Counts](Examples.GroupAndRank.md#/declarations/function/436f756e7473)
 
 **Verified behaviors:**
 
@@ -69,7 +69,7 @@ it without already knowing how the rule groups.
 
 **Rule:** `row.Media.toLower(Locale.Invariant)`
 
-**Called by:** [Examples.GroupAndRank.Accumulate](Examples.GroupAndRank.md#/declarations/function/416363756d756c617465), [Examples.GroupAndRank.Counts](Examples.GroupAndRank.md#/declarations/function/436f756e7473)
+**Called by Trulic functions:** [Examples.GroupAndRank.Accumulate](Examples.GroupAndRank.md#/declarations/function/416363756d756c617465), [Examples.GroupAndRank.Counts](Examples.GroupAndRank.md#/declarations/function/436f756e7473)
 
 **Verified behaviors:**
 
@@ -92,7 +92,7 @@ must not be the placeholder.
 
 **Calls:** [Examples.GroupAndRank.GroupingKey](Examples.GroupAndRank.md#/declarations/function/47726f7570696e674b6579), [Examples.GroupAndRank.Placeholder](Examples.GroupAndRank.md#/declarations/function/506c616365686f6c646572)
 
-**Called by:** [Examples.GroupAndRank.Totals](Examples.GroupAndRank.md#/declarations/function/546f74616c73)
+**Called by Trulic functions:** [Examples.GroupAndRank.Totals](Examples.GroupAndRank.md#/declarations/function/546f74616c73)
 
 **Verified behaviors:**
 
@@ -122,7 +122,7 @@ A key's running total, or zero when the key is not yet present.
 | `Some(total)` | `total` | ["adds to the key's running total", row 1](Examples.GroupAndRank.md#/functions/Accumulate/verify/1/row/1), ["ranks descending and cuts to the top n", row 1](Examples.GroupAndRank.md#/functions/TopMedia/verify/1/row/1), ["a present key reads its total", row 1](Examples.GroupAndRank.md#/functions/TotalFor/verify/2/row/1), ["sums the two spellings into one entry", row 1](Examples.GroupAndRank.md#/functions/Totals/verify/1/row/1) |
 | `None` | `0` | ["a cut at zero keeps nothing", row 1](Examples.GroupAndRank.md#/functions/TopMedia/verify/3/row/1), ["a cut past the end keeps everything", row 1](Examples.GroupAndRank.md#/functions/TopMedia/verify/2/row/1), ["ranks descending and cuts to the top n", row 1](Examples.GroupAndRank.md#/functions/TopMedia/verify/1/row/1), ["an absent key totals zero", row 1](Examples.GroupAndRank.md#/functions/TotalFor/verify/1/row/1), ["sums the two spellings into one entry", row 1](Examples.GroupAndRank.md#/functions/Totals/verify/1/row/1) |
 
-**Called by:** [Examples.GroupAndRank.Accumulate](Examples.GroupAndRank.md#/declarations/function/416363756d756c617465), [Examples.GroupAndRank.TopMedia](Examples.GroupAndRank.md#/declarations/function/546f704d65646961)
+**Called by Trulic functions:** [Examples.GroupAndRank.Accumulate](Examples.GroupAndRank.md#/declarations/function/416363756d756c617465), [Examples.GroupAndRank.TopMedia](Examples.GroupAndRank.md#/declarations/function/546f704d65646961)
 
 **Verified behaviors:**
 
@@ -145,7 +145,7 @@ One row folded into the running totals.
 
 **Calls:** [Examples.GroupAndRank.GroupingKey](Examples.GroupAndRank.md#/declarations/function/47726f7570696e674b6579), [Examples.GroupAndRank.TotalFor](Examples.GroupAndRank.md#/declarations/function/546f74616c466f72)
 
-**Called by:** [Examples.GroupAndRank.Totals](Examples.GroupAndRank.md#/declarations/function/546f74616c73)
+**Called by Trulic functions:** [Examples.GroupAndRank.Totals](Examples.GroupAndRank.md#/declarations/function/546f74616c73)
 
 **Verified behaviors:**
 
@@ -182,7 +182,7 @@ sharing one key order.
 
 **Calls:** [Examples.GroupAndRank.Accumulate](Examples.GroupAndRank.md#/declarations/function/416363756d756c617465), [Examples.GroupAndRank.Counts](Examples.GroupAndRank.md#/declarations/function/436f756e7473)
 
-**Called by:** [Examples.GroupAndRank.TopMedia](Examples.GroupAndRank.md#/declarations/function/546f704d65646961)
+**Called by Trulic functions:** [Examples.GroupAndRank.TopMedia](Examples.GroupAndRank.md#/declarations/function/546f704d65646961)
 
 **Verified behaviors:**
 

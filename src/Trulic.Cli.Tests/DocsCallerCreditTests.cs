@@ -243,7 +243,7 @@ public sealed class DocsCallerCreditTests : IDisposable
 
             </details>
 
-            **Called by:** [Test.Docs.Through.Price](Test.Docs.Through.md#/declarations/function/5072696365)
+            **Called by Trulic functions:** [Test.Docs.Through.Price](Test.Docs.Through.md#/declarations/function/5072696365)
 
             **Verified behaviors:**
 
@@ -300,7 +300,7 @@ public sealed class DocsCallerCreditTests : IDisposable
 
             </details>
 
-            **Called by:** [Test.Docs.Through.Login](Test.Docs.Through.md#/declarations/function/4c6f67696e)
+            **Called by Trulic functions:** [Test.Docs.Through.Login](Test.Docs.Through.md#/declarations/function/4c6f67696e)
 
             **Verified behaviors:**
 

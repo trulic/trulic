@@ -60,7 +60,7 @@ maps to the weakest severity to keep the function total.
 | `Warning` | `RenderedSeverity.Warning` | ["Override effect", row 3](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/ApplyOverride/verify/1/row/3), ["Severity rendering", row 2](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/RenderSeverity/verify/1/row/2) |
 | `_` | `RenderedSeverity.Info` | ["Override effect", row 4](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/ApplyOverride/verify/1/row/4), ["Severity rendering", row 3](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/RenderSeverity/verify/1/row/3), ["Severity rendering", row 4](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/RenderSeverity/verify/1/row/4) |
 
-**Called by:** [Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/function/4170706c794f76657272696465)
+**Called by Trulic functions:** [Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/function/4170706c794f76657272696465)
 
 **Verified behaviors:**
 

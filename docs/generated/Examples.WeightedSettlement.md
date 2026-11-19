@@ -26,7 +26,7 @@ The exact entitlement remains available for accounting and audit.
 
 **Rule:** `total * weight / totalWeight`
 
-**Called by:** [Examples.WeightedSettlement.Allocate](Examples.WeightedSettlement.md#/declarations/function/416c6c6f63617465), [Examples.WeightedSettlement.EntitlementConserves](Examples.WeightedSettlement.md#/declarations/function/456e7469746c656d656e74436f6e736572766573)
+**Called by Trulic functions:** [Examples.WeightedSettlement.Allocate](Examples.WeightedSettlement.md#/declarations/function/416c6c6f63617465), [Examples.WeightedSettlement.EntitlementConserves](Examples.WeightedSettlement.md#/declarations/function/456e7469746c656d656e74436f6e736572766573)
 
 **Verified behaviors:**
 
@@ -72,7 +72,7 @@ Recipient order decides who receives the remainder; domain checks run on both ou
 
 **Calls:** [Examples.WeightedSettlement.Entitlement](Examples.WeightedSettlement.md#/declarations/function/456e7469746c656d656e74)
 
-**Called by:** [Examples.WeightedSettlement.AllocateStored](Examples.WeightedSettlement.md#/declarations/function/416c6c6f6361746553746f726564), [Examples.WeightedSettlement.Conserves](Examples.WeightedSettlement.md#/declarations/function/436f6e736572766573)
+**Called by Trulic functions:** [Examples.WeightedSettlement.AllocateStored](Examples.WeightedSettlement.md#/declarations/function/416c6c6f6361746553746f726564), [Examples.WeightedSettlement.Conserves](Examples.WeightedSettlement.md#/declarations/function/436f6e736572766573)
 
 **Verified behaviors:**
 
@@ -162,7 +162,7 @@ Storage conversion checks the representation after the domain has settled its am
 
 **Rule:** `amount.Value.toDecimalExact()`
 
-**Called by:** [Examples.WeightedSettlement.AllocateStored](Examples.WeightedSettlement.md#/declarations/function/416c6c6f6361746553746f726564)
+**Called by Trulic functions:** [Examples.WeightedSettlement.AllocateStored](Examples.WeightedSettlement.md#/declarations/function/416c6c6f6361746553746f726564)
 
 **Verified behaviors:**
 
