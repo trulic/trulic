@@ -1098,18 +1098,19 @@ public static class ParserEmitter
             // A map key that is a shape or a union is the JSON text of its
             // value; a text that is no JSON stays a string, which its parser
             // refuses as InvalidFormat.
-            internal static object? KeyValue(string key)
-            {
-                try
+            internal static object? KeyValue(string key) =>
+                Unwrap({{EmittedTypeNames.Draft}}.ReadKey(key, static text =>
                 {
-                    using ({{EmittedFrameworkTypeNames.JsonDocument}} document = {{EmittedFrameworkTypeNames.JsonDocument}}.Parse(key))
-                        return Unwrap(document.RootElement.Clone());
-                }
-                catch ({{EmittedFrameworkTypeNames.JsonException}})
-                {
-                    return key;
-                }
-            }
+                    try
+                    {
+                        using ({{EmittedFrameworkTypeNames.JsonDocument}} document = {{EmittedFrameworkTypeNames.JsonDocument}}.Parse(text))
+                            return document.RootElement.Clone();
+                    }
+                    catch ({{EmittedFrameworkTypeNames.JsonException}})
+                    {
+                        return text;
+                    }
+                }));
 
             private static {{EmittedFrameworkTypeNames.JsonElement}} ReadJson(object raw) =>
                 {{EmittedTypeNames.Draft}}.Retain(({{EmittedFrameworkTypeNames.JsonElement}})raw,

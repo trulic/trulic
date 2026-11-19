@@ -51,6 +51,11 @@ public static class Draft
     public static T Retain<T>(T input, Func<T, T> retain) where T : struct =>
         _current is { } reads ? reads.Retain(input, retain) : input;
 
+    /// <summary>Reuses the decoded value of a structured map key during validation.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static object? ReadKey(string key, Func<string, object?> decode) =>
+        _current is { } reads ? reads.ReadKey(key, decode) : decode(key);
+
     private static ParseResult<T> Run<T>(InputReads reads, object? input,
         Func<object?, string, bool, ParseResult<T>> parse, bool draft)
     {
@@ -65,6 +70,7 @@ public static class Draft
         private readonly ConditionalWeakTable<object, List<object?>> _values;
         private readonly ConditionalWeakTable<object, ReadPosition>? _positions;
         private readonly List<(object Input, object Retained)> _retained;
+        private Dictionary<string, object?>? _keys;
         private int _nextRetained;
 
         public InputReads()
@@ -77,6 +83,7 @@ public static class Draft
         {
             _values = recorded._values;
             _retained = recorded._retained;
+            _keys = recorded._keys;
             _positions = new();
         }
 
@@ -121,6 +128,15 @@ public static class Draft
 
         private static bool Matches<T>(object candidate, T input) where T : struct =>
             candidate is T value && EqualityComparer<T>.Default.Equals(value, input);
+
+        public object? ReadKey(string key, Func<string, object?> decode)
+        {
+            if (_keys is { } keys && keys.TryGetValue(key, out var previous)) return previous;
+
+            var value = decode(key);
+            if (_positions is null) (_keys ??= new(StringComparer.Ordinal)).Add(key, value);
+            return value;
+        }
 
         private sealed class ReadPosition
         {
