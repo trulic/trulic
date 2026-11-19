@@ -75,9 +75,13 @@ public class AliasContainerInstantiationTests
             { let p = {{(route == "transitive" ? "Load" : "Data")}}(); return {{expression}}; }
             """;
         var core = TrulicParser.Parse(coreSource + (route == "local" ? "\n" + function : ""));
-        var bridge = TrulicParser.Parse("module Bridge\nimport Core.Ids\npure Load(): Pair verify \"load\" { () == Data() } { return Data(); }");
         var consumer = route == "local" ? core : TrulicParser.Parse("module Consumer\nimport " + (route == "transitive" ? "Bridge" : route == "hidden" ? "Core.Ids { Data }" : "Core.Ids") + "\n" + function);
-        var modules = route == "local" ? new[] { core } : route == "transitive" ? new[] { core, bridge, consumer } : new[] { core, consumer };
+        ModuleDecl[] modules = route switch
+        {
+            "local" => [core],
+            "transitive" => [core, TrulicParser.Parse("module Bridge\nimport Core.Ids\npure Load(): Pair verify \"load\" { () == Data() } { return Data(); }"), consumer],
+            _ => [core, consumer],
+        };
         var diagnostics = SemanticAnalyzer.Analyze(modules).Diagnostics;
         if (relation == "same" || unwrap)
         {

@@ -269,10 +269,11 @@ public sealed class AliasElementMixingGridTests
 
         if (expected.Count == 0 && HasOuterBoundary(left, right))
         {
-            var wrapper = Forms[left].Reading == Reading.Wrapper ? left : right;
-            var element = Forms[left].Reading == Reading.Wrapper ? leftType : rightType;
-            var alias = (Forms[left].Reading == Reading.Wrapper ? "X" : "Y") + Forms[wrapper].Kind;
-            var actualBase = Forms[wrapper].Kind == "Map" ? $"Map<String, {element}>" : $"{Forms[wrapper].Kind}<{element}>";
+            var (prefix, kind, element) = Forms[left].Reading == Reading.Wrapper
+                ? ("X", Forms[left].Kind, leftType)
+                : ("Y", Forms[right].Kind, rightType);
+            var alias = prefix + kind;
+            var actualBase = kind == "Map" ? $"Map<String, {element}>" : $"{kind}<{element}>";
             expected = [$"TRULIC2094: operator `==` compares `{alias}` with its base type `{actualBase}` — the base operand has not passed `{alias}`'s validation, so the comparison crosses the alias's nominal boundary"];
         }
 
