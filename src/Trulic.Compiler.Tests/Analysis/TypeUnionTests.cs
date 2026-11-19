@@ -296,7 +296,6 @@ public class TypeUnionTests
     [InlineData("Equals")]
     [InlineData("GetHashCode")]
     [InlineData("ToString")]
-    [InlineData("CompareTo")]
     [InlineData("Parse")]
     [InlineData("ParseDraft")]
     [InlineData("ParseAt")]
@@ -312,6 +311,21 @@ public class TypeUnionTests
         Assert.Equal(DiagnosticCodes.HostMemberName, error.Code);
         Assert.Equal(4, error.Location.Line);
         Assert.Contains($"`{name}`", error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>The struct implements <c>IComparable&lt;T&gt;.CompareTo</c>
+    /// explicitly, so an inline case <c>CompareTo</c> sits beside no member of
+    /// that name.</summary>
+    [Fact]
+    public void AnInlineCaseNamedCompareTo_IsAccepted()
+    {
+        var errors = Errors("""
+            union Boxed(Integer) {
+              CompareTo(N: Integer)
+            }
+            """);
+
+        Assert.True(errors.Count == 0, string.Join("; ", errors.Select(e => $"{e.Code}: {e.Message}")));
     }
 
     /// <summary>
