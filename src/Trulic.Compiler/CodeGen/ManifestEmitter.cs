@@ -714,12 +714,12 @@ public static class ManifestEmitter
             ? stateCs
             : $"{EmittedTypeNames.Result}<{stateCs}, {errorType}>"), function: null);
 
-        if (errorType is not null)
+        if (error is not null)
         {
             if (assertion.Expected.RejectsValue is not null)
             {
-                EmitRejectsCheck(sb, call, assertion.Expected.RejectsValue, error?.Name, module, importedModules,
-                    channels: error is null ? null : RejectionHeads.SingleChannel(error));
+                EmitRejectsCheck(sb, call, assertion.Expected.RejectsValue, error.Name, module, importedModules,
+                    channels: RejectionHeads.SingleChannel(error));
                 return;
             }
             sb.AppendLine($"                    {call.Type} __outcome = {call.Expression};");
