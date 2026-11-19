@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text.Json.Nodes;
 using System.Xml.Linq;
 using Xunit;
 
@@ -47,11 +48,10 @@ public abstract class DogfoodCorpus
     /// <param name="projectFile">The domain project an adopter would build.</param>
     /// <param name="systemRoot">
     /// The folder that holds the corpus's <c>trulic.json</c>, relative to the
-    /// repository root. The CLI runs there and verifies that whole system.
+    /// repository root. The CLI uses its config in the copy.
     /// </param>
     /// <param name="corpusPath">
-    /// The corpus, relative to the repository root. Only the CLI rows from
-    /// files in it are compared.
+    /// The corpus the CLI copies and builds, relative to the repository root.
     /// </param>
     protected DogfoodCorpus(string fixtureFolder, string projectFile, string systemRoot, string corpusPath)
     {
@@ -72,27 +72,24 @@ public abstract class DogfoodCorpus
         var copy = Path.Combine(Path.GetTempPath(), "trulic-dogfood-system-" + Guid.NewGuid().ToString("N"));
         try
         {
-            // The build runs on a copy of the system: it renders docs into the
-            // root and writes its proof cache there, and neither may touch the
-            // checkout. The copy holds no mutation baseline, so the build's
-            // mutation step is off. Rows are mapped back onto the checkout.
+            // The build writes docs and verification evidence in the copy.
+            // Rows are mapped back onto the checkout.
             var root = Path.GetFullPath(Path.Combine(RepositoryRoot, systemRoot));
-            var corpus = Path.GetFullPath(Path.Combine(RepositoryRoot, corpusPath))
-                + Path.DirectorySeparatorChar;
-            CopySystem(root, copy);
+            var corpus = Path.GetFullPath(Path.Combine(RepositoryRoot, corpusPath));
+            CopySystem(root, corpus, copy);
             var verify = DotnetCli.Run(
                 $"\"{Path.GetFullPath(DotnetCli.Recorded("TrulicCliAssembly"))}\" compile "
                 + $"--report \"trx={report}\"",
                 copy);
             CliExitCode = verify.ExitCode;
             CliLog = verify.Output;
+            CliRecordedMutations = File.Exists(Path.Combine(copy, ".trulic", "mutation-results.json"));
             CliRows = File.Exists(report)
                 ? ReadTrx(report, copy)
                     .Select(row => row with
                     {
                         SourceFile = Path.GetFullPath(Path.GetRelativePath(copy, row.SourceFile), root),
                     })
-                    .Where(row => row.SourceFile.StartsWith(corpus, StringComparison.Ordinal))
                     .ToList()
                 : Array.Empty<CorpusRow>();
         }
@@ -104,15 +101,29 @@ public abstract class DogfoodCorpus
     }
 
     /// <summary>
-    /// Copies every <c>trulic.json</c> under <paramref name="root"/>, and every
-    /// file of a folder that holds a <c>.trulic</c> file, to the same relative
-    /// path under <paramref name="destination"/>, skipping the folders no
-    /// system reads. A whole folder, because an <c>extern</c> module's
-    /// <c>impl</c> file sits beside the module that names it.
+    /// Copies the root config and the corpus at its root-relative path.
+    /// Copy files beside each source so an extern can reach its implementation.
     /// </summary>
-    private static void CopySystem(string root, string destination)
+    private static void CopySystem(string root, string corpus, string destination)
     {
-        var pending = new Stack<string>([root]);
+        if (!string.Equals(root, corpus, StringComparison.Ordinal))
+        {
+            var prefix = Path.GetRelativePath(root, corpus).Replace('\\', '/') + "/";
+            var config = JsonNode.Parse(File.ReadAllText(Path.Combine(root, "trulic.json")))!.AsObject();
+            if (config["exclude"] is JsonArray excludes)
+            {
+                // The repository's exclusions are rooted in their source folders.
+                for (var i = excludes.Count - 1; i >= 0; i--)
+                {
+                    if (!excludes[i]!.GetValue<string>().StartsWith(prefix, StringComparison.Ordinal))
+                        excludes.RemoveAt(i);
+                }
+            }
+            Directory.CreateDirectory(destination);
+            File.WriteAllText(Path.Combine(destination, "trulic.json"), config.ToJsonString());
+        }
+
+        var pending = new Stack<string>([corpus]);
         while (pending.Count > 0)
         {
             var directory = pending.Pop();
@@ -148,6 +159,8 @@ public abstract class DogfoodCorpus
     public int CliExitCode { get; }
 
     public string CliLog { get; }
+
+    public bool CliRecordedMutations { get; }
 
     public IReadOnlyList<CorpusRow> CliRows { get; }
 

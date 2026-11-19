@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Testing.Platform.Extensions.Messages;
@@ -77,15 +78,19 @@ public class DogfoodAgreementTests
     /// the silent-zero failure wearing the gate's own colours.
     /// </summary>
     [Fact]
-    public async Task The_Examples_Corpus_Puts_Rows_On_Both_Sides()
+    public async Task The_Examples_Corpus_Builds_With_Mutation_And_Puts_Rows_On_Both_Sides()
     {
+        Assert.True(_examples.CliExitCode == 0, _examples.CliLog);
+        Assert.True(_examples.CliRecordedMutations, _examples.CliLog);
+
         var run = await FrameworkRunAsync(_examples);
 
         Assert.NotEmpty(run.Executed);
         Assert.NotEmpty(run.Claims);
         Assert.NotEmpty(_examples.CliRows);
         Assert.DoesNotContain(run.Executed, row => row.State == "Failed");
-        Assert.Equal(0, _examples.CliExitCode);
+        var examplesPrefix = Path.Combine(_examples.RepositoryRoot, "examples") + Path.DirectorySeparatorChar;
+        Assert.All(_examples.CliRows, row => Assert.StartsWith(examplesPrefix, row.SourceFile, StringComparison.Ordinal));
     }
 
     /// <summary>

@@ -388,15 +388,18 @@ public sealed class EvidencePersistenceTests : IDisposable
     {
         File.WriteAllText(Path.Combine(_root, "Rule.trulic"), """
             module Probe.EvidencePersistence
-            pure Positive(n: Integer): Integer
-              verify "positive" { (1) == 1 }
-              verify "nonpositive" forall (n) where n <= 0 { (n) == 0 }
-            { return if (n > 0) { 1 } else { 0 }; }
+            pure Positive(n: Integer): Boolean
+              verify "positive" { (1) == true }
+              verify "nonpositive" forall (n) where n <= 0 { (n) == false }
+            { return if (n > 0) { true } else { false }; }
             """);
         var result = Compile();
         Assert.True(result.ExitCode == 0, result.Output);
         using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(_root, "docs/generated/docs.json")));
         var evidence = json.RootElement.GetProperty("modules")[0].GetProperty("outcomeOwners")[0].GetProperty("evidence");
+        var mutation = evidence.GetProperty("mutation");
+        Assert.Equal(3, mutation.GetProperty("variants").GetInt32());
+        Assert.Equal(2, mutation.GetProperty("byProof").GetInt32());
         Assert.Equal(2, evidence.GetProperty("outcomes").GetArrayLength());
         Assert.Equal(new[] { 1, 1, 0, 0, 0, 0 }, evidence.GetProperty("coverage").EnumerateObject().Select(property => property.Value.GetInt32()));
         var outcome = Assert.Single(evidence.GetProperty("outcomes").EnumerateArray(), outcome => outcome.GetProperty("evidence").GetString() == "ByProofOnly");

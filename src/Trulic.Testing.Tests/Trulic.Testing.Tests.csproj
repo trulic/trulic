@@ -30,7 +30,7 @@
     <ProjectReference Include="..\Trulic.Testing\Trulic.Testing.csproj" />
     <ProjectReference Include="..\Trulic.Verification.Execution\Trulic.Verification.Execution.csproj" />
     <ProjectReference Include="..\Trulic.Runtime\Trulic.Runtime.csproj" />
-    <!-- The dogfood gate runs the real `trulic compile verify` out of process.
+    <!-- The dogfood gate runs `trulic compile` out of process.
          This reference only orders the build; the CLI carries the solver, and
          ReferenceOutputAssembly=false keeps every byte of it out of this bin. -->
     <ProjectReference Include="..\Trulic.Cli\Trulic.Cli.csproj"
@@ -60,9 +60,8 @@
       <_Parameter1>TrulicBuildConfiguration</_Parameter1>
       <_Parameter2>$(Configuration)</_Parameter2>
     </AssemblyAttribute>
-    <!-- The dogfood gate builds the corpus fixtures under Dogfood/ and diffs
-         their rows against the CLI's, run from the repository root so the two
-         sides name the same .trulic files. -->
+    <!-- The CLI builds a copy of each corpus. The gate maps the report's
+         paths back to the checkout to compare the rows. -->
     <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
       <_Parameter1>TrulicDogfoodFixtureDirectory</_Parameter1>
       <_Parameter2>$(MSBuildThisFileDirectory)Dogfood</_Parameter2>
