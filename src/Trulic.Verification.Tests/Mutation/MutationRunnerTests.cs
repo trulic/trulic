@@ -1259,6 +1259,43 @@ public sealed class MutationRunnerTests : IDisposable
             report.Variants.Select(v => $"{v.Variant.TargetFqn.Split('.')[^1]} {v.Variant.Location.Line}:{v.Variant.Location.Column} {v.Variant.Op} {v.Variant.Original} -> {v.Variant.Replacement}"));
     }
 
+    /// <summary>
+    /// Whether the then side exits is the emitter's answer: an arm it drops
+    /// after a Boolean pair never runs, so a non-exiting one does not free
+    /// `n - 1` from needing the untaken false side.
+    /// </summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("\n              _ => { let unused = 9; }")]
+    public void AVariantAfterAnExitingMatch_NeedsTheFalseSide_WhateverADroppedArmDoes(string dropped)
+    {
+        var source = $$"""
+            module Probe.MutationFallThroughMatch
+
+            pure Step(n: Integer, b: Boolean): Integer
+              verify "step" {
+                (1, true) == 2
+                (1, false) == 3
+              }
+            {
+              if (n > 0) {
+                match b {
+                  true => return n + 1
+                  false => return 3{{dropped}}
+                };
+              }
+              return n - 1;
+            }
+            """;
+        var baseline = Baseline(source);
+        using var runner = new MutationRunner(new CountingStage());
+        var report = runner.Run(baseline);
+
+        var line = Array.FindIndex(source.ReplaceLineEndings("\n").Split('\n'), l => l.Trim() == "return n - 1;") + 1;
+        Assert.Contains(report.Variants, v => v.Variant.Original == "+");
+        Assert.DoesNotContain(report.Variants, v => v.Variant.Location.Line == line);
+    }
+
     [Fact]
     public void CoveragePreFilter_ClassifiesUnreachedSitesWithoutCompiling_AndSelectsCoveringRows()
     {

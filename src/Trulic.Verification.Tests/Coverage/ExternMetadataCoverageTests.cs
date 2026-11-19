@@ -50,7 +50,7 @@ public class ExternMetadataCoverageTests
             rejected ? "Bad" : "1", 0, 0);
         var rows = new[] { new VerificationResult("row", "Metadata.trulic", 1, 1, state,
             TargetFunction: "Test.Metadata.Pick", Calls: [call], Subject: new CallSpan(0, 1)) };
-        var coverage = TrulicCoverage.Compute([module], ["Metadata.trulic"], rows, new Dictionary<string, IReadOnlyList<EmittedBranchSite>>());
+        var coverage = TrulicCoverage.Compute([module], ["Metadata.trulic"], rows, new Dictionary<string, IReadOnlyList<EmittedBranchSite>>(), semantic: analysis);
         Assert.Equal(expected, coverage.Select(c => c.Target).Order(StringComparer.Ordinal));
         using var json = System.Text.Json.JsonDocument.Parse(DocRender.Json([module], analysis));
         Assert.Equal(expected, json.RootElement.GetProperty("modules")[0].GetProperty("outcomeOwners").EnumerateArray()

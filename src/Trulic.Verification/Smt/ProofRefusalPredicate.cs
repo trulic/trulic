@@ -88,7 +88,7 @@ public static class ProofRefusalPredicate
         // depth-first walk would otherwise hit first.
         var buildsCase = BuildsPayloadCase(analysis);
         var taintWalker = new Walker(
-            analysis.FunctionsByName, externTaint, module.Name, buildsCase, taintOnly: true);
+            analysis, externTaint, module.Name, buildsCase, taintOnly: true);
         var taintRefusal = Walk(taintWalker, proofWhere, proofAssertions, enclosingFunction);
         if (taintRefusal is not null) return taintRefusal;
 
@@ -117,7 +117,7 @@ public static class ProofRefusalPredicate
 
         // Pass 2 — full walk: first widenable refusal (operator / out-of-module).
         var walker = new Walker(
-            analysis.FunctionsByName, externTaint, module.Name, buildsCase);
+            analysis, externTaint, module.Name, buildsCase);
         return Walk(walker, proofWhere, proofAssertions, enclosingFunction);
     }
 
@@ -187,6 +187,7 @@ public static class ProofRefusalPredicate
 
     private sealed class Walker
     {
+        private readonly ModuleAnalysis _analysis;
         private readonly IReadOnlyDictionary<string, FunctionDecl> _byName;
         private readonly ExternTaintAnalyzer? _externTaint;
         private readonly string _module;
@@ -202,14 +203,15 @@ public static class ProofRefusalPredicate
         private int _patternDepth;
 
         public Walker(
-            IReadOnlyDictionary<string, FunctionDecl> byName,
+            ModuleAnalysis analysis,
             ExternTaintAnalyzer? externTaint,
             string module,
             Func<CallExpr, bool> buildsPayloadCase,
             bool taintOnly = false)
         {
             _buildsPayloadCase = buildsPayloadCase;
-            _byName = byName;
+            _analysis = analysis;
+            _byName = analysis.FunctionsByName;
             _externTaint = externTaint;
             _module = module;
             // Taint-only mode: walk past widenable refusals (Decimal operators,
@@ -303,8 +305,19 @@ public static class ProofRefusalPredicate
                 // with call resolution suppressed (see WalkCallTarget). The
                 // node kinds themselves come from the shared walk, which
                 // partitions Children into the two sets.
+                //
+                // The full walk reads only the arms and rows the emitter keeps:
+                // one it drops never runs and the encoder never reads it
+                // (§3.15.12). The taint pass reads every arm, as the call graph
+                // behind `reachesExtern` does, so its refusal names the call.
                 case MatchExpr or TableExpr:
-                    foreach (var child in AstWalk.EvaluatedChildren(node))
+                    AstNode kept = _taintOnly ? node : node switch
+                    {
+                        MatchExpr match => match with { Arms = [.. MatchArmSubsumption.LiveArms(match, _analysis).Select(live => live.Arm)] },
+                        TableExpr table => table with { Rows = [.. MatchArmSubsumption.LiveRows(table, _analysis).Select(live => live.Row)] },
+                        _ => node,
+                    };
+                    foreach (var child in AstWalk.EvaluatedChildren(kept))
                     {
                         var r = WalkExpression(child);
                         if (r is not null) return r;
@@ -312,7 +325,7 @@ public static class ProofRefusalPredicate
                     _patternDepth++;
                     try
                     {
-                        foreach (var pattern in AstWalk.PatternChildren(node))
+                        foreach (var pattern in AstWalk.PatternChildren(kept))
                         {
                             var r = WalkExpression(pattern);
                             if (r is not null) return r;
@@ -340,8 +353,10 @@ public static class ProofRefusalPredicate
                         ?? WalkExpression(ife.ThenBranch)
                         ?? WalkExpression(ife.ElseBranch);
 
-                case ReturnStatement ret2:
-                    return WalkExpression(ret2.Value);
+                // A match arm whose body is a statement reads it as a block
+                // reads that statement.
+                case ReturnStatement or ExprStatement or LetStatement or RejectStatement or EmitStatement or IfStatement:
+                    return WalkStatement(node);
 
                 case ListExpr l:
                     foreach (var e in l.Elements)
