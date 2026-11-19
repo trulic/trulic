@@ -105,16 +105,16 @@ Build the host with the configuration its CI uses. Its warnings-as-errors settin
 trulic compile
 ```
 
-The build measures mutations from the first compile. It measures each new or edited declaration and measures again after the catalog or toolchain changes. See [Mutation analysis](../../../docs/language-reference.md#612-mutation-analysis).
+The build's mutation step measures every declaration that has no current evidence in `mutation-baseline.json` at the root: a declaration the file does not name, one whose logic or judging rows changed, and every declaration after the mutation catalog or the toolchain changes. A wave's new and edited declarations are therefore always measured. With no baseline file, the build still measures every declaration; `trulic compile --update-baseline` records the evidence so later builds reuse it. [Language reference §6.12](../../../docs/language-reference.md#612-mutation-analysis) owns the catalog, the outcomes and the baseline schema.
 
-Run mutation analysis before you finish the wave. Distinguish each survivor with a verify row or proof. A green suite hides gaps — eight waves of green tests once hid 28 of 72 indistinguishable variants, including a `/` → `*` edit that survived because a money rule's entire capped branch had no row at all. A survivor on a public declaration fails the build at the default severity (`TRULIC3017`).
+Standing rule: no wave is complete until this has run and every surviving variant carries a pinning row. A green suite hides gaps — eight waves of green tests once hid 28 of 72 indistinguishable variants, including a `/` → `*` edit that survived because a money rule's entire capped branch had no row at all. A survivor on a public declaration fails the build (`TRULIC3017`).
 
 Triage every survivor and equivalence verdict:
 
 | Verdict | Action |
 | --- | --- |
 | **Survivor with a row offered** — Z3 or sampling found an input that tells the variant apart | Write the row. The error, and the editor's **Add verify row** quick fix, give it; its expected side is what the code does there now, so check it against the rule before you add it. |
-| **Survivor with no row offered** — the equivalence check refused, or found an input it cannot spell as a row | Use the diagnostic to write a row by hand or add a proof. If Trulic cannot express either, record the diagnostic in the findings file. Shrink the defect and fix or file it per [`SURPRISES.md`](SURPRISES.md). |
+| **Survivor with no row offered** — the equivalence check refused, or found an input it cannot spell as a row | Write the row by hand when you can. When no row can reach the edited construct, that is a Trulic defect: shrink it and fix or file it per [`SURPRISES.md`](SURPRISES.md). There is no acceptance in the baseline. Lowering `TRULIC3017` in `trulic.json` turns off the gate for the whole system, so do it only with the issue named in the findings file, and restore it when the fix lands. |
 | **Equivalent (Z3)** — Z3 proves the edit does not change behaviour, and a run cross-checks the proof | Nothing to do: the build leaves it out of the count. |
 | **Equivalent (sampled)** — sampling found no input that tells it apart, and Z3 could not decide | Read the `TRULIC3006` warning. A sampled equivalence on a rule the wave calls done is a question for the rule, and it is often a missing boundary row. |
 
@@ -127,7 +127,7 @@ trulic compile --update-baseline
 trulic compile
 ```
 
-Review the typed evidence and the diagnostics the next build replays. See [Mutation analysis](../../../docs/language-reference.md#612-mutation-analysis).
+**A re-baseline does not turn a survivor green.** `--update-baseline` records the evidence, survivors included, and a recorded survivor still fails every later build. The only way to clear a survivor is a row, a proof of equivalence, or a Trulic fix. After a toolchain upgrade, the build measures the declarations again by itself. New survivors then usually come from new catalog edits that find real gaps, so triage them as in the table above.
 
 ### 5. Document
 
@@ -160,7 +160,7 @@ A wave is done when all of these hold:
 - The findings file says what the wave changed in Trulic, or which rule went well and why. Each toolchain fix is proven on the port with its workaround removed.
 - `trulic compile` is green, and its count is recorded with the revision it was measured at.
 - The host builds with the configuration its CI uses, and the host suite is green, with its count recorded.
-- The mutation step has run over the wave's declarations. Each survivor has a verify row, a proof, or a Trulic issue named in the findings. The wave reviews each sampled equivalence against the rule.
+- The mutation step has run over the wave's declarations, and every survivor has a pinning row or a Trulic issue that the findings file names. Each sampled equivalence has been read against the rule.
 - The docs are regenerated and committed, every declaration the wave added renders with its prose, and every claim's rendered status matches the wave's own result.
 - Every surprise is shrunk to a minimal reproducer, measured for scale, checked against the tracker and the work in flight, and then filed or fixed — and nothing filed upstream carries host code. Every language change, as [`SURPRISES.md`](SURPRISES.md#look-outside-before-a-language-change) defines it, went through outside prior art and the persona panel first.
 - The findings file names this wave's scope, defects, and the updated queue, and it is committed in the host repository. Every lesson that outlives the wave has been carried into `PORTING.md`, `SURPRISES.md` or `BOOTSTRAP.md`.
