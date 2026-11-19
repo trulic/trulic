@@ -1606,6 +1606,12 @@ public static class DiagnosticCodes
     /// question, and TRULIC2114 and TRULIC2076 own what its text may say.
     /// </para>
     /// <para>
+    /// A slot of a type only a capability has (<c>Collation</c>) is the one
+    /// exception: no Trulic value has that type, so the slot takes only a
+    /// literal text, or an <c>if</c> or <c>match</c> whose every result is one,
+    /// and any other value there is this code.
+    /// </para>
+    /// <para>
     /// The same refusal answers an <c>if</c>, <c>match</c> or <c>table</c>
     /// that NO slot types (#1216) whose built-in results the host joins to
     /// no one type: two scalar kinds (<c>1</c> beside <c>"s"</c>, a literal

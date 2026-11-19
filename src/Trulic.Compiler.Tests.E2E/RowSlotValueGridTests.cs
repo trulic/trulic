@@ -11,7 +11,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// same two rules wherever the row writes it: its text must name a value of
 /// the slot (<c>TRULIC2105</c>, <c>TRULIC2114</c>), and its type must fill the
 /// slot (<c>TRULIC2115</c>). A <c>Collation</c> slot takes a literal locale
-/// text and nothing else (language reference, "Available Capabilities").
+/// text, or an <c>if</c> or <c>match</c> whose every result is one, and nothing
+/// else (language reference, "Available Capabilities").
 /// <para>
 /// The grid crosses the slot with the site the value is written at and the
 /// value. A site is the row's leading inputs, or an application on the
@@ -324,6 +325,38 @@ public class RowSlotValueGridTests
         Assert.Equal(DiagnosticCodes.InstantLiteralWithoutOffset, error.Code);
         Assert.Equal(LocationOf(source, source.IndexOf("\"2026-03-01T00:00:00\"", StringComparison.Ordinal)), error.Location);
         Assert.Contains(slot, error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A <c>Collation</c> slot takes a value whose every result is a literal
+    /// locale text: the literal, or an <c>if</c> or <c>match</c> of them, which
+    /// is judged result by result. A name bound to a text, a lambda's binder
+    /// among them, and a result that is no text are <c>TRULIC2115</c>, at that
+    /// value. <paramref name="refusedAt"/> is where the refused value starts,
+    /// or null for a clean row, which compiles and passes.
+    /// </summary>
+    [Theory]
+    [InlineData("(1, if (1 > 0) { \"en\" } else { \"sv\" }) == 3", null)]
+    [InlineData("(1, match 1 { 1 => \"en\", _ => \"sv\" }) == 3", null)]
+    [InlineData("(1, \"en\") == it(1, if (1 > 0) { \"en\" } else { \"sv\" })", null)]
+    [InlineData("(1, \"en\") == [\"en\"].fold(0, acc => l => acc + it(1, l))", "l))")]
+    [InlineData("(1, if (1 > 0) { \"en\" } else { 5 }) == 3", "5 }")]
+    public void ACollationSlot_TakesOnlyResultsThatAreLiteralTexts(string row, string? refusedAt)
+    {
+        var source = "module Rows.CollationBranches\n\n"
+            + $"{HostMarker}\n{Collation.Header}\n  verify \"rows\" {{\n"
+            + $"    (1, \"en\") == 3\n    {Collation.Default}\n    {row}\n  }}\n{{\n  {Collation.Body}\n}}\n";
+
+        if (refusedAt is null)
+        {
+            VerifyPredicateEmitGridTests.AssertCleanAndEveryRowPasses(source);
+            return;
+        }
+
+        var error = Assert.Single(Errors(source));
+        Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, error.Code);
+        Assert.Equal(LocationOf(source, source.IndexOf(row, StringComparison.Ordinal) + row.IndexOf(refusedAt, StringComparison.Ordinal)), error.Location);
+        Assert.Contains("cannot fill the `Collation` slot required here by capability 'Collation' of function 'Ranked'", error.Message, StringComparison.Ordinal);
     }
 
     /// <summary>The program with the cell's row, and where the cell's value starts.</summary>
