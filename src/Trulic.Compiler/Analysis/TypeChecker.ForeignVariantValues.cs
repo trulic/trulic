@@ -466,7 +466,7 @@ public sealed partial class TypeChecker
                         origin: null,
                         unionRule: false);
                 }
-                CheckExpectationBareVariants(
+                CheckExpectationValues(
                     assertion.Expected, ExternContracts.GetSuccessType(fn), $"function '{fn.Name}'",
                     analysis, moduleFunctions, equalityValueChecked: true,
                     ExternContracts.GetEffectiveRejects(fn)?.Name, emptyScope, rowKind, subject: fn);
@@ -501,7 +501,7 @@ public sealed partial class TypeChecker
                     expected, baseType,
                     $"the expected value of a verify row on type alias '{alias.Name}'",
                     emptyScope, boundNames: null, origin: null, unionRule: false);
-            CheckExpectationBareVariants(
+            CheckExpectationValues(
                 assertion.Expected, baseType, $"type alias '{alias.Name}'",
                 analysis, moduleFunctions, equalityValueChecked: true);
 
@@ -600,7 +600,7 @@ public sealed partial class TypeChecker
 
                 var expectedChecked = CheckTransitionExpectedValue(declName, typeParams, assertion, emptyScope, analysis);
                 var error = TransitionRejections.BlockError(transitions, analysis);
-                CheckExpectationBareVariants(
+                CheckExpectationValues(
                     assertion.Expected, TypeRef.Simple(declName), $"'{declName}'",
                     analysis, moduleFunctions, equalityValueChecked: expectedChecked,
                     error?.Name, patternItemsChecked: expectedChecked,
@@ -636,7 +636,7 @@ public sealed partial class TypeChecker
         var expectedChecked = CheckTransitionExpectedValue(declName, typeParams, assertion, closed, analysis);
         if (TransitionFacts.GroupOf(transitions, sequence, TransitionFacts.UnionsIn(analysis)) is not { } group)
             return;
-        CheckExpectationBareVariants(
+        CheckExpectationValues(
             assertion.Expected, TypeRef.Simple(declName), $"'{declName}'",
             analysis, moduleFunctions, equalityValueChecked: expectedChecked,
             group.Rejects?.Name, patternItemsChecked: expectedChecked);
@@ -881,7 +881,7 @@ public sealed partial class TypeChecker
             // side of a row too.
             case ItExpr when analysis.Typed.SymbolOf(call.Target) is Binding.Symbol.Declaration subject
                              && analysis.FunctionsByName.TryGetValue(subject.Name, out var underTest):
-                WithRules(bareOnly: false, () =>
+                WithRules(ValueRules.All, () =>
                 {
                     for (var i = 0; i < call.Arguments.Count; i++)
                         if (Binding.Typer.PositionalRowSlot(underTest, i) is ({ } type, var slotName, var kind))
@@ -1104,7 +1104,7 @@ public sealed partial class TypeChecker
         // alias whose chain ends in a CONTAINER.
         requiredType = ResolveContainerShape(requiredType, origin);
 
-        if (!_bareOnly)
+        if (_rules != ValueRules.BareOnly)
             CheckScalarLiteralText(value, requiredType, position, origin);
 
         // CONTAINER ELEMENT POSITIONS. The emitter
@@ -1153,7 +1153,7 @@ public sealed partial class TypeChecker
             return;
         }
 
-        if (!unionRule || _bareOnly)
+        if (!unionRule || _rules != ValueRules.All)
             return;
 
         var required = ResolveUnionEntry(requiredType.Name, origin);

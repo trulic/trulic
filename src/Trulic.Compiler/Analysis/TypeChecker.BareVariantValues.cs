@@ -42,10 +42,24 @@ public sealed partial class TypeChecker
     /// variant.</summary>
     private ISet<string>? _siteBinders;
 
-    /// <summary>True while a position is read for the bare-variant rule alone:
-    /// a comparison operand and the expected side of a verify row, where the
-    /// other rules of this walk decline.</summary>
-    private bool _bareOnly;
+    /// <summary>The rules of this walk that judge the position being read.</summary>
+    private enum ValueRules
+    {
+        /// <summary>Every rule.</summary>
+        All,
+
+        /// <summary>The expected side of a verify row: every rule but the
+        /// foreign-variant rule, which declines there
+        /// (<see cref="CheckVerifyRowInputs"/>). A value there still lands at
+        /// a typed slot, so the literal-text rule judges it.</summary>
+        ExpectedSide,
+
+        /// <summary>A comparison operand or an intrinsic argument: the
+        /// bare-variant rule alone.</summary>
+        BareOnly,
+    }
+
+    private ValueRules _rules;
 
     private List<VariantDomain>? _visibleDomains;
     private Dictionary<string, FunctionDecl>? _bareModuleFunctions;
@@ -516,11 +530,11 @@ public sealed partial class TypeChecker
     /// against that field, a <c>rejects</c> payload against the fields of the
     /// member it names in <paramref name="rejectsChannel"/> (resolved as
     /// <paramref name="rejectsChannels"/> where the caller holds it), and the
-    /// constructions nested in any of them or in an <c>emits</c> event. Read for
-    /// the bare-variant rule alone; the foreign-variant rule declines this side
-    /// (see <see cref="CheckVerifyRowInputs"/>).
+    /// calls, constructions and lambdas nested in any of them, in an
+    /// <c>is { … }</c> predicate or in an <c>emits</c> event. Read under
+    /// <see cref="ValueRules.ExpectedSide"/>.
     /// </summary>
-    private void CheckExpectationBareVariants(
+    private void CheckExpectationValues(
         VerifyExpectation expected,
         TypeRef? resultType,
         string owner,
@@ -534,19 +548,22 @@ public sealed partial class TypeChecker
         FunctionDecl? subject = null,
         ChannelSet? rejectsChannels = null)
     {
-        var emptyScope = rowScope ?? new Dictionary<string, string>(StringComparer.Ordinal);
-        void CheckNested(AstNode value)
+        var scope = rowScope ?? new Dictionary<string, string>(StringComparer.Ordinal);
+        void CheckNested(AstNode value, bool skipRoot = false)
         {
-            foreach (var site in BoundSites.Collect(value, emptyScope, analysis, [], IsValuePositionSite))
-                CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
+            foreach (var site in BoundSites.Collect(value, scope, analysis, [], IsValuePositionSite))
+                if (!(skipRoot && ReferenceEquals(site.Node, value)))
+                    CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
         }
 
-        WithBareOnly(() =>
+        WithRules(ValueRules.ExpectedSide, () =>
         {
             if (expected.RejectsValue is { } rejected)
             {
-                CheckRejectionPayload(rejected, rejectsChannel, emptyScope, subject, rejectsChannels);
-                CheckNested(rejected);
+                // A payload the member resolves is judged at its fields once;
+                // only the values nested in it are walked again.
+                var rootJudged = CheckRejectionPayload(rejected, rejectsChannel, scope, subject, rejectsChannels);
+                CheckNested(rejected, skipRoot: rootJudged);
             }
             if (expected.EmitsValues is { } emitted)
                 foreach (var value in emitted)
@@ -558,22 +575,17 @@ public sealed partial class TypeChecker
                 {
                     CheckValueFlow(
                         equality, resultType, $"the expected value of a {rowKind} row on {owner}",
-                        emptyScope, boundNames: null, origin: null, unionRule: false);
+                        scope, boundNames: null, origin: null, unionRule: false);
                 }
-                foreach (var site in BoundSites.Collect(equality, emptyScope, analysis, [], IsValuePositionSite))
-                    CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
+                CheckNested(equality);
             }
 
             if (expected.PatternItems is null)
                 return;
             foreach (var item in expected.PatternItems)
             {
-                // A predicate is read for its subject applications alone, whose
-                // arguments are the row's inputs (`CheckCall`).
                 if (item.Predicate is { } predicate)
-                    foreach (var site in BoundSites.Collect(
-                                 predicate, emptyScope, analysis, [], node => node is CallExpr { Target: ItExpr }))
-                        CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
+                    CheckNested(predicate);
                 if (item.Field is not { } field)
                     continue;
                 if (!patternItemsChecked && resultType is not null
@@ -582,10 +594,9 @@ public sealed partial class TypeChecker
                     CheckValueFlow(
                         field.Value, fieldType,
                         $"field '{field.Path[^1]}' of the expected value of a {rowKind} row on {owner}",
-                        emptyScope, boundNames: null, fieldOrigin, unionRule: false);
+                        scope, boundNames: null, fieldOrigin, unionRule: false);
                 }
-                foreach (var site in BoundSites.Collect(field.Value, emptyScope, analysis, [], IsValuePositionSite))
-                    CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
+                CheckNested(field.Value);
             }
         });
     }
@@ -594,13 +605,14 @@ public sealed partial class TypeChecker
     /// fields of the member it names, resolved against the subject's channels
     /// by <see cref="RejectionForms.ResolveTarget(AstNode, ChannelSet, RejectionScope)"/>
     /// — every channel of a function's clause, as the row's own check and its
-    /// manifest read.</summary>
-    private void CheckRejectionPayload(
+    /// manifest read. True when the member resolved and its payload was
+    /// judged.</summary>
+    private bool CheckRejectionPayload(
         AstNode rejected, string? channel, IReadOnlyDictionary<string, string> scope, FunctionDecl? subject,
         ChannelSet? channels = null)
     {
         if (channel is null)
-            return;
+            return false;
         _rejectionScope ??= RejectionScope.For(_currentModule!, _allModules ?? []);
         var target = subject is not null
             ? RejectionForms.ResolveTarget(rejected, RejectionChannels.Of(subject, _rejectionScope.Value.Domains), _rejectionScope.Value)
@@ -611,7 +623,7 @@ public sealed partial class TypeChecker
             || target.Domain is not { } domain
             || target.Member is not { } member)
         {
-            return;
+            return false;
         }
         var origin = ModuleNamed(domain.DeclaringModule);
         var where = $"variant '{domain.Name}.{member.Name}'";
@@ -635,23 +647,24 @@ public sealed partial class TypeChecker
                     scope, boundNames: null, origin, unionRule: false);
             }
         }
+        return true;
     }
 
     private RejectionScope? _rejectionScope;
 
-    private void WithBareOnly(Action check) => WithRules(bareOnly: true, check);
+    private void WithBareOnly(Action check) => WithRules(ValueRules.BareOnly, check);
 
-    private void WithRules(bool bareOnly, Action check)
+    private void WithRules(ValueRules rules, Action check)
     {
-        var outer = _bareOnly;
-        _bareOnly = bareOnly;
+        var outer = _rules;
+        _rules = rules;
         try
         {
             check();
         }
         finally
         {
-            _bareOnly = outer;
+            _rules = outer;
         }
     }
 
