@@ -86,6 +86,7 @@ public class StoredContainerAliasLandingGridTests
             File.WriteAllText(Path.Combine(dir, "Places.trulic"), PlacesModule(places));
             File.WriteAllText(Path.Combine(dir, "Grid.ImportLib.trulic"), ImportLib);
             File.WriteAllText(Path.Combine(dir, "Grid.ImportApp.trulic"), ImportApp);
+            File.WriteAllText(Path.Combine(dir, "Grid.TypeCase.trulic"), TypeCaseModule);
             foreach (var (module, text) in VariantModules())
                 File.WriteAllText(Path.Combine(dir, module + ".trulic"), text);
             return new Grid(VerifyRunner.Run(dir), cells, shapes, places);
@@ -624,6 +625,10 @@ public class StoredContainerAliasLandingGridTests
           Empty
         }
 
+        type Code: Integer
+
+        union Mail(Code, String)
+
         type Marker: String
 
         """;
@@ -685,6 +690,23 @@ public class StoredContainerAliasLandingGridTests
           return Full { V: 1.5 };
         }
 
+        type Code: Decimal
+
+        union Mail(Code, String)
+
+        pure LetImportedCase(): Integer
+          verify "row" { () == 1 }
+        {
+          let v = L.Mail.String("x");
+          return 1;
+        }
+
+        pure ReturnLocalCase(c: Code): Mail
+          verify "row" { (1.5) == Mail.Code(1.5) }
+        {
+          return Mail.Code(c);
+        }
+
         """;
 
     public static TheoryData<string> ImportCells => new()
@@ -696,7 +718,89 @@ public class StoredContainerAliasLandingGridTests
         "ReturnLocalQualified",
         "ReturnLocalBare",
         "ReturnLocalRecord",
+        // Type cases (#1424): a module-qualified case of the imported union,
+        // and an explicit case of the local one, whose `Code` is another number.
+        "LetImportedCase",
+        "ReturnLocalCase",
     };
+
+    // A type case (#1424) whose type is the checked container alias, inside a
+    // transition's payload: a stored list built into the case explicitly
+    // lands at the alias, as the alias's own container does (the `base` twin),
+    // and the arrow's `when` proves it.
+    private const string TypeCaseModule = """
+        module Grid.TypeCase
+
+        error E { Bad }
+
+        shape B { N: Integer }
+
+        type BA: B
+
+        type Gate: List<BA>
+          check value.Length > 1 rejects E.Bad
+          verify "gate" {
+            ([BA(B { N: 1 }), BA(B { N: 2 })]) == [BA(B { N: 1 }), BA(B { N: 2 })]
+            ([BA(B { N: 1 })]) rejects E.Bad
+          }
+
+        union Load(Gate, String)
+
+        union Slot {
+          Empty
+          Full(Items: Load)
+
+          transitions {
+            FillCase(g: Gate): Empty => Full(Load.Gate(g))
+            FillValue(g: Gate): Empty => Full(g)
+            FillStored(m: List<B>): Empty => Full(Load.Gate(m))
+            FillBase(m: List<BA>): Empty => Full(Load.Gate(m))
+            FillGuarded(m: List<B>) {
+              Empty => Full(Load.Gate(m)) when m.Length > 1
+              Empty => Empty
+            }
+
+            verify "rows" {
+              FillCase(Empty, [B { N: 1 }, B { N: 2 }]) == Full(Load.Gate([B { N: 1 }, B { N: 2 }]))
+              FillValue(Empty, [B { N: 1 }, B { N: 2 }]) == Full(Load.Gate([B { N: 1 }, B { N: 2 }]))
+              FillStored(Empty, [B { N: 1 }, B { N: 2 }]) == Full(Load.Gate([B { N: 1 }, B { N: 2 }]))
+              FillBase(Empty, [B { N: 1 }, B { N: 2 }]) == Full(Load.Gate([B { N: 1 }, B { N: 2 }]))
+              FillGuarded(Empty, [B { N: 1 }, B { N: 2 }]) == Full(Load.Gate([B { N: 1 }, B { N: 2 }]))
+              FillGuarded(Empty, [B { N: 1 }]) == Empty
+            }
+          }
+        }
+
+        """;
+
+    [Fact]
+    public void ATypeCaseOverTheAlias_InATransitionPayload_LandsAsItsBaseTwinDoes()
+    {
+        var grid = Shared.Value;
+        var lines = TypeCaseModule.ReplaceLineEndings("\n").Split('\n');
+        (int, int) At(string arrow)
+        {
+            var line = Array.FindIndex(lines, l => l.Contains(arrow, StringComparison.Ordinal));
+            return (line + 1, lines[line].LastIndexOf("(m)", StringComparison.Ordinal) + 2);
+        }
+        var errors = grid.Run.ModuleDiagnostics
+            .Where(d => d.ModuleName == "Grid.TypeCase" && d.Diagnostic.Severity != DiagnosticSeverity.Info)
+            .Select(d => d.Diagnostic)
+            .ToList();
+        Assert.Equal([At("FillStored(m: List<B>)"), At("FillBase(m: List<BA>)")],
+            errors.Select(e => (e.Location.Line, e.Location.Column)));
+        Assert.All(errors, e =>
+        {
+            Assert.Equal(Unproven, e.Code);
+            Assert.Equal(Message("List"), e.Message);
+            Assert.Equal(errors[0].Help, e.Help);
+        });
+        var results = grid.Run.Results.Where(r => r.SourceFile.EndsWith("Grid.TypeCase.trulic", StringComparison.Ordinal)).ToList();
+        Assert.Equal(2, results.Count(r => r.Claim == ModuleVcClaim.AliasLanding && r.State == VerificationState.Failed));
+        Assert.All(results.Where(r => !(r.Claim == ModuleVcClaim.AliasLanding && r.State == VerificationState.Failed)),
+            r => Assert.True(r.State == VerificationState.Verified, $"{r.EntryName}: {r.State} {r.Message}"));
+        Assert.Contains(results, r => r.Claim != ModuleVcClaim.AliasLanding);
+    }
 
     /// <summary>A cell is a function, whose rows must all run and pass, or a
     /// transition's row, which must run and pass at its own line.</summary>
@@ -958,6 +1062,8 @@ public class StoredContainerAliasLandingGridTests
         var inCells = grid.Cells.Values.Concat(grid.Shapes.Values).Concat(grid.Places.Values).ToList();
         var outside = grid.Run.ModuleDiagnostics
             .Where(d => d.Diagnostic.Severity == DiagnosticSeverity.Error
+                // The type-case module's two landings are pinned by its own test.
+                && d.ModuleName != "Grid.TypeCase"
                 && !inCells.Any(c => c.Module == d.ModuleName
                     && d.Diagnostic.Location.Line >= c.First && d.Diagnostic.Location.Line <= c.Last))
             .Select(d => $"{d.ModuleName} {d.Diagnostic}")
