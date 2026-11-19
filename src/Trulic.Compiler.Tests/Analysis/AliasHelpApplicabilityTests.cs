@@ -25,6 +25,8 @@ public class AliasHelpApplicabilityTests
         foreach (var relation in new[] { "sibling", "base" })
             yield return carrier + "/" + relation;
         yield return "scalar/numeric";
+        yield return "result-ok/base";
+        yield return "result-error/base";
         yield return "outer/base";
         yield return "outer-nested/base";
         yield return "payload/base";
@@ -67,7 +69,7 @@ public class AliasHelpApplicabilityTests
         var assignments = root.DescendantNodes().OfType<AssignmentExpressionSyntax>()
             .Where(assignment => assignment.Left.GetLastToken().ValueText == "Help").ToArray();
         Assert.Equal(6, assignments.Length);
-        Assert.Equal(750, Cases().Count());
+        Assert.Equal(798, Cases().Count());
         var inventory = assignments.SelectMany(assignment => HelpAlternatives(assignment.Right, root))
             .ToHashSet(StringComparer.Ordinal);
         var observations = Scenarios().Select(scenario =>
@@ -78,7 +80,7 @@ public class AliasHelpApplicabilityTests
         Assert.Equal(inventory.Order(StringComparer.Ordinal), observations.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
         var expectedCounts = new Dictionary<string, int>(StringComparer.Ordinal)
         {
-            [Siblings] = 1, [ContainedSiblings] = 5, [Base] = 2, [ContainedBase] = 7, [ContainerBase] = 1,
+            [Siblings] = 1, [ContainedSiblings] = 5, [Base] = 2, [ContainedBase] = 9, [ContainerBase] = 1,
             [BuilderUnwrap] = 6, [BuilderValidate] = 3, [BuilderRevalidate] = 6, [Argument] = 1,
         };
         Assert.Equal(expectedCounts.OrderBy(pair => pair.Key, StringComparer.Ordinal),
@@ -106,6 +108,11 @@ public class AliasHelpApplicabilityTests
         var relation = parts[1];
         var suffix = chain ? ".Value.Value" : ".Value";
         string Compare(string left, string right) => reverse ? $"{right} {op} {left}" : $"{left} {op} {right}";
+        if (carrier.StartsWith("result-", StringComparison.Ordinal))
+        {
+            var field = carrier == "result-ok" ? "ResultOk" : "ResultError";
+            return (Compare("d." + field, "d.Raw" + field), Compare($"d.{field}.map(item => item{suffix})", "d.Raw" + field), ContainedBase);
+        }
         if (carrier == "argument") return ("Takes(d.B)", "Takes(d.One)", Argument);
         if (carrier == "payload")
         {
@@ -181,6 +188,7 @@ public class AliasHelpApplicabilityTests
             return $"operator `{op}` mixes distinct constrained aliases `{(reverse ? sibling : alias)}` and `{(reverse ? alias : sibling)}`{where} — sibling aliases are nominally distinct even when they share a base type, so comparing them defeats the distinction the aliases exist to create";
         var raw = relation == "numeric" ? "Decimal" : "Integer";
         if (carrier is "outer" or "outer-nested") { alias = prefix + (chain ? "AllUsers" : "Users"); raw = $"List<{prefix}UserId>"; }
+        if (carrier.StartsWith("result-", StringComparison.Ordinal)) { alias = prefix + (chain ? "MoreResult" : "ResultAlias") + (carrier == "result-ok" ? "Ok" : "Error"); raw = carrier == "result-ok" ? $"Result<{prefix}UserId, String>" : $"Result<String, {prefix}UserId>"; }
         if (carrier == "payload") alias = prefix + (chain ? "AdultLayer" : "Adult");
         return $"operator `{op}` compares `{alias}` with {(relation == "numeric" ? "raw numeric type" : "its base type")} `{raw}`{where} — the base {(inside ? "value" : "operand")} has not passed `{alias}`'s validation, so the comparison crosses the alias's nominal boundary";
     }
@@ -192,6 +200,8 @@ public class AliasHelpApplicabilityTests
         var outer = chain ? "AllUsers" : "Users";
         (string Name, string Type, string Value)[] fields =
         [
+            ("ResultOk", "List<" + (chain ? "MoreResultOk" : "ResultAliasOk") + ">", "[]"), ("RawResultOk", "List<Result<UserId, String>>", "[]"),
+            ("ResultError", "List<" + (chain ? "MoreResultError" : "ResultAliasError") + ">", "[]"), ("RawResultError", "List<Result<String, UserId>>", "[]"),
             ("A", alias, "1"), ("B", sibling, "1"), ("N", "Integer", "1"), ("D", "Decimal", "1"), ("One", "UserId", "1"), ("Narrow", "Narrow", "1"),
             ("Ids", $"List<{alias}>", "[1]"), ("OtherIds", $"List<{sibling}>", "[1]"), ("Raw", "List<Integer>", "[1]"), ("Decimals", "List<Decimal>", "[1]"), ("NarrowIds", "List<Narrow>", "[1]"),
             ("Maybe", $"Option<{alias}>", "Some(1)"), ("OtherMaybe", $"Option<{sibling}>", "Some(1)"), ("RawMaybe", "Option<Integer>", "Some(1)"), ("DecimalMaybe", "Option<Decimal>", "Some(1)"), ("NarrowMaybe", "Option<Narrow>", "Some(1)"),
@@ -208,6 +218,10 @@ public class AliasHelpApplicabilityTests
             """;
         var core = TrulicParser.Parse($$"""
             module Base.Ids
+            type ResultAliasOk: Result<UserId, String>
+            type MoreResultOk: ResultAliasOk
+            type ResultAliasError: Result<String, UserId>
+            type MoreResultError: ResultAliasError
             type UserId: Integer
             type SubUserId: UserId
             type OrderId: Integer
@@ -250,6 +264,10 @@ public class AliasHelpApplicabilityTests
             module Help
             type Adult: Integer
               check value >= 18 rejects UnderAge("under age")
+            type ResultAliasOk: Result<UserId, String>
+            type MoreResultOk: ResultAliasOk
+            type ResultAliasError: Result<String, UserId>
+            type MoreResultError: ResultAliasError
             type UserId: Integer
             type SubUserId: UserId
             pure Equal(o: Option<Adult>, xs: List<Integer>, a: SubUserId): Boolean

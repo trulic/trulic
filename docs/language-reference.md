@@ -2343,7 +2343,7 @@ the type system keeps aliases apart even when they share a base.
   and `Some(p) == Some(m)` are TRULIC2093, and `Option<Price> ==
   Option<Decimal>` is TRULIC2094. An alias over a container compared with a
   non-alias container of the same kind reports an element-level clash first.
-  Otherwise it is TRULIC2094 against the alias's actual base: the other
+  Otherwise it is TRULIC2094 naming the other operand's type: that
   operand has not passed the alias's own validation, even when its elements
   widen along the same alias chain. For `type Users: List<UserId>`, `List<OrderId>` gives
   TRULIC2093 for the sibling elements, and `List<Integer>` gives

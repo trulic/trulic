@@ -41,9 +41,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// An alias over a container against a declared container reports an
 /// element clash first, then its outer boundary. Explicitly unwrapped aliases
 /// supply clean cells. Two container aliases are omitted: their declared
-/// names settle the nominal comparison. <c>Map</c> has no builder reading here, and
-/// <c>Result</c> has no cell: no operand of it is
-/// comparable here.
+/// names settle the nominal comparison. <c>Map</c> has no builder reading here, and Result carriers have a separate grid.
 /// </para>
 /// <para>
 /// Both axes are hand-kept, and nothing derives them. A new operand reading in
@@ -139,7 +137,12 @@ public sealed class AliasElementMixingGridTests
     }
 
     [Fact]
-    public void TheGrid_HasEveryCell() => Assert.Equal(6 * (24 + 15 + 9 + 9 + 8), Cells().Count);
+    public void TheGrid_HasEveryCell()
+    {
+        Assert.Equal(6 * (24 + 15 + 9 + 9 + 8), Cells().Count);
+        Assert.Equal(40, ResultCells().Count());
+        Assert.Equal(16, ResultCells().Count(row => (string)row[1] is "same" or "unwrap"));
+    }
 
     private static string Source(string module, string relation, string body)
     {
@@ -273,8 +276,10 @@ public sealed class AliasElementMixingGridTests
                 ? ("X", Forms[left].Kind, leftType)
                 : ("Y", Forms[right].Kind, rightType);
             var alias = prefix + kind;
-            var actualBase = kind == "Map" ? $"Map<String, {element}>" : $"{kind}<{element}>";
-            expected = [$"TRULIC2094: operator `==` compares `{alias}` with its base type `{actualBase}` — the base operand has not passed `{alias}`'s validation, so the comparison crosses the alias's nominal boundary"];
+            var otherElement = Forms[left].Reading == Reading.Wrapper ? rightType : leftType;
+            var actualBase = kind == "Map" ? $"Map<String, {otherElement}>" : $"{kind}<{otherElement}>";
+            var qualifier = element == otherElement ? "its base type " : "";
+            expected = [$"TRULIC2094: operator `==` compares `{alias}` with {qualifier}`{actualBase}` — the base operand has not passed `{alias}`'s validation, so the comparison crosses the alias's nominal boundary"];
         }
 
         var text = Source("AliasElement", relation, body);
@@ -405,6 +410,48 @@ public sealed class AliasElementMixingGridTests
         var (failures, run) = Compile(module);
         Assert.Equal([], failures);
         Assert.Equal(expected, run!("Run"));
+    }
+
+    public static IEnumerable<object[]> ResultCells()
+    {
+        foreach (var carrier in new[] { "Result<{0}, String>", "Result<String, {0}>" })
+        foreach (var relation in new[] { "base", "chain", "numeric", "same", "unwrap" })
+        foreach (var reverse in new[] { false, true })
+        foreach (var op in new[] { "==", "!=" })
+            yield return [carrier, relation, reverse, op];
+    }
+
+    [Theory]
+    [MemberData(nameof(ResultCells))]
+    public void ResultBoundary_RefusesOrCompilesAndRuns(string carrier, string relation, bool reverse, string op)
+    {
+        string Wrap(string element) => string.Format(CultureInfo.InvariantCulture, carrier, element);
+        var element = relation == "numeric" ? "Integer" : "UserId";
+        var other = relation == "numeric" ? "Decimal" : relation == "chain" ? "SubUserId" : element;
+        var otherType = relation == "same" ? "Users" : Wrap(other);
+        var left = relation == "unwrap" ? "a.map(item => item.Value)" : "a";
+        var expression = reverse ? $"b {op} {left}" : $"{left} {op} b";
+        var module = TrulicParser.Parse($$"""
+            module Probe.AliasElement
+            type UserId: Integer
+            type SubUserId: UserId
+            type Users: {{Wrap(element)}}
+            pure Equal(a: List<Users>, b: List<{{otherType}}>): Boolean
+            verify "empty" { (a: [], b: []) == {{(op == "==" ? "true" : "false")}} }
+            { return {{expression}}; }
+            pure Run(): Boolean
+            verify "run" { () == {{(op == "==" ? "true" : "false")}} }
+            { return Equal([], []); }
+            """);
+        if (relation is "same" or "unwrap")
+        {
+            Assert.Empty(SemanticAnalyzer.Analyze([module]).Diagnostics);
+            var (failures, run) = Compile(module);
+            Assert.Equal([], failures);
+            Assert.Equal(op == "==", run!("Run"));
+        }
+        else
+            Assert.Equal([$"TRULIC2094: operator `{op}` compares `Users` with {(relation == "base" ? "its base type " : "")}`{Wrap(other)}` inside its operands — the base value has not passed `Users`'s validation, so the comparison crosses the alias's nominal boundary"], Errors(module));
     }
 
     private static (List<string> Failures, Func<string, bool>? Run) Compile(Trulic.Compiler.Ast.ModuleDecl module)

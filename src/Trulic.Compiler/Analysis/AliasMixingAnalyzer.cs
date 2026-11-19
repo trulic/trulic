@@ -174,7 +174,7 @@ public static class AliasMixingAnalyzer
                 && ContainerBoundary(leftType, rightType, analysis) is { } boundary)
             {
                 if (Pairs(left, right, (x, y) => Compare(x, y))) return true;
-                ReportAliasBaseComparison(comparison, boundary.Alias, boundary.Base, inside: !root, onChain: true, analysis, diagnostics);
+                ReportAliasBaseComparison(comparison, boundary.Alias, boundary.Other, inside: !root, onChain: ModuleAnalysis.SameType(boundary.Base, boundary.Other), analysis, diagnostics);
                 return true;
             }
             if (!root && left.Type is { } l && right.Type is { } r
@@ -222,18 +222,18 @@ public static class AliasMixingAnalyzer
         }
     }
 
-    private static (BoundType Alias, BoundType Base)? ContainerBoundary(
+    private static (BoundType Alias, BoundType Other, BoundType Base)? ContainerBoundary(
         BoundType left, BoundType right, ModuleAnalysis analysis)
     {
         var (alias, other) = IsComparisonContainer(left) ? (right, left) : (left, right);
         if (!IsComparisonContainer(other) || !IsAlias(alias, analysis)) return null;
         return analysis.ResolveBaseType(alias)?.Base is { } actualBase && other.Identity == actualBase.Identity
-            ? (alias, actualBase)
+            ? (alias, other, actualBase)
             : null;
     }
 
     private static bool IsComparisonContainer(BoundType type) =>
-        type.Identity is BoundTypeIdentity.BuiltIn { Name: "List" or "Option" or "Map" };
+        type.Identity is BoundTypeIdentity.BuiltIn { Name: var name } && SymbolTable.BuiltInGenericArities.ContainsKey(name);
 
     private static bool MeetsAliasBase(BoundType alias, BoundType other, ModuleAnalysis analysis, out bool onChain)
     {
@@ -295,7 +295,7 @@ public static class AliasMixingAnalyzer
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.AliasBaseComparison,
             $"operator `{comparison.Operator}` compares `{alias}` with " +
-            $"{(onChain ? "its base type" : "raw numeric type")} `{other}`{where} — " +
+            $"{(onChain ? "its base type " : IsComparisonContainer(otherType) ? "" : "raw numeric type ")}`{other}`{where} — " +
             $"the base {(inside ? "value" : "operand")} has not passed `{alias}`'s validation, so the " +
             "comparison crosses the alias's nominal boundary",
             DiagnosticSeverity.Error,
@@ -439,7 +439,7 @@ public static class AliasMixingAnalyzer
                 {
                     Identity: BoundTypeIdentity.BuiltIn { Name: var name }, TypeArguments.Count: > 0,
                 } resolved
-                || !SymbolTable.BuiltInGenericArities.ContainsKey(name))
+                || !IsComparisonContainer(resolved))
                 return null;
             var declared = type.Identity is BoundTypeIdentity.Declared && open.Add(type.Identity);
             try

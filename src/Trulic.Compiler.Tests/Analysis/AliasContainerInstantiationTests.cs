@@ -9,7 +9,7 @@ public class AliasContainerInstantiationTests
 {
     public static IEnumerable<object[]> Cases()
     {
-        foreach (var container in new[] { "List<{0}>", "Option<{0}>", "Map<String, {0}>", "Map<{0}, String>", "Map<String, List<{0}>>", "List<Option<{0}>>" })
+        foreach (var container in new[] { "Result<{0}, String>", "Result<String, {0}>", "List<{0}>", "Option<{0}>", "Map<String, {0}>", "Map<{0}, String>", "Map<String, List<{0}>>", "List<Option<{0}>>" })
         foreach (var relation in new[] { "base", "sibling", "raw", "same", "chain-down", "chain-up", "numeric", "unwrap-base", "unwrap-chain", "unwrap-numeric" })
         foreach (var position in new[] { "direct", "some", "literal", "stored", "mixed" })
         foreach (var route in new[] { "local", "direct", "hidden", "transitive" })
@@ -24,6 +24,7 @@ public class AliasContainerInstantiationTests
     public void ComparisonNamesTheActualBoundary(string container, string relation, string position, string route, bool chain, bool reverse, string op)
     {
         string Wrap(string element) => string.Format(System.Globalization.CultureInfo.InvariantCulture, container, element);
+        var result = container.StartsWith("Result", StringComparison.Ordinal);
         var numeric = relation.Contains("numeric", StringComparison.Ordinal);
         var baseElement = numeric ? "Integer" : relation == "chain-up" ? "SubUserId" : "UserId";
         var otherElement = relation switch { "sibling" => "OrderId", "raw" => "Integer", "chain-down" or "unwrap-chain" => "SubUserId", "numeric" or "unwrap-numeric" => "Decimal", _ => "UserId" };
@@ -32,18 +33,21 @@ public class AliasContainerInstantiationTests
         var unwrap = relation.StartsWith("unwrap-", StringComparison.Ordinal);
         var unwrapped = chain ? "value.Value.Value" : "value.Value";
         var left = unwrap ? (chain ? "p.Users.Value.Value" : "p.Users.Value") : "p.Users";
+        if (result && unwrap) left = $"p.Users.map(value => {unwrapped})";
         var right = "p.Others";
         (left, right) = position switch
         {
             "some" => ($"Some({left})", $"Some({right})"),
             "literal" => ($"[{left}]", $"[{right}]"),
-            "stored" => (unwrap ? $"p.Left.map(value => {unwrapped})" : "p.Left", "p.Right"),
-            "mixed" => (unwrap ? $"p.Left.map(value => {unwrapped})" : "p.Left", $"[{right}]"),
+            "stored" => (unwrap && result ? $"p.Left.map(values => values.map(value => {unwrapped}))" : unwrap ? $"p.Left.map(value => {unwrapped})" : "p.Left", "p.Right"),
+            "mixed" => (unwrap && result ? $"p.Left.map(values => values.map(value => {unwrapped}))" : unwrap ? $"p.Left.map(value => {unwrapped})" : "p.Left", $"[{right}]"),
             _ => (left, right),
         };
         var expression = reverse ? $"{right} {op} {left}" : $"{left} {op} {right}";
         var literal = container switch
         {
+            "Result<{0}, String>" => "[]",
+            "Result<String, {0}>" => "[]",
             "List<{0}>" => "[1]",
             "Option<{0}>" => "Some(1)",
             "Map<String, {0}>" => "Map { \"key\": 1 }",
@@ -60,10 +64,10 @@ public class AliasContainerInstantiationTests
             type Inner: {{baseType}}
             type Users: {{(chain ? "Inner" : baseType)}}
             shape Pair {
-                Users: Users
-                Others: {{otherType}}
-                Left: List<Users>
-                Right: List<{{otherType}}>
+                Users: {{(result ? "List<Users>" : "Users")}}
+                Others: {{(result ? "List<" + otherType + ">" : otherType)}}
+                Left: List<{{(result ? "List<Users>" : "Users")}}>
+                Right: List<{{(result ? "List<" + otherType + ">" : otherType)}}>
             }
             pure Data(): Pair
             verify "data" { () == {{pair}} }
@@ -91,9 +95,10 @@ public class AliasContainerInstantiationTests
         var comparison = Assert.IsType<BinaryExpr>(Assert.IsType<ReturnStatement>(consumer.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Equal").Body!.Statements[^1]).Value);
         var prefix = route is "hidden" or "transitive" ? "Core.Ids." : "";
         var elementClash = relation is "sibling" or "raw";
-        var inside = position != "direct" || elementClash;
+        var inside = result || position != "direct" || elementClash;
         var alias = prefix + (elementClash ? "UserId" : "Users");
-        var raw = elementClash ? "Integer" : Wrap(numeric ? "Integer" : prefix + baseElement);
+        var raw = elementClash ? "Integer" : Wrap(numeric ? "Decimal" : prefix + otherElement);
+        var onChain = elementClash || relation == "base";
         var where = inside ? " inside its operands" : "";
         var first = prefix + (reverse ? "OrderId" : "UserId");
         var second = prefix + (reverse ? "UserId" : "OrderId");
@@ -103,10 +108,31 @@ public class AliasContainerInstantiationTests
                 DiagnosticSeverity.Error, comparison.Location)
                 { Help = "unwrap the contained alias chains to their raw bases before comparing the containers" }
             : new Diagnostic(DiagnosticCodes.AliasBaseComparison,
-                $"operator `{op}` compares `{alias}` with its base type `{raw}`{where} — the base {(inside ? "value" : "operand")} has not passed `{alias}`'s validation, so the comparison crosses the alias's nominal boundary",
+                $"operator `{op}` compares `{alias}` with {(onChain ? "its base type " : "")}`{raw}`{where} — the base {(inside ? "value" : "operand")} has not passed `{alias}`'s validation, so the comparison crosses the alias's nominal boundary",
                 DiagnosticSeverity.Error, comparison.Location)
                 { Help = inside ? "unwrap the contained alias values through every alias layer before comparing the containers" : "unwrap every layer of the container alias before comparing the containers" };
         Assert.Equal([expected], diagnostics);
+    }
+
+    [Theory]
+    [InlineData("Integer", "Decimal")]
+    [InlineData("UserId", "String")]
+    public void DifferentInstantiation_NamesTheOtherOperand(string element, string other)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Wording
+            type UserId: Integer
+            type Users: List<{{element}}>
+            pure Equal(a: Users, b: List<{{other}}>): Boolean { return a == b; }
+            """);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        var location = ((ReturnStatement)module.Declarations.OfType<FunctionDecl>().Single().Body!.Statements.Single()).Value.Location;
+        Assert.Equal([new Diagnostic(DiagnosticCodes.AliasBaseComparison,
+            $"operator `==` compares `Users` with `List<{other}>` — the base operand has not passed `Users`'s validation, so the comparison crosses the alias's nominal boundary",
+            DiagnosticSeverity.Error, location)
+            { Help = "unwrap every layer of the container alias before comparing the containers" }],
+            AliasMixingAnalyzer.Analyze(module, [module], symbols));
     }
 
     [Theory]
@@ -127,7 +153,7 @@ public class AliasContainerInstantiationTests
         var function = Assert.Single(module.Declarations.OfType<FunctionDecl>());
         var location = Assert.Single(Assert.Single(function.ForallBlocks).Assertions).Location;
         Assert.Equal([new Diagnostic(DiagnosticCodes.AliasBaseComparison,
-            $"operator `==` compares `Users` with its base type `{container}<UserId>` — the base operand has not passed `Users`'s validation, so the comparison crosses the alias's nominal boundary",
+            $"operator `==` compares `Users` with `{container}<SubUserId>` — the base operand has not passed `Users`'s validation, so the comparison crosses the alias's nominal boundary",
             DiagnosticSeverity.Error, location)
             { Help = "unwrap every layer of the container alias before comparing the containers" }],
             SemanticAnalyzer.Analyze([module]).Diagnostics);
@@ -154,7 +180,7 @@ public class AliasContainerInstantiationTests
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
         Assert.Equal([new Diagnostic(DiagnosticCodes.AliasBaseComparison,
-            $"operator `==` compares `Users{depth - 1}` with its base type `List<UserId>` — the base operand has not passed `Users{depth - 1}`'s validation, so the comparison crosses the alias's nominal boundary",
+            $"operator `==` compares `Users{depth - 1}` with `List<SubUserId>` — the base operand has not passed `Users{depth - 1}`'s validation, so the comparison crosses the alias's nominal boundary",
             DiagnosticSeverity.Error, comparison.Location)
             { Help = "unwrap every layer of the container alias before comparing the containers" }],
             AliasMixingAnalyzer.Analyze(module, [module], symbols));
