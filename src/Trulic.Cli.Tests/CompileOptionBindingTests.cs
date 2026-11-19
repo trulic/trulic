@@ -1,3 +1,4 @@
+using System.Reflection;
 using Spectre.Console.Cli;
 using Trulic.Cli.Commands;
 using Xunit;
@@ -39,10 +40,22 @@ public sealed class CompileOptionBindingTests
         Assert.Equal(reports, settings.Reports);
         Assert.Equal(verbose, settings.Verbose);
         Assert.Equal(48, Cells.Count());
-        Assert.Equal(new[] { "Reports", "UpdateBaseline", "Verbose" }, typeof(CompileCommand.Settings)
-            .GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance
-                | System.Reflection.BindingFlags.DeclaredOnly)
-            .Select(property => property.Name).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void CompileExposesExactlyTheBuildOptions()
+    {
+        const BindingFlags publicInstance = BindingFlags.Public | BindingFlags.Instance;
+        var settings = typeof(CompileCommand.Settings);
+        Assert.Equal(new[] { "Reports", "UpdateBaseline", "Verbose" },
+            settings.GetProperties(publicInstance | BindingFlags.DeclaredOnly)
+                .Select(property => property.Name).Order(StringComparer.Ordinal));
+        var options = settings.GetProperties(publicInstance)
+            .SelectMany(property => property.GetCustomAttributes<CommandOptionAttribute>())
+            .SelectMany(option => option.LongNames.Select(name => "--" + name)
+                .Concat(option.ShortNames.Select(name => "-" + name)));
+        Assert.Equal(new[] { "--report", "--update-baseline", "--verbose", "-v" },
+            options.Order(StringComparer.Ordinal));
     }
 
     [Theory]

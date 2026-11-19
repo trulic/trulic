@@ -388,10 +388,10 @@ public sealed class EvidencePersistenceTests : IDisposable
     {
         File.WriteAllText(Path.Combine(_root, "Rule.trulic"), """
             module Probe.EvidencePersistence
-            pure Positive(n: Integer): Boolean
-              verify "positive" { (1) == true }
-              verify "nonpositive" forall (n) where n <= 0 { (n) == false }
-            { return if (n > 0) { true } else { false }; }
+            pure Positive(n: Integer): Integer
+              verify "positive" { (1) == 1 }
+              verify "nonpositive" forall (n) where n <= 0 { (n) == 0 }
+            { return if (n > 0) { 1 } else { 0 }; }
             """);
         var result = Compile();
         Assert.True(result.ExitCode == 0, result.Output);

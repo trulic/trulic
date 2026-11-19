@@ -3461,7 +3461,7 @@ transitions on Status {
 - Multiple `check` statements in the same block can each carry their own independent `because` clause.
 - `because` clauses on transitions document the *purpose* of the transition; `because` clauses on `check` statements document the *reason for a specific guard*.
 - A transition states its rationale on its header, `Submit because "…" { … }`, which opens a block of arrows: `Submit because "…": Draft => Submitted` is a parse error, and the formatter keeps such a block even when it holds one arrow. An arrow states its own on the line right after the arrow and its `when`, before its `check` clauses, as `Remind` does above; that is how a one-line transition states one. A `because` after a `check` is that check's, and one after `with` or `fulfills` is a parse error that says where it goes. A fact's arrow takes one the same way.
-- A transition's or an arrow's rationale is documentation: changing it moves no Logic Hash, so it re-verifies nothing and re-runs no mutation.
+- A transition's or an arrow's rationale changes leave the Logic Hash unchanged, so the build can reuse current verification and mutation evidence.
 
 **Documentation output:**
 
@@ -5593,7 +5593,7 @@ public extern Sha256(data: Bytes): Sha256Digest
   }
 ```
 
-The clause goes after the signature, on its own line before any `check` or `verify`; the formatter puts it there. The text reaches the docs, as the extern's **Trusted because** line and in the trust report of every module whose functions reach it (§2.2.5). It reaches the hover, and the `TRULIC3013` message of a `forall` claim the extern blocks. A `public extern` without the clause, or with a blank one, warns **`TRULIC3019`**, which `trulic.json` can raise to an error or silence; a bare, library-internal extern is exempt. The text is not logic: changing it moves no Logic Hash and re-runs no mutation.
+The clause goes after the signature, on its own line before any `check` or `verify`; the formatter puts it there. The text reaches the docs, as the extern's **Trusted because** line and in the trust report of every module whose functions reach it (§2.2.5). It reaches the hover, and the `TRULIC3013` message of a `forall` claim the extern blocks. A `public extern` without the clause, or with a blank one, warns **`TRULIC3019`**, which `trulic.json` can raise to an error or silence; a bare, library-internal extern is exempt. A change to the text leaves the Logic Hash unchanged, so the build can reuse current mutation evidence.
 
 A `public extern` with no `verify` vectors warns with **`TRULIC3014`** (escalatable to an error via `trulic.json`); bare, library-internal externs are exempt — the obligation applies to the exported surface. `Bytes` test-vector literals use the total compile-time constructors `Bytes.Empty`, `Bytes.FromHex("…")` (hex validated at compile time, `TRULIC2042` on bad input), and `Bytes.FromString("…")` (UTF-8; **`TRULIC2042`** on a literal UTF-8 cannot encode):
 
@@ -8614,11 +8614,11 @@ For an operand drop, a killing row also gives the deletion alternative for the c
 Declarations run mutation again when their hashes change, the catalog changes, or their current-producer measurement is missing, expired or incomplete. Committed counts alone never certify the current producer. A matching complete live measurement retains its verdicts and sample provenance; the toolchain identity includes the loaded numeric runtime implementations. See [ADR-0044](adr/0044-exact-rational-arithmetic.md). Every build reapplies current diagnostic severity to the stored data: raising TRULIC3006 to error fails on sampled equivalence without rerunning it. Stored survivors still report TRULIC3017. Schema 0.1–0.3 and the retired `Accepted` or `Reason` key are refused with #1285 migration guidance; there is no human acceptance escape.
 
 ```bash
-trulic compile                    # measure declarations without current evidence and replay current evidence
+trulic compile                   # check mutations with or without a baseline
 trulic compile --update-baseline  # write the current typed evidence
 ```
 
-`--update-baseline` refuses a failing original program or unmeasured verify rows. A mutation finding can still be recorded, but it remains a failing finding on later builds. With no baseline file, mutation analysis is off and the build says so.
+`trulic compile` runs mutation analysis even without a baseline file. An absent or empty baseline names no declarations, so each build measures them again. If mutation analysis cannot run, the build fails. Only `--update-baseline` writes the baseline. It refuses a failing original program or unmeasured verify rows. It can record a mutation finding, which later builds continue to report.
 
 The build also writes an editor projection to `.trulic/mutation-results.json`. Hover shows the exact verdict mix, including "no variants", or `mutation pending` after a source change. The server places each reported TRULIC3017 on its current edit and offers **Add verify row** when a witness row exists. Without a current-producer local projection, hover reports `mutation pending`; committed baseline counts remain ratchet expectations, not current evidence.
 

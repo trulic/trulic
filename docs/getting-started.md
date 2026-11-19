@@ -206,7 +206,8 @@ Every command acts on one **system**: the folder of the first `trulic.json` at o
 
 ```bash
 # Build the system: analyze it, run every claim through the unified runtime
-# (ADR-0002), render its docs into docs/generated and run the mutation step
+# (ADR-0002), render its docs into docs/generated and check mutations
+# even when the system has no mutation baseline
 trulic compile
 
 # Write reports for CI: TRX or JUnit XML, Cobertura coverage over the .trulic
@@ -215,8 +216,7 @@ trulic compile --report junit=results.xml
 trulic compile --report trx=results.trx --report cobertura=coverage/trulic.xml
 trulic compile --report proofs=proof-artifacts
 
-# Write the mutation baseline: both hashes and the measured evidence of every
-# declaration. A survivor cannot be accepted.
+# Record the mutation baseline so later builds can reuse current measurements.
 # (see language-reference §6.12)
 trulic compile --update-baseline
 
@@ -231,7 +231,7 @@ trulic compile fix --check
 
 **`verify.failOn` in `trulic.json` selects the failing states.** The default set holds `failed` and `unverified`; `refused` is warning-level. `"verify": { "failOn": ["failed", "unverified", "refused"] }` adds `refused`, `["failed"]` drops `unverified`, `"sampled"` fails a `forall` claim that Z3 refused and sampling held, and `[]` is the explicit empty set. A value outside those states is an error (`TRULIC4001`).
 
-**The verdict names the states it left out.** A state that occurs but sits outside the failing set does not flip the exit code, so the verdict says which: `Build passed (1 failed excluded by verify.failOn — see the rows above).` A bare `Build passed.` therefore means what it says.
+**The verdict names the states it left out.** A state that occurs but sits outside the failing set does not flip the exit code, so the verdict says which: `Build passed (1 failed excluded by verify.failOn — see the rows above).` A build fails if it cannot run mutation analysis.
 
 **A system with no source is an error.** A `trulic.json` whose root holds no `.trulic` file, or whose `exclude` globs drop every one, is reported as `TRULIC4014` and the build exits 1: a system that a rename emptied is a defect in the pipeline, not a pass.
 

@@ -85,6 +85,12 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal(1, exit);
         Assert.Equal(new[] {
             "  ERR TRULIC3005 a.trulic(4,11): Item: the false side of check `value > 0` (line 4) is reached by no verify row. The inputs (value = -992) reach it: `trulic compile fix` adds the row `(-992) == ___`, and the expected value is yours to state",
+            "  ERR TRULIC3017 a.trulic(4,11): Indistinguishable mutation variant of 'M.Item': drop `value > 0` from its check — 1 oracle row(s) ran and passed. "
+                + "An input tells it apart (value = -6882980853002207233): add the row `(-6882980853002207233) rejects Bad` to a verify block of `Item`. "
+                + "Its expected side is read from the code, so check it against the rule first. If the rule should accept that input, delete the check instead.",
+            "  ERR TRULIC3017 a.trulic(4,11): Indistinguishable mutation variant of 'M.Item': `>` -> `>=` — 1 oracle row(s) ran and passed. "
+                + "An input tells it apart (value = 0): add the row `(0) rejects Bad` to a verify block of `Item`. "
+                + "Its expected side is read from the code, so check it against the rule first.",
             "Build failed.",
         }, CliCommandHarness.DiagnosticsAndVerdict(output));
         Assert.Equal((0, "  fixed a.trulic (1 fix(es))\nFixed 1 of 1 file(s).\n"), RunFix());
@@ -577,13 +583,14 @@ public sealed class CompileFixCommandTests : IDisposable
 
         pure Sign(n: Integer): Integer
             verify "sign" {
-                (3) == 1
+                (0) == 1
             }
         {
             if (n < 0) {
                 return -1;
+            } else {
+                return 1;
             }
-            return 1;
         }
 
         """.ReplaceLineEndings("\n");
@@ -623,14 +630,15 @@ public sealed class CompileFixCommandTests : IDisposable
 
             pure Sign(n: Integer): Integer
                 verify "sign" {
-                    (3) == 1
+                    (0) == 1
                     (-1000) == ___
                 }
             {
                 if (n < 0) {
                     return -1;
+                } else {
+                    return 1;
                 }
-                return 1;
             }
 
             """.ReplaceLineEndings("\n"), File.ReadAllText(path).ReplaceLineEndings("\n"));
@@ -661,19 +669,20 @@ public sealed class CompileFixCommandTests : IDisposable
             module M
 
             pure Sign(n: Integer): Integer
-                verify "sign" { (3) == 1 }
+                verify "sign" { (0) == 1 }
             {
                 if (n < 0) {
                     return -1;
+                } else {
+                    return 1;
                 }
-                return 1;
             }
 
             """);
         Write("trulic.json", "{}");
 
         Assert.Equal((0, "  fixed a.trulic (1 fix(es))\nFixed 1 of 1 file(s).\n"), RunFix());
-        Assert.Equal(UntakenThen.Replace("        (3) == 1\n", "        (3) == 1\n        (-1000) == ___\n", StringComparison.Ordinal)
+        Assert.Equal(UntakenThen.Replace("        (0) == 1\n", "        (0) == 1\n        (-1000) == ___\n", StringComparison.Ordinal)
                 .ReplaceLineEndings("\n"),
             File.ReadAllText(path).ReplaceLineEndings("\n"));
         Assert.Equal((0, "Nothing to fix across 1 file(s).\n"), RunFix());

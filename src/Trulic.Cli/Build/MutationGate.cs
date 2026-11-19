@@ -50,13 +50,6 @@ internal static class MutationGate
             }
         }
 
-        if (!updateBaseline && !File.Exists(baselinePath))
-        {
-            AnsiConsole.MarkupLine(
-                $"[dim]Mutation analysis off: no {BaselineFileName} at the root. `trulic compile --update-baseline` writes one.[/]");
-            return new MutationGateResult(0, null);
-        }
-
         IReadOnlyDictionary<string, MutationRatchet.Entry> stored = new Dictionary<string, MutationRatchet.Entry>();
         var storedCatalog = MutationRatchet.CatalogVersion;
         if (File.Exists(baselinePath))
@@ -95,7 +88,7 @@ internal static class MutationGate
             }
             AnsiConsole.MarkupLine(
                 $"[yellow]Mutation analysis skipped — {Markup.Escape(baselineResult.Error.Reason)}.[/]");
-            return new MutationGateResult(0, null);
+            return new MutationGateResult(1, null);
         }
 
         var baseline = baselineResult.Value;
@@ -216,8 +209,11 @@ internal static class MutationGate
         MutationResults.Record(system.Directory, evidence, diagnostics);
         var declarations = report.Variants.Select(result => (result.Variant.TargetFqn, result.Variant.SubjectKind)).Distinct().Count();
         var skipped = baseline.SkippedTargets.Count > 0 ? $"; {baseline.SkippedTargets.Count} declaration(s) skipped because their rows failed" : "";
-        AnsiConsole.MarkupLine($"Mutation: {report.Variants.Count} variant(s) from {declarations} changed declaration(s) with variants "
-            + $"(against {BaselineFileName}), {all.Count(variant => variant.Verdict == DocMutationVerdict.Indistinguishable)} survivor(s){skipped}.");
+        var comparison = stored.Count > 0 ? $" (against {BaselineFileName})" : "";
+        if (stored.Count == 0 && !updateBaseline)
+            comparison = " (use --update-baseline to record a baseline)";
+        AnsiConsole.MarkupLine($"Mutation: {report.Variants.Count} variant(s) from {declarations} changed declaration(s) with variants{comparison}, "
+            + $"{all.Count(variant => variant.Verdict == DocMutationVerdict.Indistinguishable)} survivor(s){skipped}.");
         return new MutationGateResult(errors, evidence);
     }
 

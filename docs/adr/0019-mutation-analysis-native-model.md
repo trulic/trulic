@@ -1,10 +1,16 @@
 ---
 status: accepted (per-variant pipeline and the schemata consequence superseded in part by ADR-0037)
 date: 2026-08-05
-amended: 2026-11-13
+amended: 2026-11-19
 ---
 
 # Mutation analysis measures distinguishing power natively
+
+> **Amendment 2026-11-19 (#1445).** A build measures mutations even without a
+> baseline file. This supersedes the off-by-default behavior introduced in
+> #922. An absent baseline names no declarations, so each build measures them
+> until `--update-baseline` records the baseline. A build fails if it cannot
+> run mutation analysis.
 
 > **Amendment 2026-11-04 (#1285).** Equivalence compares the declared runtime
 > input domain. Z3 compares modeled fault domains and compares returned values
@@ -61,7 +67,7 @@ the four-state verification model. This ADR records the native re-derivation.
 > **Amendment 2026-10-21 (#922).** Mutation analysis is a step of
 > `trulic compile`, not a command of its own: `compile mutate`, its flags, its
 > exit codes and the JSON run artifact are removed. The build ratchets against
-> one `mutation-baseline.json` at the root. [ADR-0044](0044-exact-rational-arithmetic.md)
+> one `mutation-baseline.json` at the root when present. [ADR-0044](0044-exact-rational-arithmetic.md)
 > requires current-producer evidence before unchanged declarations can reuse verdicts.
 > Missing, expired or incomplete live evidence triggers measurement. A survivor on
 > a public declaration is the error `TRULIC3017`, which `trulic.json` can
@@ -98,7 +104,8 @@ the four-state verification model. This ADR records the native re-derivation.
 > The baseline (current schema 0.4)
 > names the catalog version that measured it. Another catalog mutates every
 > declaration. Only `--update-baseline` writes the file, so a plain build
-> measures again until the new catalog is recorded. A
+> measures again until the new catalog is recorded. The #1445 amendment
+> applies the same rule when the file is absent. A
 > transposition declines when the body binds either name again, and when it
 > reads the pair symmetrically, up to the order of the operands of `==`, `!=`,
 > and of `+` and `*` over numbers whose operands call nothing, and the two
