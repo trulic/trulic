@@ -959,8 +959,9 @@ public static class TransitionAnalyzer
 
     /// <summary>
     /// A transition named after a member the block generates beside its
-    /// entries (#744): <c>IsTerminal</c>, <c>Apply</c>, <c>Replay</c>, the
-    /// nested <c>Command</c> union, another transition's <c>Can</c>
+    /// entries (#744): <c>IsTerminal</c>; <c>Apply</c>, <c>Replay</c> and the
+    /// nested <c>Command</c> union where the block generates its commands
+    /// (<see cref="TransitionOwnership.GeneratesCommands"/>); another transition's <c>Can</c>
     /// question, the generated <c>{Name}Transitions</c> class itself, or
     /// <c>Initial</c> where the block seeds a record
     /// (<see cref="TransitionOwnership.GeneratesInitial"/>). The two would
@@ -972,13 +973,18 @@ public static class TransitionAnalyzer
         var generated = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["IsTerminal"] = "`IsTerminal(state)`",
-            ["Apply"] = "`Apply(state, command)`",
-            ["Replay"] = "`Replay(commands)`",
-            [TransitionOwnership.CommandUnion] = "the nested `Command` union",
             // The class the entries are methods of (#1241): a method named
             // as its class is CS0542.
             [declName + "Transitions"] = $"the generated class `{declName}Transitions` its entries sit in",
         };
+        // `Command`, `Apply` and `Replay` exist only where the block generates
+        // its command union: not for a generic owner or overloaded entries.
+        if (TransitionOwnership.GeneratesCommands(transitions, typeParams))
+        {
+            generated["Apply"] = "`Apply(state, command)`";
+            generated["Replay"] = "`Replay(commands)`";
+            generated[TransitionOwnership.CommandUnion] = "the nested `Command` union";
+        }
         // `Initial`, the record an `init { … }` seeds, where the block
         // generates it (Codex 4404134736): an entry of its name is CS0102.
         if (TransitionOwnership.GeneratesInitial(transitions, typeParams))

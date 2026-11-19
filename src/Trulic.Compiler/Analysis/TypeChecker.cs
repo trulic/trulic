@@ -908,6 +908,7 @@ public sealed partial class TypeChecker
         foreach (var variant in union.Variants)
             foreach (var field in variant.Fields)
                 CheckTypeRef(field.Type);
+        CheckRepeatedCases("Union", union.Name, union.Variants);
 
         foreach (var entry in union.Transitions?.Entries ?? [])
             foreach (var param in entry.Params)
@@ -1016,6 +1017,34 @@ public sealed partial class TypeChecker
         foreach (var variant in error.Variants)
             foreach (var field in variant.Fields)
                 CheckTypeRef(field.Type);
+        CheckRepeatedCases("Error", error.Name, error.Variants);
+    }
+
+    /// <summary>
+    /// A union or an error declares each case once (TRULIC2003): a case is a
+    /// record in <c>Variants</c> and a member of the type, so a second case of
+    /// one name declares both twice. Reported at each later case.
+    /// </summary>
+    private void CheckRepeatedCases(string kind, string owner, IReadOnlyList<UnionVariant> variants)
+    {
+        var first = new Dictionary<string, UnionVariant>(StringComparer.Ordinal);
+        foreach (var variant in variants)
+        {
+            if (!first.TryGetValue(variant.Name, out var original))
+            {
+                first[variant.Name] = variant;
+                continue;
+            }
+            var earlier = original.Location;
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.DuplicateDeclaration,
+                $"{kind} '{owner}' declares the case '{variant.Name}' more than once; the first is at line {earlier.Line}.",
+                DiagnosticSeverity.Error,
+                variant.Location)
+            {
+                Help = "Remove this case, or rename it.",
+            });
+        }
     }
 
     // -----------------------------------------------------------------------
@@ -1577,9 +1606,12 @@ public sealed partial class TypeChecker
     /// or a member the alias's emitted type already has: a bare spelling would
     /// name two things (TRULIC2003). Its own record may not take the name of a
     /// member it declares either (<see cref="Trulic.Compiler.CodeGen.TypeEmitter.InlineRejectionRecordMembers"/>).
+    /// The rejection is a static member of the alias's <c>record struct</c>,
+    /// which may not hold a member named <c>Clone</c>
+    /// (<see cref="Trulic.Compiler.CodeGen.CommonEmitter.RecordForbiddenMember"/>).
     /// </summary>
     private void CheckInlineRejectionNames(TypeAliasDecl alias) =>
-        CheckInlineRejectionNames("Alias", alias.Name, alias.Checks,
+        CheckInlineRejectionNames("Alias", alias.Name, alias.Checks, inRecord: true,
             [.. Trulic.Compiler.CodeGen.TypeEmitter.ReservedNames,
              .. Trulic.Compiler.CodeGen.TypeEmitter.GeneratedTypeNames(
                  alias.Name, RejectionForms.OwnerKey(_checkedModule?.Name, alias.Name), alias.Checks, DeclaredOwner),
@@ -1599,7 +1631,8 @@ public sealed partial class TypeChecker
     /// from the generic record's fields and parser, and a block's
     /// <c>Command</c> exists only where the block generates it. The record
     /// implements <c>CompareTo</c> explicitly, so it holds no member of that
-    /// name.
+    /// name. A non-generic record holds the rejection as a static member, so
+    /// <c>Clone</c> is refused there and free on a generic record's companion.
     /// </summary>
     private void CheckInlineRejectionNames(AstNode record)
     {
@@ -1626,12 +1659,14 @@ public sealed partial class TypeChecker
         if (transitions is not null && TransitionOwnership.GeneratesCommands(transitions, typeParams))
             taken.Add(TransitionOwnership.CommandUnion);
         var kind = owner.Kind == "shape" ? "Shape" : "Entity";
-        CheckInlineRejectionNames(kind, owner.Name, owner.Checks, taken,
+        CheckInlineRejectionNames(kind, owner.Name, owner.Checks, inRecord: typeParams.Count == 0, taken,
             $"is a name the {owner.Kind} already has");
     }
 
+    /// <param name="inRecord">Whether the rejection's static member sits in a
+    /// C# record, where <c>Clone</c> is not a legal member name.</param>
     private void CheckInlineRejectionNames(
-        string kind, string owner, IReadOnlyList<CheckClause> checks, HashSet<string> taken, string takenClause)
+        string kind, string owner, IReadOnlyList<CheckClause> checks, bool inRecord, HashSet<string> taken, string takenClause)
     {
         if (_checkedModule is null)
             return;
@@ -1650,6 +1685,19 @@ public sealed partial class TypeChecker
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.DuplicateDeclaration,
                     $"{kind} '{owner}' names the rejection '{form.Variant}', which {takenClause}.",
+                    DiagnosticSeverity.Error,
+                    check.RejectsExpr.Location)
+                {
+                    Help = $"Rename the rejection, for example `{owner}{form.Variant}`.",
+                });
+                continue;
+            }
+            if (inRecord && string.Equals(form.Variant, Trulic.Compiler.CodeGen.CommonEmitter.RecordForbiddenMember, StringComparison.Ordinal))
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.DuplicateDeclaration,
+                    $"{kind} '{owner}' names the rejection '{form.Variant}', a name C# does not allow for a member of a "
+                    + $"record, and the rejection is a member of the record '{owner}' emits as.",
                     DiagnosticSeverity.Error,
                     check.RejectsExpr.Location)
                 {
