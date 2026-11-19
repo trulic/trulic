@@ -1609,7 +1609,8 @@ public static class DiagnosticCodes
     /// A slot of a type only a capability has (<c>Collation</c>) is the one
     /// exception: no Trulic value has that type, so the slot takes only a
     /// literal text, or an <c>if</c> or <c>match</c> whose every result is one,
-    /// and any other value there is this code.
+    /// and any other value there is this code, except <c>None</c>, which stays
+    /// TRULIC2157.
     /// </para>
     /// <para>
     /// The same refusal answers an <c>if</c>, <c>match</c> or <c>table</c>
