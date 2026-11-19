@@ -39,7 +39,7 @@ A fix made upstream during a wave reaches the host only when that checkout moves
 
 ## Smoke-build under the host's rules
 
-Port nothing yet. Add one trivial module with one `verify` row, wire the generator into the rules project, and build the project the way the host's CI builds it. Watch for:
+Port nothing yet. Add one trivial module with one `verify` row, wire the generator into the rules project, and build the project with the configuration the host's CI uses. Watch for:
 
 - **Warnings as errors.** A host that treats warnings as errors turns every warning in generated code into a broken build.
 - **Analyzers over generated code.** Code-quality rule sets, banned-API lists, nullability analyzers and custom selector rules may or may not skip files marked as generated. Measure each one.
@@ -48,6 +48,10 @@ Port nothing yet. Add one trivial module with one `verify` row, wire the generat
 - **Debug and Release.** Build both if the host's CI and local builds differ.
 
 A host rule that rejects generated code is a Trulic surprise, not a host setting to switch off. Suppressing it in the host hides the finding from every later adopter.
+
+## Turn mutation on
+
+Mutation is off until `mutation-baseline.json` exists at the adoption root, and a build without it still passes; only one dim line in the output says so. Run `trulic compile --update-baseline` on the trivial module, commit the file, and check that the next `trulic compile` prints a `Mutation:` count rather than `Mutation analysis off`. A first adoption once ran eight waves before anyone measured its rows this way.
 
 ## Take the census
 
