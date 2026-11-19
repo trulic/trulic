@@ -2341,9 +2341,16 @@ the type system keeps aliases apart even when they share a base.
   `List`, the payload type of an `Option`, and the key and value types of a
   `Map` meet as two operands do, at any depth: `List<Price> == List<Money>`
   and `Some(p) == Some(m)` are TRULIC2093, and `Option<Price> ==
-  Option<Decimal>` is TRULIC2094. An alias over a container, such as
-  `type Wrapped: Option<Money>`, is read through its base after its own name
-  is judged. A list literal, `List.Repeat(…)` and `Some(…)` take the type of
+  Option<Decimal>` is TRULIC2094. An alias over a container compared with a
+  non-alias operand reports an element-level clash first. Otherwise it is
+  TRULIC2094 against the alias's actual base: the other operand has not
+  passed the alias's own validation, even when its elements widen along
+  the same alias chain. For `type Users: List<UserId>`, `List<OrderId>` gives
+  TRULIC2093 for the sibling elements, and `List<Integer>` gives
+  element-level TRULIC2094. The true base `List<UserId>` gives outer
+  TRULIC2094, as does `List<SubUserId>` where `type SubUserId: UserId`.
+  Explicitly unwrap the outer alias to compare the containers.
+  A list literal, `List.Repeat(…)` and `Some(…)` take the type of
   the other operand, so against a declared operand each element they hold
   directly converts to its element type. Only a widening to an alias on the
   element's own chain, such as `Cheap` to `Price`, is legal. Two distinct
@@ -2358,7 +2365,7 @@ the type system keeps aliases apart even when they share a base.
   `a: Adult` are TRULIC2094, as `a == 0` is. A declared container
   inside a builder is not converted, so `Some(xs) == o` with
   `xs: List<Price>` and `o: Option<List<Decimal>>` compares `Price` with
-  `Decimal` (TRULIC2094). Containers whose elements lie on one alias chain
+  `Decimal` (TRULIC2094). Unwrapped containers of two aliases on one chain
   compare at their common wider element type, recursively through `List`,
   `Option`, and `Map`.
 

@@ -267,8 +267,10 @@ public class AliasMixingAnalyzerTests
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         var inside = carrier != "scalar";
         Assert.Equal($"operator `{op}` compares `Price` with {(alias == raw ? "its base type" : "raw numeric type")} `{raw}`{(inside ? " inside its operands" : "")} — the base {(inside ? "value" : "operand")} has not passed `Price`'s validation, so the comparison crosses the alias's nominal boundary", diagnostic.Message);
-        Assert.Equal(alias == raw
-            ? $"unwrap the alias explicitly (`.Value`) to compare raw `{raw}` values, or widen it first through a `{raw}`-annotated `let`"
+        Assert.Equal(inside
+            ? "unwrap the contained alias values before comparing the containers"
+            : alias == raw
+            ? $"unwrap the alias explicitly (`.Value`) to compare raw `{raw}` values, or widen it first through a `let` annotated as `{raw}`"
             : "unwrap the alias explicitly (`.Value`) to compare the numeric values", diagnostic.Help);
         Assert.Equal(3, diagnostic.Location.Line);
         var line = $"pure Equal(a: {Wrap("Price")}, b: {Wrap(raw)}): Boolean {{ return {comparison}; }}";

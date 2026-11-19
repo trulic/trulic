@@ -94,8 +94,8 @@ public static class AliasMixingAnalyzer
     /// depth (#1151): the element of a <c>List</c>, the payload of an
     /// <c>Option</c>, and the key and value of a <c>Map</c>.
     /// <c>List&lt;Price&gt; == List&lt;Money&gt;</c> is <c>TRULIC2093</c>, as
-    /// <c>Price == Money</c> is. An alias over a container is read through its
-    /// base, after its own name is judged. A list literal,
+    /// <c>Price == Money</c> is. <see cref="Walk.Compare"/> owns the outer
+    /// boundary of an alias over a container. A list literal,
     /// <c>List.Repeat(…)</c> and a <c>Some(…)</c> take the type of the other
     /// operand, alias and all (#1104, #1140). Against a declared operand, each
     /// element they hold directly is converted to the declared element type
@@ -140,6 +140,7 @@ public static class AliasMixingAnalyzer
             && OperandType(comparison.Right, scope, analysis) is { } right
             && left.Identity != right.Identity
             && (IsAlias(left, analysis) || IsAlias(right, analysis))
+            && ContainerBoundary(left, right, analysis) is null
             && JudgeComparison(comparison, left, right, inside: false, analysis, diagnostics))
         {
             return;
@@ -166,6 +167,13 @@ public static class AliasMixingAnalyzer
         /// <summary>Two sides that take no type from each other.</summary>
         public bool Compare(Side left, Side right, bool root = false)
         {
+            if (left.Type is { } leftType && right.Type is { } rightType
+                && ContainerBoundary(leftType, rightType, analysis) is { } boundary)
+            {
+                if (Pairs(left, right, (x, y) => Compare(x, y))) return true;
+                ReportAliasBaseComparison(comparison, boundary.Alias, boundary.Base, inside: !root, onChain: true, analysis, diagnostics);
+                return true;
+            }
             if (!root && left.Type is { } l && right.Type is { } r
                 && JudgeComparison(comparison, l, r, inside: true, analysis, diagnostics))
                 return true;
@@ -211,6 +219,21 @@ public static class AliasMixingAnalyzer
         }
     }
 
+    private static (BoundType Alias, BoundType Base)? ContainerBoundary(
+        BoundType left, BoundType right, ModuleAnalysis analysis)
+    {
+        var leftAlias = IsAlias(left, analysis);
+        var rightAlias = IsAlias(right, analysis);
+        if (leftAlias == rightAlias) return null;
+        var alias = leftAlias ? left : right;
+        var other = leftAlias ? right : left;
+        return analysis.ResolveBaseType(alias)?.Base is
+            { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Option" or "Map" } } actualBase
+            && other.Identity == actualBase.Identity
+            ? (alias, actualBase)
+            : null;
+    }
+
     private static bool NumericRepresentationsMeet(BoundType left, BoundType right, ModuleAnalysis analysis) =>
         analysis.ResolveBaseType(left)?.Base.Type.Name is { } l && ConversionLattice.IsNumeric(l)
         && analysis.ResolveBaseType(right)?.Base.Type.Name is { } r && ConversionLattice.IsNumeric(r);
@@ -241,19 +264,30 @@ public static class AliasMixingAnalyzer
                 DiagnosticSeverity.Error,
                 comparison.Location)
             {
-                Help = "unwrap both operands explicitly (`.Value`) if the underlying values are " +
-                       "really meant to be compared",
+                Help = inside
+                    ? "unwrap the contained aliases before comparing the containers"
+                    : "unwrap both operands explicitly (`.Value`) if the underlying values are really meant to be compared",
             });
             return true;
         }
         if (leftAlias && rightAlias) return false;
 
         var (aliasType, otherType) = leftAlias ? (leftType, rightType) : (rightType, leftType);
-        var (alias, other) = leftAlias ? (left, right) : (right, left);
         var onChain = analysis.AliasChainContains(aliasType, otherType);
         if (!onChain && !NumericRepresentationsMeet(aliasType, otherType, analysis))
             return false; // unrelated types — a plain type error, not an alias-coercion hazard
 
+        ReportAliasBaseComparison(comparison, aliasType, otherType, inside, onChain, analysis, diagnostics);
+        return true;
+    }
+
+    private static void ReportAliasBaseComparison(
+        BinaryExpr comparison, BoundType aliasType, BoundType otherType, bool inside, bool onChain,
+        ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+    {
+        var alias = DisplayName(aliasType, comparison, analysis);
+        var other = DisplayName(otherType, comparison, analysis);
+        var where = inside ? " inside its operands" : "";
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.AliasBaseComparison,
             $"operator `{comparison.Operator}` compares `{alias}` with " +
@@ -263,12 +297,17 @@ public static class AliasMixingAnalyzer
             DiagnosticSeverity.Error,
             comparison.Location)
         {
-            Help = onChain
+            Help = inside
+                ? "unwrap the contained alias values before comparing the containers"
+                : otherType.Identity is BoundTypeIdentity.BuiltIn { Name: "List" or "Option" or "Map" }
+                ? "unwrap the container alias chain explicitly (`.Value`) before comparing the containers"
+                : onChain && (otherType.TypeArguments.Count > 0 || otherType.Identity is not BoundTypeIdentity.BuiltIn)
+                ? "unwrap the alias chain explicitly (`.Value`) before comparing the underlying values"
+                : onChain
                 ? $"unwrap the alias explicitly (`.Value`) to compare raw `{other}` values, or " +
-                  $"widen it first through a `{other}`-annotated `let`"
+                  $"widen it first through a `let` annotated as `{other}`"
                 : "unwrap the alias explicitly (`.Value`) to compare the numeric values",
         });
-        return true;
     }
 
     /// <summary>
