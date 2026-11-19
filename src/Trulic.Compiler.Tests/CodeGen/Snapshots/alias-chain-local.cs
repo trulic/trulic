@@ -296,7 +296,7 @@ internal static class __TrulicParseSupport
     // value; a text that is no JSON stays a string, which its parser
     // refuses as InvalidFormat.
     internal static object? KeyValue(string key) =>
-        Unwrap(global::Trulic.Runtime.Draft.ReadKey(key, static text =>
+        Unwrap(global::Trulic.Runtime.Draft.ReadKey(key, static (string text) =>
         {
             try
             {
@@ -310,8 +310,8 @@ internal static class __TrulicParseSupport
         }));
 
     private static global::System.Text.Json.JsonElement ReadJson(object raw) =>
-        global::Trulic.Runtime.Draft.Retain((global::System.Text.Json.JsonElement)raw,
-            static value => value.ValueKind == global::System.Text.Json.JsonValueKind.Undefined ? value : value.Clone());
+        global::Trulic.Runtime.Draft.Retain<global::System.Text.Json.JsonElement>((global::System.Text.Json.JsonElement)raw,
+            static (global::System.Text.Json.JsonElement value) => value.ValueKind == global::System.Text.Json.JsonValueKind.Undefined ? value : value.Clone());
 
     internal static bool IsNull(object? raw) => raw is null || (raw is global::System.Text.Json.JsonElement
         && ReadJson(raw).ValueKind is global::System.Text.Json.JsonValueKind.Null or global::System.Text.Json.JsonValueKind.Undefined);
@@ -352,7 +352,7 @@ internal static class __TrulicParseSupport
     internal static object? Unwrap(object? raw)
     {
         if (raw is not global::System.Text.Json.JsonElement) return raw;
-        var je = ReadJson(raw);
+        global::System.Text.Json.JsonElement je = ReadJson(raw);
         switch (je.ValueKind)
         {
             case global::System.Text.Json.JsonValueKind.String: return je.GetString();
@@ -372,7 +372,7 @@ internal static class __TrulicParseSupport
         // global::System.Text.Json array: project its elements (scalars boxed).
         if (raw is global::System.Text.Json.JsonElement)
         {
-            var je = ReadJson(raw);
+            global::System.Text.Json.JsonElement je = ReadJson(raw);
             if (je.ValueKind != global::System.Text.Json.JsonValueKind.Array) { list = global::System.Array.Empty<object?>(); return false; }
             global::System.Collections.Generic.List<object?> jl = new global::System.Collections.Generic.List<object?>();
             foreach (global::System.Text.Json.JsonElement __el in je.EnumerateArray()) jl.Add(Unwrap(__el));
@@ -383,7 +383,7 @@ internal static class __TrulicParseSupport
         if (raw is string || raw is global::System.Collections.IDictionary || raw is byte[]) { list = global::System.Array.Empty<object?>(); return false; }
         if (raw is global::System.Collections.IEnumerable e)
         {
-            list = global::Trulic.Runtime.Draft.Read(e, static input =>
+            list = global::Trulic.Runtime.Draft.Read<global::System.Collections.Generic.List<object?>>(e, static (object input) =>
             {
                 global::System.Collections.Generic.List<object?> items = new global::System.Collections.Generic.List<object?>();
                 foreach (object? item in (global::System.Collections.IEnumerable)input) items.Add(item);

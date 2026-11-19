@@ -121,7 +121,7 @@ public static class ParserEmitter
     {
         var parse = delegateArgs.Length == 0
             ? "ParseAt"
-            : $"(__input, __path, __draft) => ParseAt(__input, __path, __draft{delegateArgs})";
+            : $"(object? __input, string __path, bool __draft) => ParseAt(__input, __path, __draft{delegateArgs})";
         sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{resultType}> Parse({inputType} input{delegateParams}) => ParseAt(input, \"\", false{delegateArgs});");
         sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{EmittedTypeNames.Draft}<{resultType}>> ParseDraft({inputType} input{delegateParams}) => {EmittedTypeNames.Draft}.Parse<{resultType}>(input, {parse});");
     }
@@ -1099,7 +1099,7 @@ public static class ParserEmitter
             // value; a text that is no JSON stays a string, which its parser
             // refuses as InvalidFormat.
             internal static object? KeyValue(string key) =>
-                Unwrap({{EmittedTypeNames.Draft}}.ReadKey(key, static text =>
+                Unwrap({{EmittedTypeNames.Draft}}.ReadKey(key, static (string text) =>
                 {
                     try
                     {
@@ -1113,8 +1113,8 @@ public static class ParserEmitter
                 }));
 
             private static {{EmittedFrameworkTypeNames.JsonElement}} ReadJson(object raw) =>
-                {{EmittedTypeNames.Draft}}.Retain(({{EmittedFrameworkTypeNames.JsonElement}})raw,
-                    static value => value.ValueKind == {{EmittedFrameworkTypeNames.JsonValueKind}}.Undefined ? value : value.Clone());
+                {{EmittedTypeNames.Draft}}.Retain<{{EmittedFrameworkTypeNames.JsonElement}}>(({{EmittedFrameworkTypeNames.JsonElement}})raw,
+                    static ({{EmittedFrameworkTypeNames.JsonElement}} value) => value.ValueKind == {{EmittedFrameworkTypeNames.JsonValueKind}}.Undefined ? value : value.Clone());
 
             internal static bool IsNull(object? raw) => raw is null || (raw is {{EmittedFrameworkTypeNames.JsonElement}}
                 && ReadJson(raw).ValueKind is {{EmittedFrameworkTypeNames.JsonValueKind}}.Null or {{EmittedFrameworkTypeNames.JsonValueKind}}.Undefined);
@@ -1155,7 +1155,7 @@ public static class ParserEmitter
             internal static object? Unwrap(object? raw)
             {
                 if (raw is not {{EmittedFrameworkTypeNames.JsonElement}}) return raw;
-                var je = ReadJson(raw);
+                {{EmittedFrameworkTypeNames.JsonElement}} je = ReadJson(raw);
                 switch (je.ValueKind)
                 {
                     case {{EmittedFrameworkTypeNames.JsonValueKind}}.String: return je.GetString();
@@ -1175,7 +1175,7 @@ public static class ParserEmitter
                 // global::System.Text.Json array: project its elements (scalars boxed).
                 if (raw is {{EmittedFrameworkTypeNames.JsonElement}})
                 {
-                    var je = ReadJson(raw);
+                    {{EmittedFrameworkTypeNames.JsonElement}} je = ReadJson(raw);
                     if (je.ValueKind != {{EmittedFrameworkTypeNames.JsonValueKind}}.Array) { list = {{EmittedFrameworkTypeNames.Array}}.Empty<object?>(); return false; }
                     {{EmittedFrameworkTypeNames.List}}<object?> jl = new {{EmittedFrameworkTypeNames.List}}<object?>();
                     foreach ({{EmittedFrameworkTypeNames.JsonElement}} __el in je.EnumerateArray()) jl.Add(Unwrap(__el));
@@ -1186,7 +1186,7 @@ public static class ParserEmitter
                 if (raw is string || raw is {{EmittedFrameworkTypeNames.NonGenericIDictionary}} || raw is byte[]) { list = {{EmittedFrameworkTypeNames.Array}}.Empty<object?>(); return false; }
                 if (raw is {{EmittedFrameworkTypeNames.NonGenericIEnumerable}} e)
                 {
-                    list = {{EmittedTypeNames.Draft}}.Read(e, static input =>
+                    list = {{EmittedTypeNames.Draft}}.Read<{{EmittedFrameworkTypeNames.List}}<object?>>(e, static (object input) =>
                     {
                         {{EmittedFrameworkTypeNames.List}}<object?> items = new {{EmittedFrameworkTypeNames.List}}<object?>();
                         foreach (object? item in ({{EmittedFrameworkTypeNames.NonGenericIEnumerable}})input) items.Add(item);
