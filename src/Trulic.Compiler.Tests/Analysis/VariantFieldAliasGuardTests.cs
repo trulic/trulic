@@ -57,12 +57,45 @@ public class VariantFieldAliasGuardTests
         AssertParameter(analysis, modules[2]);
     }
 
+    private static IEnumerable<string> NonAliasKinds() => [
+        "shape Item { V: Integer }", "entity Item { Id: Uuid }", "union Item { One }",
+        "enum Item { One }", "trait Item { V: Integer }", "error Item { Bad }"
+    ];
+
+    public static IEnumerable<object[]> MixedRecoveryKinds()
+    {
+        foreach (var declaration in NonAliasKinds())
+        foreach (var hidden in new[] { false, true })
+        foreach (var reverse in new[] { false, true })
+            yield return [declaration, hidden, reverse];
+    }
+
+    [Theory]
+    [MemberData(nameof(MixedRecoveryKinds))]
+    public void ContestedPayload_RefusesBothRecoveryKinds(string declaration, bool hidden, bool reverse)
+    {
+        var imports = reverse ? "import Audit.Text\nimport Audit.Number" : "import Audit.Number\nimport Audit.Text";
+        var modules = new[] {
+            $"module Audit.Number\n{(hidden ? "private " : "")}type Item: Integer",
+            $"module Audit.Text\n{(hidden ? "private " : "")}{declaration}",
+            $"module Audit.Owner\n{imports}\nunion Envelope<T> {{ Added(Value: Item) }}",
+            "module Audit.Use\nimport Audit.Owner"
+        }.Select(TrulicParser.Parse).ToList();
+        Assert.Equal([hidden ? "TRULIC2176" : "TRULIC2082"], SemanticAnalyzer.Analyze(modules).Diagnostics.Select(d => d.Code));
+        var analysis = ModuleAnalysis.Build(modules[3], modules);
+        var field = modules[2].Declarations.OfType<UnionDecl>().Single().Variants.Single().Fields.Single().Type;
+        var bound = analysis.BindType(field)!;
+        Assert.Equal(new BoundTypeIdentity.Declared(reverse ? "Audit.Text" : "Audit.Number", "Item"), bound.Identity);
+        Assert.Equal(!reverse, analysis.DeclarationOf(bound)!.Declaration is TypeAliasDecl);
+        Assert.True(VariantDomains.ResolveTypeOwnership(modules[2], "Item", UfcsRewriter.BuildModuleLookup(modules)).IsContested);
+        Assert.Equal(((string?)null, (string?)null),
+            (analysis.MemberBaseTypeName("Added", "Value"), analysis.MemberDeclaredTypeRef("Added", "Value")?.Name));
+        Assert.Empty(analysis.MemberAliasChecks("Added", "Value"));
+    }
+
     public static IEnumerable<object[]> NonAliasDeclarations()
     {
-        foreach (var declaration in new[] {
-            "shape Item { V: Integer }", "entity Item { Id: Uuid }", "union Item { One }",
-            "enum Item { One }", "trait Item { V: Integer }", "error Item { Bad }"
-        })
+        foreach (var declaration in NonAliasKinds())
         foreach (var first in new[] { "Audit.Owner", "Audit.Number", "Audit.Text" })
         foreach (var second in new[] { "Audit.Owner", "Audit.Number", "Audit.Text" }.Where(m => m != first))
         {

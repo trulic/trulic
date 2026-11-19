@@ -2700,7 +2700,7 @@ internal sealed class ModuleAnalysis
         if (!_fieldTypes.TryGetValue((typeName, memberName), out var fieldType))
             return null;
         var bound = BindType(fieldType);
-        if (HasContestedFieldAlias(fieldType, bound))
+        if (HasContestedFieldType(fieldType, bound))
             return null;
         if (bound is not null)
             return FieldBaseName(fieldType);
@@ -2845,16 +2845,17 @@ internal sealed class ModuleAnalysis
         if (!_fieldTypes.TryGetValue((typeName, memberName), out var fieldType))
             return null;
         var bound = BindType(fieldType);
-        return !HasContestedFieldAlias(fieldType, bound)
+        return !HasContestedFieldType(fieldType, bound)
             && (bound is not null
                 || !VariantDomains.ResolveTypeOwnership(ScopeOf(fieldType), fieldType.Name, _moduleLookup).IsContested)
             ? fieldType : null;
     }
 
-    private bool HasContestedFieldAlias(TypeRef type, BoundType? bound) =>
-        bound is not null && DeclarationOf(bound)?.Declaration is TypeAliasDecl
+    private bool HasContestedFieldType(TypeRef type, BoundType? bound) =>
+        bound?.Identity is not BoundTypeIdentity.TypeParameter
         && (VariantDomains.ResolveTypeOwnership(ScopeOf(type), type.Name, _moduleLookup).IsContested
-            || FieldAliasBasesDisagree(_module, type.Name, accessibleOnly: true));
+            || (bound is not null && DeclarationOf(bound)?.Declaration is TypeAliasDecl
+                && FieldAliasBasesDisagree(_module, type.Name, accessibleOnly: true)));
 
     private bool FieldAliasBasesDisagree(ModuleDecl scope, string name, bool accessibleOnly) =>
         VariantDomains.ResolveTypeOwnership(scope, name, _moduleLookup).IsContested
