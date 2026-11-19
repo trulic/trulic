@@ -1440,8 +1440,8 @@ public static class DiagnosticCodes
     /// <para>
     /// The accepted set is <c>TrulicDuration</c>, the same one the boundary
     /// parser calls. A text the boundary refuses cannot compile as a literal.
-    /// Hard error, band-2 non-overridable: the alternative is a value the
-    /// author did not write.
+    /// Hard error, band-2 non-overridable: the literal lowers to
+    /// <c>TrulicDuration.Parse</c>, so the alternative is an unconditional throw.
     /// </para>
     /// </summary>
     public const string DurationLiteralNotADuration = "TRULIC2108";
@@ -1604,6 +1604,13 @@ public static class DiagnosticCodes
     /// is the expensive failure for a non-overridable error. A bare literal
     /// declines too: it TARGET-TYPES to the slot, so its own type is not the
     /// question, and TRULIC2114 and TRULIC2076 own what its text may say.
+    /// </para>
+    /// <para>
+    /// A slot of a type only a capability has (<c>Collation</c>) is the one
+    /// exception: no Trulic value has that type, so the slot takes only a
+    /// literal text, or an <c>if</c> or <c>match</c> whose every result is one,
+    /// and any other value there is this code, except <c>None</c>, which stays
+    /// TRULIC2157.
     /// </para>
     /// <para>
     /// The same refusal answers an <c>if</c>, <c>match</c> or <c>table</c>
