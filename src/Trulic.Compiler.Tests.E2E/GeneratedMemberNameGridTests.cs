@@ -1599,22 +1599,27 @@ public sealed class GeneratedMemberNameGridTests
 
     /// <summary>
     /// A check that names the owner's own inline rejection under the owner's
-    /// name (<c>rejects Zed.Small</c> beside <c>rejects Small</c>) names the
-    /// one owner the bare spelling names, so <c>Create</c> rejects with the
-    /// owner's <c>Rejection</c>, a handling form answers it, and a type
+    /// name, bare (<c>rejects Zed.Small</c>) or with its module
+    /// (<c>rejects Test.S0.Zed.Small</c>), beside <c>rejects Small</c>, names
+    /// the one owner the bare spelling names: the owner is the declaration the
+    /// head resolves to. So <c>Create</c> rejects with the owner's
+    /// <c>Rejection</c>, a handling form answers it, and a type
     /// <c>CreateRejection</c> in that shape is free.
     /// </summary>
     [Theory]
-    [InlineData("Zed")]
-    [InlineData("CreateRejection")]
-    public void ASelfQualifiedInlineRejection_IsTheOwnersOwn(string n)
+    [InlineData("Zed", false)]
+    [InlineData("CreateRejection", false)]
+    [InlineData("Zed", true)]
+    [InlineData("CreateRejection", true)]
+    public void ASelfQualifiedInlineRejection_IsTheOwnersOwn(string n, bool withModule)
     {
+        var self = withModule ? $"Test.S0.{n}" : n;
         var source = $$"""
             module Test.S0
 
             type {{n}}: Integer
               check value > 0 rejects Small
-              check value != 5 rejects {{n}}.Small
+              check value != 5 rejects {{self}}.Small
               verify "self" {
                 (1) == 1
                 (0) rejects {{n}}.Small
@@ -1639,6 +1644,62 @@ public sealed class GeneratedMemberNameGridTests
         var run = CompileAndRun([cell]);
         Assert.Empty(run.Errors);
         Assert.Equal(6, run.Rows[cell.Id].Count);
+        Assert.All(run.Rows[cell.Id], row => Assert.Equal(VerificationState.Verified, row));
+    }
+
+    /// <summary>
+    /// A shape's or an entity's check that names the record's own inline
+    /// rejection under the record's name, bare or with its module, names the
+    /// record's one owner too: the record compiles and runs, and a record
+    /// named <c>CreateRejection</c> in that shape is free.
+    /// </summary>
+    [Theory]
+    [InlineData("shape", "Box", false)]
+    [InlineData("shape", "Box", true)]
+    [InlineData("shape", "CreateRejection", true)]
+    [InlineData("entity", "Box", true)]
+    [InlineData("entity", "CreateRejection", true)]
+    public void ARecordsSelfQualifiedInlineRejection_IsTheRecordsOwn(string kind, string n, bool withModule)
+    {
+        var entity = kind == "entity";
+        var self = withModule ? $"Test.S1.{n}" : n;
+        var source = $$"""
+            module Test.S1
+
+            {{kind}} {{n}} {
+            {{(entity ? "  Id: Integer\n" : "")}}  K: Integer
+              check K > 0 rejects Small
+              check K != 5 rejects {{self}}.Small
+              example One {
+            {{(entity ? "    Id: 1\n" : "")}}    K: 1
+              }
+            }
+
+            pure Make(a: Integer): Integer
+              rejects {{n}}.Small
+              verify "make" {
+                (1) == 1
+                (0) rejects {{n}}.Small
+                (5) rejects {{n}}.Small
+              }
+            {
+              let b = {{n}} { {{(entity ? "Id: 1, " : "")}}K: a };
+              return b.K;
+            }
+
+            pure Sample(): Integer
+              verify "sample" {
+                () == 1
+              }
+            {
+              return {{n}}.One.K;
+            }
+            """.ReplaceLineEndings("\n");
+        var cell = new CellSource("S1", $"{kind} {n}", "Test.S1", [("S1.trulic", source)]);
+        Assert.Empty(Analyse(cell).Errors);
+        var run = CompileAndRun([cell]);
+        Assert.Empty(run.Errors);
+        Assert.Equal(4, run.Rows[cell.Id].Count);
         Assert.All(run.Rows[cell.Id], row => Assert.Equal(VerificationState.Verified, row));
     }
 
