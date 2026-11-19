@@ -344,28 +344,43 @@ public sealed class BoundaryParserEquivalenceTests
         }
     }
 
-    [Fact]
-    public void ValidateDraft_RetainsTheJsonValuesItReads()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ValidateDraft_RetainsTheJsonValuesItReads(bool projectDictionaryValues)
     {
         var input = ValidOrder();
-        var full = ParseWithValue("Order", input);
-        Assert.True(full.IsSuccess);
 
+        object? fullValue;
         object? draft;
         using (var document = JsonDocument.Parse("""{"Phone":"555","Note":"vip"}"""))
         using (var jsonString = JsonDocument.Parse("\"a@b.com\""))
         {
-            input["Contact"] = document.RootElement;
+            var contact = document.RootElement;
+            input["Contact"] = projectDictionaryValues
+                ? new Dictionary<string, JsonElement>
+                {
+                    ["Phone"] = contact.GetProperty("Phone"),
+                    ["Note"] = contact.GetProperty("Note"),
+                }
+                : contact;
             input["Email"] = jsonString.RootElement;
+            var full = ParseWithValue("Order", input);
+            Assert.True(full.IsSuccess);
+            Assert.Empty(full.Errors);
+            fullValue = full.Value;
             var result = ParseWithValue("Order", input, draft: true);
             Assert.True(result.IsSuccess);
             draft = result.Value;
         }
 
-        var validated = ValidateDraft(draft!);
-        Assert.True(validated.IsSuccess);
-        Assert.Empty(validated.Errors);
-        Assert.Equal(full.Value, validated.Value);
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var validated = ValidateDraft(draft!);
+            Assert.True(validated.IsSuccess);
+            Assert.Empty(validated.Errors);
+            Assert.Equal(fullValue, validated.Value);
+        }
     }
 
     [Theory]

@@ -331,7 +331,7 @@ public class RecordGuardE2ETests
     }
 
     [Fact]
-    public void AHostCannotBypassTheAccountConstructorGuard()
+    public void AccountKeepsTheConstructorBypassOutOfItsPublicApi()
     {
         Assert.Null(Record("Account").GetMethod("__Unguarded", BindingFlags.Public | BindingFlags.Static));
     }

@@ -1112,7 +1112,7 @@ public static class ParserEmitter
             }
 
             private static {{EmittedFrameworkTypeNames.JsonElement}} ReadJson(object raw) =>
-                {{EmittedTypeNames.Draft}}.Read(raw, static value => ({{EmittedFrameworkTypeNames.JsonElement}})value,
+                {{EmittedTypeNames.Draft}}.Retain(({{EmittedFrameworkTypeNames.JsonElement}})raw,
                     static value => value.ValueKind == {{EmittedFrameworkTypeNames.JsonValueKind}}.Undefined ? value : value.Clone());
 
             internal static bool IsNull(object? raw) => raw is null || (raw is {{EmittedFrameworkTypeNames.JsonElement}}

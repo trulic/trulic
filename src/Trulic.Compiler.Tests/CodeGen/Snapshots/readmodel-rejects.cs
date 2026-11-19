@@ -416,7 +416,7 @@ internal static class __TrulicParseSupport
     }
 
     private static global::System.Text.Json.JsonElement ReadJson(object raw) =>
-        global::Trulic.Runtime.Draft.Read(raw, static value => (global::System.Text.Json.JsonElement)value,
+        global::Trulic.Runtime.Draft.Retain((global::System.Text.Json.JsonElement)raw,
             static value => value.ValueKind == global::System.Text.Json.JsonValueKind.Undefined ? value : value.Clone());
 
     internal static bool IsNull(object? raw) => raw is null || (raw is global::System.Text.Json.JsonElement

@@ -25,7 +25,8 @@ Trulic.Runtime.Draft<T>
 Trulic.Runtime.Draft<T>.Input.get -> object?
 Trulic.Runtime.Draft<T>.Validate() -> Trulic.Runtime.ParseResult<T>
 static Trulic.Runtime.Draft.Parse<T>(object? input, System.Func<object?, string!, bool, Trulic.Runtime.ParseResult<T>>! parse) -> Trulic.Runtime.ParseResult<Trulic.Runtime.Draft<T>!>
-static Trulic.Runtime.Draft.Read<T>(object! input, System.Func<object!, T>! read, System.Func<T, T>? retain = null) -> T
+static Trulic.Runtime.Draft.Read<T>(object! input, System.Func<object!, T>! read) -> T
+static Trulic.Runtime.Draft.Retain<T>(T input, System.Func<T, T>! retain) -> T
 Trulic.Runtime.ParseError
 Trulic.Runtime.ParseError.ParseError(string! Path, string! Code, string? Message = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Meta = null) -> void
 Trulic.Runtime.ParseError.Path.get -> string!

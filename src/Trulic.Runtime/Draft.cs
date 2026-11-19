@@ -41,10 +41,15 @@ public static class Draft
             : ParseResult.Failure<Draft<T>>(result.Errors);
     }
 
-    /// <summary>Reads generated parser input that may need to survive draft parsing.</summary>
+    /// <summary>Reads generated sequence input that may only be read once.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public static T Read<T>(object input, Func<object, T> read, Func<T, T>? retain = null) =>
-        _current is { } reads ? reads.Read(input, read, retain) : read(input);
+    public static T Read<T>(object input, Func<object, T> read) =>
+        _current is { } reads ? reads.Read(input, read) : read(input);
+
+    /// <summary>Retains a generated parser input value across boxing and validation.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static T Retain<T>(T input, Func<T, T> retain) where T : struct =>
+        _current is { } reads ? reads.Retain(input, retain) : input;
 
     private static ParseResult<T> Run<T>(InputReads reads, object? input,
         Func<object?, string, bool, ParseResult<T>> parse, bool draft)
@@ -59,23 +64,29 @@ public static class Draft
     {
         private readonly ConditionalWeakTable<object, List<object?>> _values;
         private readonly ConditionalWeakTable<object, ReadPosition>? _positions;
+        private readonly List<(object Input, object Retained)> _retained;
+        private int _nextRetained;
 
-        public InputReads() => _values = new();
-
-        private InputReads(ConditionalWeakTable<object, List<object?>> values)
+        public InputReads()
         {
-            _values = values;
+            _values = new();
+            _retained = new();
+        }
+
+        private InputReads(InputReads recorded)
+        {
+            _values = recorded._values;
+            _retained = recorded._retained;
             _positions = new();
         }
 
-        public InputReads Replay() => new(_values);
+        public InputReads Replay() => new(this);
 
-        public T Read<T>(object input, Func<object, T> read, Func<T, T>? retain)
+        public T Read<T>(object input, Func<object, T> read)
         {
             if (_positions is null)
             {
                 var value = read(input);
-                if (retain is not null) value = retain(value);
                 _values.GetValue(input, static _ => new List<object?>()).Add(value);
                 return value;
             }
@@ -88,6 +99,28 @@ public static class Draft
 
             return read(input);
         }
+
+        public T Retain<T>(T input, Func<T, T> retain) where T : struct
+        {
+            if (_positions is null)
+            {
+                var value = retain(input);
+                _retained.Add((input, value));
+                return value;
+            }
+
+            if (_nextRetained < _retained.Count && Matches(_retained[_nextRetained].Input, input))
+                return (T)_retained[_nextRetained++].Retained;
+
+            // A host callback can read retained values in a different order in full mode.
+            foreach (var read in _retained)
+                if (Matches(read.Input, input)) return (T)read.Retained;
+
+            return input;
+        }
+
+        private static bool Matches<T>(object candidate, T input) where T : struct =>
+            candidate is T value && EqualityComparer<T>.Default.Equals(value, input);
 
         private sealed class ReadPosition
         {
