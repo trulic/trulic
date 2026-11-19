@@ -39,6 +39,7 @@ public static class EmittedTypeNames
     public const string Option = RuntimeNamespace + "Option";
     public const string ParseError = RuntimeNamespace + "ParseError";
     public const string ParseResult = RuntimeNamespace + "ParseResult";
+    public const string Draft = RuntimeNamespace + "Draft";
     public const string Result = RuntimeNamespace + "Result";
     public const string TransitionRejection = RuntimeNamespace + "TransitionRejection";
     public const string TrulicBytes = RuntimeNamespace + "TrulicBytes";

@@ -97,9 +97,17 @@ public sealed class BoundaryParserCoercionTests
         if (expectedErrors.Length == 0)
         {
             var value = result.GetType().GetProperty("Value")!.GetValue(result)!;
-            Assert.Equal(input["N"], value.GetType().GetProperty("N")!.GetValue(value));
-            Assert.Equal(input.TryGetValue("Z", out var z) ? z : 0L, value.GetType().GetProperty("Z")!.GetValue(value));
-            if (kind == "Entity") Assert.Equal(1L, value.GetType().GetProperty("Id")!.GetValue(value));
+            if (draft)
+            {
+                var draftInput = value.GetType().GetProperty(nameof(Draft<object>.Input))!.GetValue(value);
+                Assert.Same(input, draftInput);
+            }
+            else
+            {
+                Assert.Equal(input["N"], value.GetType().GetProperty("N")!.GetValue(value));
+                Assert.Equal(input["Z"], value.GetType().GetProperty("Z")!.GetValue(value));
+                if (kind == "Entity") Assert.Equal(1L, value.GetType().GetProperty("Id")!.GetValue(value));
+            }
         }
         var expected = scenario switch {
             "failed" => "0:0,1:1,2:0",

@@ -78,7 +78,7 @@ Both surfaces are generated from the same Trulic source. The accumulating shape 
 - **Error-code vocabulary**: `docs/parse-codes.md`.
 - **Usage**: the "Accumulating boundary validation" section of `docs/usage-guide.md`.
 
-`Parse(input)` accumulates every error; `ParseDraft(input)` validates only present fields for in-progress form input. This enables better UX (all errors at once), stable API contracts (consistent error paths/codes), and complete error reports for imports — without compromising domain correctness. The cross-aggregate-facts half of the boundary story (the Preconditions pattern) is covered in the usage guide §15.1.
+`Parse(input)` runs full validation. `ParseDraft(input)` checks in-progress form input and returns a `Draft<T>` on success. `Draft<T>.Validate()` runs the full parser to obtain a domain value. The usage guide §15.1 covers the Preconditions pattern for facts that cross aggregate boundaries.
 
 ---
 

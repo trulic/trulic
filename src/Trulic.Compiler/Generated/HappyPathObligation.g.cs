@@ -114,7 +114,7 @@ public abstract record HappyPathObligation : global::System.IComparable<HappyPat
     public static HappyPathObligation UntakenOutcomes(long count) => new Variants.UntakenOutcomes(count);
 
     public static global::Trulic.Runtime.ParseResult<HappyPathObligation> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<HappyPathObligation> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<HappyPathObligation>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<HappyPathObligation>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<HappyPathObligation> ParseAt(object? input, string path, bool draft)
     {
@@ -137,7 +137,7 @@ public abstract record HappyPathObligation : global::System.IComparable<HappyPat
                 string __vp = __TrulicParseSupport.Combine(path, "UntakenOutcomes");
                 long Count = default!;
                 bool __present_Count = map.TryGetValue("Count", out object? __raw_Count);
-                if (__raw_Count is null) { if (!draft || __present_Count) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Count"), "MissingRequired")); }
+                if (__TrulicParseSupport.IsNull(__raw_Count)) { if (!draft || __present_Count) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Count"), "MissingRequired")); }
                 else
                 {
                     if (__TrulicParseSupport.TryLong(__raw_Count, out long __v_0)) { Count = __v_0; _ = true; }

@@ -184,7 +184,7 @@ public abstract record Relation : global::System.IComparable<Relation>
     public static readonly Relation Unrelated = new Variants.Unrelated();
 
     public static global::Trulic.Runtime.ParseResult<Relation> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<Relation> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<Relation>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<Relation>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<Relation> ParseAt(object? input, string path, bool draft)
     {
@@ -203,7 +203,7 @@ public abstract record Relation : global::System.IComparable<Relation>
                 string __vp = __TrulicParseSupport.Combine(path, "Scalars");
                 string Value = default!;
                 bool __present_Value = map.TryGetValue("Value", out object? __raw_Value);
-                if (__raw_Value is null) { if (!draft || __present_Value) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Value"), "MissingRequired")); }
+                if (__TrulicParseSupport.IsNull(__raw_Value)) { if (!draft || __present_Value) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Value"), "MissingRequired")); }
                 else
                 {
                     if (__TrulicParseSupport.TryString(__raw_Value, out string __v_0)) { Value = __v_0; _ = true; }
@@ -211,7 +211,7 @@ public abstract record Relation : global::System.IComparable<Relation>
                 }
                 string Slot = default!;
                 bool __present_Slot = map.TryGetValue("Slot", out object? __raw_Slot);
-                if (__raw_Slot is null) { if (!draft || __present_Slot) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Slot"), "MissingRequired")); }
+                if (__TrulicParseSupport.IsNull(__raw_Slot)) { if (!draft || __present_Slot) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Slot"), "MissingRequired")); }
                 else
                 {
                     if (__TrulicParseSupport.TryString(__raw_Slot, out string __v_1)) { Slot = __v_1; _ = true; }

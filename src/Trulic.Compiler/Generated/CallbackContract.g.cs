@@ -166,7 +166,7 @@ public abstract record CallbackContract : global::System.IComparable<CallbackCon
     public static CallbackContract Reduce(long argumentIndex) => new Variants.Reduce(argumentIndex);
 
     public static global::Trulic.Runtime.ParseResult<CallbackContract> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<CallbackContract> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<CallbackContract>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<CallbackContract>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<CallbackContract> ParseAt(object? input, string path, bool draft)
     {
@@ -185,7 +185,7 @@ public abstract record CallbackContract : global::System.IComparable<CallbackCon
                 string __vp = __TrulicParseSupport.Combine(path, "Element");
                 long ArgumentIndex = default!;
                 bool __present_ArgumentIndex = map.TryGetValue("ArgumentIndex", out object? __raw_ArgumentIndex);
-                if (__raw_ArgumentIndex is null) { if (!draft || __present_ArgumentIndex) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "MissingRequired")); }
+                if (__TrulicParseSupport.IsNull(__raw_ArgumentIndex)) { if (!draft || __present_ArgumentIndex) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "MissingRequired")); }
                 else
                 {
                     if (__TrulicParseSupport.TryLong(__raw_ArgumentIndex, out long __v_0)) { ArgumentIndex = __v_0; _ = true; }
@@ -198,7 +198,7 @@ public abstract record CallbackContract : global::System.IComparable<CallbackCon
                 string __vp = __TrulicParseSupport.Combine(path, "Fold");
                 long SeedIndex = default!;
                 bool __present_SeedIndex = map.TryGetValue("SeedIndex", out object? __raw_SeedIndex);
-                if (__raw_SeedIndex is null) { if (!draft || __present_SeedIndex) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "SeedIndex"), "MissingRequired")); }
+                if (__TrulicParseSupport.IsNull(__raw_SeedIndex)) { if (!draft || __present_SeedIndex) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "SeedIndex"), "MissingRequired")); }
                 else
                 {
                     if (__TrulicParseSupport.TryLong(__raw_SeedIndex, out long __v_0)) { SeedIndex = __v_0; _ = true; }
@@ -206,7 +206,7 @@ public abstract record CallbackContract : global::System.IComparable<CallbackCon
                 }
                 long ArgumentIndex = default!;
                 bool __present_ArgumentIndex = map.TryGetValue("ArgumentIndex", out object? __raw_ArgumentIndex);
-                if (__raw_ArgumentIndex is null) { if (!draft || __present_ArgumentIndex) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "MissingRequired")); }
+                if (__TrulicParseSupport.IsNull(__raw_ArgumentIndex)) { if (!draft || __present_ArgumentIndex) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "MissingRequired")); }
                 else
                 {
                     if (__TrulicParseSupport.TryLong(__raw_ArgumentIndex, out long __v_1)) { ArgumentIndex = __v_1; _ = true; }
@@ -219,7 +219,7 @@ public abstract record CallbackContract : global::System.IComparable<CallbackCon
                 string __vp = __TrulicParseSupport.Combine(path, "Reduce");
                 long ArgumentIndex = default!;
                 bool __present_ArgumentIndex = map.TryGetValue("ArgumentIndex", out object? __raw_ArgumentIndex);
-                if (__raw_ArgumentIndex is null) { if (!draft || __present_ArgumentIndex) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "MissingRequired")); }
+                if (__TrulicParseSupport.IsNull(__raw_ArgumentIndex)) { if (!draft || __present_ArgumentIndex) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "MissingRequired")); }
                 else
                 {
                     if (__TrulicParseSupport.TryLong(__raw_ArgumentIndex, out long __v_0)) { ArgumentIndex = __v_0; _ = true; }
