@@ -51,7 +51,7 @@ A host rule that rejects generated code is a Trulic surprise, not a host setting
 
 ## Check mutation analysis
 
-Check the `Mutation:` summary in the smoke build. Run `trulic compile --update-baseline` to record the typed evidence, then commit the baseline. See [Mutation analysis](../../../docs/language-reference.md#612-mutation-analysis).
+Run `trulic compile` at the adoption root and check its `Mutation:` summary. Then run `trulic compile --update-baseline` to record the typed evidence, then commit the baseline. See [Mutation analysis](../../../docs/language-reference.md#612-mutation-analysis).
 
 ## Take the census
 

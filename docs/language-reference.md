@@ -8618,7 +8618,7 @@ trulic compile                   # check mutations with or without a baseline
 trulic compile --update-baseline  # write the current typed evidence
 ```
 
-`trulic compile` runs mutation analysis even without a baseline file. An absent or empty baseline names no declarations, so each build measures them again. If mutation analysis cannot run, the build fails. Only `--update-baseline` writes the baseline. It refuses a failing original program or unmeasured verify rows. It can record a mutation finding, which later builds continue to report.
+`trulic compile` runs mutation analysis even without a baseline file. An absent or empty baseline names no declarations, so each build measures them again, except a declaration whose own rows fail (the green baseline rule above). If mutation analysis cannot run, the build fails. Only `--update-baseline` writes the baseline. It refuses a failing original program or unmeasured verify rows. It can record a mutation finding, which later builds continue to report.
 
 The build also writes an editor projection to `.trulic/mutation-results.json`. Hover shows the exact verdict mix, including "no variants". It shows `mutation pending` when a recorded result no longer matches the declaration. Hover omits mutation status when the declaration has no local result from the current producer. The server places each reported TRULIC3017 on its current edit and offers **Add verify row** when a witness row exists. Committed baseline counts remain ratchet expectations.
 
