@@ -268,10 +268,8 @@ public class AliasMixingAnalyzerTests
         var inside = carrier != "scalar";
         Assert.Equal($"operator `{op}` compares `Price` with {(alias == raw ? "its base type" : "raw numeric type")} `{raw}`{(inside ? " inside its operands" : "")} — the base {(inside ? "value" : "operand")} has not passed `Price`'s validation, so the comparison crosses the alias's nominal boundary", diagnostic.Message);
         Assert.Equal(inside
-            ? "unwrap the contained alias values before comparing the containers"
-            : alias == raw
-            ? $"unwrap the alias explicitly (`.Value`) to compare raw `{raw}` values, or widen it first through a `let` annotated as `{raw}`"
-            : "unwrap the alias explicitly (`.Value`) to compare the numeric values", diagnostic.Help);
+            ? "unwrap the contained alias values through every alias layer before comparing the containers"
+            : "unwrap every alias layer before comparing the underlying values", diagnostic.Help);
         Assert.Equal(3, diagnostic.Location.Line);
         var line = $"pure Equal(a: {Wrap("Price")}, b: {Wrap(raw)}): Boolean {{ return {comparison}; }}";
         Assert.Equal(line.IndexOf(comparison, StringComparison.Ordinal) + 1, diagnostic.Location.Column);
@@ -311,9 +309,7 @@ public class AliasMixingAnalyzerTests
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         var form = carrier switch { "List" => "list literal", "ListRepeat" => "`List.Repeat(…)`", _ => "`Some(…)`" };
         Assert.Equal($"operator `{op}` converts `Price` to {(alias == raw ? "its base type" : "raw numeric type")} `{raw}` inside its operands, because the {form} takes the type of the other operand — the `{raw}` values have not passed `Price`'s validation, so the comparison crosses the alias's nominal boundary", diagnostic.Message);
-        Assert.Equal(alias == raw
-            ? $"unwrap the alias explicitly (`.Value`) to compare raw `{raw}` values"
-            : "unwrap the alias explicitly (`.Value`) to compare the numeric values", diagnostic.Help);
+        Assert.Equal("unwrap every alias layer on the source value before building the operand", diagnostic.Help);
         Assert.Equal(3, diagnostic.Location.Line);
         Assert.Equal(line.IndexOf(expression, StringComparison.Ordinal) + 1, diagnostic.Location.Column);
         var remedy = source.Replace(built, Build("p.Value"), StringComparison.Ordinal);
@@ -343,15 +339,10 @@ public class AliasMixingAnalyzerTests
             { return a == b; }
             """);
 
-        var d = Assert.Single(diags);
-        Assert.Equal(DiagnosticCodes.DistinctAliasMixing, d.Code);
-        Assert.Equal(DiagnosticSeverity.Error, d.Severity);
-        Assert.Contains("`UserId`", d.Message);
-        Assert.Contains("`OrderId`", d.Message);
-        Assert.Contains("`==`", d.Message);
-        Assert.Contains(".Value", d.Help ?? "");
-        Assert.Equal(7, d.Location.Line);
-        Assert.Equal(10, d.Location.Column);
+        Assert.Equal([new Diagnostic(DiagnosticCodes.DistinctAliasMixing,
+            "operator `==` mixes distinct constrained aliases `UserId` and `OrderId` — sibling aliases are nominally distinct even when they share a base type, so comparing them defeats the distinction the aliases exist to create",
+            DiagnosticSeverity.Error, new SourceLocation(7, 10))
+            { Help = "unwrap every alias layer on both operands before comparing the underlying values" }], diags);
     }
 
     [Theory]
@@ -407,14 +398,10 @@ public class AliasMixingAnalyzerTests
             { return e == s; }
             """);
 
-        var d = Assert.Single(diags);
-        Assert.Equal(DiagnosticCodes.AliasBaseComparison, d.Code);
-        Assert.Equal(DiagnosticSeverity.Error, d.Severity);
-        Assert.Contains("`Email`", d.Message);
-        Assert.Contains("`String`", d.Message);
-        Assert.Contains(".Value", d.Help ?? "");
-        Assert.Equal(6, d.Location.Line);
-        Assert.Equal(10, d.Location.Column);
+        Assert.Equal([new Diagnostic(DiagnosticCodes.AliasBaseComparison,
+            "operator `==` compares `Email` with its base type `String` — the base operand has not passed `Email`'s validation, so the comparison crosses the alias's nominal boundary",
+            DiagnosticSeverity.Error, new SourceLocation(6, 10))
+            { Help = "unwrap every alias layer before comparing the underlying values" }], diags);
     }
 
     [Fact]

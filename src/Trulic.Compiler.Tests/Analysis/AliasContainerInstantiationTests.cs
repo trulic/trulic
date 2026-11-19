@@ -97,11 +97,11 @@ public class AliasContainerInstantiationTests
             ? new Diagnostic(DiagnosticCodes.DistinctAliasMixing,
                 $"operator `{op}` mixes distinct constrained aliases `{first}` and `{second}` inside its operands — sibling aliases are nominally distinct even when they share a base type, so comparing them defeats the distinction the aliases exist to create",
                 DiagnosticSeverity.Error, comparison.Location)
-                { Help = "unwrap the contained aliases before comparing the containers" }
+                { Help = "unwrap the contained alias chains to their raw bases before comparing the containers" }
             : new Diagnostic(DiagnosticCodes.AliasBaseComparison,
                 $"operator `{op}` compares `{alias}` with its base type `{raw}`{where} — the base {(inside ? "value" : "operand")} has not passed `{alias}`'s validation, so the comparison crosses the alias's nominal boundary",
                 DiagnosticSeverity.Error, comparison.Location)
-                { Help = inside ? "unwrap the contained alias values before comparing the containers" : "unwrap the container alias chain explicitly (`.Value`) before comparing the containers" };
+                { Help = inside ? "unwrap the contained alias values through every alias layer before comparing the containers" : "unwrap every layer of the container alias before comparing the containers" };
         Assert.Equal([expected], diagnostics);
     }
 
@@ -125,7 +125,7 @@ public class AliasContainerInstantiationTests
         Assert.Equal([new Diagnostic(DiagnosticCodes.AliasBaseComparison,
             $"operator `==` compares `Users` with its base type `{container}<UserId>` — the base operand has not passed `Users`'s validation, so the comparison crosses the alias's nominal boundary",
             DiagnosticSeverity.Error, location)
-            { Help = "unwrap the container alias chain explicitly (`.Value`) before comparing the containers" }],
+            { Help = "unwrap every layer of the container alias before comparing the containers" }],
             SemanticAnalyzer.Analyze([module]).Diagnostics);
     }
 
@@ -152,7 +152,7 @@ public class AliasContainerInstantiationTests
         Assert.Equal([new Diagnostic(DiagnosticCodes.AliasBaseComparison,
             $"operator `==` compares `Users{depth - 1}` with its base type `List<UserId>` — the base operand has not passed `Users{depth - 1}`'s validation, so the comparison crosses the alias's nominal boundary",
             DiagnosticSeverity.Error, comparison.Location)
-            { Help = "unwrap the container alias chain explicitly (`.Value`) before comparing the containers" }],
+            { Help = "unwrap every layer of the container alias before comparing the containers" }],
             AliasMixingAnalyzer.Analyze(module, [module], symbols));
     }
 

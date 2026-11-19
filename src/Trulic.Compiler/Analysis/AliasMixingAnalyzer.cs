@@ -127,7 +127,7 @@ public static class AliasMixingAnalyzer
                 comparison, scope, site, analysis) is null
             && analysis.ResolveBaseType(payload.Element)?.Base is { } payloadBase
             && JudgeComparison(
-                comparison, payload.Element, payloadBase, inside: false,
+                comparison, payload.Element, payloadBase, inside: true,
                 analysis, diagnostics))
         {
             return;
@@ -265,8 +265,8 @@ public static class AliasMixingAnalyzer
                 comparison.Location)
             {
                 Help = inside
-                    ? "unwrap the contained aliases before comparing the containers"
-                    : "unwrap both operands explicitly (`.Value`) if the underlying values are really meant to be compared",
+                    ? "unwrap the contained alias chains to their raw bases before comparing the containers"
+                    : "unwrap every alias layer on both operands before comparing the underlying values",
             });
             return true;
         }
@@ -298,15 +298,10 @@ public static class AliasMixingAnalyzer
             comparison.Location)
         {
             Help = inside
-                ? "unwrap the contained alias values before comparing the containers"
+                ? "unwrap the contained alias values through every alias layer before comparing the containers"
                 : otherType.Identity is BoundTypeIdentity.BuiltIn { Name: "List" or "Option" or "Map" }
-                ? "unwrap the container alias chain explicitly (`.Value`) before comparing the containers"
-                : onChain && (otherType.TypeArguments.Count > 0 || otherType.Identity is not BoundTypeIdentity.BuiltIn)
-                ? "unwrap the alias chain explicitly (`.Value`) before comparing the underlying values"
-                : onChain
-                ? $"unwrap the alias explicitly (`.Value`) to compare raw `{other}` values, or " +
-                  $"widen it first through a `let` annotated as `{other}`"
-                : "unwrap the alias explicitly (`.Value`) to compare the numeric values",
+                ? "unwrap every layer of the container alias before comparing the containers"
+                : "unwrap every alias layer before comparing the underlying values",
         });
     }
 
@@ -378,9 +373,7 @@ public static class AliasMixingAnalyzer
                 DiagnosticSeverity.Error,
                 comparison.Location)
             {
-                Help = onChain
-                    ? $"unwrap the alias explicitly (`.Value`) to compare raw `{target}` values"
-                    : "unwrap the alias explicitly (`.Value`) to compare the numeric values",
+                Help = "unwrap every alias layer on the source value before building the operand",
             });
             return true;
         }
@@ -388,9 +381,9 @@ public static class AliasMixingAnalyzer
     }
 
     private static string BuilderValidationHelp(bool sourceAlias) =>
-        "use a value of the expected alias, or "
-        + (sourceAlias ? "unwrap and revalidate" : "validate")
-        + " the source value for that alias";
+        sourceAlias
+            ? "use a value of the expected alias, or unwrap every source alias layer and revalidate the source value for that alias"
+            : "use a value of the expected alias, or validate the source value for that alias";
 
     /// <summary>
     /// An operand as the lattice reads it: its declared <see cref="Type"/>,
@@ -510,7 +503,7 @@ public static class AliasMixingAnalyzer
                 DiagnosticSeverity.Error,
                 call.Arguments[i].Location)
             {
-                Help = "pass a value of the parameter's alias, or unwrap and revalidate the argument for that alias",
+                Help = "pass a value of the parameter's alias, or unwrap every argument alias layer and revalidate it for that alias",
             });
         }
     }

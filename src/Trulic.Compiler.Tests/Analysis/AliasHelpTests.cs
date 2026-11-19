@@ -44,9 +44,9 @@ public class AliasHelpTests
         };
         var help = relation switch
         {
-            "widen" => "unwrap the alias explicitly (`.Value`) to compare raw `Integer` values",
+            "widen" => "unwrap every alias layer on the source value before building the operand",
             "narrow-base" => "use a value of the expected alias, or validate the source value for that alias",
-            _ => "use a value of the expected alias, or unwrap and revalidate the source value for that alias",
+            _ => "use a value of the expected alias, or unwrap every source alias layer and revalidate the source value for that alias",
         };
         Assert.Equal([new Diagnostic(relation == "sibling" ? DiagnosticCodes.DistinctAliasMixing : DiagnosticCodes.AliasBaseComparison,
             message, DiagnosticSeverity.Error, comparison.Location) { Help = help }], diagnostics);
@@ -62,7 +62,7 @@ public class AliasHelpTests
         Assert.Equal([new Diagnostic(DiagnosticCodes.DistinctAliasMixing,
             $"argument 1 of `Takes` has type `{prefix}OrderId`, but parameter `user` is declared `{prefix}UserId` — distinct constrained aliases never coerce to each other",
             DiagnosticSeverity.Error, Assert.IsType<CallExpr>(node).Arguments[0].Location)
-            { Help = "pass a value of the parameter's alias, or unwrap and revalidate the argument for that alias" }], diagnostics);
+            { Help = "pass a value of the parameter's alias, or unwrap every argument alias layer and revalidate it for that alias" }], diagnostics);
     }
 
     private static (IReadOnlyList<Diagnostic> Diagnostics, AstNode Node) Analyze(bool visible, string expression, bool call = false)

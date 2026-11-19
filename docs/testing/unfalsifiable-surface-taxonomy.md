@@ -564,6 +564,13 @@ fires only for an input that a row or the sampler runs.
 
 ### No executable counterpart
 
+A help snapshot can preserve a rewrite that does not analyze.
+`AliasHelpApplicabilityTests.EveryHelpAlternative_IsCoveredByAnAdviceRoute`
+inventories every alias-mixing help alternative from the producer.
+`AliasHelpApplicabilityTests.EveryAdviceRoute_HasACleanRewrite` checks whole
+diagnostics and clean rewrites across payloads, containers, chains and imports.
+The help uses words; the inventory rejects code spellings and unknown templates.
+
 The decision is a **set of narrow mechanisms plus an inventory**, and the
 narrowness is the point. `ProseSeverityClaimTests` checks a `TRULICNNNN` code
 beside a severity word against its raise site. `DerivedProseClaimTests` checks

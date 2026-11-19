@@ -4,4 +4,4 @@ error[TRULIC2094]: operator `==` compares `Email` with its base type `String` â€
 6 | { return e == s; }
   |          ^
   |
-help: unwrap the alias explicitly (`.Value`) to compare raw `String` values, or widen it first through a `let` annotated as `String`
+help: unwrap every alias layer before comparing the underlying values
