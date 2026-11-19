@@ -10,6 +10,51 @@ namespace Trulic.Compiler.Tests.CodeGen;
 
 public class DocumentationJsonEmitterTests
 {
+    public static IEnumerable<object[]> ImportedAliasFields()
+    {
+        foreach (var reverse in new[] { false, true })
+        foreach (var rightBase in new[] { "Integer", "String" })
+        foreach (var hidden in new[] { false, true })
+            yield return [reverse, rightBase, hidden];
+    }
+
+    [Theory]
+    [MemberData(nameof(ImportedAliasFields))]
+    public void ImportedVariantAliasField_UsesTheCallersPublicCandidates(bool reverse, string rightBase, bool hidden)
+    {
+        var imports = reverse ? "import Links.Right\nimport Links.Left" : "import Links.Left\nimport Links.Right";
+        var modules = new[] {
+            "module Links.Left\ntype Item: Integer\nunion Envelope { Added(Value: Item) }",
+            $"module Links.Right\n{(hidden ? "private " : "")}type Item: {rightBase}",
+            $"module Links.Use\n{imports}"
+        }.Select(TrulicParser.Parse).ToList();
+        Assert.Equal(hidden ? [] : new[] { "TRULIC2082" }, SemanticAnalyzer.Analyze(modules).Diagnostics.Select(d => d.Code));
+        var owner = ModuleAnalysis.Build(modules[2], modules);
+        var agrees = hidden || rightBase == "Integer";
+        Assert.Equal(agrees ? "Integer" : null, owner.MemberBaseTypeName("Added", "Value"));
+        Assert.Equal(agrees ? "Item" : null, owner.MemberDeclaredTypeRef("Added", "Value")?.Name);
+        var field = modules[0].Declarations.OfType<UnionDecl>().Single().Variants.Single().Fields.Single().Type;
+        Assert.Equal(new BoundTypeIdentity.Declared("Links.Left", "Item"), owner.BindType(field)?.Identity);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void ContestedAliasHop_KeepsTheAliasOnlyRecovery(bool mixed, bool reverse)
+    {
+        var imports = reverse ? "import Links.Right\nimport Links.Left" : "import Links.Left\nimport Links.Right";
+        var modules = new[] {
+            "module Links.Root\nunion State { Ready }",
+            "module Links.Left\nimport Links.Root\n" + (mixed ? "shape Hop { V: Integer }" : "type Hop: State"),
+            "module Links.Right\nimport Links.Root\ntype Hop: State\ntype Top: Hop",
+            $"module Links.Use\n{imports}\nimport Links.Root"
+        }.Select(TrulicParser.Parse).ToList();
+        Assert.Equal(["TRULIC2082"], SemanticAnalyzer.Analyze(modules).Diagnostics.Select(d => d.Code));
+        Assert.Equal(mixed || reverse, ModuleAnalysis.Build(modules[3], modules).AliasChainReadsAsDeclared("Top"));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

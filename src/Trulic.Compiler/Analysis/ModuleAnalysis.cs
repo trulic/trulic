@@ -313,6 +313,7 @@ internal sealed class ModuleAnalysis
     // field's alias type to its primitive base (the per-module AliasesByName
     // only sees the current module).
     private readonly IReadOnlyDictionary<string, string> _fieldAliasBase;
+    private readonly IReadOnlyDictionary<string, TypeAliasDecl> _allAliasesByName;
 
     // Alias names declared by MORE THAN ONE visible module with a DIFFERING base:
     // a bare field type name (`Total: Amount`) can't say which module's alias it
@@ -416,6 +417,7 @@ internal sealed class ModuleAnalysis
         IReadOnlyDictionary<(string, string), TypeRef> fieldTypes,
         IReadOnlyDictionary<string, TypeRef> exampleTypes,
         IReadOnlyDictionary<string, string> fieldAliasBase,
+        IReadOnlyDictionary<string, TypeAliasDecl> allAliasesByName,
         IReadOnlyCollection<string> ambiguousFieldAliases,
         IReadOnlyDictionary<string, IReadOnlyList<string>> variantPositionalFieldTypes,
         IReadOnlyDictionary<string, Dictionary<string, string>> variantNamedFieldTypes,
@@ -443,6 +445,7 @@ internal sealed class ModuleAnalysis
         _fieldTypes = fieldTypes;
         _exampleTypes = exampleTypes;
         _fieldAliasBase = fieldAliasBase;
+        _allAliasesByName = allAliasesByName;
         _ambiguousFieldAliases = ambiguousFieldAliases;
         _variantPositionalFieldTypes = variantPositionalFieldTypes;
         _variantNamedFieldTypes = variantNamedFieldTypes;
@@ -1035,6 +1038,7 @@ internal sealed class ModuleAnalysis
         // (the same cross-module leak as the shape/variant keys). Imported
         // aliases stay in the closure, so #364 cross-module alias resolution is
         // preserved.
+        var allAliasesByName = new Dictionary<string, TypeAliasDecl>(StringComparer.Ordinal);
         var ambiguousFieldAliases = new HashSet<string>(StringComparer.Ordinal);
         foreach (var m in visibleModules)
             foreach (var alias in m.Declarations.OfType<TypeAliasDecl>())
@@ -1044,6 +1048,7 @@ internal sealed class ModuleAnalysis
                 // same-named imported one — matching `LookupAlias` /
                 // `BaseTypeName` (which resolve against the current module's
                 // `aliases` first) and the compiler's name resolution.
+                if (!allAliasesByName.ContainsKey(alias.Name)) allAliasesByName[alias.Name] = alias;
                 if (fieldAliasBase.TryGetValue(alias.Name, out var seenBase))
                 {
                     // The SAME alias name in another visible module with a DIFFERING
@@ -1066,7 +1071,7 @@ internal sealed class ModuleAnalysis
 
         return new ModuleAnalysis(
             module, byName, typeScopes, typeParameters,
-            functions, aliases, fieldTypes, exampleTypes, fieldAliasBase, ambiguousFieldAliases,
+            functions, aliases, fieldTypes, exampleTypes, fieldAliasBase, allAliasesByName, ambiguousFieldAliases,
             variantPositional, variantNamed, ownerPositional, ownerNamed, ownerEffectiveVariants,
             equalityModels, ambiguousAggregates, declaredAggregates, declaredNonAggregates,
             callReturnTypes.Kept ?? noReturnTypes,
@@ -2843,7 +2848,7 @@ internal sealed class ModuleAnalysis
 
     private bool HasContestedFieldAlias(TypeRef type) =>
         _ambiguousFieldAliases.Contains(type.Name)
-        && VariantDomains.ResolveTypeOwnership(ScopeOf(type), type.Name, _moduleLookup).IsContested;
+        && VariantDomains.ResolveTypeOwnership(_module, type.Name, _moduleLookup).IsContested;
 
     /// <summary>
     /// The example a dotted name's root names, and how many segments the root
@@ -3263,8 +3268,12 @@ internal sealed class ModuleAnalysis
             var declared = scope.Declarations.OfType<TypeAliasDecl>()
                 .FirstOrDefault(alias => string.Equals(alias.Name, hop, StringComparison.Ordinal));
             var here = VariantDomains.ResolveTypeOwnership(_module, hop, _moduleLookup);
+            var read = here.IsContested
+                ? AliasesByName.TryGetValue(hop, out var local) ? local
+                    : _allAliasesByName.TryGetValue(hop, out var imported) ? imported : null
+                : LookupAlias(hop);
             if (declared is null
-                || ((here.IsAccessible || here.IsContested) && !Equals(declared, LookupAlias(hop)))) return false;
+                || ((here.IsAccessible || here.IsContested) && !Equals(declared, read))) return false;
             hop = next.Name;
         }
         // The terminal names no alias by name here, and the same declaration
