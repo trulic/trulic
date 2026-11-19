@@ -4,6 +4,7 @@ using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
+using Trulic.Verification.Coverage;
 
 namespace Trulic.Verification.Mutation;
 
@@ -32,8 +33,11 @@ internal static class ControlPrerequisites
         BranchSiteKind Kind, SourceLocation Site, SourceLocation From, SourceLocation To, IReadOnlyList<int> Outcomes);
 
     /// <summary>The prerequisites of every function with a body, by
-    /// <c>Module.Function</c>.</summary>
-    public static Dictionary<string, List<Prerequisite>> Of(IReadOnlyList<ModuleDecl> modules)
+    /// <c>Module.Function</c>. Whether a then block exits is read from the
+    /// arms the emitter kept, which <paramref name="branchTables"/> records
+    /// (<see cref="EmittedArms"/>): an arm it drops never runs.</summary>
+    public static Dictionary<string, List<Prerequisite>> Of(
+        IReadOnlyList<ModuleDecl> modules, IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> branchTables)
     {
         var all = new Dictionary<string, List<Prerequisite>>(StringComparer.Ordinal);
         foreach (var module in modules)
@@ -42,30 +46,31 @@ internal static class ControlPrerequisites
                 if (fn.Body is null) continue;
                 var found = new List<Prerequisite>();
                 foreach (var check in fn.Checks) Guard(check.Condition, found, BranchSiteKind.Check);
-                Visit(fn.Body, found);
+                var sites = branchTables.GetValueOrDefault(CheckOwners.Target(module, fn));
+                Visit(fn.Body, found, sites);
                 if (found.Count > 0) all[CheckOwners.Target(module, fn)] = found;
             }
         return all;
     }
 
-    private static void Visit(AstNode node, List<Prerequisite> found)
+    private static void Visit(AstNode node, List<Prerequisite> found, IReadOnlyList<EmittedBranchSite>? sites)
     {
-        if (node is Block block) FallThrough(block, found);
+        if (node is Block block) FallThrough(block, found, sites);
         var condition = node switch { IfStatement s => s.Condition, IfExpr e => e.Condition, _ => null };
         if (condition is BinaryExpr { Operator: "&&" or "||" }) Guard(condition, found, BranchSiteKind.Condition);
         if (node is MatchExpr match)
             foreach (var arm in match.Arms)
                 if (arm.Guard is { } guard) Guard(guard, found);
-        foreach (var child in AstWalk.Children(node)) Visit(child, found);
+        foreach (var child in AstWalk.Children(node)) Visit(child, found, sites);
     }
 
-    private static void FallThrough(Block block, List<Prerequisite> found)
+    private static void FallThrough(Block block, List<Prerequisite> found, IReadOnlyList<EmittedBranchSite>? sites)
     {
         if (block.End is not { } end) return;
         for (var i = 0; i < block.Statements.Count; i++)
         {
             if (block.Statements[i] is not IfStatement { ElseBlock: null } ifs
-                || !ExpressionEmitter.BlockAlwaysExits(ifs.ThenBlock))
+                || !EmittedArms.Exits(ifs.ThenBlock, match => EmittedArms.SiteOf(match, sites)))
                 continue;
             AstNode? next = i + 1 < block.Statements.Count ? block.Statements[i + 1] : block.TrailingExpr;
             if (next is null) continue;

@@ -16,9 +16,11 @@ internal static class DocEvidenceEntries
         var coverage = TrulicCoverage.Compute(run).ToDictionary(owner => owner.Target, StringComparer.Ordinal);
         var claims = TrulicCoverage.ClaimCredits(run);
         var redaction = new DocMutationRedaction(run.Modules);
+        var complexities = DocOutcomeOwners.Complexities(run.Analysis ?? SemanticAnalyzer.Analyze(run.Modules, run.Config));
         foreach (var module in run.Modules)
         {
-            var sourceOwners = DocOutcomeOwners.Of(module, ModuleAnalysis.Build(module, run.Modules)).ToArray();
+            var sourceOwners = DocOutcomeOwners.Of(module, ModuleAnalysis.Build(module, run.Modules))
+                .Select(owner => owner with { Cc = DocOutcomeOwners.ComplexityOf(complexities, owner.Target) }).ToArray();
             var variants = mutations?.Values.SelectMany(entry => entry.Variants ?? [])
                 .Where(variant => run.Modules.Where(candidate => variant.Subject.StartsWith(candidate.Name + ".", StringComparison.Ordinal))
                     .OrderByDescending(candidate => candidate.Name.Length).First().Name == module.Name)

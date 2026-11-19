@@ -30,13 +30,16 @@ internal sealed class DecisionSites
     private readonly Dictionary<IfStatement, (IfStatement Parent, Block? Sibling)> _parents = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>The continuation of an if chain. Lift its implicit false path past a
-    /// containing branch only when every sibling path exits before shared code.</summary>
-    public (IfStatement Owner, AstNode? Following) After(IfStatement statement)
+    /// containing branch only when every sibling path exits before shared code.
+    /// Whether a block exits is <paramref name="exits"/>'s answer, which the caller
+    /// takes from the emitter's arms: an arm it drops never runs, and this
+    /// written tree does not tell which those are (§6.6.2).</summary>
+    public (IfStatement Owner, AstNode? Following) After(IfStatement statement, Func<Block, bool> exits)
     {
-        if (ExpressionEmitter.BlockAlwaysExits(statement.ThenBlock))
+        if (exits(statement.ThenBlock))
             while (Following.GetValueOrDefault(statement) is null
                 && _parents.TryGetValue(statement, out var edge)
-                && edge.Sibling is { } sibling && ExpressionEmitter.BlockAlwaysExits(sibling))
+                && edge.Sibling is { } sibling && exits(sibling))
                 statement = edge.Parent;
         return (statement, Following.GetValueOrDefault(statement));
     }
