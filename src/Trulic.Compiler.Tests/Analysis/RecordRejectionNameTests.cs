@@ -127,19 +127,26 @@ public class RecordRejectionNameTests
             """,
             "Shape 'Account' names the rejection 'Frozen', which is also a member of error 'AccountError'."
         },
-        {
-            "a field the rejections' types would take",
-            """
+    };
+
+    /// <summary>A field named like a nested type its record's checks generate
+    /// is the field's refusal (TRULIC2169, at the field), not a clash of the
+    /// rejection's name.</summary>
+    [Fact]
+    public void AFieldNamedLikeTheRejectionsType_IsTheFieldsRefusal()
+    {
+        var error = Assert.Single(Errors(Analyze("""
             shape Account {
               Balance: Integer
               Variants: Integer
 
               check Balance >= 0 rejects Negative("a balance is never negative")
             }
-            """,
-            "Shape 'Account' names the rejection 'Negative', but its field 'Variants' is the name its rejections' types take."
-        },
-    };
+            """)));
+
+        Assert.Equal(DiagnosticCodes.HostMemberName, error.Code);
+        Assert.Equal(8, error.Location.Line);
+    }
 
     [Theory]
     [MemberData(nameof(Clashes))]
@@ -189,6 +196,21 @@ public class RecordRejectionNameTests
         var clash = Assert.Single(Errors(diagnostics));
         Assert.Equal(DiagnosticCodes.DuplicateDeclaration, clash.Code);
         Assert.Equal($"{owner} names the rejection 'Neg', which is also a function.", clash.Message);
+    }
+
+    /// <summary>An inline rejection named like its own owner is the clash
+    /// alone: <c>Low("…")</c> beside an alias <c>Low</c> reads as a
+    /// conversion to the alias too, and its text is not reported again as a
+    /// value the alias's base cannot take.</summary>
+    [Theory]
+    [InlineData("type Low: Integer\n  check value >= 0 rejects Low(\"a level is never negative\")\n", "Alias 'Low' names the rejection 'Low', which is a name the alias already has as a type.")]
+    [InlineData("type Low: Integer\n  check value >= 0 rejects Low\n", "Alias 'Low' names the rejection 'Low', which is a name the alias already has as a type.")]
+    [InlineData("shape Low {\n  N: Integer\n  check N >= 0 rejects Low(\"a level is never negative\")\n}\n", "Shape 'Low' names the rejection 'Low', which is a name the shape already has.")]
+    public void AnInlineRejectionNamedLikeItsOwner_IsTheClashAlone(string declaration, string message)
+    {
+        var clash = Assert.Single(Errors(Analyze(declaration)));
+        Assert.Equal(DiagnosticCodes.DuplicateDeclaration, clash.Code);
+        Assert.Equal(message, clash.Message);
     }
 }
 

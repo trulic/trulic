@@ -7,11 +7,12 @@ namespace Trulic.Compiler.Analysis;
 
 /// <summary>
 /// An inline rejection named like a function the module calls bare (review
-/// N7): <c>rejects Neg("…")</c> beside a function <c>Neg</c> reads as a call
-/// to the function, and every pass that types a call reports one at it. The
-/// clash is the fault (TRULIC2003, in <see cref="TypeChecker"/>), so what
-/// another pass reports inside the rejection's span is the clash read again
-/// and is not reported.
+/// N7), or like its own owner: <c>rejects Neg("…")</c> beside a function
+/// <c>Neg</c> reads as a call to the function, and <c>rejects Low("…")</c> in
+/// an alias <c>Low</c> as a conversion to the alias, and every pass that types
+/// a call reports one at it. The clash is the fault (TRULIC2003, in
+/// <see cref="TypeChecker"/>), so what another pass reports inside the
+/// rejection's span is the clash read again and is not reported.
 /// </summary>
 internal static class InlineRejectionClash
 {
@@ -43,7 +44,7 @@ internal static class InlineRejectionClash
 
     /// <summary>The spans, by module, of the inline rejections of
     /// <paramref name="modules"/>' shapes, entities and aliases that are named
-    /// like a function the module calls bare.</summary>
+    /// like a function the module calls bare or like their owner.</summary>
     public static IReadOnlyDictionary<string, IReadOnlyList<(SourceLocation Start, SourceLocation End)>> Spans(
         IReadOnlyList<ModuleDecl> modules)
     {
@@ -52,21 +53,21 @@ internal static class InlineRejectionClash
         {
             var checks = module.Declarations.SelectMany(d => d switch
             {
-                ShapeDecl shape => shape.Checks,
-                EntityDecl entity => entity.Checks,
-                TypeAliasDecl alias => alias.Checks,
+                ShapeDecl shape => shape.Checks.Select(check => (Owner: shape.Name, Check: check)),
+                EntityDecl entity => entity.Checks.Select(check => (Owner: entity.Name, Check: check)),
+                TypeAliasDecl alias => alias.Checks.Select(check => (Owner: alias.Name, Check: check)),
                 _ => [],
             }).ToList();
             if (checks.Count == 0)
                 continue;
             HashSet<string>? functions = null;
             var own = new List<(SourceLocation, SourceLocation)>();
-            foreach (var check in checks)
+            foreach (var (owner, check) in checks)
             {
                 if (RejectionForms.Resolve(check.RejectsExpr) is not { Owner: null } form)
                     continue;
                 functions ??= BareFunctionNames(module, modules);
-                if (functions.Contains(form.Variant))
+                if (functions.Contains(form.Variant) || string.Equals(form.Variant, owner, StringComparison.Ordinal))
                     own.Add((check.RejectsExpr.Location, check.RejectsExpr.End ?? check.RejectsExpr.Location));
             }
             if (own.Count > 0)

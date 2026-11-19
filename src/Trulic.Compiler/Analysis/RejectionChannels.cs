@@ -112,6 +112,40 @@ internal static class AliasRejectionKinds
             .ToList();
     }
 
+    /// <summary>
+    /// The owners the checks of a declaration (an alias, a shape or an entity)
+    /// name, in the order the checks first name them, each with the first form
+    /// that names it. A check names the declaration's own rejections where its
+    /// head is bare or resolves to <paramref name="ownKey"/>, the identity
+    /// <paramref name="read"/> gives the declaration itself, however it is
+    /// spelled (<c>Zed.Small</c> or <c>Test.M.Zed.Small</c> in <c>Zed</c>'s
+    /// checks); those key as the empty string, and any other owner keys as its
+    /// identity. <paramref name="read"/> gives a check's rejection and its
+    /// owner's identity, or null where the check names no owner it resolves (a
+    /// text, or an owner nothing declares), which sets <c>Unnamed</c>. The one
+    /// reading of the owners <c>Create</c> rejects with: the one owner's type,
+    /// or the <c>CreateRejection</c> union of several.
+    /// </summary>
+    public static (IReadOnlyList<(string Key, RejectionForm Form)> Owners, bool Unnamed) CreateRejectionOwners(
+        string ownKey, IReadOnlyList<CheckClause> checks, Func<CheckClause, (RejectionForm Form, string Owner)?> read)
+    {
+        var owners = new List<(string Key, RejectionForm Form)>();
+        var unnamed = false;
+        foreach (var check in checks)
+        {
+            if (read(check) is not { } named)
+            {
+                unnamed = true;
+                continue;
+            }
+            var own = named.Form.Owner is null || string.Equals(named.Owner, ownKey, StringComparison.Ordinal);
+            var key = own ? string.Empty : named.Owner;
+            if (!owners.Any(o => string.Equals(o.Key, key, StringComparison.Ordinal)))
+                owners.Add((key, named.Form));
+        }
+        return (owners, unnamed);
+    }
+
     /// <summary>Whether <paramref name="check"/> names a rejection of its own
     /// rather than a member of a declared error.</summary>
     public static bool IsInline(CheckClause check) =>

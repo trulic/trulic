@@ -201,6 +201,77 @@ public class HostMemberNameAnalyzerTests
         Assert.Equal((17, 11), (error.Location.Line, error.Location.Column));
     }
 
+    /// <summary>
+    /// An example is a static member of its record's class, so it is refused
+    /// at the example for its owner's name, a field, a member the record
+    /// declares and a nested type its checks generate. A generic shape's
+    /// examples sit on its companion class, which holds the owner's name and
+    /// the nested types.
+    /// </summary>
+    [Theory]
+    [InlineData("shape Box {\n  K: Integer\n  example Box {\n    K: 1\n  }\n}\n", "Box", 9, "owner")]
+    [InlineData("shape Box<T> {\n  K: Integer\n  V: T\n  example Box: Box<Integer> {\n    K: 1\n    V: 2\n  }\n}\n", "Box", 10, "owner")]
+    [InlineData("shape Box {\n  K: Integer\n  example K {\n    K: 1\n  }\n}\n", "K", 9, "C# record it emits as")]
+    [InlineData("shape Box {\n  K: Integer\n  example Parse {\n    K: 1\n  }\n}\n", "Parse", 9, "C# record it emits as")]
+    [InlineData("shape Box {\n  K: Integer\n  check K > 0 rejects Low\n  example Rejection {\n    K: 1\n  }\n}\n", "Rejection", 10, "C# record it emits as")]
+    [InlineData("shape Box<T> {\n  K: Integer\n  V: T\n  check K > 0 rejects Low\n  example Variants: Box<Integer> {\n    K: 1\n    V: 2\n  }\n}\n", "Variants", 11, "class that holds its examples")]
+    public void AnExampleNamedAfterAMemberOfItsClass_IsRefusedAtTheExample(string declaration, string name, int line, string record)
+    {
+        var error = Assert.Single(Errors(declaration));
+
+        Assert.Equal(DiagnosticCodes.HostMemberName, error.Code);
+        Assert.Equal(
+            record == "owner"
+                ? $"the example `{name}` of shape `Box` has its owner's name, and on the host a member may not share "
+                  + "its type's name. Rename the example."
+                : RecordFieldMessage($"the example `{name}` of shape `Box`", name, record, "example", false),
+            error.Message);
+        Assert.Equal((line, 3), (error.Location.Line, error.Location.Column));
+    }
+
+    /// <summary>A field named after a nested type the record's checks
+    /// generate is refused at the field: <c>Rejection</c> beside an inline
+    /// rejection, <c>CreateRejection</c> beside checks of two owners.</summary>
+    [Theory]
+    [InlineData("shape Box {\n  K: Integer\n  Rejection: Integer\n  check K > 0 rejects Small\n}\n", "Rejection", 9)]
+    [InlineData("error Fault {\n  Low\n}\n\nshape Box {\n  K: Integer\n  CreateRejection: Integer\n  check K > 0 rejects Small\n  check K != 5 rejects Fault.Low\n}\n", "CreateRejection", 13)]
+    public void AFieldNamedAfterANestedTypeOfItsChecks_IsRefusedAtTheField(string declaration, string field, int line)
+    {
+        var error = Assert.Single(Errors(declaration));
+
+        Assert.Equal(DiagnosticCodes.HostMemberName, error.Code);
+        Assert.Equal(
+            RecordFieldMessage($"the field `{field}` of shape `Box`", field, "C# record it emits as", "field", false),
+            error.Message);
+        Assert.Equal((line, 3), (error.Location.Line, error.Location.Column));
+    }
+
+    /// <summary>An owner nothing declares is TRULIC2001 alone: it is no second
+    /// owner, so a record named <c>CreateRejection</c> gets no refusal for a
+    /// union its checks would not generate.</summary>
+    [Fact]
+    public void AnUndeclaredOwner_CountsNoSecondOwner()
+    {
+        var error = Assert.Single(Errors(
+            "error Fault {\n  Low\n}\n\nshape CreateRejection {\n  K: Integer\n  check K > 0 rejects AdHoc.Bad(\"no\")\n"
+            + "  check K != 5 rejects Fault.Low\n  example One {\n    K: 1\n  }\n}\n"));
+
+        Assert.Equal(DiagnosticCodes.UndefinedType, error.Code);
+    }
+
+    /// <summary>A record check whose head reads a field (<c>rejects Kind.Bad</c>
+    /// beside a field <c>Kind</c>) names a value, not an owner, so it is that
+    /// refusal alone (TRULIC2123) and no second owner of a union.</summary>
+    [Fact]
+    public void AFieldHeadedRejection_CountsNoOwner()
+    {
+        var error = Assert.Single(Errors(
+            "error Kind {\n  Bad\n}\n\nerror Fault {\n  Low\n}\n\nshape CreateRejection {\n  Kind: Integer\n  K: Integer\n"
+            + "  check K > 0 rejects Kind.Bad\n  check K != 5 rejects Fault.Low\n}\n"));
+
+        Assert.Equal(DiagnosticCodes.UndeclaredMember, error.Code);
+    }
+
     /// <summary>A parameter named after another transition is accepted: its
     /// field hides the other transition's record.</summary>
     [Fact]
