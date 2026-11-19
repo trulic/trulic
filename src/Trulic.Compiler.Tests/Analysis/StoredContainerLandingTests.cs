@@ -253,4 +253,33 @@ public class StoredContainerLandingTests
             Assert.DoesNotContain(landings, l => ReferenceEquals(l.Node, part));
         }
     }
+
+    /// <summary>
+    /// A <c>map</c> callback's stored result is no landing: the emitter writes
+    /// it as it is and converts the list the call returns, so the call holds
+    /// the element landing. The twin's result, typed at the alias, converts in
+    /// the lambda and lands there.
+    /// </summary>
+    [Fact]
+    public void AMapCallbacksStoredResult_IsNoLanding_TheCallIs()
+    {
+        var (module, analysis) = Build("""
+            pure Mapped(ms: List<List<B>>, ns: List<List<BA>>): List<Gate>
+              verify "rows" { ([], []) == [] }
+            {
+              let stored: List<Gate> = ms.map(x => x);
+              return ns.map(y => y);
+            }
+            """);
+        var function = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Mapped");
+        var stored = (CallExpr)((LetStatement)function.Body!.Statements[0]).Value;
+        var twin = (CallExpr)((ReturnStatement)function.Body.Statements[1]).Value;
+        var x = ((LambdaExpr)stored.Arguments[0]).Body;
+        var y = ((LambdaExpr)twin.Arguments[0]).Body;
+
+        Assert.Empty(LandingSites.LandingsAt(x, analysis));
+        Assert.Empty(LandingSites.StoredContainerLandingsAt(x, analysis));
+        Assert.Equal("Gate", Assert.Single(LandingSites.StoredContainerLandingsAt(stored, analysis)).Alias.Name);
+        Assert.Equal("Gate", Assert.Single(LandingSites.LandingsAt(y, analysis)).Alias.Name);
+    }
 }

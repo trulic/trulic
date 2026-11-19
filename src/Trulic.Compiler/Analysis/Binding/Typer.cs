@@ -2958,6 +2958,10 @@ internal sealed partial class Typer
                         {
                             _lambdaResults[mapper] = produced;
                             _mappedLists[call] = _analysis.BuiltInType("List", [produced], call.Location);
+                            // The emitter converts the list the call returns,
+                            // so a result it leaves unconverted lands there.
+                            foreach (var result in ResultFlow.Leaves(mapper.Body))
+                                _typed.RecordMappedResult(result);
                         }
                         // An element callback's parameter is an element of
                         // the receiver the table types.

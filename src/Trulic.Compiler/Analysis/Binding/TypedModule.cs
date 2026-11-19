@@ -431,6 +431,24 @@ internal sealed class TypedModule
     internal bool IsOwnTypeSeed(AstNode node) =>
         _ownTypeSeeds.Contains(node) || _ownTypeSeedsAt.Contains(SiteKey.Of(node));
 
+    private readonly HashSet<AstNode> _mappedResults = new(ByReference.Instance);
+    private readonly HashSet<SiteKey> _mappedResultsAt = new();
+
+    /// <summary>A result of a <c>map</c> callback, typed at the element of
+    /// the list the call fills. Where it does not convert to that element, the
+    /// emitter writes it as it is and converts the list the call returns, so
+    /// the result is no landing; the call is.</summary>
+    internal void RecordMappedResult(AstNode result)
+    {
+        _mappedResults.Add(result);
+        _mappedResultsAt.Add(SiteKey.Of(result));
+    }
+
+    /// <summary>Whether <paramref name="node"/> is a result
+    /// <see cref="RecordMappedResult"/> recorded.</summary>
+    internal bool IsMappedResult(AstNode node) =>
+        _mappedResults.Contains(node) || _mappedResultsAt.Contains(SiteKey.Of(node));
+
     private readonly Dictionary<AstNode, BoundType> _pins = new(ByReference.Instance);
 
     /// <summary>An unannotated <c>let</c> whose value took its type from a
