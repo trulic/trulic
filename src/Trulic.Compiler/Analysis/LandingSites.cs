@@ -57,7 +57,7 @@ internal static class LandingSites
         AstNode node, ModuleAnalysis analysis)
     {
         var typed = analysis.Typed;
-        if (typed.IsOperand(node) || typed.IsOwnTypeSeed(node))
+        if (typed.IsOperand(node) || typed.IsOwnTypeSeed(node) || typed.IsMappedResult(node))
             return [];
         if (LiteralTypedAsAlias(node, analysis) is { } literal)
             return Checked(literal.TargetLandings, analysis);
@@ -144,7 +144,7 @@ internal static class LandingSites
         if (node is SomeExpr or NoneExpr || Binding.ListBuilders.Builds(node)
             || node is ConstructExpr { Type.Name: "Map" or "Set" or "List" }
             || analysis.Typed.IsOperand(node) || analysis.Typed.IsOwnTypeSeed(node)
-            || analysis.Typed.SlotAt(node) is null && analysis.Typed.IsMappedResult(node)
+            || analysis.Typed.IsMappedResult(node)
             || (analysis.Typed.SlotAt(node) ?? analysis.Typed.MisfitSlotAt(node)) is not { } slot
             || analysis.Typed.TypeOf(node) is not { } source
             // A `map` call is converted whole, however its callback branches:

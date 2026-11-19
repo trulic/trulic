@@ -434,10 +434,10 @@ internal sealed class TypedModule
     private readonly HashSet<AstNode> _mappedResults = new(ByReference.Instance);
     private readonly HashSet<SiteKey> _mappedResultsAt = new();
 
-    /// <summary>A result of a <c>map</c> callback, typed at the element of
-    /// the list the call fills. Where it does not convert to that element, the
-    /// emitter writes it as it is and converts the list the call returns, so
-    /// the result is no landing; the call is.</summary>
+    /// <summary>A node a <c>map</c> callback's result flows through, where
+    /// the result does not fill the element of the list the call fills: the
+    /// emitter writes the callback as it is and converts the list the call
+    /// returns, so no part of the result is a landing; the call is.</summary>
     internal void RecordMappedResult(AstNode result)
     {
         _mappedResults.Add(result);

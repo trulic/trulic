@@ -311,4 +311,41 @@ public class StoredContainerLandingTests
             Assert.Empty(LandingSites.StoredContainerLandingsAt(leaf, analysis));
         }
     }
+
+    /// <summary>
+    /// A callback that wraps its branch in a <c>Some</c> or a list literal
+    /// leaves the wrapper and everything in it as it is, in a stored source and
+    /// in the base twin alike, whose <c>Option&lt;List&lt;BA&gt;&gt;</c> does not
+    /// fill the <c>Option&lt;Gate&gt;</c> either: the emitter converts the list
+    /// the call returns, so the call holds the landing and no node of the
+    /// callback's result does.
+    /// </summary>
+    [Theory]
+    [InlineData("List<List<B>>", "Option", "Some(if (flag) { x } else { x })")]
+    [InlineData("List<List<BA>>", "Option", "Some(if (flag) { x } else { x })")]
+    [InlineData("List<List<B>>", "List", "[if (flag) { x } else { x }]")]
+    [InlineData("List<List<BA>>", "List", "[if (flag) { x } else { x }]")]
+    public void AMapCallbackThatWrapsItsBranch_LeavesTheLandingAtTheCall(string items, string wrapper, string body)
+    {
+        var (module, analysis) = Build($$"""
+            pure Wrapped(ms: {{items}}, flag: Boolean): List<{{wrapper}}<Gate>>
+              verify "rows" { ([], true) == [] }
+            {
+              return ms.map(x => {{body}});
+            }
+            """);
+        var function = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Wrapped");
+        var call = (CallExpr)((ReturnStatement)function.Body!.Statements[0]).Value;
+        var wrapped = ((LambdaExpr)call.Arguments[0]).Body;
+        var branch = wrapped is SomeExpr some ? some.Value : Assert.Single(((ListExpr)wrapped).Elements);
+        var leaves = Trulic.Compiler.Analysis.Binding.ResultFlow.Leaves(branch).ToList();
+
+        Assert.Equal(2, leaves.Count);
+        Assert.Equal("Gate", Assert.Single(LandingSites.StoredContainerLandingsAt(call, analysis)).Alias.Name);
+        foreach (var node in leaves.Prepend(branch).Prepend(wrapped))
+        {
+            Assert.Empty(LandingSites.LandingsAt(node, analysis));
+            Assert.Empty(LandingSites.StoredContainerLandingsAt(node, analysis));
+        }
+    }
 }

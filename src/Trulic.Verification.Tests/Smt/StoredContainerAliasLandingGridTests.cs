@@ -298,7 +298,7 @@ public class StoredContainerAliasLandingGridTests
     // places are folds whose seed accumulates at its own type: a branch
     // result or a `Some` payload of the seed is no landing either.
     private static readonly string[] Places =
-        ["with", "match", "table", "check", "mapkey", "fold", "transition", "arrow", "ifseed", "matchseed", "someseed", "mapcb", "mapif", "mapmatch", "maptable", "mapnested"];
+        ["with", "match", "table", "check", "mapkey", "fold", "transition", "arrow", "ifseed", "matchseed", "someseed", "mapcb", "mapif", "mapmatch", "maptable", "mapnested", "mapsome", "maplist"];
 
     private static string[] PlaceStates(string place) => place switch
     {
@@ -316,7 +316,7 @@ public class StoredContainerAliasLandingGridTests
         select new object[] { place, state, source };
 
     [Fact]
-    public void PlacePopulation() => Assert.Equal((15 * 2 + 1) * 2, PlaceCells.Count());
+    public void PlacePopulation() => Assert.Equal((17 * 2 + 1) * 2, PlaceCells.Count());
 
     private static string PlaceKey(string place, string state, string source) => $"{place}/{state}/{source}";
 
@@ -510,6 +510,20 @@ public class StoredContainerAliasLandingGridTests
                       }
                     {
                       return ms.map(x => {{MapBody(place)}});
+                    }
+                    """, "return ms.map(", "ms.map"),
+                // A callback whose result wraps the branch: the emitter writes
+                // the `Some` or the list literal as it is and converts the list
+                // the call returns, the twin's as well, so no part of the
+                // result is a landing.
+                "mapsome" or "maplist" => ($"Map{place[3..]}_{suffix}", $$"""
+                    pure Map{{place[3..]}}_{{suffix}}(ms: List<{{list}}>, k: Integer): List<{{(place == "mapsome" ? "Option" : "List")}}<Gate>>{{clause}}
+                      verify "cell" {
+                        ([{{two}}], 0) == [{{Wrapped(place, two)}}]
+                        ([{{two}}], 1) == [{{Wrapped(place, two)}}]{{(carried ? $"\n    ([{one}], 0) rejects E.Bad" : "")}}
+                      }
+                    {
+                      return ms.map(x => {{Wrapped(place, MapBody("mapif"))}});
                     }
                     """, "return ms.map(", "ms.map"),
                 "mapnested" => ($"MapNested_{suffix}", $$"""
@@ -884,6 +898,11 @@ public class StoredContainerAliasLandingGridTests
     /// each result, a nested map's inner item once. Every row runs. A carried
     /// clause is reported never used either way (TRULIC3003): the obligations
     /// count neither an element landing nor one in a lambda (pre-existing).
+    /// A callback that wraps its branch in a <c>Some</c> or a list literal
+    /// (<c>mapsome</c>, <c>maplist</c>) does not fill the element in either
+    /// source, the twin's <c>Option&lt;List&lt;BA&gt;&gt;</c> no more than the
+    /// stored one, so the emitter converts the list the call returns in both:
+    /// one refused landing at the call, nothing in the callback.
     /// </summary>
     private static void AssertMapCallback(
         string place, Cell cell, string state, string source, List<Diagnostic> diagnostics, List<VerificationResult> results)
@@ -896,7 +915,7 @@ public class StoredContainerAliasLandingGridTests
         var landings = results.Where(r => r.State != VerificationState.Verified).ToList();
         Assert.All(landings, r => Assert.Equal(ModuleVcClaim.AliasLanding, r.Claim));
         Assert.All(errors, e => Assert.Equal(Unproven, e.Code));
-        if (source == "stored")
+        if (source == "stored" || place is "mapsome" or "maplist")
         {
             var error = Assert.Single(errors);
             Assert.Equal("implicit stored-container landing into `Gate` requires an element proof the encoder cannot express", error.Message);
@@ -926,7 +945,12 @@ public class StoredContainerAliasLandingGridTests
         Assert.Equal(errors.Select(e => (e.Location.Line, e.Location.Column)).Order(), landings.Select(r => (r.Line, r.Column)).Order());
     }
 
-    private static bool IsMapPlace(string place) => place is "mapcb" or "mapif" or "mapmatch" or "maptable" or "mapnested";
+    private static bool IsMapPlace(string place) =>
+        place is "mapcb" or "mapif" or "mapmatch" or "maptable" or "mapnested" or "mapsome" or "maplist";
+
+    /// <summary>A value inside the wrapper a wrapped place's callback
+    /// returns: a <c>Some</c> or a one-item list literal.</summary>
+    private static string Wrapped(string place, string value) => place == "mapsome" ? $"Some({value})" : $"[{value}]";
 
     private static string MapBody(string place) => place switch
     {

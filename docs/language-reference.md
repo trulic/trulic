@@ -2081,6 +2081,10 @@ The seed of a `fold` that is no list literal, `List.Repeat` or intrinsic call
 (`ms.fold(m, …)`, `ms.fold(Some(m), …)`) is no landing, nor is a branch
 result or a payload of it: the fold accumulates at the seed's own type,
 and only its result lands.
+A `map` callback whose result does not fill the list's element (`x` with
+`ms: List<List<B>>` at a `List<Gate>`, or `Some(x)`, `[x]` or a branch of
+them at a `List<Option<Gate>>` or `List<List<Gate>>`) is no landing, and no
+part of its result is: the list the call returns lands element by element.
 
 ```trulic emit
 module Docs.AliasLanding
