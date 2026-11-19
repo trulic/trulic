@@ -76,7 +76,7 @@ Rank the queue by what a wave would teach about Trulic, not by what it would mov
 
 When every queued port is blocked, audit which language constructs the port has never used and take the most-used-elsewhere one as the wave. Constructs skipped for many waves have produced the sharpest findings.
 
-**A wave is one rule class and the scenarios that cover it.** A larger area is a sequence of waves: split it before you start, along its dependencies, leaves first. A wave that moves several rules at once cannot say which rule a surprise belongs to, and its mutation output is too long to triage with the domain in view.
+**A port wave is one rule class and the scenarios that cover it; a construct wave adopts one construct.** A larger area is a sequence of waves: split it before you start, along its dependencies, leaves first. A wave that moves several rules at once cannot say which rule a surprise belongs to, and its mutation output is too long to triage with the domain in view.
 
 ### 2. Port
 
@@ -95,7 +95,7 @@ The editor's analysis catches plenty on its own. What it does **not** do is emit
 
 Then build the host and run its suite. Record both counts — verifications and tests — in the findings file, with the date and the toolchain revision they were measured at. A retired `.feature` file's scenarios passing unchanged is the strongest evidence a port is faithful; keep them and say what they now cover.
 
-Build the host the way its CI does. Its warnings-as-errors setting, analyzers and formatters run over the generated code, and they are part of what the wave tests. A host rule that rejects generated code is a Trulic surprise: chase it, and do not switch the rule off in the host.
+Build the host with the configuration its CI uses. Its warnings-as-errors setting, analyzers and formatters run over the generated code, and they are part of what the wave tests. A host rule that rejects generated code is a Trulic surprise: chase it, and do not switch the rule off in the host.
 
 ### 4. Mutate
 
@@ -145,7 +145,7 @@ Write the wave's section in the findings file: scope, counts, what the toolchain
 
 ## Surprises
 
-Reference: [`SURPRISES.md`](SURPRISES.md) — shrink, measure, prior art in the tracker and outside it, the persona panel for design changes, and what makes an issue land.
+Reference: [`SURPRISES.md`](SURPRISES.md) — shrink, measure, prior art in the tracker and outside it, the persona panel for a language change, and what makes an issue land.
 
 A **surprise** is any moment of "why didn't that work?" or "why is Trulic doing it like this?". Chase every one: they are the wave's most valuable output, worth more than the ported rule. Treat a defensible-but-unexplained behaviour as a surprise too — those become the language-design findings.
 
@@ -153,11 +153,11 @@ A **surprise** is any moment of "why didn't that work?" or "why is Trulic doing 
 
 A wave is done when all of these hold:
 
-- The wave moved one rule class, and the findings file names it.
+- The wave moved one rule class or adopted one construct, and the findings file names it.
 - The findings file says what the wave changed in Trulic, or which rule went well and why. Each toolchain fix is proven on the port with its workaround removed.
 - `trulic compile` is green, and its count is recorded with the revision it was measured at.
-- The host builds as its CI builds it, and the host suite is green, with its count recorded.
+- The host builds with the configuration its CI uses, and the host suite is green, with its count recorded.
 - The mutation step has run over the wave's declarations, every addressable survivor has a pinning row, and each remaining survivor is recorded with its bucket and its argument.
 - The docs are regenerated and committed, every declaration the wave added renders with its prose, and every claim's rendered status matches the wave's own result.
-- Every surprise is shrunk to a minimal reproducer, measured for scale, checked against the tracker and the work in flight, and then filed or fixed — and nothing filed upstream carries host code. Every design change went through outside prior art and the persona panel first.
+- Every surprise is shrunk to a minimal reproducer, measured for scale, checked against the tracker and the work in flight, and then filed or fixed — and nothing filed upstream carries host code. Every language change, as [`SURPRISES.md`](SURPRISES.md#look-outside-before-a-language-change) defines it, went through outside prior art and the persona panel first.
 - The findings file names this wave's scope, defects, and the updated queue, and it is committed in the host repository. Every lesson that outlives the wave has been carried into `PORTING.md`, `SURPRISES.md` or `BOOTSTRAP.md`.

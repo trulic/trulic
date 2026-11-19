@@ -59,7 +59,7 @@ A large host cannot seed the next-waves queue by hand. Send scouts to classify e
 | Constructs — collection handling, dates and time, money and rounding, parsing | Collection handling has blocked more rules than any type has. Measure each one against the toolchain in front of you. |
 | Dependencies on other rule files | Port leaves first. A rule that calls another rule waits for it, or keeps a seam to it. |
 | Coverage — retired scenarios, scenario count | An uncovered rule has no faithfulness check, and its first rows come from the rule alone. |
-| Size | A wave is one rule class and its scenarios. Split a larger area before it enters the queue. |
+| Size | A port wave is one rule class and its scenarios. Split a larger area before it enters the queue. |
 
 Write the result as the first queue, and date it. Order it by what each wave would teach about Trulic: constructs the examples never exercise, and blockers that many rules share, rank above rules that would simply port. The census is a snapshot like any other measurement. Re-take it when the toolchain closes a blocker that many rules share.
 

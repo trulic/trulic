@@ -1,6 +1,6 @@
 # Surprises
 
-The branch of [`adoption-wave`](SKILL.md) that runs whenever the toolchain does something unexpected: shrink, measure, check prior art, look outside and put design changes before the panel, then file or fix. Filing policy — fix over file, issue types, probe capture — is `AGENTS.md`; this is how an adopter's surprise becomes something worth acting on.
+The branch of [`adoption-wave`](SKILL.md) that runs whenever the toolchain does something unexpected: shrink, measure, check prior art, look outside and put a language change before the panel, then file or fix. Filing policy — fix over file, issue types, probe capture — is `AGENTS.md`; this is how an adopter's surprise becomes something worth acting on.
 
 A surprise is worth more than the rule the wave was porting. An adopter meets constructs in combinations the corpus never held, which is exactly the material the corpus cannot generate for itself.
 
@@ -40,19 +40,21 @@ Search before drafting **anything** — an instance, a grouping, a tracking issu
 
 Scout all five.
 
-## Look outside for design surprises
+## Look outside before a language change
 
-A defect needs only the tracker. A design surprise — a defensible but unexplained behaviour, a construct that loses to the alternative, a limit you want to lift — also needs outside prior art: how other specification languages, verifiers and rule engines treat the same shape, and why.
+A **language change** alters what an author writes or what it means: syntax, semantics, or what a diagnostic promises. A design surprise — a defensible but unexplained behaviour, a construct that loses to the alternative — usually leads to one. Lifting a limit is one only when the lift changes what the language means. A missing case in the implementation is not a language change: it needs the tracker and a fix, nothing more.
+
+Before a language change, look for outside prior art: how other specification languages, verifiers and rule engines treat the same shape, and why.
 
 Use the [`research`](../research/SKILL.md) skill for it. It works from primary sources — language specifications, reference manuals, papers, the source of the tool — and writes a cited note into this repository. Search in the shrunk, renamed terms of the reproducer. A web query is an outside request too, so it carries no host names or code.
 
 Outside prior art is evidence, not a verdict. Another language's choice tells you the trade-off it made, not that Trulic must make the same one.
 
-## Put design changes before the panel
+## Put a language change before the panel
 
-Before you change a language construct, or file a `Decision` issue, run the [`review-with-personas`](../review-with-personas/SKILL.md) skill on the shrunk reproducer, the outside prior art and the proposed remedy. The personas argue the trade-offs a single author misses — composition with the grammar, the domain model, what the verifier can still prove. A split panel is a result: write what it split on into the issue.
+Before you make a language change, or file a `Decision` issue, run the [`review-with-personas`](../review-with-personas/SKILL.md) skill on the shrunk reproducer, the outside prior art and the proposed remedy. The personas argue the trade-offs a single author misses — composition with the grammar, the domain model, what the verifier can still prove. A split panel is a result: write what it split on into the issue.
 
-Skip the panel for a plain defect. A missing case in an interpreter needs a fix, not a design review.
+Skip the panel when the fix changes no meaning. A missing case in an interpreter needs a fix, not a design review.
 
 ## Then file, or fix
 
