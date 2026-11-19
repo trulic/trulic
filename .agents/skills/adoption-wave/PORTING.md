@@ -44,14 +44,26 @@ The same move applies to a string the rule interrogates in stages — absent, th
 A constrained alias is the domain's answer to a range or format, and it earns its place on the first module rather than the eighth — declared late, it is a breaking change to every signature that used the bare primitive, and it leaves a hand-rolled twin behind that has to be deleted separately.
 
 ```trulic
+error BudgetError {
+  NotAFraction
+}
+
 type BudgetFraction: Decimal
-  check value >= 0.0 && value <= 1.0
-    rejects NotAFraction("a budget fraction runs from 0 to 1, not from 0 to 100")
+  check value >= 0.0 && value <= 1.0 rejects BudgetError.NotAFraction
+    because "a budget fraction runs from 0 to 1, not from 0 to 100"
+  verify "the range is closed at both ends" {
+    (0.0) == 0.0
+    (1.0) == 1.0
+    (-0.01) rejects BudgetError.NotAFraction
+    (1.01) rejects BudgetError.NotAFraction
+  }
 ```
+
+The rows sit on both edges of the range and just outside each one. A `check` needs a row on each of its sides, and mutation needs the edges to tell `>=` from `>`.
 
 The alias catches what no verify row can: two quantities sharing a base type and a word. A fraction and a percentage are both `Decimal`; passing one where the other belongs is a silent 100× error that every row still passes. Give them distinct alias types and the mix stops being expressible.
 
-Where a shape needs an invariant, reach for an alias-typed field rather than looking for an invariant block on the shape. The constraint then travels with the value into every other position it reaches, which is the stronger arrangement anyway.
+A shape takes `check` clauses too. Choose by what the constraint is about. When it belongs to one value, give the field an alias type: the constraint then travels with the value into every other position it reaches. When it relates several fields, put a `check` on the shape.
 
 Applying an alias to a field the host already populates is the cheapest defect-finder in the port: a field whose values contradict its name fails on the first build.
 
@@ -76,13 +88,13 @@ Read the spelling carefully when you rank. Reversing a sorted list and sorting o
 
 `rationale` carries why the rule is what it is — the sentence a domain expert would say and a code comment would lose. The declaration's doc comment carries what the thing is.
 
-Where a doc comment or an inline comment is refused, or is relocated by the formatter, carry the sentence in a block's **title** instead. Several narrowly-titled `verify` blocks read better than one broad block with comments anyway, and titles reach the generated docs where comments may not.
+Both reach the generated docs; an inline `//` comment does not. Put a sentence the domain reader needs in a `verify` block's **title**, not in a comment beside its rows. Several narrowly-titled `verify` blocks read better than one broad block with comments, and each title renders.
 
 ## Keep domain claims out of the seam tests
 
 **If it can be written as a `verify` row, it is not a seam test.** The seam-test file holds only what the `.trulic` file structurally cannot say.
 
-This is not tidiness. Mutation analysis takes `verify` rows as its oracle — the host suite is invisible to it — so a domain claim written as a host test silently weakens the only instrument that measures whether the specification constrains anything.
+This is not tidiness. Mutation analysis judges variants with `verify` rows and `forall` claims — the host suite is invisible to it — so a domain claim written as a host test silently weakens the only instrument that measures whether the specification constrains anything.
 
 What legitimately belongs there, measured across 47 seam tests in one port, where 70% were permanent and none of these kinds ever went away:
 
