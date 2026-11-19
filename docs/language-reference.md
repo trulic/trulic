@@ -378,7 +378,7 @@ The following capabilities can be declared:
 | `CauseId`  | `Uuid`      | `Guid`           | Deterministic causality root for ID derivation (Request/Event/Correlation ID) |
 | `Collation` | `Collation` | `Trulic.Runtime.Collation` | Host-supplied linguistic text order |
 
-The Trulic type is what a verify row's capability input is checked and coerced as; the host type is the parameter the generated code declares, and is that Trulic type's own mapping. A `using [...]` clause and a verify-row capability label use the exact declared spelling (`Moment:`, not `moment:`). A row may also supply a capability **positionally**: inputs past the declared parameters pair with the capability list in declaration order, and answer to the same declared type as the labelled form — so `("u", "2026-01-20T12:00:00")` on a `using [Moment]` function is refused by `TRULIC2105` exactly as `("u", Moment: "2026-01-20T12:00:00")` is. No Trulic value has the type `Collation`, so a `Collation` slot takes a literal locale text (`"sv-SE"`) and nothing else: a number, a computed `String` such as `"e" + "n"`, or a name bound to a text is `TRULIC2115`, at the leading inputs and in an `it(…)` alike (`RowSlotValueGridTests`).
+The Trulic type is what a verify row's capability input is checked and coerced as; the host type is the parameter the generated code declares, and is that Trulic type's own mapping. A `using [...]` clause and a verify-row capability label use the exact declared spelling (`Moment:`, not `moment:`). A row may also supply a capability **positionally**: inputs past the declared parameters pair with the capability list in declaration order, and answer to the same declared type as the labelled form — so `("u", "2026-01-20T12:00:00")` on a `using [Moment]` function is refused by `TRULIC2105` exactly as `("u", Moment: "2026-01-20T12:00:00")` is. No Trulic value has the type `Collation`, so a `Collation` slot takes a literal locale text (`"sv-SE"`), or an `if` or `match` whose every result is one, and nothing else: a number, a computed `String` such as `"e" + "n"`, or a name bound to a text is `TRULIC2115`, at the leading inputs and in an `it(…)` alike (`RowSlotValueGridTests`).
 
 Capabilities are:
 
@@ -1217,6 +1217,10 @@ nobody wrote, and carry `TRULIC2105`, `TRULIC2109` and `TRULIC2108`. `Date`,
 `Time` and `Uuid` would THROW — they lower to `DateOnly.Parse`,
 `TimeOnly.Parse` and `new Guid(...)` — so `Date("abc")` is `TRULIC2114`, an
 unconditional throw out of a function that declares no rejection.
+In a `verify` row every value the row writes at a typed slot is a stated
+position: an input, the expected value, an `is { … }` field or predicate, a
+`rejects` payload, an `emits` event, and the argument of a call or of `it(…)`
+inside any of them, a lambda's body included (`RowSlotValueGridTests`).
 
 `Date` and `Time` are checked against a set slightly WIDER than the parse the
 generated code runs, because the compiler targets netstandard2.0 and cannot call
@@ -1288,9 +1292,7 @@ a text a host may pass in is a text an author may write down.
 The refusal is a soundness floor: a literal in a `verify` row that took its
 offset from the machine made the tool that promises a machine-independent answer
 produce a machine-dependent one, which is the worse half of the defect. So it
-judges every text a row writes at an `Instant` slot: an input, the expected
-value, an `is { … }` field or predicate, a `rejects` payload, and the argument
-of a call or of `it(…)` inside any of them, a lambda's body included.
+judges every position of a row that the rule above lists.
 
 **Every generated ingress normalizes to UTC.** A `DateTimeOffset` that reaches
 generated code at a non-zero offset is stored at offset zero: `shape` and

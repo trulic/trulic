@@ -68,6 +68,35 @@ public class RowSlotValueGridTests
             ["none"] = "None",
         });
 
+    /// <summary>A zoneless label: a text that states a zone is no
+    /// <c>LocalDateTime</c>, and the host would read it in the machine's
+    /// zone.</summary>
+    private static readonly Slot LocalDateTimeParameter = new(
+        "local-date-time-parameter", "Wall", "pure Wall(t: LocalDateTime): Integer",
+        "return if (t > LocalDateTime(\"2026-02-01T00:00:00\")) { 3 } else { 1 };",
+        "(\"2026-01-01T00:00:00\") == 1", "", "parameter 't'", ByName: true,
+        new Dictionary<string, string>
+        {
+            ["valid"] = "\"2026-03-01T09:30:00\"",
+            ["unreadable"] = "\"2026-03-01T09:30:00Z\"",
+            ["wrong-type"] = "5",
+            ["computed"] = "\"2026-03-01T09:30\" + \":00\"",
+            ["none"] = "None",
+        });
+
+    private static readonly Slot UuidParameter = new(
+        "uuid-parameter", "Known", "pure Known(u: Uuid): Integer",
+        "return if (u == Uuid(\"00000000-0000-0000-0000-000000000002\")) { 3 } else { 1 };",
+        "(\"00000000-0000-0000-0000-000000000001\") == 1", "", "parameter 'u'", ByName: true,
+        new Dictionary<string, string>
+        {
+            ["valid"] = "\"00000000-0000-0000-0000-000000000002\"",
+            ["unreadable"] = "\"not-a-uuid\"",
+            ["wrong-type"] = "5",
+            ["computed"] = "\"00000000-0000-0000-0000-00000000000\" + \"2\"",
+            ["none"] = "None",
+        });
+
     private static readonly Slot Moment = new(
         "moment", "One", "contextual One(n: Integer): Integer\n  using [Moment]",
         "return if (Moment > Instant(\"2026-02-01T00:00:00Z\")) { n + 2 } else { n };",
@@ -109,7 +138,8 @@ public class RowSlotValueGridTests
             ["none"] = "None",
         });
 
-    private static readonly Slot[] Slots = [InstantParameter, IntegerParameter, Moment, CauseId, Collation];
+    private static readonly Slot[] Slots =
+        [InstantParameter, IntegerParameter, LocalDateTimeParameter, UuidParameter, Moment, CauseId, Collation];
 
     /// <summary>
     /// The one outcome of a value at a slot: null for clean, else the code of
@@ -124,6 +154,7 @@ public class RowSlotValueGridTests
         (_, "none") => DiagnosticCodes.TypeNotInferred,
         ("integer-parameter", "computed") => null,
         ("instant-parameter" or "moment", "unreadable") => DiagnosticCodes.InstantLiteralWithoutOffset,
+        ("local-date-time-parameter", "unreadable") => DiagnosticCodes.ZonedDateTimeLiteral,
         (_, "unreadable") => DiagnosticCodes.ScalarLiteralNamesNoValue,
         _ => DiagnosticCodes.ScalarSlotTypeMismatch,
     };
@@ -192,16 +223,17 @@ public class RowSlotValueGridTests
                 .SelectMany(_ => slot.Values.Keys.Select(value => Outcome(slot, value) ?? "clean")))
             .GroupBy(outcome => outcome)
             .ToDictionary(group => group.Key, group => group.Count());
-        Assert.Equal(5, Slots.Length);
+        Assert.Equal(7, Slots.Length);
         Assert.Equal(7, Sites.Length);
         Assert.Equal(
             new Dictionary<string, int>
             {
-                ["clean"] = 33,
+                ["clean"] = 47,
                 [DiagnosticCodes.InstantLiteralWithoutOffset] = 11,
-                [DiagnosticCodes.ScalarLiteralNamesNoValue] = 8,
-                [DiagnosticCodes.ScalarSlotTypeMismatch] = 45,
-                [DiagnosticCodes.TypeNotInferred] = 26,
+                [DiagnosticCodes.ZonedDateTimeLiteral] = 7,
+                [DiagnosticCodes.ScalarLiteralNamesNoValue] = 15,
+                [DiagnosticCodes.ScalarSlotTypeMismatch] = 73,
+                [DiagnosticCodes.TypeNotInferred] = 40,
             },
             outcomes);
     }
@@ -214,6 +246,8 @@ public class RowSlotValueGridTests
     [Theory]
     [InlineData("2026-03-01T00:00:00", "is { At: TEXT }")]
     [InlineData("2026-01-20T12:00:00", "rejects TooEarly { At: TEXT }")]
+    [InlineData("2026-01-20T12:00:00", "rejects TimeError.TooEarly { At: TEXT }")]
+    [InlineData("2026-01-20T12:00:00", "rejects TimeError.TooEarly(TEXT)")]
     public void AnExpectedField_RefusesAnInstantTextWithNoOffset(string moment, string expectation)
     {
         string Source(string text) =>
@@ -234,6 +268,62 @@ public class RowSlotValueGridTests
         Assert.Equal(DiagnosticCodes.InstantLiteralWithoutOffset, error.Code);
         Assert.Equal(LocationOf(source, source.IndexOf($"\"{moment}\"", StringComparison.Ordinal)), error.Location);
         Assert.Contains("field 'At'", error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A transition row's <c>rejects</c> payload is judged once, in
+    /// each spelling of the member.</summary>
+    [Theory]
+    [InlineData("Err.Late { At: TEXT }")]
+    [InlineData("Err.Late(TEXT)")]
+    [InlineData("Late { At: TEXT }")]
+    public void ATransitionRejectsPayload_RefusesAnInstantTextWithNoOffset(string member)
+    {
+        string Source(string text) =>
+            "module Rows.TransitionPayloads\n\n"
+            + "/// Why a document is refused.\nerror Err {\n  Late(At: Instant)\n}\n\n"
+            + "/// A document.\nunion Doc {\n  Draft\n  Full\n\n  transitions {\n    init Draft\n"
+            + "    Go(at: Instant): [Draft, Full] => Full\n"
+            + "      check at < Instant(\"2026-06-01T00:00:00Z\") rejects Err.Late { At: at }\n\n"
+            + "    verify \"rows\" {\n      Go(Draft, \"2026-03-01T00:00:00Z\") is Full\n"
+            + $"      Go(Full, \"2026-07-01T00:00:00Z\") rejects {member.Replace("TEXT", text, StringComparison.Ordinal)}\n"
+            + "    }\n  }\n}\n";
+
+        VerifyPredicateEmitGridTests.AssertCleanAndEveryRowPasses(Source("\"2026-07-01T00:00:00Z\""));
+
+        var source = Source("\"2026-07-01T00:00:00\"");
+        var error = Assert.Single(Errors(source));
+        Assert.Equal(DiagnosticCodes.InstantLiteralWithoutOffset, error.Code);
+        Assert.Equal(LocationOf(source, source.IndexOf("\"2026-07-01T00:00:00\"", StringComparison.Ordinal)), error.Location);
+        Assert.Contains("field 'At' of variant 'Err.Late'", error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// An event an <c>emits</c> expectation names is a value at the event's
+    /// payload fields, and a call nested in it fills that call's parameters:
+    /// an instant text takes its offset from the text there too.
+    /// </summary>
+    [Theory]
+    [InlineData("Ev.Seen { At: TEXT }", "payload field 'At' of variant 'Ev.Seen'")]
+    [InlineData("Ev.Seen(TEXT)", "payload field 'At' of variant 'Ev.Seen'")]
+    [InlineData("Ev.Seen { At: Hold(TEXT) }", "parameter 't' of function 'Hold'")]
+    public void AnEmittedEvent_RefusesAnInstantTextWithNoOffset(string emitted, string slot)
+    {
+        string Source(string text) =>
+            "module Rows.EmittedEvents\n\n"
+            + "/// What a stamp emits.\nunion Ev {\n  Seen(At: Instant)\n}\n\n"
+            + "pure Hold(t: Instant): Instant\n  verify \"rows\" {\n"
+            + "    (\"2026-01-01T00:00:00Z\") == \"2026-01-01T00:00:00Z\"\n  }\n{\n  return t;\n}\n\n"
+            + "contextual Stamp(t: Instant): Integer\n  using [Moment]\n  verify \"rows\" {\n"
+            + $"    (\"2026-03-01T00:00:00Z\") == 0 emits [{emitted.Replace("TEXT", text, StringComparison.Ordinal)}]\n"
+            + "  }\n{\n  emit Ev.Seen { At: t };\n  return 0;\n}\n";
+
+        VerifyPredicateEmitGridTests.AssertCleanAndEveryRowPasses(Source("\"2026-03-01T00:00:00Z\""));
+
+        var source = Source("\"2026-03-01T00:00:00\"");
+        var error = Assert.Single(Errors(source));
+        Assert.Equal(DiagnosticCodes.InstantLiteralWithoutOffset, error.Code);
+        Assert.Equal(LocationOf(source, source.IndexOf("\"2026-03-01T00:00:00\"", StringComparison.Ordinal)), error.Location);
+        Assert.Contains(slot, error.Message, StringComparison.Ordinal);
     }
 
     /// <summary>The program with the cell's row, and where the cell's value starts.</summary>

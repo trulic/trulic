@@ -2537,9 +2537,10 @@ public static class NumericNarrowingAnalyzer
 
     /// <summary>
     /// A slot of a type that only a capability has (<c>Collation</c>) takes
-    /// the literal text that names its value and nothing else: no Trulic value
-    /// has that type, and the emitter converts only a literal text
-    /// (<c>CommonEmitter</c>'s string-literal table). Whether the text names a
+    /// the literal text that names its value, or a branch whose every result
+    /// is one (<see cref="CheckValue"/> judges each result), and nothing else:
+    /// no Trulic value has that type, and the emitter converts only a literal
+    /// text (<c>CommonEmitter</c>'s string-literal table). Whether the text names a
     /// value is TRULIC2114's question, and a <c>None</c> the typing pass
     /// refuses at every capability slot (TRULIC2157).
     /// </summary>

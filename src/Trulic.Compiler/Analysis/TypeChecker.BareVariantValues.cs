@@ -549,18 +549,21 @@ public sealed partial class TypeChecker
         ChannelSet? rejectsChannels = null)
     {
         var emptyScope = rowScope ?? new Dictionary<string, string>(StringComparer.Ordinal);
-        void CheckNested(AstNode value)
+        void CheckNested(AstNode value, bool rootJudged = false)
         {
             foreach (var site in BoundSites.Collect(value, emptyScope, analysis, [], IsValuePositionSite))
-                CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
+                if (!(rootJudged && ReferenceEquals(site.Node, value)))
+                    CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
         }
 
         WithRules(ValueRules.ExpectedSide, () =>
         {
             if (expected.RejectsValue is { } rejected)
             {
-                CheckRejectionPayload(rejected, rejectsChannel, emptyScope, subject, rejectsChannels);
-                CheckNested(rejected);
+                // A payload the member resolves is judged at its fields once;
+                // only the values nested in it are walked again.
+                var judged = CheckRejectionPayload(rejected, rejectsChannel, emptyScope, subject, rejectsChannels);
+                CheckNested(rejected, rootJudged: judged);
             }
             if (expected.EmitsValues is { } emitted)
                 foreach (var value in emitted)
@@ -604,13 +607,14 @@ public sealed partial class TypeChecker
     /// fields of the member it names, resolved against the subject's channels
     /// by <see cref="RejectionForms.ResolveTarget(AstNode, ChannelSet, RejectionScope)"/>
     /// — every channel of a function's clause, as the row's own check and its
-    /// manifest read.</summary>
-    private void CheckRejectionPayload(
+    /// manifest read. True when the member resolved and its payload was
+    /// judged.</summary>
+    private bool CheckRejectionPayload(
         AstNode rejected, string? channel, IReadOnlyDictionary<string, string> scope, FunctionDecl? subject,
         ChannelSet? channels = null)
     {
         if (channel is null)
-            return;
+            return false;
         _rejectionScope ??= RejectionScope.For(_currentModule!, _allModules ?? []);
         var target = subject is not null
             ? RejectionForms.ResolveTarget(rejected, RejectionChannels.Of(subject, _rejectionScope.Value.Domains), _rejectionScope.Value)
@@ -621,7 +625,7 @@ public sealed partial class TypeChecker
             || target.Domain is not { } domain
             || target.Member is not { } member)
         {
-            return;
+            return false;
         }
         var origin = ModuleNamed(domain.DeclaringModule);
         var where = $"variant '{domain.Name}.{member.Name}'";
@@ -645,6 +649,7 @@ public sealed partial class TypeChecker
                     scope, boundNames: null, origin, unionRule: false);
             }
         }
+        return true;
     }
 
     private RejectionScope? _rejectionScope;
