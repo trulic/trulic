@@ -1349,12 +1349,18 @@ public sealed class MutationGateTests : IDisposable
             Assert.Single(entry.GetProperty("Variants").EnumerateArray());
         }
 
+        const string replaySummary =
+            "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s).\n"
+            + "Build passed.\n";
         var (exit, output) = Compile();
         Assert.Equal(0, exit);
+        Assert.Equal(replaySummary, AfterSummary(output));
+
+        var (rewriteExit, rewriteOutput) = Compile("--update-baseline");
+        Assert.Equal(0, rewriteExit);
         Assert.Equal(
-            "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s).\n"
-            + "Build passed.\n",
-            AfterSummary(output));
+            Flat($"Mutation baseline written to {BaselinePath}.\n" + replaySummary),
+            Flat(AfterSummary(rewriteOutput)));
     }
 
     // An else arm no row takes. The project makes TRULIC3005 a warning, so the
