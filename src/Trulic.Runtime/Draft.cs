@@ -65,27 +65,13 @@ public static class Draft
         finally { _current = previous; }
     }
 
-    private sealed class InputReads
+    private sealed class InputReads(InputReads? recorded = null)
     {
-        private readonly ConditionalWeakTable<object, List<object?>> _values;
-        private readonly ConditionalWeakTable<object, ReadPosition>? _positions;
-        private readonly List<(object Input, object Retained)> _retained;
-        private Dictionary<string, object?>? _keys;
+        private readonly ConditionalWeakTable<object, List<object?>> _values = recorded?._values ?? new();
+        private readonly ConditionalWeakTable<object, StrongBox<int>>? _positions = recorded is null ? null : new();
+        private readonly List<(object Input, object Retained)> _retained = recorded?._retained ?? new();
+        private Dictionary<string, object?>? _keys = recorded?._keys;
         private int _nextRetained;
-
-        public InputReads()
-        {
-            _values = new();
-            _retained = new();
-        }
-
-        private InputReads(InputReads recorded)
-        {
-            _values = recorded._values;
-            _retained = recorded._retained;
-            _keys = recorded._keys;
-            _positions = new();
-        }
 
         public InputReads Replay() => new(this);
 
@@ -100,8 +86,8 @@ public static class Draft
 
             if (_values.TryGetValue(input, out var values))
             {
-                var position = _positions.GetValue(input, static _ => new ReadPosition());
-                if (position.Next < values.Count) return (T)values[position.Next++]!;
+                var position = _positions.GetValue(input, static _ => new StrongBox<int>());
+                if (position.Value < values.Count) return (T)values[position.Value++]!;
             }
 
             return read(input);
@@ -136,11 +122,6 @@ public static class Draft
             var value = decode(key);
             if (_positions is null) (_keys ??= new(StringComparer.Ordinal)).Add(key, value);
             return value;
-        }
-
-        private sealed class ReadPosition
-        {
-            public int Next { get; set; }
         }
     }
 }
