@@ -282,4 +282,33 @@ public class StoredContainerLandingTests
         Assert.Equal("Gate", Assert.Single(LandingSites.StoredContainerLandingsAt(stored, analysis)).Alias.Name);
         Assert.Equal("Gate", Assert.Single(LandingSites.LandingsAt(y, analysis)).Alias.Name);
     }
+
+    /// <summary>
+    /// A branching callback leaves its results as they are too, so the call
+    /// holds the element landing however the callback branches; no result of
+    /// the branch lands.
+    /// </summary>
+    [Fact]
+    public void AMapCallbackThatBranches_LeavesTheLandingAtTheCall()
+    {
+        var (module, analysis) = Build("""
+            pure Branched(ms: List<List<B>>, flag: Boolean): List<Gate>
+              verify "rows" { ([], true) == [] }
+            {
+              return ms.map(x => if (flag) { x } else { x });
+            }
+            """);
+        var function = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Branched");
+        var call = (CallExpr)((ReturnStatement)function.Body!.Statements[0]).Value;
+        var branch = ((LambdaExpr)call.Arguments[0]).Body;
+        var leaves = Trulic.Compiler.Analysis.Binding.ResultFlow.Leaves(branch).ToList();
+
+        Assert.Equal(2, leaves.Count);
+        Assert.Equal("Gate", Assert.Single(LandingSites.StoredContainerLandingsAt(call, analysis)).Alias.Name);
+        foreach (var leaf in leaves)
+        {
+            Assert.Empty(LandingSites.LandingsAt(leaf, analysis));
+            Assert.Empty(LandingSites.StoredContainerLandingsAt(leaf, analysis));
+        }
+    }
 }

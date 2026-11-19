@@ -147,7 +147,10 @@ internal static class LandingSites
             || analysis.Typed.SlotAt(node) is null && analysis.Typed.IsMappedResult(node)
             || (analysis.Typed.SlotAt(node) ?? analysis.Typed.MisfitSlotAt(node)) is not { } slot
             || analysis.Typed.TypeOf(node) is not { } source
-            || analysis.Typed.ResultsAt(node, slot, analysis).Any(result => !ReferenceEquals(result.Node, node)))
+            // A `map` call is converted whole, however its callback branches:
+            // the emitter writes the callback's results as they are.
+            || Binding.ResultFlow.ElementCallbackBody(node) is null
+               && analysis.Typed.ResultsAt(node, slot, analysis).Any(result => !ReferenceEquals(result.Node, node)))
             return null;
         return (source, slot);
     }

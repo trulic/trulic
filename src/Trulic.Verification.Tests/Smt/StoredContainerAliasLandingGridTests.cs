@@ -298,7 +298,7 @@ public class StoredContainerAliasLandingGridTests
     // places are folds whose seed accumulates at its own type: a branch
     // result or a `Some` payload of the seed is no landing either.
     private static readonly string[] Places =
-        ["with", "match", "table", "check", "mapkey", "fold", "transition", "arrow", "ifseed", "matchseed", "someseed", "mapcb"];
+        ["with", "match", "table", "check", "mapkey", "fold", "transition", "arrow", "ifseed", "matchseed", "someseed", "mapcb", "mapif", "mapmatch", "maptable", "mapnested"];
 
     private static string[] PlaceStates(string place) => place switch
     {
@@ -316,7 +316,7 @@ public class StoredContainerAliasLandingGridTests
         select new object[] { place, state, source };
 
     [Fact]
-    public void PlacePopulation() => Assert.Equal((11 * 2 + 1) * 2, PlaceCells.Count());
+    public void PlacePopulation() => Assert.Equal((15 * 2 + 1) * 2, PlaceCells.Count());
 
     private static string PlaceKey(string place, string state, string source) => $"{place}/{state}/{source}";
 
@@ -501,7 +501,26 @@ public class StoredContainerAliasLandingGridTests
                     {
                       return ms.map(x => x);
                     }
-                    """, "ms.map(x => x)", source == "stored" ? "ms.map" : "x"),
+                    """, "ms.map(x => x)", "ms.map"),
+                "mapif" or "mapmatch" or "maptable" => ($"Map{place[3..]}_{suffix}", $$"""
+                    pure Map{{place[3..]}}_{{suffix}}(ms: List<{{list}}>, k: Integer): List<Gate>{{clause}}
+                      verify "cell" {
+                        ([{{two}}], 0) == [{{two}}]
+                        ([{{two}}], 1) == [{{two}}]{{(carried ? $"\n    ([{one}], 0) rejects E.Bad" : "")}}
+                      }
+                    {
+                      return ms.map(x => {{MapBody(place)}});
+                    }
+                    """, "return ms.map(", "ms.map"),
+                "mapnested" => ($"MapNested_{suffix}", $$"""
+                    pure MapNested_{{suffix}}(mss: List<List<{{list}}>>): List<List<Gate>>{{clause}}
+                      verify "cell" {
+                        ([[{{two}}]]) == [[{{two}}]]{{(carried ? $"\n    ([[{one}]]) rejects E.Bad" : "")}}
+                      }
+                    {
+                      return mss.map(ms => ms.map(x => x));
+                    }
+                    """, "return mss.map(", "mss.map"),
                 _ => throw new InvalidOperationException(place),
             };
             var first = w.Line + 1;
@@ -854,36 +873,67 @@ public class StoredContainerAliasLandingGridTests
     private static bool Refused(string place) => place is "fold" or "ifseed" or "matchseed" or "someseed";
 
     /// <summary>
-    /// <c>return ms.map(x =&gt; x)</c> at <c>List&lt;Gate&gt;</c>. The stored list
-    /// <c>map</c> returns converts element by element at the call, refused as an
-    /// element landing, and the callback's result <c>x</c> is no landing. The
-    /// twin's <c>x</c>, typed at the alias, lands in the lambda, where it keeps
-    /// its throw, so its remedies leave out the clause. Every row runs. A
-    /// carried clause is reported never used either way (TRULIC3003): the
-    /// obligations count neither an element landing nor one in a lambda
-    /// (pre-existing).
+    /// A <c>map</c> callback at <c>List&lt;Gate&gt;</c>: a plain result
+    /// (<c>mapcb</c>), an <c>if</c>, a <c>match</c> or a <c>table</c> whose
+    /// results are the item, and a nested <c>map</c>. The stored list the call
+    /// returns converts element by element at the call, refused as an element
+    /// landing, whatever the callback's shape: the emitter writes the callback's
+    /// results as they are. The twin's results, typed at the alias, land in the
+    /// lambda, where each keeps its throw, so the remedies leave out the
+    /// clause: the plain result once, a branching body at the branch and at
+    /// each result, a nested map's inner item once. Every row runs. A carried
+    /// clause is reported never used either way (TRULIC3003): the obligations
+    /// count neither an element landing nor one in a lambda (pre-existing).
     /// </summary>
     private static void AssertMapCallback(
-        Cell cell, string state, string source, List<Diagnostic> diagnostics, List<VerificationResult> results)
+        string place, Cell cell, string state, string source, List<Diagnostic> diagnostics, List<VerificationResult> results)
     {
-        var stored = source == "stored";
-        var expected = new List<string>();
-        if (state == "carried")
-            expected.Add($"TRULIC3003 Warning {cell.First}:1 Rejection 'E.Bad' is declared in `rejects E.Bad` but never used in function '{cell.Function}'");
-        expected.Add($"{Unproven} Error {cell.Line}:{cell.Column} " + (stored
-            ? "implicit stored-container landing into `Gate` requires an element proof the encoder cannot express"
-            : "`x` may not be a valid Gate: Z3 found it can be (as seq.empty (Seq __trulic_sort_ListElement)), which fails `value.Length > 1` (E.Bad)."));
-        Assert.Equal(expected, diagnostics.Select(d => $"{d.Code} {d.Severity} {d.Location.Line}:{d.Location.Column} {d.Message}"));
-        if (!stored)
-            Assert.Equal(
-                "Remedies, in order: 1) take `x` as a `Gate` parameter, so the caller lands it; "
-                + "2) guard the landing with `if (x.Length > 1) { … }`; 3) handle it with `match Gate(x) { E.Bad => …  w => … }`.",
-                diagnostics.Single(d => d.Code == Unproven).Help);
-        var landing = Assert.Single(results, r => r.State != VerificationState.Verified);
-        Assert.Equal(ModuleVcClaim.AliasLanding, landing.Claim);
-        Assert.Equal(stored ? VerificationState.Refused : VerificationState.Failed, landing.State);
-        Assert.Equal((cell.Line, cell.Column), (landing.Line, landing.Column));
+        var warnings = diagnostics.Where(d => d.Severity == DiagnosticSeverity.Warning).Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}");
+        Assert.Equal(state == "carried"
+            ? [$"TRULIC3003 {cell.First}:1 Rejection 'E.Bad' is declared in `rejects E.Bad` but never used in function '{cell.Function}'"]
+            : Array.Empty<string>(), warnings);
+        var errors = diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+        var landings = results.Where(r => r.State != VerificationState.Verified).ToList();
+        Assert.All(landings, r => Assert.Equal(ModuleVcClaim.AliasLanding, r.Claim));
+        Assert.All(errors, e => Assert.Equal(Unproven, e.Code));
+        if (source == "stored")
+        {
+            var error = Assert.Single(errors);
+            Assert.Equal("implicit stored-container landing into `Gate` requires an element proof the encoder cannot express", error.Message);
+            Assert.Equal((cell.Line, cell.Column), (error.Location.Line, error.Location.Column));
+            var landing = Assert.Single(landings);
+            Assert.Equal(VerificationState.Refused, landing.State);
+            Assert.Equal((cell.Line, cell.Column), (landing.Line, landing.Column));
+            return;
+        }
+        var (count, message, refused) = place switch
+        {
+            "mapcb" => (1, Message("List").Replace("`m`", "`x`", StringComparison.Ordinal), false),
+            "mapnested" => (1, "cannot prove that `x` is a valid Gate: Z3 does not read what `ms` holds beyond its element type.", true),
+            _ => (3, Message("List").Replace("`m`", "`x`", StringComparison.Ordinal), false),
+        };
+        Assert.Equal(count, errors.Count);
+        Assert.All(errors, e =>
+        {
+            Assert.Equal(message, e.Message);
+            // In the callback, never at the call.
+            Assert.True(e.Location.Line > cell.Line || e.Location.Line == cell.Line && e.Location.Column > cell.Column,
+                $"{e.Location.Line}:{e.Location.Column} is not inside the callback of the call at {cell.Line}:{cell.Column}");
+            Assert.DoesNotContain("declare the rejection", e.Help, StringComparison.Ordinal);
+        });
+        Assert.Equal(count, landings.Count);
+        Assert.All(landings, r => Assert.Equal(refused ? VerificationState.Refused : VerificationState.Failed, r.State));
+        Assert.Equal(errors.Select(e => (e.Location.Line, e.Location.Column)).Order(), landings.Select(r => (r.Line, r.Column)).Order());
     }
+
+    private static bool IsMapPlace(string place) => place is "mapcb" or "mapif" or "mapmatch" or "maptable" or "mapnested";
+
+    private static string MapBody(string place) => place switch
+    {
+        "mapif" => "if (k > 0) { x } else { x }",
+        "mapmatch" => "match k { 0 => x, _ => x }",
+        _ => "table (k) {\n    (< 1) => x\n    (>= 1) => x\n  }",
+    };
 
     /// <summary>An open landing owes the proof once, at the value; a fold's
     /// stored seed is no landing, since the fold accumulates at the seed's
@@ -898,9 +948,9 @@ public class StoredContainerAliasLandingGridTests
         var diagnostics = DiagnosticsOf(grid, cell).Where(d => d.Severity != DiagnosticSeverity.Info).ToList();
         var results = ResultsByLines(grid, cell);
         Assert.NotEmpty(results);
-        if (place == "mapcb")
+        if (IsMapPlace(place))
         {
-            AssertMapCallback(cell, state, source, diagnostics, results);
+            AssertMapCallback(place, cell, state, source, diagnostics, results);
             return;
         }
         if (state != "open")
@@ -925,7 +975,7 @@ public class StoredContainerAliasLandingGridTests
     {
         // A `map` callback lands where the emitter converts, which differs
         // between the two sources (`AssertMapCallback` states each).
-        if (source != "stored" || place == "mapcb")
+        if (source != "stored" || IsMapPlace(place))
             return;
         var grid = Shared.Value;
         var stored = grid.Places[PlaceKey(place, state, "stored")];
