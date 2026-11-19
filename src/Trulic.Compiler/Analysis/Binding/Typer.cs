@@ -2359,13 +2359,19 @@ internal sealed partial class Typer
             // callback's result fills that element, and of the result's own
             // type otherwise, which the slot's rule then refuses.
             if (node is CallExpr map && _mappedLists.TryGetValue(map, out var mapped))
-                return map.Arguments.OfType<LambdaExpr>().FirstOrDefault() is { } mapper
-                       && _typed.TypeOf(mapper.Body) is { } produced
-                       && mapped.TypeArguments is [var element]
-                       && !_analysis.ValueFitsSlot(produced, element)
-                       && !LiteralShaped(mapper.Body)
-                    ? _analysis.BuiltInType("List", [produced], map.Location)
-                    : mapped;
+            {
+                if (map.Arguments.OfType<LambdaExpr>().FirstOrDefault() is not { } mapper
+                    || _typed.TypeOf(mapper.Body) is not { } produced
+                    || mapped.TypeArguments is not [var element]
+                    || _analysis.ValueFitsSlot(produced, element)
+                    || LiteralShaped(mapper.Body))
+                    return mapped;
+                // The emitter writes such a callback as it is and converts
+                // the list the call returns, so the call is the landing and no
+                // part of the callback's result is one.
+                RecordMappedResults(mapper.Body);
+                return _analysis.BuiltInType("List", [produced], map.Location);
+            }
             if (SubjectApplicationLowerer.AppliedFunction(node, rowOwner) is { } subject)
                 return _analysis.BindType(subject.ReturnType);
             if (node is LambdaExpr lambda)
@@ -2867,6 +2873,45 @@ internal sealed partial class Typer
             _ => null,
         };
 
+        /// <summary>
+        /// Every node a <c>map</c> callback's result flows through, as
+        /// <see cref="ResultFlow.Results"/> reads it: each branch and its
+        /// leaves, a <c>Some</c> and its payload, a list builder and its items,
+        /// and a nested <c>map</c> with its callback's result. The emitter writes
+        /// them all as they are when it converts the list the call returns.
+        /// </summary>
+        private void RecordMappedResults(AstNode value)
+        {
+            var node = value is ExprStatement { Expression: var expression } ? expression : value;
+            _typed.RecordMappedResult(node);
+            if (ResultFlow.Branches(node))
+            {
+                foreach (var leaf in ResultFlow.Leaves(node))
+                    RecordMappedResults(leaf);
+                return;
+            }
+            switch (node)
+            {
+                case SomeExpr some:
+                    RecordMappedResults(some.Value);
+                    return;
+                case ListExpr literal:
+                    foreach (var element in literal.Elements)
+                        RecordMappedResults(element);
+                    return;
+                case CallExpr { Arguments: [var repeated, _] } when ListBuilders.IsRepeat(node):
+                    RecordMappedResults(repeated);
+                    return;
+            }
+            if (ListBuilders.AddedTo(node) is var (receiver, added))
+            {
+                RecordMappedResults(receiver);
+                RecordMappedResults(added);
+            }
+            else if (ResultFlow.ElementCallbackBody(node) is { } body)
+                RecordMappedResults(body);
+        }
+
         /// <summary>A literal, a negated one, or an option of one: a value
         /// whose spelling its slot reads.</summary>
         private static bool LiteralShaped(AstNode node) => node switch
@@ -2975,8 +3020,22 @@ internal sealed partial class Typer
                             _lambdaHints[combine] = element;
                         var slot = slots is not null && i < slots.Count ? slots[i] : null;
                         if (i == seedIndex && slot is null)
+                        {
                             slot = FoldAccumulator(call, call.Arguments[seedIndex], expected, intrinsic?.Receiver)
                                 ?? expected ?? _analysis.FoldSlotOf(call);
+                            // A seed the slot neither builds nor is given
+                            // (`ms.fold(m, …)`, `ms.fold(Some(m), …)`) is the
+                            // accumulator, which the emitter lowers as the
+                            // seed is: it takes the slot with every alias read
+                            // through, so a literal in it keeps the slot's
+                            // number and no part of it lands at an alias.
+                            if (slot is not null && !SlotBuiltSeed(call.Arguments[i]) && _analysis.FoldSlotOf(call) is null)
+                                slot = ExpressionTypes.UnaliasedType(slot, _analysis);
+                        }
+                        // The emitter lowers such a seed at its own type
+                        // (`ExpressionEmitter.IsFoldSeededAtItsSlot`).
+                        if (i == seedIndex && !NumericNarrowingAnalyzer.SeedTakesTheSlot(call.Arguments[i]))
+                            _typed.RecordOwnTypeSeed(call.Arguments[i]);
                         Value(call.Arguments[i], env, slot);
                     }
                     return;

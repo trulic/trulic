@@ -1544,7 +1544,7 @@ public static class TransitionEmitter
         {
             IdentifierExpr id => $"{statusUnionType}.{id.Name}",
             CallExpr { Target: IdentifierExpr id } call =>
-                $"{statusUnionType}.{id.Name}({string.Join(", ", call.Arguments.Select(ExpressionEmitter.Emit))})",
+                $"{statusUnionType}.{id.Name}({ExpressionEmitter.EmitVariantArguments(call, $"{statusUnionType}.{id.Name}")})",
             // Already qualified (QualifiedIdentifierExpr, CallExpr on a qualified target,
             // MemberAccessExpr, etc.) — emit verbatim.
             _ => ExpressionEmitter.Emit(targetVariant)
