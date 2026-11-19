@@ -2327,6 +2327,11 @@ public static class NumericNarrowingAnalyzer
             ReportIfListElementMismatch(value, requiredType, ctx, source);
             return;
         }
+        if (Capabilities.IsCapabilityOnlyType(slotName) && !ctx.VisibleAliases.Shadows(slotName))
+        {
+            ReportIfNotALiteralText(value, slotName, ctx, source);
+            return;
+        }
         if (!IsTheBuiltInItself(slotName, ctx))
             return;
         if (TargetTypesToItsSlot(value, slotName))
@@ -2528,6 +2533,30 @@ public static class NumericNarrowingAnalyzer
             ctx.Binders[site.Node] = site.Binders;
         }
         return step.Body;
+    }
+
+    /// <summary>
+    /// A slot of a type that only a capability has (<c>Collation</c>) takes
+    /// the literal text that names its value and nothing else: no Trulic value
+    /// has that type, and the emitter converts only a literal text
+    /// (<c>CommonEmitter</c>'s string-literal table). Whether the text names a
+    /// value is TRULIC2114's question, and a <c>None</c> the typing pass
+    /// refuses at every capability slot (TRULIC2157).
+    /// </summary>
+    private static void ReportIfNotALiteralText(AstNode value, string slotName, Context ctx, string? source)
+    {
+        if (Unwrap(value) is LiteralExpr { Kind: LiteralKind.String } or NoneExpr)
+            return;
+        var where = source is null ? "here" : $"here by {source}";
+        var what = ValueType(value, Scopes.At(value, ctx), ctx) is { } declared
+            ? TypeProse.Describe(declared)
+            : $"`{CodeGen.TrulicExpressionFormatter.Format(Unwrap(value))}`";
+        ctx.Diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.ScalarSlotTypeMismatch,
+            $"{TypeProse.Capitalised(what)} cannot fill the `{slotName}` slot required {where}: "
+            + $"only a literal locale text spells a `{slotName}`. Write the text in the row, as in \"sv-SE\".",
+            DiagnosticSeverity.Error,
+            value.Location));
     }
 
     private static void ReportSlotMismatch(

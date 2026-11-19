@@ -42,10 +42,24 @@ public sealed partial class TypeChecker
     /// variant.</summary>
     private ISet<string>? _siteBinders;
 
-    /// <summary>True while a position is read for the bare-variant rule alone:
-    /// a comparison operand and the expected side of a verify row, where the
-    /// other rules of this walk decline.</summary>
-    private bool _bareOnly;
+    /// <summary>The rules of this walk that judge the position being read.</summary>
+    private enum ValueRules
+    {
+        /// <summary>Every rule.</summary>
+        All,
+
+        /// <summary>The expected side of a verify row: every rule but the
+        /// foreign-variant rule, which declines there
+        /// (<see cref="CheckVerifyRowInputs"/>). A value there still lands at
+        /// a typed slot, so the literal-text rule judges it.</summary>
+        ExpectedSide,
+
+        /// <summary>A comparison operand or an intrinsic argument: the
+        /// bare-variant rule alone.</summary>
+        BareOnly,
+    }
+
+    private ValueRules _rules;
 
     private List<VariantDomain>? _visibleDomains;
     private Dictionary<string, FunctionDecl>? _bareModuleFunctions;
@@ -516,9 +530,9 @@ public sealed partial class TypeChecker
     /// against that field, a <c>rejects</c> payload against the fields of the
     /// member it names in <paramref name="rejectsChannel"/> (resolved as
     /// <paramref name="rejectsChannels"/> where the caller holds it), and the
-    /// constructions nested in any of them or in an <c>emits</c> event. Read for
-    /// the bare-variant rule alone; the foreign-variant rule declines this side
-    /// (see <see cref="CheckVerifyRowInputs"/>).
+    /// calls, constructions and lambdas nested in any of them, in an
+    /// <c>is { … }</c> predicate or in an <c>emits</c> event. Read under
+    /// <see cref="ValueRules.ExpectedSide"/>.
     /// </summary>
     private void CheckExpectationBareVariants(
         VerifyExpectation expected,
@@ -541,7 +555,7 @@ public sealed partial class TypeChecker
                 CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
         }
 
-        WithBareOnly(() =>
+        WithRules(ValueRules.ExpectedSide, () =>
         {
             if (expected.RejectsValue is { } rejected)
             {
@@ -568,12 +582,8 @@ public sealed partial class TypeChecker
                 return;
             foreach (var item in expected.PatternItems)
             {
-                // A predicate is read for its subject applications alone, whose
-                // arguments are the row's inputs (`CheckCall`).
                 if (item.Predicate is { } predicate)
-                    foreach (var site in BoundSites.Collect(
-                                 predicate, emptyScope, analysis, [], node => node is CallExpr { Target: ItExpr }))
-                        CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
+                    CheckNested(predicate);
                 if (item.Field is not { } field)
                     continue;
                 if (!patternItemsChecked && resultType is not null
@@ -639,19 +649,19 @@ public sealed partial class TypeChecker
 
     private RejectionScope? _rejectionScope;
 
-    private void WithBareOnly(Action check) => WithRules(bareOnly: true, check);
+    private void WithBareOnly(Action check) => WithRules(ValueRules.BareOnly, check);
 
-    private void WithRules(bool bareOnly, Action check)
+    private void WithRules(ValueRules rules, Action check)
     {
-        var outer = _bareOnly;
-        _bareOnly = bareOnly;
+        var outer = _rules;
+        _rules = rules;
         try
         {
             check();
         }
         finally
         {
-            _bareOnly = outer;
+            _rules = outer;
         }
     }
 

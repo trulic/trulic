@@ -1681,6 +1681,10 @@ internal static class GateProvenanceAudit
                 StatedUnowned, "TheGrid_HasThisManyCellsInEachOutcome",
                 "the capability-shape and row-position axes are hand-kept, and the class names "
                 + "the hosts the shapes are written over"),
+            ["RowSlotValueGridTests"] = new(
+                StatedUnowned, "TheGrid_HasThisManyCellsInEachOutcome",
+                "the slot, site and value axes are hand-kept, and the class states that the "
+                + "outcome is a function of the slot and the value alone"),
             ["SubjectApplicationConsumerE2ETests"] = new(
                 NoClaim, "",
                 "three named fixtures, one per consumer of the call-return index that an `it` "

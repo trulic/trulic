@@ -881,7 +881,7 @@ public sealed partial class TypeChecker
             // side of a row too.
             case ItExpr when analysis.Typed.SymbolOf(call.Target) is Binding.Symbol.Declaration subject
                              && analysis.FunctionsByName.TryGetValue(subject.Name, out var underTest):
-                WithRules(bareOnly: false, () =>
+                WithRules(ValueRules.All, () =>
                 {
                     for (var i = 0; i < call.Arguments.Count; i++)
                         if (Binding.Typer.PositionalRowSlot(underTest, i) is ({ } type, var slotName, var kind))
@@ -1104,7 +1104,7 @@ public sealed partial class TypeChecker
         // alias whose chain ends in a CONTAINER.
         requiredType = ResolveContainerShape(requiredType, origin);
 
-        if (!_bareOnly)
+        if (_rules != ValueRules.BareOnly)
             CheckScalarLiteralText(value, requiredType, position, origin);
 
         // CONTAINER ELEMENT POSITIONS. The emitter
@@ -1153,7 +1153,7 @@ public sealed partial class TypeChecker
             return;
         }
 
-        if (!unionRule || _bareOnly)
+        if (!unionRule || _rules != ValueRules.All)
             return;
 
         var required = ResolveUnionEntry(requiredType.Name, origin);
