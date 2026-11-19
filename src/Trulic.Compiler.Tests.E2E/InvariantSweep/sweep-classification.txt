@@ -701,6 +701,7 @@ runtime/Collation | rejected [TRULIC2003]
 runtime/DayOfWeek | rejected [TRULIC2003]
 runtime/DaylightSavingFault | rejected [TRULIC2003]
 runtime/DomainOutcome | clean
+runtime/Draft | clean
 runtime/EntryVerify | clean
 runtime/ExternFault | rejected [TRULIC2003]
 runtime/IDeclaredVariant | clean
