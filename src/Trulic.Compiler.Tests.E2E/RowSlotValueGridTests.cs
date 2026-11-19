@@ -160,7 +160,7 @@ public class RowSlotValueGridTests
     };
 
     /// <summary>A site: the row, given the valid leading inputs and the
-    /// application <c>X</c>, or null where the slot has no such site.</summary>
+    /// application <c>X</c>.</summary>
     public sealed record Site(string Id, bool ByName, Func<string, string> Row);
 
     private static readonly Site[] Sites =

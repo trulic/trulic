@@ -534,7 +534,7 @@ public sealed partial class TypeChecker
     /// <c>is { … }</c> predicate or in an <c>emits</c> event. Read under
     /// <see cref="ValueRules.ExpectedSide"/>.
     /// </summary>
-    private void CheckExpectationBareVariants(
+    private void CheckExpectationValues(
         VerifyExpectation expected,
         TypeRef? resultType,
         string owner,
@@ -548,11 +548,11 @@ public sealed partial class TypeChecker
         FunctionDecl? subject = null,
         ChannelSet? rejectsChannels = null)
     {
-        var emptyScope = rowScope ?? new Dictionary<string, string>(StringComparer.Ordinal);
-        void CheckNested(AstNode value, bool rootJudged = false)
+        var scope = rowScope ?? new Dictionary<string, string>(StringComparer.Ordinal);
+        void CheckNested(AstNode value, bool skipRoot = false)
         {
-            foreach (var site in BoundSites.Collect(value, emptyScope, analysis, [], IsValuePositionSite))
-                if (!(rootJudged && ReferenceEquals(site.Node, value)))
+            foreach (var site in BoundSites.Collect(value, scope, analysis, [], IsValuePositionSite))
+                if (!(skipRoot && ReferenceEquals(site.Node, value)))
                     CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
         }
 
@@ -562,8 +562,8 @@ public sealed partial class TypeChecker
             {
                 // A payload the member resolves is judged at its fields once;
                 // only the values nested in it are walked again.
-                var judged = CheckRejectionPayload(rejected, rejectsChannel, emptyScope, subject, rejectsChannels);
-                CheckNested(rejected, rootJudged: judged);
+                var rootJudged = CheckRejectionPayload(rejected, rejectsChannel, scope, subject, rejectsChannels);
+                CheckNested(rejected, skipRoot: rootJudged);
             }
             if (expected.EmitsValues is { } emitted)
                 foreach (var value in emitted)
@@ -575,10 +575,9 @@ public sealed partial class TypeChecker
                 {
                     CheckValueFlow(
                         equality, resultType, $"the expected value of a {rowKind} row on {owner}",
-                        emptyScope, boundNames: null, origin: null, unionRule: false);
+                        scope, boundNames: null, origin: null, unionRule: false);
                 }
-                foreach (var site in BoundSites.Collect(equality, emptyScope, analysis, [], IsValuePositionSite))
-                    CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
+                CheckNested(equality);
             }
 
             if (expected.PatternItems is null)
@@ -595,10 +594,9 @@ public sealed partial class TypeChecker
                     CheckValueFlow(
                         field.Value, fieldType,
                         $"field '{field.Path[^1]}' of the expected value of a {rowKind} row on {owner}",
-                        emptyScope, boundNames: null, fieldOrigin, unionRule: false);
+                        scope, boundNames: null, fieldOrigin, unionRule: false);
                 }
-                foreach (var site in BoundSites.Collect(field.Value, emptyScope, analysis, [], IsValuePositionSite))
-                    CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
+                CheckNested(field.Value);
             }
         });
     }
