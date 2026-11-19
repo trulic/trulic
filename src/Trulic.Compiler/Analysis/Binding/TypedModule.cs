@@ -410,6 +410,45 @@ internal sealed class TypedModule
     internal bool IsOperand(AstNode node) =>
         _operands.Contains(node) || _operandsAt.Contains(SiteKey.Of(node));
 
+    private readonly HashSet<AstNode> _ownTypeSeeds = new(ByReference.Instance);
+    private readonly HashSet<SiteKey> _ownTypeSeedsAt = new();
+
+    /// <summary>A <c>fold</c> seed that does not take the fold's slot
+    /// (<see cref="NumericNarrowingAnalyzer.SeedTakesTheSlot"/>): the fold
+    /// accumulates at the seed's own type and only its result enters the
+    /// slot, so the seed's slot is no landing. The typer gives most such seeds
+    /// the slot with every alias read through; a <c>None</c> seed takes the
+    /// <c>Option</c> the slot owner publishes and an integer literal the numeric
+    /// accumulator, and the emitter lowers each at its base.</summary>
+    internal void RecordOwnTypeSeed(AstNode seed)
+    {
+        _ownTypeSeeds.Add(seed);
+        _ownTypeSeedsAt.Add(SiteKey.Of(seed));
+    }
+
+    /// <summary>Whether <paramref name="node"/> is a seed
+    /// <see cref="RecordOwnTypeSeed"/> recorded.</summary>
+    internal bool IsOwnTypeSeed(AstNode node) =>
+        _ownTypeSeeds.Contains(node) || _ownTypeSeedsAt.Contains(SiteKey.Of(node));
+
+    private readonly HashSet<AstNode> _mappedResults = new(ByReference.Instance);
+    private readonly HashSet<SiteKey> _mappedResultsAt = new();
+
+    /// <summary>A node a <c>map</c> callback's result flows through, where
+    /// the result does not fill the element of the list the call fills: the
+    /// emitter writes the callback as it is and converts the list the call
+    /// returns, so no part of the result is a landing; the call is.</summary>
+    internal void RecordMappedResult(AstNode result)
+    {
+        _mappedResults.Add(result);
+        _mappedResultsAt.Add(SiteKey.Of(result));
+    }
+
+    /// <summary>Whether <paramref name="node"/> is a result
+    /// <see cref="RecordMappedResult"/> recorded.</summary>
+    internal bool IsMappedResult(AstNode node) =>
+        _mappedResults.Contains(node) || _mappedResultsAt.Contains(SiteKey.Of(node));
+
     private readonly Dictionary<AstNode, BoundType> _pins = new(ByReference.Instance);
 
     /// <summary>An unannotated <c>let</c> whose value took its type from a
