@@ -23,7 +23,7 @@ public static class UnionEmitter
         // declares by name, which a case's record inherits.
         var declared = new List<string> { "Variants" };
         if (parserRegistry is not null)
-            declared.AddRange(["Parse", "ParseDraft", "ParseAt"]);
+            declared.AddRange(ParserMemberNames);
         if (decl.Transitions is { } block && Analysis.TransitionOwnership.GeneratesCommands(block, decl.TypeParams))
             declared.AddRange(TransitionEmitter.ReservedCommandNames);
         // The walk an entry point re-checks a host's value with (Q1 = B).
@@ -299,6 +299,14 @@ public static class UnionEmitter
         sb.AppendLine("}");
         return sb.ToString();
     }
+
+    /// <summary>
+    /// The boundary parsers the record of a union of inline cases declares.
+    /// A case without a payload is a static member of that record, so it may
+    /// not take one of these names (TRULIC2169); a case with a payload is a
+    /// factory method, which the parsers' parameters never match.
+    /// </summary>
+    internal static readonly IReadOnlyCollection<string> ParserMemberNames = ["Parse", "ParseDraft", "ParseAt"];
 
     /// <summary>
     /// The members of the struct a union with type cases emits as, by name,

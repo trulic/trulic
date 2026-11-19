@@ -301,3 +301,10 @@
 + probe:1425-container-chain	Error TRULIC2094 8:10 # #1425: a chain-related element does not bypass the outer container alias
 + probe:979-a-contextual-call-in-a-verify-row	Error TRULIC2119 14:24 # #1374: a verify row holds no capability, so a capability call on its expected side is TRULIC2119 at the call
 + probe:979-a-contextual-call-in-an-example-value	Error TRULIC2119 17:8 # #1374: an example value holds no capability, so a capability call there is TRULIC2119 at the call
++ probe:1374-clone-names-a-record-member	Error TRULIC2169 7:3 # a field named `Clone` is a record member C# does not allow (CS8859); it passed analysis and failed in the host (#1374)
++ probe:1374-clone-names-an-inline-rejection	Error TRULIC2003 7:30 # the rejection is a static member of the record, which may not be named `Clone` (CS8859) (#1374)
++ probe:1374-union-case-names-its-own-record-member	Error TRULIC2169 6:3 # the case emits as a record `Equals`, which declares `Equals` (CS0542) (#1374)
++ probe:1374-type-union-case-names-its-own-record-member	Error TRULIC2169 10:3 # the case emits as a record `PrintMembers`, which declares `PrintMembers` (CS0542) (#1374)
++ probe:1374-union-case-without-a-payload-names-a-parser	Error TRULIC2169 7:3 # a case without a payload is a static member beside the union's `Parse` (CS0102) (#1374)
++ probe:1374-union-case-declared-twice	Error TRULIC2003 7:3 # a second case of one name declared its record and member twice (CS0102) (#1374)
++ probe:1374-transition-names-its-own-record-member	Error TRULIC2169 11:5 # the transition emits as a `Command` record `ToString`, which declares `ToString` (CS0542) (#1374)

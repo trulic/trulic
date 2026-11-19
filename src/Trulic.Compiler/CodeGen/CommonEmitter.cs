@@ -726,10 +726,17 @@ public static class CommonEmitter
         new HashSet<string>(RecordMembers.Append("Deconstruct"), StringComparer.Ordinal);
 
     /// <summary>
+    /// The name C# disallows for any member of a record, a <c>record struct</c>
+    /// among them (CS8859), where it would meet the record's copy method. A
+    /// field, a static member or a nested type of that name in a record fails
+    /// the host.
+    /// </summary>
+    internal const string RecordForbiddenMember = "Clone";
+
+    /// <summary>
     /// The members of <c>object</c> that a record field is not allowed to take
-    /// (TRULIC2169). C# would let a field's property hide them, but hiding
-    /// <c>GetType</c> breaks <c>x.GetType()</c> in the host's code and the
-    /// runtime's reading of a value's type, so the names are reserved.
+    /// (TRULIC2169): the record's positional parameter of that name binds to
+    /// the inherited member, which C# refuses (CS8866).
     /// </summary>
     internal static readonly IReadOnlyCollection<string> ReservedObjectMembers = new HashSet<string>(StringComparer.Ordinal)
     {

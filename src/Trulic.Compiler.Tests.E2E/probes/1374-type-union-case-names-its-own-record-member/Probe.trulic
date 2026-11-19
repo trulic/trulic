@@ -1,0 +1,11 @@
+module Probe.TypeUnionCasePrintMembers
+
+// A union with type cases emits each inline case as a record of its own
+// name, which declares `PrintMembers` (CS0542).
+shape Card {
+  Number: Integer
+}
+
+union Pay(Card) {
+  PrintMembers
+}

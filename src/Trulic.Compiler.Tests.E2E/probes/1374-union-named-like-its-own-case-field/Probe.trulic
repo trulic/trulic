@@ -1,0 +1,9 @@
+module Probe.UnionNamedLikeItsField
+
+// The boundary parser reads the payload field `K` into a local `K`, which
+// hides the union `K` in `K.Other(K)` (CS1061). An error of the same shape has
+// no parser and compiles. Whether this is refused or made legal is open.
+union K {
+  Other(K: Integer)
+  Nothing
+}

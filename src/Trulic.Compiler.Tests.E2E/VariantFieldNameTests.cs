@@ -22,9 +22,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// names one field after every member the emitted records carry and every
 /// member of <c>object</c>, for a <c>String</c> and an <c>Instant</c> field
 /// (the emitter declares an <c>Instant</c> field's property itself). TRULIC2169
-/// refuses two sets: the names the record cannot hold, which fail C#, and the
-/// members of <c>object</c> reserved on purpose
-/// (<see cref="CommonEmitter.ReservedObjectMembers"/>). The kinds are
+/// refuses two sets: the names the record declares, which fail C#, and the
+/// members of <c>object</c> its positional parameter would bind to
+/// (<see cref="CommonEmitter.ReservedObjectMembers"/>, CS8866). The kinds are
 /// hand-kept: a kind that emits its fields through another route is not
 /// crossed until <see cref="Kinds"/> names it.
 /// </summary>
@@ -112,7 +112,7 @@ public class VariantFieldNameTests
 
         // The two sets TRULIC2169 refuses: the names the record cannot hold,
         // which are the names that fail C# less the reserved ones, and the
-        // reserved members of `object`, which the emitter does not hide.
+        // members of `object` the positional parameter binds to.
         var reserved = candidates.Where(CommonEmitter.ReservedObjectMembers.Contains).ToList();
         var cannotHold = clashing.Except(reserved).ToList();
         Assert.True(

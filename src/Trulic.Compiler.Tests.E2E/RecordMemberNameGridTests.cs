@@ -1,0 +1,257 @@
+using System.Reflection;
+using System.Text.RegularExpressions;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>
+/// A name a declaration gives to a member of a C# record is refused exactly
+/// when the host fails on it (language reference §2.3, §3.5). Each position
+/// (a case of a union or an error, a transition, a record field, an example,
+/// an inline rejection) is crossed with every member name of the control's
+/// compiled types, declared or inherited from <c>object</c>; an explicit
+/// interface member counts by its own name, and a record's copy method
+/// <c>&lt;Clone&gt;$</c> as <c>Clone</c>, the name C# keeps for it (CS8859).
+/// Each cell is analysed and emitted past analysis: a refused cell has one
+/// error naming it at its line and fails C#, and an accepted cell compiles.
+/// The names refused although C# compiles are the §2.3 holds, listed with
+/// their reason; any other disagreement fails.
+/// </summary>
+public sealed class RecordMemberNameGridTests
+{
+    private sealed record Position(
+        string Id, Func<string, string> Body, int Line, string[] Codes, string[] Template);
+
+
+    private static readonly Position[] Positions =
+    [
+        new("union case", n => $"union Pick {{\n  {n}(K: Integer)\n  Nothing\n}}\n", 4,
+            ["TRULIC2169", "TRULIC2058"], ["Pick", "Nothing", "K"]),
+        new("union case without a payload", n => $"union Pick {{\n  {n}\n  Other\n}}\n", 4,
+            ["TRULIC2169", "TRULIC2058"], ["Pick", "Other"]),
+        new("error case", n => $"error Fault {{\n  {n}(K: Integer)\n  Worse\n}}\n", 4,
+            ["TRULIC2169", "TRULIC2058"], ["Fault", "Worse", "K"]),
+        new("error case without a payload", n => $"error Fault {{\n  {n}\n  Worse\n}}\n", 4,
+            ["TRULIC2169", "TRULIC2058"], ["Fault", "Worse"]),
+        new("type union case", n => $"shape Card {{\n  M: Integer\n}}\n\nunion Pay(Card) {{\n  {n}(K: Integer)\n}}\n", 8,
+            ["TRULIC2169", "TRULIC2058"], ["Card", "Pay", "M", "K"]),
+        new("type union case without a payload", n => $"shape Card {{\n  M: Integer\n}}\n\nunion Pay(Card) {{\n  {n}\n}}\n", 8,
+            ["TRULIC2169", "TRULIC2058"], ["Card", "Pay", "M"]),
+        new("transition with a parameter",
+            n => $"shape Door {{\n  Q: Integer\n\n  transitions {{\n    init {{ Q: 0 }}\n\n    {n}(x: Integer) {{\n      _ => with {{ Q: x }}\n    }}\n  }}\n}}\n",
+            9, ["TRULIC2169", "TRULIC2104"], ["Door", "Q", "X"]),
+        new("transition without a parameter",
+            n => $"union St {{\n  Open\n  Shut\n\n  transitions {{\n    init Shut\n\n    {n} {{\n      Open => Shut\n    }}\n  }}\n}}\n",
+            10, ["TRULIC2169", "TRULIC2104"], ["St", "Open", "Shut"]),
+        new("shape field", n => $"shape S {{\n  {n}: Integer\n  K: Integer\n}}\n", 4, ["TRULIC2169"], ["S", "K"]),
+        new("generic shape field", n => $"shape S<T> {{\n  {n}: Integer\n  V: T\n}}\n", 4, ["TRULIC2169"], ["S", "V", "T"]),
+        new("case field", n => $"union U {{\n  A({n}: Integer)\n  B\n}}\n", 4, ["TRULIC2169"], ["U", "A", "B"]),
+        new("transition parameter",
+            n => $"shape Door {{\n  Q: Integer\n\n  transitions {{\n    init {{ Q: 0 }}\n\n    Go({char.ToLowerInvariant(n[0])}{n[1..]}: Integer) {{\n      _ => with {{ Q: 1 }}\n    }}\n  }}\n}}\n",
+            9, ["TRULIC2169"], ["Door", "Q", "Go"]),
+        new("example", n => $"shape S {{\n  K: Integer\n  example {n} {{\n    K: 1\n  }}\n}}\n", 5, ["TRULIC2169"], ["S", "K"]),
+        new("generic example", n => $"shape S<T> {{\n  K: Integer\n  V: T\n  example {n}: S<Integer> {{\n    K: 1\n    V: 2\n  }}\n}}\n",
+            6, ["TRULIC2169"], ["S", "K", "V", "T"]),
+        new("shape inline rejection", n => $"shape S {{\n  K: Integer\n  check K > 0 rejects {n}\n}}\n", 5,
+            ["TRULIC2003"], ["S", "K"]),
+        new("alias inline rejection", n => $"type A: Integer\n  check value > 0 rejects {n}\n", 4, ["TRULIC2003"], ["A"]),
+        new("generic shape inline rejection", n => $"shape S<T> {{\n  K: Integer\n  V: T\n  check K > 0 rejects {n}\n}}\n", 6,
+            ["TRULIC2003"], ["S", "K", "V", "T"]),
+    ];
+
+    /// <summary>
+    /// The names refused although the emitted C# compiles, each a rule of
+    /// §2.3 or §3.5.3 rather than a collision: a shape's <c>Create</c> is held
+    /// without a check; a case of a union with type cases may not take a
+    /// member of its struct, though a factory with a payload compiles as an
+    /// overload and one that hides a member of <c>object</c> only warns; and a
+    /// transition may not take the name of <c>Apply</c> or <c>Replay</c>, which
+    /// the block generates (TRULIC2104), though the entry compiles as an
+    /// overload of either.
+    /// </summary>
+    private static readonly Dictionary<string, string[]> Holds = new(StringComparer.Ordinal)
+    {
+        ["shape field"] = ["Create"],
+        ["generic shape field"] = ["Create"],
+        ["example"] = ["Create"],
+        ["type union case"] = ["GetType", "MemberwiseClone", "ReferenceEquals", "Parse", "ParseAt", "ParseDraft", "TryGet"],
+        ["type union case without a payload"] = ["GetType", "MemberwiseClone", "ReferenceEquals"],
+        ["transition with a parameter"] = ["Apply", "Replay"],
+        ["transition without a parameter"] = ["Apply", "Replay"],
+    };
+
+    /// <summary>The names and the refused cells of each position, so a member
+    /// an emitter adds or drops changes a count here.</summary>
+    private static readonly Dictionary<string, (int Names, int Refused)> Counts = new(StringComparer.Ordinal)
+    {
+        ["union case"] = (50, 8),
+        ["union case without a payload"] = (49, 10),
+        ["error case"] = (14, 8),
+        ["error case without a payload"] = (13, 7),
+        ["type union case"] = (54, 9),
+        ["type union case without a payload"] = (54, 12),
+        ["transition with a parameter"] = (54, 10),
+        ["transition without a parameter"] = (56, 9),
+        ["shape field"] = (48, 13),
+        ["generic shape field"] = (52, 13),
+        ["case field"] = (50, 10),
+        ["transition parameter"] = (54, 10),
+        ["example"] = (48, 10),
+        ["generic example"] = (52, 0),
+        ["shape inline rejection"] = (54, 14),
+        ["alias inline rejection"] = (56, 18),
+        ["generic shape inline rejection"] = (57, 8),
+    };
+
+    public static TheoryData<string> PositionIds() => new(Positions.Select(p => p.Id));
+
+    [Theory]
+    [MemberData(nameof(PositionIds))]
+    public void ANameIsRefusedExactlyWhenTheHostFailsOnIt(string id)
+    {
+        var position = Positions.Single(p => p.Id == id);
+        var control = Source(position, "Zed", 0);
+        Assert.Empty(Errors(control));
+        var controlRun = Compile([(0, control)]);
+        Assert.True(controlRun.Assembly is not null, $"{id} control: {string.Join("; ", controlRun.Failed.Values)}");
+
+        var names = MemberNames(controlRun.Assembly!, "Test.C0")
+            .Where(name => name != "Zed" && !position.Template.Contains(name))
+            .ToList();
+        var holds = Holds.GetValueOrDefault(id) ?? [];
+        var failures = new List<string>();
+        var refused = new List<(int Index, string Source)>();
+        var accepted = new List<(int Index, string Source)>();
+        for (var index = 0; index < names.Count; index++)
+        {
+            var name = names[index];
+            var source = Source(position, name, index + 1);
+            var errors = Errors(source);
+            if (errors.Count == 0)
+            {
+                accepted.Add((index + 1, source));
+                continue;
+            }
+            if (errors is not [var only] || !position.Codes.Contains(only.Code) || only.Location.Line != position.Line
+                || !only.Message.Contains(name, StringComparison.Ordinal))
+                failures.Add($"{name}: expected one {string.Join(" or ", position.Codes)} naming it at line {position.Line}, got "
+                    + string.Join("; ", errors.Select(e => $"{e.Code} {e.Location.Line}: {e.Message}")));
+            else if (!holds.Contains(name))
+                refused.Add((index + 1, source));
+        }
+
+        var acceptedRun = Compile(accepted);
+        foreach (var (index, _) in accepted.Where(cell => acceptedRun.Failed.ContainsKey(cell.Index)))
+            failures.Add($"{names[index - 1]}: analysis accepts it, and the host fails: {acceptedRun.Failed[index]}");
+        var refusedRun = Compile(refused);
+        foreach (var (index, _) in refused.Where(cell => !refusedRun.Failed.ContainsKey(cell.Index)))
+            failures.Add($"{names[index - 1]}: refused, but its C# compiles past analysis");
+        var heldRun = Compile(names.Select((name, i) => (i + 1, name)).Where(c => holds.Contains(c.name))
+            .Select(c => (c.Item1, Source(position, c.name, c.Item1))).ToList());
+        foreach (var name in holds.Where(names.Contains))
+            if (heldRun.Failed.ContainsKey(names.IndexOf(name) + 1))
+                failures.Add($"{name}: listed as a hold, but its C# fails; it is a collision, not a hold");
+
+        Assert.True(failures.Count == 0, $"{id}: {failures.Count} of {names.Count} cells disagree:\n" + string.Join("\n", failures));
+        (int Names, int Refused) counts = (names.Count, refused.Count);
+        Assert.True(Counts.TryGetValue(id, out var expected) && expected == counts,
+            $"{id}: {counts.Names} names, {counts.Refused} refused; the table says {expected}");
+    }
+
+    /// <summary>
+    /// A case declared twice is TRULIC2003 at the second, and its C# fails
+    /// past analysis (the record and the member are declared twice); two
+    /// cases of different names compile.
+    /// </summary>
+    [Theory]
+    [InlineData("union Pick {\n  A(X: Integer)\n  A\n}\n", true)]
+    [InlineData("union Pick {\n  A\n  A\n}\n", true)]
+    [InlineData("error Fault {\n  A(X: Integer)\n  A(Y: Integer)\n}\n", true)]
+    [InlineData("union Pick {\n  A(X: Integer)\n  B\n}\n", false)]
+    [InlineData("error Fault {\n  A\n  B(Y: Integer)\n}\n", false)]
+    public void ACaseDeclaredTwice_IsRefused_AndItsCSharpFails(string body, bool repeated)
+    {
+        var source = "module Test.C1\n\n" + body;
+        var errors = Errors(source);
+        var run = Compile([(1, source)]);
+        if (!repeated)
+        {
+            Assert.Empty(errors);
+            Assert.NotNull(run.Assembly);
+            return;
+        }
+        var error = Assert.Single(errors);
+        Assert.Equal(("TRULIC2003", 5), (error.Code, error.Location.Line));
+        Assert.Contains("'A' more than once", error.Message, StringComparison.Ordinal);
+        Assert.True(run.Failed.ContainsKey(1), "the repeated case compiles past analysis");
+    }
+
+    private static string Source(Position position, string name, int index) =>
+        $"module Test.C{index}\n\n" + position.Body(name);
+
+    private static List<Diagnostics.Diagnostic> Errors(string source) =>
+        [.. SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)];
+
+    /// <summary>The names of every member the module's types declare or
+    /// inherit from <c>object</c>, by the name a Trulic declaration spells.</summary>
+    private static List<string> MemberNames(Assembly assembly, string module)
+    {
+        const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static
+            | BindingFlags.DeclaredOnly;
+        var names = new SortedSet<string>(StringComparer.Ordinal);
+        var members = assembly.GetTypes().Where(t => t.Namespace == module)
+            .SelectMany(t => t.GetMembers(all).Select(m => m.Name).Append(t.Name))
+            .Concat(typeof(object).GetMembers(all).Select(m => m.Name));
+        foreach (var member in members)
+        {
+            var name = member[(member.LastIndexOf('.') + 1)..];
+            if (Regex.Match(name, "^<([A-Z][A-Za-z0-9]*)>\\$$") is { Success: true } kept)
+                name = kept.Groups[1].Value;
+            if (Regex.IsMatch(name, "^[A-Z][A-Za-z0-9]*$"))
+                names.Add(name);
+        }
+        return [.. names];
+    }
+
+    private sealed record Run(Assembly? Assembly, Dictionary<int, string> Failed);
+
+    /// <summary>Emits each cell past analysis as its own module and compiles
+    /// them together; a host error names the cell its file belongs to.</summary>
+    private static Run Compile(IReadOnlyList<(int Index, string Source)> cells)
+    {
+        if (cells.Count == 0)
+            return new Run(null, []);
+        var trees = new List<SyntaxTree>();
+        var failed = new Dictionary<int, string>();
+        foreach (var (index, source) in cells)
+        {
+            try
+            {
+                var modules = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Modules;
+                foreach (var (hint, text) in CodeGenPipeline.EmitProject(modules, [$"C{index}.trulic"], config: null))
+                    trees.Add(CSharpSyntaxTree.ParseText(text, path: $"C{index}/{hint}"));
+            }
+            catch (Exception e) when (e is InvalidOperationException or ArgumentException)
+            {
+                failed[index] = $"the emitter throws {e.GetType().Name}";
+            }
+        }
+        var compilation = CSharpCompilation.Create(
+            "RecordMemberName_" + Guid.NewGuid().ToString("N"), trees, RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var stream = new MemoryStream();
+        var result = compilation.Emit(stream);
+        foreach (var error in result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error))
+        {
+            var cell = error.Location.SourceTree?.FilePath.Split('/')[0] ?? "";
+            if (cell.StartsWith('C') && int.TryParse(cell[1..], out var index))
+                failed.TryAdd(index, $"{error.Id} {error.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}");
+        }
+        return new Run(result.Success ? Assembly.Load(stream.ToArray()) : null, failed);
+    }
+}

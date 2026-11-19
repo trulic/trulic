@@ -98,6 +98,15 @@
 1358-an-expectation-that-names-no-field
 1360-a-claim-over-option-value
 1360-a-guarded-option-reads-its-payload
+1374-clone-names-a-record-member
+1374-clone-names-an-inline-rejection
+1374-generic-transition-named-command
+1374-transition-names-its-own-record-member
+1374-type-union-case-names-its-own-record-member
+1374-union-case-declared-twice
+1374-union-case-names-its-own-record-member
+1374-union-case-without-a-payload-names-a-parser
+1374-union-named-like-its-own-case-field
 1385-conflicting-variant-field-alias
 1385-contested-alias-hop
 1385-contested-transition-type-case
