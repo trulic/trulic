@@ -55,10 +55,13 @@ public sealed class DocInferredTypes
             ? TransitionRejections.Spelling(error, analysis)
             : null;
 
-    /// <summary>The declared name of that error, for the reference graph
-    /// (<see cref="CrossModuleGraph.Build"/>).</summary>
-    internal string? FactErrorName(string module, HandlesGroup group) =>
-        _analyses.TryGetValue(module, out var analysis) ? TransitionRejections.FactError(group, analysis)?.Name : null;
+    /// <summary>That error by its declaring module and name, for the
+    /// reference graph (<see cref="CrossModuleGraph.Build"/>).</summary>
+    internal (string Module, string Name)? FactErrorIdentity(string module, HandlesGroup group) =>
+        _analyses.TryGetValue(module, out var analysis)
+        && TransitionRejections.FactError(group, analysis) is { DeclaringModule: { } declaring } error
+            ? (declaring, error.Name)
+            : null;
 
     /// <summary>The types the analysis gave each module's values.</summary>
     public static DocInferredTypes From(AnalysisResult result)

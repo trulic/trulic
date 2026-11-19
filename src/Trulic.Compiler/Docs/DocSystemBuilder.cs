@@ -105,7 +105,7 @@ public static partial class DocSystemBuilder
             DocSystem.ExactNumericModel,
             context.Run.Evidence?.Total(),
             built,
-            [.. CrossModuleGraph.Build(modules, inferred.FactErrorName).Select(edge => new DocReferenceEdge(edge.Module, edge.Name, edge.ReferencedBy))],
+            [.. CrossModuleGraph.Build(modules, inferred.FactErrorIdentity).Select(edge => new DocReferenceEdge(edge.Module, edge.Name, edge.ReferencedBy))],
             [.. GovernanceViews.BuildRequirements(modules).Select(entry => Requirement(entry, built))],
             [.. GovernanceViews.BuildTagGovernance(modules).Select(TagGovernance)],
             context.Config.Trackers);

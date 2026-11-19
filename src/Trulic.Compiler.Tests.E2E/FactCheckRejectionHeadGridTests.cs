@@ -27,8 +27,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// compiles and runs. Each legal cell holds a member other than the written
 /// <c>Bad</c>, so a channel or a row that read the spelling would fail. The
 /// field itself has no depth two, which would be the member form again
-/// (<see cref="Excluded"/>). The group's channel against a second check,
-/// across modules, and its visibility are the named theories below.
+/// (<see cref="Excluded"/>). The group's channel against a second check, the
+/// rows that name a member of it, its module and the reference index, and its
+/// visibility are the named theories below.
 /// </para>
 /// </summary>
 public sealed class FactCheckRejectionHeadGridTests
@@ -353,6 +354,159 @@ public sealed class FactCheckRejectionHeadGridTests
             ]
             : [];
         Assert.Equal(expected, errors);
+    }
+
+    private static readonly string[] RowChannels = ["static", "value", "bare", "alias", "imported"];
+    private static readonly string[] RowForms = ["qualified", "bare", "payload", "invalid payload", "decoy payload"];
+
+    public static TheoryData<string, string> RowCells()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var channel in RowChannels)
+            foreach (var row in RowForms)
+                data.Add(channel, row);
+        return data;
+    }
+
+    /// <summary>The row population, counted by hand: 5 channels × 5 row
+    /// forms; the 3 legal forms run in every channel, and each invalid
+    /// payload is one TRULIC2115.</summary>
+    [Fact]
+    public void RowPopulation_IsComplete()
+    {
+        var cells = RowCells().Select(row => ((string)row[0], (string)row[1])).ToList();
+        Assert.Equal(25, cells.Count);
+        Assert.Equal(15, cells.Count(cell => RowExpected(cell.Item2) is null));
+        Assert.Equal(10, cells.Count(cell => RowExpected(cell.Item2)?.StartsWith("TRULIC2115", StringComparison.Ordinal) == true));
+    }
+
+    /// <summary>
+    /// A row of facts names a member of the group's error, which the typing
+    /// pass reads once it has typed the checks, as a command row's block
+    /// error is read (AQ-R1). Beside an <c>error Kind</c> whose <c>Worse</c>
+    /// holds a <c>String</c>, the group rejects into <c>Fault</c>, whose
+    /// <c>Worse</c> holds an <c>Integer</c>: by a static check
+    /// (<c>Fault.Worse(1)</c>), a field's member (<c>Kind.Bad</c>), a field
+    /// itself (<c>Err</c>), an alias's value, or a library's error the host
+    /// imports. A row written qualified, bare or with a payload runs against
+    /// <c>Fault</c>, and the row's rejection is typed as P.Row's or the
+    /// library's <c>Fault</c>, which the docs show. A payload <c>Fault</c>
+    /// cannot hold is TRULIC2115, a <c>String</c> among them, which a row
+    /// read in <c>Kind</c> would take.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(RowCells))]
+    public void ARowOfFacts_NamesAMemberOfTheGroupsError(string channel, string row)
+    {
+        const string library = "module P.RowLib\n\nerror Fault {\n  Bad\n  Worse(Code: Integer)\n}\n\nshape Holder {\n  Bad: Fault\n}\n\n"
+            + "pure MakeHolder(): Holder\n  verify \"make\" {\n    () is { Bad: Fault.Worse(1) }\n  }\n{\n  return Holder { Bad: Fault.Worse(1) };\n}\n";
+        var imported = channel == "imported";
+        var lines = new List<string> { "module P.Row", "" };
+        if (imported)
+            lines.AddRange(["import P.RowLib { Holder, Fault, MakeHolder }", ""]);
+        lines.AddRange(["error Kind {", "  Bad", "  Worse(Code: String)", "}", ""]);
+        if (!imported)
+            lines.AddRange(["error Fault {", "  Bad", "  Worse(Code: Integer)", "}", "", "type Alias: Fault", "",
+                "shape Holder {", $"  Bad: {(channel == "alias" ? "Alias" : "Fault")}", "}", ""]);
+        lines.AddRange(["union Ev {", "  Hit", "}", "", "shape Box {"]);
+        var (field, seed, head) = channel switch
+        {
+            "static" => ("Kind: Holder", "Holder { Bad: Fault.Worse(1) }", "Fault.Worse(1)"),
+            "bare" => ("Kind: Fault", "Fault.Worse(1)", "Kind"),
+            "imported" => ("Kind: Holder", "MakeHolder()", "Kind.Bad"),
+            _ => ("Kind: Holder", "Holder { Bad: Fault.Worse(1) }", "Kind.Bad"),
+        };
+        lines.AddRange([$"  {field}", "  N: Integer", "", "  transitions {", $"    init {{ Kind: {seed}, N: 0 }}", "",
+            "    Ev {", "      Hit: _ => with { N: N + 1 }", $"        check N < 1 rejects {head}", "    }", "",
+            "    verify \"facts\" {"]);
+        var rows = new Dictionary<int, VerificationState>();
+        void Row(string text, VerificationState state)
+        {
+            lines.Add(text);
+            rows[lines.Count] = state;
+        }
+        Row("      [Ev.Hit] is { N: 1 }", VerificationState.Verified);
+        var written = row switch
+        {
+            "qualified" => "Fault.Worse(1)",
+            "bare" => "Worse",
+            "payload" => "Worse(1)",
+            "invalid payload" => "Worse(1.5 + 0.5)",
+            _ => "Worse(\"s\")",
+        };
+        var at = lines.Count + 1;
+        Row($"      [Ev.Hit, Ev.Hit] rejects {written}", VerificationState.Verified);
+        if (row == "payload")
+            Row("      [Ev.Hit, Ev.Hit] rejects Worse(2)", VerificationState.Failed);
+        lines.AddRange(["    }", "  }", "}", ""]);
+        var modules = new List<ModuleDecl> { TrulicParser.Parse(string.Join("\n", lines)) };
+        if (imported)
+            modules.Add(TrulicParser.Parse(library));
+        var analysed = SemanticAnalyzer.Analyze(modules);
+        var errors = analysed.Diagnostics.Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code}@{d.Location.Line} {d.Message}").ToList();
+        Assert.Equal(RowExpected(row) is { } expected ? [$"{expected.Split(' ')[0]}@{at} {expected[(expected.IndexOf(' ') + 1)..]}"] : [], errors);
+        if (errors.Count > 0)
+            return;
+
+        var declaring = imported ? "P.RowLib" : "P.Row";
+        var set = Assert.IsType<ModuleAnalysisSet>(analysed.Analyses);
+        var host = set.Modules.Single(m => m.Name == "P.Row");
+        var box = host.Declarations.OfType<ShapeDecl>().Single(s => s.Name == "Box").Transitions!;
+        var rejected = box.VerifyBlocks.Single().Assertions[1].Expected.RejectsValue!;
+        var typed = Assert.IsType<BoundTypeIdentity.Declared>(set.For(host).Typed.TypeOf(rejected)?.Identity);
+        Assert.Equal((declaring, "Fault"), (typed.ModuleName, typed.Name));
+        var docs = DocSystemBuilder.Build(modules, analysed).System;
+        var shown = docs.Modules.Single(m => m.Name == "P.Row").Shapes.Single(s => s.Name == "Box").TransitionGraph!
+            .Verifications.Single().Assertions[1].Expected;
+        Assert.Equal("Fault", Assert.IsType<DocValue.Shown>(Assert.IsType<DocExpected.Rejects>(shown).Value).Type);
+
+        var trees = CodeGenPipeline.EmitProject(analysed.Modules, imported ? ["Row.trulic", "RowLib.trulic"] : ["Row.trulic"], config: null)
+            .Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)).ToList();
+        Assert.Equal(
+            rows.OrderBy(r => r.Key).Select(r => $"{r.Key} {r.Value}"),
+            Run(Compile(trees, "FactRow_"))["Row"].OrderBy(r => r.Key).Select(r => $"{r.Key} {r.Value}"));
+    }
+
+    /// <summary>The one error a row form has, or null for a legal one.</summary>
+    private static string? RowExpected(string row) => row switch
+    {
+        "invalid payload" => "TRULIC2115 `1.5 + 0.5` is `Rational`, and this slot is `Integer`, which it does not convert to: "
+            + "a `Rational` holds values an `Integer` cannot. Narrowing is never implicit here. Write `.toIntegerExact()` to check "
+            + "exact representability, or widen the slot",
+        "decoy payload" => "TRULIC2115 a `String` cannot fill the `Integer` slot required here by field 'Code' of 'Fault.Worse': "
+            + "a `String` is not an `Integer`, and this language defines no conversion between them.",
+        _ => null,
+    };
+
+    /// <summary>
+    /// The reference index names the group's error by its module, whatever
+    /// order the modules arrive in (AQ-R2). The host imports only the holder
+    /// from P.L and declares a <c>shape Fault</c> of its own; the library's
+    /// holder names its own <c>Fault</c>. Each name is read in the module
+    /// that writes it, so neither order adds a reference to the other's
+    /// <c>Fault</c>.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheReferenceIndex_NamesTheGroupsErrorByItsModule(bool libraryFirst)
+    {
+        const string library = "module P.L\n\nerror Fault {\n  Bad\n  Worse\n}\n\nshape Holder {\n  Bad: Fault\n}\n\n"
+            + "pure MakeHolder(): Holder\n  verify \"make\" {\n    () is { Bad: Fault.Worse }\n  }\n{\n  return Holder { Bad: Fault.Worse };\n}\n";
+        const string host = "module P.H\n\nimport P.L { Holder, MakeHolder }\n\nshape Fault {\n  X: Integer\n}\n\nunion Ev {\n  Hit\n}\n\n"
+            + "shape Box {\n  Kind: Holder\n  N: Integer\n\n  transitions {\n    init { Kind: MakeHolder(), N: 0 }\n\n    Ev {\n"
+            + "      Hit: _ => with { N: N + 1 }\n        check N < 1 rejects Kind.Bad\n    }\n\n    verify \"facts\" {\n"
+            + "      [Ev.Hit] is { N: 1 }\n      [Ev.Hit, Ev.Hit] rejects Worse\n    }\n  }\n}\n";
+        List<ModuleDecl> modules = libraryFirst
+            ? [TrulicParser.Parse(library), TrulicParser.Parse(host)]
+            : [TrulicParser.Parse(host), TrulicParser.Parse(library)];
+        var analysed = SemanticAnalyzer.Analyze(modules);
+        Assert.DoesNotContain(analysed.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
+        var docs = DocSystemBuilder.Build(modules, analysed).System;
+        Assert.Equal(
+            ["P.L.Fault <- P.H", "P.L.Holder <- P.H"],
+            docs.ReferenceIndex.Select(edge => $"{edge.Module}.{edge.Name} <- {string.Join(", ", edge.ReferencedBy)}"));
     }
 
     /// <summary>The one error a cell has, or null for a legal cell.</summary>
