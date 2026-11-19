@@ -159,6 +159,50 @@ public class AliasContainerInstantiationTests
             SemanticAnalyzer.Analyze([module]).Diagnostics);
     }
 
+    public static IEnumerable<object[]> DeepResultCases()
+    {
+        foreach (var depth in new[] { 32, 33 })
+        foreach (var callable in new[] { false, true })
+        foreach (var reverse in new[] { false, true })
+        foreach (var op in new[] { "==", "!=" })
+            yield return [depth, callable, reverse, op];
+    }
+
+    [Theory]
+    [MemberData(nameof(DeepResultCases))]
+    public void DeepResultExactBase_KeepsTheFullChainRefusal(int depth, bool callable, bool reverse, string op)
+    {
+        static string Name(int index) => "R" + index.ToString("D2", System.Globalization.CultureInfo.InvariantCulture);
+        var aliases = "type R01: Result<UserId, String>\n" + string.Join("\n",
+            Enumerable.Range(2, depth - 1).Select(index => $"type {Name(index)}: {Name(index - 1)}"));
+        var expression = callable
+            ? reverse ? $"y {op} x" : $"x {op} y"
+            : reverse ? $"b {op} a" : $"a {op} b";
+        var function = callable
+            ? $$"""
+                pure Equal(a: Option<{{Name(depth)}}>, b: Option<Result<UserId, String>>): Boolean
+                verify "both none" { (a: None, b: None) == true }
+                {
+                    return match a {
+                        None => true
+                        Some(x) => match b {
+                            None => false
+                            Some(y) => {{expression}}
+                        }
+                    };
+                }
+                """
+            : $"private pure Equal(a: {Name(depth)}, b: Result<UserId, String>): Boolean {{ return {expression}; }}";
+        var source = "module Depth\ntype UserId: Integer\n" + aliases + "\n" + function;
+        var lines = source.Split('\n');
+        var line = Array.FindIndex(lines, text => text.Contains(expression, StringComparison.Ordinal));
+        Assert.Equal([new Diagnostic(DiagnosticCodes.AliasBaseComparison,
+            $"operator `{op}` compares `{Name(depth)}` with its base type `Result<UserId, String>` — the base operand has not passed `{Name(depth)}`'s validation, so the comparison crosses the alias's nominal boundary",
+            DiagnosticSeverity.Error, new SourceLocation(line + 1, lines[line].IndexOf(expression, StringComparison.Ordinal) + 1))
+            { Help = "unwrap every layer of the container alias before comparing the containers" }],
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+    }
+
     [Theory]
     [InlineData(2)]
     [InlineData(40)]
