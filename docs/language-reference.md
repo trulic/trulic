@@ -718,9 +718,11 @@ The checks of an alias, a shape or an entity add nested types too (§3.3,
 `TRULIC2169`: one whose checks name a rejection inline (`rejects Low`)
 holds `Rejection` and `Variants`, and one whose checks name more than one
 owner, and no check rejects with text only, holds `CreateRejection`. A check
-that names the owner's own rejection under the owner's name (`rejects
-Zed.Small` in `Zed`) names no second owner. Without the nested type the name is
-free: `type Rejection: Integer` whose checks name only `Fault.Low` compiles. A
+that names the owner's own rejection under the owner's name, with or without
+its module (`rejects Zed.Small` or `rejects M.Zed.Small` in `Zed`), names no
+second owner: an owner is the declaration a head resolves to. Without the
+nested type the name is free: `type Rejection: Integer` whose checks name only
+`Fault.Low` compiles. A
 field of a shape or an entity may not take a nested type's name either,
 `TRULIC2169` at the field. A generic record keeps the nested types on its
 non-generic companion class, apart from its fields, so there a field may take
@@ -2033,9 +2035,9 @@ others), a member its own record declares (`Message`, `Equals`, `GetHashCode`,
 itself, or a function the module calls by its bare name (`rejects Neg("…")`
 beside `pure Neg`, which reads as a call to it) is **`TRULIC2003`** at the
 check, and only that: the text a call spelling passes is not reported again.
-A check may name the alias's own rejection under the alias's name
-(`rejects Zed.Small` beside `rejects Small` in `Zed`); it names the same
-rejection, of the same owner.
+A check may name the alias's own rejection under the alias's name, with or
+without its module (`rejects Zed.Small` or `rejects M.Zed.Small` beside
+`rejects Small` in `Zed`); it names the same rejection, of the same owner.
 
 A `shape`'s or an `entity`'s check names its rejection the same way. In
 `shape Account { Balance: Integer  check Balance >= 0 rejects Negative("a balance is never negative") }`

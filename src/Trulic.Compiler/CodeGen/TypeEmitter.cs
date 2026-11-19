@@ -81,16 +81,19 @@ public static class TypeEmitter
     /// <c>Variants</c> for rejections named inline, and <c>CreateRejection</c>
     /// for checks of more than one owner. A type may not declare a member of
     /// its own name, so the owner may not take one of these (TRULIC2169).
+    /// <paramref name="ownKey"/> is the identity <paramref name="read"/> gives
+    /// the owner itself (<see cref="AliasRejectionKinds.CreateRejectionOwners"/>).
     /// </summary>
     internal static IEnumerable<string> GeneratedTypeNames(
-        string owner, IReadOnlyList<CheckClause> checks, Func<CheckClause, (RejectionForm Form, string Owner)?> read)
+        string owner, string ownKey, IReadOnlyList<CheckClause> checks,
+        Func<CheckClause, (RejectionForm Form, string Owner)?> read)
     {
         if (InlineRejectionsOf(owner, checks) is not null)
         {
             yield return InlineRejectionType;
             yield return InlineVariantsHolder;
         }
-        if (AliasRejectionKinds.CreateRejectionOwners(owner, checks, read) is { Owners.Count: > 1, Unnamed: false })
+        if (AliasRejectionKinds.CreateRejectionOwners(ownKey, checks, read) is { Owners.Count: > 1, Unnamed: false })
             yield return CreateRejectionName;
     }
 
@@ -295,8 +298,10 @@ public static class TypeEmitter
         // does a form whose owner nothing declares (a record's check may name
         // one, `rejects AdHoc.Bad("…")`). A foreign owner is the type its head
         // writes (ExpressionEmitter.WrittenOwnerTypeName), so two owners are
-        // two types.
-        var (named, unnamed) = AliasRejectionKinds.CreateRejectionOwners(owner, checks,
+        // two types, and the owner's own rejections are the type its own name
+        // writes, however a check spells it.
+        var ownKey = ExpressionEmitter.WrittenOwnerTypeName(new RejectionForm(string.Empty, owner, null, null));
+        var (named, unnamed) = AliasRejectionKinds.CreateRejectionOwners(ownKey, checks,
             check => NamedRejectionOf(check) is { } form
                 ? (form, form.Owner is null ? string.Empty : ExpressionEmitter.WrittenOwnerTypeName(form))
                 : null);

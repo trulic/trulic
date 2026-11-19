@@ -41,7 +41,7 @@ public class HostMemberNameTests
                 _ => null,
             })
             .Single(c => c is not null)!;
-        var named = TypeEmitter.GeneratedTypeNames("Sample", checks,
+        var named = TypeEmitter.GeneratedTypeNames("Sample", "Test.Names.Sample", checks,
             check => RejectionForms.Resolve(check.RejectsExpr) is { } form ? (form, form.OwnerType ?? string.Empty) : null);
         return new(declaration, [.. reserved, .. named], ownMembers);
     }

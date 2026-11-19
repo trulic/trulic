@@ -1581,7 +1581,8 @@ public sealed partial class TypeChecker
     private void CheckInlineRejectionNames(TypeAliasDecl alias) =>
         CheckInlineRejectionNames("Alias", alias.Name, alias.Checks,
             [.. Trulic.Compiler.CodeGen.TypeEmitter.ReservedNames,
-             .. Trulic.Compiler.CodeGen.TypeEmitter.GeneratedTypeNames(alias.Name, alias.Checks, DeclaredOwner),
+             .. Trulic.Compiler.CodeGen.TypeEmitter.GeneratedTypeNames(
+                 alias.Name, RejectionForms.OwnerKey(_checkedModule?.Name, alias.Name), alias.Checks, DeclaredOwner),
              .. Trulic.Compiler.CodeGen.TypeEmitter.InlineRejectionRecordMembers],
             "is a name the alias already has as a type");
 
@@ -1616,7 +1617,8 @@ public sealed partial class TypeChecker
             foreach (var field in owner.Fields)
                 taken.Add(field.Name);
         }
-        taken.UnionWith(Trulic.Compiler.CodeGen.TypeEmitter.GeneratedTypeNames(owner.Name, owner.Checks, DeclaredOwner));
+        taken.UnionWith(Trulic.Compiler.CodeGen.TypeEmitter.GeneratedTypeNames(
+            owner.Name, RejectionForms.OwnerKey(_checkedModule?.Name, owner.Name), owner.Checks, DeclaredOwner));
         taken.UnionWith(Trulic.Compiler.CodeGen.TypeEmitter.InlineRejectionRecordMembers);
         foreach (var example in examples)
             taken.Add(example.Name);

@@ -56,7 +56,7 @@ internal static class HostMemberNameAnalyzer
             };
             if (kind is null || name is null || reserved is null)
                 continue;
-            var nested = GeneratedByChecks(declaration, named).ToList();
+            var nested = GeneratedByChecks(declaration, module.Name, named).ToList();
             var byBlock = GeneratedByTransitions(module, declaration, governedUnions);
             var generic = declaration switch
             {
@@ -200,12 +200,16 @@ internal static class HostMemberNameAnalyzer
     /// <summary>The nested types the checks of an alias, a shape or an entity
     /// add to the type it emits as (<see cref="TypeEmitter.GeneratedTypeNames"/>),
     /// counting the owners <paramref name="named"/> reads.</summary>
-    private static IEnumerable<string> GeneratedByChecks(AstNode declaration, Func<CheckClause, (RejectionForm Form, string Owner)?> named) =>
+    private static IEnumerable<string> GeneratedByChecks(
+        AstNode declaration, string module, Func<CheckClause, (RejectionForm Form, string Owner)?> named) =>
         declaration switch
         {
-            TypeAliasDecl alias => TypeEmitter.GeneratedTypeNames(alias.Name, alias.Checks, named),
-            ShapeDecl shape => TypeEmitter.GeneratedTypeNames(shape.Name, shape.Checks, named),
-            EntityDecl entity => TypeEmitter.GeneratedTypeNames(entity.Name, entity.Checks, named),
+            TypeAliasDecl alias => TypeEmitter.GeneratedTypeNames(
+                alias.Name, RejectionForms.OwnerKey(module, alias.Name), alias.Checks, named),
+            ShapeDecl shape => TypeEmitter.GeneratedTypeNames(
+                shape.Name, RejectionForms.OwnerKey(module, shape.Name), shape.Checks, named),
+            EntityDecl entity => TypeEmitter.GeneratedTypeNames(
+                entity.Name, RejectionForms.OwnerKey(module, entity.Name), entity.Checks, named),
             _ => [],
         };
 

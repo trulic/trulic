@@ -428,9 +428,13 @@ internal static class RejectionForms
             {
                 { Owner: null } inline => (inline, string.Empty),
                 { } form when WrittenOwner(form, analysis.RejectionScope) is { } owner
-                    => (form, $"{owner.DeclaringModule}.{owner.Name}"),
+                    => (form, OwnerKey(owner.DeclaringModule, owner.Name)),
                 _ => null,
             };
+
+    /// <summary>The identity <see cref="DeclaredOwner"/> gives the owner
+    /// <paramref name="name"/> that <paramref name="module"/> declares.</summary>
+    internal static string OwnerKey(string? module, string name) => $"{module}.{name}";
 
     /// <summary>
     /// The domain a rejection owner's NAME denotes: a declared error the
