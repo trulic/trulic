@@ -1,4 +1,6 @@
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
@@ -24,6 +26,230 @@ public class AliasMixingAnalyzerTests
         foreach (var op in new[] { "==", "!=" })
         foreach (var carrier in new[] { "scalar", "List", "Option", "Map", "MapKey", "Nested" })
             yield return new object[] { alias, raw, reverse, op, carrier };
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void TransitiveRowProbe_UsesBoundIdentity(bool direct, bool body)
+    {
+        var c = TrulicParser.Parse("module C\ntype UserId: Integer\ntype OrderId: Integer");
+        var b = TrulicParser.Parse("""
+            module B
+            import C
+            pure Other(o: OrderId): OrderId
+            verify "other" { (1) == 1 }
+            { return o; }
+            """);
+        var a = TrulicParser.Parse($$"""
+            module A
+            import B
+            {{(direct ? "import C" : "")}}
+            type Mine: Integer
+            pure Same(m: Mine): {{(body ? "Boolean" : "Mine")}}
+            verify "mixed" { (1) == {{(body ? "true" : "Other(1)")}} }
+            { return {{(body ? "m == Other(1)" : "m")}}; }
+            """);
+        var diagnostic = Assert.Single(SemanticAnalyzer.Analyze([c, b, a]).Diagnostics);
+        Assert.Equal(DiagnosticCodes.DistinctAliasMixing, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        var function = Assert.Single(a.Declarations.OfType<FunctionDecl>());
+        var location = body
+            ? Assert.Single(BoundSites.Collect(Assert.Single(CodeRootEnumerator.Enumerate(a, [c, b, a])),
+                ModuleAnalysis.Build(a, [c, b, a]), n => n is BinaryExpr)).Node.Location
+            : function.VerifyBlocks[0].Assertions[0].Location;
+        Assert.Equal(location, diagnostic.Location);
+        Assert.Equal($"operator `==` mixes distinct constrained aliases `Mine` and `{(direct ? "OrderId" : "C.OrderId")}` \u2014 sibling aliases are nominally distinct even when they share a base type, so comparing them defeats the distinction the aliases exist to create", diagnostic.Message);
+    }
+
+    [Fact]
+    public void SameSpellingProbe_NamesBothDeclaringModules()
+    {
+        var c = TrulicParser.Parse("module C\ntype UserId: Integer\nshape Pair { Item: UserId }");
+        var d = TrulicParser.Parse("module D\ntype UserId: Integer\nshape Other { Item: UserId }");
+        var a = TrulicParser.Parse("""
+            module A
+            import C { Pair }
+            import D { Other }
+            pure Same(p: Pair, q: Other): Boolean
+            verify "same" { (Pair { Item: 1 }, Other { Item: 1 }) == true }
+            { return p.Item == q.Item; }
+            """);
+        var diagnostic = Assert.Single(SemanticAnalyzer.Analyze([c, d, a]).Diagnostics);
+        Assert.Equal(DiagnosticCodes.DistinctAliasMixing, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal(6, diagnostic.Location.Line);
+        Assert.Equal(10, diagnostic.Location.Column);
+        Assert.Equal("operator `==` mixes distinct constrained aliases `C.UserId` and `D.UserId` \u2014 sibling aliases are nominally distinct even when they share a base type, so comparing them defeats the distinction the aliases exist to create", diagnostic.Message);
+    }
+
+    [Fact]
+    public void ShadowedSpellingProbe_NamesTheForeignAlias()
+    {
+        var b = TrulicParser.Parse("""
+            module B.Lib
+            type Bit: Boolean
+            type Flag: Bit
+            shape Row { F: Flag }
+            """);
+        var a = TrulicParser.Parse("""
+            module App.Uses
+            import B.Lib { Row }
+            type Bit: Integer
+            pure Get(r: Row): Boolean
+            verify "set" { (Row { F: true }) == true }
+            { return r.F.Value == true; }
+            """);
+        var diagnostic = Assert.Single(SemanticAnalyzer.Analyze([b, a]).Diagnostics);
+        Assert.Equal(DiagnosticCodes.AliasBaseComparison, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal(6, diagnostic.Location.Line);
+        Assert.Equal(10, diagnostic.Location.Column);
+        Assert.Equal("operator `==` compares `B.Lib.Bit` with its base type `Boolean` \u2014 the base operand has not passed `B.Lib.Bit`'s validation, so the comparison crosses the alias's nominal boundary", diagnostic.Message);
+    }
+
+    [Fact]
+    public void SynthesizedRowOperands_UseSuppliedTypes()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Row
+            type UserId: Integer
+            type OrderId: Integer
+            pure Other(o: OrderId): OrderId
+            verify "other" { (1) == 1 }
+            { return o; }
+            pure Same(u: UserId): UserId
+            verify "mixed" { (1) == Other(1) }
+            { return u; }
+            """);
+        var diagnostic = Assert.Single(SemanticAnalyzer.Analyze([module]).Diagnostics);
+        Assert.Equal(DiagnosticCodes.DistinctAliasMixing, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal("operator `==` mixes distinct constrained aliases `UserId` and `OrderId` \u2014 sibling aliases are nominally distinct even when they share a base type, so comparing them defeats the distinction the aliases exist to create", diagnostic.Message);
+        var function = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Same");
+        Assert.Equal(function.VerifyBlocks[0].Assertions[0].Location, diagnostic.Location);
+    }
+
+    public static IEnumerable<object[]> ImportedOperandCases()
+    {
+        foreach (var direct in new[] { false, true })
+        foreach (var op in new[] { "==", "!=" })
+        foreach (var relation in new[] { "sibling", "same", "ancestor" })
+        foreach (var carrier in new[] { "scalar", "List", "Option", "Map", "nested", "builder", "someBuilder", "repeatBuilder", "MapKey" })
+            yield return [direct, op, relation, carrier];
+    }
+
+    [Fact]
+    public void ImportedOperandCases_Population() => Assert.Equal(108, ImportedOperandCases().Count());
+
+    [Theory]
+    [MemberData(nameof(ImportedOperandCases))]
+    public void ImportedOperands_UseDeclaredIdentity(bool direct, string op, string relation, string carrier)
+        => CheckImportedOperands(direct, op, relation, carrier);
+
+    [Theory]
+    [InlineData(false, "sibling")]
+    [InlineData(true, "sibling")]
+    [InlineData(false, "same")]
+    [InlineData(true, "same")]
+    [InlineData(false, "ancestor")]
+    [InlineData(true, "ancestor")]
+    public void ImportedArguments_UseDeclaredIdentity(bool direct, string relation)
+        => CheckImportedOperands(direct, "==", relation, "call");
+
+    private static void CheckImportedOperands(bool direct, string op, string relation, string carrier)
+    {
+        var other = relation switch { "same" => "UserId", "ancestor" => "BaseId", _ => "OrderId" };
+        var wrap = carrier switch
+        {
+            "List" or "builder" or "repeatBuilder" => "List<{0}>",
+            "someBuilder" => "Option<{0}>",
+            "MapKey" => "Map<{0}, String>",
+            "Option" => "Option<{0}>",
+            "Map" => "Map<String, {0}>",
+            "nested" => "Option<List<{0}>>",
+            _ => "{0}",
+        };
+        var c = TrulicParser.Parse("""
+            module C
+            type BaseId: Integer
+            type UserId: BaseId
+            type OrderId: BaseId
+            """);
+        var b = TrulicParser.Parse($$"""
+            module B
+            import C
+            shape Pair {
+                User: {{string.Format(wrap, "UserId")}}
+                Order: {{string.Format(wrap, other)}}
+                Scalar: UserId
+            }
+            pure Takes(x: {{other}}): Boolean
+            verify "takes" { (1) == true }
+            { return true; }
+            """);
+        var value = carrier switch
+        {
+            "List" or "builder" or "repeatBuilder" => "[1]",
+            "Option" or "someBuilder" => "Some(1)",
+            "Map" => "Map { \"key\": 1 }",
+            "nested" => "Some([1])",
+            "MapKey" => "Map { 1: \"key\" }",
+            _ => "1",
+        };
+        var left = carrier switch
+        {
+            "builder" => "[p.Scalar]",
+            "someBuilder" => "Some(p.Scalar)",
+            "repeatBuilder" => "List.Repeat(p.Scalar, 1)",
+            _ => "p.User",
+        };
+        var expression = carrier == "call" ? "Takes(p.Scalar)" : $"{left} {op} p.Order";
+        var a = TrulicParser.Parse($$"""
+            module A
+            import B
+            {{(direct ? "import C" : "")}}
+            pure Same(p: Pair): Boolean
+            verify "same" { (Pair { User: {{value}}, Order: {{value}}, Scalar: 1 }) == {{(carrier == "call" || op == "==" ? "true" : "false")}} }
+            { return {{expression}}; }
+            """);
+        var modules = new[] { c, b, a };
+        var result = SemanticAnalyzer.Analyze(modules);
+        var analysis = ModuleAnalysis.Build(a, modules);
+        var root = Assert.Single(CodeRootEnumerator.Enumerate(a, modules));
+        var sites = BoundSites.Collect(root, analysis,
+            n => n is MemberAccessExpr);
+        foreach (var site in sites)
+        {
+            var bound = analysis.Typed.TypeOf(site.Node);
+            Assert.NotNull(bound);
+            while (bound.TypeArguments.Count > 0) bound = bound.TypeArguments[carrier == "MapKey" ? 0 : bound.TypeArguments.Count - 1];
+            var member = (MemberAccessExpr)site.Node;
+            Assert.Equal(new BoundTypeIdentity.Declared("C", member.MemberName == "Order" ? other : "UserId"), bound.Identity);
+        }
+        Assert.Equal(carrier == "call" ? 1 : 2, sites.Count);
+        if (relation != "sibling")
+        {
+            Assert.Empty(result.Diagnostics);
+            return;
+        }
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal(DiagnosticCodes.DistinctAliasMixing, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        var siteNode = carrier == "call" ? sites[0].Node
+            : Assert.Single(BoundSites.Collect(root, analysis,
+                n => n is BinaryExpr)).Node;
+        Assert.Equal(siteNode.Location, diagnostic.Location);
+        var userName = direct ? "UserId" : "C.UserId";
+        var orderName = direct ? "OrderId" : "C.OrderId";
+        var expected = carrier == "call"
+            ? $"argument 1 of `Takes` has type `{userName}`, but parameter `x` is declared `{orderName}` — distinct constrained aliases never coerce to each other"
+            : carrier is "builder" or "someBuilder" or "repeatBuilder"
+                ? $"operator `{op}` converts `{userName}` to `{orderName}` inside its operands, because the {(carrier == "builder" ? "list literal" : carrier == "someBuilder" ? "`Some(…)`" : "`List.Repeat(…)`")} takes the type of the other operand — distinct constrained aliases never coerce to each other"
+                : $"operator `{op}` mixes distinct constrained aliases `{userName}` and `{orderName}`{(carrier == "scalar" ? "" : " inside its operands")} — sibling aliases are nominally distinct even when they share a base type, so comparing them defeats the distinction the aliases exist to create";
+        Assert.Equal(expected, diagnostic.Message);
     }
 
     [Fact]

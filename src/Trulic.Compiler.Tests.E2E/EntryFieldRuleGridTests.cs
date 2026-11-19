@@ -195,9 +195,6 @@ public sealed class EntryFieldRuleGridTests
         // The walk itself: a table column and a match subject read the plain
         // scope the walk is building, which carries no bound types yet.
         ["BoundSites"] = "the binder's own walk, over the scope it is building",
-        // A verify row holds no walk, so it holds no receiver without a
-        // declared type.
-        ["ClaimRowComparison"] = "a verify row, which holds no walk",
         // A table over a receiver with no declared type yields no VC, which
         // is the safe direction; typing it moves VCs and their fingerprints.
         ["DecisionTableGenerator"] = "proof tier: the table declines",
@@ -315,8 +312,11 @@ public sealed class EntryFieldRuleGridTests
             .Select(name => name!)
             .Order(StringComparer.Ordinal)
             .ToList();
+        // The alias cells also protect the bound-type reader after it leaves the name-keyed population.
+        Assert.DoesNotContain(nameof(AliasMixingAnalyzer), readers);
         Assert.Equal(
-            Templates.Values.Select(t => t.Reader).Concat(Omitted.Keys).Distinct().Order(StringComparer.Ordinal),
+            Templates.Values.Select(t => t.Reader).Concat(Omitted.Keys).Distinct()
+                .Except([nameof(AliasMixingAnalyzer)]).Order(StringComparer.Ordinal),
             readers);
     }
 

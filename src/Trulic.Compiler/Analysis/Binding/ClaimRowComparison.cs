@@ -40,13 +40,14 @@ internal static class ClaimRowComparison
         VerifyAssertion assertion,
         bool forall,
         IReadOnlyDictionary<string, string> scope,
+        ExpressionTypes.SiteTypes site,
         ModuleAnalysis analysis)
     {
         if (HasTargetTypedLiteralComparand(assertion, analysis)) return false;
         if (forall) return true;
         var comparison = Lower(assertion);
-        var left = ExpressionTypes.TypeNameOf(comparison.Left, scope, analysis);
-        var right = ExpressionTypes.TypeNameOf(comparison.Right, scope, analysis);
+        var left = ExpressionTypes.Read(comparison.Left, scope, site.Types, site.BoundTypes, analysis, site.Binders);
+        var right = ExpressionTypes.Read(comparison.Right, scope, site.Types, site.BoundTypes, analysis, site.Binders);
         return AliasMixingAnalyzer.OwnsDistinctAliasComparison(left, right, analysis);
     }
 
