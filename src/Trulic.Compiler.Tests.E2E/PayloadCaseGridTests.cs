@@ -162,17 +162,18 @@ public sealed class PayloadCaseGridTests
     /// <summary>
     /// <c>compile fix</c> rewrites a positional two-field case exactly where the
     /// D45 subset holds (<see cref="PayloadCaseGrid.FixerCell.Rewrites"/>): the
-    /// bare brace with the case's fields, which then compiles, and a second
+    /// bare brace with the case's fields, in place of the call. The rewrite
+    /// passes analysis, compiles in the host and its rows run, and a second
     /// pass makes no edit. Everywhere else it leaves the source as written.
     /// </summary>
     [Theory]
     [MemberData(nameof(FixerCells))]
     public void TheFixer_RewritesExactlyTheSafeSubset(
-        string spelling, string declared, string generic, string typeArguments, bool shape, bool other, string slot)
+        string spelling, string declared, string generic, string typeArguments, string shape, bool other, string slot)
     {
         var cell = new PayloadCaseGrid.FixerCell(spelling, declared, generic, typeArguments, shape, other, slot);
-        string[] sources = cell.Right is { } right ? [right, cell.Consumer] : [cell.Consumer];
-        var result = VerifyGrammarRewriter.Rewrite(cell.Consumer, [.. sources.Select(TrulicParser.Parse)]);
+        var system = cell.Files(cell.Consumer).Select(f => TrulicParser.Parse(f.Source)).ToList();
+        var result = VerifyGrammarRewriter.Rewrite(cell.Consumer, system);
 
         if (!cell.Rewrites)
         {
@@ -180,9 +181,12 @@ public sealed class PayloadCaseGridTests
             return;
         }
         var fixedSource = result.Output!;
-        Assert.Contains($"{(slot == "return" ? "return" : "let s =")} Pair {{ X: 1, Y: 2 }};", fixedSource, StringComparison.Ordinal);
-        Assert.Empty(AnalysisErrors(fixedSource));
-        Assert.Equal(0, VerifyGrammarRewriter.Rewrite(fixedSource, [TrulicParser.Parse(fixedSource)]).Applied);
+        Assert.Equal(cell.Consumer.Replace(cell.Value, PayloadCaseGrid.FixerCell.Brace, StringComparison.Ordinal), fixedSource);
+        Assert.Contains(cell.RewrittenLine, fixedSource, StringComparison.Ordinal);
+        var files = cell.Files(fixedSource).ToArray();
+        Assert.Empty(AnalysisErrors([.. files.Select(f => f.Source)]));
+        CompilesAndRuns([], files);
+        Assert.Equal(0, VerifyGrammarRewriter.Rewrite(fixedSource, [.. files.Select(f => TrulicParser.Parse(f.Source))]).Applied);
     }
 
     /// <summary>A valid cell compiles and each row runs. A check no clause

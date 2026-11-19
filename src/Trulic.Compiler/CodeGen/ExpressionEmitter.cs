@@ -7097,12 +7097,19 @@ public static partial class ExpressionEmitter
         var resolvedFields = resolvedConstruct is null
             ? null
             : _typeAnalysis?.ConstructFields(ctor.Type);
+        // The typed table decides shape against case: a shape or entity it
+        // resolved, then the case it resolved (PayloadCases). The bare-name
+        // registry of every module's shapes answers only where it resolved
+        // neither: a shape of the case's name in a module this one does not
+        // see would otherwise take a bare case (an arrow target's
+        // `Pair { X: 1, Y: 2 }`, which the fixer writes).
+        var typedCase = resolvedFields is null ? TypedVariantFactory(ctor) : null;
         var isKnownShapeOrEntity = resolvedFields is not null
-            || (_constructFieldTypes?.ContainsKey(ctor.Type.Name) ?? false);
+            || typedCase is null && (_constructFieldTypes?.ContainsKey(ctor.Type.Name) ?? false);
         // A spelling with no key of its own builds the case the typing pass
         // resolved, before its bare name, which another union may share.
         var spelledFactory = isKnownShapeOrEntity || !ctor.Type.Name.Contains('.') ? null : ResolveSpelledVariantFactory(ctor.Type.Name);
-        var typedFactory = isKnownShapeOrEntity || spelledFactory is not null ? null : TypedVariantFactory(ctor);
+        var typedFactory = isKnownShapeOrEntity || spelledFactory is not null ? null : typedCase;
         if (!isKnownShapeOrEntity
             && (spelledFactory ?? typedFactory?.Factory ?? ResolveBareVariantFactory(ctor.Type.Name)) is { } vf)
         {

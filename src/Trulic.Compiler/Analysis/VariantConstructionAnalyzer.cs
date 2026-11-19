@@ -291,6 +291,11 @@ public static class VariantConstructionAnalyzer
     ///   <item><c>ManifestEmitter.ResolveVariantFieldType</c>: an <c>emits</c>
     ///   expectation's payload, read by the visible owner name; no trigger was
     ///   found.</item>
+    ///   <item><c>ExpressionEmitter.EmitConstruct</c>'s bare-name registry of
+    ///   every module's shapes: it decides shape against case only where the
+    ///   table resolves neither a shape nor a case, as in a tree the typing
+    ///   pass did not type (R-S1). Where the table names the case, a shape of
+    ///   that name in a module this one does not see no longer takes it.</item>
     /// </list>
     /// </para>
     /// </summary>
