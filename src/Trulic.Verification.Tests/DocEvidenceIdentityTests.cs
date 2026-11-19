@@ -115,6 +115,8 @@ public sealed class DocEvidenceIdentityTests : IDisposable
     [InlineData(true, true, true)]
     public void TransitionClaimReferences_IdentifyTheRecordedHost(bool sampled, bool warm, bool overloaded)
     {
+        // The domain is wide: the sampler draws at random, and a narrow one
+        // is missed by every draw under some seeds, which the logic hash sets.
         var condition = sampled ? "n / 2.0 > 0.0" : "n > 0.0";
         var other = overloaded ? "Pay(other: Decimal) { Open => Paid when other > 0.0\n Open => Open }" : "";
         var parameters = overloaded ? "n: Decimal, confirm: Boolean" : "n: Decimal";
@@ -132,7 +134,7 @@ public sealed class DocEvidenceIdentityTests : IDisposable
                   Open => Paid when if ({{condition}}) { true } else { false }
                   Open => Open
                 }
-                verify "positive" forall (n{{(sampled ? ", scope: SampleScope" : "")}}) where n >= 2.0 && n < 10.0 {{(sampled ? "&& scope.Values == scope.Values" : "")}} {
+                verify "positive" forall (n{{(sampled ? ", scope: SampleScope" : "")}}) where n > 0.0 {{(sampled ? "&& scope.Values == scope.Values" : "")}} {
                   Pay({{arguments}}) == Paid
                 }
                 Event { Set e { _ => Paid when if (e.Value > 0) { true } else { false }
@@ -259,6 +261,8 @@ public sealed class DocEvidenceIdentityTests : IDisposable
     {
         var record = kind != "creation";
         var host = record ? "Item" : "Status";
+        // The domain is wide: the sampler draws at random, and a narrow one
+        // is missed by every draw under some seeds, which the logic hash sets.
         var condition = sampled ? "n / 2.0 > 0.0" : "n > 0.0";
         var sourceState = kind == "creation" ? "init" : kind == "whole" ? "_" : "Open";
         var target = kind == "whole" ? "with { State: Status.Paid }" : "Paid";

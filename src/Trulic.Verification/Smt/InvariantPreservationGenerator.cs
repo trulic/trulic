@@ -156,17 +156,15 @@ internal static class InvariantPreservationGenerator
         foreach (var group in transitions.Handles)
         {
             var factArrowsBefore = new Dictionary<string, int>(System.StringComparer.Ordinal);
-            // A fact is refused only through its own check, whose union
+            // A fact is refused only through its own check, whose error
             // becomes the group's (§3.6.1, Facts, rule 3).
-            var groupError = group.Facts
-                .SelectMany(fact => fact.Arrows)
-                .SelectMany(arrow => arrow.Checks)
-                .Select(check => TransitionRejections.ErrorOf(check.RejectsExpr, analysis) is { } checkError
-                    ? Named(checkError, analysis)
-                    : TransitionRejections.ErrorUnionOf(check.RejectsExpr) is { } written
-                        ? new ArrowError(written, null, null, null)
-                        : null)
-                .FirstOrDefault(union => union is not null);
+            var groupError = TransitionRejections.FactError(group, analysis) is { } factError
+                ? Named(factError, analysis)
+                : TransitionRejections.FactChannelPayload(group, analysis.Typed) is { } decides
+                  && !TransitionRejections.ReadsAValue(decides, analysis.Typed)
+                  && TransitionRejections.ErrorUnionOf(decides) is { } written
+                    ? new ArrowError(written, null, null, null)
+                    : null;
             foreach (var fact in group.Facts)
             {
                 var firstIndex = factArrowsBefore.GetValueOrDefault(fact.Name);

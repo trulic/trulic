@@ -69,7 +69,7 @@ public sealed record DocHandlesGroup(
     [property: Description("The union, as written.")]
     string Union,
     [property: DocOptional]
-    [property: Description("The union the group's checks reject with.")]
+    [property: Description("The error the group's first check rejects with, as the module spells it: a value's error comes from its type (`Fault` for `Kind.Bad` over a field whose `Bad` holds a `Fault`), qualified by its module where the module does not reach it by name.")]
     string? Rejects,
     [property: Description("The variants the group names.")]
     IReadOnlyList<string> Facts,

@@ -18,6 +18,19 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.41 — The error a group of facts rejects into
+
+A fact's check may reject with a value, as a command's may
+(`check N < 1 rejects Kind.Bad` beside a field `Kind` whose `Bad` holds a
+`Fault`). The group's error is now the one the binder gives its first
+check, so `handles[].rejects` names `Fault` there, not the `Kind` its
+spelling looks like. It is spelled as the module spells it, qualified by
+its module (`P.L.Fault`) where the module does not reach it by name. A
+fact's check that reads a value renders with its error (`Kind.Bad: Fault`),
+as a command's does since 0.40. A static check renders as before.
+
+- `handles[].rejects`: description changed.
+
 ## 0.40 — The error a value rejection rejects with
 
 A transition may reject with a value, such as a field's member

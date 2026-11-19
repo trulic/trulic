@@ -26,8 +26,8 @@ public sealed class DocInferredTypes
     public static DocInferredTypes None { get; } = new([]);
 
     /// <summary>
-    /// The declared error each transition rejection of <paramref name="modules"/>
-    /// rejects with where the binder reads it as a value, read in the module
+    /// The declared error each transition rejection of <paramref name="modules"/>,
+    /// a fact's among them, rejects with where the binder reads it as a value, read in the module
     /// that writes it (<see cref="DocRejections"/>). A decorating block's
     /// displayed graph holds its union's checks, so each payload is looked up
     /// by the module whose block holds it.
@@ -38,12 +38,27 @@ public sealed class DocInferredTypes
         foreach (var module in modules)
             foreach (var block in TransitionRejections.BlocksOf(module))
                 foreach (var payload in TransitionRejections.RejectionPayloads(block)
-                    .Concat(block.Entries.SelectMany(entry => entry.Clauses?.Checks.Select(check => check.RejectsExpr) ?? [])))
+                    .Concat(block.Entries.SelectMany(entry => entry.Clauses?.Checks.Select(check => check.RejectsExpr) ?? []))
+                    .Concat(block.Handles.SelectMany(TransitionRejections.FactPayloads)))
                     if (!owners.ContainsKey(payload)) owners[payload] = module.Name;
         return payload => owners.TryGetValue(payload, out var module) && _analyses.TryGetValue(module, out var analysis)
             ? TransitionRejections.ValueErrorSpelling(payload, analysis)
             : null;
     }
+
+    /// <summary>The error a group of facts in <paramref name="module"/>
+    /// rejects into (<see cref="TransitionRejections.FactError"/>), as that
+    /// module spells it, or null where the group names none or no analysis
+    /// ran.</summary>
+    internal string? FactErrorOf(string module, HandlesGroup group) =>
+        _analyses.TryGetValue(module, out var analysis) && TransitionRejections.FactError(group, analysis) is { } error
+            ? TransitionRejections.Spelling(error, analysis)
+            : null;
+
+    /// <summary>The declared name of that error, for the reference graph
+    /// (<see cref="CrossModuleGraph.Build"/>).</summary>
+    internal string? FactErrorName(string module, HandlesGroup group) =>
+        _analyses.TryGetValue(module, out var analysis) ? TransitionRejections.FactError(group, analysis)?.Name : null;
 
     /// <summary>The types the analysis gave each module's values.</summary>
     public static DocInferredTypes From(AnalysisResult result)

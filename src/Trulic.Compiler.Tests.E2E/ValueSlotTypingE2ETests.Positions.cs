@@ -130,7 +130,6 @@ public partial class ValueSlotTypingE2ETests
         ["TransitionsBlock.Handles"] = Members,
         ["TransitionsBlock.InitRecord"] = "a record seed's assignments (#744, PR 4): each value is a FieldAssignment.Value, typed by the field it sets",
         ["HandlesGroup.Facts"] = Members,
-        ["HandlesGroup.Rejects"] = Name,
         ["HandlesGroup.Union"] = Name,
         ["TransitionsBlock.Never"] = Members,
         ["TransitionsBlock.VerifyBlocks"] = Rows,

@@ -539,8 +539,20 @@ public static class RejectionRowAnalyzer
             // A row of facts (#744) rejects into its group's channel.
             if (TransitionFacts.SequenceOf(assertion) is { } sequence)
             {
+                // The group's error as the binder answers it, judged and
+                // spelled as a command's block error is below.
                 if (TransitionFacts.GroupOf(block, sequence, unionNamed) is { } group)
-                    yield return new Row(value, group.Rejects?.Name, $"the `{group.Union.Name}` facts in '{ownerName}'");
+                {
+                    var factError = TransitionRejections.FactError(group, analysis.Value);
+                    yield return new Row(
+                        value,
+                        factError is null
+                            ? TransitionRejections.FactChannelPayload(group, analysis.Value.Typed) is null ? null : UnresolvedChannel
+                            : TransitionRejections.Spelling(factError, analysis.Value),
+                        $"the `{group.Union.Name}` facts in '{ownerName}'",
+                        Channels: factError is null ? null : RejectionHeads.SingleChannel(factError),
+                        Hidden: factError is null ? null : TransitionRejections.HiddenOf(factError, analysis.Value));
+                }
                 continue;
             }
             if (TransitionRejections.NamesNotAllowed(value) || TransitionRejections.NamesRetiredInvalidState(value))

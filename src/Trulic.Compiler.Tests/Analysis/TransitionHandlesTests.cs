@@ -141,9 +141,12 @@ public class TransitionHandlesTests
             """);
 
         Assert.Empty(Errors(source));
-        var group = Assert.Single(TrulicParser.Parse(source).Declarations.OfType<Trulic.Compiler.Ast.UnionDecl>()
+        var analysed = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
+        var set = Assert.IsType<ModuleAnalysisSet>(analysed.Analyses);
+        var module = set.Modules.Single();
+        var group = Assert.Single(module.Declarations.OfType<Trulic.Compiler.Ast.UnionDecl>()
             .Single(u => u.Name == "Lamp").Transitions!.Handles);
-        Assert.Equal("LampError", group.Rejects?.Name);
+        Assert.Equal("LampError", TransitionRejections.FactError(group, set.For(module))?.Name);
     }
 
     /// <summary>A bare member names no error union, and no group head

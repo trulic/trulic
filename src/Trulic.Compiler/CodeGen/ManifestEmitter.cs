@@ -706,15 +706,20 @@ public static class ManifestEmitter
                 ? $"{transitionsType}.Replay({transitionsType}.Initial with {{ {CommonEmitter.EscapeCSharpIdentifier(governed)} = {EmitValue(from)} }}, {eventArray})"
                 : $"{transitionsType}.Replay({EmitValue(from)}, {eventArray})"
             : $"{transitionsType}.Replay({eventArray})";
-        var call = SubjectCall(new RowCall(replay, group.Rejects is null
+        // The group's error as the binder answers it, which the row's module
+        // may not name.
+        var error = TransitionRejections.FactError(group, _aliases!);
+        var errorType = error is null ? null : TransitionEmitter.ErrorTypeName(error, _aliases!);
+        var call = SubjectCall(new RowCall(replay, errorType is null
             ? stateCs
-            : $"{EmittedTypeNames.Result}<{stateCs}, {CommonEmitter.ResolveType(group.Rejects)}>"), function: null);
+            : $"{EmittedTypeNames.Result}<{stateCs}, {errorType}>"), function: null);
 
-        if (group.Rejects is not null)
+        if (errorType is not null)
         {
             if (assertion.Expected.RejectsValue is not null)
             {
-                EmitRejectsCheck(sb, call, assertion.Expected.RejectsValue, group.Rejects.Format(), module, importedModules);
+                EmitRejectsCheck(sb, call, assertion.Expected.RejectsValue, error?.Name, module, importedModules,
+                    channels: error is null ? null : RejectionHeads.SingleChannel(error));
                 return;
             }
             sb.AppendLine($"                    {call.Type} __outcome = {call.Expression};");

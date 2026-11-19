@@ -31,7 +31,7 @@ public sealed record DocSystem(
     IReadOnlyDictionary<string, string> Trackers)
 {
     /// <summary>The version of the artifact shape.</summary>
-    public const string ArtifactVersion = "0.40";
+    public const string ArtifactVersion = "0.41";
 
     /// <summary>The numeric model every module of the system uses.</summary>
     public const string ExactNumericModel = "exact-rational-v1";

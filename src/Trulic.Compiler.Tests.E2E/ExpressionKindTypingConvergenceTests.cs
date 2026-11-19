@@ -641,7 +641,6 @@ public class ExpressionKindTypingConvergenceTests
             ["ProjectionDecl.EventUnion"] = "declined: the union NAME keys the variant-domain lookup, "
                 + "and the payload field occurrences behind it are seeded through that owner — "
                 + "measured clean on a handler whose payload is typed by a hidden alias",
-            ["HandlesGroup.Rejects"] = "declined: as ProjectionDecl.Rejects — a handles group's error domain (#744, PR 4), reached through the variant-domain index, never through the alias occurrence map",
             ["HandlesGroup.Union"] = "declined: as ProjectionDecl.EventUnion — the union NAME a handles group takes its facts from (#744, PR 4) keys the variant-domain lookup, and a fact's binding is typed owner-qualified (`Union.Variants.Variant`), as a projection handler's is",
             ["UnionDecl.TypeCases"] = "declined: covered by a DIFFERENT mechanism — "
                 + "`ModuleAnalysis.CaseTypeOf` binds a type case in the union's declaring module's scope, "

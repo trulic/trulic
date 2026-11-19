@@ -199,9 +199,10 @@ internal static class VisibilityAnalyzer
             // whatever this module names so.
             if (TransitionRejections.LentError(block, analysis) is { } lent)
                 yield return new(declaration, block, "transition rejection", lent);
+            // A group's channel is the error its deciding check rejects with.
             foreach (var group in block.Handles)
-                if (group.Rejects is { } rejects)
-                    yield return new(declaration, rejects, "fact rejection", RejectionChannels.Resolve(rejects, scope.Domains).Group);
+                if (TransitionRejections.FactChannelPayload(group, analysis.Typed) is { } decides)
+                    yield return new(declaration, decides, "fact rejection", TransitionRejections.FactError(group, analysis));
         }
     }
 

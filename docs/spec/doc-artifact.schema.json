@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.40",
+      "const": "0.41",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -1450,7 +1450,7 @@
         },
         "rejects": {
           "type": "string",
-          "description": "The union the group's checks reject with."
+          "description": "The error the group's first check rejects with, as the module spells it: a value's error comes from its type (`Fault` for `Kind.Bad` over a field whose `Bad` holds a `Fault`), qualified by its module where the module does not reach it by name."
         },
         "facts": {
           "type": "array",

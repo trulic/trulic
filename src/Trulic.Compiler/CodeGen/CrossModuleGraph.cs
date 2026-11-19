@@ -40,7 +40,13 @@ internal static class CrossModuleGraph
     /// order. Walking the modules directly is the only way to get a
     /// truly repo-wide view.
     /// </remarks>
-    internal static IReadOnlyList<ReferenceEdge> Build(IReadOnlyList<ModuleDecl> modules)
+    /// <param name="modules">Every module of the system.</param>
+    /// <param name="factErrorOf">The name of the error a group of facts
+    /// rejects into, read in the module that declares the group, as analysis
+    /// answers it (<see cref="TransitionRejections.FactError"/>); null names
+    /// none, and a group's error is then no reference.</param>
+    internal static IReadOnlyList<ReferenceEdge> Build(
+        IReadOnlyList<ModuleDecl> modules, Func<string, HandlesGroup, string?>? factErrorOf = null)
     {
         // Repo-wide index: every declared referenceable type (aliases,
         // traits, unions, errors, shapes, entities) mapped back to the
@@ -72,7 +78,8 @@ internal static class CrossModuleGraph
         foreach (var module in modules)
         {
             UnionDecl? UnionNamed(string name) => TransitionOwnership.UnionNamed(module, name, moduleLookup)?.Union;
-            foreach (var name in CollectReferencedTypeNames(module, scope, UnionNamed).Distinct(StringComparer.Ordinal))
+            string? FactError(HandlesGroup group) => factErrorOf?.Invoke(module.Name, group);
+            foreach (var name in CollectReferencedTypeNames(module, scope, UnionNamed, FactError).Distinct(StringComparer.Ordinal))
             {
                 if (!symbolToModule.TryGetValue(name, out var definingModule))
                     continue; // built-in type, unknown, or generic parameter
@@ -128,7 +135,8 @@ internal static class CrossModuleGraph
     /// so downstream resolution can drop built-ins and generic containers
     /// without extra logic here.</summary>
     private static IEnumerable<string> CollectReferencedTypeNames(
-        ModuleDecl module, VariantDomains.InjectionScope scope, Func<string, UnionDecl?> unionNamed)
+        ModuleDecl module, VariantDomains.InjectionScope scope, Func<string, UnionDecl?> unionNamed,
+        Func<HandlesGroup, string?> factError)
     {
         foreach (var decl in module.Declarations)
         {
@@ -139,7 +147,7 @@ internal static class CrossModuleGraph
                 foreach (var typeCase in union.TypeCases)
                     foreach (var n in FlattenTypeRef(typeCase)) yield return n;
                 if (union.Transitions is { } graph)
-                    foreach (var n in CollectFromTransitions(graph.Entries, graph.Handles, union, unionNamed)) yield return n;
+                    foreach (var n in CollectFromTransitions(graph.Entries, graph.Handles, union, unionNamed, factError)) yield return n;
             }
             switch (decl)
             {
@@ -163,12 +171,12 @@ internal static class CrossModuleGraph
                     break;
                 case ShapeDecl s:
                     foreach (var n in CollectFromShapeOrEntity(s.Fields, s.TraitImpls, s.ImplementBlocks,
-                                 s.Transitions?.Entries ?? [], s.Transitions?.Handles ?? [], s.Transitions?.TargetField, unionNamed))
+                                 s.Transitions?.Entries ?? [], s.Transitions?.Handles ?? [], s.Transitions?.TargetField, unionNamed, factError))
                         yield return n;
                     break;
                 case EntityDecl en:
                     foreach (var n in CollectFromShapeOrEntity(en.Fields, en.TraitImpls, en.ImplementBlocks,
-                                 en.Transitions?.Entries ?? [], en.Transitions?.Handles ?? [], en.Transitions?.TargetField, unionNamed))
+                                 en.Transitions?.Entries ?? [], en.Transitions?.Handles ?? [], en.Transitions?.TargetField, unionNamed, factError))
                         yield return n;
                     break;
                 case FunctionDecl f:
@@ -205,7 +213,8 @@ internal static class CrossModuleGraph
         IReadOnlyList<TransitionEntry> entries,
         IReadOnlyList<HandlesGroup> handles,
         string? targetField,
-        Func<string, UnionDecl?> unionNamed)
+        Func<string, UnionDecl?> unionNamed,
+        Func<HandlesGroup, string?> factError)
     {
         foreach (var f in fields)
             foreach (var n in FlattenTypeRef(f.Type)) yield return n;
@@ -216,7 +225,7 @@ internal static class CrossModuleGraph
         var states = fields.FirstOrDefault(f => f.Name == targetField) is { } target
             ? unionNamed(target.Type.Name)
             : null;
-        foreach (var n in CollectFromTransitions(entries, handles, states, unionNamed))
+        foreach (var n in CollectFromTransitions(entries, handles, states, unionNamed, factError))
             yield return n;
     }
 
@@ -224,7 +233,7 @@ internal static class CrossModuleGraph
     /// What a transitions block writes (#744 with #1241, D8 and D16): each
     /// transition's parameter types; each fact group's union, which names the
     /// events a read model folds (the reference a retired <c>projection</c>
-    /// carried), and its error union; a type case a fact's head names, of the
+    /// carried), and the error it rejects into; a type case a fact's head names, of the
     /// group's union; and a type case an arrow's source names, of the block's
     /// state union (<paramref name="states"/>), with its type arguments. A
     /// decorating block's transitions and arrows taken from its union
@@ -236,7 +245,8 @@ internal static class CrossModuleGraph
         IReadOnlyList<TransitionEntry> entries,
         IReadOnlyList<HandlesGroup> handles,
         UnionDecl? states,
-        Func<string, UnionDecl?> unionNamed)
+        Func<string, UnionDecl?> unionNamed,
+        Func<HandlesGroup, string?> factError)
     {
         foreach (var entry in entries.Where(e => e.LentFrom is null))
         {
@@ -247,8 +257,8 @@ internal static class CrossModuleGraph
         foreach (var group in handles)
         {
             foreach (var n in FlattenTypeRef(group.Union)) yield return n;
-            if (group.Rejects is { } rejects)
-                foreach (var n in FlattenTypeRef(rejects)) yield return n;
+            if (factError(group) is { } error)
+                yield return error;
             var events = unionNamed(group.Union.Name);
             foreach (var fact in group.Facts)
             {

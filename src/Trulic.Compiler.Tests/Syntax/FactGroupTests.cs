@@ -74,7 +74,6 @@ public class FactGroupTests
         Assert.Equal(["Pay", "Ship"], block.Entries.Select(e => e.Name));
         var group = Assert.Single(block.Handles);
         Assert.Equal("PaymentEvent", group.Union.Name);
-        Assert.Null(group.Rejects);
         Assert.Equal(["Captured", "Refunded", "Captured"], group.Facts.Select(f => f.Name));
         Assert.Equal(["c", "r", null], group.Facts.Select(f => f.Binding));
         Assert.Equal((24, 5), (group.Location.Line, group.Location.Column));
@@ -83,18 +82,23 @@ public class FactGroupTests
         Assert.Empty(Errors(Order(Members)));
     }
 
+    /// <summary>The parser records no channel: the group's error is the
+    /// one analysis gives its first check.</summary>
     [Fact]
     public void AGroupsErrorUnion_IsTheOneItsFactsChecksName()
     {
-        var group = Assert.Single(Block(Order("""
+        var analysed = SemanticAnalyzer.Analyze([TrulicParser.Parse(Order("""
                 PaymentEvent {
                   Captured c: Draft => Paid
                     check c.Amount > 0 rejects PayError.Late
                   Refunded: _ => unchanged
                 }
-            """)).Handles);
+            """))]);
+        var set = Assert.IsType<ModuleAnalysisSet>(analysed.Analyses);
+        var module = set.Modules.Single();
+        var group = Assert.Single(module.Declarations.OfType<UnionDecl>().Single(u => u.Name == "Order").Transitions!.Handles);
 
-        Assert.Equal("PayError", group.Rejects?.Name);
+        Assert.Equal("PayError", TransitionRejections.FactError(group, set.For(module))?.Name);
     }
 
     [Fact]

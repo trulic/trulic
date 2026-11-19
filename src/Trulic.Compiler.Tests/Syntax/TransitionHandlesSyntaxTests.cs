@@ -76,12 +76,11 @@ public class TransitionHandlesSyntaxTests
     }
 
     [Fact]
-    public void AHandlesGroup_HoldsOneFactPerVariant_AndItsRejectsUnion()
+    public void AHandlesGroup_HoldsOneFactPerVariant()
     {
         var group = Assert.Single(Block(Profile).Handles);
 
         Assert.Equal("ProfileEvent", group.Union.Name);
-        Assert.Equal("ProfileError", group.Rejects!.Name);
         Assert.Equal(["Visited", "Ignored"], group.Facts.Select(f => f.Name));
         Assert.All(group.Facts, f => Assert.Empty(f.Params));
 

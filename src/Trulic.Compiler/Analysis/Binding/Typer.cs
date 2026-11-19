@@ -438,6 +438,14 @@ internal sealed partial class Typer
         RejectionForms.Resolve(form) is { } written
         && RejectionHeads.NamesAliasRejection(written, _analysis.RejectionDomains);
 
+    /// <summary>The channel a group of facts rejects into
+    /// (<see cref="TransitionRejections.FactError"/>), bound where its error
+    /// is declared, or null where the group names none.</summary>
+    private BoundType? FactChannel(HandlesGroup group) =>
+        TransitionRejections.FactError(group, _analysis, _typed) is { } error
+            ? _analysis.BindTypeIn(TypeRef.Simple(error.Name), error.DeclaringModule)
+            : null;
+
     private void Target(AstNode form)
     {
         _rejectionTargets.Add(form);
@@ -538,11 +546,11 @@ internal sealed partial class Typer
                     BuildSlot(assignment.Value, owner, assignment.Path);
         // A fact (#744) reads the record, or the union value, and its
         // binding, which is its variant; a check rejects into its group's
-        // channel.
+        // channel, which its first check's error decides once each check is
+        // typed. A check that reads a value is that value, as a command's is.
         foreach (var group in transitions.Handles)
         {
             var events = _analysis.BindType(group.Union);
-            var channel = group.Rejects is null ? null : _analysis.BindType(group.Rejects);
             foreach (var fact in group.Facts)
             {
                 // A type case's member (#1241, D8) binds the value the case
@@ -584,8 +592,7 @@ internal sealed partial class Typer
                         Condition(check.Condition, "a `check` condition");
                         Root(check.Condition);
                         Root(check.RejectsExpr);
-                        if (channel is not null) Rejection(check.RejectsExpr, channel);
-                        else Target(check.RejectsExpr);
+                        Target(check.RejectsExpr);
                     }
                     foreach (var update in arrow.WithUpdates)
                     {
@@ -596,6 +603,10 @@ internal sealed partial class Typer
                     }
                 }
             }
+            if (FactChannel(group) is { } channel)
+                foreach (var payload in TransitionRejections.FactPayloads(group))
+                    if (!TransitionRejections.ReadsAValue(payload, _typed))
+                        Slot(payload, channel);
         }
         // A claim block's rows (#744) call the transition as a verify row
         // does, over its bindings; its `where` is a Boolean.
@@ -655,7 +666,7 @@ internal sealed partial class Typer
                     Source(from, TransitionFacts.FromStatePosition(name));
                 }
                 Expectation(assertion.Expected, state is not null && transitions.TargetField is null ? state : owner,
-                    group?.Rejects is { } rejects ? _analysis.BindType(rejects) : null,
+                    group is null ? null : FactChannel(group),
                     expectedSource: TransitionFacts.ExpectedValuePosition(name));
                 continue;
             }
