@@ -105,6 +105,9 @@
 1408-transition-forall-owner-shape
 1408-transition-forall-owner-union
 1408-transition-rejection-channel
+1425-container-base
+1425-container-raw
+1425-container-sibling
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias

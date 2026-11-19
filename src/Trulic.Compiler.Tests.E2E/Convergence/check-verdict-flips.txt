@@ -282,3 +282,6 @@
 - probe:651-nested-it-on-a-wrapped-subject	Warning TRULIC2077 32:6 # #1359: the legal handling match closes success and rejection coverage
 - probe:990-alias-bound-payload-literal	Warning TRULIC2077 25:10 # #1359: incomplete variant coverage is a locked error
 + probe:990-alias-bound-payload-literal	Error TRULIC2077 25:10 # #1359: incomplete variant coverage is a locked error
++ probe:1425-container-base	Error TRULIC2094 7:11 # #1425: new probe records refusal against the true container base
++ probe:1425-container-raw	Error TRULIC2094 7:11 # #1425: new probe records the raw element boundary
++ probe:1425-container-sibling	Error TRULIC2093 7:11 # #1425: new probe records the sibling element boundary

@@ -71,10 +71,11 @@ public static class AliasMixingAnalyzer
         analysis.Typed.TryGetType(node, out var type) ? type : ExpressionTypes.BoundTypeOf(node, scope, analysis);
 
     private static string DisplayName(BoundType type, AstNode site, ModuleAnalysis analysis) =>
-        ExpressionTypes.NameHere(type, site, analysis)
+        (ExpressionTypes.NameHere(type, site, analysis)
         ?? (type.Identity is BoundTypeIdentity.Declared declared
             ? $"{declared.ModuleName}.{declared.Name}"
-            : type.Type.Name);
+            : type.Type.Name))
+        + (type.TypeArguments.Count == 0 ? "" : "<" + string.Join(", ", type.TypeArguments.Select(argument => DisplayName(argument, site, analysis))) + ">");
 
     private static bool TakesTheOtherSide(AstNode operand) =>
         operand is ListExpr or SomeExpr
@@ -138,9 +139,9 @@ public static class AliasMixingAnalyzer
             && OperandType(comparison.Left, scope, analysis) is { } left
             && OperandType(comparison.Right, scope, analysis) is { } right
             && left.Identity != right.Identity
-            && (IsAlias(left, analysis) || IsAlias(right, analysis)))
+            && (IsAlias(left, analysis) || IsAlias(right, analysis))
+            && JudgeComparison(comparison, left, right, inside: false, analysis, diagnostics))
         {
-            JudgeComparison(comparison, left, right, inside: false, analysis, diagnostics);
             return;
         }
 
