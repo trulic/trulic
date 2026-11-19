@@ -33,9 +33,10 @@ check's own text renders as before. `referenceIndex` reads each type name in
 the module that writes it, where 0.40 read a name two modules declare as the
 module listed last: a type case a fact's head or an arrow's source names is
 read in its union's module. It lists a group of facts' error by its declaring
-module, and a function's rejection channel by the error it names, so a
-qualified or member channel (`rejects L.E.Low`), which 0.40 left out, has its
-entry.
+module, and a function's rejection channel by the owner it names, an error
+or an alias's or a record's rejections. A qualified or member channel
+(`rejects L.E.Low`), which 0.40 left out, has its entry, and a channel that
+names an alias's rejection (`rejects Neg`) lists that alias.
 
 - `handles[].rejects`: description changed.
 

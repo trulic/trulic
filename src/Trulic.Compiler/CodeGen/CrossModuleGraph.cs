@@ -88,10 +88,12 @@ internal static class CrossModuleGraph
             // A function's channel may be written behind a module qualifier
             // (`rejects L.E`, `rejects L.E.Low`), so it is read through the
             // owner it names in this module (RejectionChannels), not by its
-            // spelling.
-            var domains = RejectionScope.For(module, modules).Domains;
-            foreach (var function in module.Declarations.OfType<FunctionDecl>())
-                foreach (var channel in RejectionChannels.Of(function, domains).Entries)
+            // spelling: an error, or an alias's or a record's rejections. The
+            // scope is built only for a module whose functions name a channel.
+            var rejecting = module.Declarations.OfType<FunctionDecl>().Where(function => function.Rejects is not null).ToList();
+            var domains = rejecting.Count == 0 ? null : RejectionScope.For(module, modules).Domains;
+            foreach (var function in rejecting)
+                foreach (var channel in RejectionChannels.Of(function, domains!).Entries)
                     if (channel.Group is { DeclaringModule: { } declaring } owner && moduleLookup.ContainsKey(declaring))
                         Add(declaring, owner.Name, module.Name);
             // A group's error is the one its first check rejects with, which

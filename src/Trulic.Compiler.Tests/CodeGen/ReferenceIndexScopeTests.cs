@@ -13,7 +13,8 @@ namespace Trulic.Compiler.Tests.CodeGen;
 /// module's type even where the referrer imports no type of the name, imports
 /// another, or declares its own (AQ-R5). A function's rejection channel names
 /// the error its owner resolves to, written bare or behind a module qualifier,
-/// as a whole error or a member (AQ-R6).
+/// as a whole error or a member, or an alias's rejection, which names the
+/// alias (AQ-R6, AQ-R7).
 /// </summary>
 public class ReferenceIndexScopeTests
 {
@@ -97,6 +98,30 @@ public class ReferenceIndexScopeTests
             Assert.DoesNotContain(SemanticAnalyzer.Analyze(modules).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
 
             Assert.Equal(["P.Lib.E <- P.App"], Edges(modules));
+        }
+    }
+
+    /// <summary>
+    /// A channel that names an alias's own rejection, bare (<c>rejects Neg</c>)
+    /// or under the alias (<c>rejects Amount.Neg</c>), names the alias, which
+    /// declares it, in each module order.
+    /// </summary>
+    [Theory]
+    [InlineData("Neg")]
+    [InlineData("Amount.Neg")]
+    public void ARejectionChannel_NamesTheAliasWhoseRejectionItNames(string channel)
+    {
+        const string library = "module P.Lib\n\ntype Amount: Integer\n  check value > 0 rejects Neg\n"
+            + "  verify \"a\" {\n    (1) == 1\n    (0) rejects Neg\n  }\n";
+        var app = $"module P.App\n\nimport P.Lib\n\npure F(n: Integer): Integer\n  rejects {channel}\n"
+            + $"  check n > 0 rejects {channel}\n  verify \"f\" {{\n    (1) == 1\n    (0) rejects {channel}\n  }}\n"
+            + "{\n  return n;\n}\n";
+        foreach (var order in new[] { new[] { library, app }, [app, library] })
+        {
+            var modules = order.Select(TrulicParser.Parse).ToList();
+            Assert.DoesNotContain(SemanticAnalyzer.Analyze(modules).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+
+            Assert.Equal(["P.Lib.Amount <- P.App"], Edges(modules));
         }
     }
 
