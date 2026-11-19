@@ -79,12 +79,21 @@ internal static class CrossModuleGraph
 
         foreach (var module in modules)
         {
-            UnionDecl? UnionNamed(string name) => TransitionOwnership.UnionNamed(module, name, moduleLookup)?.Union;
-            foreach (var name in CollectReferencedTypeNames(module, scope, UnionNamed).Distinct(StringComparer.Ordinal))
+            (ModuleDecl Module, UnionDecl Union)? UnionNamed(string name) => TransitionOwnership.UnionNamed(module, name, moduleLookup);
+            foreach (var written in CollectReferencedTypeNames(module, scope, UnionNamed).Distinct())
                 // A built-in type, an unknown name or a generic parameter
                 // resolves to no module.
-                if (VariantDomains.VisibleTypeDeclaringModule(module, name, moduleLookup) is { } defining)
-                    Add(defining.Name, name, module.Name);
+                if (VariantDomains.VisibleTypeDeclaringModule(written.In ?? module, written.Name, moduleLookup) is { } defining)
+                    Add(defining.Name, written.Name, module.Name);
+            // A function's channel may be written behind a module qualifier
+            // (`rejects L.E`, `rejects L.E.Low`), so it is read through the
+            // owner it names in this module (RejectionChannels), not by its
+            // spelling.
+            var domains = RejectionScope.For(module, modules).Domains;
+            foreach (var function in module.Declarations.OfType<FunctionDecl>())
+                foreach (var channel in RejectionChannels.Of(function, domains).Entries)
+                    if (channel.Group is { DeclaringModule: { } declaring } owner && moduleLookup.ContainsKey(declaring))
+                        Add(declaring, owner.Name, module.Name);
             // A group's error is the one its first check rejects with, which
             // a check that reads a value names by no type.
             if (factErrorOf is not null)
@@ -103,13 +112,19 @@ internal static class CrossModuleGraph
             .ToList();
     }
 
+    /// <summary>A type name a module's declarations reference, with the
+    /// module it is written in: null for the referring module itself, or the
+    /// module that declares a union whose type case the referrer names.</summary>
+    private readonly record struct Written(string Name, ModuleDecl? In);
+
     /// <summary>Enumerate every type-name token referenced by a module's
-    /// declarations. Generic arguments are flattened
-    /// (<c>List&lt;Order&gt;</c> yields both <c>List</c> and <c>Order</c>),
-    /// so downstream resolution can drop built-ins and generic containers
-    /// without extra logic here.</summary>
-    private static IEnumerable<string> CollectReferencedTypeNames(
-        ModuleDecl module, VariantDomains.InjectionScope scope, Func<string, UnionDecl?> unionNamed)
+    /// declarations, a function's rejection channels apart, which
+    /// <see cref="Build"/> reads through their owner. Generic arguments are
+    /// flattened (<c>List&lt;Order&gt;</c> yields both <c>List</c> and
+    /// <c>Order</c>), so downstream resolution can drop built-ins and generic
+    /// containers without extra logic here.</summary>
+    private static IEnumerable<Written> CollectReferencedTypeNames(
+        ModuleDecl module, VariantDomains.InjectionScope scope, Func<string, (ModuleDecl Module, UnionDecl Union)?> unionNamed)
     {
         foreach (var decl in module.Declarations)
         {
@@ -118,20 +133,20 @@ internal static class CrossModuleGraph
             if (decl is UnionDecl union)
             {
                 foreach (var typeCase in union.TypeCases)
-                    foreach (var n in FlattenTypeRef(typeCase)) yield return n;
+                    foreach (var n in Names(typeCase)) yield return n;
                 if (union.Transitions is { } graph)
-                    foreach (var n in CollectFromTransitions(graph.Entries, graph.Handles, union, unionNamed)) yield return n;
+                    foreach (var n in CollectFromTransitions(graph.Entries, graph.Handles, (module, union), unionNamed)) yield return n;
             }
             switch (decl)
             {
                 case TypeAliasDecl t:
-                    foreach (var n in FlattenTypeRef(t.BaseType)) yield return n;
+                    foreach (var n in Names(t.BaseType)) yield return n;
                     foreach (var check in t.Checks)
-                        if (RejectedErrorOwner(check.RejectsExpr) is { } owner) yield return owner;
+                        if (RejectedErrorOwner(check.RejectsExpr) is { } owner) yield return new Written(owner, null);
                     break;
                 case TraitDecl tr:
                     foreach (var f in tr.Fields)
-                        foreach (var n in FlattenTypeRef(f.Type)) yield return n;
+                        foreach (var n in Names(f.Type)) yield return n;
                     break;
                 // Union / error payload references walk the EFFECTIVE domain
                 // (#613 owner); injected variants only add built-in payload
@@ -140,7 +155,7 @@ internal static class CrossModuleGraph
                     when VariantDomains.DomainOf(module.Name, decl, scope) is { } domain:
                     foreach (var v in domain.EffectiveVariants)
                         foreach (var f in v.Fields)
-                            foreach (var n in FlattenTypeRef(f.Type)) yield return n;
+                            foreach (var n in Names(f.Type)) yield return n;
                     break;
                 case ShapeDecl s:
                     foreach (var n in CollectFromShapeOrEntity(s.Fields, s.TraitImpls, s.ImplementBlocks,
@@ -154,10 +169,8 @@ internal static class CrossModuleGraph
                     break;
                 case FunctionDecl f:
                     foreach (var p in f.Params)
-                        foreach (var n in FlattenTypeRef(p.Type)) yield return n;
-                    foreach (var n in FlattenTypeRef(f.ReturnType)) yield return n;
-                    foreach (var channel in f.RejectsChannels)
-                        foreach (var n in FlattenTypeRef(channel)) yield return n;
+                        foreach (var n in Names(p.Type)) yield return n;
+                    foreach (var n in Names(f.ReturnType)) yield return n;
                     break;
             }
         }
@@ -179,21 +192,21 @@ internal static class CrossModuleGraph
     /// other inputs it takes the block's lists, not the block: this helper
     /// lowers a shape and an entity alike, and a node parameter would make it
     /// a co-lowered witness of the two (CoLoweredKindConvergenceTests).</summary>
-    private static IEnumerable<string> CollectFromShapeOrEntity(
+    private static IEnumerable<Written> CollectFromShapeOrEntity(
         IReadOnlyList<FieldDecl> fields,
         IReadOnlyList<TypeRef> traitImpls,
         IReadOnlyList<ImplementBlock> implementBlocks,
         IReadOnlyList<TransitionEntry> entries,
         IReadOnlyList<HandlesGroup> handles,
         string? targetField,
-        Func<string, UnionDecl?> unionNamed)
+        Func<string, (ModuleDecl Module, UnionDecl Union)?> unionNamed)
     {
         foreach (var f in fields)
-            foreach (var n in FlattenTypeRef(f.Type)) yield return n;
+            foreach (var n in Names(f.Type)) yield return n;
         foreach (var t in traitImpls)
-            foreach (var n in FlattenTypeRef(t)) yield return n;
+            foreach (var n in Names(t)) yield return n;
         foreach (var b in implementBlocks)
-            yield return b.TraitName;
+            yield return new Written(b.TraitName, null);
         var states = fields.FirstOrDefault(f => f.Name == targetField) is { } target
             ? unionNamed(target.Type.Name)
             : null;
@@ -207,45 +220,48 @@ internal static class CrossModuleGraph
     /// events a read model folds (the reference a retired <c>projection</c>
     /// carried); a type case a fact's head names, of the
     /// group's union; and a type case an arrow's source names, of the block's
-    /// state union (<paramref name="states"/>), with its type arguments. A
+    /// state union (<paramref name="states"/>), with its type arguments,
+    /// each read in the union's module, which wrote it. A
     /// decorating block's transitions and arrows taken from its union
     /// (<see cref="TransitionEntry.LentFrom"/>,
     /// <see cref="TransitionArrow.Inherited"/>) are the union's module's
     /// references, not the block's.
     /// </summary>
-    private static IEnumerable<string> CollectFromTransitions(
+    private static IEnumerable<Written> CollectFromTransitions(
         IReadOnlyList<TransitionEntry> entries,
         IReadOnlyList<HandlesGroup> handles,
-        UnionDecl? states,
-        Func<string, UnionDecl?> unionNamed)
+        (ModuleDecl Module, UnionDecl Union)? states,
+        Func<string, (ModuleDecl Module, UnionDecl Union)?> unionNamed)
     {
         foreach (var entry in entries.Where(e => e.LentFrom is null))
         {
             foreach (var p in entry.Params)
-                foreach (var n in FlattenTypeRef(p.Type)) yield return n;
+                foreach (var n in Names(p.Type)) yield return n;
             foreach (var n in SourceTypeCases(entry.Arrows, states)) yield return n;
         }
         foreach (var group in handles)
         {
-            foreach (var n in FlattenTypeRef(group.Union)) yield return n;
+            foreach (var n in Names(group.Union)) yield return n;
             var events = unionNamed(group.Union.Name);
             foreach (var fact in group.Facts)
             {
-                if (TypeCaseNamed(events, fact.Name) is { } typeCase)
-                    foreach (var n in FlattenTypeRef(typeCase)) yield return n;
+                if (TypeCaseNamed(events?.Union, fact.Name) is { } typeCase)
+                    foreach (var n in Names(typeCase, events!.Value.Module)) yield return n;
                 foreach (var n in SourceTypeCases(fact.Arrows, states)) yield return n;
             }
         }
     }
 
     /// <summary>The type cases of <paramref name="states"/> the sources of
-    /// <paramref name="arrows"/> name, the block's own arrows only.</summary>
-    private static IEnumerable<string> SourceTypeCases(IReadOnlyList<TransitionArrow> arrows, UnionDecl? states) =>
+    /// <paramref name="arrows"/> name, the block's own arrows only, each in
+    /// the union's module.</summary>
+    private static IEnumerable<Written> SourceTypeCases(
+        IReadOnlyList<TransitionArrow> arrows, (ModuleDecl Module, UnionDecl Union)? states) =>
         arrows.Where(arrow => !arrow.Inherited)
             .SelectMany(arrow => arrow.SourceVariants)
-            .Select(name => TypeCaseNamed(states, name))
+            .Select(name => TypeCaseNamed(states?.Union, name))
             .OfType<TypeRef>()
-            .SelectMany(FlattenTypeRef);
+            .SelectMany(typeCase => Names(typeCase, states!.Value.Module));
 
     /// <summary>The type case of <paramref name="union"/> a head or a source
     /// names by its type (<see cref="UnionCases.NameOf"/>), or null.</summary>
@@ -262,6 +278,11 @@ internal static class CrossModuleGraph
         QualifiedIdentifierExpr { Parts.Count: >= 2 } path => path.Parts[^2],
         _ => null,
     };
+
+    /// <summary>The names <paramref name="type"/> writes, read in
+    /// <paramref name="writtenIn"/>, or in the referring module when null.</summary>
+    private static IEnumerable<Written> Names(TypeRef type, ModuleDecl? writtenIn = null) =>
+        FlattenTypeRef(type).Select(name => new Written(name, writtenIn));
 
     private static IEnumerable<string> FlattenTypeRef(TypeRef type)
     {
