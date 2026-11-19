@@ -2873,8 +2873,6 @@ internal sealed partial class Typer
             _ => null,
         };
 
-        /// <summary>A literal, a negated one, or an option of one: a value
-        /// whose spelling its slot reads.</summary>
         /// <summary>
         /// Every node a <c>map</c> callback's result flows through, as
         /// <see cref="ResultFlow.Results"/> reads it: each branch and its
@@ -2914,6 +2912,8 @@ internal sealed partial class Typer
                 RecordMappedResults(body);
         }
 
+        /// <summary>A literal, a negated one, or an option of one: a value
+        /// whose spelling its slot reads.</summary>
         private static bool LiteralShaped(AstNode node) => node switch
         {
             LiteralExpr => true,
