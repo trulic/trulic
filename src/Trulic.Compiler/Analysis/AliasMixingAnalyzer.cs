@@ -347,8 +347,7 @@ public static class AliasMixingAnalyzer
                 DiagnosticSeverity.Error,
                 comparison.Location)
             {
-                Help = $"build the operand from a `{target}` value, or unwrap explicitly (`.Value`) and " +
-                       $"re-validate through `{target}`",
+                Help = BuilderValidationHelp(sourceAlias),
             });
             return true;
         }
@@ -363,8 +362,7 @@ public static class AliasMixingAnalyzer
                 DiagnosticSeverity.Error,
                 comparison.Location)
             {
-                Help = $"build the operand from a `{target}` value, or unwrap the other operand explicitly " +
-                       $"(`.Value`) to compare raw `{source}` values",
+                Help = BuilderValidationHelp(sourceAlias),
             });
             return true;
         }
@@ -388,6 +386,11 @@ public static class AliasMixingAnalyzer
         }
         return false;
     }
+
+    private static string BuilderValidationHelp(bool sourceAlias) =>
+        "use a value of the expected alias, or "
+        + (sourceAlias ? "unwrap and revalidate" : "validate")
+        + " the source value for that alias";
 
     /// <summary>
     /// An operand as the lattice reads it: its declared <see cref="Type"/>,
@@ -507,8 +510,7 @@ public static class AliasMixingAnalyzer
                 DiagnosticSeverity.Error,
                 call.Arguments[i].Location)
             {
-                Help = $"pass a `{paramType}` value, or unwrap explicitly (`.Value`) and " +
-                       $"re-validate through `{paramType}` at the boundary",
+                Help = "pass a value of the parameter's alias, or unwrap and revalidate the argument for that alias",
             });
         }
     }
