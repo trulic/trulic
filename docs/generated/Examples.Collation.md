@@ -10,7 +10,9 @@
 
 ## Functions
 
-### `contextual SortNames(names: List<String>): List<String>`
+<a id="/declarations/function/536f72744e616d6573"></a>
+
+### `contextual SortNames`(names: `List<String>`): `List<String>`
 
 Sorts names through the order supplied for this invocation.
 

@@ -4,11 +4,15 @@
 
 ## Functions
 
-### `pure Detected(status: String): Boolean`
+<a id="/declarations/function/4465746563746564"></a>
+
+### `pure Detected`(status: `String`): `Boolean`
 
 Whether a status contributes to the detected count.
 
 **Rule:** `status == "Killed" || status == "Timeout"`
+
+**Called by Trulic functions:** [Trulic.BuildTools.MutationReportPolicy.Scored](Trulic.BuildTools.MutationReportPolicy.md#/declarations/function/53636f726564)
 
 **Verified behaviors:**
 
@@ -25,11 +29,17 @@ Whether a status contributes to the detected count.
 
 **Mutation:** 3 variants · 3 by rows
 
-### `pure Scored(status: String): Boolean`
+<a id="/declarations/function/53636f726564"></a>
+
+### `pure Scored`(status: `String`): `Boolean`
 
 Whether a status contributes to the score denominator.
 
 **Rule:** `Detected(status) || status == "Survived" || status == "NoCoverage"`
+
+**Calls:** [Trulic.BuildTools.MutationReportPolicy.Detected](Trulic.BuildTools.MutationReportPolicy.md#/declarations/function/4465746563746564)
+
+**Called by Trulic functions:** [Trulic.BuildTools.MutationReportPolicy.Complete](Trulic.BuildTools.MutationReportPolicy.md#/declarations/function/436f6d706c657465)
 
 **Verified behaviors:**
 
@@ -46,7 +56,9 @@ Whether a status contributes to the score denominator.
 
 **Mutation:** 4 variants · 4 by rows
 
-### `pure MatrixComplete(result: String): Boolean`
+<a id="/declarations/function/4d6174726978436f6d706c657465"></a>
+
+### `pure MatrixComplete`(result: `String`): `Boolean`
 
 The matrix result must positively establish success.
 
@@ -65,7 +77,9 @@ The matrix result must positively establish success.
 
 **Mutation:** 1 variants · 1 by rows
 
-### `pure FloorFault(faults: Integer, score: Rational, floor: Rational): Boolean`
+<a id="/declarations/function/466c6f6f724661756c74"></a>
+
+### `pure FloorFault`(faults: `Integer`, score: `Rational`, floor: `Rational`): `Boolean`
 
 The floor applies only after all completeness faults have been collected.
 
@@ -83,7 +97,9 @@ The floor applies only after all completeness faults have been collected.
 
 **Mutation:** 4 variants · 4 by rows
 
-### `pure MayWrite(faults: Integer): Boolean`
+<a id="/declarations/function/4d61795772697465"></a>
+
+### `pure MayWrite`(faults: `Integer`): `Boolean`
 
 Only an aggregate without faults may rewrite the publication surface.
 
@@ -100,9 +116,13 @@ Only an aggregate without faults may rewrite the publication surface.
 
 **Mutation:** 1 variants · 1 by rows
 
-### `pure Complete(status: String): Boolean`
+<a id="/declarations/function/436f6d706c657465"></a>
+
+### `pure Complete`(status: `String`): `Boolean`
 
 **Rule:** `Scored(status) || status == "CompileError" || status == "Ignored"`
+
+**Calls:** [Trulic.BuildTools.MutationReportPolicy.Scored](Trulic.BuildTools.MutationReportPolicy.md#/declarations/function/53636f726564)
 
 **Verified behaviors:**
 
@@ -120,9 +140,13 @@ Only an aggregate without faults may rewrite the publication surface.
 
 **Mutation:** 4 variants · 4 by rows
 
-### `pure ReportFault(known: Boolean, mutants: Integer, scored: Integer): String`
+<a id="/declarations/function/5265706f72744661756c74"></a>
+
+### `pure ReportFault`(known: `Boolean`, mutants: `Integer`, scored: `Integer`): `String`
 
 **Rule:** `if (mutants == 0) { "empty" } else { if (!known) { "incomplete" } else { if (!ReportComplete(known, scored)) { "unscored" } else { "" } } }`
+
+**Calls:** [Trulic.BuildTools.MutationReportPolicy.ReportComplete](Trulic.BuildTools.MutationReportPolicy.md#/declarations/function/5265706f7274436f6d706c657465)
 
 **Verified behaviors:**
 
@@ -137,9 +161,15 @@ Only an aggregate without faults may rewrite the publication surface.
 
 **Mutation:** 4 variants · 4 by rows
 
-### `pure ReportComplete(known: Boolean, scored: Integer): Boolean`
+<a id="/declarations/function/5265706f7274436f6d706c657465"></a>
+
+### `pure ReportComplete`(known: `Boolean`, scored: `Integer`): `Boolean`
 
 **Rule:** `known && HasScore(scored)`
+
+**Calls:** [Trulic.BuildTools.MutationReportPolicy.HasScore](Trulic.BuildTools.MutationReportPolicy.md#/declarations/function/48617353636f7265)
+
+**Called by Trulic functions:** [Trulic.BuildTools.MutationReportPolicy.ReportFault](Trulic.BuildTools.MutationReportPolicy.md#/declarations/function/5265706f72744661756c74)
 
 **Verified behaviors:**
 
@@ -152,7 +182,9 @@ Only an aggregate without faults may rewrite the publication surface.
 
 **Mutation:** 1 variants · 1 by rows
 
-### `pure MarkerValid(matched: Boolean, starts: Integer, ends: Integer): Boolean`
+<a id="/declarations/function/4d61726b657256616c6964"></a>
+
+### `pure MarkerValid`(matched: `Boolean`, starts: `Integer`, ends: `Integer`): `Boolean`
 
 **Rule:** `matched && starts == 1 && ends == 1`
 
@@ -168,7 +200,9 @@ Only an aggregate without faults may rewrite the publication surface.
 
 **Mutation:** 5 variants · 4 by rows · 1 equivalent (Z3)
 
-### `pure ShardsComplete(actual: Integer, expected: Integer, reports: Integer, namesMatch: Boolean): Boolean`
+<a id="/declarations/function/536861726473436f6d706c657465"></a>
+
+### `pure ShardsComplete`(actual: `Integer`, expected: `Integer`, reports: `Integer`, namesMatch: `Boolean`): `Boolean`
 
 **Rule:** `actual == expected && reports == expected && namesMatch`
 
@@ -186,9 +220,13 @@ Only an aggregate without faults may rewrite the publication surface.
 
 **Mutation:** 6 variants · 4 by rows · 2 equivalent (Z3)
 
-### `pure HasScore(scored: Integer): Boolean`
+<a id="/declarations/function/48617353636f7265"></a>
+
+### `pure HasScore`(scored: `Integer`): `Boolean`
 
 **Rule:** `scored > 0`
+
+**Called by Trulic functions:** [Trulic.BuildTools.MutationReportPolicy.ReportComplete](Trulic.BuildTools.MutationReportPolicy.md#/declarations/function/5265706f7274436f6d706c657465)
 
 **Verified behaviors:**
 
@@ -200,7 +238,9 @@ Only an aggregate without faults may rewrite the publication surface.
 
 **Mutation:** 1 variants · 1 by rows
 
-### `pure MarkersComplete(absent: Integer): Boolean`
+<a id="/declarations/function/4d61726b657273436f6d706c657465"></a>
+
+### `pure MarkersComplete`(absent: `Integer`): `Boolean`
 
 **Rule:** `absent == 0`
 
@@ -214,7 +254,9 @@ Only an aggregate without faults may rewrite the publication surface.
 
 **Mutation:** 1 variants · 1 by rows
 
-### `pure Badge(score: Rational): String`
+<a id="/declarations/function/4261646765"></a>
+
+### `pure Badge`(score: `Rational`): `String`
 
 **Rule:** `if (score < 50.0) { "red" } else { if (score < 60.0) { "orange" } else { if (score < 70.0) { "yellow" } else { if (score < 80.0) { "yellowgreen" } else { "brightgreen" } } } }`
 
@@ -231,7 +273,9 @@ Only an aggregate without faults may rewrite the publication surface.
 
 **Mutation:** 4 variants · 4 by rows
 
-### `pure Overlaps(start: Integer, end: Integer, otherStart: Integer, otherEnd: Integer): Boolean`
+<a id="/declarations/function/4f7665726c617073"></a>
+
+### `pure Overlaps`(start: `Integer`, end: `Integer`, otherStart: `Integer`, otherEnd: `Integer`): `Boolean`
 
 **Rule:** `start < otherEnd && otherStart < end`
 
@@ -248,7 +292,9 @@ Only an aggregate without faults may rewrite the publication surface.
 
 **Mutation:** 6 variants · 6 by rows
 
-### `pure TargetMet(score: Rational, target: Rational): Boolean`
+<a id="/declarations/function/5461726765744d6574"></a>
+
+### `pure TargetMet`(score: `Rational`, target: `Rational`): `Boolean`
 
 **Rule:** `score >= target`
 
@@ -263,7 +309,9 @@ Only an aggregate without faults may rewrite the publication surface.
 
 **Mutation:** 2 variants · 2 by rows
 
-### `pure Score(detected: Integer, scored: Integer): Option<Rational>`
+<a id="/declarations/function/53636f7265"></a>
+
+### `pure Score`(detected: `Integer`, scored: `Integer`): `Option<Rational>`
 
 An absent denominator is missing evidence, distinct from a measured zero score.
 
@@ -282,7 +330,9 @@ An absent denominator is missing evidence, distinct from a measured zero score.
 
 **Mutation:** 4 variants · 3 by rows · 1 by analysis
 
-### `pure SummaryPercentage(score: Rational): Rational`
+<a id="/declarations/function/53756d6d61727950657263656e74616765"></a>
+
+### `pure SummaryPercentage`(score: `Rational`): `Rational`
 
 **Rule:** `score rounded HalfEven to 2`
 
@@ -297,7 +347,9 @@ An absent denominator is missing evidence, distinct from a measured zero score.
 
 **Mutation:** 3 variants · 3 by rows
 
-### `pure BadgePercentage(score: Rational): Rational`
+<a id="/declarations/function/426164676550657263656e74616765"></a>
+
+### `pure BadgePercentage`(score: `Rational`): `Rational`
 
 **Rule:** `score rounded HalfEven to 1`
 
@@ -314,7 +366,9 @@ An absent denominator is missing evidence, distinct from a measured zero score.
 
 **Mutation:** 3 variants · 3 by rows
 
-### `pure WholePercentage(score: Rational): Rational`
+<a id="/declarations/function/57686f6c6550657263656e74616765"></a>
+
+### `pure WholePercentage`(score: `Rational`): `Rational`
 
 **Rule:** `score rounded HalfEven to 0`
 

@@ -19,12 +19,16 @@
 
 ## Functions
 
-### `pure Placeholder(): String`
+<a id="/declarations/function/506c616365686f6c646572"></a>
+
+### `pure Placeholder`(): `String`
 
 The placeholder row a reporting feed uses for everything it could not
 attribute. It is not a media channel, so it never ranks.
 
 **Rule:** `"long tail"`
+
+**Called by Trulic functions:** [Examples.GroupAndRank.Counts](Examples.GroupAndRank.md#/declarations/function/436f756e7473)
 
 **Verified behaviors:**
 
@@ -35,7 +39,9 @@ attribute. It is not a media channel, so it never ranks.
 
 **Mutation:** no variants
 
-### `pure Row(media: String, impressions: Integer): MediaImpression`
+<a id="/declarations/function/526f77"></a>
+
+### `pure Row`(media: `String`, impressions: `Integer`): [MediaImpression](Examples.GroupAndRank.md#/declarations/shape/4d65646961496d7072657373696f6e)
 
 A row, built from the two fields the ranking reads. Keeps the verify rows
 below short enough to read as claims rather than as construction.
@@ -51,7 +57,9 @@ below short enough to read as claims rather than as construction.
 
 **Mutation:** no variants
 
-### `pure GroupingKey(row: MediaImpression): String`
+<a id="/declarations/function/47726f7570696e674b6579"></a>
+
+### `pure GroupingKey`(row: [MediaImpression](Examples.GroupAndRank.md#/declarations/shape/4d65646961496d7072657373696f6e)): `String`
 
 The grouping key: the media name, case-folded under an explicit locale so
 two spellings of one channel merge.
@@ -60,6 +68,8 @@ The fold is INSIDE the rule because it IS the key. A host cannot pre-fold
 it without already knowing how the rule groups.
 
 **Rule:** `row.Media.toLower(Locale.Invariant)`
+
+**Called by Trulic functions:** [Examples.GroupAndRank.Accumulate](Examples.GroupAndRank.md#/declarations/function/416363756d756c617465), [Examples.GroupAndRank.Counts](Examples.GroupAndRank.md#/declarations/function/436f756e7473)
 
 **Verified behaviors:**
 
@@ -71,12 +81,18 @@ it without already knowing how the rule groups.
 
 **Mutation:** no variants
 
-### `pure Counts(row: MediaImpression): Boolean`
+<a id="/declarations/function/436f756e7473"></a>
+
+### `pure Counts`(row: [MediaImpression](Examples.GroupAndRank.md#/declarations/shape/4d65646961496d7072657373696f6e)): `Boolean`
 
 Whether a row counts toward the ranking: it must carry impressions, and it
 must not be the placeholder.
 
 **Rule:** `row.Impressions > 0 && GroupingKey(row) != Placeholder()`
+
+**Calls:** [Examples.GroupAndRank.GroupingKey](Examples.GroupAndRank.md#/declarations/function/47726f7570696e674b6579), [Examples.GroupAndRank.Placeholder](Examples.GroupAndRank.md#/declarations/function/506c616365686f6c646572)
+
+**Called by Trulic functions:** [Examples.GroupAndRank.Totals](Examples.GroupAndRank.md#/declarations/function/546f74616c73)
 
 **Verified behaviors:**
 
@@ -91,7 +107,9 @@ must not be the placeholder.
 
 **Mutation:** 3 variants · 3 by rows
 
-### `pure TotalFor(totals: Map<String, Integer>, key: String): Integer`
+<a id="/declarations/function/546f74616c466f72"></a>
+
+### `pure TotalFor`(totals: `Map<String, Integer>`, key: `String`): `Integer`
 
 A key's running total, or zero when the key is not yet present.
 
@@ -104,6 +122,8 @@ A key's running total, or zero when the key is not yet present.
 | `Some(total)` | `total` | ["adds to the key's running total", row 1](Examples.GroupAndRank.md#/functions/Accumulate/verify/1/row/1), ["ranks descending and cuts to the top n", row 1](Examples.GroupAndRank.md#/functions/TopMedia/verify/1/row/1), ["a present key reads its total", row 1](Examples.GroupAndRank.md#/functions/TotalFor/verify/2/row/1), ["sums the two spellings into one entry", row 1](Examples.GroupAndRank.md#/functions/Totals/verify/1/row/1) |
 | `None` | `0` | ["a cut at zero keeps nothing", row 1](Examples.GroupAndRank.md#/functions/TopMedia/verify/3/row/1), ["a cut past the end keeps everything", row 1](Examples.GroupAndRank.md#/functions/TopMedia/verify/2/row/1), ["ranks descending and cuts to the top n", row 1](Examples.GroupAndRank.md#/functions/TopMedia/verify/1/row/1), ["an absent key totals zero", row 1](Examples.GroupAndRank.md#/functions/TotalFor/verify/1/row/1), ["sums the two spellings into one entry", row 1](Examples.GroupAndRank.md#/functions/Totals/verify/1/row/1) |
 
+**Called by Trulic functions:** [Examples.GroupAndRank.Accumulate](Examples.GroupAndRank.md#/declarations/function/416363756d756c617465), [Examples.GroupAndRank.TopMedia](Examples.GroupAndRank.md#/declarations/function/546f704d65646961)
+
 **Verified behaviors:**
 
 - **an absent key totals zero** _[verified]_
@@ -115,11 +135,17 @@ A key's running total, or zero when the key is not yet present.
 
 **Mutation:** no variants
 
-### `pure Accumulate(acc: Map<String, Integer>, row: MediaImpression): Map<String, Integer>`
+<a id="/declarations/function/416363756d756c617465"></a>
+
+### `pure Accumulate`(acc: `Map<String, Integer>`, row: [MediaImpression](Examples.GroupAndRank.md#/declarations/shape/4d65646961496d7072657373696f6e)): `Map<String, Integer>`
 
 One row folded into the running totals.
 
 **Rule:** `acc.set(GroupingKey(row), TotalFor(acc, GroupingKey(row)) + row.Impressions)`
+
+**Calls:** [Examples.GroupAndRank.GroupingKey](Examples.GroupAndRank.md#/declarations/function/47726f7570696e674b6579), [Examples.GroupAndRank.TotalFor](Examples.GroupAndRank.md#/declarations/function/546f74616c466f72)
+
+**Called by Trulic functions:** [Examples.GroupAndRank.Totals](Examples.GroupAndRank.md#/declarations/function/546f74616c73)
 
 **Verified behaviors:**
 
@@ -130,7 +156,9 @@ One row folded into the running totals.
 
 **Mutation:** 1 variants · 1 by rows
 
-### `pure Totals(rows: List<MediaImpression>): Map<String, Integer>`
+<a id="/declarations/function/546f74616c73"></a>
+
+### `pure Totals`(rows: List\<[MediaImpression](Examples.GroupAndRank.md#/declarations/shape/4d65646961496d7072657373696f6e)\>): `Map<String, Integer>`
 
 Impressions summed per grouping key.
 
@@ -152,6 +180,10 @@ sharing one key order.
 
 </details>
 
+**Calls:** [Examples.GroupAndRank.Accumulate](Examples.GroupAndRank.md#/declarations/function/416363756d756c617465), [Examples.GroupAndRank.Counts](Examples.GroupAndRank.md#/declarations/function/436f756e7473)
+
+**Called by Trulic functions:** [Examples.GroupAndRank.TopMedia](Examples.GroupAndRank.md#/declarations/function/546f704d65646961)
+
 **Verified behaviors:**
 
 - **sums the two spellings into one entry** _[verified]_
@@ -163,7 +195,9 @@ sharing one key order.
 
 **Mutation:** no variants
 
-### `pure TopMedia(rows: List<MediaImpression>, n: Integer): List<String>`
+<a id="/declarations/function/546f704d65646961"></a>
+
+### `pure TopMedia`(rows: List\<[MediaImpression](Examples.GroupAndRank.md#/declarations/shape/4d65646961496d7072657373696f6e)\>, n: `Integer`): `List<String>`
 
 The top `n` media keys by impressions, best first.
 
@@ -187,6 +221,8 @@ than there are yields everything rather than a defect.
 
 </details>
 
+**Calls:** [Examples.GroupAndRank.TotalFor](Examples.GroupAndRank.md#/declarations/function/546f74616c466f72), [Examples.GroupAndRank.Totals](Examples.GroupAndRank.md#/declarations/function/546f74616c73)
+
 **Verified behaviors:**
 
 - **ranks descending and cuts to the top n** _[verified]_
@@ -201,6 +237,8 @@ than there are yields everything rather than a defect.
 **Mutation:** no variants
 
 ## Shapes
+
+<a id="/declarations/shape/4d65646961496d7072657373696f6e"></a>
 
 ### `MediaImpression`
 

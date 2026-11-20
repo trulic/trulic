@@ -1,5 +1,7 @@
 # Module: Examples.FunctionImports
 
+**Imports:** [Examples.Shared](Examples.Shared.md) as `Shared` { Clamp, ClampError }
+
 ## Rationale
 
 > Demonstrates cross-module function imports and the two call forms
@@ -11,13 +13,17 @@
 
 ## Functions
 
-### `pure BoundedValue(raw: Integer, lo: Integer, hi: Integer): Integer`
+<a id="/declarations/function/426f756e64656456616c7565"></a>
+
+### `pure BoundedValue`(raw: `Integer`, lo: `Integer`, hi: `Integer`): `Integer`
 
 Restricts a raw integer to a valid range using UFCS syntax.
 
-**Rejects:** `ClampError`
+**Rejects:** [ClampError](Examples.Shared.md#/declarations/error/436c616d704572726f72)
 
 **Rule:** `raw.Clamp(lo, hi)`
+
+**Calls:** [Examples.Shared.Clamp](Examples.Shared.md#/declarations/function/436c616d70)
 
 **Verified behaviors:**
 
@@ -36,13 +42,17 @@ Restricts a raw integer to a valid range using UFCS syntax.
 
 **Mutation:** 4 variants · 4 by rows
 
-### `pure BoundedValueQualified(raw: Integer, lo: Integer, hi: Integer): Integer`
+<a id="/declarations/function/426f756e64656456616c75655175616c6966696564"></a>
+
+### `pure BoundedValueQualified`(raw: `Integer`, lo: `Integer`, hi: `Integer`): `Integer`
 
 Same semantics using the qualified call form (module alias prefix).
 
-**Rejects:** `ClampError`
+**Rejects:** [ClampError](Examples.Shared.md#/declarations/error/436c616d704572726f72)
 
 **Rule:** `Shared.Clamp(raw, lo, hi)`
+
+**Calls:** [Examples.Shared.Clamp](Examples.Shared.md#/declarations/function/436c616d70)
 
 **Verified behaviors:**
 

@@ -12,7 +12,9 @@
 
 ## Functions
 
-### `contextual IsPastDeadline(deadline: Instant): Boolean`
+<a id="/declarations/function/497350617374446561646c696e65"></a>
+
+### `contextual IsPastDeadline`(deadline: `Instant`): `Boolean`
 
 Whether a moment is past a deadline. The first block leaves `Moment` to
 the canonical default the verification run supplies, which the module's

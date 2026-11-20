@@ -272,7 +272,7 @@ public class TransitionBecauseTests
         // The analysed module, whose decorating block holds the union's
         // transitions, is the one the build documents.
         var md = DocRender.Markdown(analysis.Modules[0], config: null, out _);
-        var orderPage = md[md.IndexOf("## Shapes\n\n### `Order`", StringComparison.Ordinal)..];
+        var orderPage = md[md.IndexOf("### `Order`", StringComparison.Ordinal)..];
         Assert.Contains(
             "**Transition rationale:**\n\n" +
             "- **Submit** — an order is checked before it is paid\n" +

@@ -1,0 +1,3 @@
+module Links.Use
+import Links.Conflict
+pure Read(h: Holder): Integer { return h.Value.V; }

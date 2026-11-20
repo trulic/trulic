@@ -39,7 +39,9 @@ public sealed class DocModulePageOrderTests
 
             ## Functions
 
-            ### `pure AmountDue(order: Order, discount: Rate): Money`
+            <a id="/declarations/function/416d6f756e74447565"></a>
+
+            ### `pure AmountDue`(order: [Order](Commerce.Orders.md#/declarations/entity/4f72646572), discount: [Rate](Commerce.Orders.md#/declarations/alias/52617465)): [Money](Commerce.Orders.md#/declarations/alias/4d6f6e6579)
 
             **Rule:** `order.Total * (1.0 - discount)`
 
@@ -54,7 +56,7 @@ public sealed class DocModulePageOrderTests
             .Select(heading => page.IndexOf(heading, StringComparison.Ordinal)).ToArray();
         Assert.All(details, at => Assert.True(at > functions));
         var sections = page[functions..details.Min()].Split("\n### ").Skip(1).ToArray();
-        Assert.Equal(new[] { "`pure AmountDue", "`contextual IsOverdue" }, sections.Select(s => s[..s.IndexOf('(')]));
+        Assert.Equal(new[] { "`pure AmountDue`", "`contextual IsOverdue`" }, sections.Select(s => s[..s.IndexOf('(')]));
         Assert.All(sections, section =>
         {
             var rule = section.IndexOf("**Rule:**", StringComparison.Ordinal);

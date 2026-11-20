@@ -1,5 +1,7 @@
 # Module: Examples.AdvancedPatterns
 
+**Imports:** [Examples.Shared](Examples.Shared.md)
+
 ## Rationale
 
 > This file keeps common advanced patterns in one place: contextual
@@ -9,7 +11,9 @@
 
 ## Functions
 
-### `pure AttachmentSize(a: Attachment): Integer`
+<a id="/declarations/function/4174746163686d656e7453697a65"></a>
+
+### `pure AttachmentSize`(a: [Attachment](Examples.AdvancedPatterns.md#/declarations/shape/4174746163686d656e74)): `Integer`
 
 **Rule:** `a.Content.Length`
 
@@ -22,7 +26,9 @@
 
 **Mutation:** no variants
 
-### `pure DiscountTier(amount: Money): String`
+<a id="/declarations/function/446973636f756e7454696572"></a>
+
+### `pure DiscountTier`(amount: [Money](Examples.Shared.md#/declarations/alias/4d6f6e6579)): `String`
 
 **Rule:** cases of `amount`
 
@@ -43,7 +49,9 @@
 
 **Mutation:** no variants
 
-### `contextual CreateAuditStamp(userId: UserId): String`
+<a id="/declarations/function/43726561746541756469745374616d70"></a>
+
+### `contextual CreateAuditStamp`(userId: [UserId](Examples.AdvancedPatterns.md#/declarations/alias/557365724964)): `String`
 
 **Uses capabilities:** `Moment`, `CauseId`
 
@@ -58,7 +66,9 @@
 
 **Mutation:** no variants
 
-### `pure FirstPage(products: List<Product>): Page<Product>`
+<a id="/declarations/function/466972737450616765"></a>
+
+### `pure FirstPage`(products: List\<[Product](Examples.AdvancedPatterns.md#/declarations/entity/50726f64756374)\>): [Page](Examples.AdvancedPatterns.md#/declarations/shape/50616765)\<[Product](Examples.AdvancedPatterns.md#/declarations/entity/50726f64756374)\>
 
 **Rule:**
 
@@ -82,6 +92,8 @@ Page<Product> {
 
 ## Types
 
+<a id="/declarations/alias/557365724964"></a>
+
 ### `UserId`
 
 **Base type:** `String`
@@ -102,6 +114,8 @@ Page<Product> {
 
 ## Shapes
 
+<a id="/declarations/shape/50616765"></a>
+
 ### `Page<T>`
 
 | Field | Type |
@@ -111,12 +125,16 @@ Page<Product> {
 | `PageSize` | `Integer` |
 | `TotalCount` | `Integer` |
 
+<a id="/declarations/shape/417069526573756c74"></a>
+
 ### `ApiResult<T>`
 
 | Field | Type |
 |-------|------|
 | `Data` | `Option<T>` |
 | `Message` | `String` |
+
+<a id="/declarations/shape/4174746163686d656e74"></a>
 
 ### `Attachment`
 
@@ -134,6 +152,8 @@ Content: [0x48, 0x69]  // Bytes
 
 ## Entities
 
+<a id="/declarations/entity/50726f64756374"></a>
+
 ### `Product`
 
 **Identity:** `ProductId`
@@ -150,14 +170,18 @@ ProductId: "11111111-1111-1111-1111-111111111111"
 Name: "Widget"
 ```
 
+<a id="/declarations/entity/437573746f6d6572"></a>
+
 ### `Customer`
 
 **Identity:** `Email`
 
 | Field | Type |
 |-------|------|
-| `Email` | `Email` |
+| `Email` | [Email](Examples.Shared.md#/declarations/alias/456d61696c) |
 | `Name` | `String` |
+
+<a id="/declarations/entity/456e726f6c6c6d656e74"></a>
 
 ### `Enrollment`
 

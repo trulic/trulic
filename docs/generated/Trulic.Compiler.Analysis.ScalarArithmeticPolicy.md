@@ -15,7 +15,9 @@
 
 ## Functions
 
-### `pure WidthOf(name: String): NumericWidth`
+<a id="/declarations/function/57696474684f66"></a>
+
+### `pure WidthOf`(name: `String`): [NumericWidth](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/union/4e756d657269635769647468)
 
 The width of a numeric scalar name, and the single owner of which names
 are numbers.
@@ -28,6 +30,8 @@ are numbers.
 | `"Decimal"` | `NumericWidth.Real` | ["numeric names", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/IsNumeric/verify/1/row/2), ["duration factor", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/ScaledDuration/verify/1/row/2), ["temporal arithmetic", row 15](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/15), ["temporal arithmetic", row 17](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/17), ["numeric widths", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/WidthOf/verify/1/row/2) |
 | `"Rational"` | `NumericWidth.Real` | ["numeric widths", row 3](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/WidthOf/verify/1/row/3) |
 | `_` | `NumericWidth.NotNumeric` | ["numeric names", row 3](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/IsNumeric/verify/1/row/3), ["duration factor", row 3](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/ScaledDuration/verify/1/row/3), ["temporal arithmetic", row 16](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/16), ["numeric widths", row 4](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/WidthOf/verify/1/row/4), ["numeric widths", row 5](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/WidthOf/verify/1/row/5) |
+
+**Called by Trulic functions:** [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsNumeric](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/49734e756d65726963), [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScaledDuration](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/5363616c65644475726174696f6e)
 
 **Verified behaviors:**
 
@@ -42,7 +46,9 @@ are numbers.
 
 **Mutation:** 4 variants · 4 by rows
 
-### `pure IsNumeric(name: String): Boolean`
+<a id="/declarations/function/49734e756d65726963"></a>
+
+### `pure IsNumeric`(name: `String`): `Boolean`
 
 Whether the name is one of the numeric scalars.
 
@@ -52,6 +58,8 @@ Whether the name is one of the numeric scalars.
 |---|---|---|
 | `NotNumeric` | `false` | ["numeric names", row 3](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/IsNumeric/verify/1/row/3) |
 | `_` | `true` | ["numeric names", row 1](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/IsNumeric/verify/1/row/1), ["numeric names", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/IsNumeric/verify/1/row/2) |
+
+**Calls:** [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.WidthOf](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/57696474684f66)
 
 **Verified behaviors:**
 
@@ -64,7 +72,9 @@ Whether the name is one of the numeric scalars.
 
 **Mutation:** 2 variants · 2 by rows
 
-### `pure IsOrderingOperator(op: String): Boolean`
+<a id="/declarations/function/49734f72646572696e674f70657261746f72"></a>
+
+### `pure IsOrderingOperator`(op: `String`): `Boolean`
 
 The operators that ask for an ordering, so the arithmetic tables, the
 analyzers that read them and the row rule ask one set (#908).
@@ -78,6 +88,8 @@ analyzers that read them and the row rule ask one set (#908).
 | `">"` | `true` | ["ordering operators", row 3](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/IsOrderingOperator/verify/1/row/3) |
 | `">="` | `true` | ["ordering operators", row 4](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/IsOrderingOperator/verify/1/row/4), ["numeric arithmetic", row 9](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/9), ["temporal arithmetic", row 9](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/9), ["text arithmetic", row 3](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TextResult/verify/1/row/3) |
 | `_` | `false` | ["ordering operators", row 5](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/IsOrderingOperator/verify/1/row/5), ["ordering operators", row 6](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/IsOrderingOperator/verify/1/row/6), ["numeric arithmetic", row 10](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/10), ["ordering result", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/OrderingResult/verify/1/row/2), ["temporal arithmetic", row 12](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/12), ["temporal arithmetic", row 13](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/13), ["temporal arithmetic", row 14](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/14), ["temporal arithmetic", row 18](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/18), ["temporal arithmetic", row 19](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/19), ["text arithmetic", row 4](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TextResult/verify/1/row/4), ["text arithmetic", row 5](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TextResult/verify/1/row/5), ["timeline order result", row 4](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TimelineOrderResult/verify/1/row/4) |
+
+**Called by Trulic functions:** [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrderingResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/4f72646572696e67526573756c74), [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/54696d656c696e654f72646572526573756c74)
 
 **Verified behaviors:**
 
@@ -93,7 +105,9 @@ analyzers that read them and the row rule ask one set (#908).
 
 **Mutation:** 5 variants · 5 by rows
 
-### `pure NumericResult(op: String, left: NumericKind, right: NumericKind): ArithmeticResult`
+<a id="/declarations/function/4e756d65726963526573756c74"></a>
+
+### `pure NumericResult`(op: `String`, left: [NumericKind](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/union/4e756d657269634b696e64), right: [NumericKind](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/union/4e756d657269634b696e64)): [ArithmeticResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/union/41726974686d65746963526573756c74)
 
 What an operator over two numeric scalars denotes (#882). Every pairing
 carries +, -, *, / and ordering. Division and arithmetic with any
@@ -108,6 +122,8 @@ fractional operand denote Rational; Integer-only +, -, * stay checked.
 | `"-"` | `SumResult(left, right)` | ["numeric arithmetic", row 3](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/3), ["numeric arithmetic", row 6](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/6) |
 | `"*"` | `SumResult(left, right)` | ["numeric arithmetic", row 4](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/4), ["numeric arithmetic", row 7](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/7) |
 | `_` | `OrderingResult(op)` | ["numeric arithmetic", row 10](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/10), ["numeric arithmetic", row 8](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/8), ["numeric arithmetic", row 9](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/9) |
+
+**Calls:** [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrderingResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/4f72646572696e67526573756c74), [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/53756d526573756c74)
 
 **Verified behaviors:**
 
@@ -127,7 +143,9 @@ fractional operand denote Rational; Integer-only +, -, * stay checked.
 
 **Mutation:** 4 variants · 4 equivalent (Sampled)
 
-### `pure SumResult(left: NumericKind, right: NumericKind): ArithmeticResult`
+<a id="/declarations/function/53756d526573756c74"></a>
+
+### `pure SumResult`(left: [NumericKind](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/union/4e756d657269634b696e64), right: [NumericKind](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/union/4e756d657269634b696e64)): [ArithmeticResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/union/41726974686d65746963526573756c74)
 
 The type a sum, difference or product over two numbers denotes.
 
@@ -146,6 +164,8 @@ The type a sum, difference or product over two numbers denotes.
 
 </details>
 
+**Called by Trulic functions:** [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/4e756d65726963526573756c74)
+
 **Verified behaviors:**
 
 - **sum result** _[verified]_
@@ -157,7 +177,9 @@ The type a sum, difference or product over two numbers denotes.
 
 **Mutation:** 7 variants · 6 by rows · 1 equivalent (Sampled)
 
-### `pure OrderingResult(op: String): ArithmeticResult`
+<a id="/declarations/function/4f72646572696e67526573756c74"></a>
+
+### `pure OrderingResult`(op: `String`): [ArithmeticResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/union/41726974686d65746963526573756c74)
 
 Boolean for an ordering, refused for every other operator.
 
@@ -176,6 +198,10 @@ Boolean for an ordering, refused for every other operator.
 
 </details>
 
+**Calls:** [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsOrderingOperator](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/49734f72646572696e674f70657261746f72)
+
+**Called by Trulic functions:** [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/4e756d65726963526573756c74), [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TextResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/54657874526573756c74)
+
 **Verified behaviors:**
 
 - **ordering result** _[verified]_
@@ -186,7 +212,9 @@ Boolean for an ordering, refused for every other operator.
 
 **Mutation:** 1 variants · 1 by rows
 
-### `pure TextResult(op: String): ArithmeticResult`
+<a id="/declarations/function/54657874526573756c74"></a>
+
+### `pure TextResult`(op: `String`): [ArithmeticResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/union/41726974686d65746963526573756c74)
 
 What an operator over two Strings denotes: + concatenates and ordering is
 by code point (section 3.1.2, ADR-0032). There is no String - String.
@@ -206,6 +234,8 @@ by code point (section 3.1.2, ADR-0032). There is no String - String.
 
 </details>
 
+**Calls:** [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrderingResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/4f72646572696e67526573756c74)
+
 **Verified behaviors:**
 
 - **text arithmetic** _[verified]_
@@ -219,7 +249,9 @@ by code point (section 3.1.2, ADR-0032). There is no String - String.
 
 **Mutation:** 2 variants · 2 by rows
 
-### `pure OrdersOnTimeline(name: String): Boolean`
+<a id="/declarations/function/4f72646572734f6e54696d656c696e65"></a>
+
+### `pure OrdersOnTimeline`(name: `String`): `Boolean`
 
 Whether two values of the name order against each other on the timeline.
 Instant and Duration do, and so do two values of ONE civil name
@@ -237,6 +269,8 @@ no date (#798).
 | `"LocalDateTime"` | `true` | ["timeline order", row 5](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/OrdersOnTimeline/verify/1/row/5) |
 | `_` | `false` | ["timeline order", row 6](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/OrdersOnTimeline/verify/1/row/6), ["timeline order", row 7](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/OrdersOnTimeline/verify/1/row/7), ["temporal arithmetic", row 11](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/11), ["timeline order result", row 3](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TimelineOrderResult/verify/1/row/3) |
 
+**Called by Trulic functions:** [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/54696d656c696e654f72646572526573756c74)
+
 **Verified behaviors:**
 
 - **timeline order** _[verified]_
@@ -252,7 +286,9 @@ no date (#798).
 
 **Mutation:** 6 variants · 6 by rows
 
-### `pure TemporalResult(op: String, left: String, right: String): ArithmeticResult`
+<a id="/declarations/function/54656d706f72616c526573756c74"></a>
+
+### `pure TemporalResult`(op: `String`, left: `String`, right: `String`): [ArithmeticResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/union/41726974686d65746963526573756c74)
 
 What an operator with a temporal operand denotes (#793, #798). An Instant
 moves by a Duration, two Durations add and subtract, two Instants
@@ -273,6 +309,8 @@ Duration / Integer would round with no rounding mode named.
 | `"*"` | `"Duration"` | `_` | `ScaledDuration(right)` | ["temporal arithmetic", row 15](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/15), ["temporal arithmetic", row 16](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/16), ["temporal arithmetic", row 6](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/6) |
 | `"*"` | `_` | `"Duration"` | `ScaledDuration(left)` | ["temporal arithmetic", row 17](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/17), ["temporal arithmetic", row 7](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/7) |
 | `_` | `_` | `_` | `TimelineOrderResult(op, left, right)` | ["temporal arithmetic", row 10](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/10), ["temporal arithmetic", row 11](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/11), ["temporal arithmetic", row 12](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/12), ["temporal arithmetic", row 13](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/13), ["temporal arithmetic", row 14](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/14), ["temporal arithmetic", row 18](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/18), ["temporal arithmetic", row 19](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/19), ["temporal arithmetic", row 8](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/8), ["temporal arithmetic", row 9](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/9) |
+
+**Calls:** [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScaledDuration](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/5363616c65644475726174696f6e), [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/54696d656c696e654f72646572526573756c74)
 
 **Verified behaviors:**
 
@@ -301,7 +339,9 @@ Duration / Integer would round with no rounding mode named.
 
 **Mutation:** 4 variants · 3 by rows · 1 equivalent (Sampled)
 
-### `pure TimelineOrderResult(op: String, left: String, right: String): ArithmeticResult`
+<a id="/declarations/function/54696d656c696e654f72646572526573756c74"></a>
+
+### `pure TimelineOrderResult`(op: `String`, left: `String`, right: `String`): [ArithmeticResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/union/41726974686d65746963526573756c74)
 
 Boolean for an ordering of two values of one timeline, refused for every
 other operator. No row of TemporalResult's table names an ordering
@@ -328,6 +368,10 @@ decision-table encoder cannot read refuses its reachability claims (#751).
 
 </details>
 
+**Calls:** [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsOrderingOperator](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/49734f72646572696e674f70657261746f72), [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrdersOnTimeline](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/4f72646572734f6e54696d656c696e65)
+
+**Called by Trulic functions:** [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/54656d706f72616c526573756c74)
+
 **Verified behaviors:**
 
 - **timeline order result** _[verified]_
@@ -340,7 +384,9 @@ decision-table encoder cannot read refuses its reachability claims (#751).
 
 **Mutation:** 6 variants · 5 by rows · 1 equivalent (Sampled)
 
-### `pure ScaledDuration(factor: String): ArithmeticResult`
+<a id="/declarations/function/5363616c65644475726174696f6e"></a>
+
+### `pure ScaledDuration`(factor: `String`): [ArithmeticResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/union/41726974686d65746963526573756c74)
 
 A Duration scaled by a whole number is a Duration. A Decimal factor would
 round, and the language names no rounding mode there.
@@ -351,6 +397,10 @@ round, and the language names no rounding mode there.
 |---|---|---|
 | `Whole` | `ArithmeticResult.Denotes("Duration")` | ["duration factor", row 1](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/ScaledDuration/verify/1/row/1), ["temporal arithmetic", row 6](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/6), ["temporal arithmetic", row 7](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/7) |
 | `_` | `ArithmeticResult.Refused` | ["duration factor", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/ScaledDuration/verify/1/row/2), ["duration factor", row 3](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/ScaledDuration/verify/1/row/3), ["temporal arithmetic", row 15](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/15), ["temporal arithmetic", row 16](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/16), ["temporal arithmetic", row 17](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/17) |
+
+**Calls:** [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.WidthOf](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/57696474684f66)
+
+**Called by Trulic functions:** [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/54656d706f72616c526573756c74)
 
 **Verified behaviors:**
 
@@ -363,7 +413,9 @@ round, and the language names no rounding mode there.
 
 **Mutation:** no variants
 
-### `pure IntegerMethod(op: String): String`
+<a id="/declarations/function/496e74656765724d6574686f64"></a>
+
+### `pure IntegerMethod`(op: `String`): `String`
 
 The checked runtime operation for Integer arithmetic.
 
@@ -388,7 +440,9 @@ The checked runtime operation for Integer arithmetic.
 
 **Mutation:** no variants
 
-### `pure GuardExcludesZero(op: String, boundSign: Integer): Boolean`
+<a id="/declarations/function/47756172644578636c756465735a65726f"></a>
+
+### `pure GuardExcludesZero`(op: `String`, boundSign: `Integer`): `Boolean`
 
 Whether a comparison against the bound's exact sign excludes zero.
 
@@ -431,7 +485,9 @@ Whether a comparison against the bound's exact sign excludes zero.
 
 **Mutation:** 7 variants · 7 by rows
 
-### `pure MirrorComparison(op: String): String`
+<a id="/declarations/function/4d6972726f72436f6d70617269736f6e"></a>
+
+### `pure MirrorComparison`(op: `String`): `String`
 
 The comparison with its operands exchanged.
 
@@ -461,6 +517,8 @@ The comparison with its operands exchanged.
 
 ## Unions
 
+<a id="/declarations/union/4e756d657269635769647468"></a>
+
 ### `NumericWidth`
 
 How much a numeric slot holds. Integer is the only whole number
@@ -471,6 +529,8 @@ name, and such a name fits a slot only by identity.
 - **`Real`**
 - **`NotNumeric`**
 
+<a id="/declarations/union/4e756d657269634b696e64"></a>
+
 ### `NumericKind`
 
 Arithmetic distinguishes whole operands from fractional operands.
@@ -479,12 +539,14 @@ Decimal names the fractional class, which includes Rational.
 - **`Integer`**
 - **`Decimal`**
 
+<a id="/declarations/union/41726974686d65746963526573756c74"></a>
+
 ### `ArithmeticResult`
 
 What an operator over two scalars denotes. Refused is a positive
 statement that no value of any type is denoted, not "unknown".
 
-- **`Denotes`(TypeName: String)**
+- **`Denotes`(TypeName: `String`)**
 - **`Refused`**
 
 ## Module evidence

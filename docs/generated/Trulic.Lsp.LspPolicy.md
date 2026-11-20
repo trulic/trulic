@@ -13,7 +13,9 @@
 
 ## Functions
 
-### `pure CompletionRendering(kind: CompletionKind): LspCompletionKind`
+<a id="/declarations/function/436f6d706c6574696f6e52656e646572696e67"></a>
+
+### `pure CompletionRendering`(kind: [CompletionKind](Trulic.Lsp.LspPolicy.md#/declarations/union/436f6d706c6574696f6e4b696e64)): [LspCompletionKind](Trulic.Lsp.LspPolicy.md#/declarations/union/4c7370436f6d706c6574696f6e4b696e64)
 
 How a completion suggestion renders in the LSP vocabulary. Types map
 to Class — the closest protocol kind for shapes/entities/unions alike.
@@ -43,7 +45,9 @@ to Class — the closest protocol kind for shapes/entities/unions alike.
 
 **Mutation:** 6 variants · 6 by rows
 
-### `pure SymbolRendering(decl: OutlineDecl): LspSymbolKind`
+<a id="/declarations/function/53796d626f6c52656e646572696e67"></a>
+
+### `pure SymbolRendering`(decl: [OutlineDecl](Trulic.Lsp.LspPolicy.md#/declarations/union/4f75746c696e654465636c)): [LspSymbolKind](Trulic.Lsp.LspPolicy.md#/declarations/union/4c737053796d626f6c4b696e64)
 
 How each outline construct renders as an LSP symbol kind: unions and
 error sets are enums (closed variant sets), traits are interfaces,
@@ -89,6 +93,8 @@ closer kinds for those two.
 
 ## Unions
 
+<a id="/declarations/union/436f6d706c6574696f6e4b696e64"></a>
+
 ### `CompletionKind`
 
 Completion suggestion kinds the Trulic completion engine produces.
@@ -100,6 +106,8 @@ Completion suggestion kinds the Trulic completion engine produces.
 - **`Variable`**
 - **`EnumMember`**
 
+<a id="/declarations/union/4c7370436f6d706c6574696f6e4b696e64"></a>
+
 ### `LspCompletionKind`
 
 The LSP protocol completion-item kinds Trulic renders to.
@@ -110,6 +118,8 @@ The LSP protocol completion-item kinds Trulic renders to.
 - **`Field`**
 - **`Variable`**
 - **`EnumMember`**
+
+<a id="/declarations/union/4f75746c696e654465636c"></a>
 
 ### `OutlineDecl`
 
@@ -127,6 +137,8 @@ Trulic constructs that surface in the document outline.
 - **`Field`**
 - **`Variant`**
 - **`Member`**
+
+<a id="/declarations/union/4c737053796d626f6c4b696e64"></a>
 
 ### `LspSymbolKind`
 

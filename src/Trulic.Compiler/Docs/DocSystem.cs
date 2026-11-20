@@ -21,7 +21,7 @@ public sealed record DocSystem(
     [property: Description("The measured evidence of the whole system. Present when the build ran its claims.")]
     DocOwnerEvidence? Evidence,
     IReadOnlyList<DocModule> Modules,
-    [property: Description("Cross-module type reference graph: each defined symbol that another module references, with those modules.")]
+    [property: Description("Cross-module declaration references, including direct declared function calls. Sorted by module, kind and name.")]
     IReadOnlyList<DocReferenceEdge> ReferenceIndex,
     [property: Description("One entry per identifier a `fulfills` annotation names anywhere in the system, with every function, verification and transition that claims it.")]
     IReadOnlyList<DocRequirement> Requirements,
@@ -31,7 +31,7 @@ public sealed record DocSystem(
     IReadOnlyDictionary<string, string> Trackers)
 {
     /// <summary>The version of the artifact shape.</summary>
-    public const string ArtifactVersion = "0.41";
+    public const string ArtifactVersion = "0.42";
 
     /// <summary>The numeric model every module of the system uses.</summary>
     public const string ExactNumericModel = "exact-rational-v1";
@@ -73,7 +73,16 @@ public sealed record DocModule(
     IReadOnlyList<TrustEntry> Trust,
     [property: DocOptional]
     [property: Description("The worst outcome across the module's claims. Absent when the build ran no claims.")]
-    DocModuleBadge? Badge);
+    DocModuleBadge? Badge)
+{
+    /// <summary>Sorted distinct importing modules, including unused imports. Empty when none import this module.</summary>
+    [Description("Sorted distinct modules that import this module, including imports with no declaration reference. Empty when none import it.")]
+    public IReadOnlyList<string> UsedBy { get; init; } = [];
+
+    /// <summary>Declaration targets, relationships and type text, sorted by kind and name. Empty for an empty module.</summary>
+    [Description("Static declaration targets, relationships and displayed type parts, sorted by kind and name. Empty for an empty module.")]
+    public IReadOnlyList<DocDeclarationLinks> DeclarationLinks { get; init; } = [];
+}
 
 /// <summary>The badge of a module: the worst outcome across its claims.</summary>
 [JsonConverter(typeof(DocEnumConverter<DocModuleBadge>))]
@@ -768,10 +777,12 @@ public sealed record DocNotAllowed(
 public sealed record DocReferenceEdge(
     [property: Description("Module that defines the referenced symbol.")]
     string Module,
-    [property: Description("Unqualified symbol name (matches the `name` field on types, shapes, entities, unions, errors, traits, and aliases elsewhere in the artifact).")]
+    [property: Description("Unqualified declaration name in its module; `kind` distinguishes a type and function with the same spelling.")]
     string Name,
     [property: Description("Sorted, distinct list of modules that reference the symbol. The symbol's defining module is excluded.")]
-    IReadOnlyList<string> ReferencedBy);
+    IReadOnlyList<string> ReferencedBy,
+    [property: Description("Canonical declaration kind, distinguishing types and functions with the same spelling. `alias` names an entry in the module's `types` section.")]
+    string Kind);
 
 /// <summary>One referenced identifier and the places that claim to fulfil it.</summary>
 public sealed record DocRequirement(

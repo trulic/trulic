@@ -4,7 +4,9 @@
 
 ## Functions
 
-### `pure IsImportable(value: DeclarationVisibility): Boolean`
+<a id="/declarations/function/4973496d706f727461626c65"></a>
+
+### `pure IsImportable`(value: [DeclarationVisibility](Trulic.Compiler.Analysis.VisibilityPolicy.md#/declarations/enum/4465636c61726174696f6e5669736962696c697479)): `Boolean`
 
 Whether another Trulic module can import the declaration.
 
@@ -21,11 +23,15 @@ Whether another Trulic module can import the declaration.
 
 **Mutation:** 2 variants · 2 by rows
 
-### `pure EmitsPublic(value: DeclarationVisibility): Boolean`
+<a id="/declarations/function/456d6974735075626c6963"></a>
+
+### `pure EmitsPublic`(value: [DeclarationVisibility](Trulic.Compiler.Analysis.VisibilityPolicy.md#/declarations/enum/4465636c61726174696f6e5669736962696c697479)): `Boolean`
 
 Whether the host can name the emitted declaration.
 
 **Rule:** `value == DeclarationVisibility.Public`
+
+**Called by Trulic functions:** [Trulic.Compiler.Analysis.VisibilityPolicy.CSharpAccessibility](Trulic.Compiler.Analysis.VisibilityPolicy.md#/declarations/function/4353686172704163636573736962696c697479)
 
 **Verified behaviors:**
 
@@ -38,11 +44,15 @@ Whether the host can name the emitted declaration.
 
 **Mutation:** 2 variants · 2 by rows
 
-### `pure CSharpAccessibility(value: DeclarationVisibility): String`
+<a id="/declarations/function/4353686172704163636573736962696c697479"></a>
+
+### `pure CSharpAccessibility`(value: [DeclarationVisibility](Trulic.Compiler.Analysis.VisibilityPolicy.md#/declarations/enum/4465636c61726174696f6e5669736962696c697479)): `String`
 
 The accessibility keyword of the emitted declaration.
 
 **Rule:** `if (EmitsPublic(value)) { "public" } else { "internal" }`
+
+**Calls:** [Trulic.Compiler.Analysis.VisibilityPolicy.EmitsPublic](Trulic.Compiler.Analysis.VisibilityPolicy.md#/declarations/function/456d6974735075626c6963)
 
 **Verified behaviors:**
 
@@ -55,7 +65,9 @@ The accessibility keyword of the emitted declaration.
 
 **Mutation:** 1 variants · 1 by rows
 
-### `pure DocName(value: DeclarationVisibility): String`
+<a id="/declarations/function/446f634e616d65"></a>
+
+### `pure DocName`(value: [DeclarationVisibility](Trulic.Compiler.Analysis.VisibilityPolicy.md#/declarations/enum/4465636c61726174696f6e5669736962696c697479)): `String`
 
 The visibility recorded in documentation.
 
@@ -79,6 +91,8 @@ The visibility recorded in documentation.
 **Mutation:** no variants
 
 ## Enums
+
+<a id="/declarations/enum/4465636c61726174696f6e5669736962696c697479"></a>
 
 ### `DeclarationVisibility`
 

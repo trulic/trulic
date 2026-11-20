@@ -4,7 +4,9 @@ _Implemented by: `Host.impl.cs`_
 
 ## Functions
 
-### `extern Internal(n: Integer): Integer`
+<a id="/declarations/function/496e7465726e616c"></a>
+
+### `extern Internal`(n: `Integer`): `Integer`
 
 _(internal — not host-callable)_
 
@@ -12,7 +14,9 @@ _(internal — not host-callable)_
 
 **Rejects:** `ExternFault`
 
-### `public extern Public(n: Integer): Integer`
+<a id="/declarations/function/5075626c6963"></a>
+
+### `public extern Public`(n: `Integer`): `Integer`
 
 **Trusted because:** host API
 

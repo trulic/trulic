@@ -190,7 +190,7 @@ public sealed class DocsCallerCreditTests : IDisposable
     {
         var start = page.IndexOf(heading, StringComparison.Ordinal);
         Assert.True(start >= 0, $"no `{heading}` on the page");
-        var next = page.IndexOf("\n### ", start + heading.Length, StringComparison.Ordinal);
+        var next = page.IndexOf("\n<a id=\"/declarations/", start + heading.Length, StringComparison.Ordinal);
         return next < 0 ? page[start..] : page[start..(next + 1)];
     }
 
@@ -208,9 +208,9 @@ public sealed class DocsCallerCreditTests : IDisposable
         var page = File.ReadAllText(Path.Combine(input, "docs", "generated", "Test.Docs.Through.md"));
         Assert.Equal(
             """
-            ### `pure Clamp(n: Integer): Integer`
+            ### `pure Clamp`(n: `Integer`): `Integer`
 
-            **Rejects:** `GateError`
+            **Rejects:** [GateError](Test.Docs.Through.md#/declarations/error/476174654572726f72)
 
             **Preconditions:**
 
@@ -231,6 +231,8 @@ public sealed class DocsCallerCreditTests : IDisposable
 
             </details>
 
+            **Called by Trulic functions:** [Test.Docs.Through.Price](Test.Docs.Through.md#/declarations/function/5072696365)
+
             **Verified behaviors:**
 
             - **below zero** _[verified]_
@@ -245,8 +247,8 @@ public sealed class DocsCallerCreditTests : IDisposable
 
             **Mutation:** 4 variants · 3 by rows · 1 equivalent (Z3)
             """.ReplaceLineEndings("\n"),
-            Section(page, "### `pure Clamp(").TrimEnd('\n'));
-        Assert.DoesNotContain("Verified through callers", Section(page, "### `pure Price("), StringComparison.Ordinal);
+            Section(page, "### `pure Clamp`(").TrimEnd('\n'));
+        Assert.DoesNotContain("Verified through callers", Section(page, "### `pure Price`("), StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -269,7 +271,7 @@ public sealed class DocsCallerCreditTests : IDisposable
         var page = File.ReadAllText(Path.Combine(input, "docs", "generated", "Test.Docs.Through.md"));
         Assert.Equal(
             """
-            ### `pure Mask(pin: @Secret Integer, n: Integer): Integer`
+            ### `pure Mask`(pin: @Secret `Integer`, n: `Integer`): `Integer`
 
             **Rule:**
 
@@ -286,6 +288,8 @@ public sealed class DocsCallerCreditTests : IDisposable
 
             </details>
 
+            **Called by Trulic functions:** [Test.Docs.Through.Login](Test.Docs.Through.md#/declarations/function/4c6f67696e)
+
             **Verified behaviors:**
 
             - **mask** _[verified]_
@@ -299,7 +303,7 @@ public sealed class DocsCallerCreditTests : IDisposable
 
             **Mutation:** 3 variants · 2 by rows · 1 equivalent (Z3)
             """.ReplaceLineEndings("\n"),
-            Section(page, "### `pure Mask(").TrimEnd('\n'));
+            Section(page, "### `pure Mask`(").TrimEnd('\n'));
         Assert.DoesNotContain("9876", page, StringComparison.Ordinal);
     }
 }

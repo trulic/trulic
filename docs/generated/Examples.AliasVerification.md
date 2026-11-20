@@ -4,6 +4,8 @@
 
 ## Types
 
+<a id="/declarations/alias/5261646975734b6d"></a>
+
 ### `RadiusKm`
 
 **Base type:** `Integer`
@@ -23,6 +25,8 @@
 - checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by rows
 
 ## Errors
+
+<a id="/declarations/error/5261646975734572726f72"></a>
 
 ### `RadiusError`
 
