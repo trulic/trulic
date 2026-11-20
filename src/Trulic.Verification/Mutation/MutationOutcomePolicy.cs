@@ -183,6 +183,11 @@ internal static class MutationOutcomePolicy
         Policy.MutationPolicyFunctions.SurfacesContractDiagnostic(
             ToPolicy(outcome), isLibraryInternalExtern: visibility == Visibility.Internal);
 
+    /// <summary>The tally column a variant's result counts in while a build
+    /// shows its progress.</summary>
+    public static Policy.ProgressTally ProgressTallyOf(MutationVariantOutcome outcome) =>
+        Policy.MutationPolicyFunctions.ProgressTallyOf(ToPolicy(outcome));
+
     /// <summary>The C#-vocabulary outcome translated back onto its policy
     /// value — the inverse of <see cref="FromPolicy(Policy.MutationOutcome)"/>,
     /// used where a rendered result re-enters a policy decision.</summary>

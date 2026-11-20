@@ -58,7 +58,9 @@ public static class HoverProvider
             ? StatusParts(result.Symbol.Declaration, sourceUri, states)
             : [];
         if (LogicHasher.DeclName(result.Symbol.Declaration) is { } name
-            && MutationStatus.Describe(MutationStatus.Find(workspace, result.Symbol.ModuleName, name)) is { } mutation)
+            && MutationStatus.Describe(
+                MutationStatus.Find(workspace, result.Symbol.ModuleName, name),
+                MutationProgressStatus.MeasuringNow(workspace, result.Symbol.ModuleName, name)) is { } mutation)
             parts.Add(mutation);
         if (parts.Count > 0)
             markdown = AppendStatus(markdown, "**Status:** " + string.Join(" · ", parts));

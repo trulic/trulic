@@ -34,4 +34,17 @@ internal static class CliOutput
         if (outputRedirected)
             console.Profile.Width = RedirectedProfileWidth;
     }
+
+    /// <summary>
+    /// Writes <paramref name="line"/> as one line, past Spectre's wrapping at
+    /// the profile width: a reader such as the GitHub Actions runner parses
+    /// it by line.
+    /// </summary>
+    public static void WriteUnwrapped(IAnsiConsole console, string line)
+    {
+        ArgumentNullException.ThrowIfNull(console);
+        var writer = console.Profile.Out.Writer;
+        writer.WriteLine(line);
+        writer.Flush();
+    }
 }

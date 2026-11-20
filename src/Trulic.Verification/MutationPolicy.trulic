@@ -450,3 +450,41 @@ pure ReuseEvidence(
 {
   return catalogMatches && sourceMatches && currentMeasurement && complete;
 }
+
+/// The column of a running mutation tally a variant's result counts in.
+union ProgressTally {
+  /// A row, a runtime defect or a re-discharged proof told the variant apart.
+  Killed
+  /// No row told the variant apart.
+  Survived
+  /// Z3 proved the variant equivalent, or sampling found no difference.
+  Equivalent
+  /// Analysis rejected the variant, no row could judge it, or the run lost
+  /// it. The result says nothing about the rows.
+  Other
+}
+
+/// The tally column of a variant's result, for the progress a build shows.
+pure ProgressTallyOf(outcome: MutationOutcome): ProgressTally
+  verify "every outcome's column" {
+    (MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)) == ProgressTally.Killed
+    (MutationOutcome.Distinguished(DistinguishedBy.ByDefect)) == ProgressTally.Killed
+    (MutationOutcome.Distinguished(DistinguishedBy.ByProof)) == ProgressTally.Killed
+    (MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)) == ProgressTally.Other
+    (MutationOutcome.Indistinguishable) == ProgressTally.Survived
+    (MutationOutcome.NoIndependentOracle) == ProgressTally.Other
+    (MutationOutcome.Unassessed) == ProgressTally.Other
+    (MutationOutcome.Equivalent(EquivalenceEvidence.Proved)) == ProgressTally.Equivalent
+    (MutationOutcome.Equivalent(EquivalenceEvidence.Sampled)) == ProgressTally.Equivalent
+  }
+{
+  return match outcome {
+    Distinguished(channel) => match channel {
+      ByAnalysis => ProgressTally.Other
+      _ => ProgressTally.Killed
+    }
+    Indistinguishable => ProgressTally.Survived
+    Equivalent(_) => ProgressTally.Equivalent
+    _ => ProgressTally.Other
+  };
+}

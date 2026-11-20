@@ -428,6 +428,38 @@ Reuse requires current producer evidence, matching source and a complete assessm
 
 **Mutation:** 6 variants · 3 by rows · 3 equivalent (Z3)
 
+<a id="/declarations/function/50726f677265737354616c6c794f66"></a>
+
+### `pure ProgressTallyOf`(outcome: [MutationOutcome](Trulic.Verification.MutationPolicy.md#/declarations/union/4d75746174696f6e4f7574636f6d65)): [ProgressTally](Trulic.Verification.MutationPolicy.md#/declarations/union/50726f677265737354616c6c79)
+
+The tally column of a variant's result, for the progress a build shows.
+
+**Rule:** cases of `outcome`
+
+| case | result | shown by |
+|---|---|---|
+| `Distinguished(channel)` | `match channel { ByAnalysis => ProgressTally.Other _ => ProgressTally.Killed }` | ["every outcome's column", row 1](Trulic.Verification.MutationPolicy.md#/functions/ProgressTallyOf/verify/1/row/1), ["every outcome's column", row 2](Trulic.Verification.MutationPolicy.md#/functions/ProgressTallyOf/verify/1/row/2), ["every outcome's column", row 3](Trulic.Verification.MutationPolicy.md#/functions/ProgressTallyOf/verify/1/row/3), ["every outcome's column", row 4](Trulic.Verification.MutationPolicy.md#/functions/ProgressTallyOf/verify/1/row/4) |
+| `Indistinguishable` | `ProgressTally.Survived` | ["every outcome's column", row 5](Trulic.Verification.MutationPolicy.md#/functions/ProgressTallyOf/verify/1/row/5) |
+| `Equivalent(_)` | `ProgressTally.Equivalent` | ["every outcome's column", row 8](Trulic.Verification.MutationPolicy.md#/functions/ProgressTallyOf/verify/1/row/8), ["every outcome's column", row 9](Trulic.Verification.MutationPolicy.md#/functions/ProgressTallyOf/verify/1/row/9) |
+| `_` | `ProgressTally.Other` | ["every outcome's column", row 6](Trulic.Verification.MutationPolicy.md#/functions/ProgressTallyOf/verify/1/row/6), ["every outcome's column", row 7](Trulic.Verification.MutationPolicy.md#/functions/ProgressTallyOf/verify/1/row/7) |
+
+**Verified behaviors:**
+
+- **every outcome's column** _[verified]_
+  - <a id="/functions/ProgressTallyOf/verify/1/row/1"></a>`MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)` == ProgressTally.Killed
+  - <a id="/functions/ProgressTallyOf/verify/1/row/2"></a>`MutationOutcome.Distinguished(DistinguishedBy.ByDefect)` == ProgressTally.Killed
+  - <a id="/functions/ProgressTallyOf/verify/1/row/3"></a>`MutationOutcome.Distinguished(DistinguishedBy.ByProof)` == ProgressTally.Killed
+  - <a id="/functions/ProgressTallyOf/verify/1/row/4"></a>`MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)` == ProgressTally.Other
+  - <a id="/functions/ProgressTallyOf/verify/1/row/5"></a>`MutationOutcome.Indistinguishable` == ProgressTally.Survived
+  - <a id="/functions/ProgressTallyOf/verify/1/row/6"></a>`MutationOutcome.NoIndependentOracle` == ProgressTally.Other
+  - <a id="/functions/ProgressTallyOf/verify/1/row/7"></a>`MutationOutcome.Unassessed` == ProgressTally.Other
+  - <a id="/functions/ProgressTallyOf/verify/1/row/8"></a>`MutationOutcome.Equivalent(EquivalenceEvidence.Proved)` == ProgressTally.Equivalent
+  - <a id="/functions/ProgressTallyOf/verify/1/row/9"></a>`MutationOutcome.Equivalent(EquivalenceEvidence.Sampled)` == ProgressTally.Equivalent
+
+**Evidence:** 6 outcomes · 6 by rows · CC 5
+
+**Mutation:** 5 variants · 5 by rows
+
 ## Unions
 
 <a id="/declarations/union/526f775374617465"></a>
@@ -558,6 +590,17 @@ none of them can disagree.
 - **`NothingAssessed`** — No variant entered the distinguishing-power denominator, and entanglement is part of why: the run assessed nothing.
 - **`NothingDerived`** — The catalog derived no variant at all, so the run measured its own reach rather than the verify surface (#755).
 
+<a id="/declarations/union/50726f677265737354616c6c79"></a>
+
+### `ProgressTally`
+
+The column of a running mutation tally a variant's result counts in.
+
+- **`Killed`** — A row, a runtime defect or a re-discharged proof told the variant apart.
+- **`Survived`** — No row told the variant apart.
+- **`Equivalent`** — Z3 proved the variant equivalent, or sampling found no difference.
+- **`Other`** — Analysis rejected the variant, no row could judge it, or the run lost it. The result says nothing about the rows.
+
 ## Enums
 
 <a id="/declarations/enum/4571756976616c656e636553616d706c696e67"></a>
@@ -573,9 +616,9 @@ Fixed equivalence sampling constants; no project configuration overrides them.
 
 ## Module evidence
 
-**Evidence:** 61 outcomes · 61 by rows · CC 47
+**Evidence:** 67 outcomes · 67 by rows · CC 52
 
-**Mutation:** 59 variants · 55 by rows · 4 equivalent (Z3)
+**Mutation:** 64 variants · 60 by rows · 4 equivalent (Z3)
 
 ## Trust
 

@@ -34,8 +34,11 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
 ## `Trulic`
 
 - [`BuildTools.MutationReportPolicy`](Trulic.BuildTools.MutationReportPolicy.md) _[verified]_
-- [`Cli.CliPolicy`](Trulic.Cli.CliPolicy.md) _[verified]_ — Single source of truth for the CLI's pure command-surface decisions: which report kinds `trulic compile --report` writes, and whether a requested proof artifact counts as checked.
-- [`Lsp.LspPolicy`](Trulic.Lsp.LspPolicy.md) _[verified]_ — Single source of truth for how Trulic's symbol vocabulary renders in the Language Server Protocol: which LSP completion-item kind each completion suggestion carries, and which LSP symbol kind each declaration gets in the document outline.
+
+### `Trulic.Cli`
+
+- [`CliPolicy`](Trulic.Cli.CliPolicy.md) _[verified]_ — Single source of truth for the CLI's pure command-surface decisions: which report kinds `trulic compile --report` writes, and whether a requested proof artifact counts as checked.
+- [`OutputPolicy`](Trulic.Cli.OutputPolicy.md) _[verified]_ — The pure decisions behind how `trulic compile` reports while it works: which progress style the mutation step shows, when a log gets a progress line, and which GitHub Actions command annotates a diagnostic.
 
 ### `Trulic.Compiler`
 
@@ -55,6 +58,11 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
 - [`TypeSpellingPolicy`](Trulic.Compiler.Analysis.TypeSpellingPolicy.md) _[verified]_ — Each built-in has exactly one spelling (ADR-0038).
 - [`VisibilityPolicy`](Trulic.Compiler.Analysis.VisibilityPolicy.md) _[verified]_
 
+### `Trulic.Lsp`
+
+- [`LspPolicy`](Trulic.Lsp.LspPolicy.md) _[verified]_ — Single source of truth for how Trulic's symbol vocabulary renders in the Language Server Protocol: which LSP completion-item kind each completion suggestion carries, and which LSP symbol kind each declaration gets in the document outline.
+- [`ProgressPolicy`](Trulic.Lsp.ProgressPolicy.md) _[verified]_ — When the language server trusts a running build's mutation progress snapshot.
+
 ### `Trulic.Verification`
 
 - [`CoveragePolicy`](Trulic.Verification.CoveragePolicy.md) _[verified]_ — Single source of truth for which evidence source coverage credits a decision outcome or a line with (#1276), and what each kind is worth: of what reaches it, the strongest kind wins, in the order by example, by proof only, sampled only, unverified only, dead, unestablished.
@@ -71,4 +79,4 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
 
 ## System evidence
 
-**Evidence:** 798 outcomes · 795 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 802; mutation: 956 variants · 869 by rows · 7 by defect · 52 by analysis · 17 equivalent (Z3) · 11 equivalent (Sampled)
+**Evidence:** 813 outcomes · 810 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 815; mutation: 976 variants · 889 by rows · 7 by defect · 52 by analysis · 17 equivalent (Z3) · 11 equivalent (Sampled)

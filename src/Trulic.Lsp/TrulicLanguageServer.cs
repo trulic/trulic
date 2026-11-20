@@ -34,6 +34,7 @@ public static class TrulicLanguageServer
 
         var workspace = new TrulicWorkspace();
         LiveVerificationCoordinator? coordinator = null;
+        MutationProgressMonitor? progressMonitor = null;
         var capabilities = new LspCapabilityState();
 
         // The loader diagnostics for the workspace's trulic.json, captured at
@@ -54,6 +55,7 @@ public static class TrulicLanguageServer
                     services.AddSingleton(workspace);
                     services.AddSingleton(capabilities);
                     services.AddSingleton<Func<LiveVerificationCoordinator?>>(_ => () => coordinator);
+                    services.AddSingleton<Func<MutationProgressMonitor?>>(_ => () => progressMonitor);
                 })
                 .OnInitialize((server, request, token) =>
                 {
@@ -147,6 +149,10 @@ public static class TrulicLanguageServer
                     // the client is ready to receive publishDiagnostics (#479).
                     if (initialConfigUri is not null)
                         PublishConfigDiagnostics(languageServer, initialConfigUri, initialConfigDiagnostics);
+                    // A build may already be measuring when the editor starts.
+                    progressMonitor = new MutationProgressMonitor(
+                        () => workspace.RootPath, new WorkDoneProgressSink(languageServer), TimeProvider.System);
+                    progressMonitor.Refresh();
                     return Task.CompletedTask;
                 })
                 .WithHandler<TextDocumentSyncHandler>()
@@ -170,7 +176,14 @@ public static class TrulicLanguageServer
         // stdio; WaitAsync also lets a host cancellation (e.g. Ctrl-C) unblock
         // it. WaitAsync abandons the underlying task on cancel, which is fine —
         // the process is exiting.
-        await server.WaitForExit.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await server.WaitForExit.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            progressMonitor?.Dispose();
+        }
     }
 
     /// <summary>
@@ -2366,17 +2379,20 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
 {
     private readonly TrulicWorkspace _workspace;
     private readonly Func<LiveVerificationCoordinator?> _coordinator;
+    private readonly Func<MutationProgressMonitor?> _progressMonitor;
     private readonly ILanguageServerFacade _server;
     private readonly LspCapabilityState _capabilities;
 
     public TrulicWatchedFilesHandler(
         TrulicWorkspace workspace,
         Func<LiveVerificationCoordinator?> coordinator,
+        Func<MutationProgressMonitor?> progressMonitor,
         ILanguageServerFacade server,
         LspCapabilityState capabilities)
     {
         _workspace = workspace;
         _coordinator = coordinator;
+        _progressMonitor = progressMonitor;
         _server = server;
         _capabilities = capabilities;
     }
@@ -2405,6 +2421,12 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
                 new OmniSharp.Extensions.LanguageServer.Protocol.Models.FileSystemWatcher
                 {
                     GlobPattern = new GlobPattern("**/.trulic/mutation-results.json"),
+                    Kind = WatchKind.Create | WatchKind.Change | WatchKind.Delete,
+                },
+                // A running build's mutation progress, which the editor shows.
+                new OmniSharp.Extensions.LanguageServer.Protocol.Models.FileSystemWatcher
+                {
+                    GlobPattern = new GlobPattern("**/.trulic/mutation-progress.json"),
                     Kind = WatchKind.Create | WatchKind.Change | WatchKind.Delete,
                 }),
         };
@@ -2445,6 +2467,16 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
                     StringComparison.Ordinal))
             {
                 resultsChanged = true;
+                continue;
+            }
+
+            if (_workspace.RootPath is { } progressRoot
+                && string.Equals(
+                    Path.GetFullPath(path),
+                    Path.GetFullPath(Path.Combine(progressRoot, Trulic.Verification.Mutation.MutationProgressFile.RelativePath)),
+                    StringComparison.Ordinal))
+            {
+                _progressMonitor()?.Refresh();
                 continue;
             }
 
@@ -2504,6 +2536,8 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
                 // so every entry runs again under them.
                 await coordinator.ReverifyAllAsync(cancellationToken).ConfigureAwait(false);
             }
+            // The reload can move the root, and with it the progress snapshot.
+            _progressMonitor()?.Refresh();
         }
 
         if (configChanged || resultsChanged)

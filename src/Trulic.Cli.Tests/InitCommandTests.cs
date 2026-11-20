@@ -157,8 +157,12 @@ public sealed class InitCommandTests : IDisposable
 
         Assert.Equal(0, exit);
         var lines = output.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n');
-        Assert.Equal("Mutation: 1 variant(s) from 1 changed declaration(s) with variants (use --update-baseline to record a baseline), 0 survivor(s).",
-            Assert.Single(lines, line => line.StartsWith("Mutation:", StringComparison.Ordinal)));
+        Assert.Equal(
+            [
+                "Mutation: measuring 1 variant(s) in 1 declaration(s).",
+                "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (use --update-baseline to record a baseline), 0 survivor(s).",
+            ],
+            lines.Where(line => line.StartsWith("Mutation:", StringComparison.Ordinal)));
         Assert.Equal("Build passed.", lines[^1]);
         Assert.True(File.Exists(PathOf(Path.Combine(".trulic", "mutation-results.json"))));
         Assert.False(File.Exists(PathOf("mutation-baseline.json")));
