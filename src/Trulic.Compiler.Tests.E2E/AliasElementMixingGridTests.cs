@@ -38,12 +38,10 @@ namespace Trulic.Compiler.Tests.E2E;
 /// failing values.
 /// </para>
 /// <para>
-/// Omitted: an alias over a container against a declared container or
-/// another alias over one. The alias's own name meets the other operand
-/// first, as <c>Wrapped == Option&lt;Money&gt;</c> does, so the elements are
-/// not this grid's question. <c>Map</c> has no builder, so its kind holds the
-/// declared pair only, and <c>Result</c> has no cell: no operand of it is
-/// comparable here.
+/// An alias over a container against a declared container reports an
+/// element clash first, then its outer boundary. Explicitly unwrapped aliases
+/// supply clean cells. Two container aliases are omitted: their declared
+/// names settle the nominal comparison. <c>Map</c> has no builder reading here, and Result carriers have a separate grid.
 /// </para>
 /// <para>
 /// Both axes are hand-kept, and nothing derives them. A new operand reading in
@@ -97,10 +95,12 @@ public sealed class AliasElementMixingGridTests
         new(StringComparer.Ordinal)
         {
             ["declared-list"] = ("List", "{0}l", Reading.Declared),
+            ["unwrapped-list"] = ("List", "{0}wl.Value", Reading.Declared),
             ["wrapped-list"] = ("List", "{0}wl", Reading.Wrapper),
             ["repeat"] = ("List", "List.Repeat({0}e, 1)", Reading.Builder),
             ["literal"] = ("List", "[{0}e]", Reading.Builder),
             ["declared-option"] = ("Option", "{0}o", Reading.Declared),
+            ["unwrapped-option"] = ("Option", "{0}wo.Value", Reading.Declared),
             ["wrapped-option"] = ("Option", "{0}wo", Reading.Wrapper),
             ["some"] = ("Option", "Some({0}e)", Reading.Builder),
             ["declared-nested"] = ("Nested", "{0}n", Reading.Declared),
@@ -110,16 +110,20 @@ public sealed class AliasElementMixingGridTests
             ["literal-literal"] = ("Lists", "[[{0}e]]", Reading.Builder),
             ["literal-declared"] = ("Lists", "[{0}l]", Reading.BuilderOverDeclared),
             ["declared-map"] = ("Map", "{0}m", Reading.Declared),
+            ["wrapped-map"] = ("Map", "{0}wm", Reading.Wrapper),
+            ["unwrapped-map"] = ("Map", "{0}wm.Value", Reading.Declared),
         };
 
     private static bool IsNamed(string form) => Forms[form].Reading is Reading.Declared or Reading.Wrapper;
 
-    /// <summary>Whether the pair is a cell: one kind, and not two named
-    /// operands where one is an alias over a container (omitted above).</summary>
+    /// <summary>One container kind, excluding two container aliases.</summary>
     private static bool IsCell(string left, string right) =>
         Forms[left].Kind == Forms[right].Kind
-        && !(IsNamed(left) && IsNamed(right)
-             && (Forms[left].Reading == Reading.Wrapper || Forms[right].Reading == Reading.Wrapper));
+        && !(Forms[left].Reading == Reading.Wrapper && Forms[right].Reading == Reading.Wrapper);
+
+    private static bool HasOuterBoundary(string left, string right) =>
+        IsNamed(left) && IsNamed(right)
+        && (Forms[left].Reading == Reading.Wrapper || Forms[right].Reading == Reading.Wrapper);
 
     public static TheoryData<string, string, string> Cells()
     {
@@ -132,12 +136,13 @@ public sealed class AliasElementMixingGridTests
         return data;
     }
 
-    /// <summary>Six relations over the form pairs of each kind: a
-    /// <c>List</c> has 4 × 4 less the 3 named pairs with an alias, an
-    /// <c>Option</c> 3 × 3 less 3, the nested kinds 3 × 3 each, and a
-    /// <c>Map</c> one.</summary>
     [Fact]
-    public void TheGrid_HasEveryCell() => Assert.Equal(6 * (13 + 6 + 9 + 9 + 1), Cells().Count);
+    public void TheGrid_HasEveryCell()
+    {
+        Assert.Equal(6 * (24 + 15 + 9 + 9 + 8), Cells().Count);
+        Assert.Equal(40, ResultCells().Count());
+        Assert.Equal(16, ResultCells().Count(row => (string)row[1] is "same" or "unwrap"));
+    }
 
     private static string Source(string module, string relation, string body)
     {
@@ -165,7 +170,11 @@ public sealed class AliasElementMixingGridTests
 
             type YOption: Option<{{right}}>
 
-            pure F(xe: {{left}}, ye: {{right}}, xl: List<{{left}}>, yl: List<{{right}}>, xo: Option<{{left}}>, yo: Option<{{right}}>, xn: Option<List<{{left}}>>, yn: Option<List<{{right}}>>, xll: List<List<{{left}}>>, yll: List<List<{{right}}>>, xm: Map<String, {{left}}>, ym: Map<String, {{right}}>, xwl: XList, ywl: YList, xwo: XOption, ywo: YOption): Boolean {
+            type XMap: Map<String, {{left}}>
+
+            type YMap: Map<String, {{right}}>
+
+            pure F(xe: {{left}}, ye: {{right}}, xl: List<{{left}}>, yl: List<{{right}}>, xo: Option<{{left}}>, yo: Option<{{right}}>, xn: Option<List<{{left}}>>, yn: Option<List<{{right}}>>, xll: List<List<{{left}}>>, yll: List<List<{{right}}>>, xm: Map<String, {{left}}>, ym: Map<String, {{right}}>, xwl: XList, ywl: YList, xwo: XOption, ywo: YOption, xwm: XMap, ywm: YMap): Boolean {
               return {{body}};
             }
 
@@ -182,7 +191,9 @@ public sealed class AliasElementMixingGridTests
               let ywl: YList = List.Repeat(y, 1);
               let xwo: XOption = Some(x);
               let ywo: YOption = Some(y);
-              return F(x, y, List.Repeat(x, 1), List.Repeat(y, 1), Some(x), Some(y), Some(List.Repeat(x, 1)), Some(List.Repeat(y, 1)), List.Repeat(List.Repeat(x, 1), 1), List.Repeat(List.Repeat(y, 1), 1), Map<String, {{left}}> { "a": x }, Map<String, {{right}}> { "a": y }, xwl, ywl, xwo, ywo);
+              let xwm: XMap = Map<String, {{left}}> { "a": x };
+              let ywm: YMap = Map<String, {{right}}> { "a": y };
+              return F(x, y, List.Repeat(x, 1), List.Repeat(y, 1), Some(x), Some(y), Some(List.Repeat(x, 1)), Some(List.Repeat(y, 1)), List.Repeat(List.Repeat(x, 1), 1), List.Repeat(List.Repeat(y, 1), 1), Map<String, {{left}}> { "a": x }, Map<String, {{right}}> { "a": y }, xwl, ywl, xwo, ywo, xwm, ywm);
             }
             """;
     }
@@ -207,14 +218,12 @@ public sealed class AliasElementMixingGridTests
     /// </summary>
     private static bool RequiresContainerJoin(string relation, string left, string right)
     {
-        return relation.StartsWith("chain", StringComparison.Ordinal) && !Converts(left, right);
+        return relation.StartsWith("chain", StringComparison.Ordinal) && !Converts(left, right) && !HasOuterBoundary(left, right);
     }
 
-    /// <summary>Both chain directions cross all 22 form pairs that need the
-    /// recursive join. The main grid compiles and executes every one.</summary>
     [Fact]
     public void TheRecursiveContainerJoinPopulation_IsCounted() =>
-        Assert.Equal(44, Cells().Count(row =>
+        Assert.Equal(62, Cells().Count(row =>
             RequiresContainerJoin((string)row[0], (string)row[1], (string)row[2])));
 
     /// <summary>
@@ -247,7 +256,7 @@ public sealed class AliasElementMixingGridTests
 
     [Theory]
     [MemberData(nameof(Cells))]
-    public void AnElementAlias_IsJudgedAsABareOperand(string relation, string left, string right)
+    public void ContainerComparisons_JudgeElementsAndOuterAliases(string relation, string left, string right)
     {
         var body = string.Format(Forms[left].Spelling, "x") + " == " + string.Format(Forms[right].Spelling, "y");
         var oracle = Errors(TrulicParser.Parse(Source("Oracle", relation, "xe == ye")))
@@ -260,6 +269,18 @@ public sealed class AliasElementMixingGridTests
             ? Conversion(builderIsLeft ? leftType : rightType, builderIsLeft ? rightType : leftType,
                 builderIsLeft ? left : right)
             : oracle;
+
+        if (expected.Count == 0 && HasOuterBoundary(left, right))
+        {
+            var (prefix, kind, element) = Forms[left].Reading == Reading.Wrapper
+                ? ("X", Forms[left].Kind, leftType)
+                : ("Y", Forms[right].Kind, rightType);
+            var alias = prefix + kind;
+            var otherElement = Forms[left].Reading == Reading.Wrapper ? rightType : leftType;
+            var actualBase = kind == "Map" ? $"Map<String, {otherElement}>" : $"{kind}<{otherElement}>";
+            var qualifier = element == otherElement ? "its base type " : "";
+            expected = [$"TRULIC2094: operator `==` compares `{alias}` with {qualifier}`{actualBase}` — the base operand has not passed `{alias}`'s validation, so the comparison crosses the alias's nominal boundary"];
+        }
 
         var text = Source("AliasElement", relation, body);
         var module = TrulicParser.Parse(text);
@@ -341,6 +362,96 @@ public sealed class AliasElementMixingGridTests
             + "— sibling aliases are nominally distinct even when they share a base type, so comparing them "
             + "defeats the distinction the aliases exist to create",
             Body("distinct", "xm == ym"));
+    }
+
+    public static IEnumerable<object[]> UnwrapCells()
+    {
+        foreach (var container in new[] { "List<{0}>", "Option<{0}>", "Map<String, {0}>", "Map<{0}, String>", "Map<String, List<{0}>>", "List<Option<{0}>>" })
+        foreach (var relation in new[] { "base", "chain-down", "chain-up", "numeric" })
+        foreach (var chain in new[] { false, true })
+        foreach (var reverse in new[] { false, true })
+        foreach (var op in new[] { "==", "!=" })
+            yield return [container, relation, chain, reverse, op];
+    }
+
+    [Theory]
+    [MemberData(nameof(UnwrapCells))]
+    public void ExplicitContainerUnwrap_CompilesAndRuns(string container, string relation, bool chain, bool reverse, string op)
+    {
+        string Wrap(string element) => string.Format(CultureInfo.InvariantCulture, container, element);
+        var baseType = Wrap(relation == "numeric" ? "Integer" : relation == "chain-up" ? "SubUserId" : "UserId");
+        var otherType = Wrap(relation == "numeric" ? "Decimal" : relation == "chain-down" ? "SubUserId" : "UserId");
+        var unwrapped = chain ? "users.Value.Value" : "users.Value";
+        var expression = reverse ? $"subs {op} {unwrapped}" : $"{unwrapped} {op} subs";
+        var expected = op == "==";
+        var literal = container switch
+        {
+            "List<{0}>" => "[1]",
+            "Option<{0}>" => "Some(1)",
+            "Map<String, {0}>" => "Map { \"key\": 1 }",
+            "Map<{0}, String>" => "Map { 1: \"key\" }",
+            "Map<String, List<{0}>>" => "Map { \"key\": [1] }",
+            _ => "[Some(1)]",
+        };
+        var module = TrulicParser.Parse($$"""
+            module Probe.AliasElement
+            type UserId: Integer
+            type SubUserId: UserId
+            type Inner: {{baseType}}
+            type Users: {{(chain ? "Inner" : baseType)}}
+            pure Equal(users: Users, subs: {{otherType}}): Boolean
+            verify "equal" { (users: {{literal}}, subs: {{literal}}) == {{(expected ? "true" : "false")}} }
+            { return {{expression}}; }
+            pure Run(): Boolean
+            verify "run" { () == {{(expected ? "true" : "false")}} }
+            { return Equal({{literal}}, {{literal}}); }
+            """);
+        Assert.Empty(SemanticAnalyzer.Analyze([module]).Diagnostics);
+        var (failures, run) = Compile(module);
+        Assert.Equal([], failures);
+        Assert.Equal(expected, run!("Run"));
+    }
+
+    public static IEnumerable<object[]> ResultCells()
+    {
+        foreach (var carrier in new[] { "Result<{0}, String>", "Result<String, {0}>" })
+        foreach (var relation in new[] { "base", "chain", "numeric", "same", "unwrap" })
+        foreach (var reverse in new[] { false, true })
+        foreach (var op in new[] { "==", "!=" })
+            yield return [carrier, relation, reverse, op];
+    }
+
+    [Theory]
+    [MemberData(nameof(ResultCells))]
+    public void ResultBoundary_RefusesOrCompilesAndRuns(string carrier, string relation, bool reverse, string op)
+    {
+        string Wrap(string element) => string.Format(CultureInfo.InvariantCulture, carrier, element);
+        var element = relation == "numeric" ? "Integer" : "UserId";
+        var other = relation == "numeric" ? "Decimal" : relation == "chain" ? "SubUserId" : element;
+        var otherType = relation == "same" ? "Users" : Wrap(other);
+        var left = relation == "unwrap" ? "a.map(item => item.Value)" : "a";
+        var expression = reverse ? $"b {op} {left}" : $"{left} {op} b";
+        var module = TrulicParser.Parse($$"""
+            module Probe.AliasElement
+            type UserId: Integer
+            type SubUserId: UserId
+            type Users: {{Wrap(element)}}
+            pure Equal(a: List<Users>, b: List<{{otherType}}>): Boolean
+            verify "empty" { (a: [], b: []) == {{(op == "==" ? "true" : "false")}} }
+            { return {{expression}}; }
+            pure Run(): Boolean
+            verify "run" { () == {{(op == "==" ? "true" : "false")}} }
+            { return Equal([], []); }
+            """);
+        if (relation is "same" or "unwrap")
+        {
+            Assert.Empty(SemanticAnalyzer.Analyze([module]).Diagnostics);
+            var (failures, run) = Compile(module);
+            Assert.Equal([], failures);
+            Assert.Equal(op == "==", run!("Run"));
+        }
+        else
+            Assert.Equal([$"TRULIC2094: operator `{op}` compares `Users` with {(relation == "base" ? "its base type " : "")}`{Wrap(other)}` inside its operands — the base value has not passed `Users`'s validation, so the comparison crosses the alias's nominal boundary"], Errors(module));
     }
 
     private static (List<string> Failures, Func<string, bool>? Run) Compile(Trulic.Compiler.Ast.ModuleDecl module)
