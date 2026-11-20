@@ -19,7 +19,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// Each cell is analysed and emitted past analysis: a refused cell has one
 /// error naming it at its line and fails C#, and an accepted cell compiles.
 /// The names refused although C# compiles are the §2.3 holds, listed with
-/// their reason; any other disagreement fails.
+/// their reason; any other disagreement fails. The positions are hand-kept:
+/// a position a new construct emits is not crossed until a row names it.
 /// </summary>
 public sealed class RecordMemberNameGridTests
 {

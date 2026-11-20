@@ -131,9 +131,9 @@ public class VariantOwnershipRatchetTests
                 (2, "raw is right: the `compile fix` rename declines when the author declared the name, "
                     + "a union or error variant among them (#1246)"),
             ["src/Trulic.Compiler/Analysis/TypeChecker.cs"] =
-                (5, "raw is right: checks declared variant fields, asks whether a construction's head "
-                    + "is a name the author declared anywhere (#1037), and names a declared case to copy in "
-                    + "a `with` refusal's help (#751)"),
+                (7, "raw is right: checks declared variant fields, asks whether a construction's head "
+                    + "is a name the author declared anywhere (#1037), names a declared case to copy in "
+                    + "a `with` refusal's help (#751), and refuses a case a union or an error declares twice (#1374)"),
             // TypeChecker.ForeignVariantValues.cs (#612) is intentionally
             // absent: it routes every membership/payload lookup through the
             // VariantDomains owner and carries no countable .Variants read.

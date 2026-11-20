@@ -1214,6 +1214,13 @@ internal static class GateProvenanceAudit
                 + "type declares and those object gives it) and compiled, so a table is crossed both "
                 + "ways; the kinds themselves are hand-kept, and the class states that a kind the "
                 + "compiler adds is not checked until a row names it"),
+            ["RecordMemberNameGridTests"] = new(
+                StatedUnowned, "ANameIsRefusedExactlyWhenTheHostFailsOnIt",
+                "each position's candidate names are read off the control's compiled types (declared, "
+                + "explicit interface and copy-method names, and object's members) and each cell is "
+                + "compiled past analysis, so refusal and host failure are crossed both ways; the "
+                + "positions are hand-kept, and the class states that a position a new construct emits "
+                + "is not crossed until a row names it"),
             ["MapFieldJsonE2ETests"] = new(
                 NoClaim, "",
                 "named cells for #1241: a shape's map fields (scalar, alias, shape and union keys, a "

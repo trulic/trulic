@@ -167,8 +167,10 @@ internal static class PayloadCaseGrid
     {
         var union = cell.Different ? "LStatus" : "Status";
         var error = cell.Different ? "LFault" : "Fault";
-        var unionCase = cell.Union ? cell.LeftCase : "Held";
-        var errorCase = cell.Union ? "Bad" : cell.LeftCase;
+        // The two-field target case is the positional line below, so the
+        // first case keeps its own name: a case declared twice is TRULIC2003.
+        var unionCase = cell.Union && cell.LeftCase != "Pair" ? cell.LeftCase : "Held";
+        var errorCase = !cell.Union && cell.LeftCase != "Twin" ? cell.LeftCase : "Bad";
         var pair = cell.Positional ? $"\n  {(cell.Union ? (cell.Spelling == "bare unique" ? "Pairs" : "Pair") : "Pair")}(H: LInner, M: Integer)" : "";
         var twin = cell.Positional ? $"\n  {(cell.Union ? "Twin" : cell.Spelling == "bare unique" ? "Twins" : "Twin")}(H: LInner, M: Integer)" : "";
         return $$"""
