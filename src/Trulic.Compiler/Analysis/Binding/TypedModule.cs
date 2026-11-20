@@ -147,6 +147,16 @@ internal sealed class TypedModule
     /// typed it.</summary>
     internal Hole? HoleAt(AstNode node) => _holeNodes.TryGetValue(node, out var hole) ? hole : null;
 
+    internal bool HasSiblingRefusalBelow(AstNode node, ModuleAnalysis analysis) =>
+        JoinAt(node)?.RefusedSiblings == true
+        || HoleAt(node) is not null && TypeOf(node) is { } source
+            && (MisfitSlotAt(node) ?? SlotAt(node)) is { } slot
+            && ConversionLattice.Siblings(source, slot, analysis) is not null
+        || AstWalk.EvaluatedChildren(node).Any(child => HasSiblingRefusalBelow(child, analysis));
+
+    internal bool HasChildSiblingRefusal(AstNode node, ModuleAnalysis analysis) =>
+        AstWalk.EvaluatedChildren(node).Any(child => HasSiblingRefusalBelow(child, analysis));
+
     internal void RecordHole(AstNode node, Hole hole) => _holeNodes[node] = hole;
 
     /// <summary>

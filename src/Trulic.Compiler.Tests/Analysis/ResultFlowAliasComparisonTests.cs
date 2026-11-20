@@ -13,7 +13,7 @@ public class ResultFlowAliasComparisonTests
         {
             ["ExprStatement"] = ["match"], ["IfExpr"] = ["if"], ["MatchExpr"] = ["match"],
             ["TableExpr"] = ["table"], ["Block"] = ["block"], ["SomeExpr"] = ["some"],
-            ["ListExpr"] = ["list"], ["CallExpr"] = ["repeat"], ["LambdaExpr"] = ["map", "map-direct"],
+            ["ListExpr"] = ["list"], ["CallExpr"] = ["repeat"], ["LambdaExpr"] = ["map", "map-direct", "fixed-add-map", "filter", "reverse", "mapped-add"],
             ["MemberAccessExpr"] = ["add-receiver", "add-item", "add-fixed"], ["QualifiedIdentifierExpr"] = ["nested-map"],
         };
         var actual = typeof(AstNode).Assembly.GetTypes().Where(type => !type.IsAbstract && typeof(AstNode).IsAssignableFrom(type)
@@ -21,21 +21,17 @@ public class ResultFlowAliasComparisonTests
         Assert.Equal(covered.Keys.OrderBy(name => name), actual);
         Assert.Equal(covered.Values.SelectMany(routes => routes).Append("leaf").Distinct().OrderBy(route => route),
             Testing.AliasResultFlowCases.Routes.OrderBy(route => route));
-        var parts = source[source.IndexOf("public static IReadOnlyList<Part>? Parts", StringComparison.Ordinal)..source.IndexOf("public static bool BranchesBelow", StringComparison.Ordinal)];
-        var calls = System.Text.RegularExpressions.Regex.Matches(parts, @"([A-Za-z_][\w.]*)\(")
-            .Select(match => match.Groups[1].Value).Where(name => name != "if").Distinct().OrderBy(name => name);
-        Assert.Equal(new[] { "Branches", "BranchesBelow", "ElementCallbackBody", "Leaves", "ListBuilders.AddedTo", "ListBuilders.IsRepeat", "literal.Elements.Select", "Part", "Parts", "Select", "ToList" }, calls);
+
     }
 
     [Fact]
-    public void MappedBuilderComparison_NamesTheListValue()
+    public void MappedBuilderComparison_UsesItsBoundElements()
     {
         var source = "module Probe\ntype UserId: Integer\ntype OrderId: Integer\nprivate pure Same(u: UserId, o: Option<List<OrderId>>): Boolean { return Some([1].map(i => u)) == o; }";
         Assert.Equal([new Diagnostic(DiagnosticCodes.DistinctAliasMixing,
-            "operator `==` converts `UserId` to `OrderId` inside its operands, because the list value takes the type of the other operand "
-                + (char)0x2014 + " distinct constrained aliases never coerce to each other",
+            "operator `==` mixes distinct constrained aliases `UserId` and `OrderId` inside its operands — sibling aliases are nominally distinct even when they share a base type, so comparing them defeats the distinction the aliases exist to create",
             DiagnosticSeverity.Error, new SourceLocation(4, 74))
-            { Help = "use a value of the expected alias, or unwrap every source alias layer and revalidate the source value for that alias" }],
+            { Help = "unwrap the contained alias chains to their raw bases before comparing the containers" }],
             SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
     }
 
@@ -62,20 +58,36 @@ public class ResultFlowAliasComparisonTests
             ? $"pure Same(): {type}\nverify \"mixed\" {{ () {op} {expected} }}\n{{ return {literal}; }}"
             : $"pure Same(a: {type}, b: List<{second}>, v: List<{first}>, flag: Boolean): {type}\nverify \"happy\" {{ (a: {literal}, b: [1], v: [1], flag: true) == {literal} }}\nverify \"mixed\" forall(a, b, v, flag) {{ (a, b, v, flag) {op} {expected} }}\n{{ return a; }}";
         const string aliases = "type UserId: Integer\ntype OrderId: Integer";
-        var module = TrulicParser.Parse($"module Probe\n{(imported ? "import Ids" : aliases)}\nenum Pick {{ A, B, C }}\nprivate pure Flag(): Boolean {{ return true; }}\nprivate pure Base(): List<Integer> {{ return [1]; }}\nprivate pure Other(): List<{second}> {{ return [1]; }}\nprivate pure Valid(): List<{first}> {{ return [1]; }}\n{code}");
+        var source = $"module Probe\n{(imported ? "import Ids" : aliases)}\nenum Pick {{ A, B, C }}\nprivate pure Flag(): Boolean {{ return true; }}\nprivate pure Base(): List<Integer> {{ return [1]; }}\nprivate pure Other(): List<{second}> {{ return [1]; }}\nprivate pure Valid(): List<{first}> {{ return [1]; }}\n{code}";
+        var module = TrulicParser.Parse(source);
         module = Testing.AliasResultFlowCases.ApplyRoute(module, route);
         var modules = imported ? new[] { TrulicParser.Parse("module Ids\n" + aliases), module } : new[] { module };
         var fn = module.Declarations.OfType<FunctionDecl>().Last();
         var location = tier == "concrete" ? fn.VerifyBlocks.Single().Assertions.Single().Location : fn.ForallBlocks.Single().Assertions.Single().Location;
-        if (route == "add-item")
+        if (route is "table" or "add-fixed" or "map-direct")
         {
             var operand = tier == "concrete" ? "Other()" : "b";
-            var assertion = tier == "concrete" ? $"verify \"mixed\" {{ () {op} {expected} }}"
-                : $"verify \"mixed\" forall(a, b, v, flag) {{ (a, b, v, flag) {op} {expected} }}";
-            var offset = assertion.LastIndexOf("{ " + operand + " }", StringComparison.Ordinal) + 2;
-            Assert.Equal([new Diagnostic(DiagnosticCodes.IntrinsicArgumentType,
-                $"`add` on a value of type `List` takes an element of type `List<{first}>`, and the result `{operand}` of its argument has type `List<{second}>`.",
-                DiagnosticSeverity.Error, new SourceLocation(location.Line, offset + 1)) { Length = operand.Length }], SemanticAnalyzer.Analyze(modules).Diagnostics);
+            var start = source.IndexOf(expected, StringComparison.Ordinal);
+            var offset = route == "table" ? expected.IndexOf("=> ", StringComparison.Ordinal) + 3
+                : route == "map-direct" ? expected.IndexOf("=> ", StringComparison.Ordinal) + 3 : 1;
+            var index = start + offset;
+            Assert.Equal([new Diagnostic(DiagnosticCodes.DeclaredTypeMismatch,
+                $"`{operand}` cannot land at `List<{first}>`: sibling aliases `{second}` and `{first}` never coerce to each other",
+                DiagnosticSeverity.Error, new SourceLocation(source[..index].Count(c => c == '\n') + 1, index - source.LastIndexOf('\n', index)))],
+                SemanticAnalyzer.Analyze(modules).Diagnostics);
+            return;
+        }
+        if (route is not ("leaf" or "block" or "table" or "add-fixed" or "map-direct"))
+        {
+            var x = branchReverse ? (tier == "concrete" ? "Valid()" : "v") : (tier == "concrete" ? "Other()" : "b");
+            var y = branchReverse ? (tier == "concrete" ? "Other()" : "b") : (tier == "concrete" ? "Valid()" : "v");
+            var start = source.IndexOf(expected, StringComparison.Ordinal);
+            var index = start + expected.IndexOf(y, expected.IndexOf(x, StringComparison.Ordinal) + x.Length, StringComparison.Ordinal)
+                - (route == "add-receiver" ? 1 : 0);
+            Assert.Equal([new Diagnostic(DiagnosticCodes.DistinctAliasMixing,
+                $"sibling aliases `{(branchReverse ? first : second)}` and `{(branchReverse ? second : first)}` have no common type; unwrap their values explicitly before joining them",
+                DiagnosticSeverity.Error, new SourceLocation(source[..index].Count(c => c == '\n') + 1, index - source.LastIndexOf('\n', index)))],
+                SemanticAnalyzer.Analyze(modules).Diagnostics);
             return;
         }
         Assert.Equal([new Diagnostic(DiagnosticCodes.DistinctAliasMixing,
@@ -101,11 +113,10 @@ public class ResultFlowAliasComparisonTests
             verify "mixed" { () == {{expected}} }
             { return {{(route == "add" ? "[[1], [1]]" : "[[1]]")}}; }
             """);
-        var location = module.Declarations.OfType<FunctionDecl>().Last().VerifyBlocks.Single().Assertions.Single().Location;
+        var text = $"verify \"mixed\" {{ () == {expected} }}";
+        var column = text.IndexOf(route == "add" ? "[Valid()]" : "Valid()", StringComparison.Ordinal) + 1;
         Assert.Equal([new Diagnostic(DiagnosticCodes.DistinctAliasMixing,
-            "operator `==` mixes distinct constrained aliases `UserId` and `OrderId` inside its operands — sibling aliases are nominally distinct even when they share a base type, so comparing them defeats the distinction the aliases exist to create",
-            DiagnosticSeverity.Error, location)
-            { Help = "unwrap the contained alias chains to their raw bases before comparing the containers" }],
-            SemanticAnalyzer.Analyze([module]).Diagnostics);
+            "sibling aliases `OrderId` and `UserId` have no common type; unwrap their values explicitly before joining them",
+            DiagnosticSeverity.Error, new SourceLocation(7, column))], SemanticAnalyzer.Analyze([module]).Diagnostics);
     }
 }

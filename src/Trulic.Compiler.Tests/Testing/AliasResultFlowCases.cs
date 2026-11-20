@@ -7,7 +7,8 @@ namespace Trulic.Compiler.Tests.Testing;
 public static class AliasResultFlowCases
 {
     public static IReadOnlyList<string> Routes { get; } =
-        ["leaf", "block", "if", "match", "table", "some", "list", "repeat", "add-receiver", "add-item", "add-fixed", "map", "map-direct", "nested-map"];
+        ["leaf", "block", "if", "match", "table", "some", "list", "repeat", "add-receiver", "add-item", "add-fixed", "map", "map-direct", "nested-map",
+            "fixed-add-map", "filter", "reverse", "mapped-add"];
 
     // Block values have no source spelling at a row equality; exercise that binder route through its AST seam.
     public static ModuleDecl ApplyRoute(ModuleDecl module, string route) => route != "block" ? module : module with
@@ -43,6 +44,10 @@ public static class AliasResultFlowCases
             "map" => ($"List<{inner}>", $"[1].map(i => {branch})", $"[{literal}]"),
             "map-direct" => ($"List<{inner}>", $"[1].map(i => {other})", $"[{literal}]"),
             "nested-map" => ($"List<List<{inner}>>", $"[[1]].map(xs => xs.map(i => {branch}))", $"[[{literal}]]"),
+            "fixed-add-map" => ($"List<List<{inner}>>", $"[[Base()]].add([1].map(i => {branch}))", $"[[{literal}], [{literal}]]"),
+            "filter" => ($"List<{inner}>", $"[1].map(i => {branch}).filter(xs => true)", $"[{literal}]"),
+            "reverse" => ($"List<{inner}>", $"[1].map(i => {branch}).Reverse", $"[{literal}]"),
+            "mapped-add" => ($"List<{inner}>", $"[1].map(i => {branch}).add({valid})", $"[{literal}, {literal}]"),
             _ => throw new System.ArgumentOutOfRangeException(nameof(route)),
         };
     }

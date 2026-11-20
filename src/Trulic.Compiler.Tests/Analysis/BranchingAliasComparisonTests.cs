@@ -12,15 +12,14 @@ public class BranchingAliasComparisonTests
     [InlineData(true, "==")]
     [InlineData(false, "!=")]
     [InlineData(true, "!=")]
-    public void ScalarBranch_KeepsTheSlotDiagnostic(bool reverse, string op)
+    public void ScalarBranch_RefusesTheSiblingJoin(bool reverse, string op)
     {
         var x = reverse ? "Valid()" : "Other()";
         var y = reverse ? "Other()" : "Valid()";
         var source = $"module Claim\ntype UserId: Integer\ntype OrderId: Integer\nprivate pure Flag(): Boolean {{ return true; }}\nprivate pure Other(): OrderId {{ return 1; }}\nprivate pure Valid(): UserId {{ return 1; }}\npure Same(): UserId\nverify \"mixed\" {{ () {op} if (Flag()) {{ {x} }} else {{ {y} }} }}\n{{ return 1; }}";
         var line = source.Split('\n')[7];
-        Assert.Equal([new Diagnostic(DiagnosticCodes.DeclaredTypeMismatch,
-            "`Other()` is `OrderId`, and this slot is `UserId`: an alias converts to its base, never to another alias",
-            DiagnosticSeverity.Error, new SourceLocation(8, line.IndexOf("Other()", StringComparison.Ordinal) + 1))],
+        Assert.Equal([JoinDiagnostic(reverse ? "UserId" : "OrderId", reverse ? "OrderId" : "UserId",
+            new SourceLocation(8, line.IndexOf(y, line.IndexOf(x, StringComparison.Ordinal) + x.Length, StringComparison.Ordinal) + 1))],
             SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
     }
 
@@ -101,11 +100,11 @@ public class BranchingAliasComparisonTests
                 verify "mixed" { () {{op}} {{expected}} }
                 { return {{literal}}; }
                 """);
-            var location = module.Declarations.OfType<FunctionDecl>().Last().VerifyBlocks.Single().Assertions.Single().Location;
-            Assert.Equal([new Diagnostic(DiagnosticCodes.DistinctAliasMixing,
-                $"operator `{op}` mixes distinct constrained aliases `UserId` and `OrderId` inside its operands — sibling aliases are nominally distinct even when they share a base type, so comparing them defeats the distinction the aliases exist to create",
-                DiagnosticSeverity.Error, location)
-                { Help = "unwrap the contained alias chains to their raw bases before comparing the containers" }], SemanticAnalyzer.Analyze([module]).Diagnostics);
+            var line = $"verify \"mixed\" {{ () {op} {expected} }}";
+            var row = module.Declarations.OfType<FunctionDecl>().Last().VerifyBlocks.Single().Assertions.Single();
+            var column = line.IndexOf(y, line.IndexOf(x, StringComparison.Ordinal) + x.Length, StringComparison.Ordinal) + 1;
+            Assert.Equal([JoinDiagnostic(reverse ? "UserId" : "OrderId", reverse ? "OrderId" : "UserId",
+                new SourceLocation(row.Location.Line, column))], SemanticAnalyzer.Analyze([module]).Diagnostics);
         }
     }
 
@@ -145,7 +144,8 @@ public class BranchingAliasComparisonTests
             _ => $"private pure Same(a: {Wrap(first)}, b: {Wrap(second)}, flag: Boolean): Boolean {{ return {(operandReverse ? $"a {op} ({expected})" : $"({expected}) {op} a")}; }}",
         };
         const string aliases = "type UserId: Integer\ntype OrderId: Integer";
-        var module = TrulicParser.Parse($"module Claim\n{(imported ? "import Ids" : aliases)}\nenum Pick {{ A, B, C }}\nprivate pure Flag(): Boolean {{ return true; }}\nprivate pure Other(): {Wrap(second)} {{ return {literal}; }}\nprivate pure Valid(): {Wrap(first)} {{ return {literal}; }}\n{code}");
+        var source = $"module Claim\n{(imported ? "import Ids" : aliases)}\nenum Pick {{ A, B, C }}\nprivate pure Flag(): Boolean {{ return true; }}\nprivate pure Other(): {Wrap(second)} {{ return {literal}; }}\nprivate pure Valid(): {Wrap(first)} {{ return {literal}; }}\n{code}";
+        var module = TrulicParser.Parse(source);
         var modules = imported ? new[] { TrulicParser.Parse("module Ids\n" + aliases), module } : new[] { module };
         var fn = module.Declarations.OfType<FunctionDecl>().Last();
         var location = tier switch
@@ -154,11 +154,18 @@ public class BranchingAliasComparisonTests
             "forall" => fn.ForallBlocks.Single().Assertions.Single().Location,
             _ => ((ReturnStatement)fn.Body!.Statements.Single()).Value.Location,
         };
-        var left = tier == "body" && !operandReverse ? second : first;
-        var right = tier == "body" && !operandReverse ? first : second;
-        Assert.Equal([new Diagnostic(DiagnosticCodes.DistinctAliasMixing,
-            $"operator `{op}` mixes distinct constrained aliases `{left}` and `{right}` inside its operands — sibling aliases are nominally distinct even when they share a base type, so comparing them defeats the distinction the aliases exist to create",
-            DiagnosticSeverity.Error, location)
-            { Help = "unwrap the contained alias chains to their raw bases before comparing the containers" }], SemanticAnalyzer.Analyze(modules).Diagnostics);
+        var expressionStart = source.IndexOf(expected, StringComparison.Ordinal);
+        var refused = x == other ? valid : other;
+        var relative = branch == "table" ? expected.LastIndexOf(y, StringComparison.Ordinal)
+            : expected.IndexOf(refused, expected.IndexOf(x, StringComparison.Ordinal) + x.Length, StringComparison.Ordinal);
+        var index = expressionStart + relative;
+        var line = source[..index].Count(c => c == '\n') + 1;
+        var column = index - source.LastIndexOf('\n', index);
+        Assert.Equal([JoinDiagnostic(x == other ? second : first, x == other ? first : second,
+            new SourceLocation(line, column))], SemanticAnalyzer.Analyze(modules).Diagnostics);
     }
+    private static Diagnostic JoinDiagnostic(string first, string second, SourceLocation location) =>
+        new(DiagnosticCodes.DistinctAliasMixing,
+            $"sibling aliases `{first}` and `{second}` have no common type; unwrap their values explicitly before joining them",
+            DiagnosticSeverity.Error, location);
 }

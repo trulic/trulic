@@ -111,39 +111,40 @@ internal static class ResultFlow
             return;
         }
         var node = value is ExprStatement { Expression: var expression } ? expression : value;
-        if (Parts(node) is { } parts)
+        if (BranchesBelow(node))
         {
-            foreach (var part in parts)
-                Gather(part.Node, containers + part.Containers, branch, within + part.Containers, into);
-            return;
+            if (node is SomeExpr some)
+            {
+                Gather(some.Value, containers + "Option/", branch, within + "Option/", into);
+                return;
+            }
+            if (node is ListExpr literal)
+            {
+                foreach (var element in literal.Elements)
+                    Gather(element, containers + "List/", branch, within + "List/", into);
+                return;
+            }
+            // An added item is the receiver's element, which types it,
+            // unless the receiver itself branches below.
+            if (ListBuilders.AddedTo(node) is var (receiver, added))
+            {
+                Gather(receiver, containers, branch, within, into);
+                if (BranchesBelow(receiver))
+                    Gather(added, containers + "List/", branch, within + "List/", into);
+                return;
+            }
+            if (node is CallExpr { Arguments: [var repeated, _] } && ListBuilders.IsRepeat(node))
+            {
+                Gather(repeated, containers + "List/", branch, within + "List/", into);
+                return;
+            }
+            if (ElementCallbackBody(node) is { } body)
+            {
+                Gather(body, containers + "List/", branch, within + "List/", into);
+                return;
+            }
         }
         into.Add(new Result(node, containers, branch, within));
-    }
-
-    internal sealed record Part(AstNode Node, string Containers, AstNode? Builder = null, CallExpr? SlotOwner = null);
-
-    /// <summary>The immediate result-flow edges. Slot comparisons also read
-    /// unbranched builders; join consumers retain their branch-only walk.</summary>
-    public static IReadOnlyList<Part>? Parts(AstNode value, bool includeUnbranchedBuilders = false)
-    {
-        if (Branches(value))
-            return Leaves(value).Select(leaf => new Part(leaf, "")).ToList();
-        var node = value is ExprStatement { Expression: var expression } ? expression : value;
-        if (!includeUnbranchedBuilders && !BranchesBelow(node)) return null;
-        if (node is SomeExpr some)
-            return [new Part(some.Value, "Option/", some)];
-        if (node is ListExpr literal)
-            return literal.Elements.Select(element => new Part(element, "List/", literal)).ToList();
-        // A fixed receiver types its added item at its own slot.
-        if (ListBuilders.AddedTo(node) is var (receiver, added))
-            return BranchesBelow(receiver)
-                ? [new Part(receiver, ""), new Part(added, "List/", node, (CallExpr)node)]
-                : [new Part(receiver, "")];
-        if (node is CallExpr { Arguments: [var repeated, _] } && ListBuilders.IsRepeat(node))
-            return [new Part(repeated, "List/", node)];
-        if (ElementCallbackBody(node) is { } body)
-            return [new Part(body, "List/", node)];
-        return null;
     }
 
     /// <summary>Whether a result of the value branches beneath a <c>Some</c>

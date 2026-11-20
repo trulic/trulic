@@ -25,6 +25,8 @@ internal static partial class ConversionLattice
 
     private static bool StoredLands(BoundType type, BoundType join, ModuleAnalysis analysis, int depth)
     {
+        if (Siblings(type, join, analysis) is not null)
+            return false;
         if (ModuleAnalysis.SameType(type, join) || HostIdentical(type, join))
             return true;
         if (depth > 16
@@ -67,13 +69,9 @@ internal static partial class ConversionLattice
     private static bool IsContainerOrAlias(BoundType type, ModuleAnalysis analysis) =>
         analysis.ResolveBaseType(type) is not { Base: var resolved } || IsStoredContainer(resolved);
 
-    /// <summary>Whether two types share a type on their alias paths, so a
-    /// value of one reads through its aliases to it and lands back through
-    /// the other's.</summary>
+    /// <summary>Whether either type occurs on the other's alias chain.</summary>
     private static bool AliasPathsMeet(BoundType type, BoundType join, ModuleAnalysis analysis) =>
-        analysis.ResolveBaseType(type) is { } source
-        && analysis.ResolveBaseType(join) is { } target
-        && source.AliasPath.Any(step => target.AliasPath.Any(other => ModuleAnalysis.SameType(step, other)));
+        analysis.AliasChainContains(type, join) || analysis.AliasChainContains(join, type);
 
     /// <summary>Two built-in types the host maps to one type, at every
     /// layer (<c>TypeMappingPolicy</c>).</summary>

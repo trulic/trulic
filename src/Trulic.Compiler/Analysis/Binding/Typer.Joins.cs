@@ -15,6 +15,8 @@ namespace Trulic.Compiler.Analysis.Binding;
 internal sealed record BranchJoin(
     bool Agrees, BoundType? Type, bool Unknown, IReadOnlyList<(AstNode Leaf, BoundType Type)> Results)
 {
+    public bool RefusedSiblings { get; init; }
+
     /// <summary>The traits every result declares, where the results do not
     /// join: two or more, and nothing picks one.</summary>
     public IReadOnlyList<BoundType> Traits { get; init; } = [];
@@ -59,6 +61,21 @@ internal sealed record BranchDisagreement(
 /// </summary>
 internal sealed partial class Typer
 {
+    private static (AstNode Earlier, AstNode Other, ConversionLattice.SiblingPair Pair)? SiblingJoin(
+        List<(AstNode Leaf, BoundType Type)> results, ModuleAnalysis analysis)
+    {
+        return ConversionLattice.SiblingsAmong(results.Select(result => result.Type).ToList(), analysis) is { } refusal
+            ? (results[refusal.Earlier].Leaf, results[refusal.Other].Leaf, refusal.Pair)
+            : null;
+    }
+
+    private static string SiblingJoinMessage(ConversionLattice.SiblingPair pair)
+    {
+        var (value, slot) = TypeProse.Spellings(pair.Value, pair.Slot);
+        return $"sibling aliases `{value}` and `{slot}` have no common type; "
+            + "unwrap their values explicitly before joining them";
+    }
+
     /// <summary>
     /// Whether the results of <paramref name="branch"/> join, and at what
     /// type: the one type a candidate is, among the results' own common type
@@ -96,6 +113,8 @@ internal sealed partial class Typer
             }
             unknown = true;
         }
+        if (SiblingJoin(read, analysis) is not null)
+            return new BranchJoin(false, null, unknown, read);
         if (typed.Count == 0
             || !needsSlot && typed.All(type => ModuleAnalysis.SameType(type, typed[0]))
             || !needsSlot && HostJoins(typed))

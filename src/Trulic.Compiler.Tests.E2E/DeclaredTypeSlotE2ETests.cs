@@ -1372,21 +1372,39 @@ public class DeclaredTypeSlotE2ETests
             + receiver);
     }
 
-    /// <summary>Stored maps of two aliases over one shape join at the shape,
-    /// in either order. One alias checks what the other's value fails, so a
-    /// join at that alias throws.</summary>
+    /// <summary>Explicit base maps join in either order. A source value that
+    /// fails the other alias's check stays valid at the base.</summary>
     [Fact]
-    public void StoredMapsOfTwoAliasesOverOneShape_JoinAtTheShape()
+    public void StoredMapsOfSiblingShapeAliases_WidenExplicitlyBeforeJoining()
     {
         const string values = "Map<String, BA> { \"k\": BA(B { N: 1 }) }, Map<String, BB> { \"k\": BB(B { N: 0 }) }";
         AssertRowsPass("module App\nerror E {\n  Bad\n}\nshape B {\n  N: Integer\n}\n"
             + "type BA: B\n  check value.N > 0 rejects E.Bad\ntype BB: B\n"
             + "pure F(p: Boolean, a: Map<String, BA>, b: Map<String, BB>): Boolean\n"
             + $"  verify \"a\" {{ (true, {values}) == true }}\n  verify \"b\" {{ (false, {values}) == true }}\n"
-            + "{\n  let v = if (p) { a } else { b };\n  return v == v;\n}\n"
+            + "{\n  let left: Map<String, B> = a;\n  let right: Map<String, B> = b;\n  let v = if (p) { left } else { right };\n  return v == v;\n}\n"
             + "pure G(p: Boolean, a: Map<String, BA>, b: Map<String, BB>): Boolean\n"
             + $"  verify \"a\" {{ (false, {values}) == true }}\n  verify \"b\" {{ (true, {values}) == true }}\n"
-            + "{\n  let v = if (p) { b } else { a };\n  return v == v;\n}\n");
+            + "{\n  let left: Map<String, B> = a;\n  let right: Map<String, B> = b;\n  let v = if (p) { right } else { left };\n  return v == v;\n}\n");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void StoredMapsOfSiblingShapeAliases_HaveNoCommonType(bool reverse)
+    {
+        var first = reverse ? "b" : "a";
+        var other = reverse ? "a" : "b";
+        var firstType = reverse ? "BB" : "BA";
+        var otherType = reverse ? "BA" : "BB";
+        var source = "module App\nshape B { N: Integer }\ntype BA: B\ntype BB: B\n"
+            + "private pure F(p: Boolean, a: Map<String, BA>, b: Map<String, BB>): Integer "
+            + $"{{ let v = if (p) {{ {first} }} else {{ {other} }}; return 1; }}";
+        var at = source.LastIndexOf(other + " }", StringComparison.Ordinal);
+        Assert.Equal([new Diagnostic(DiagnosticCodes.DistinctAliasMixing,
+            $"sibling aliases `{firstType}` and `{otherType}` have no common type; unwrap their values explicitly before joining them",
+            DiagnosticSeverity.Error, new Ast.SourceLocation(5, at - source.LastIndexOf('\n', at)))],
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
     }
 
     /// <summary>A map of a shape beside a map of a trait the shape declares

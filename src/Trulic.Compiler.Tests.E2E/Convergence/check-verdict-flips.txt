@@ -303,8 +303,24 @@
 + probe:979-a-contextual-call-in-an-example-value	Error TRULIC2119 17:8 # #1374: an example value holds no capability, so a capability call there is TRULIC2119 at the call
 + probe:1436-sibling-alias-in-concrete-row	Error TRULIC2093 6:18 # #1436: new probe refuses typed sibling elements in a concrete expectation
 + probe:1437-sibling-container-diagnostic	Error TRULIC2093 6:10 # #1437: new probe reports the sibling cause without the base mismatch
-+ probe:1436-conditional-sibling-expectation	Error TRULIC2093 6:18 # #1436: a branch result keeps its sibling element type
++ probe:1436-conditional-sibling-expectation	Error TRULIC2093 6:53 # #1436: sibling results have no join; the later result owns the refusal
 + probe:1436-builder-slot-ownership	Error TRULIC2147 5:25 # #1436: the slot rule owns a builder element's sibling refusal
 
-+ probe:1436-add-receiver-sibling-expectation	Error TRULIC2093 7:18 # #1436: the expected list retains its receiver branch results
-+ probe:1436-map-callback-sibling-expectation	Error TRULIC2093 7:18 # #1436: the expected list retains its callback branch results
++ probe:1436-add-receiver-sibling-expectation	Error TRULIC2093 7:56 # #1436: sibling results have no join; the later result owns the refusal
++ probe:1436-map-callback-sibling-expectation	Error TRULIC2093 7:66 # #1436: sibling results have no join; the later result owns the refusal
+
++ probe:1452-case-slot	Error TRULIC2147 7:32 # #1452: the typed landing owner refuses the sibling value
++ probe:1436-filtered-map-join	Error TRULIC2093 7:67 # #1436: sibling results have no join; the later result owns the refusal
++ probe:1452-call-argument	Error TRULIC2093 9:27 # #1452: the typed landing owner refuses the sibling value
++ probe:1452-record-slot	Error TRULIC2147 7:35 # #1452: the typed landing owner refuses the sibling value
++ probe:1452-reject-braces	Error TRULIC2147 9:26 # #1452: the typed landing owner refuses the sibling value
++ probe:1452-reject-braces	Info TRULIC6001 12:3 # #1452: new captured probe records the existing body suggestion
++ probe:1452-body-call	Error TRULIC2093 9:16 # #1452: the typed landing owner refuses the sibling value
++ probe:1452-body-record	Error TRULIC2147 7:22 # #1452: the typed landing owner refuses the sibling value
++ probe:1452-reject-payload	Error TRULIC2147 9:19 # #1452: the typed landing owner refuses the sibling value
++ probe:1452-reject-payload	Info TRULIC6001 12:3 # #1452: new captured probe records the existing body suggestion
++ probe:1452-event-braces	Error TRULIC2147 7:45 # #1452: the typed landing owner refuses the sibling value
++ probe:1452-row-input	Error TRULIC2147 6:19 # #1452: the typed landing owner refuses the sibling value
++ probe:1436-fixed-add-map-join	Error TRULIC2093 7:77 # #1436: sibling results have no join; the later result owns the refusal
++ probe:1436-mapped-base-equality	Error TRULIC2094 3:56 # #1436: captured regression probe keeps the ordinary alias/base equality diagnostic
++ probe:1452-event-payload	Error TRULIC2147 7:38 # #1452: the typed landing owner refuses the sibling value

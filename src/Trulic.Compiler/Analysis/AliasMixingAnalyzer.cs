@@ -117,56 +117,11 @@ public static class AliasMixingAnalyzer
         List<Diagnostic> diagnostics,
         bool landing = false)
     {
+        if (analysis.Typed.HasChildSiblingRefusal(comparison.Left, analysis) || analysis.Typed.HasChildSiblingRefusal(comparison.Right, analysis)) return;
+        if (analysis.Typed.JoinAt(comparison.Left)?.RefusedSiblings == true || analysis.Typed.JoinAt(comparison.Right)?.RefusedSiblings == true) return;
         if (scope is not TypedScope)
             scope = new TypedScope(scope, site.Types,
                 site.BoundTypes ?? new Dictionary<string, BoundType>(), site.Binders ?? new HashSet<string>());
-
-        CheckOperands(comparison, new ComparisonOperand(comparison.Left, scope, site),
-            new ComparisonOperand(comparison.Right, scope, site), analysis, diagnostics, landing);
-    }
-
-    private sealed record ComparisonOperand(
-        AstNode Node, IReadOnlyDictionary<string, string> Scope, ExpressionTypes.SiteTypes Site,
-        bool IsBranchResult = false)
-    {
-        public IEnumerable<ComparisonOperand> Results(ModuleAnalysis analysis)
-        {
-            var leaves = ResultFlow.Leaves(Node).ToList();
-            return BoundSites.CollectUnder(Node, Scope, Site.Types, Site.BoundTypes, analysis,
-                    candidate => leaves.Any(leaf => ReferenceEquals(leaf, candidate)))
-                .Select(result => new ComparisonOperand(result.Node, result.Scope, ExpressionTypes.SiteTypes.Of(result), IsBranchResult: true));
-        }
-    }
-
-    private static void CheckOperands(
-        BinaryExpr comparison, ComparisonOperand leftOperand, ComparisonOperand rightOperand,
-        ModuleAnalysis analysis, List<Diagnostic> diagnostics, bool landing,
-        bool expandResults = true, bool? siblingsOnly = null)
-    {
-        var onlySiblings = siblingsOnly ?? landing;
-        if (expandResults && (ResultFlow.Branches(leftOperand.Node) || ResultFlow.Branches(rightOperand.Node)))
-        {
-            var lefts = ResultFlow.Branches(leftOperand.Node) ? leftOperand.Results(analysis) : [leftOperand];
-            var rights = ResultFlow.Branches(rightOperand.Node) ? rightOperand.Results(analysis) : [rightOperand];
-            foreach (var leftResult in lefts)
-                foreach (var rightResult in rights)
-                {
-                    var before = diagnostics.Count;
-                    CheckOperands(comparison, leftResult, rightResult, analysis, diagnostics, landing, siblingsOnly: true);
-                    if (diagnostics.Count != before) return;
-                }
-            if (!onlySiblings)
-                CheckOperands(comparison, leftOperand, rightOperand, analysis, diagnostics, landing,
-                    expandResults: false, siblingsOnly: false);
-            return;
-        }
-        if (landing && (leftOperand.IsBranchResult && analysis.Typed.HoleAt(leftOperand.Node) is not null
-            || rightOperand.IsBranchResult && analysis.Typed.HoleAt(rightOperand.Node) is not null))
-            return;
-        comparison = comparison with { Left = leftOperand.Node, Right = rightOperand.Node };
-        var payloadSite = comparison.Left is SomeExpr ? rightOperand : leftOperand;
-        var scope = payloadSite.Scope;
-        var site = payloadSite.Site;
 
         // `o == Some(0)` over an `Option<Adult>` is `a == 0` over an `Adult`
         // one envelope in (#970): the constant has not passed the alias's
@@ -174,7 +129,7 @@ public static class AliasMixingAnalyzer
         // constrained element is judged against its base as the bare spelling
         // is. An unconstrained element has no check to run, so its payload
         // takes the alias as a constant takes the other operand's type below.
-        if (!onlySiblings && ExpressionTypes.SpelledOptionPayloadElement(comparison, scope, site, analysis) is { } payload
+        if (!landing && ExpressionTypes.SpelledOptionPayloadElement(comparison, scope, site, analysis) is { } payload
             && analysis.AliasChecksOf(payload.Element).Count > 0
             && ScalarEqualityAnalyzer.OptionPayloadOutsideElementRange(
                 comparison, scope, site, analysis) is null
@@ -189,18 +144,18 @@ public static class AliasMixingAnalyzer
         var leftForm = TakesTheOtherSide(comparison.Left);
         var rightForm = TakesTheOtherSide(comparison.Right);
         if (!leftForm && !rightForm
-            && OperandType(comparison.Left, leftOperand.Scope, analysis) is { } left
-            && OperandType(comparison.Right, rightOperand.Scope, analysis) is { } right
+            && OperandType(comparison.Left, scope, analysis) is { } left
+            && OperandType(comparison.Right, scope, analysis) is { } right
             && ContainerBoundary(left, right, analysis) is null
-            && JudgeComparison(comparison, left, right, inside: false, analysis, diagnostics, onlySiblings))
+            && JudgeComparison(comparison, left, right, inside: false, analysis, diagnostics, landing))
         {
             return;
         }
 
-        var leftSide = Side.Of(comparison.Left, leftOperand.Scope, analysis);
-        var rightSide = Side.Of(comparison.Right, rightOperand.Scope, analysis);
+        var leftSide = Side.Of(comparison.Left, scope, analysis, landing);
+        var rightSide = Side.Of(comparison.Right, scope, analysis, landing);
         if (leftSide?.Head is null || rightSide?.Head is null) return;
-        var walk = new Walk(comparison, analysis, diagnostics, landing, onlySiblings);
+        var walk = new Walk(comparison, analysis, diagnostics, landing);
         if (leftForm != rightForm)
             walk.Convert(leftForm ? leftSide : rightSide, leftForm ? rightSide : leftSide, convertedIsLeft: leftForm);
         else
@@ -213,37 +168,23 @@ public static class AliasMixingAnalyzer
     /// A <c>List</c> literal holds one element for each item, and each is
     /// judged.
     /// </summary>
-    private sealed class Walk(BinaryExpr comparison, ModuleAnalysis analysis, List<Diagnostic> diagnostics, bool landing, bool siblingsOnly)
+    private sealed class Walk(BinaryExpr comparison, ModuleAnalysis analysis, List<Diagnostic> diagnostics, bool landing)
     {
         /// <summary>Two sides that take no type from each other.</summary>
-        public bool Compare(Side left, Side right, bool root = false, bool? siblingResults = null)
+        public bool Compare(Side left, Side right, bool root = false)
         {
-            var onlySiblings = siblingResults ?? siblingsOnly;
-            if (landing && (left.Value is { } leftValue && analysis.Typed.HoleAt(leftValue) is not null
-                || right.Value is { } rightValue && analysis.Typed.HoleAt(rightValue) is not null))
-                return false;
-            if (left.Alternatives is { } lefts)
-            {
-                if (lefts.Any(result => result is not null && Compare(result, right, root, siblingResults: true))) return true;
-                return Compare(left with { Alternatives = null }, right, root, onlySiblings);
-            }
-            if (right.Alternatives is { } rights)
-            {
-                if (rights.Any(result => result is not null && Compare(left, result, root, siblingResults: true))) return true;
-                return Compare(left, right with { Alternatives = null }, root, onlySiblings);
-            }
             if (left.Type is { } leftType && right.Type is { } rightType
                 && ContainerBoundary(leftType, rightType, analysis) is { } boundary)
             {
-                if (Pairs(left, right, (x, y) => Compare(x, y, siblingResults: onlySiblings))) return true;
-                if (onlySiblings) return false;
+                if (Pairs(left, right, (x, y) => Compare(x, y))) return true;
+                if (landing) return false;
                 ReportAliasBaseComparison(comparison, boundary.Alias, boundary.Other, inside: !root, onChain: ModuleAnalysis.SameType(boundary.Base, boundary.Other), analysis, diagnostics);
                 return true;
             }
             if (!root && left.Type is { } l && right.Type is { } r
-                && JudgeComparison(comparison, l, r, inside: true, analysis, diagnostics, onlySiblings))
+                && JudgeComparison(comparison, l, r, inside: true, analysis, diagnostics, landing))
                 return true;
-            return Pairs(left, right, (x, y) => Compare(x, y, siblingResults: onlySiblings));
+            return Pairs(left, right, (x, y) => Compare(x, y));
         }
 
         /// <summary>
@@ -252,29 +193,18 @@ public static class AliasMixingAnalyzer
         /// converts to the declared element type. A declared container inside
         /// the builder is not converted.
         /// </summary>
-        public bool Convert(Side form, Side declared, bool convertedIsLeft, bool? siblingResults = null)
+        public bool Convert(Side form, Side declared, bool convertedIsLeft)
         {
-            var onlySiblings = siblingResults ?? siblingsOnly;
-            if (form.Alternatives is { } forms)
-            {
-                if (forms.Any(result => result is not null && Convert(result, declared, convertedIsLeft, siblingResults: true))) return true;
-                return Convert(form with { Alternatives = null }, declared, convertedIsLeft, onlySiblings);
-            }
-            if (declared.Alternatives is { } declarations)
-            {
-                if (declarations.Any(result => result is not null && Convert(form, result, convertedIsLeft, siblingResults: true))) return true;
-                return Convert(form, declared with { Alternatives = null }, convertedIsLeft, onlySiblings);
-            }
+            if (landing && form.Builder is { } owner && analysis.Typed.HasSiblingRefusalBelow(owner, analysis)) return false;
             if (!form.Built)
             {
                 if (form.Head is not null)
-                    return convertedIsLeft ? Compare(form, declared, siblingResults: onlySiblings) : Compare(declared, form, siblingResults: onlySiblings);
+                    return convertedIsLeft ? Compare(form, declared) : Compare(declared, form);
                 return form is { Type: { } source, Builder: { } builder } && declared is { Head: null, Type: { } target }
-                    && (!landing || form.Value is { } value && analysis.Typed.HoleAt(value) is null)
-                    && (!onlySiblings || OwnsDistinctAliasComparison(source, target, analysis))
-                    && JudgeConversion(comparison, source, target, builder, analysis, diagnostics);
+                    && (!landing || !analysis.Typed.HasSiblingRefusalBelow(builder, analysis))
+                    && JudgeConversion(comparison, source, target, builder, analysis, diagnostics, landing);
             }
-            return Pairs(form, declared, (x, y) => Convert(x, y, convertedIsLeft, onlySiblings));
+            return Pairs(form, declared, (x, y) => Convert(x, y, convertedIsLeft));
         }
 
         private static bool Pairs(Side left, Side right, System.Func<Side, Side, bool> judge)
@@ -325,7 +255,7 @@ public static class AliasMixingAnalyzer
     /// </summary>
     private static bool JudgeComparison(
         BinaryExpr comparison, BoundType leftType, BoundType rightType, bool inside,
-        ModuleAnalysis analysis, List<Diagnostic> diagnostics, bool landing = false)
+        ModuleAnalysis analysis, List<Diagnostic> diagnostics, bool siblingsOnly = false)
     {
         if (leftType.Identity == rightType.Identity) return false;
         var leftAlias = IsAlias(leftType, analysis);
@@ -351,7 +281,7 @@ public static class AliasMixingAnalyzer
             });
             return true;
         }
-        if (landing || leftAlias && rightAlias) return false;
+        if (siblingsOnly || leftAlias && rightAlias) return false;
 
         var (aliasType, otherType) = leftAlias ? (leftType, rightType) : (rightType, leftType);
         if (!MeetsAliasBase(aliasType, otherType, analysis, out var onChain))
@@ -397,7 +327,7 @@ public static class AliasMixingAnalyzer
     /// </summary>
     private static bool JudgeConversion(
         BinaryExpr comparison, BoundType sourceType, BoundType targetType, AstNode form,
-        ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+        ModuleAnalysis analysis, List<Diagnostic> diagnostics, bool landing = false)
     {
         if (sourceType.Identity == targetType.Identity) return false;
         var source = DisplayName(sourceType, comparison, analysis);
@@ -409,8 +339,7 @@ public static class AliasMixingAnalyzer
         {
             SomeExpr => "`Some(…)`",
             ListExpr => "list literal",
-            _ when ListBuilders.IsRepeat(form) => "`List.Repeat(…)`",
-            _ => "list value",
+            _ => "`List.Repeat(…)`",
         };
         var because = $"because the {spelled} takes the type of the other operand";
 
@@ -428,6 +357,7 @@ public static class AliasMixingAnalyzer
             return true;
         }
 
+        if (landing) return false;
         if (targetAlias && (sourceAlias
             ? analysis.AliasChainContains(targetType, sourceType)
             : MeetsAliasBase(targetType, sourceType, analysis, out _)))
@@ -478,46 +408,29 @@ public static class AliasMixingAnalyzer
     /// it is null, and so is an operand the binder cannot type.
     /// </summary>
     private sealed record Side(
-        BoundType? Type, string? Head, IReadOnlyList<Side?> Elements, bool Built, AstNode? Builder = null,
-        IReadOnlyList<Side?>? Alternatives = null, AstNode? Value = null)
+        BoundType? Type, string? Head, IReadOnlyList<Side?> Elements, bool Built, AstNode? Builder = null)
     {
-        public static Side? Of(AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
-            Of(node, builder: null, scope, analysis);
+        public static Side? Of(AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis, bool landing) =>
+            Of(node, builder: null, scope, analysis, landing);
 
         private static Side? Of(
-            AstNode node, AstNode? builder, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+            AstNode node, AstNode? builder, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis, bool landing)
         {
-            if (NumericNarrowingAnalyzer.IsConstant(node)) return null;
-            if (ResultFlow.Parts(node, includeUnbranchedBuilders: true) is { } parts)
+            if (landing && analysis.Typed.HasSiblingRefusalBelow(node, analysis) || NumericNarrowingAnalyzer.IsConstant(node)) return null;
+            switch (node)
             {
-                var typed = scope as TypedScope;
-                var sites = BoundSites.CollectUnder(node, scope, typed?.Types ?? new Dictionary<string, TypeRef>(),
-                    typed?.BoundTypes, analysis, candidate => parts.Any(part => ReferenceEquals(part.Node, candidate) || ReferenceEquals(part.SlotOwner, candidate)));
-                Side? Read(ResultFlow.Part part)
-                {
-                    if (part.SlotOwner is { } owner
-                        && sites.FirstOrDefault(site => ReferenceEquals(site.Node, owner)) is { Node: not null } ownerSite
-                        && IntrinsicCallAnalyzer.RefusesArguments(ownerSite, analysis)) return null;
-                    var site = sites.FirstOrDefault(site => ReferenceEquals(site.Node, part.Node));
-                    return site.Node is null ? null : Of(part.Node, part.Builder ?? builder, site.Scope, analysis);
-                }
-                if (parts.Count > 0 && parts[0].Containers.Length > 0
-                    && parts.All(part => part.Containers == parts[0].Containers))
-                    return new Side(null, parts[0].Containers.TrimEnd('/'), parts.Select(Read).ToList(), Built: true);
-                var whole = OperandType(node, scope, analysis);
-                var original = whole is null ? new Side(null, null, [], Built: false)
-                    : Element(whole, analysis, new HashSet<BoundTypeIdentity>()) with { Builder = builder, Value = node };
-                if (parts.Count == 0) return new Side(null, original.Head, [], Built: true);
-                var alternatives = parts.Select(part => part.Containers.Length == 0 ? Read(part)
-                    : new Side(null, part.Containers.TrimEnd('/'), [Read(part)], Built: true)).ToList();
-                return original with { Alternatives = alternatives,
-                    Head = original.Head ?? alternatives.FirstOrDefault(side => side?.Head is not null)?.Head };
+                case SomeExpr some:
+                    return new Side(null, "Option", [Of(some.Value, some, scope, analysis, landing)], Built: true);
+                case ListExpr list:
+                    return new Side(null, "List", list.Elements.Select(e => Of(e, list, scope, analysis, landing)).ToList(), Built: true);
+                case CallExpr { Target: QualifiedIdentifierExpr { Parts: ["List", "Repeat"] }, Arguments.Count: > 0 } repeat:
+                    return new Side(null, "List", [Of(repeat.Arguments[0], repeat, scope, analysis, landing)], Built: true);
             }
             var bound = OperandType(node, scope, analysis);
             if (bound is not null
                 && Container(bound, analysis, new HashSet<BoundTypeIdentity>()) is { } container)
-                return new Side(bound, container.Head, container.Elements, Built: false, builder, Value: node);
-            return bound is null ? null : new Side(bound, null, [], Built: false, builder, Value: node);
+                return new Side(bound, container.Head, container.Elements, Built: false, builder);
+            return bound is null ? null : new Side(bound, null, [], Built: false, builder);
         }
 
         /// <summary>The container kind and elements of <paramref name="type"/>'s
@@ -557,6 +470,13 @@ public static class AliasMixingAnalyzer
 
     private static bool IsAlias(BoundType type, ModuleAnalysis analysis) =>
         analysis.DeclarationOf(type)?.Declaration is TypeAliasDecl;
+
+    internal static bool CheckBoundSiblingComparison(BinaryExpr comparison, BoundType left, BoundType right,
+        ModuleAnalysis analysis, List<Diagnostic> diagnostics) =>
+        ConversionLattice.Siblings(left, right, analysis) is { } pair
+        && JudgeComparison(comparison, pair.Value, pair.Slot,
+            inside: !ModuleAnalysis.SameType(left, pair.Value) || !ModuleAnalysis.SameType(right, pair.Slot),
+            analysis, diagnostics);
 
     internal static bool OwnsDistinctAliasComparison(BoundType? left, BoundType? right, ModuleAnalysis analysis) =>
         left is not null && right is not null && left.Identity != right.Identity && IsAlias(left, analysis) && IsAlias(right, analysis)

@@ -413,14 +413,6 @@ public static class IntrinsicCallAnalyzer
         }
     }
 
-    /// <summary>Whether the intrinsic slot owner already refuses this call's arguments.</summary>
-    internal static bool RefusesArguments(BoundSite site, ModuleAnalysis analysis)
-    {
-        var diagnostics = new List<Diagnostic>();
-        CheckArgumentTypes(site, analysis, diagnostics);
-        return diagnostics.Count > 0;
-    }
-
     /// <summary>
     /// Judges the arguments of a call against the policy row keyed by the
     /// receiver's kind and the member (<see cref="IntrinsicCallSignatures.ArgumentsOf"/>).
@@ -463,6 +455,7 @@ public static class IntrinsicCallAnalyzer
             if (analysis.IsFoldStepItem(call.Arguments[i])) continue;
             var slot = IntrinsicCallSignatures.ArgumentSlot(
                 expected[i], element, mapKey, mapValue, analysis, call.Location);
+            if (analysis.Typed.HasSiblingRefusalBelow(call.Arguments[i], analysis)) continue;
             var argument = ExpressionTypes.Read(
                 call.Arguments[i], site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
             if (slot is not null && (argument is null || analysis.ValueFitsSlot(argument, slot))

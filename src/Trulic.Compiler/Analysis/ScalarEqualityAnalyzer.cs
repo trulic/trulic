@@ -177,6 +177,12 @@ public static class ScalarEqualityAnalyzer
         bool checkAliasOwner = false,
         bool landing = false)
     {
+        if (analysis.Typed.HasChildSiblingRefusal(node.Left, analysis) || analysis.Typed.HasChildSiblingRefusal(node.Right, analysis)) return;
+        if (analysis.Typed.JoinAt(node.Left)?.RefusedSiblings == true
+            || analysis.Typed.JoinAt(node.Right)?.RefusedSiblings == true
+            || analysis.Typed.DisagreementsBelow(node.Left).Any(disagreement => analysis.Typed.JoinAt(disagreement.Branch)?.RefusedSiblings == true)
+            || analysis.Typed.DisagreementsBelow(node.Right).Any(disagreement => analysis.Typed.JoinAt(disagreement.Branch)?.RefusedSiblings == true))
+            return;
         if (NumberBesideARoundedOrDividedValue(node, scope, site, analysis))
             return;
         // The bound types a `Some(<literal>)` payload is read against (#970):
@@ -205,8 +211,8 @@ public static class ScalarEqualityAnalyzer
         }
         var leftDeclared = ExpressionTypes.Read(node.Left, scope, site.Types, site.BoundTypes, analysis, site.Binders);
         var rightDeclared = ExpressionTypes.Read(node.Right, scope, site.Types, site.BoundTypes, analysis, site.Binders);
-        if (AliasMixingAnalyzer.OwnsDistinctAliasComparison(
-                leftDeclared, rightDeclared, analysis))
+        if (leftDeclared is not null && rightDeclared is not null
+            && ConversionLattice.Siblings(leftDeclared, rightDeclared, analysis) is not null)
         {
             if (checkAliasOwner)
                 AliasMixingAnalyzer.CheckComparison(node, scope, site, analysis, diagnostics, landing);
@@ -283,10 +289,13 @@ public static class ScalarEqualityAnalyzer
         var operand = left is null ? node.Left : node.Right;
         foreach (var result in analysis.Typed.ResultsAt(operand, typed, analysis))
         {
+            if (analysis.Typed.HasSiblingRefusalBelow(result.Node, analysis)) continue;
             if (result.Type is not { } resultType || ReferenceEquals(result.Node, operand))
                 continue;
             var (resultSide, slotSide) = (resultType, result.Slot);
             var (leftType, rightType) = left is null ? (resultSide, slotSide) : (slotSide, resultSide);
+            if (AliasMixingAnalyzer.CheckBoundSiblingComparison(node, leftType, rightType, analysis, diagnostics))
+                return;
             var before = diagnostics.Count;
             ReportIfDeclarationsDiffer(leftType, rightType, node.Operator, result.Node.Location, analysis, diagnostics);
             if (diagnostics.Count == before)

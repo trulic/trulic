@@ -203,6 +203,12 @@ internal sealed partial class Typer
                 continue;
             }
             _typed.RecordUsedAtTwoTypes(binding);
+            if (SiblingJoin(uses.Select(use => (use.Site, use.Type)).ToList(), _analysis) is { } refusal)
+            {
+                _typed.ReportHole(new Diagnostic(DiagnosticCodes.DistinctAliasMixing,
+                    SiblingJoinMessage(refusal.Pair), DiagnosticSeverity.Error, refusal.Other.Location), binding, [binding]);
+                continue;
+            }
             _typed.ReportHole(TypeNotInferred(binding,
                 $"`{binding.Name}` is used as " + string.Join(" and as ", distinct.Take(2).Select(use =>
                     $"`{use.Type.Type.Format()}` at {use.Site.Location.Line}:{use.Site.Location.Column}"))
@@ -1002,8 +1008,8 @@ internal sealed partial class Typer
         return null;
     }
 
-    private static bool Holds(AstNode holder, AstNode node, int depth) =>
-        depth < 16 && HeldParts(holder).Any(part => ReferenceEquals(part, node) || Holds(part, node, depth + 1));
+    private static bool Holds(AstNode holder, AstNode node, int depth, int limit = 16) =>
+        depth < limit && HeldParts(holder).Any(part => ReferenceEquals(part, node) || Holds(part, node, depth + 1, limit));
 
     private static IEnumerable<AstNode> HeldParts(AstNode holder) => holder switch
     {
@@ -1298,6 +1304,8 @@ internal sealed partial class Typer
         /// <summary>The slot each value was checked against.</summary>
         private readonly Dictionary<AstNode, BoundType> _expectedAt = new(ByReference.Instance);
 
+        private readonly HashSet<AstNode> _functionArguments = new(ByReference.Instance);
+
         /// <summary>Lets that state no type and whose value has none of its own.</summary>
         private readonly List<LetStatement> _unfinishedLets = [];
 
@@ -1353,6 +1361,14 @@ internal sealed partial class Typer
                 }
                 var at = _holes.FindIndex(hole => ReferenceEquals(hole.Node, origin.Value));
                 if (at >= 0) Retract(at, at + 1);
+                if (SiblingJoin(list.Select(use => (use.Site, use.Type)).ToList(), _analysis) is { } refusal)
+                {
+                    var previous = _holes.FindIndex(hole => ReferenceEquals(hole.Node, refusal.Other));
+                    if (previous >= 0) Retract(previous, previous + 1);
+                    Hole(refusal.Other, SiblingJoinMessage(refusal.Pair), DiagnosticCodes.DistinctAliasMixing);
+                    Hole(origin.Value, null);
+                    continue;
+                }
                 Hole(origin.Value, $"`{TrulicExpressionFormatter.Format(origin.Value)}` is used as "
                     + string.Join(" and as ", distinct.Take(2).Select(use =>
                         $"`{use.Type.Type.Format()}` at {use.Site.Location.Line}:{use.Site.Location.Column}"))
@@ -1841,6 +1857,8 @@ internal sealed partial class Typer
                     if (node is CallExpr call && type is not null && GenericVariant(call) is { Owner.TypeArguments.Count: 0 } inferred)
                         RecheckPayload(call, inferred, type);
                 }
+                if (RefuseSiblingMerge(node))
+                    type = null;
                 // A guarded `Option` read where its payload is wanted is the
                 // payload (#1360).
                 // A later round reads the read's recorded type, which is
@@ -1884,6 +1902,8 @@ internal sealed partial class Typer
                 }
                 else if (type is not null && expected is not null && AmbiguousCase(type, expected) is { } ambiguous)
                     Hole(node, ambiguous, DiagnosticCodes.AmbiguousUnionCase);
+                else if (type is not null && expected is not null && SiblingSlotMisfit(type, expected, node) is { } sibling)
+                    Hole(node, sibling.Message, sibling.Code);
                 else if (type is not null && expected is not null && ScalarSlotMisfit(type, expected, node) is { } misfit)
                     Hole(node, misfit.Message, misfit.Code);
                 else if (type is not null && expected is not null && DeclaredSlotMisfit(type, expected, node) is { } declared)
@@ -2091,7 +2111,7 @@ internal sealed partial class Typer
                     && _analysis.BindType(field.Type) is { } fieldType
                     && _typed.TypeOf(assignment.Value) is { } value)
                 {
-                    ModuleAnalysis.BindTypeParameters(fieldType, value, generic.Module, generic.Name, bindings);
+                    if (!BindEvidence(fieldType, value, generic.Module, generic.Name, bindings, assignment.Value)) return null;
                 }
             }
             // A field walked against its declared type types a hole as the
@@ -2226,7 +2246,7 @@ internal sealed partial class Typer
                         && payload?.FirstOrDefault(field => field.Name == assignment.Path[0]) is { } field
                         && _analysis.BindType(field.Type) is { } fieldType
                         && _typed.TypeOf(assignment.Value) is { } value)
-                        ModuleAnalysis.BindTypeParameters(fieldType, value, module, union, bindings);
+                        if (!BindEvidence(fieldType, value, module, union, bindings, assignment.Value)) return null;
                 foreach (var parameter in bindings.Where(binding => MentionsAParameter(binding.Value)).Select(binding => binding.Key).ToList())
                     bindings.Remove(parameter);
                 for (var i = start; i < _holes.Count; i++)
@@ -2334,7 +2354,7 @@ internal sealed partial class Typer
             {
                 for (var i = 0; i < call.Arguments.Count && i < fields.Count; i++)
                     if (_analysis.BindType(fields[i].Type) is { } field && _typed.TypeOf(call.Arguments[i]) is { } argument)
-                        ModuleAnalysis.BindTypeParameters(field, argument, module, union, bindings);
+                        if (!BindEvidence(field, argument, module, union, bindings, call.Arguments[i])) return null;
             }
             if (parameters.All(bindings.ContainsKey))
                 return _analysis.Relocate(
@@ -2590,6 +2610,8 @@ internal sealed partial class Typer
                     return null;
                 types.Add(result.Whole(type, _analysis));
             }
+            if (SiblingJoin(types.Select(type => (branch, type)).ToList(), _analysis) is not null)
+                return null;
             if (ExpressionTypes.CommonType(types, _analysis) is { } common) return common;
             BoundType? join = null;
             foreach (var type in types)
@@ -2951,6 +2973,64 @@ internal sealed partial class Typer
 
         private BoundType? ElementJoin(ListExpr list) => Results(list.Elements, list);
 
+        private bool BindEvidence(BoundType pattern, BoundType actual, string module, string declaration,
+            Dictionary<string, BoundType> bindings, AstNode at)
+        {
+            var agrees = true;
+            ModuleAnalysis.BindTypeParameters(pattern, actual, module, declaration, bindings, (earlier, other) =>
+            {
+                if (SiblingJoin([(at, earlier), (at, other)], _analysis) is not { } refusal) return;
+                Hole(at, SiblingJoinMessage(refusal.Pair), DiagnosticCodes.DistinctAliasMixing);
+                agrees = false;
+            });
+            return agrees;
+        }
+
+        private bool RefuseSiblingMerge(AstNode node)
+        {
+            IEnumerable<IEnumerable<AstNode>> groups = node switch
+            {
+                IfExpr or MatchExpr or TableExpr => [ResultFlow.Leaves(node)],
+                ListExpr list => [list.Elements],
+                ConstructExpr map when map.Assignments.All(entry => entry.IsMapEntry)
+                    && _analysis.BindType(map.Type) is { } written
+                    && _analysis.ResolveBaseType(written)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Map" } =>
+                    [map.Assignments.Select(entry => entry.Key!), map.Assignments.Select(entry => entry.Value)],
+                CallExpr { Arguments: [var seed, LambdaExpr { Body: LambdaExpr step }] } call
+                    when CalledMember(call.Target) == "fold" => [[seed, step.Body]],
+                _ => [],
+            };
+            foreach (var group in groups)
+            {
+                var results = group.SelectMany(ResultFlow.Leaves)
+                    .Select(result => (Leaf: result, Type: _typed.TypeOf(result)))
+                    .Where(result => result.Type is not null).Select(result => (result.Leaf, result.Type!)).ToList();
+                if (SiblingJoin(results, _analysis) is not { } refusal)
+                    continue;
+                for (var index = _holes.Count - 1; index >= 0; index--)
+                {
+                    var hole = _holes[index];
+                    if (hole.Code is not (DiagnosticCodes.DeclaredTypeMismatch or DiagnosticCodes.DistinctAliasMixing)
+                        || !new[] { refusal.Earlier, refusal.Other }.Any(part => ReferenceEquals(part, hole.Node)
+                            || Holds(part, hole.Node, 0, int.MaxValue))
+                        || !_expectedAt.TryGetValue(hole.Node, out var slot)
+                        || _typed.TypeOf(hole.Node) is not { } source
+                        || ConversionLattice.Siblings(source, slot, _analysis) is not { } pair)
+                        continue;
+                    if (ModuleAnalysis.SameType(pair.Value, refusal.Pair.Value) && ModuleAnalysis.SameType(pair.Slot, refusal.Pair.Slot)
+                        || ModuleAnalysis.SameType(pair.Value, refusal.Pair.Slot) && ModuleAnalysis.SameType(pair.Slot, refusal.Pair.Value))
+                        Retract(index, index + 1);
+                }
+                Hole(refusal.Other, SiblingJoinMessage(refusal.Pair), DiagnosticCodes.DistinctAliasMixing);
+                Hole(node, null);
+                _typed.RecordJoin(node, new BranchJoin(false, null, false, results) { RefusedSiblings = true },
+                    new BranchDisagreement(node, refusal.Other, refusal.Pair.Value, refusal.Pair.Slot,
+                        ConversionLattice.Judge(refusal.Pair.Value, refusal.Pair.Slot, _analysis)));
+                return true;
+            }
+            return false;
+        }
+
         private void Children(AstNode node, ImmutableDictionary<string, Symbol> env, BoundType? type, BoundType? expected)
         {
             switch (node)
@@ -2984,7 +3064,12 @@ internal sealed partial class Typer
                     if (_typed.SymbolOf(call.Target) is Symbol.Declaration called)
                         _typed.RecordSymbol(call, called);
                     var slots = CallSlots(call, expected);
+                    if (CalledFunction(call) is not null)
+                        foreach (var argument in call.Arguments) _functionArguments.Add(argument);
                     var intrinsic = IntrinsicMember(call.Target);
+                    if (call.Target is MemberAccessExpr { Object: var dependency } && HoleBeneath(dependency)
+                        && _typed.HasSiblingRefusalBelow(dependency, _analysis))
+                        foreach (var lambda in call.Arguments.OfType<LambdaExpr>()) _followers.Add(lambda);
                     if (intrinsic is { Receiver: { } receiver })
                         _typed.RecordReceiver(call, receiver);
                     var seedIndex = intrinsic is { Name: "fold" } && call.Arguments.Count == 2 ? 0 : -1;
@@ -3312,7 +3397,7 @@ internal sealed partial class Typer
                     continue;
                 }
                 if (Value(argument, env, null) is { } actual)
-                    ModuleAnalysis.BindTypeParameters(slot, actual, module, declaration, bindings);
+                    if (!BindEvidence(slot, actual, module, declaration, bindings, argument)) return;
             }
             if (receiver is not null)
             {
@@ -3324,7 +3409,7 @@ internal sealed partial class Typer
                     // leaves the row unpinned, which the row reports below.
                     typer._unpinnedRowValues.Add(receiver);
                     if (Value(receiver, env, null) is { } actual && SameDeclaration(actual, generic))
-                        ModuleAnalysis.BindTypeParameters(generic, actual, module, declaration, bindings);
+                        if (!BindEvidence(generic, actual, module, declaration, bindings, receiver)) return;
                 }
             }
 
@@ -3585,7 +3670,7 @@ internal sealed partial class Typer
             var parameter = _lambdaHints.TryGetValue(lambda, out var hint) && hint is not null ? hint : LambdaSiteType(lambda);
             _typed.RecordLambdaParameter(lambda, parameter);
             if (parameter is null)
-                Hole(lambda, $"the type of the lambda parameter `{lambda.Parameter}` cannot be inferred here");
+                Hole(lambda, _followers.Contains(lambda) ? null : $"the type of the lambda parameter `{lambda.Parameter}` cannot be inferred here");
             Value(lambda.Body, env.SetItem(lambda.Parameter, new Symbol.LambdaParam(lambda.Parameter, lambda)),
                 _lambdaResults.TryGetValue(lambda, out var result) ? result : null);
         }
@@ -4276,6 +4361,25 @@ internal sealed partial class Typer
         /// that reports it first in the root stays its owner
         /// (<see cref="TypedModule.DiagnosticsBeside"/>).
         /// </summary>
+        private (string Code, string Message)? SiblingSlotMisfit(BoundType type, BoundType slot, AstNode node)
+        {
+            if (_typed.IsOperand(node) || typer._equalityComparisons.Contains(node)
+                || node is SomeExpr or IfExpr or MatchExpr or TableExpr or Block || ListBuilders.Builds(node)
+                || ConversionLattice.Siblings(type, slot, _analysis) is not { } pair)
+                return null;
+            if (!_functionArguments.Contains(node)
+                && _analysis.ResolveBaseType(type)?.Base is { TypeArguments.Count: 0 } sourceBase
+                && _analysis.ResolveBaseType(slot)?.Base is { TypeArguments.Count: 0 } targetBase
+                && ConversionLattice.IsNumeric(sourceBase.Type.Name) && ConversionLattice.IsNumeric(targetBase.Type.Name)
+                && ConversionLattice.Between(sourceBase, targetBase, _analysis) is not null)
+                return null;
+            var (_, targetName) = TypeProse.Spellings(type, slot);
+            var (sourceAlias, targetAlias) = TypeProse.Spellings(pair.Value, pair.Slot);
+            return (_functionArguments.Contains(node) ? DiagnosticCodes.DistinctAliasMixing : DiagnosticCodes.DeclaredTypeMismatch,
+                $"`{TrulicExpressionFormatter.Format(node)}` cannot land at `{targetName}`: sibling aliases "
+                + $"`{sourceAlias}` and `{targetAlias}` never coerce to each other");
+        }
+
         private (string Code, string Message)? ScalarSlotMisfit(BoundType type, BoundType slot, AstNode node)
         {
             if (type.TypeArguments.Count > 0 || slot.TypeArguments.Count > 0

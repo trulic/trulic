@@ -661,6 +661,15 @@ public static class NumericNarrowingAnalyzer
     private static void CheckValue(AstNode value, TypeRef requiredType, Context ctx, string? source = null)
     {
         ctx.SlottedValues.Add(Unwrap(value));
+        if (ctx.Analysis is { } analysis)
+        {
+            var node = Unwrap(value);
+            if (analysis.Typed.JoinAt(node)?.RefusedSiblings == true) return;
+            var slot = analysis.Typed.MisfitSlotAt(node) ?? analysis.Typed.SlotAt(node) ?? analysis.BindType(requiredType);
+            if (slot is not null && analysis.Typed.TypeOf(node) is { } actual
+                && ConversionLattice.Siblings(actual, slot, analysis) is not null)
+                return;
+        }
         // A value that branches is each of its results: a row's result is the
         // table's value as an arm's body is a match's (#888), and the
         // decision-table spelling of a program the match spelling refuses is
@@ -1777,6 +1786,7 @@ public static class NumericNarrowingAnalyzer
         {
             foreach (var disagreement in analysis.Typed.DisagreementsBelow(root))
             {
+                if (analysis.Typed.JoinAt(disagreement.Branch)?.RefusedSiblings == true) continue;
                 if (ctx.DisagreeingBranches.Add(disagreement.Branch))
                     ctx.Diagnostics.Add(Diagnose(disagreement));
             }
@@ -1865,6 +1875,7 @@ public static class NumericNarrowingAnalyzer
     private static void ReportUntargetedListConflict(ListExpr list, Context ctx)
     {
         if (ctx.Analysis is not { } analysis) return;
+        if (analysis.Typed.JoinAt(list)?.RefusedSiblings == true) return;
         var composition = ExpressionTypes.ComposeList(
             list,
             ctx.ScopeAt(list),

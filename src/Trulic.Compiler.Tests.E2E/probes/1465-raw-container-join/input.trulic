@@ -1,0 +1,7 @@
+module RawLanding
+private pure Flag(): Boolean { return true; }
+private pure Other(): List<String> { return ["a"]; }
+private pure Valid(): List<Integer> { return [1]; }
+pure Same(): List<Integer>
+verify "mixed" { () == if (Flag()) { Other() } else { Valid() } }
+{ return [1]; }

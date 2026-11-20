@@ -2009,13 +2009,16 @@ internal sealed class ModuleAnalysis
     /// slot rules judge the payload against it (#1241, D2).
     /// </summary>
     internal static void BindTypeParameters(
-        BoundType pattern, BoundType actual, string module, string declaration, Dictionary<string, BoundType> bindings)
+        BoundType pattern, BoundType actual, string module, string declaration, Dictionary<string, BoundType> bindings,
+        Action<BoundType, BoundType>? repeated = null)
     {
         if (pattern.Identity is BoundTypeIdentity.TypeParameter parameter
             && string.Equals(parameter.ModuleName, module, StringComparison.Ordinal)
             && string.Equals(parameter.DeclarationName, declaration, StringComparison.Ordinal))
         {
-            if (!bindings.ContainsKey(parameter.Name))
+            if (bindings.TryGetValue(parameter.Name, out var earlier))
+                repeated?.Invoke(earlier, actual);
+            else
                 bindings[parameter.Name] = actual;
             return;
         }
@@ -2024,7 +2027,7 @@ internal sealed class ModuleAnalysis
             || pattern.Identity != actual.Identity)
             return;
         for (var i = 0; i < pattern.TypeArguments.Count; i++)
-            BindTypeParameters(pattern.TypeArguments[i], actual.TypeArguments[i], module, declaration, bindings);
+            BindTypeParameters(pattern.TypeArguments[i], actual.TypeArguments[i], module, declaration, bindings, repeated);
     }
 
     public BoundTypeDeclaration? DeclarationOf(BoundType type)

@@ -19,6 +19,9 @@ internal static partial class ConversionLattice
 
         /// <summary>Two declarations (<c>TRULIC2147</c>).</summary>
         Declaration,
+
+        /// <summary>Aliases on different chains, including stored elements.</summary>
+        SiblingAliases,
     }
 
     /// <summary>The layer where the two types disagree: the declaration on
@@ -56,7 +59,9 @@ internal static partial class ConversionLattice
     /// it converts to no type that declares it.
     /// </summary>
     public static Mismatch? Judge(BoundType value, BoundType slot, ModuleAnalysis analysis) =>
-        FillsATypeCase(value, slot, analysis)
+        Siblings(value, slot, analysis) is { } siblings
+            ? new Mismatch(Misfit.SiblingAliases, analysis.DeclarationOf(siblings.Value)!, analysis.DeclarationOf(siblings.Slot)!)
+            : FillsATypeCase(value, slot, analysis)
             ? null
             : Judge(value, slot, analysis, new HashSet<string>(System.StringComparer.Ordinal));
 
@@ -171,6 +176,7 @@ internal static partial class ConversionLattice
 
     private static string NameOf(AstNode declaration) => declaration switch
     {
+        TypeAliasDecl alias => alias.Name,
         ShapeDecl shape => shape.Name,
         EntityDecl entity => entity.Name,
         UnionDecl union => union.Name,
