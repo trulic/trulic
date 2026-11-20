@@ -594,7 +594,18 @@
           "type": "string"
         },
         "kind": {
-          "type": "string"
+          "type": "string",
+          "description": "Declaration kind; `alias` names an entry in the module's `types` section.",
+          "enum": [
+            "alias",
+            "trait",
+            "union",
+            "enum",
+            "error",
+            "shape",
+            "entity",
+            "function"
+          ]
         },
         "name": {
           "type": "string"
@@ -1736,13 +1747,15 @@
           "type": "array",
           "items": {
             "type": "string"
-          }
+          },
+          "description": "Sorted distinct modules that import this module, including imports with no declaration reference. Empty when none import it."
         },
         "declarationLinks": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/declarationLinks"
-          }
+          },
+          "description": "Static declaration targets, relationships and displayed type parts, sorted by kind and name. Empty for an empty module."
         }
       }
     },
@@ -2414,7 +2427,17 @@
         },
         "kind": {
           "type": "string",
-          "description": "Canonical declaration kind, distinguishing types and functions with the same spelling."
+          "description": "Canonical declaration kind, distinguishing types and functions with the same spelling. `alias` names an entry in the module's `types` section.",
+          "enum": [
+            "alias",
+            "trait",
+            "union",
+            "enum",
+            "error",
+            "shape",
+            "entity",
+            "function"
+          ]
         }
       }
     },

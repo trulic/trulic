@@ -20,6 +20,11 @@ When the shape changes:
 
 ## 0.42 — Declaration links, imports and direct calls (#1385)
 
+Import headers list modules and symbols without classifying import usage.
+The declaration graph does not cover every use site. Declaration `kind` is
+closed to `alias`, `trait`, `union`, `enum`, `error`, `shape`, `entity` and
+`function`; `alias` refers to the module's `types` section.
+
 Each module adds required `usedBy` and `declarationLinks` arrays. `usedBy`
 lists importing modules, including unused imports, in sorted distinct order.
 Each declaration has a target (`module`, `kind`, `name`, `anchor`), actual

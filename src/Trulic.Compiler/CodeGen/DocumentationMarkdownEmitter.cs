@@ -316,8 +316,7 @@ public static class DocumentationMarkdownEmitter
             sb.Append("**Imports:** ").Append(string.Join(", ", module.Imports.Select(i =>
                 (docs.Modules.Count(m => m.Name == i.Module) == 1 ? $"[{i.Module}]({i.Module}.md)" : i.Module)
                 + (i.Alias is null ? "" : " as `" + i.Alias + "`")
-                + (i.Symbols.Count == 0 ? "" : " { " + string.Join(", ", i.Symbols) + " }")
-                + (docs.ReferenceIndex.Any(e => e.Module == i.Module && e.ReferencedBy.Contains(module.Name)) ? "" : " (unused)"))))
+                + (i.Symbols.Count == 0 ? "" : " { " + string.Join(", ", i.Symbols) + " }"))))
                 .Append("\n\n");
         if (module.UsedBy.Count > 0)
             sb.Append("**Used by (imports):** ").Append(string.Join(", ", module.UsedBy.Select(n => $"[{n}]({n}.md)"))).Append("\n\n");

@@ -76,9 +76,11 @@ public sealed record DocModule(
     DocModuleBadge? Badge)
 {
     /// <summary>Sorted distinct importing modules, including unused imports. Empty when none import this module.</summary>
+    [Description("Sorted distinct modules that import this module, including imports with no declaration reference. Empty when none import it.")]
     public IReadOnlyList<string> UsedBy { get; init; } = [];
 
     /// <summary>Declaration targets, relationships and type text, sorted by kind and name. Empty for an empty module.</summary>
+    [Description("Static declaration targets, relationships and displayed type parts, sorted by kind and name. Empty for an empty module.")]
     public IReadOnlyList<DocDeclarationLinks> DeclarationLinks { get; init; } = [];
 }
 
@@ -779,7 +781,7 @@ public sealed record DocReferenceEdge(
     string Name,
     [property: Description("Sorted, distinct list of modules that reference the symbol. The symbol's defining module is excluded.")]
     IReadOnlyList<string> ReferencedBy,
-    [property: Description("Canonical declaration kind, distinguishing types and functions with the same spelling.")]
+    [property: Description("Canonical declaration kind, distinguishing types and functions with the same spelling. `alias` names an entry in the module's `types` section.")]
     string Kind);
 
 /// <summary>One referenced identifier and the places that claim to fulfil it.</summary>

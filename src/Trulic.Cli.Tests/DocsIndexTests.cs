@@ -220,7 +220,7 @@ public sealed class DocsIndexTests : IDisposable
         Assert.Equal([$"{name}:Links.Use"], declarations.Where(d => d.GetProperty("usedBy").GetArrayLength() > 0).Select(d =>
             d.GetProperty("target").GetProperty("name").GetString() + ":" + string.Join(',', d.GetProperty("usedBy").EnumerateArray().Select(n => n.GetString()))));
         Assert.All(declarations, d => { Assert.Empty(d.GetProperty("calls").EnumerateArray()); Assert.Empty(d.GetProperty("calledBy").EnumerateArray()); });
-        Assert.Equal("**Imports:** [Links.Library](Links.Library.md), [Links.Unused](Links.Unused.md) (unused)",
+        Assert.Equal("**Imports:** [Links.Library](Links.Library.md), [Links.Unused](Links.Unused.md)",
             File.ReadAllLines(Path.Combine(output, "Links.Use.md")).Single(line => line.StartsWith("**Imports:**", StringComparison.Ordinal)));
     }
 

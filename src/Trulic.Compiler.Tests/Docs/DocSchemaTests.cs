@@ -11,6 +11,18 @@ namespace Trulic.Compiler.Tests.Docs;
 public class DocSchemaTests
 {
     [Fact]
+    public void DeclarationKinds_AreClosedAndModuleRelationsAreDescribed()
+    {
+        using var schema = System.Text.Json.JsonDocument.Parse(DocSchema.Generate());
+        var defs = schema.RootElement.GetProperty("$defs");
+        foreach (var name in new[] { "declarationTarget", "referenceEdge" })
+            Assert.Equal(new[] { "alias", "trait", "union", "enum", "error", "shape", "entity", "function" },
+                defs.GetProperty(name).GetProperty("properties").GetProperty("kind").GetProperty("enum").EnumerateArray().Select(v => v.GetString()));
+        foreach (var name in new[] { "usedBy", "declarationLinks" })
+            Assert.False(string.IsNullOrWhiteSpace(defs.GetProperty("module").GetProperty("properties").GetProperty(name).GetProperty("description").GetString()));
+    }
+
+    [Fact]
     public void CommittedSchema_IsTheOneTheModelGenerates()
     {
         var path = Path.Combine(GoldenFile.RepoRoot(), "docs", "spec", "doc-artifact.schema.json");

@@ -3,7 +3,9 @@ using System.ComponentModel;
 namespace Trulic.Compiler.Docs;
 
 /// <summary>A declaration's destination in every documentation format.</summary>
-public sealed record DocDeclarationTarget(string Module, string Kind, string Name, string Anchor);
+public sealed record DocDeclarationTarget(string Module,
+    [property: Description("Declaration kind; `alias` names an entry in the module's `types` section.")]
+    string Kind, string Name, string Anchor);
 
 /// <summary>One independently linkable part of type text.</summary>
 public sealed record DocTypePart(string Text, [property: DocOptional] DocDeclarationTarget? Target);

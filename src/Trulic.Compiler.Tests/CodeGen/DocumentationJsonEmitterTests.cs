@@ -400,7 +400,7 @@ public class DocumentationJsonEmitterTests
             .Select(d => d.Target.Name + ":" + string.Join(',', d.UsedBy)));
         Assert.All(model.Modules.SelectMany(m => m.DeclarationLinks), d => { Assert.Empty(d.Calls); Assert.Empty(d.CalledBy); });
         var page = DocumentationMarkdownEmitter.Emit(model, model.Modules[2]);
-        Assert.Equal("**Imports:** [Links.Library](Links.Library.md), [Links.Unused](Links.Unused.md) (unused)",
+        Assert.Equal("**Imports:** [Links.Library](Links.Library.md), [Links.Unused](Links.Unused.md)",
             page.Split('\n').Single(line => line.StartsWith("**Imports:**", StringComparison.Ordinal)));
     }
 
