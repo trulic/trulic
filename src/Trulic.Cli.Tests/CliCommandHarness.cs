@@ -54,9 +54,8 @@ internal static class CliCommandHarness
     /// <summary>
     /// The diagnostic lines of a <c>trulic compile</c> output, and its last
     /// line (the verdict): the summary table between them carries a timing.
-    /// The console wraps a diagnostic wider than it at a space, so a line
-    /// that follows a diagnostic, starts with neither the indent, the table's
-    /// border nor <c>Build</c>, is read back onto it.
+    /// The console wraps long diagnostics. Read continuation lines back
+    /// until the next diagnostic or build output section starts.
     /// </summary>
     public static string[] DiagnosticsAndVerdict(string output)
     {
@@ -71,6 +70,8 @@ internal static class CliCommandHarness
                 inDiagnostic = true;
             }
             else if (inDiagnostic && line.Length > 0 && !line.StartsWith(' ') && !line.StartsWith('╭')
+                && !line.StartsWith("Mutation:", StringComparison.Ordinal)
+                && !line.StartsWith("Docs:", StringComparison.Ordinal)
                 && !line.StartsWith("Build ", StringComparison.Ordinal))
             {
                 diagnostics[^1] += line;

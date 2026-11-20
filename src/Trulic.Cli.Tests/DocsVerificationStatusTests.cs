@@ -25,7 +25,7 @@ public sealed class DocsVerificationStatusTests
 
         pure Half(n: Decimal, note: String): Rational
           verify "concrete case" {
-            (10.0, "a") == 5.00
+            (11.23, "a") == 5.62
           }
           verify "halving rounds" forall (n, note, scope: SampleScope) where scope.Values == scope.Values {
             (n, note) == n / 2.0 rounded HalfUp to 2
@@ -180,7 +180,8 @@ public sealed class DocsVerificationStatusTests
         using (CompileCommand.WithoutClaims())
             (exit, text) = Compile(input);
         Assert.Equal(0, exit);
-        Assert.Contains("Build passed (claims not run).", text, StringComparison.Ordinal);
+        Assert.Equal("Build passed (claims not run; mutation not run).",
+            text.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n')[^1]);
 
         var md = File.ReadAllText(Path.Combine(output, "Test.Docs.Refused.md"));
         Assert.DoesNotContain("_[refused]_", md);

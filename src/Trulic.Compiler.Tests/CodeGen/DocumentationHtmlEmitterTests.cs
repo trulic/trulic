@@ -212,7 +212,7 @@ public class DocumentationHtmlEmitterTests
             </section>
             <section id="sampled-equivalences" class="page">
             <h1>Sampled mutation equivalences</h1>
-            <p>Deterministic comparisons retained in <code>mutation-baseline.json</code>. Sampling is evidence, not proof.</p>
+            <p>Deterministic samples compare each variant with the original declaration. Sampling is evidence, not proof.</p>
             <table>
             <thead>
             <tr><th>Module</th><th>Declaration</th><th>Edit</th><th>Reason</th></tr>

@@ -40,7 +40,7 @@ public sealed class DocsTransitionCoverageTests
 
             verify "shutting" {
               Shut(Open, "a") == Door.Closed
-              Shut(Open, "z") == Door.Open
+              Shut(Open, "m") == Door.Open
               Lock(Closed, 2) == Door.Locked
               Lock(Closed, 1) == Door.Closed
             }
@@ -131,7 +131,7 @@ public sealed class DocsTransitionCoverageTests
 
                 verify "shutting" {
                   Shut(Open, "a") == Door.Closed
-                  Shut(Open, "z") == Door.Open
+                  Shut(Open, "m") == Door.Open
                 }
               }
             }
@@ -193,7 +193,7 @@ public sealed class DocsTransitionCoverageTests
 
                 verify "going" {
                   Go(Off, "a") == Lamp.On
-                  Go(Off, "z") == Lamp.Off
+                  Go(Off, "m") == Lamp.Off
                   Go(Off, "a", 2) == Lamp.Dim
                   Go(Off, "a", 1) == Lamp.Off
                 }

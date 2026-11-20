@@ -47,7 +47,7 @@ public sealed class DocsCallerCreditTests : IDisposable
         pure Price(n: Integer): Integer
             rejects GateError
             verify "Price" {
-                (3) == 30
+                (100) == 1000
                 (300) rejects GateError.TooBig
             }
         {
@@ -75,7 +75,7 @@ public sealed class DocsCallerCreditTests : IDisposable
 
         pure Login(code: @Secret Integer, n: Integer): Integer
             verify "login" {
-                (9876, 20) == 10
+                (-9876, 20) == 10
             }
         {
             return Mask(code, n);
@@ -103,41 +103,29 @@ public sealed class DocsCallerCreditTests : IDisposable
         pure CheckCard(c: Credential, n: Integer): Integer
             verify "card" { (Credential.Card(1), 5) == 5 }
         {
-            if (n > 10) {
-                return 10;
-            }
-            return n;
+            return if (n > 10) { 10 } else { n };
         }
 
         pure CheckPair(c: Pair, n: Integer): Integer
             verify "pair" { (Pair.Both { Pin: 1, N: 2 }, 5) == 5 }
         {
-            if (n > 10) {
-                return 10;
-            }
-            return n;
+            return if (n > 10) { 10 } else { n };
         }
 
         pure CheckCards(c: List<Credential>, n: Integer): Integer
             verify "cards" { ([Credential.Card(1)], 5) == 5 }
         {
-            if (n > 10) {
-                return 10;
-            }
-            return n;
+            return if (n > 10) { 10 } else { n };
         }
 
         pure CheckUser(c: User, n: Integer): Integer
             verify "user" { (User { Pin: 1, N: 2 }, 5) == 5 }
         {
-            if (n > 10) {
-                return 10;
-            }
-            return n;
+            return if (n > 10) { 10 } else { n };
         }
 
         pure Deny(pin: Integer, n: Integer): AuthError
-            verify "deny" { (1, 5) == AuthError.Denied(0) }
+            verify "deny" { (1, 10) == AuthError.Denied(0) }
         {
             if (n > 10) {
                 return AuthError.Denied(pin);
@@ -253,11 +241,11 @@ public sealed class DocsCallerCreditTests : IDisposable
 
             **Verified through callers:** 4 outcomes · 4 by example (1 through callers: Price "Price")
 
-            - `Clamp(3) → 3 (via Price "Price": (3) == 30)`
+            - `Clamp(100) → 100 (via Price "Price": (100) == 1000)`
 
             **Evidence:** 4 outcomes · 4 by rows · CC 3
 
-            **Mutation:** not measured
+            **Mutation:** 4 variants · 3 by rows · 1 equivalent (Z3)
             """.ReplaceLineEndings("\n"),
             Section(page, "### `pure Clamp`(").TrimEnd('\n'));
         Assert.DoesNotContain("Verified through callers", Section(page, "### `pure Price`("), StringComparison.Ordinal);
@@ -313,7 +301,7 @@ public sealed class DocsCallerCreditTests : IDisposable
 
             **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-            **Mutation:** not measured
+            **Mutation:** 3 variants · 2 by rows · 1 equivalent (Z3)
             """.ReplaceLineEndings("\n"),
             Section(page, "### `pure Mask`(").TrimEnd('\n'));
         Assert.DoesNotContain("9876", page, StringComparison.Ordinal);
