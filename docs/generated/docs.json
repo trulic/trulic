@@ -4675,8 +4675,8 @@
       },
       {
         "id": {
-          "owner": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-          "line": 108,
+          "owner": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+          "line": 28,
           "column": 10,
           "kind": "If",
           "ordinal": 1
@@ -4685,7 +4685,7 @@
         "requiresEvidence": true,
         "references": [
           {
-            "target": "Trulic.Cli.CliPolicy.ProgressStyleOf",
+            "target": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
             "entry": "ProgressStyleOf_every_console_Case1",
             "kind": "row"
           }
@@ -4693,8 +4693,8 @@
       },
       {
         "id": {
-          "owner": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-          "line": 108,
+          "owner": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+          "line": 28,
           "column": 10,
           "kind": "If",
           "ordinal": 0
@@ -4703,17 +4703,17 @@
         "requiresEvidence": true,
         "references": [
           {
-            "target": "Trulic.Cli.CliPolicy.ProgressStyleOf",
+            "target": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
             "entry": "ProgressStyleOf_every_console_Case2",
             "kind": "row"
           },
           {
-            "target": "Trulic.Cli.CliPolicy.ProgressStyleOf",
+            "target": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
             "entry": "ProgressStyleOf_every_console_Case3",
             "kind": "row"
           },
           {
-            "target": "Trulic.Cli.CliPolicy.ProgressStyleOf",
+            "target": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
             "entry": "ProgressStyleOf_every_console_Case4",
             "kind": "row"
           }
@@ -4721,8 +4721,8 @@
       },
       {
         "id": {
-          "owner": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-          "line": 108,
+          "owner": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+          "line": 28,
           "column": 14,
           "kind": "Condition",
           "ordinal": 0
@@ -4731,12 +4731,12 @@
         "requiresEvidence": true,
         "references": [
           {
-            "target": "Trulic.Cli.CliPolicy.ProgressStyleOf",
+            "target": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
             "entry": "ProgressStyleOf_every_console_Case3",
             "kind": "row"
           },
           {
-            "target": "Trulic.Cli.CliPolicy.ProgressStyleOf",
+            "target": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
             "entry": "ProgressStyleOf_every_console_Case4",
             "kind": "row"
           }
@@ -4744,8 +4744,8 @@
       },
       {
         "id": {
-          "owner": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-          "line": 108,
+          "owner": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+          "line": 28,
           "column": 14,
           "kind": "Condition",
           "ordinal": 1
@@ -4754,12 +4754,12 @@
         "requiresEvidence": true,
         "references": [
           {
-            "target": "Trulic.Cli.CliPolicy.ProgressStyleOf",
+            "target": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
             "entry": "ProgressStyleOf_every_console_Case1",
             "kind": "row"
           },
           {
-            "target": "Trulic.Cli.CliPolicy.ProgressStyleOf",
+            "target": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
             "entry": "ProgressStyleOf_every_console_Case2",
             "kind": "row"
           }
@@ -4767,8 +4767,8 @@
       },
       {
         "id": {
-          "owner": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-          "line": 108,
+          "owner": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+          "line": 28,
           "column": 14,
           "kind": "Condition",
           "ordinal": 2
@@ -4777,7 +4777,7 @@
         "requiresEvidence": true,
         "references": [
           {
-            "target": "Trulic.Cli.CliPolicy.ProgressStyleOf",
+            "target": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
             "entry": "ProgressStyleOf_every_console_Case2",
             "kind": "row"
           }
@@ -4785,8 +4785,8 @@
       },
       {
         "id": {
-          "owner": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-          "line": 108,
+          "owner": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+          "line": 28,
           "column": 14,
           "kind": "Condition",
           "ordinal": 3
@@ -4795,7 +4795,7 @@
         "requiresEvidence": true,
         "references": [
           {
-            "target": "Trulic.Cli.CliPolicy.ProgressStyleOf",
+            "target": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
             "entry": "ProgressStyleOf_every_console_Case1",
             "kind": "row"
           }
@@ -4803,8 +4803,8 @@
       },
       {
         "id": {
-          "owner": "Trulic.Cli.CliPolicy.AnnotationCommandOf",
-          "line": 148,
+          "owner": "Trulic.Cli.OutputPolicy.AnnotationCommandOf",
+          "line": 68,
           "column": 10,
           "kind": "Match",
           "ordinal": 0
@@ -4813,7 +4813,7 @@
         "requiresEvidence": true,
         "references": [
           {
-            "target": "Trulic.Cli.CliPolicy.AnnotationCommandOf",
+            "target": "Trulic.Cli.OutputPolicy.AnnotationCommandOf",
             "entry": "AnnotationCommandOf_every_severity_Case1",
             "kind": "row"
           }
@@ -4821,8 +4821,8 @@
       },
       {
         "id": {
-          "owner": "Trulic.Cli.CliPolicy.AnnotationCommandOf",
-          "line": 148,
+          "owner": "Trulic.Cli.OutputPolicy.AnnotationCommandOf",
+          "line": 68,
           "column": 10,
           "kind": "Match",
           "ordinal": 1
@@ -4831,7 +4831,7 @@
         "requiresEvidence": true,
         "references": [
           {
-            "target": "Trulic.Cli.CliPolicy.AnnotationCommandOf",
+            "target": "Trulic.Cli.OutputPolicy.AnnotationCommandOf",
             "entry": "AnnotationCommandOf_every_severity_Case2",
             "kind": "row"
           }
@@ -4839,8 +4839,8 @@
       },
       {
         "id": {
-          "owner": "Trulic.Cli.CliPolicy.AnnotationCommandOf",
-          "line": 148,
+          "owner": "Trulic.Cli.OutputPolicy.AnnotationCommandOf",
+          "line": 68,
           "column": 10,
           "kind": "Match",
           "ordinal": 2
@@ -4849,7 +4849,7 @@
         "requiresEvidence": true,
         "references": [
           {
-            "target": "Trulic.Cli.CliPolicy.AnnotationCommandOf",
+            "target": "Trulic.Cli.OutputPolicy.AnnotationCommandOf",
             "entry": "AnnotationCommandOf_every_severity_Case3",
             "kind": "row"
           }
@@ -26131,174 +26131,6 @@
         "inDenominator": true
       },
       {
-        "subject": "Trulic.Cli.CliPolicy.HeartbeatDue",
-        "owners": [
-          "Trulic.Cli.CliPolicy.HeartbeatDue"
-        ],
-        "op": "ParameterTransposition",
-        "edit": "(secondsSinceStart: Integer, tenthsDone: Integer) -> (tenthsDone: Integer, secondsSinceStart: Integer)",
-        "occurrence": 1,
-        "verdict": "DistinguishedByRowFailure",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 6,
-        "disqualifiedRows": 0,
-        "executedRows": 6,
-        "siteReached": true,
-        "inDenominator": true
-      },
-      {
-        "subject": "Trulic.Cli.CliPolicy.HeartbeatDue",
-        "owners": [
-          "Trulic.Cli.CliPolicy.HeartbeatDue"
-        ],
-        "op": "ParameterTransposition",
-        "edit": "(tenthsDone: Integer, tenthsAtLastLine: Integer) -> (tenthsAtLastLine: Integer, tenthsDone: Integer)",
-        "occurrence": 1,
-        "verdict": "DistinguishedByRowFailure",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 6,
-        "disqualifiedRows": 0,
-        "executedRows": 6,
-        "siteReached": true,
-        "inDenominator": true
-      },
-      {
-        "subject": "Trulic.Cli.CliPolicy.HeartbeatDue",
-        "owners": [
-          "Trulic.Cli.CliPolicy.HeartbeatDue"
-        ],
-        "op": "ParameterTransposition",
-        "edit": "(tenthsAtLastLine: Integer, secondsSinceLastLine: Integer) -> (secondsSinceLastLine: Integer, tenthsAtLastLine: Integer)",
-        "occurrence": 1,
-        "verdict": "DistinguishedByRowFailure",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 6,
-        "disqualifiedRows": 0,
-        "executedRows": 6,
-        "siteReached": true,
-        "inDenominator": true
-      },
-      {
-        "subject": "Trulic.Cli.CliPolicy.HeartbeatDue",
-        "owners": [
-          "Trulic.Cli.CliPolicy.HeartbeatDue"
-        ],
-        "op": "BooleanConnectiveSwap",
-        "edit": "&& -> ||",
-        "occurrence": 1,
-        "verdict": "DistinguishedByRowFailure",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 6,
-        "disqualifiedRows": 0,
-        "executedRows": 6,
-        "siteReached": true,
-        "inDenominator": true
-      },
-      {
-        "subject": "Trulic.Cli.CliPolicy.HeartbeatDue",
-        "owners": [
-          "Trulic.Cli.CliPolicy.HeartbeatDue"
-        ],
-        "op": "RelationalSwap",
-        "edit": ">= -> >",
-        "occurrence": 1,
-        "verdict": "DistinguishedByRowFailure",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 6,
-        "disqualifiedRows": 0,
-        "executedRows": 6,
-        "siteReached": true,
-        "inDenominator": true
-      },
-      {
-        "subject": "Trulic.Cli.CliPolicy.HeartbeatDue",
-        "owners": [
-          "Trulic.Cli.CliPolicy.HeartbeatDue"
-        ],
-        "op": "BooleanConnectiveSwap",
-        "edit": "|| -> &&",
-        "occurrence": 1,
-        "verdict": "DistinguishedByRowFailure",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 6,
-        "disqualifiedRows": 0,
-        "executedRows": 6,
-        "siteReached": true,
-        "inDenominator": true
-      },
-      {
-        "subject": "Trulic.Cli.CliPolicy.HeartbeatDue",
-        "owners": [
-          "Trulic.Cli.CliPolicy.HeartbeatDue"
-        ],
-        "op": "RelationalSwap",
-        "edit": "> -> >=",
-        "occurrence": 1,
-        "verdict": "DistinguishedByRowFailure",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 6,
-        "disqualifiedRows": 0,
-        "executedRows": 6,
-        "siteReached": true,
-        "inDenominator": true
-      },
-      {
-        "subject": "Trulic.Cli.CliPolicy.HeartbeatDue",
-        "owners": [
-          "Trulic.Cli.CliPolicy.HeartbeatDue"
-        ],
-        "op": "RelationalSwap",
-        "edit": ">= -> >",
-        "occurrence": 2,
-        "verdict": "DistinguishedByRowFailure",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 6,
-        "disqualifiedRows": 0,
-        "executedRows": 6,
-        "siteReached": true,
-        "inDenominator": true
-      },
-      {
         "subject": "Trulic.Cli.CliPolicy.NeedsCompileDefault",
         "owners": [
           "Trulic.Cli.CliPolicy.NeedsCompileDefault"
@@ -26400,111 +26232,6 @@
         "oracleRows": 8,
         "disqualifiedRows": 0,
         "executedRows": 8,
-        "siteReached": true,
-        "inDenominator": true
-      },
-      {
-        "subject": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-        "owners": [
-          "Trulic.Cli.CliPolicy.ProgressStyleOf"
-        ],
-        "op": "ParameterTransposition",
-        "edit": "(outputRedirected: Boolean, consoleInteractive: Boolean) -> (consoleInteractive: Boolean, outputRedirected: Boolean)",
-        "occurrence": 1,
-        "verdict": "DistinguishedByRowFailure",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 4,
-        "disqualifiedRows": 0,
-        "executedRows": 4,
-        "siteReached": true,
-        "inDenominator": true
-      },
-      {
-        "subject": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-        "owners": [
-          "Trulic.Cli.CliPolicy.ProgressStyleOf"
-        ],
-        "op": "BooleanConnectiveSwap",
-        "edit": "&& -> ||",
-        "occurrence": 1,
-        "verdict": "DistinguishedByRowFailure",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 4,
-        "disqualifiedRows": 0,
-        "executedRows": 4,
-        "siteReached": true,
-        "inDenominator": true
-      },
-      {
-        "subject": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-        "owners": [
-          "Trulic.Cli.CliPolicy.ProgressStyleOf"
-        ],
-        "op": "NegationRemoval",
-        "edit": "!outputRedirected -> outputRedirected",
-        "occurrence": 1,
-        "verdict": "DistinguishedByRowFailure",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 4,
-        "disqualifiedRows": 0,
-        "executedRows": 4,
-        "siteReached": true,
-        "inDenominator": true
-      },
-      {
-        "subject": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-        "owners": [
-          "Trulic.Cli.CliPolicy.ProgressStyleOf"
-        ],
-        "op": "VariantValueStep",
-        "edit": "ProgressStyle.Live -> ProgressStyle.Lines",
-        "occurrence": 1,
-        "verdict": "DistinguishedByRowFailure",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 4,
-        "disqualifiedRows": 0,
-        "executedRows": 1,
-        "siteReached": true,
-        "inDenominator": true
-      },
-      {
-        "subject": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-        "owners": [
-          "Trulic.Cli.CliPolicy.ProgressStyleOf"
-        ],
-        "op": "VariantValueStep",
-        "edit": "ProgressStyle.Lines -> ProgressStyle.Live",
-        "occurrence": 1,
-        "verdict": "DistinguishedByRowFailure",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 4,
-        "disqualifiedRows": 0,
-        "executedRows": 3,
         "siteReached": true,
         "inDenominator": true
       },
@@ -26652,6 +26379,279 @@
         "oracleRows": 6,
         "disqualifiedRows": 0,
         "executedRows": 2,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Cli.OutputPolicy.HeartbeatDue",
+        "owners": [
+          "Trulic.Cli.OutputPolicy.HeartbeatDue"
+        ],
+        "op": "ParameterTransposition",
+        "edit": "(secondsSinceStart: Integer, tenthsDone: Integer) -> (tenthsDone: Integer, secondsSinceStart: Integer)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 6,
+        "disqualifiedRows": 0,
+        "executedRows": 6,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Cli.OutputPolicy.HeartbeatDue",
+        "owners": [
+          "Trulic.Cli.OutputPolicy.HeartbeatDue"
+        ],
+        "op": "ParameterTransposition",
+        "edit": "(tenthsDone: Integer, tenthsAtLastLine: Integer) -> (tenthsAtLastLine: Integer, tenthsDone: Integer)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 6,
+        "disqualifiedRows": 0,
+        "executedRows": 6,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Cli.OutputPolicy.HeartbeatDue",
+        "owners": [
+          "Trulic.Cli.OutputPolicy.HeartbeatDue"
+        ],
+        "op": "ParameterTransposition",
+        "edit": "(tenthsAtLastLine: Integer, secondsSinceLastLine: Integer) -> (secondsSinceLastLine: Integer, tenthsAtLastLine: Integer)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 6,
+        "disqualifiedRows": 0,
+        "executedRows": 6,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Cli.OutputPolicy.HeartbeatDue",
+        "owners": [
+          "Trulic.Cli.OutputPolicy.HeartbeatDue"
+        ],
+        "op": "BooleanConnectiveSwap",
+        "edit": "&& -> ||",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 6,
+        "disqualifiedRows": 0,
+        "executedRows": 6,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Cli.OutputPolicy.HeartbeatDue",
+        "owners": [
+          "Trulic.Cli.OutputPolicy.HeartbeatDue"
+        ],
+        "op": "RelationalSwap",
+        "edit": ">= -> >",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 6,
+        "disqualifiedRows": 0,
+        "executedRows": 6,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Cli.OutputPolicy.HeartbeatDue",
+        "owners": [
+          "Trulic.Cli.OutputPolicy.HeartbeatDue"
+        ],
+        "op": "BooleanConnectiveSwap",
+        "edit": "|| -> &&",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 6,
+        "disqualifiedRows": 0,
+        "executedRows": 6,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Cli.OutputPolicy.HeartbeatDue",
+        "owners": [
+          "Trulic.Cli.OutputPolicy.HeartbeatDue"
+        ],
+        "op": "RelationalSwap",
+        "edit": "> -> >=",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 6,
+        "disqualifiedRows": 0,
+        "executedRows": 6,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Cli.OutputPolicy.HeartbeatDue",
+        "owners": [
+          "Trulic.Cli.OutputPolicy.HeartbeatDue"
+        ],
+        "op": "RelationalSwap",
+        "edit": ">= -> >",
+        "occurrence": 2,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 6,
+        "disqualifiedRows": 0,
+        "executedRows": 6,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+        "owners": [
+          "Trulic.Cli.OutputPolicy.ProgressStyleOf"
+        ],
+        "op": "ParameterTransposition",
+        "edit": "(outputRedirected: Boolean, consoleInteractive: Boolean) -> (consoleInteractive: Boolean, outputRedirected: Boolean)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 4,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+        "owners": [
+          "Trulic.Cli.OutputPolicy.ProgressStyleOf"
+        ],
+        "op": "BooleanConnectiveSwap",
+        "edit": "&& -> ||",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 4,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+        "owners": [
+          "Trulic.Cli.OutputPolicy.ProgressStyleOf"
+        ],
+        "op": "NegationRemoval",
+        "edit": "!outputRedirected -> outputRedirected",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 4,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+        "owners": [
+          "Trulic.Cli.OutputPolicy.ProgressStyleOf"
+        ],
+        "op": "VariantValueStep",
+        "edit": "ProgressStyle.Live -> ProgressStyle.Lines",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+        "owners": [
+          "Trulic.Cli.OutputPolicy.ProgressStyleOf"
+        ],
+        "op": "VariantValueStep",
+        "edit": "ProgressStyle.Lines -> ProgressStyle.Live",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 3,
         "siteReached": true,
         "inDenominator": true
       },
@@ -35022,48 +35022,6 @@
         "inDenominator": true
       },
       {
-        "subject": "Trulic.Lsp.LspPolicy.MutationProgressIsLive",
-        "owners": [
-          "Trulic.Lsp.LspPolicy.MutationProgressIsLive"
-        ],
-        "op": "BooleanConnectiveSwap",
-        "edit": "&& -> ||",
-        "occurrence": 1,
-        "verdict": "DistinguishedByRowFailure",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 4,
-        "disqualifiedRows": 0,
-        "executedRows": 4,
-        "siteReached": true,
-        "inDenominator": true
-      },
-      {
-        "subject": "Trulic.Lsp.LspPolicy.MutationProgressIsLive",
-        "owners": [
-          "Trulic.Lsp.LspPolicy.MutationProgressIsLive"
-        ],
-        "op": "RelationalSwap",
-        "edit": "<= -> <",
-        "occurrence": 1,
-        "verdict": "DistinguishedByRowFailure",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 4,
-        "disqualifiedRows": 0,
-        "executedRows": 4,
-        "siteReached": true,
-        "inDenominator": true
-      },
-      {
         "subject": "Trulic.Lsp.LspPolicy.SymbolRendering",
         "owners": [
           "Trulic.Lsp.LspPolicy.SymbolRendering"
@@ -35312,6 +35270,48 @@
         "oracleRows": 12,
         "disqualifiedRows": 0,
         "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Lsp.ProgressPolicy.MutationProgressIsLive",
+        "owners": [
+          "Trulic.Lsp.ProgressPolicy.MutationProgressIsLive"
+        ],
+        "op": "BooleanConnectiveSwap",
+        "edit": "&& -> ||",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 4,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Lsp.ProgressPolicy.MutationProgressIsLive",
+        "owners": [
+          "Trulic.Lsp.ProgressPolicy.MutationProgressIsLive"
+        ],
+        "op": "RelationalSwap",
+        "edit": "<= -> <",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 4,
         "siteReached": true,
         "inDenominator": true
       },
@@ -93783,9 +93783,9 @@
       "name": "Trulic.Cli.CliPolicy",
       "isExtern": false,
       "evidence": {
-        "cc": 15,
+        "cc": 8,
         "coverage": {
-          "byExample": 16,
+          "byExample": 7,
           "byProofOnly": 0,
           "sampledOnly": 0,
           "unverifiedOnly": 0,
@@ -93793,8 +93793,8 @@
           "none": 0
         },
         "mutation": {
-          "variants": 25,
-          "byRow": 25,
+          "variants": 12,
+          "byRow": 12,
           "byDefect": 0,
           "byAnalysis": 0,
           "byProof": 0,
@@ -93955,359 +93955,9 @@
                 "kind": "row"
               }
             ]
-          },
-          {
-            "id": {
-              "owner": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-              "line": 108,
-              "column": 10,
-              "kind": "If",
-              "ordinal": 1
-            },
-            "evidence": "ByExample",
-            "requiresEvidence": true,
-            "references": [
-              {
-                "target": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                "entry": "ProgressStyleOf_every_console_Case1",
-                "kind": "row"
-              }
-            ]
-          },
-          {
-            "id": {
-              "owner": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-              "line": 108,
-              "column": 10,
-              "kind": "If",
-              "ordinal": 0
-            },
-            "evidence": "ByExample",
-            "requiresEvidence": true,
-            "references": [
-              {
-                "target": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                "entry": "ProgressStyleOf_every_console_Case2",
-                "kind": "row"
-              },
-              {
-                "target": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                "entry": "ProgressStyleOf_every_console_Case3",
-                "kind": "row"
-              },
-              {
-                "target": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                "entry": "ProgressStyleOf_every_console_Case4",
-                "kind": "row"
-              }
-            ]
-          },
-          {
-            "id": {
-              "owner": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-              "line": 108,
-              "column": 14,
-              "kind": "Condition",
-              "ordinal": 0
-            },
-            "evidence": "ByExample",
-            "requiresEvidence": true,
-            "references": [
-              {
-                "target": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                "entry": "ProgressStyleOf_every_console_Case3",
-                "kind": "row"
-              },
-              {
-                "target": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                "entry": "ProgressStyleOf_every_console_Case4",
-                "kind": "row"
-              }
-            ]
-          },
-          {
-            "id": {
-              "owner": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-              "line": 108,
-              "column": 14,
-              "kind": "Condition",
-              "ordinal": 1
-            },
-            "evidence": "ByExample",
-            "requiresEvidence": true,
-            "references": [
-              {
-                "target": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                "entry": "ProgressStyleOf_every_console_Case1",
-                "kind": "row"
-              },
-              {
-                "target": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                "entry": "ProgressStyleOf_every_console_Case2",
-                "kind": "row"
-              }
-            ]
-          },
-          {
-            "id": {
-              "owner": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-              "line": 108,
-              "column": 14,
-              "kind": "Condition",
-              "ordinal": 2
-            },
-            "evidence": "ByExample",
-            "requiresEvidence": true,
-            "references": [
-              {
-                "target": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                "entry": "ProgressStyleOf_every_console_Case2",
-                "kind": "row"
-              }
-            ]
-          },
-          {
-            "id": {
-              "owner": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-              "line": 108,
-              "column": 14,
-              "kind": "Condition",
-              "ordinal": 3
-            },
-            "evidence": "ByExample",
-            "requiresEvidence": true,
-            "references": [
-              {
-                "target": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                "entry": "ProgressStyleOf_every_console_Case1",
-                "kind": "row"
-              }
-            ]
-          },
-          {
-            "id": {
-              "owner": "Trulic.Cli.CliPolicy.AnnotationCommandOf",
-              "line": 148,
-              "column": 10,
-              "kind": "Match",
-              "ordinal": 0
-            },
-            "evidence": "ByExample",
-            "requiresEvidence": true,
-            "references": [
-              {
-                "target": "Trulic.Cli.CliPolicy.AnnotationCommandOf",
-                "entry": "AnnotationCommandOf_every_severity_Case1",
-                "kind": "row"
-              }
-            ]
-          },
-          {
-            "id": {
-              "owner": "Trulic.Cli.CliPolicy.AnnotationCommandOf",
-              "line": 148,
-              "column": 10,
-              "kind": "Match",
-              "ordinal": 1
-            },
-            "evidence": "ByExample",
-            "requiresEvidence": true,
-            "references": [
-              {
-                "target": "Trulic.Cli.CliPolicy.AnnotationCommandOf",
-                "entry": "AnnotationCommandOf_every_severity_Case2",
-                "kind": "row"
-              }
-            ]
-          },
-          {
-            "id": {
-              "owner": "Trulic.Cli.CliPolicy.AnnotationCommandOf",
-              "line": 148,
-              "column": 10,
-              "kind": "Match",
-              "ordinal": 2
-            },
-            "evidence": "ByExample",
-            "requiresEvidence": true,
-            "references": [
-              {
-                "target": "Trulic.Cli.CliPolicy.AnnotationCommandOf",
-                "entry": "AnnotationCommandOf_every_severity_Case3",
-                "kind": "row"
-              }
-            ]
           }
         ],
         "variants": [
-          {
-            "subject": "Trulic.Cli.CliPolicy.HeartbeatDue",
-            "owners": [
-              "Trulic.Cli.CliPolicy.HeartbeatDue"
-            ],
-            "op": "ParameterTransposition",
-            "edit": "(secondsSinceStart: Integer, tenthsDone: Integer) -> (tenthsDone: Integer, secondsSinceStart: Integer)",
-            "occurrence": 1,
-            "verdict": "DistinguishedByRowFailure",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 6,
-            "disqualifiedRows": 0,
-            "executedRows": 6,
-            "siteReached": true,
-            "inDenominator": true
-          },
-          {
-            "subject": "Trulic.Cli.CliPolicy.HeartbeatDue",
-            "owners": [
-              "Trulic.Cli.CliPolicy.HeartbeatDue"
-            ],
-            "op": "ParameterTransposition",
-            "edit": "(tenthsDone: Integer, tenthsAtLastLine: Integer) -> (tenthsAtLastLine: Integer, tenthsDone: Integer)",
-            "occurrence": 1,
-            "verdict": "DistinguishedByRowFailure",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 6,
-            "disqualifiedRows": 0,
-            "executedRows": 6,
-            "siteReached": true,
-            "inDenominator": true
-          },
-          {
-            "subject": "Trulic.Cli.CliPolicy.HeartbeatDue",
-            "owners": [
-              "Trulic.Cli.CliPolicy.HeartbeatDue"
-            ],
-            "op": "ParameterTransposition",
-            "edit": "(tenthsAtLastLine: Integer, secondsSinceLastLine: Integer) -> (secondsSinceLastLine: Integer, tenthsAtLastLine: Integer)",
-            "occurrence": 1,
-            "verdict": "DistinguishedByRowFailure",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 6,
-            "disqualifiedRows": 0,
-            "executedRows": 6,
-            "siteReached": true,
-            "inDenominator": true
-          },
-          {
-            "subject": "Trulic.Cli.CliPolicy.HeartbeatDue",
-            "owners": [
-              "Trulic.Cli.CliPolicy.HeartbeatDue"
-            ],
-            "op": "BooleanConnectiveSwap",
-            "edit": "&& -> ||",
-            "occurrence": 1,
-            "verdict": "DistinguishedByRowFailure",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 6,
-            "disqualifiedRows": 0,
-            "executedRows": 6,
-            "siteReached": true,
-            "inDenominator": true
-          },
-          {
-            "subject": "Trulic.Cli.CliPolicy.HeartbeatDue",
-            "owners": [
-              "Trulic.Cli.CliPolicy.HeartbeatDue"
-            ],
-            "op": "RelationalSwap",
-            "edit": ">= -> >",
-            "occurrence": 1,
-            "verdict": "DistinguishedByRowFailure",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 6,
-            "disqualifiedRows": 0,
-            "executedRows": 6,
-            "siteReached": true,
-            "inDenominator": true
-          },
-          {
-            "subject": "Trulic.Cli.CliPolicy.HeartbeatDue",
-            "owners": [
-              "Trulic.Cli.CliPolicy.HeartbeatDue"
-            ],
-            "op": "BooleanConnectiveSwap",
-            "edit": "|| -> &&",
-            "occurrence": 1,
-            "verdict": "DistinguishedByRowFailure",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 6,
-            "disqualifiedRows": 0,
-            "executedRows": 6,
-            "siteReached": true,
-            "inDenominator": true
-          },
-          {
-            "subject": "Trulic.Cli.CliPolicy.HeartbeatDue",
-            "owners": [
-              "Trulic.Cli.CliPolicy.HeartbeatDue"
-            ],
-            "op": "RelationalSwap",
-            "edit": "> -> >=",
-            "occurrence": 1,
-            "verdict": "DistinguishedByRowFailure",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 6,
-            "disqualifiedRows": 0,
-            "executedRows": 6,
-            "siteReached": true,
-            "inDenominator": true
-          },
-          {
-            "subject": "Trulic.Cli.CliPolicy.HeartbeatDue",
-            "owners": [
-              "Trulic.Cli.CliPolicy.HeartbeatDue"
-            ],
-            "op": "RelationalSwap",
-            "edit": ">= -> >",
-            "occurrence": 2,
-            "verdict": "DistinguishedByRowFailure",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 6,
-            "disqualifiedRows": 0,
-            "executedRows": 6,
-            "siteReached": true,
-            "inDenominator": true
-          },
           {
             "subject": "Trulic.Cli.CliPolicy.NeedsCompileDefault",
             "owners": [
@@ -94410,111 +94060,6 @@
             "oracleRows": 8,
             "disqualifiedRows": 0,
             "executedRows": 8,
-            "siteReached": true,
-            "inDenominator": true
-          },
-          {
-            "subject": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-            "owners": [
-              "Trulic.Cli.CliPolicy.ProgressStyleOf"
-            ],
-            "op": "ParameterTransposition",
-            "edit": "(outputRedirected: Boolean, consoleInteractive: Boolean) -> (consoleInteractive: Boolean, outputRedirected: Boolean)",
-            "occurrence": 1,
-            "verdict": "DistinguishedByRowFailure",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 4,
-            "disqualifiedRows": 0,
-            "executedRows": 4,
-            "siteReached": true,
-            "inDenominator": true
-          },
-          {
-            "subject": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-            "owners": [
-              "Trulic.Cli.CliPolicy.ProgressStyleOf"
-            ],
-            "op": "BooleanConnectiveSwap",
-            "edit": "&& -> ||",
-            "occurrence": 1,
-            "verdict": "DistinguishedByRowFailure",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 4,
-            "disqualifiedRows": 0,
-            "executedRows": 4,
-            "siteReached": true,
-            "inDenominator": true
-          },
-          {
-            "subject": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-            "owners": [
-              "Trulic.Cli.CliPolicy.ProgressStyleOf"
-            ],
-            "op": "NegationRemoval",
-            "edit": "!outputRedirected -> outputRedirected",
-            "occurrence": 1,
-            "verdict": "DistinguishedByRowFailure",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 4,
-            "disqualifiedRows": 0,
-            "executedRows": 4,
-            "siteReached": true,
-            "inDenominator": true
-          },
-          {
-            "subject": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-            "owners": [
-              "Trulic.Cli.CliPolicy.ProgressStyleOf"
-            ],
-            "op": "VariantValueStep",
-            "edit": "ProgressStyle.Live -> ProgressStyle.Lines",
-            "occurrence": 1,
-            "verdict": "DistinguishedByRowFailure",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 4,
-            "disqualifiedRows": 0,
-            "executedRows": 1,
-            "siteReached": true,
-            "inDenominator": true
-          },
-          {
-            "subject": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-            "owners": [
-              "Trulic.Cli.CliPolicy.ProgressStyleOf"
-            ],
-            "op": "VariantValueStep",
-            "edit": "ProgressStyle.Lines -> ProgressStyle.Live",
-            "occurrence": 1,
-            "verdict": "DistinguishedByRowFailure",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 4,
-            "disqualifiedRows": 0,
-            "executedRows": 3,
             "siteReached": true,
             "inDenominator": true
           },
@@ -95174,564 +94719,6 @@
           },
           "lines": 3,
           "outcomes": 2
-        },
-        {
-          "target": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-          "kind": "function",
-          "declaration": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-          "cc": 3,
-          "evidence": {
-            "cc": 3,
-            "coverage": {
-              "byExample": 6,
-              "byProofOnly": 0,
-              "sampledOnly": 0,
-              "unverifiedOnly": 0,
-              "dead": 0,
-              "none": 0
-            },
-            "mutation": {
-              "variants": 5,
-              "byRow": 5,
-              "byDefect": 0,
-              "byAnalysis": 0,
-              "byProof": 0,
-              "equivalentZ3": 0,
-              "equivalentSampled": 0,
-              "survivors": 0,
-              "noIndependentOracle": 0,
-              "unassessed": 0
-            },
-            "outcomes": [
-              {
-                "id": {
-                  "owner": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                  "line": 108,
-                  "column": 10,
-                  "kind": "If",
-                  "ordinal": 1
-                },
-                "evidence": "ByExample",
-                "requiresEvidence": true,
-                "references": [
-                  {
-                    "target": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                    "entry": "ProgressStyleOf_every_console_Case1",
-                    "kind": "row"
-                  }
-                ]
-              },
-              {
-                "id": {
-                  "owner": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                  "line": 108,
-                  "column": 10,
-                  "kind": "If",
-                  "ordinal": 0
-                },
-                "evidence": "ByExample",
-                "requiresEvidence": true,
-                "references": [
-                  {
-                    "target": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                    "entry": "ProgressStyleOf_every_console_Case2",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                    "entry": "ProgressStyleOf_every_console_Case3",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                    "entry": "ProgressStyleOf_every_console_Case4",
-                    "kind": "row"
-                  }
-                ]
-              },
-              {
-                "id": {
-                  "owner": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                  "line": 108,
-                  "column": 14,
-                  "kind": "Condition",
-                  "ordinal": 0
-                },
-                "evidence": "ByExample",
-                "requiresEvidence": true,
-                "references": [
-                  {
-                    "target": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                    "entry": "ProgressStyleOf_every_console_Case3",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                    "entry": "ProgressStyleOf_every_console_Case4",
-                    "kind": "row"
-                  }
-                ]
-              },
-              {
-                "id": {
-                  "owner": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                  "line": 108,
-                  "column": 14,
-                  "kind": "Condition",
-                  "ordinal": 1
-                },
-                "evidence": "ByExample",
-                "requiresEvidence": true,
-                "references": [
-                  {
-                    "target": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                    "entry": "ProgressStyleOf_every_console_Case1",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                    "entry": "ProgressStyleOf_every_console_Case2",
-                    "kind": "row"
-                  }
-                ]
-              },
-              {
-                "id": {
-                  "owner": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                  "line": 108,
-                  "column": 14,
-                  "kind": "Condition",
-                  "ordinal": 2
-                },
-                "evidence": "ByExample",
-                "requiresEvidence": true,
-                "references": [
-                  {
-                    "target": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                    "entry": "ProgressStyleOf_every_console_Case2",
-                    "kind": "row"
-                  }
-                ]
-              },
-              {
-                "id": {
-                  "owner": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                  "line": 108,
-                  "column": 14,
-                  "kind": "Condition",
-                  "ordinal": 3
-                },
-                "evidence": "ByExample",
-                "requiresEvidence": true,
-                "references": [
-                  {
-                    "target": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                    "entry": "ProgressStyleOf_every_console_Case1",
-                    "kind": "row"
-                  }
-                ]
-              }
-            ],
-            "variants": [
-              {
-                "subject": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                "owners": [
-                  "Trulic.Cli.CliPolicy.ProgressStyleOf"
-                ],
-                "op": "ParameterTransposition",
-                "edit": "(outputRedirected: Boolean, consoleInteractive: Boolean) -> (consoleInteractive: Boolean, outputRedirected: Boolean)",
-                "occurrence": 1,
-                "verdict": "DistinguishedByRowFailure",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 4,
-                "disqualifiedRows": 0,
-                "executedRows": 4,
-                "siteReached": true,
-                "inDenominator": true
-              },
-              {
-                "subject": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                "owners": [
-                  "Trulic.Cli.CliPolicy.ProgressStyleOf"
-                ],
-                "op": "BooleanConnectiveSwap",
-                "edit": "&& -> ||",
-                "occurrence": 1,
-                "verdict": "DistinguishedByRowFailure",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 4,
-                "disqualifiedRows": 0,
-                "executedRows": 4,
-                "siteReached": true,
-                "inDenominator": true
-              },
-              {
-                "subject": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                "owners": [
-                  "Trulic.Cli.CliPolicy.ProgressStyleOf"
-                ],
-                "op": "NegationRemoval",
-                "edit": "!outputRedirected -> outputRedirected",
-                "occurrence": 1,
-                "verdict": "DistinguishedByRowFailure",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 4,
-                "disqualifiedRows": 0,
-                "executedRows": 4,
-                "siteReached": true,
-                "inDenominator": true
-              },
-              {
-                "subject": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                "owners": [
-                  "Trulic.Cli.CliPolicy.ProgressStyleOf"
-                ],
-                "op": "VariantValueStep",
-                "edit": "ProgressStyle.Live -> ProgressStyle.Lines",
-                "occurrence": 1,
-                "verdict": "DistinguishedByRowFailure",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 4,
-                "disqualifiedRows": 0,
-                "executedRows": 1,
-                "siteReached": true,
-                "inDenominator": true
-              },
-              {
-                "subject": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                "owners": [
-                  "Trulic.Cli.CliPolicy.ProgressStyleOf"
-                ],
-                "op": "VariantValueStep",
-                "edit": "ProgressStyle.Lines -> ProgressStyle.Live",
-                "occurrence": 1,
-                "verdict": "DistinguishedByRowFailure",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 4,
-                "disqualifiedRows": 0,
-                "executedRows": 3,
-                "siteReached": true,
-                "inDenominator": true
-              }
-            ]
-          },
-          "lines": 1,
-          "outcomes": 6
-        },
-        {
-          "target": "Trulic.Cli.CliPolicy.HeartbeatDue",
-          "kind": "function",
-          "declaration": "Trulic.Cli.CliPolicy.HeartbeatDue",
-          "cc": 1,
-          "evidence": {
-            "cc": 1,
-            "coverage": {
-              "byExample": 0,
-              "byProofOnly": 0,
-              "sampledOnly": 0,
-              "unverifiedOnly": 0,
-              "dead": 0,
-              "none": 0
-            },
-            "mutation": {
-              "variants": 8,
-              "byRow": 8,
-              "byDefect": 0,
-              "byAnalysis": 0,
-              "byProof": 0,
-              "equivalentZ3": 0,
-              "equivalentSampled": 0,
-              "survivors": 0,
-              "noIndependentOracle": 0,
-              "unassessed": 0
-            },
-            "outcomes": [],
-            "variants": [
-              {
-                "subject": "Trulic.Cli.CliPolicy.HeartbeatDue",
-                "owners": [
-                  "Trulic.Cli.CliPolicy.HeartbeatDue"
-                ],
-                "op": "ParameterTransposition",
-                "edit": "(secondsSinceStart: Integer, tenthsDone: Integer) -> (tenthsDone: Integer, secondsSinceStart: Integer)",
-                "occurrence": 1,
-                "verdict": "DistinguishedByRowFailure",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 6,
-                "disqualifiedRows": 0,
-                "executedRows": 6,
-                "siteReached": true,
-                "inDenominator": true
-              },
-              {
-                "subject": "Trulic.Cli.CliPolicy.HeartbeatDue",
-                "owners": [
-                  "Trulic.Cli.CliPolicy.HeartbeatDue"
-                ],
-                "op": "ParameterTransposition",
-                "edit": "(tenthsDone: Integer, tenthsAtLastLine: Integer) -> (tenthsAtLastLine: Integer, tenthsDone: Integer)",
-                "occurrence": 1,
-                "verdict": "DistinguishedByRowFailure",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 6,
-                "disqualifiedRows": 0,
-                "executedRows": 6,
-                "siteReached": true,
-                "inDenominator": true
-              },
-              {
-                "subject": "Trulic.Cli.CliPolicy.HeartbeatDue",
-                "owners": [
-                  "Trulic.Cli.CliPolicy.HeartbeatDue"
-                ],
-                "op": "ParameterTransposition",
-                "edit": "(tenthsAtLastLine: Integer, secondsSinceLastLine: Integer) -> (secondsSinceLastLine: Integer, tenthsAtLastLine: Integer)",
-                "occurrence": 1,
-                "verdict": "DistinguishedByRowFailure",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 6,
-                "disqualifiedRows": 0,
-                "executedRows": 6,
-                "siteReached": true,
-                "inDenominator": true
-              },
-              {
-                "subject": "Trulic.Cli.CliPolicy.HeartbeatDue",
-                "owners": [
-                  "Trulic.Cli.CliPolicy.HeartbeatDue"
-                ],
-                "op": "BooleanConnectiveSwap",
-                "edit": "&& -> ||",
-                "occurrence": 1,
-                "verdict": "DistinguishedByRowFailure",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 6,
-                "disqualifiedRows": 0,
-                "executedRows": 6,
-                "siteReached": true,
-                "inDenominator": true
-              },
-              {
-                "subject": "Trulic.Cli.CliPolicy.HeartbeatDue",
-                "owners": [
-                  "Trulic.Cli.CliPolicy.HeartbeatDue"
-                ],
-                "op": "RelationalSwap",
-                "edit": ">= -> >",
-                "occurrence": 1,
-                "verdict": "DistinguishedByRowFailure",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 6,
-                "disqualifiedRows": 0,
-                "executedRows": 6,
-                "siteReached": true,
-                "inDenominator": true
-              },
-              {
-                "subject": "Trulic.Cli.CliPolicy.HeartbeatDue",
-                "owners": [
-                  "Trulic.Cli.CliPolicy.HeartbeatDue"
-                ],
-                "op": "BooleanConnectiveSwap",
-                "edit": "|| -> &&",
-                "occurrence": 1,
-                "verdict": "DistinguishedByRowFailure",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 6,
-                "disqualifiedRows": 0,
-                "executedRows": 6,
-                "siteReached": true,
-                "inDenominator": true
-              },
-              {
-                "subject": "Trulic.Cli.CliPolicy.HeartbeatDue",
-                "owners": [
-                  "Trulic.Cli.CliPolicy.HeartbeatDue"
-                ],
-                "op": "RelationalSwap",
-                "edit": "> -> >=",
-                "occurrence": 1,
-                "verdict": "DistinguishedByRowFailure",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 6,
-                "disqualifiedRows": 0,
-                "executedRows": 6,
-                "siteReached": true,
-                "inDenominator": true
-              },
-              {
-                "subject": "Trulic.Cli.CliPolicy.HeartbeatDue",
-                "owners": [
-                  "Trulic.Cli.CliPolicy.HeartbeatDue"
-                ],
-                "op": "RelationalSwap",
-                "edit": ">= -> >",
-                "occurrence": 2,
-                "verdict": "DistinguishedByRowFailure",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 6,
-                "disqualifiedRows": 0,
-                "executedRows": 6,
-                "siteReached": true,
-                "inDenominator": true
-              }
-            ]
-          },
-          "lines": 1,
-          "outcomes": 0
-        },
-        {
-          "target": "Trulic.Cli.CliPolicy.AnnotationCommandOf",
-          "kind": "function",
-          "declaration": "Trulic.Cli.CliPolicy.AnnotationCommandOf",
-          "cc": 3,
-          "evidence": {
-            "cc": 3,
-            "coverage": {
-              "byExample": 3,
-              "byProofOnly": 0,
-              "sampledOnly": 0,
-              "unverifiedOnly": 0,
-              "dead": 0,
-              "none": 0
-            },
-            "mutation": {
-              "variants": 0,
-              "byRow": 0,
-              "byDefect": 0,
-              "byAnalysis": 0,
-              "byProof": 0,
-              "equivalentZ3": 0,
-              "equivalentSampled": 0,
-              "survivors": 0,
-              "noIndependentOracle": 0,
-              "unassessed": 0
-            },
-            "outcomes": [
-              {
-                "id": {
-                  "owner": "Trulic.Cli.CliPolicy.AnnotationCommandOf",
-                  "line": 148,
-                  "column": 10,
-                  "kind": "Match",
-                  "ordinal": 0
-                },
-                "evidence": "ByExample",
-                "requiresEvidence": true,
-                "references": [
-                  {
-                    "target": "Trulic.Cli.CliPolicy.AnnotationCommandOf",
-                    "entry": "AnnotationCommandOf_every_severity_Case1",
-                    "kind": "row"
-                  }
-                ]
-              },
-              {
-                "id": {
-                  "owner": "Trulic.Cli.CliPolicy.AnnotationCommandOf",
-                  "line": 148,
-                  "column": 10,
-                  "kind": "Match",
-                  "ordinal": 1
-                },
-                "evidence": "ByExample",
-                "requiresEvidence": true,
-                "references": [
-                  {
-                    "target": "Trulic.Cli.CliPolicy.AnnotationCommandOf",
-                    "entry": "AnnotationCommandOf_every_severity_Case2",
-                    "kind": "row"
-                  }
-                ]
-              },
-              {
-                "id": {
-                  "owner": "Trulic.Cli.CliPolicy.AnnotationCommandOf",
-                  "line": 148,
-                  "column": 10,
-                  "kind": "Match",
-                  "ordinal": 2
-                },
-                "evidence": "ByExample",
-                "requiresEvidence": true,
-                "references": [
-                  {
-                    "target": "Trulic.Cli.CliPolicy.AnnotationCommandOf",
-                    "entry": "AnnotationCommandOf_every_severity_Case3",
-                    "kind": "row"
-                  }
-                ]
-              }
-            ],
-            "variants": []
-          },
-          "lines": 4,
-          "outcomes": 3
         }
       ],
       "rationale": "Single source of truth for the CLI's pure command-surface decisions:\nwhich report kinds `trulic compile --report` writes, and whether a\nrequested proof artifact counts as checked. The commands call the\nfunctions generated from this module instead of re-implementing the\nrules — the toolchain is its own first adopter.",
@@ -95841,63 +94828,6 @@
             },
             {
               "name": "TimedOut",
-              "kind": "inline"
-            }
-          ]
-        },
-        {
-          "name": "ProgressStyle",
-          "visibility": "public",
-          "docs": "How `trulic compile` shows the progress of its mutation step.",
-          "variants": [
-            {
-              "name": "Live",
-              "docs": "A live display that redraws in place."
-            },
-            {
-              "name": "Lines",
-              "docs": "A line at each phase and at each heartbeat, for a log."
-            }
-          ],
-          "cases": [
-            {
-              "name": "Live",
-              "kind": "inline",
-              "docs": "A live display that redraws in place."
-            },
-            {
-              "name": "Lines",
-              "kind": "inline",
-              "docs": "A line at each phase and at each heartbeat, for a log."
-            }
-          ]
-        },
-        {
-          "name": "BuildSeverity",
-          "visibility": "public",
-          "docs": "The severity of a diagnostic the build prints.",
-          "variants": [
-            {
-              "name": "Error"
-            },
-            {
-              "name": "Warning"
-            },
-            {
-              "name": "Info"
-            }
-          ],
-          "cases": [
-            {
-              "name": "Error",
-              "kind": "inline"
-            },
-            {
-              "name": "Warning",
-              "kind": "inline"
-            },
-            {
-              "name": "Info",
               "kind": "inline"
             }
           ]
@@ -96877,7 +95807,1251 @@
               ]
             }
           ]
+        }
+      ],
+      "trust": [],
+      "badge": "verified",
+      "usedBy": [],
+      "declarationLinks": [
+        {
+          "target": {
+            "module": "Trulic.Cli.CliPolicy",
+            "kind": "function",
+            "name": "NeedsCompileDefault",
+            "anchor": "/declarations/function/4e65656473436f6d70696c6544656661756c74"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Boolean",
+              "parts": [
+                {
+                  "text": "Boolean"
+                }
+              ]
+            },
+            {
+              "text": "String",
+              "parts": [
+                {
+                  "text": "String"
+                }
+              ]
+            }
+          ]
         },
+        {
+          "target": {
+            "module": "Trulic.Cli.CliPolicy",
+            "kind": "function",
+            "name": "ProofArtifactIsChecked",
+            "anchor": "/declarations/function/50726f6f6641727469666163744973436865636b6564"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Boolean",
+              "parts": [
+                {
+                  "text": "Boolean"
+                }
+              ]
+            },
+            {
+              "text": "ProofArtifactStatus",
+              "parts": [
+                {
+                  "text": "ProofArtifactStatus",
+                  "target": {
+                    "module": "Trulic.Cli.CliPolicy",
+                    "kind": "union",
+                    "name": "ProofArtifactStatus",
+                    "anchor": "/declarations/union/50726f6f664172746966616374537461747573"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Trulic.Cli.CliPolicy",
+            "kind": "function",
+            "name": "ReportKindOf",
+            "anchor": "/declarations/function/5265706f72744b696e644f66"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "ReportKind",
+              "parts": [
+                {
+                  "text": "ReportKind",
+                  "target": {
+                    "module": "Trulic.Cli.CliPolicy",
+                    "kind": "union",
+                    "name": "ReportKind",
+                    "anchor": "/declarations/union/5265706f72744b696e64"
+                  }
+                }
+              ]
+            },
+            {
+              "text": "String",
+              "parts": [
+                {
+                  "text": "String"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Trulic.Cli.CliPolicy",
+            "kind": "union",
+            "name": "ProofArtifactStatus",
+            "anchor": "/declarations/union/50726f6f664172746966616374537461747573"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": []
+        },
+        {
+          "target": {
+            "module": "Trulic.Cli.CliPolicy",
+            "kind": "union",
+            "name": "ReportKind",
+            "anchor": "/declarations/union/5265706f72744b696e64"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": []
+        }
+      ]
+    },
+    {
+      "name": "Trulic.Cli.OutputPolicy",
+      "isExtern": false,
+      "evidence": {
+        "cc": 7,
+        "coverage": {
+          "byExample": 9,
+          "byProofOnly": 0,
+          "sampledOnly": 0,
+          "unverifiedOnly": 0,
+          "dead": 0,
+          "none": 0
+        },
+        "mutation": {
+          "variants": 13,
+          "byRow": 13,
+          "byDefect": 0,
+          "byAnalysis": 0,
+          "byProof": 0,
+          "equivalentZ3": 0,
+          "equivalentSampled": 0,
+          "survivors": 0,
+          "noIndependentOracle": 0,
+          "unassessed": 0
+        },
+        "outcomes": [
+          {
+            "id": {
+              "owner": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+              "line": 28,
+              "column": 10,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                "entry": "ProgressStyleOf_every_console_Case1",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+              "line": 28,
+              "column": 10,
+              "kind": "If",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                "entry": "ProgressStyleOf_every_console_Case2",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                "entry": "ProgressStyleOf_every_console_Case3",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                "entry": "ProgressStyleOf_every_console_Case4",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+              "line": 28,
+              "column": 14,
+              "kind": "Condition",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                "entry": "ProgressStyleOf_every_console_Case3",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                "entry": "ProgressStyleOf_every_console_Case4",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+              "line": 28,
+              "column": 14,
+              "kind": "Condition",
+              "ordinal": 1
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                "entry": "ProgressStyleOf_every_console_Case1",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                "entry": "ProgressStyleOf_every_console_Case2",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+              "line": 28,
+              "column": 14,
+              "kind": "Condition",
+              "ordinal": 2
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                "entry": "ProgressStyleOf_every_console_Case2",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+              "line": 28,
+              "column": 14,
+              "kind": "Condition",
+              "ordinal": 3
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                "entry": "ProgressStyleOf_every_console_Case1",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Trulic.Cli.OutputPolicy.AnnotationCommandOf",
+              "line": 68,
+              "column": 10,
+              "kind": "Match",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Cli.OutputPolicy.AnnotationCommandOf",
+                "entry": "AnnotationCommandOf_every_severity_Case1",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Trulic.Cli.OutputPolicy.AnnotationCommandOf",
+              "line": 68,
+              "column": 10,
+              "kind": "Match",
+              "ordinal": 1
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Cli.OutputPolicy.AnnotationCommandOf",
+                "entry": "AnnotationCommandOf_every_severity_Case2",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Trulic.Cli.OutputPolicy.AnnotationCommandOf",
+              "line": 68,
+              "column": 10,
+              "kind": "Match",
+              "ordinal": 2
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Cli.OutputPolicy.AnnotationCommandOf",
+                "entry": "AnnotationCommandOf_every_severity_Case3",
+                "kind": "row"
+              }
+            ]
+          }
+        ],
+        "variants": [
+          {
+            "subject": "Trulic.Cli.OutputPolicy.HeartbeatDue",
+            "owners": [
+              "Trulic.Cli.OutputPolicy.HeartbeatDue"
+            ],
+            "op": "ParameterTransposition",
+            "edit": "(secondsSinceStart: Integer, tenthsDone: Integer) -> (tenthsDone: Integer, secondsSinceStart: Integer)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 6,
+            "disqualifiedRows": 0,
+            "executedRows": 6,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Cli.OutputPolicy.HeartbeatDue",
+            "owners": [
+              "Trulic.Cli.OutputPolicy.HeartbeatDue"
+            ],
+            "op": "ParameterTransposition",
+            "edit": "(tenthsDone: Integer, tenthsAtLastLine: Integer) -> (tenthsAtLastLine: Integer, tenthsDone: Integer)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 6,
+            "disqualifiedRows": 0,
+            "executedRows": 6,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Cli.OutputPolicy.HeartbeatDue",
+            "owners": [
+              "Trulic.Cli.OutputPolicy.HeartbeatDue"
+            ],
+            "op": "ParameterTransposition",
+            "edit": "(tenthsAtLastLine: Integer, secondsSinceLastLine: Integer) -> (secondsSinceLastLine: Integer, tenthsAtLastLine: Integer)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 6,
+            "disqualifiedRows": 0,
+            "executedRows": 6,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Cli.OutputPolicy.HeartbeatDue",
+            "owners": [
+              "Trulic.Cli.OutputPolicy.HeartbeatDue"
+            ],
+            "op": "BooleanConnectiveSwap",
+            "edit": "&& -> ||",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 6,
+            "disqualifiedRows": 0,
+            "executedRows": 6,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Cli.OutputPolicy.HeartbeatDue",
+            "owners": [
+              "Trulic.Cli.OutputPolicy.HeartbeatDue"
+            ],
+            "op": "RelationalSwap",
+            "edit": ">= -> >",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 6,
+            "disqualifiedRows": 0,
+            "executedRows": 6,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Cli.OutputPolicy.HeartbeatDue",
+            "owners": [
+              "Trulic.Cli.OutputPolicy.HeartbeatDue"
+            ],
+            "op": "BooleanConnectiveSwap",
+            "edit": "|| -> &&",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 6,
+            "disqualifiedRows": 0,
+            "executedRows": 6,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Cli.OutputPolicy.HeartbeatDue",
+            "owners": [
+              "Trulic.Cli.OutputPolicy.HeartbeatDue"
+            ],
+            "op": "RelationalSwap",
+            "edit": "> -> >=",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 6,
+            "disqualifiedRows": 0,
+            "executedRows": 6,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Cli.OutputPolicy.HeartbeatDue",
+            "owners": [
+              "Trulic.Cli.OutputPolicy.HeartbeatDue"
+            ],
+            "op": "RelationalSwap",
+            "edit": ">= -> >",
+            "occurrence": 2,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 6,
+            "disqualifiedRows": 0,
+            "executedRows": 6,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+            "owners": [
+              "Trulic.Cli.OutputPolicy.ProgressStyleOf"
+            ],
+            "op": "ParameterTransposition",
+            "edit": "(outputRedirected: Boolean, consoleInteractive: Boolean) -> (consoleInteractive: Boolean, outputRedirected: Boolean)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 4,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+            "owners": [
+              "Trulic.Cli.OutputPolicy.ProgressStyleOf"
+            ],
+            "op": "BooleanConnectiveSwap",
+            "edit": "&& -> ||",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 4,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+            "owners": [
+              "Trulic.Cli.OutputPolicy.ProgressStyleOf"
+            ],
+            "op": "NegationRemoval",
+            "edit": "!outputRedirected -> outputRedirected",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 4,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+            "owners": [
+              "Trulic.Cli.OutputPolicy.ProgressStyleOf"
+            ],
+            "op": "VariantValueStep",
+            "edit": "ProgressStyle.Live -> ProgressStyle.Lines",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+            "owners": [
+              "Trulic.Cli.OutputPolicy.ProgressStyleOf"
+            ],
+            "op": "VariantValueStep",
+            "edit": "ProgressStyle.Lines -> ProgressStyle.Live",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 3,
+            "siteReached": true,
+            "inDenominator": true
+          }
+        ]
+      },
+      "outcomeOwners": [
+        {
+          "target": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+          "kind": "function",
+          "declaration": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+          "cc": 3,
+          "evidence": {
+            "cc": 3,
+            "coverage": {
+              "byExample": 6,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 5,
+              "byRow": 5,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentSampled": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [
+              {
+                "id": {
+                  "owner": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                  "line": 28,
+                  "column": 10,
+                  "kind": "If",
+                  "ordinal": 1
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                    "entry": "ProgressStyleOf_every_console_Case1",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                  "line": 28,
+                  "column": 10,
+                  "kind": "If",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                    "entry": "ProgressStyleOf_every_console_Case2",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                    "entry": "ProgressStyleOf_every_console_Case3",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                    "entry": "ProgressStyleOf_every_console_Case4",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                  "line": 28,
+                  "column": 14,
+                  "kind": "Condition",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                    "entry": "ProgressStyleOf_every_console_Case3",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                    "entry": "ProgressStyleOf_every_console_Case4",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                  "line": 28,
+                  "column": 14,
+                  "kind": "Condition",
+                  "ordinal": 1
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                    "entry": "ProgressStyleOf_every_console_Case1",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                    "entry": "ProgressStyleOf_every_console_Case2",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                  "line": 28,
+                  "column": 14,
+                  "kind": "Condition",
+                  "ordinal": 2
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                    "entry": "ProgressStyleOf_every_console_Case2",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                  "line": 28,
+                  "column": 14,
+                  "kind": "Condition",
+                  "ordinal": 3
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                    "entry": "ProgressStyleOf_every_console_Case1",
+                    "kind": "row"
+                  }
+                ]
+              }
+            ],
+            "variants": [
+              {
+                "subject": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                "owners": [
+                  "Trulic.Cli.OutputPolicy.ProgressStyleOf"
+                ],
+                "op": "ParameterTransposition",
+                "edit": "(outputRedirected: Boolean, consoleInteractive: Boolean) -> (consoleInteractive: Boolean, outputRedirected: Boolean)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                "owners": [
+                  "Trulic.Cli.OutputPolicy.ProgressStyleOf"
+                ],
+                "op": "BooleanConnectiveSwap",
+                "edit": "&& -> ||",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                "owners": [
+                  "Trulic.Cli.OutputPolicy.ProgressStyleOf"
+                ],
+                "op": "NegationRemoval",
+                "edit": "!outputRedirected -> outputRedirected",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                "owners": [
+                  "Trulic.Cli.OutputPolicy.ProgressStyleOf"
+                ],
+                "op": "VariantValueStep",
+                "edit": "ProgressStyle.Live -> ProgressStyle.Lines",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                "owners": [
+                  "Trulic.Cli.OutputPolicy.ProgressStyleOf"
+                ],
+                "op": "VariantValueStep",
+                "edit": "ProgressStyle.Lines -> ProgressStyle.Live",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 3,
+                "siteReached": true,
+                "inDenominator": true
+              }
+            ]
+          },
+          "lines": 1,
+          "outcomes": 6
+        },
+        {
+          "target": "Trulic.Cli.OutputPolicy.HeartbeatDue",
+          "kind": "function",
+          "declaration": "Trulic.Cli.OutputPolicy.HeartbeatDue",
+          "cc": 1,
+          "evidence": {
+            "cc": 1,
+            "coverage": {
+              "byExample": 0,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 8,
+              "byRow": 8,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentSampled": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [],
+            "variants": [
+              {
+                "subject": "Trulic.Cli.OutputPolicy.HeartbeatDue",
+                "owners": [
+                  "Trulic.Cli.OutputPolicy.HeartbeatDue"
+                ],
+                "op": "ParameterTransposition",
+                "edit": "(secondsSinceStart: Integer, tenthsDone: Integer) -> (tenthsDone: Integer, secondsSinceStart: Integer)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 6,
+                "disqualifiedRows": 0,
+                "executedRows": 6,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Cli.OutputPolicy.HeartbeatDue",
+                "owners": [
+                  "Trulic.Cli.OutputPolicy.HeartbeatDue"
+                ],
+                "op": "ParameterTransposition",
+                "edit": "(tenthsDone: Integer, tenthsAtLastLine: Integer) -> (tenthsAtLastLine: Integer, tenthsDone: Integer)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 6,
+                "disqualifiedRows": 0,
+                "executedRows": 6,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Cli.OutputPolicy.HeartbeatDue",
+                "owners": [
+                  "Trulic.Cli.OutputPolicy.HeartbeatDue"
+                ],
+                "op": "ParameterTransposition",
+                "edit": "(tenthsAtLastLine: Integer, secondsSinceLastLine: Integer) -> (secondsSinceLastLine: Integer, tenthsAtLastLine: Integer)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 6,
+                "disqualifiedRows": 0,
+                "executedRows": 6,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Cli.OutputPolicy.HeartbeatDue",
+                "owners": [
+                  "Trulic.Cli.OutputPolicy.HeartbeatDue"
+                ],
+                "op": "BooleanConnectiveSwap",
+                "edit": "&& -> ||",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 6,
+                "disqualifiedRows": 0,
+                "executedRows": 6,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Cli.OutputPolicy.HeartbeatDue",
+                "owners": [
+                  "Trulic.Cli.OutputPolicy.HeartbeatDue"
+                ],
+                "op": "RelationalSwap",
+                "edit": ">= -> >",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 6,
+                "disqualifiedRows": 0,
+                "executedRows": 6,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Cli.OutputPolicy.HeartbeatDue",
+                "owners": [
+                  "Trulic.Cli.OutputPolicy.HeartbeatDue"
+                ],
+                "op": "BooleanConnectiveSwap",
+                "edit": "|| -> &&",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 6,
+                "disqualifiedRows": 0,
+                "executedRows": 6,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Cli.OutputPolicy.HeartbeatDue",
+                "owners": [
+                  "Trulic.Cli.OutputPolicy.HeartbeatDue"
+                ],
+                "op": "RelationalSwap",
+                "edit": "> -> >=",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 6,
+                "disqualifiedRows": 0,
+                "executedRows": 6,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Cli.OutputPolicy.HeartbeatDue",
+                "owners": [
+                  "Trulic.Cli.OutputPolicy.HeartbeatDue"
+                ],
+                "op": "RelationalSwap",
+                "edit": ">= -> >",
+                "occurrence": 2,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 6,
+                "disqualifiedRows": 0,
+                "executedRows": 6,
+                "siteReached": true,
+                "inDenominator": true
+              }
+            ]
+          },
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Trulic.Cli.OutputPolicy.AnnotationCommandOf",
+          "kind": "function",
+          "declaration": "Trulic.Cli.OutputPolicy.AnnotationCommandOf",
+          "cc": 3,
+          "evidence": {
+            "cc": 3,
+            "coverage": {
+              "byExample": 3,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 0,
+              "byRow": 0,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentSampled": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [
+              {
+                "id": {
+                  "owner": "Trulic.Cli.OutputPolicy.AnnotationCommandOf",
+                  "line": 68,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Cli.OutputPolicy.AnnotationCommandOf",
+                    "entry": "AnnotationCommandOf_every_severity_Case1",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Cli.OutputPolicy.AnnotationCommandOf",
+                  "line": 68,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 1
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Cli.OutputPolicy.AnnotationCommandOf",
+                    "entry": "AnnotationCommandOf_every_severity_Case2",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Cli.OutputPolicy.AnnotationCommandOf",
+                  "line": 68,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 2
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Cli.OutputPolicy.AnnotationCommandOf",
+                    "entry": "AnnotationCommandOf_every_severity_Case3",
+                    "kind": "row"
+                  }
+                ]
+              }
+            ],
+            "variants": []
+          },
+          "lines": 4,
+          "outcomes": 3
+        }
+      ],
+      "rationale": "The pure decisions behind how `trulic compile` reports while it works:\nwhich progress style the mutation step shows, when a log gets a progress\nline, and which GitHub Actions command annotates a diagnostic. The build\ncalls the functions generated from this module.",
+      "imports": [],
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [
+        {
+          "name": "ProgressStyle",
+          "visibility": "public",
+          "docs": "How `trulic compile` shows the progress of its mutation step.",
+          "variants": [
+            {
+              "name": "Live",
+              "docs": "A live display that redraws in place."
+            },
+            {
+              "name": "Lines",
+              "docs": "A line at each phase and at each heartbeat, for a log."
+            }
+          ],
+          "cases": [
+            {
+              "name": "Live",
+              "kind": "inline",
+              "docs": "A live display that redraws in place."
+            },
+            {
+              "name": "Lines",
+              "kind": "inline",
+              "docs": "A line at each phase and at each heartbeat, for a log."
+            }
+          ]
+        },
+        {
+          "name": "BuildSeverity",
+          "visibility": "public",
+          "docs": "The severity of a diagnostic the build prints.",
+          "variants": [
+            {
+              "name": "Error"
+            },
+            {
+              "name": "Warning"
+            },
+            {
+              "name": "Info"
+            }
+          ],
+          "cases": [
+            {
+              "name": "Error",
+              "kind": "inline"
+            },
+            {
+              "name": "Warning",
+              "kind": "inline"
+            },
+            {
+              "name": "Info",
+              "kind": "inline"
+            }
+          ]
+        }
+      ],
+      "enums": [],
+      "errors": [],
+      "shapes": [],
+      "entities": [],
+      "functions": [
         {
           "name": "ProgressStyleOf",
           "docs": "Redraw in place only on a terminal: a redirected or CI log keeps every\nframe a live display draws.",
@@ -96949,22 +97123,22 @@
                   },
                   "taken": [
                     {
-                      "owner": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                      "line": 108,
+                      "owner": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                      "line": 28,
                       "column": 10,
                       "kind": "If",
                       "ordinal": 1
                     },
                     {
-                      "owner": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                      "line": 108,
+                      "owner": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                      "line": 28,
                       "column": 14,
                       "kind": "Condition",
                       "ordinal": 1
                     },
                     {
-                      "owner": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                      "line": 108,
+                      "owner": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                      "line": 28,
                       "column": 14,
                       "kind": "Condition",
                       "ordinal": 3
@@ -97005,22 +97179,22 @@
                   },
                   "taken": [
                     {
-                      "owner": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                      "line": 108,
+                      "owner": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                      "line": 28,
                       "column": 10,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
-                      "owner": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                      "line": 108,
+                      "owner": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                      "line": 28,
                       "column": 14,
                       "kind": "Condition",
                       "ordinal": 1
                     },
                     {
-                      "owner": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                      "line": 108,
+                      "owner": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                      "line": 28,
                       "column": 14,
                       "kind": "Condition",
                       "ordinal": 2
@@ -97061,15 +97235,15 @@
                   },
                   "taken": [
                     {
-                      "owner": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                      "line": 108,
+                      "owner": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                      "line": 28,
                       "column": 10,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
-                      "owner": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                      "line": 108,
+                      "owner": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                      "line": 28,
                       "column": 14,
                       "kind": "Condition",
                       "ordinal": 0
@@ -97110,15 +97284,15 @@
                   },
                   "taken": [
                     {
-                      "owner": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                      "line": 108,
+                      "owner": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                      "line": 28,
                       "column": 10,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
-                      "owner": "Trulic.Cli.CliPolicy.ProgressStyleOf",
-                      "line": 108,
+                      "owner": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+                      "line": 28,
                       "column": 14,
                       "kind": "Condition",
                       "ordinal": 0
@@ -97526,8 +97700,8 @@
                   "text": "\"error\""
                 },
                 "outcome": {
-                  "owner": "Trulic.Cli.CliPolicy.AnnotationCommandOf",
-                  "line": 148,
+                  "owner": "Trulic.Cli.OutputPolicy.AnnotationCommandOf",
+                  "line": 68,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 0
@@ -97543,8 +97717,8 @@
                   "text": "\"warning\""
                 },
                 "outcome": {
-                  "owner": "Trulic.Cli.CliPolicy.AnnotationCommandOf",
-                  "line": 148,
+                  "owner": "Trulic.Cli.OutputPolicy.AnnotationCommandOf",
+                  "line": 68,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 1
@@ -97560,8 +97734,8 @@
                   "text": "\"notice\""
                 },
                 "outcome": {
-                  "owner": "Trulic.Cli.CliPolicy.AnnotationCommandOf",
-                  "line": 148,
+                  "owner": "Trulic.Cli.OutputPolicy.AnnotationCommandOf",
+                  "line": 68,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 2
@@ -97600,8 +97774,8 @@
                   },
                   "taken": [
                     {
-                      "owner": "Trulic.Cli.CliPolicy.AnnotationCommandOf",
-                      "line": 148,
+                      "owner": "Trulic.Cli.OutputPolicy.AnnotationCommandOf",
+                      "line": 68,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 0
@@ -97632,8 +97806,8 @@
                   },
                   "taken": [
                     {
-                      "owner": "Trulic.Cli.CliPolicy.AnnotationCommandOf",
-                      "line": 148,
+                      "owner": "Trulic.Cli.OutputPolicy.AnnotationCommandOf",
+                      "line": 68,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 1
@@ -97664,8 +97838,8 @@
                   },
                   "taken": [
                     {
-                      "owner": "Trulic.Cli.CliPolicy.AnnotationCommandOf",
-                      "line": 148,
+                      "owner": "Trulic.Cli.OutputPolicy.AnnotationCommandOf",
+                      "line": 68,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 2
@@ -97683,7 +97857,7 @@
       "declarationLinks": [
         {
           "target": {
-            "module": "Trulic.Cli.CliPolicy",
+            "module": "Trulic.Cli.OutputPolicy",
             "kind": "function",
             "name": "AnnotationCommandOf",
             "anchor": "/declarations/function/416e6e6f746174696f6e436f6d6d616e644f66"
@@ -97698,7 +97872,7 @@
                 {
                   "text": "BuildSeverity",
                   "target": {
-                    "module": "Trulic.Cli.CliPolicy",
+                    "module": "Trulic.Cli.OutputPolicy",
                     "kind": "union",
                     "name": "BuildSeverity",
                     "anchor": "/declarations/union/4275696c645365766572697479"
@@ -97718,7 +97892,7 @@
         },
         {
           "target": {
-            "module": "Trulic.Cli.CliPolicy",
+            "module": "Trulic.Cli.OutputPolicy",
             "kind": "function",
             "name": "HeartbeatDue",
             "anchor": "/declarations/function/486561727462656174447565"
@@ -97747,36 +97921,7 @@
         },
         {
           "target": {
-            "module": "Trulic.Cli.CliPolicy",
-            "kind": "function",
-            "name": "NeedsCompileDefault",
-            "anchor": "/declarations/function/4e65656473436f6d70696c6544656661756c74"
-          },
-          "usedBy": [],
-          "calls": [],
-          "calledBy": [],
-          "types": [
-            {
-              "text": "Boolean",
-              "parts": [
-                {
-                  "text": "Boolean"
-                }
-              ]
-            },
-            {
-              "text": "String",
-              "parts": [
-                {
-                  "text": "String"
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "target": {
-            "module": "Trulic.Cli.CliPolicy",
+            "module": "Trulic.Cli.OutputPolicy",
             "kind": "function",
             "name": "ProgressStyleOf",
             "anchor": "/declarations/function/50726f67726573735374796c654f66"
@@ -97799,7 +97944,7 @@
                 {
                   "text": "ProgressStyle",
                   "target": {
-                    "module": "Trulic.Cli.CliPolicy",
+                    "module": "Trulic.Cli.OutputPolicy",
                     "kind": "union",
                     "name": "ProgressStyle",
                     "anchor": "/declarations/union/50726f67726573735374796c65"
@@ -97811,77 +97956,7 @@
         },
         {
           "target": {
-            "module": "Trulic.Cli.CliPolicy",
-            "kind": "function",
-            "name": "ProofArtifactIsChecked",
-            "anchor": "/declarations/function/50726f6f6641727469666163744973436865636b6564"
-          },
-          "usedBy": [],
-          "calls": [],
-          "calledBy": [],
-          "types": [
-            {
-              "text": "Boolean",
-              "parts": [
-                {
-                  "text": "Boolean"
-                }
-              ]
-            },
-            {
-              "text": "ProofArtifactStatus",
-              "parts": [
-                {
-                  "text": "ProofArtifactStatus",
-                  "target": {
-                    "module": "Trulic.Cli.CliPolicy",
-                    "kind": "union",
-                    "name": "ProofArtifactStatus",
-                    "anchor": "/declarations/union/50726f6f664172746966616374537461747573"
-                  }
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "target": {
-            "module": "Trulic.Cli.CliPolicy",
-            "kind": "function",
-            "name": "ReportKindOf",
-            "anchor": "/declarations/function/5265706f72744b696e644f66"
-          },
-          "usedBy": [],
-          "calls": [],
-          "calledBy": [],
-          "types": [
-            {
-              "text": "ReportKind",
-              "parts": [
-                {
-                  "text": "ReportKind",
-                  "target": {
-                    "module": "Trulic.Cli.CliPolicy",
-                    "kind": "union",
-                    "name": "ReportKind",
-                    "anchor": "/declarations/union/5265706f72744b696e64"
-                  }
-                }
-              ]
-            },
-            {
-              "text": "String",
-              "parts": [
-                {
-                  "text": "String"
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "target": {
-            "module": "Trulic.Cli.CliPolicy",
+            "module": "Trulic.Cli.OutputPolicy",
             "kind": "union",
             "name": "BuildSeverity",
             "anchor": "/declarations/union/4275696c645365766572697479"
@@ -97893,34 +97968,10 @@
         },
         {
           "target": {
-            "module": "Trulic.Cli.CliPolicy",
+            "module": "Trulic.Cli.OutputPolicy",
             "kind": "union",
             "name": "ProgressStyle",
             "anchor": "/declarations/union/50726f67726573735374796c65"
-          },
-          "usedBy": [],
-          "calls": [],
-          "calledBy": [],
-          "types": []
-        },
-        {
-          "target": {
-            "module": "Trulic.Cli.CliPolicy",
-            "kind": "union",
-            "name": "ProofArtifactStatus",
-            "anchor": "/declarations/union/50726f6f664172746966616374537461747573"
-          },
-          "usedBy": [],
-          "calls": [],
-          "calledBy": [],
-          "types": []
-        },
-        {
-          "target": {
-            "module": "Trulic.Cli.CliPolicy",
-            "kind": "union",
-            "name": "ReportKind",
-            "anchor": "/declarations/union/5265706f72744b696e64"
           },
           "usedBy": [],
           "calls": [],
@@ -169895,7 +169946,7 @@
       "name": "Trulic.Lsp.LspPolicy",
       "isExtern": false,
       "evidence": {
-        "cc": 19,
+        "cc": 18,
         "coverage": {
           "byExample": 18,
           "byProofOnly": 0,
@@ -169905,8 +169956,8 @@
           "none": 0
         },
         "mutation": {
-          "variants": 20,
-          "byRow": 20,
+          "variants": 18,
+          "byRow": 18,
           "byDefect": 0,
           "byAnalysis": 0,
           "byProof": 0,
@@ -170366,48 +170417,6 @@
             "oracleRows": 6,
             "disqualifiedRows": 0,
             "executedRows": 1,
-            "siteReached": true,
-            "inDenominator": true
-          },
-          {
-            "subject": "Trulic.Lsp.LspPolicy.MutationProgressIsLive",
-            "owners": [
-              "Trulic.Lsp.LspPolicy.MutationProgressIsLive"
-            ],
-            "op": "BooleanConnectiveSwap",
-            "edit": "&& -> ||",
-            "occurrence": 1,
-            "verdict": "DistinguishedByRowFailure",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 4,
-            "disqualifiedRows": 0,
-            "executedRows": 4,
-            "siteReached": true,
-            "inDenominator": true
-          },
-          {
-            "subject": "Trulic.Lsp.LspPolicy.MutationProgressIsLive",
-            "owners": [
-              "Trulic.Lsp.LspPolicy.MutationProgressIsLive"
-            ],
-            "op": "RelationalSwap",
-            "edit": "<= -> <",
-            "occurrence": 1,
-            "verdict": "DistinguishedByRowFailure",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 4,
-            "disqualifiedRows": 0,
-            "executedRows": 4,
             "siteReached": true,
             "inDenominator": true
           },
@@ -171437,82 +171446,6 @@
           },
           "lines": 13,
           "outcomes": 12
-        },
-        {
-          "target": "Trulic.Lsp.LspPolicy.MutationProgressIsLive",
-          "kind": "function",
-          "declaration": "Trulic.Lsp.LspPolicy.MutationProgressIsLive",
-          "cc": 1,
-          "evidence": {
-            "cc": 1,
-            "coverage": {
-              "byExample": 0,
-              "byProofOnly": 0,
-              "sampledOnly": 0,
-              "unverifiedOnly": 0,
-              "dead": 0,
-              "none": 0
-            },
-            "mutation": {
-              "variants": 2,
-              "byRow": 2,
-              "byDefect": 0,
-              "byAnalysis": 0,
-              "byProof": 0,
-              "equivalentZ3": 0,
-              "equivalentSampled": 0,
-              "survivors": 0,
-              "noIndependentOracle": 0,
-              "unassessed": 0
-            },
-            "outcomes": [],
-            "variants": [
-              {
-                "subject": "Trulic.Lsp.LspPolicy.MutationProgressIsLive",
-                "owners": [
-                  "Trulic.Lsp.LspPolicy.MutationProgressIsLive"
-                ],
-                "op": "BooleanConnectiveSwap",
-                "edit": "&& -> ||",
-                "occurrence": 1,
-                "verdict": "DistinguishedByRowFailure",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 4,
-                "disqualifiedRows": 0,
-                "executedRows": 4,
-                "siteReached": true,
-                "inDenominator": true
-              },
-              {
-                "subject": "Trulic.Lsp.LspPolicy.MutationProgressIsLive",
-                "owners": [
-                  "Trulic.Lsp.LspPolicy.MutationProgressIsLive"
-                ],
-                "op": "RelationalSwap",
-                "edit": "<= -> <",
-                "occurrence": 1,
-                "verdict": "DistinguishedByRowFailure",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 4,
-                "disqualifiedRows": 0,
-                "executedRows": 4,
-                "siteReached": true,
-                "inDenominator": true
-              }
-            ]
-          },
-          "lines": 1,
-          "outcomes": 0
         }
       ],
       "rationale": "Single source of truth for how Trulic's symbol vocabulary renders in\nthe Language Server Protocol: which LSP completion-item kind each\ncompletion suggestion carries, and which LSP symbol kind each\ndeclaration gets in the document outline. The handlers call the\nfunctions generated from this module instead of keeping their own\nswitch — the toolchain is its own first adopter.",
@@ -172753,7 +172686,304 @@
               ]
             }
           ]
+        }
+      ],
+      "trust": [],
+      "badge": "verified",
+      "usedBy": [],
+      "declarationLinks": [
+        {
+          "target": {
+            "module": "Trulic.Lsp.LspPolicy",
+            "kind": "function",
+            "name": "CompletionRendering",
+            "anchor": "/declarations/function/436f6d706c6574696f6e52656e646572696e67"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "CompletionKind",
+              "parts": [
+                {
+                  "text": "CompletionKind",
+                  "target": {
+                    "module": "Trulic.Lsp.LspPolicy",
+                    "kind": "union",
+                    "name": "CompletionKind",
+                    "anchor": "/declarations/union/436f6d706c6574696f6e4b696e64"
+                  }
+                }
+              ]
+            },
+            {
+              "text": "LspCompletionKind",
+              "parts": [
+                {
+                  "text": "LspCompletionKind",
+                  "target": {
+                    "module": "Trulic.Lsp.LspPolicy",
+                    "kind": "union",
+                    "name": "LspCompletionKind",
+                    "anchor": "/declarations/union/4c7370436f6d706c6574696f6e4b696e64"
+                  }
+                }
+              ]
+            }
+          ]
         },
+        {
+          "target": {
+            "module": "Trulic.Lsp.LspPolicy",
+            "kind": "function",
+            "name": "SymbolRendering",
+            "anchor": "/declarations/function/53796d626f6c52656e646572696e67"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "LspSymbolKind",
+              "parts": [
+                {
+                  "text": "LspSymbolKind",
+                  "target": {
+                    "module": "Trulic.Lsp.LspPolicy",
+                    "kind": "union",
+                    "name": "LspSymbolKind",
+                    "anchor": "/declarations/union/4c737053796d626f6c4b696e64"
+                  }
+                }
+              ]
+            },
+            {
+              "text": "OutlineDecl",
+              "parts": [
+                {
+                  "text": "OutlineDecl",
+                  "target": {
+                    "module": "Trulic.Lsp.LspPolicy",
+                    "kind": "union",
+                    "name": "OutlineDecl",
+                    "anchor": "/declarations/union/4f75746c696e654465636c"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Trulic.Lsp.LspPolicy",
+            "kind": "union",
+            "name": "CompletionKind",
+            "anchor": "/declarations/union/436f6d706c6574696f6e4b696e64"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": []
+        },
+        {
+          "target": {
+            "module": "Trulic.Lsp.LspPolicy",
+            "kind": "union",
+            "name": "LspCompletionKind",
+            "anchor": "/declarations/union/4c7370436f6d706c6574696f6e4b696e64"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": []
+        },
+        {
+          "target": {
+            "module": "Trulic.Lsp.LspPolicy",
+            "kind": "union",
+            "name": "LspSymbolKind",
+            "anchor": "/declarations/union/4c737053796d626f6c4b696e64"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": []
+        },
+        {
+          "target": {
+            "module": "Trulic.Lsp.LspPolicy",
+            "kind": "union",
+            "name": "OutlineDecl",
+            "anchor": "/declarations/union/4f75746c696e654465636c"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": []
+        }
+      ]
+    },
+    {
+      "name": "Trulic.Lsp.ProgressPolicy",
+      "isExtern": false,
+      "evidence": {
+        "cc": 1,
+        "coverage": {
+          "byExample": 0,
+          "byProofOnly": 0,
+          "sampledOnly": 0,
+          "unverifiedOnly": 0,
+          "dead": 0,
+          "none": 0
+        },
+        "mutation": {
+          "variants": 2,
+          "byRow": 2,
+          "byDefect": 0,
+          "byAnalysis": 0,
+          "byProof": 0,
+          "equivalentZ3": 0,
+          "equivalentSampled": 0,
+          "survivors": 0,
+          "noIndependentOracle": 0,
+          "unassessed": 0
+        },
+        "outcomes": [],
+        "variants": [
+          {
+            "subject": "Trulic.Lsp.ProgressPolicy.MutationProgressIsLive",
+            "owners": [
+              "Trulic.Lsp.ProgressPolicy.MutationProgressIsLive"
+            ],
+            "op": "BooleanConnectiveSwap",
+            "edit": "&& -> ||",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 4,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Lsp.ProgressPolicy.MutationProgressIsLive",
+            "owners": [
+              "Trulic.Lsp.ProgressPolicy.MutationProgressIsLive"
+            ],
+            "op": "RelationalSwap",
+            "edit": "<= -> <",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 4,
+            "siteReached": true,
+            "inDenominator": true
+          }
+        ]
+      },
+      "outcomeOwners": [
+        {
+          "target": "Trulic.Lsp.ProgressPolicy.MutationProgressIsLive",
+          "kind": "function",
+          "declaration": "Trulic.Lsp.ProgressPolicy.MutationProgressIsLive",
+          "cc": 1,
+          "evidence": {
+            "cc": 1,
+            "coverage": {
+              "byExample": 0,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 2,
+              "byRow": 2,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentSampled": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [],
+            "variants": [
+              {
+                "subject": "Trulic.Lsp.ProgressPolicy.MutationProgressIsLive",
+                "owners": [
+                  "Trulic.Lsp.ProgressPolicy.MutationProgressIsLive"
+                ],
+                "op": "BooleanConnectiveSwap",
+                "edit": "&& -> ||",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Lsp.ProgressPolicy.MutationProgressIsLive",
+                "owners": [
+                  "Trulic.Lsp.ProgressPolicy.MutationProgressIsLive"
+                ],
+                "op": "RelationalSwap",
+                "edit": "<= -> <",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true
+              }
+            ]
+          },
+          "lines": 1,
+          "outcomes": 0
+        }
+      ],
+      "rationale": "When the language server trusts a running build's mutation progress\nsnapshot. The editor's progress and the \"measuring now\" hover call the\nfunction generated from this module.",
+      "imports": [],
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [],
+      "enums": [],
+      "errors": [],
+      "shapes": [],
+      "entities": [],
+      "functions": [
         {
           "name": "MutationProgressIsLive",
           "docs": "Whether a build's mutation progress snapshot still describes a running\nbuild. The build rewrites it at least every 5 seconds, so a snapshot\n30 seconds old, or one whose process is gone, is left from a build\nthat crashed or was killed.",
@@ -172938,48 +173168,7 @@
       "declarationLinks": [
         {
           "target": {
-            "module": "Trulic.Lsp.LspPolicy",
-            "kind": "function",
-            "name": "CompletionRendering",
-            "anchor": "/declarations/function/436f6d706c6574696f6e52656e646572696e67"
-          },
-          "usedBy": [],
-          "calls": [],
-          "calledBy": [],
-          "types": [
-            {
-              "text": "CompletionKind",
-              "parts": [
-                {
-                  "text": "CompletionKind",
-                  "target": {
-                    "module": "Trulic.Lsp.LspPolicy",
-                    "kind": "union",
-                    "name": "CompletionKind",
-                    "anchor": "/declarations/union/436f6d706c6574696f6e4b696e64"
-                  }
-                }
-              ]
-            },
-            {
-              "text": "LspCompletionKind",
-              "parts": [
-                {
-                  "text": "LspCompletionKind",
-                  "target": {
-                    "module": "Trulic.Lsp.LspPolicy",
-                    "kind": "union",
-                    "name": "LspCompletionKind",
-                    "anchor": "/declarations/union/4c7370436f6d706c6574696f6e4b696e64"
-                  }
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "target": {
-            "module": "Trulic.Lsp.LspPolicy",
+            "module": "Trulic.Lsp.ProgressPolicy",
             "kind": "function",
             "name": "MutationProgressIsLive",
             "anchor": "/declarations/function/4d75746174696f6e50726f677265737349734c697665"
@@ -173005,95 +173194,6 @@
               ]
             }
           ]
-        },
-        {
-          "target": {
-            "module": "Trulic.Lsp.LspPolicy",
-            "kind": "function",
-            "name": "SymbolRendering",
-            "anchor": "/declarations/function/53796d626f6c52656e646572696e67"
-          },
-          "usedBy": [],
-          "calls": [],
-          "calledBy": [],
-          "types": [
-            {
-              "text": "LspSymbolKind",
-              "parts": [
-                {
-                  "text": "LspSymbolKind",
-                  "target": {
-                    "module": "Trulic.Lsp.LspPolicy",
-                    "kind": "union",
-                    "name": "LspSymbolKind",
-                    "anchor": "/declarations/union/4c737053796d626f6c4b696e64"
-                  }
-                }
-              ]
-            },
-            {
-              "text": "OutlineDecl",
-              "parts": [
-                {
-                  "text": "OutlineDecl",
-                  "target": {
-                    "module": "Trulic.Lsp.LspPolicy",
-                    "kind": "union",
-                    "name": "OutlineDecl",
-                    "anchor": "/declarations/union/4f75746c696e654465636c"
-                  }
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "target": {
-            "module": "Trulic.Lsp.LspPolicy",
-            "kind": "union",
-            "name": "CompletionKind",
-            "anchor": "/declarations/union/436f6d706c6574696f6e4b696e64"
-          },
-          "usedBy": [],
-          "calls": [],
-          "calledBy": [],
-          "types": []
-        },
-        {
-          "target": {
-            "module": "Trulic.Lsp.LspPolicy",
-            "kind": "union",
-            "name": "LspCompletionKind",
-            "anchor": "/declarations/union/4c7370436f6d706c6574696f6e4b696e64"
-          },
-          "usedBy": [],
-          "calls": [],
-          "calledBy": [],
-          "types": []
-        },
-        {
-          "target": {
-            "module": "Trulic.Lsp.LspPolicy",
-            "kind": "union",
-            "name": "LspSymbolKind",
-            "anchor": "/declarations/union/4c737053796d626f6c4b696e64"
-          },
-          "usedBy": [],
-          "calls": [],
-          "calledBy": [],
-          "types": []
-        },
-        {
-          "target": {
-            "module": "Trulic.Lsp.LspPolicy",
-            "kind": "union",
-            "name": "OutlineDecl",
-            "anchor": "/declarations/union/4f75746c696e654465636c"
-          },
-          "usedBy": [],
-          "calls": [],
-          "calledBy": [],
-          "types": []
         }
       ]
     },

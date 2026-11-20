@@ -34,8 +34,11 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
 ## `Trulic`
 
 - [`BuildTools.MutationReportPolicy`](Trulic.BuildTools.MutationReportPolicy.md) _[verified]_
-- [`Cli.CliPolicy`](Trulic.Cli.CliPolicy.md) _[verified]_ — Single source of truth for the CLI's pure command-surface decisions: which report kinds `trulic compile --report` writes, and whether a requested proof artifact counts as checked.
-- [`Lsp.LspPolicy`](Trulic.Lsp.LspPolicy.md) _[verified]_ — Single source of truth for how Trulic's symbol vocabulary renders in the Language Server Protocol: which LSP completion-item kind each completion suggestion carries, and which LSP symbol kind each declaration gets in the document outline.
+
+### `Trulic.Cli`
+
+- [`CliPolicy`](Trulic.Cli.CliPolicy.md) _[verified]_ — Single source of truth for the CLI's pure command-surface decisions: which report kinds `trulic compile --report` writes, and whether a requested proof artifact counts as checked.
+- [`OutputPolicy`](Trulic.Cli.OutputPolicy.md) _[verified]_ — The pure decisions behind how `trulic compile` reports while it works: which progress style the mutation step shows, when a log gets a progress line, and which GitHub Actions command annotates a diagnostic.
 
 ### `Trulic.Compiler`
 
@@ -54,6 +57,11 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
 - [`ScalarArithmeticPolicy`](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md) _[verified]_ — What an operator over two built-in scalars denotes, and which names are numbers.
 - [`TypeSpellingPolicy`](Trulic.Compiler.Analysis.TypeSpellingPolicy.md) _[verified]_ — Each built-in has exactly one spelling (ADR-0038).
 - [`VisibilityPolicy`](Trulic.Compiler.Analysis.VisibilityPolicy.md) _[verified]_
+
+### `Trulic.Lsp`
+
+- [`LspPolicy`](Trulic.Lsp.LspPolicy.md) _[verified]_ — Single source of truth for how Trulic's symbol vocabulary renders in the Language Server Protocol: which LSP completion-item kind each completion suggestion carries, and which LSP symbol kind each declaration gets in the document outline.
+- [`ProgressPolicy`](Trulic.Lsp.ProgressPolicy.md) _[verified]_ — When the language server trusts a running build's mutation progress snapshot.
 
 ### `Trulic.Verification`
 

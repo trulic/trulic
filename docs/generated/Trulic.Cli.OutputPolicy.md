@@ -1,0 +1,115 @@
+# Module: Trulic.Cli.OutputPolicy
+
+## Rationale
+
+> The pure decisions behind how `trulic compile` reports while it works:
+> which progress style the mutation step shows, when a log gets a progress
+> line, and which GitHub Actions command annotates a diagnostic. The build
+> calls the functions generated from this module.
+
+**Claims:** verified
+
+## Functions
+
+<a id="/declarations/function/50726f67726573735374796c654f66"></a>
+
+### `pure ProgressStyleOf`(outputRedirected: `Boolean`, consoleInteractive: `Boolean`): [ProgressStyle](Trulic.Cli.OutputPolicy.md#/declarations/union/50726f67726573735374796c65)
+
+Redraw in place only on a terminal: a redirected or CI log keeps every
+frame a live display draws.
+
+**Rule:** `if (!outputRedirected && consoleInteractive) { ProgressStyle.Live } else { ProgressStyle.Lines }`
+
+**Verified behaviors:**
+
+- **every console** _[verified]_
+  - `(outputRedirected: false, consoleInteractive: true)` == ProgressStyle.Live
+  - `(outputRedirected: false, consoleInteractive: false)` == ProgressStyle.Lines
+  - `(outputRedirected: true, consoleInteractive: true)` == ProgressStyle.Lines
+  - `(outputRedirected: true, consoleInteractive: false)` == ProgressStyle.Lines
+
+**Evidence:** 6 outcomes · 6 by rows · CC 3
+
+**Mutation:** 5 variants · 5 by rows
+
+<a id="/declarations/function/486561727462656174447565"></a>
+
+### `pure HeartbeatDue`(secondsSinceStart: `Integer`, tenthsDone: `Integer`, tenthsAtLastLine: `Integer`, secondsSinceLastLine: `Integer`): `Boolean`
+
+Whether a log gets a progress line now: at each tenth of the phase, and
+after 30 seconds without one, so a slow phase still shows it is alive.
+The first 5 seconds get none, so a fast build prints no progress.
+
+**Rule:** `secondsSinceStart >= 5 && (tenthsDone > tenthsAtLastLine || secondsSinceLastLine >= 30)`
+
+**Verified behaviors:**
+
+- **tenths, the 30-second limit and the quiet start** _[verified]_
+  - `(secondsSinceStart: 4, tenthsDone: 5, tenthsAtLastLine: 0, secondsSinceLastLine: 4)` == false
+  - `(secondsSinceStart: 4, tenthsDone: 0, tenthsAtLastLine: 0, secondsSinceLastLine: 30)` == false
+  - `(secondsSinceStart: 5, tenthsDone: 1, tenthsAtLastLine: 0, secondsSinceLastLine: 5)` == true
+  - `(secondsSinceStart: 40, tenthsDone: 3, tenthsAtLastLine: 3, secondsSinceLastLine: 29)` == false
+  - `(secondsSinceStart: 40, tenthsDone: 3, tenthsAtLastLine: 3, secondsSinceLastLine: 30)` == true
+  - `(secondsSinceStart: 40, tenthsDone: 4, tenthsAtLastLine: 3, secondsSinceLastLine: 0)` == true
+
+**Evidence:** no decision · CC 1
+
+**Mutation:** 8 variants · 8 by rows
+
+<a id="/declarations/function/416e6e6f746174696f6e436f6d6d616e644f66"></a>
+
+### `pure AnnotationCommandOf`(severity: [BuildSeverity](Trulic.Cli.OutputPolicy.md#/declarations/union/4275696c645365766572697479)): `String`
+
+The GitHub Actions workflow command that annotates a diagnostic at its
+source line. GitHub has no info level, so info is a notice.
+
+**Rule:** cases of `severity`
+
+| case | result | shown by |
+|---|---|---|
+| `Error` | `"error"` | ["every severity", row 1](Trulic.Cli.OutputPolicy.md#/functions/AnnotationCommandOf/verify/1/row/1) |
+| `Warning` | `"warning"` | ["every severity", row 2](Trulic.Cli.OutputPolicy.md#/functions/AnnotationCommandOf/verify/1/row/2) |
+| `Info` | `"notice"` | ["every severity", row 3](Trulic.Cli.OutputPolicy.md#/functions/AnnotationCommandOf/verify/1/row/3) |
+
+**Verified behaviors:**
+
+- **every severity** _[verified]_
+  - <a id="/functions/AnnotationCommandOf/verify/1/row/1"></a>`BuildSeverity.Error` == "error"
+  - <a id="/functions/AnnotationCommandOf/verify/1/row/2"></a>`BuildSeverity.Warning` == "warning"
+  - <a id="/functions/AnnotationCommandOf/verify/1/row/3"></a>`BuildSeverity.Info` == "notice"
+
+**Evidence:** 3 outcomes · 3 by rows · CC 3
+
+**Mutation:** no variants
+
+## Unions
+
+<a id="/declarations/union/50726f67726573735374796c65"></a>
+
+### `ProgressStyle`
+
+How `trulic compile` shows the progress of its mutation step.
+
+- **`Live`** — A live display that redraws in place.
+- **`Lines`** — A line at each phase and at each heartbeat, for a log.
+
+<a id="/declarations/union/4275696c645365766572697479"></a>
+
+### `BuildSeverity`
+
+The severity of a diagnostic the build prints.
+
+- **`Error`**
+- **`Warning`**
+- **`Info`**
+
+## Module evidence
+
+**Evidence:** 9 outcomes · 9 by rows · CC 7
+
+**Mutation:** 13 variants · 13 by rows
+
+## Trust
+
+No trust entries.
+
