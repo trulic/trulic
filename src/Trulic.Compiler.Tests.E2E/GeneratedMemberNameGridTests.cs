@@ -41,9 +41,9 @@ public sealed class GeneratedMemberNameGridTests
         ["type"] = ["Value", "Create", "CompareTo", "Equals", "GetHashCode", "ToString", "PrintMembers", "Deconstruct",
             "Parse", "ParseDraft", "ParseAt", "Checked", "Validate"],
         ["union"] = ["Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract",
-            "Parse", "ParseDraft", "ParseAt", "Variants", "GetType", "MemberwiseClone", "ReferenceEquals", "Finalize"],
+            "Parse", "ParseDraft", "ParseAt", "Variants"],
         ["type union"] = ["Value", "Case", "TryGet", "Equals", "GetHashCode", "ToString",
-            "Parse", "ParseDraft", "ParseAt", "Variants", "GetType", "MemberwiseClone", "ReferenceEquals", "Finalize"],
+            "Parse", "ParseDraft", "ParseAt", "Variants"],
     };
 
     /// <summary>The type kind each use declares under the cell's name.</summary>
@@ -203,12 +203,12 @@ public sealed class GeneratedMemberNameGridTests
         [("transitions", "rejection")] = (11, 8),
         [("transitions", "member")] = (11, 5),
         [("enum", "own")] = (33, 25),
-        [("type union", "own")] = (75, 63),
+        [("type union", "own")] = (75, 66),
         [("type union", "type")] = (75, 69),
-        [("injected error", "type")] = (18, 9),
+        [("injected error", "type")] = (18, 12),
         [("imported injected error", "type")] = (18, 12),
-        [("union with a block", "own")] = (25, 7),
-        [("status column", "own")] = (23, 6),
+        [("union with a block", "own")] = (25, 10),
+        [("status column", "own")] = (23, 9),
         [("shape with a block", "rejection")] = (19, 13),
         [("alias", "own")] = (25, 8),
         [("shape", "own")] = (27, 10),

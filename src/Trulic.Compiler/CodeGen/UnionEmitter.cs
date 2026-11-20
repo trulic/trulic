@@ -325,17 +325,17 @@ public static class UnionEmitter
 
     /// <summary>
     /// The names a union with type cases cannot take itself (TRULIC2169):
-    /// inside the struct it emits as, a member of that name hides the type,
-    /// so a member the struct declares is CS0542 and one it inherits from
-    /// <c>object</c> is CS0119 where the generated code names the type.
-    /// <c>Variants</c> is the class its inline cases' records sit in.
+    /// inside the struct it emits as, a member the struct declares would share
+    /// the type's name (CS0542). <c>Variants</c> is the class its inline
+    /// cases' records sit in. A member it inherits from <c>object</c> is free:
+    /// the generated code names the union from <c>global::</c> where a member
+    /// could hide it.
     /// <c>CompareTo</c> is implemented explicitly and stays free.
     /// </summary>
     internal static readonly IReadOnlyCollection<string> ReservedTypeUnionNames = new HashSet<string>(StringComparer.Ordinal)
     {
         "Value", "Case", "TryGet", "Equals", "GetHashCode", "ToString",
         "Parse", "ParseDraft", "ParseAt", "Variants",
-        "GetType", "MemberwiseClone", "ReferenceEquals", "Finalize",
     };
 
     /// <summary>
@@ -344,15 +344,14 @@ public static class UnionEmitter
     /// type's own name (CS0542): <c>Equals</c>, <c>GetHashCode</c>,
     /// <c>ToString</c>, <c>PrintMembers</c>, <c>EqualityContract</c>, the
     /// boundary parsers and <c>Variants</c>, the class its cases' records sit
-    /// in; and the members it inherits from <c>object</c>, which hide the type
-    /// where the generated code names it (CS0119). <c>HostMemberNameTests</c>
-    /// compiles each against the emitted record.
+    /// in. A member it inherits from <c>object</c> is free: the generated code
+    /// names the union from <c>global::</c> where a member could hide it.
+    /// <c>HostMemberNameTests</c> compiles each against the emitted record.
     /// </summary>
     internal static readonly IReadOnlyCollection<string> ReservedUnionNames = new HashSet<string>(StringComparer.Ordinal)
     {
         "Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract",
         "Parse", "ParseDraft", "ParseAt", "Variants",
-        "GetType", "MemberwiseClone", "ReferenceEquals", "Finalize",
     };
 
     /// <summary>

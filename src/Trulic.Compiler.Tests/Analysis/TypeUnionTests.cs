@@ -330,10 +330,11 @@ public class TypeUnionTests
 
     /// <summary>
     /// A union with type cases may not take the name of a member its struct
-    /// declares or inherits from <c>object</c>, nor <c>Variants</c>, the
-    /// class its inline cases' records sit in: inside the struct that member
-    /// hides the type (CS0542, CS0119 in the generated C#), so the
-    /// declaration is refused at the union, naming the member.
+    /// declares, nor <c>Variants</c>, the class its inline cases' records sit
+    /// in: inside the struct that member would share the type's name (CS0542),
+    /// so the declaration is refused at the union, naming the member. A member
+    /// the struct inherits from <c>object</c> is free
+    /// (<c>RecordMemberNameGridTests.AUnionNamedLikeAMemberOfObject_CompilesAndRunsItsRows</c>).
     /// </summary>
     [Theory]
     [InlineData("Value")]
@@ -346,10 +347,6 @@ public class TypeUnionTests
     [InlineData("ParseDraft")]
     [InlineData("ParseAt")]
     [InlineData("Variants")]
-    [InlineData("GetType")]
-    [InlineData("MemberwiseClone")]
-    [InlineData("ReferenceEquals")]
-    [InlineData("Finalize")]
     public void AUnionNamedAfterAMemberOfItsStruct_IsRefused(string name)
     {
         var errors = Errors($$"""

@@ -210,7 +210,13 @@ public sealed class RecordMemberNameGridTests
     [InlineData("error control", 2)]
     public void AUnionNamedLikeItsOwnCasesField_CompilesAndRunsItsRows(string cell, int rows)
     {
-        var source = "module Test.C1\n\n" + NamedLikeItsField[cell];
+        AssertCompilesAndRuns(cell, "module Test.C1\n\n" + NamedLikeItsField[cell], rows);
+    }
+
+    /// <summary>The module analyses clean, compiles, and runs exactly
+    /// <paramref name="rows"/> rows, each Verified.</summary>
+    private static void AssertCompilesAndRuns(string cell, string source, int rows)
+    {
         var errors = Errors(source);
         Assert.True(errors.Count == 0, $"{cell}: " + string.Join("; ", errors.Select(e => $"{e.Code} {e.Location.Line}: {e.Message}")));
         var run = Compile([(1, source)]);
@@ -221,6 +227,34 @@ public sealed class RecordMemberNameGridTests
             .ToList();
         Assert.Equal(rows, states.Count);
         Assert.All(states, state => Assert.Equal(Trulic.Verification.VerificationState.Verified, state));
+    }
+
+    /// <summary>
+    /// A union may take the name of a member of <c>object</c>: the generated
+    /// code names the union from <c>global::</c> where that member could hide
+    /// it, so a union of inline cases and a union with type cases of each such
+    /// name analyse clean, compile and run every row Verified, built, matched
+    /// and verified from a function.
+    /// </summary>
+    [Theory]
+    [InlineData("GetType", false)]
+    [InlineData("GetType", true)]
+    [InlineData("MemberwiseClone", false)]
+    [InlineData("MemberwiseClone", true)]
+    [InlineData("ReferenceEquals", false)]
+    [InlineData("ReferenceEquals", true)]
+    [InlineData("Finalize", false)]
+    [InlineData("Finalize", true)]
+    public void AUnionNamedLikeAMemberOfObject_CompilesAndRunsItsRows(string name, bool typeCases)
+    {
+        var body = typeCases
+            ? $"shape Card {{\n  M: Integer\n}}\n\nunion {name}(Card) {{\n  Other(K: Integer)\n}}\n\n"
+              + $"pure Read(k: {name}): Integer\n  verify \"read\" {{\n    (Card {{ M: 2 }}) == 2\n    (Other(3)) == 3\n  }}\n"
+              + "{\n  return match k {\n    Card c => c.M\n    Other(x) => x\n  };\n}\n"
+            : $"union {name} {{\n  Other(K: Integer)\n  Nothing\n}}\n\n"
+              + $"pure Read(k: {name}): Integer\n  verify \"read\" {{\n    ({name}.Other(3)) == 3\n    ({name}.Nothing) == 0\n  }}\n"
+              + $"{{\n  return match k {{\n    {name}.Other(x) => x\n    {name}.Nothing => 0\n  }};\n}}\n";
+        AssertCompilesAndRuns(name, "module Test.C1\n\n" + body, rows: 2);
     }
 
     private static readonly Dictionary<string, string> NamedLikeItsField = new(StringComparer.Ordinal)

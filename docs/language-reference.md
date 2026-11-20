@@ -689,8 +689,8 @@ non-overridable):
 | Kind | Names it may not take |
 |---|---|
 | `shape`, `entity` | `Equals`, `GetHashCode`, `ToString`, `PrintMembers`, `EqualityContract`, `Deconstruct`, `Parse`, `ParseDraft`, `ParseAt`, `Create` |
-| `union` of inline cases | `Equals`, `GetHashCode`, `ToString`, `PrintMembers`, `EqualityContract`, `Parse`, `ParseDraft`, `ParseAt`, `Variants`, `GetType`, `MemberwiseClone`, `ReferenceEquals`, `Finalize` |
-| `union` with type cases (§3.5.3) | `Value`, `Case`, `TryGet`, `Equals`, `GetHashCode`, `ToString`, `Parse`, `ParseDraft`, `ParseAt`, `Variants`, `GetType`, `MemberwiseClone`, `ReferenceEquals`, `Finalize` |
+| `union` of inline cases | `Equals`, `GetHashCode`, `ToString`, `PrintMembers`, `EqualityContract`, `Parse`, `ParseDraft`, `ParseAt`, `Variants` |
+| `union` with type cases (§3.5.3) | `Value`, `Case`, `TryGet`, `Equals`, `GetHashCode`, `ToString`, `Parse`, `ParseDraft`, `ParseAt`, `Variants` |
 | `error` | `Equals`, `GetHashCode`, `ToString`, `PrintMembers`, `EqualityContract`, `Variants` |
 | `enum` | `Equals`, `GetHashCode`, `ToString`, `GetType`, `MemberwiseClone`, `ReferenceEquals`, `Finalize` |
 | `type` (alias) | `Value`, `Create`, `CompareTo`, `Equals`, `GetHashCode`, `ToString`, `PrintMembers`, `Deconstruct`, `Parse`, `ParseDraft`, `ParseAt`, `Checked`, `Validate` |
@@ -2863,11 +2863,12 @@ non-overridable) at the case. The struct implements `CompareTo` explicitly,
 so a case may take that name. The case's own record holds the members every
 record declares, so a case named `PrintMembers` or `EqualityContract`, or
 `Deconstruct` with a payload, is `TRULIC2169` too (§2.3). The union itself may not take the name of a
-member its struct declares or inherits, nor `Variants`: `Value`, `Case`,
-`TryGet`, `Equals`, `GetHashCode`, `ToString`, `Parse`, `ParseDraft`,
-`ParseAt`, `Variants`, `GetType`, `MemberwiseClone`, `ReferenceEquals` and
-`Finalize`. Inside the struct the member would hide the type's own name,
-so `union Value(Card)` is `TRULIC2169` at the union. A union that lists no
+member its struct declares, nor `Variants`: `Value`, `Case`, `TryGet`,
+`Equals`, `GetHashCode`, `ToString`, `Parse`, `ParseDraft`, `ParseAt` and
+`Variants`. Inside the struct the member would share the type's own name,
+so `union Value(Card)` is `TRULIC2169` at the union. A member the struct
+inherits from `object`, such as `GetType`, is free: the generated code names
+the union from `global::` where that member could hide it. A union that lists no
 type emits no such struct, and its inline cases keep those names; the
 union's own name follows the table for a union of inline cases (§2.3).
 
