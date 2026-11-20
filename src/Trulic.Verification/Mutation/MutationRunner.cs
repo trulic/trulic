@@ -246,10 +246,12 @@ internal sealed class MutationRunner : IMutationRunner
         {
             // Hashing each module set takes long on a large system, so Ctrl+C is honored here.
             cancellationToken.ThrowIfCancellationRequested();
+            var started = Stopwatch.GetTimestamp();
             var p = (Pending)prepared[i];
             keys[i] = hostCode[p.Scope.Key] ? null : cache?.Key(p.Substituted, p.Variant.TargetFqn, p.Selected);
             if (keys[i] is { } key && cache!.TryGet(key, p.Selected) is { } stored) fragments[i] = stored;
             else toRun.Add(i);
+            spent[i] += Stopwatch.GetTimestamp() - started;
             progress?.Advanced(MutationPhase.Lookup);
         }
 
