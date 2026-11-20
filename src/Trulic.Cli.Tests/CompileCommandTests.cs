@@ -976,7 +976,7 @@ public sealed class CompileCommandTests
     }
 
     private const string SkippedDeclarationSummary =
-        "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (use --update-baseline to record a baseline), "
+        "Mutation: 0 variant(s) from 0 changed declaration(s) with variants, "
         + "0 survivor(s); 1 declaration(s) skipped because their rows failed.\n";
 
     [Fact]

@@ -84,7 +84,7 @@ internal static class MutationGate
             var reason = Markup.Escape(baselineResult.Error.Reason);
             AnsiConsole.MarkupLine(updateBaseline
                 ? $"[red]Error:[/] {BaselineFileName} not written: {reason}."
-                : $"[yellow]Mutation analysis skipped — {reason}.[/]");
+                : $"[red]Error:[/] mutation analysis could not run: {reason}.");
             return new MutationGateResult(1, null);
         }
 
@@ -209,7 +209,8 @@ internal static class MutationGate
         var comparison = stored.Count switch
         {
             > 0 => $" (against {BaselineFileName})",
-            0 when !baselineExists && !updateBaseline => " (use --update-baseline to record a baseline)",
+            // --update-baseline refuses while a declaration's rows fail.
+            0 when !baselineExists && !updateBaseline && baseline.SkippedTargets.Count == 0 => " (use --update-baseline to record a baseline)",
             _ => "",
         };
         AnsiConsole.MarkupLine($"Mutation: {report.Variants.Count} variant(s) from {declarations} changed declaration(s) with variants{comparison}, "

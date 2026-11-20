@@ -299,11 +299,14 @@ public sealed class MutationGateTests : IDisposable
         Write("Weak.trulic", WeakSource);
 
         var missing = Compile();
+        // The first build's local results are not evidence without a baseline.
+        var again = Compile();
         Write("mutation-baseline.json", EmptyBaseline);
         var empty = Compile();
 
         Assert.Equal(empty.ExitCode, missing.ExitCode);
         var missingLines = AfterSummary(missing.Output, includeDocs: true).Split('\n');
+        Assert.Equal(missingLines, AfterSummary(again.Output, includeDocs: true).Split('\n'));
         var emptyLines = AfterSummary(empty.Output, includeDocs: true).Split('\n');
         Assert.Equal(
             "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (use --update-baseline to record a baseline), 1 survivor(s).",
@@ -332,7 +335,7 @@ public sealed class MutationGateTests : IDisposable
                 hasErrorDiagnostics: false, hasFailingStates: false, default);
             Assert.Equal(1, result.Errors);
             Assert.Null(result.Evidence);
-            Assert.Equal("Mutation analysis skipped — baseline run carries no modules.\n",
+            Assert.Equal("Error: mutation analysis could not run: baseline run carries no modules.\n",
                 console.Output.ReplaceLineEndings("\n"));
         }
         finally
