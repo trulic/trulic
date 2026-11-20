@@ -113,6 +113,19 @@ public sealed class MutationProgressMonitorTests : IDisposable
         Assert.Equal(["begin running 1/4", "end", "begin assessing 2/4", "end"], _sent);
     }
 
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    public void ASnapshotPastTheCutoff_IsStale_EvenByAMillisecond(int extraMilliseconds, bool live)
+    {
+        using var monitor = Monitor();
+        Write("running", 1, 2, 0, updated: Start - TimeSpan.FromSeconds(30) - TimeSpan.FromMilliseconds(extraMilliseconds));
+
+        monitor.Refresh();
+
+        Assert.Equal(live ? ["begin running 1/2"] : [], _sent);
+    }
+
     [Fact]
     public void AStaleSnapshot_BeginsNoProgress()
     {

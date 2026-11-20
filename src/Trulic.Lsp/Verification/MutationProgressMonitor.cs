@@ -16,7 +16,8 @@ internal static class MutationProgressStatus
     {
         ArgumentNullException.ThrowIfNull(root);
         if (MutationProgressFile.Read(root) is not { } snapshot) return null;
-        var age = Math.Clamp((now - snapshot.Updated).TotalSeconds, 0, int.MaxValue);
+        // Rounded up, so a snapshot even a little older than the cutoff is stale.
+        var age = Math.Clamp(Math.Ceiling((now - snapshot.Updated).TotalSeconds), 0, int.MaxValue);
         return ProgressPolicy.ProgressPolicyFunctions.MutationProgressIsLive(
             processRunning?.Invoke(snapshot) ?? snapshot.ProcessRunning(), (int)age)
             ? snapshot

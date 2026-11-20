@@ -243,7 +243,11 @@ internal static class MutationGate
             nothingDerived: null);
         if (lossLine is not null) { AnsiConsole.MarkupLine($"[red]{lossLine}[/]"); errors++; }
         // A build that Ctrl+C cancelled publishes nothing; the outcome cache keeps its runs.
-        cancellationToken.ThrowIfCancellationRequested();
+        if (cancellationToken.IsCancellationRequested)
+        {
+            display.End(cancelled: true);
+            cancellationToken.ThrowIfCancellationRequested();
+        }
         if (updateBaseline)
         {
             File.WriteAllText(baselinePath, MutationRatchet.Write(evidence));
@@ -300,7 +304,9 @@ internal static class MutationGate
                 var (site, file) = locate(survivor);
                 var code = diagnostics.TryGetValue((survivor.Subject, survivor.Op, survivor.Edit, survivor.Occurrence), out var diagnostic)
                     ? $" ({diagnostic.Code} {diagnostic.Severity.ToString().ToLowerInvariant()})" : "";
-                text.Append(CultureInfo.InvariantCulture, $"- `{survivor.Subject}`{At(file, site)}: {RenderedEdit(site)}{code}\n");
+                // The location is code text, so a file name cannot render as Markdown.
+                var location = At(file, site);
+                text.Append(CultureInfo.InvariantCulture, $"- `{survivor.Subject}`{(location.Length == 0 ? "" : $" `{location.TrimStart()}`")}: {RenderedEdit(site)}{code}\n");
             }
         }
         if (slowest.Count > 0)

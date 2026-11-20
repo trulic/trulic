@@ -138,7 +138,7 @@ public sealed class GitHubActionsOutputTests : IDisposable
 
             **Survivors**
 
-            - `Examples.MutationUnderConstrained.ParcelFee` Weak.trulic(10,14): `>` -> `>=` (TRULIC3017 error)
+            - `Examples.MutationUnderConstrained.ParcelFee` `Weak.trulic(10,14)`: `>` -> `>=` (TRULIC3017 error)
 
             **Slowest declarations**
 
