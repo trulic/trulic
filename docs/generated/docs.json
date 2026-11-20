@@ -97685,6 +97685,70 @@
           "target": {
             "module": "Trulic.Cli.CliPolicy",
             "kind": "function",
+            "name": "AnnotationCommandOf",
+            "anchor": "/declarations/function/416e6e6f746174696f6e436f6d6d616e644f66"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "BuildSeverity",
+              "parts": [
+                {
+                  "text": "BuildSeverity",
+                  "target": {
+                    "module": "Trulic.Cli.CliPolicy",
+                    "kind": "union",
+                    "name": "BuildSeverity",
+                    "anchor": "/declarations/union/4275696c645365766572697479"
+                  }
+                }
+              ]
+            },
+            {
+              "text": "String",
+              "parts": [
+                {
+                  "text": "String"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Trulic.Cli.CliPolicy",
+            "kind": "function",
+            "name": "HeartbeatDue",
+            "anchor": "/declarations/function/486561727462656174447565"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Boolean",
+              "parts": [
+                {
+                  "text": "Boolean"
+                }
+              ]
+            },
+            {
+              "text": "Integer",
+              "parts": [
+                {
+                  "text": "Integer"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Trulic.Cli.CliPolicy",
+            "kind": "function",
             "name": "NeedsCompileDefault",
             "anchor": "/declarations/function/4e65656473436f6d70696c6544656661756c74"
           },
@@ -97705,6 +97769,41 @@
               "parts": [
                 {
                   "text": "String"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Trulic.Cli.CliPolicy",
+            "kind": "function",
+            "name": "ProgressStyleOf",
+            "anchor": "/declarations/function/50726f67726573735374796c654f66"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Boolean",
+              "parts": [
+                {
+                  "text": "Boolean"
+                }
+              ]
+            },
+            {
+              "text": "ProgressStyle",
+              "parts": [
+                {
+                  "text": "ProgressStyle",
+                  "target": {
+                    "module": "Trulic.Cli.CliPolicy",
+                    "kind": "union",
+                    "name": "ProgressStyle",
+                    "anchor": "/declarations/union/50726f67726573735374796c65"
+                  }
                 }
               ]
             }
@@ -97779,6 +97878,30 @@
               ]
             }
           ]
+        },
+        {
+          "target": {
+            "module": "Trulic.Cli.CliPolicy",
+            "kind": "union",
+            "name": "BuildSeverity",
+            "anchor": "/declarations/union/4275696c645365766572697479"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": []
+        },
+        {
+          "target": {
+            "module": "Trulic.Cli.CliPolicy",
+            "kind": "union",
+            "name": "ProgressStyle",
+            "anchor": "/declarations/union/50726f67726573735374796c65"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": []
         },
         {
           "target": {
@@ -172858,6 +172981,35 @@
           "target": {
             "module": "Trulic.Lsp.LspPolicy",
             "kind": "function",
+            "name": "MutationProgressIsLive",
+            "anchor": "/declarations/function/4d75746174696f6e50726f677265737349734c697665"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Boolean",
+              "parts": [
+                {
+                  "text": "Boolean"
+                }
+              ]
+            },
+            {
+              "text": "Integer",
+              "parts": [
+                {
+                  "text": "Integer"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Trulic.Lsp.LspPolicy",
+            "kind": "function",
             "name": "SymbolRendering",
             "anchor": "/declarations/function/53796d626f6c52656e646572696e67"
           },
@@ -213733,6 +213885,47 @@
           "target": {
             "module": "Trulic.Verification.MutationPolicy",
             "kind": "function",
+            "name": "ProgressTallyOf",
+            "anchor": "/declarations/function/50726f677265737354616c6c794f66"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "MutationOutcome",
+              "parts": [
+                {
+                  "text": "MutationOutcome",
+                  "target": {
+                    "module": "Trulic.Verification.MutationPolicy",
+                    "kind": "union",
+                    "name": "MutationOutcome",
+                    "anchor": "/declarations/union/4d75746174696f6e4f7574636f6d65"
+                  }
+                }
+              ]
+            },
+            {
+              "text": "ProgressTally",
+              "parts": [
+                {
+                  "text": "ProgressTally",
+                  "target": {
+                    "module": "Trulic.Verification.MutationPolicy",
+                    "kind": "union",
+                    "name": "ProgressTally",
+                    "anchor": "/declarations/union/50726f677265737354616c6c79"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Trulic.Verification.MutationPolicy",
+            "kind": "function",
             "name": "ProofFlipDistinguishes",
             "anchor": "/declarations/function/50726f6f66466c697044697374696e67756973686573"
           },
@@ -213982,6 +214175,18 @@
             "kind": "union",
             "name": "ObservedOutcome",
             "anchor": "/declarations/union/4f627365727665644f7574636f6d65"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": []
+        },
+        {
+          "target": {
+            "module": "Trulic.Verification.MutationPolicy",
+            "kind": "union",
+            "name": "ProgressTally",
+            "anchor": "/declarations/union/50726f677265737354616c6c79"
           },
           "usedBy": [],
           "calls": [],

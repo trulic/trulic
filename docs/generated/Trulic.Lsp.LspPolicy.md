@@ -91,7 +91,9 @@ closer kinds for those two.
 
 **Mutation:** 12 variants · 12 by rows
 
-### `pure MutationProgressIsLive(processRunning: Boolean, secondsSinceUpdate: Integer): Boolean`
+<a id="/declarations/function/4d75746174696f6e50726f677265737349734c697665"></a>
+
+### `pure MutationProgressIsLive`(processRunning: `Boolean`, secondsSinceUpdate: `Integer`): `Boolean`
 
 Whether a build's mutation progress snapshot still describes a running
 build. The build rewrites it at least every 5 seconds, so a snapshot

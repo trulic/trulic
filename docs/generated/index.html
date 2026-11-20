@@ -3952,7 +3952,8 @@ the Z3 proof checker. Generation alone cannot satisfy the request.</p>
 <p><strong>Mutation:</strong> 2 variants · 2 by rows</p>
 </div>
 <div class="decl" id="d-Trulic.Cli.CliPolicy.ProgressStyleOf" data-name="progressstyleof">
-<h3><code>pure ProgressStyleOf(outputRedirected: Boolean, consoleInteractive: Boolean): ProgressStyle</code></h3>
+<p><a id="m-Trulic.Cli.CliPolicy/declarations/function/50726f67726573735374796c654f66"></a></p>
+<h3><code>pure ProgressStyleOf</code>(outputRedirected: <code>Boolean</code>, consoleInteractive: <code>Boolean</code>): <a href="#m-Trulic.Cli.CliPolicy/declarations/union/50726f67726573735374796c65">ProgressStyle</a></h3>
 <p>Redraw in place only on a terminal: a redirected or CI log keeps every
 frame a live display draws.</p>
 <p><strong>Rule:</strong> <code>if (!outputRedirected &amp;&amp; consoleInteractive) { ProgressStyle.Live } else { ProgressStyle.Lines }</code></p>
@@ -3971,7 +3972,8 @@ frame a live display draws.</p>
 <p><strong>Mutation:</strong> 5 variants · 5 by rows</p>
 </div>
 <div class="decl" id="d-Trulic.Cli.CliPolicy.HeartbeatDue" data-name="heartbeatdue">
-<h3><code>pure HeartbeatDue(secondsSinceStart: Integer, tenthsDone: Integer, tenthsAtLastLine: Integer, secondsSinceLastLine: Integer): Boolean</code></h3>
+<p><a id="m-Trulic.Cli.CliPolicy/declarations/function/486561727462656174447565"></a></p>
+<h3><code>pure HeartbeatDue</code>(secondsSinceStart: <code>Integer</code>, tenthsDone: <code>Integer</code>, tenthsAtLastLine: <code>Integer</code>, secondsSinceLastLine: <code>Integer</code>): <code>Boolean</code></h3>
 <p>Whether a log gets a progress line now: at each tenth of the phase, and
 after 30 seconds without one, so a slow phase still shows it is alive.
 The first 5 seconds get none, so a fast build prints no progress.</p>
@@ -3993,7 +3995,8 @@ The first 5 seconds get none, so a fast build prints no progress.</p>
 <p><strong>Mutation:</strong> 8 variants · 8 by rows</p>
 </div>
 <div class="decl" id="d-Trulic.Cli.CliPolicy.AnnotationCommandOf" data-name="annotationcommandof">
-<h3><code>pure AnnotationCommandOf(severity: BuildSeverity): String</code></h3>
+<p><a id="m-Trulic.Cli.CliPolicy/declarations/function/416e6e6f746174696f6e436f6d6d616e644f66"></a></p>
+<h3><code>pure AnnotationCommandOf</code>(severity: <a href="#m-Trulic.Cli.CliPolicy/declarations/union/4275696c645365766572697479">BuildSeverity</a>): <code>String</code></h3>
 <p>The GitHub Actions workflow command that annotates a diagnostic at its
 source line. GitHub has no info level, so info is a notice.</p>
 <p><strong>Rule:</strong> cases of <code>severity</code></p>
@@ -4047,6 +4050,7 @@ source line. GitHub has no info level, so info is a notice.</p>
 </ul>
 </div>
 <div class="decl" id="d-Trulic.Cli.CliPolicy.ProgressStyle" data-name="progressstyle">
+<p><a id="m-Trulic.Cli.CliPolicy/declarations/union/50726f67726573735374796c65"></a></p>
 <h3><code>ProgressStyle</code></h3>
 <p>How <code>trulic compile</code> shows the progress of its mutation step.</p>
 <ul>
@@ -4055,6 +4059,7 @@ source line. GitHub has no info level, so info is a notice.</p>
 </ul>
 </div>
 <div class="decl" id="d-Trulic.Cli.CliPolicy.BuildSeverity" data-name="buildseverity">
+<p><a id="m-Trulic.Cli.CliPolicy/declarations/union/4275696c645365766572697479"></a></p>
 <h3><code>BuildSeverity</code></h3>
 <p>The severity of a diagnostic the build prints.</p>
 <ul>
@@ -7143,7 +7148,8 @@ closer kinds for those two.</p>
 <p><strong>Mutation:</strong> 12 variants · 12 by rows</p>
 </div>
 <div class="decl" id="d-Trulic.Lsp.LspPolicy.MutationProgressIsLive" data-name="mutationprogressislive">
-<h3><code>pure MutationProgressIsLive(processRunning: Boolean, secondsSinceUpdate: Integer): Boolean</code></h3>
+<p><a id="m-Trulic.Lsp.LspPolicy/declarations/function/4d75746174696f6e50726f677265737349734c697665"></a></p>
+<h3><code>pure MutationProgressIsLive</code>(processRunning: <code>Boolean</code>, secondsSinceUpdate: <code>Integer</code>): <code>Boolean</code></h3>
 <p>Whether a build's mutation progress snapshot still describes a running
 build. The build rewrites it at least every 5 seconds, so a snapshot
 30 seconds old, or one whose process is gone, is left from a build
@@ -8811,7 +8817,8 @@ nothing either way.</p>
 <p><strong>Mutation:</strong> 6 variants · 3 by rows · 3 equivalent (Z3)</p>
 </div>
 <div class="decl" id="d-Trulic.Verification.MutationPolicy.ProgressTallyOf" data-name="progresstallyof">
-<h3><code>pure ProgressTallyOf(outcome: MutationOutcome): ProgressTally</code></h3>
+<p><a id="m-Trulic.Verification.MutationPolicy/declarations/function/50726f677265737354616c6c794f66"></a></p>
+<h3><code>pure ProgressTallyOf</code>(outcome: <a href="#m-Trulic.Verification.MutationPolicy/declarations/union/4d75746174696f6e4f7574636f6d65">MutationOutcome</a>): <a href="#m-Trulic.Verification.MutationPolicy/declarations/union/50726f677265737354616c6c79">ProgressTally</a></h3>
 <p>The tally column of a variant's result, for the progress a build shows.</p>
 <p><strong>Rule:</strong> cases of <code>outcome</code></p>
 <table>
@@ -8975,6 +8982,7 @@ none of them can disagree.</p>
 </ul>
 </div>
 <div class="decl" id="d-Trulic.Verification.MutationPolicy.ProgressTally" data-name="progresstally">
+<p><a id="m-Trulic.Verification.MutationPolicy/declarations/union/50726f677265737354616c6c79"></a></p>
 <h3><code>ProgressTally</code></h3>
 <p>The column of a running mutation tally a variant's result counts in.</p>
 <ul>

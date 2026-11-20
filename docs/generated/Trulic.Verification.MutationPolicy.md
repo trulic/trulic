@@ -428,7 +428,9 @@ Reuse requires current producer evidence, matching source and a complete assessm
 
 **Mutation:** 6 variants · 3 by rows · 3 equivalent (Z3)
 
-### `pure ProgressTallyOf(outcome: MutationOutcome): ProgressTally`
+<a id="/declarations/function/50726f677265737354616c6c794f66"></a>
+
+### `pure ProgressTallyOf`(outcome: [MutationOutcome](Trulic.Verification.MutationPolicy.md#/declarations/union/4d75746174696f6e4f7574636f6d65)): [ProgressTally](Trulic.Verification.MutationPolicy.md#/declarations/union/50726f677265737354616c6c79)
 
 The tally column of a variant's result, for the progress a build shows.
 
@@ -587,6 +589,8 @@ none of them can disagree.
 - **`VariantsLost`** — The harness dropped at least one variant before it reached a verdict.
 - **`NothingAssessed`** — No variant entered the distinguishing-power denominator, and entanglement is part of why: the run assessed nothing.
 - **`NothingDerived`** — The catalog derived no variant at all, so the run measured its own reach rather than the verify surface (#755).
+
+<a id="/declarations/union/50726f677265737354616c6c79"></a>
 
 ### `ProgressTally`
 

@@ -94,7 +94,9 @@ the Z3 proof checker. Generation alone cannot satisfy the request.
 
 **Mutation:** 2 variants · 2 by rows
 
-### `pure ProgressStyleOf(outputRedirected: Boolean, consoleInteractive: Boolean): ProgressStyle`
+<a id="/declarations/function/50726f67726573735374796c654f66"></a>
+
+### `pure ProgressStyleOf`(outputRedirected: `Boolean`, consoleInteractive: `Boolean`): [ProgressStyle](Trulic.Cli.CliPolicy.md#/declarations/union/50726f67726573735374796c65)
 
 Redraw in place only on a terminal: a redirected or CI log keeps every
 frame a live display draws.
@@ -113,7 +115,9 @@ frame a live display draws.
 
 **Mutation:** 5 variants · 5 by rows
 
-### `pure HeartbeatDue(secondsSinceStart: Integer, tenthsDone: Integer, tenthsAtLastLine: Integer, secondsSinceLastLine: Integer): Boolean`
+<a id="/declarations/function/486561727462656174447565"></a>
+
+### `pure HeartbeatDue`(secondsSinceStart: `Integer`, tenthsDone: `Integer`, tenthsAtLastLine: `Integer`, secondsSinceLastLine: `Integer`): `Boolean`
 
 Whether a log gets a progress line now: at each tenth of the phase, and
 after 30 seconds without one, so a slow phase still shows it is alive.
@@ -135,7 +139,9 @@ The first 5 seconds get none, so a fast build prints no progress.
 
 **Mutation:** 8 variants · 8 by rows
 
-### `pure AnnotationCommandOf(severity: BuildSeverity): String`
+<a id="/declarations/function/416e6e6f746174696f6e436f6d6d616e644f66"></a>
+
+### `pure AnnotationCommandOf`(severity: [BuildSeverity](Trulic.Cli.CliPolicy.md#/declarations/union/4275696c645365766572697479)): `String`
 
 The GitHub Actions workflow command that annotates a diagnostic at its
 source line. GitHub has no info level, so info is a notice.
@@ -186,12 +192,16 @@ The result of a requested proof artifact operation.
 - **`ProofRejected`**
 - **`TimedOut`**
 
+<a id="/declarations/union/50726f67726573735374796c65"></a>
+
 ### `ProgressStyle`
 
 How `trulic compile` shows the progress of its mutation step.
 
 - **`Live`** — A live display that redraws in place.
 - **`Lines`** — A line at each phase and at each heartbeat, for a log.
+
+<a id="/declarations/union/4275696c645365766572697479"></a>
 
 ### `BuildSeverity`
 
