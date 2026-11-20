@@ -28,8 +28,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <c>Bad</c>, so a channel or a row that read the spelling would fail. The
 /// field itself has no depth two, which would be the member form again
 /// (<see cref="Excluded"/>). The group's channel against a second check, the
-/// rows that name a member of it, its module and the reference index, and its
-/// visibility are the named theories below.
+/// rows that name a member of it, its module and the reference index, a
+/// payload field the head binds by position, and its visibility are the named
+/// theories below.
 /// </para>
 /// </summary>
 public sealed class FactCheckRejectionHeadGridTests
@@ -315,6 +316,66 @@ public sealed class FactCheckRejectionHeadGridTests
             + "writes the member alone (`rejects Worse`) is read in the block's error and needs no import. To name the error, "
             + "rename the 'Fault' this module declares, then import it: `import P.L { Fault }`.",
     };
+
+    /// <summary>
+    /// A payload field the head binds by position is a value too (AQ-S1):
+    /// <c>Hit(w)</c> over <c>Hit(Why: Fault)</c> rejects with the
+    /// <c>Fault</c> the fact carries, so the group's error is P.Positional's
+    /// <c>Fault</c>, <c>Apply</c> returns it, and a row of the carried member
+    /// verifies where the other fails. A payload of another type is
+    /// TRULIC2103.
+    /// </summary>
+    [Theory]
+    [InlineData("Fault")]
+    [InlineData("Integer")]
+    public void APositionalPayloadBinding_RejectsWithTheValueItBinds(string held)
+    {
+        var legal = held == "Fault";
+        var fact = legal ? "Ev.Hit(Fault.Worse)" : "Ev.Hit(3)";
+        var lines = new List<string>
+        {
+            "module P.Positional", "", "error Fault {", "  Bad", "  Worse", "}", "", "union Ev {", $"  Hit(Why: {held})", "}", "",
+            "shape Box {", "  N: Integer", "", "  transitions {", "    init { N: 0 }", "", "    Ev {",
+            "      Hit(w): _ => with { N: N + 1 }", "        check N < 1 rejects w", "    }",
+        };
+        var rows = new Dictionary<int, VerificationState>();
+        void Row(string text, VerificationState state)
+        {
+            lines.Add(text);
+            rows[lines.Count] = state;
+        }
+        if (legal)
+        {
+            lines.AddRange(["", "    verify \"facts\" {"]);
+            Row($"      [{fact}] is {{ N: 1 }}", VerificationState.Verified);
+            Row($"      [{fact}, {fact}] rejects Fault.Worse", VerificationState.Verified);
+            Row($"      [{fact}, {fact}] rejects Fault.Bad", VerificationState.Failed);
+            lines.Add("    }");
+        }
+        lines.AddRange(["  }", "}", ""]);
+        var analysed = SemanticAnalyzer.Analyze([TrulicParser.Parse(string.Join("\n", lines))]);
+        var errors = analysed.Diagnostics.Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code}@{d.Location.Line} {d.Message}").ToList();
+        var at = lines.IndexOf("        check N < 1 rejects w") + 1;
+        Assert.Equal(legal ? [] : [$"TRULIC2103@{at} Rejection 'w' in fact 'Hit' reads a value of type 'Integer', which is not a "
+            + "declared error; a transition rejects with a declared error."], errors);
+        if (!legal)
+            return;
+
+        var set = Assert.IsType<ModuleAnalysisSet>(analysed.Analyses);
+        var host = set.Modules.Single();
+        var group = host.Declarations.OfType<ShapeDecl>().Single().Transitions!.Handles.Single();
+        Assert.True(TransitionRejections.ReadsAValue(TransitionRejections.FactPayloads(group).Single(), set.For(host).Typed));
+        var error = Assert.IsType<VariantDomain>(TransitionRejections.FactError(group, set.For(host)));
+        Assert.Equal(("P.Positional", "Fault"), (error.DeclaringModule!, error.Name));
+        var trees = CodeGenPipeline.EmitProject(analysed.Modules, ["Positional.trulic"], config: null)
+            .Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)).ToList();
+        var assembly = Compile(trees, "FactPositional_");
+        Assert.Equal("P.Positional.Fault", ApplyError(assembly, "P.Positional", out _));
+        Assert.Equal(
+            rows.OrderBy(r => r.Key).Select(r => $"{r.Key} {r.Value}"),
+            Run(assembly)["Positional"].OrderBy(r => r.Key).Select(r => $"{r.Key} {r.Value}"));
+    }
 
     /// <summary>
     /// A public host whose facts reject with a field's value names the
