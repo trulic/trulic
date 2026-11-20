@@ -11,7 +11,7 @@ using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Ast;
 using Trulic.Verification.Mutation;
 using Xunit;
-using ProgressStyle = Trulic.Cli.CliPolicy.ProgressStyle;
+using ProgressStyle = Trulic.Cli.OutputPolicy.ProgressStyle;
 
 namespace Trulic.Cli.Tests;
 
@@ -69,7 +69,7 @@ public sealed class MutationProgressDisplayTests : IDisposable
     [Fact]
     public void ALog_GetsThePlan_ThenAHeartbeatAtEachTenthAndAfter30Seconds_ButNoneInTheFirst5Seconds()
     {
-        var display = Display(CliPolicy.ProgressStyle.Lines);
+        var display = Display(ProgressStyle.Lines);
         var variants = Plan();
         _tally.PhaseStarted(MutationPhase.Prepare, 8, cached: 0);
         display.Tick();
@@ -117,7 +117,7 @@ public sealed class MutationProgressDisplayTests : IDisposable
     [Fact]
     public void APhaseThatEndsInTheQuietStart_GetsItsLineWhenTheQuietStartEnds()
     {
-        var display = Display(CliPolicy.ProgressStyle.Lines);
+        var display = Display(ProgressStyle.Lines);
         Plan();
         _tally.PhaseStarted(MutationPhase.Prepare, 8, cached: 0);
         Advance(MutationPhase.Prepare, 8);
@@ -137,7 +137,7 @@ public sealed class MutationProgressDisplayTests : IDisposable
     [Fact]
     public void Verbose_PrintsEachSurvivorAsItArrives_ThenThePhaseTimesAndTheSlowestDeclarations()
     {
-        var display = Display(CliPolicy.ProgressStyle.Lines, verbose: true);
+        var display = Display(ProgressStyle.Lines, verbose: true);
         var variants = Plan();
         _tally.PhaseStarted(MutationPhase.Prepare, 8, cached: 0);
         _time.Advance(TimeSpan.FromSeconds(2));
@@ -166,7 +166,7 @@ public sealed class MutationProgressDisplayTests : IDisposable
     [Fact]
     public void WithoutVerbose_NoSurvivorOrTimingIsPrinted_AndNothingToMeasurePrintsNoPlan()
     {
-        var display = Display(CliPolicy.ProgressStyle.Lines);
+        var display = Display(ProgressStyle.Lines);
         _tally.Planned([]);
         _tally.PhaseStarted(MutationPhase.Prepare, 0, cached: 0);
         _time.Advance(TimeSpan.FromSeconds(60));
@@ -182,7 +182,7 @@ public sealed class MutationProgressDisplayTests : IDisposable
     {
         var summary = Path.Combine(_root, "summary.md");
         using var workflow = GitHubActions.Simulate(summary);
-        var display = Display(CliPolicy.ProgressStyle.Lines, github: GitHubActions.Current, root: _root);
+        var display = Display(ProgressStyle.Lines, github: GitHubActions.Current, root: _root);
         List<MutationVariant>? variants = null;
 
         var thrown = Assert.Throws<OperationCanceledException>(() => display.Run<int>(() =>
@@ -214,7 +214,7 @@ public sealed class MutationProgressDisplayTests : IDisposable
     public void ARunThatFails_ReachesTheCaller_AndStillDeletesTheSnapshotAndClosesTheGroup()
     {
         using var workflow = GitHubActions.Simulate();
-        var display = Display(CliPolicy.ProgressStyle.Lines, github: GitHubActions.Current, root: _root);
+        var display = Display(ProgressStyle.Lines, github: GitHubActions.Current, root: _root);
 
         var thrown = Assert.Throws<InvalidOperationException>(() => display.Run<int>(() =>
         {
@@ -233,7 +233,7 @@ public sealed class MutationProgressDisplayTests : IDisposable
     [Fact]
     public void TheSnapshot_NamesThePhaseAndTheMeasuredDeclarations_AndIsRewrittenAtMostOnceASecond_AndEvery5Seconds()
     {
-        var display = Display(CliPolicy.ProgressStyle.Lines, root: _root);
+        var display = Display(ProgressStyle.Lines, root: _root);
         var path = Path.Combine(_root, MutationProgressFile.RelativePath);
         Plan();
         _tally.PhaseStarted(MutationPhase.Execute, 6, cached: 2);
@@ -272,7 +272,7 @@ public sealed class MutationProgressDisplayTests : IDisposable
     public void ALiveDisplay_ShowsAPhaseRowEach_WithTheTallyOnTheAssessRow()
     {
         _console.Profile.Capabilities.Interactive = true;
-        var display = Display(CliPolicy.ProgressStyle.Live);
+        var display = Display(ProgressStyle.Live);
 
         var result = display.Run(() =>
         {
@@ -350,8 +350,8 @@ public sealed class MutationProgressDisplayTests : IDisposable
     private static void WaitForReads(CountingTime time, int more)
     {
         var target = time.Reads + more;
-        var deadline = DateTime.UtcNow.AddSeconds(30);
-        while (time.Reads < target && DateTime.UtcNow < deadline) Thread.Sleep(5);
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (time.Reads < target && waited.Elapsed < TimeSpan.FromSeconds(30)) Thread.Sleep(5);
     }
 
     [Fact]
@@ -361,7 +361,7 @@ public sealed class MutationProgressDisplayTests : IDisposable
         _console.Profile.Width = 80;
         var time = new CountingTime(_time);
         var tally = new MutationProgressTally(time);
-        var display = new MutationProgressDisplay(_console, tally, time, CliPolicy.ProgressStyle.Live, false, null, null,
+        var display = new MutationProgressDisplay(_console, tally, time, ProgressStyle.Live, false, null, null,
             new MutationReuse(0, 0), survivor => "");
 
         display.Run(() =>
@@ -408,7 +408,7 @@ public sealed class MutationProgressDisplayTests : IDisposable
     public void ALiveDisplay_ShowsNothing_WhenTheStepMeasuresNoVariant()
     {
         _console.Profile.Capabilities.Interactive = true;
-        var display = Display(CliPolicy.ProgressStyle.Live);
+        var display = Display(ProgressStyle.Live);
 
         display.Run(() =>
         {
@@ -426,7 +426,7 @@ public sealed class MutationProgressDisplayTests : IDisposable
     {
         var other = MutationProgressFile.ForCurrentProcess(_time.GetUtcNow(), "running", 1, 2, 0, ["M.Other"]) with { ProcessId = -1 };
         MutationProgressFile.Write(_root, other);
-        var display = Display(CliPolicy.ProgressStyle.Lines, root: _root);
+        var display = Display(ProgressStyle.Lines, root: _root);
 
         display.Run(() =>
         {

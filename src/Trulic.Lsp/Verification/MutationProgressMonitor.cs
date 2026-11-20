@@ -5,7 +5,7 @@ namespace Trulic.Lsp.Verification;
 /// <summary>
 /// What a running <c>trulic compile</c> measures, read from
 /// <see cref="MutationProgressFile"/> under the root. A snapshot counts only
-/// while <c>LspPolicy.MutationProgressIsLive</c> says its build still runs.
+/// while <c>ProgressPolicy.MutationProgressIsLive</c> says its build still runs.
 /// </summary>
 internal static class MutationProgressStatus
 {
@@ -17,7 +17,7 @@ internal static class MutationProgressStatus
         ArgumentNullException.ThrowIfNull(root);
         if (MutationProgressFile.Read(root) is not { } snapshot) return null;
         var age = Math.Clamp((now - snapshot.Updated).TotalSeconds, 0, int.MaxValue);
-        return LspPolicy.LspPolicyFunctions.MutationProgressIsLive(
+        return ProgressPolicy.ProgressPolicyFunctions.MutationProgressIsLive(
             processRunning?.Invoke(snapshot) ?? snapshot.ProcessRunning(), (int)age)
             ? snapshot
             : null;

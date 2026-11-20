@@ -1,6 +1,6 @@
 using System.Text;
 using Trulic.Compiler.Diagnostics;
-using BuildSeverity = Trulic.Cli.CliPolicy.BuildSeverity;
+using BuildSeverity = Trulic.Cli.OutputPolicy.BuildSeverity;
 
 namespace Trulic.Cli.Output;
 
@@ -59,7 +59,7 @@ internal sealed class GitHubActions
     public string Annotation(Diagnostic diagnostic, string? sourceFile, string? sourceRoot = null)
     {
         ArgumentNullException.ThrowIfNull(diagnostic);
-        var command = CliPolicy.CliPolicyFunctions.AnnotationCommandOf(diagnostic.Severity switch
+        var command = OutputPolicy.OutputPolicyFunctions.AnnotationCommandOf(diagnostic.Severity switch
         {
             DiagnosticSeverity.Error => BuildSeverity.Error,
             DiagnosticSeverity.Warning => BuildSeverity.Warning,

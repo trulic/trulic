@@ -139,7 +139,7 @@ internal static class MutationGate
         var github = GitHubActions.Current;
         var display = new MutationProgressDisplay(
             AnsiConsole.Console, tally, TimeProvider.System,
-            CliPolicy.CliPolicyFunctions.ProgressStyleOf(
+            OutputPolicy.OutputPolicyFunctions.ProgressStyleOf(
                 Console.IsOutputRedirected, AnsiConsole.Console.Profile.Capabilities.Interactive),
             verbose, github, system.Directory,
             new MutationReuse(reused.Sum(target => currentMeasurements[target].Details!.Count), reused.Count),

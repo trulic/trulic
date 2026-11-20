@@ -3,7 +3,7 @@ using System.Runtime.ExceptionServices;
 using Spectre.Console;
 using Trulic.Cli.Output;
 using Trulic.Verification.Mutation;
-using ProgressStyle = Trulic.Cli.CliPolicy.ProgressStyle;
+using ProgressStyle = Trulic.Cli.OutputPolicy.ProgressStyle;
 
 namespace Trulic.Cli.Build;
 
@@ -21,7 +21,7 @@ internal sealed class MutationProgressDisplay
 {
     private static readonly TimeSpan Refresh = TimeSpan.FromMilliseconds(100);
     private static readonly TimeSpan FileRefresh = TimeSpan.FromSeconds(1);
-    // LspPolicy.MutationProgressIsLive reads a snapshot older than 30 s as stale.
+    // ProgressPolicy.MutationProgressIsLive (Trulic.Lsp) reads a snapshot older than 30 s as stale.
     private static readonly TimeSpan FileHeartbeat = TimeSpan.FromSeconds(5);
     private const int SlowestShown = 5;
     private const int BarWidth = 12;
@@ -140,7 +140,7 @@ internal sealed class MutationProgressDisplay
     }
 
     /// <summary>One refresh in a log: the plan line once, a heartbeat line
-    /// when <c>CliPolicy.HeartbeatDue</c> says so, new survivors under
+    /// when <c>OutputPolicy.HeartbeatDue</c> says so, new survivors under
     /// <c>--verbose</c>, and the progress snapshot.</summary>
     internal void Tick()
     {
@@ -154,7 +154,7 @@ internal sealed class MutationProgressDisplay
                 var phase = snapshot.Phases[index];
                 if (index != _linePhase) { _linePhase = index; _lineTenths = 0; }
                 var tenths = phase.Items == 0 ? 10 : phase.Done * 10 / phase.Items;
-                if (CliPolicy.CliPolicyFunctions.HeartbeatDue(
+                if (OutputPolicy.OutputPolicyFunctions.HeartbeatDue(
                         (int)snapshot.Elapsed.TotalSeconds, tenths, _lineTenths, (int)(snapshot.Elapsed - _lastLine).TotalSeconds))
                 {
                     _console.MarkupLine(Markup.Escape(HeartbeatLine(snapshot, phase)));
