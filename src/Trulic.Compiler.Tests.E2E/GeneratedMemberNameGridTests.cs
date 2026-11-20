@@ -277,7 +277,7 @@ public sealed class GeneratedMemberNameGridTests
 
     /// <summary>The members of <c>object</c> a static member or a nested
     /// record of the same name hides (CS0108): an example or an inline
-    /// rejection may not take one (§2.3, D69).</summary>
+    /// rejection may not take one (§2.3).</summary>
     private static readonly string[] ObjectHidden = ["Equals", "GetHashCode", "ToString", "GetType", "MemberwiseClone", "ReferenceEquals"];
 
     /// <summary>
@@ -1764,7 +1764,7 @@ public sealed class GeneratedMemberNameGridTests
     /// with its rejections, so an example there may take the name of a field
     /// or of a member only the generic record declares, and not the shape's
     /// own name, a nested type its checks generate, or a member of
-    /// <c>object</c> its static member would hide (TRULIC2169, D69).
+    /// <c>object</c> its static member would hide (TRULIC2169).
     /// </summary>
     [Theory]
     [InlineData("K", null)]

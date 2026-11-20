@@ -288,7 +288,7 @@ public class TypeUnionTests
     /// member of the struct the union emits as (#1241, review N4): its
     /// factory would sit beside the member of that name. A case without a
     /// payload is a static member, so the struct's methods are refused too;
-    /// with a payload it overloads them (D68). Nor may a case take a member
+    /// with a payload it overloads them. Nor may a case take a member
     /// of <c>object</c> its record would hide (CS0108). The declaration is
     /// refused at the case, naming the member.
     /// </summary>
@@ -321,8 +321,7 @@ public class TypeUnionTests
 
     /// <summary>The struct implements <c>IComparable&lt;T&gt;.CompareTo</c>
     /// explicitly, so an inline case <c>CompareTo</c> sits beside no member of
-    /// that name; and a case with a payload overloads the struct's methods
-    /// (D68).</summary>
+    /// that name. A case with a payload overloads the struct's methods.</summary>
     [Theory]
     [InlineData("CompareTo")]
     [InlineData("TryGet")]

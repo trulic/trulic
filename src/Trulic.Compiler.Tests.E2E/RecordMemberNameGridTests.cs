@@ -188,7 +188,7 @@ public sealed class RecordMemberNameGridTests
     }
 
     /// <summary>
-    /// A union may take the name of a payload field of its own case (D64):
+    /// A union may take the name of a payload field of its own case:
     /// the field's local in the boundary parser, the case's record and the
     /// factories hides no spelling of the union. Each cell analyses clean,
     /// compiles and runs every row Verified, over a positional and a record
@@ -257,7 +257,7 @@ public sealed class RecordMemberNameGridTests
     /// An inline case with a payload of a union with type cases may take the
     /// name of a method its struct declares (<c>Parse</c>, <c>ParseDraft</c>,
     /// <c>ParseAt</c>, <c>TryGet</c>): its factory is an overload of that
-    /// method, as a plain union's is (D68). Each analyses clean, compiles and
+    /// method, as a plain union's is. Each analyses clean, compiles and
     /// runs every row Verified, built, matched and verified from a function.
     /// </summary>
     [Theory]
@@ -379,7 +379,7 @@ public sealed class RecordMemberNameGridTests
     /// takes no argument and no type parameter, a name that <c>object</c>'s
     /// own parameterless methods use (<c>GetType</c>, <c>MemberwiseClone</c>
     /// CS0108; <c>ToString</c>, <c>GetHashCode</c> CS0114) hides one, and the
-    /// name is TRULIC2169 (D69). That is a creation transition without
+    /// name is TRULIC2169. That is a creation transition without
     /// parameters in a block without capabilities, whatever else the block
     /// generates, and a function without parameters. With parameters, or for
     /// a transition that takes its state, the method is an overload and the

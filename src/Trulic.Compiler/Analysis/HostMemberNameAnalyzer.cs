@@ -43,7 +43,7 @@ internal static class HostMemberNameAnalyzer
         foreach (var declaration in module.Declarations)
         {
             // A function is a static method of the module's functions class;
-            // without an argument it hides `object`'s method of its name (D69).
+            // without an argument it hides `object`'s method of its name.
             if (declaration is FunctionDecl { IsCheckOwnerProjection: false } function
                 && FunctionEmitter.EmitsParameterlessMethod(function)
                 && CommonEmitter.ParameterlessObjectMethods.Contains(function.Name))
@@ -153,8 +153,8 @@ internal static class HostMemberNameAnalyzer
             foreach (var @case in cases)
             {
                 if (CaseNameRefusal(@case.Name, @case.Fields.Count > 0, $"the case `{@case.Name}` of {kind} `{name}`",
-                        "case", $"{kind} `{name}`", inRecord: !typeUnion, typeUnion, holderMethods, @case.Location,
-                        hidesObjectMembers: true) is { } caseRefusal)
+                        "case", $"{kind} `{name}`", inRecord: !typeUnion, holderMethods, @case.Location)
+                    is { } caseRefusal)
                     yield return caseRefusal;
                 foreach (var field in @case.Fields)
                 {
@@ -176,7 +176,7 @@ internal static class HostMemberNameAnalyzer
             {
                 // Without `Command`, an entry is only a static method of the
                 // transitions class, which hides `object`'s method of its name
-                // where it takes no argument (D69). With `Command`, its record
+                // where it takes no argument. With `Command`, its record
                 // hides it, below.
                 foreach (var entry in block.Entries.Where(entry =>
                              TransitionEmitter.EmitsParameterlessMethod(entry, typeParams, block)
@@ -189,8 +189,8 @@ internal static class HostMemberNameAnalyzer
             foreach (var entry in block.Entries)
             {
                 if (CaseNameRefusal(entry.Name, entry.Params.Count > 0, $"the transition `{entry.Name}` of {kind} `{name}`",
-                        "transition", $"the `Command` union of {kind} `{name}`", inRecord: true, typeUnion: false, [],
-                        entry.Location, hidesObjectMembers: true) is { } entryRefusal)
+                        "transition", $"the `Command` union of {kind} `{name}`", inRecord: true, [], entry.Location)
+                    is { } entryRefusal)
                     yield return entryRefusal;
                 foreach (var parameter in entry.Params)
                 {
@@ -221,17 +221,16 @@ internal static class HostMemberNameAnalyzer
     /// reported twice. A case without a payload is a static member of the
     /// holder's record, so it may not take the name of a method the holder
     /// declares (<paramref name="holderMethods"/>); with a payload it is a
-    /// factory method, an overload of it. Where <paramref name="hidesObjectMembers"/>,
-    /// a case or a transition may not take a member of <c>object</c> its record
-    /// or factory would hide (<see cref="CommonEmitter.HiddenObjectMembers"/>,
-    /// D68, D69).
+    /// factory method, an overload of it. A case or a transition may not take
+    /// a member of <c>object</c> its record or factory would hide
+    /// (<see cref="CommonEmitter.HiddenObjectMembers"/>).
     /// </summary>
     private static Diagnostic? CaseNameRefusal(
-        string caseName, bool hasFields, string subject, string noun, string holder, bool inRecord, bool typeUnion,
-        IReadOnlyCollection<string> holderMethods, SourceLocation at, bool hidesObjectMembers = false)
+        string caseName, bool hasFields, string subject, string noun, string holder, bool inRecord,
+        IReadOnlyCollection<string> holderMethods, SourceLocation at)
     {
         // A member of a type union's struct is TypeUnionAnalyzer's refusal.
-        if (typeUnion && UnionEmitter.WrapperMemberNames.Contains(caseName))
+        if (!inRecord && UnionEmitter.WrapperMemberNames.Contains(caseName))
             return null;
         var declares = hasFields ? CommonEmitter.PositionalRecordMembers : CommonEmitter.RecordMembers;
         if (declares.Contains(caseName))
@@ -248,7 +247,7 @@ internal static class HostMemberNameAnalyzer
                 + $"`{caseName}` in a record. Rename the {noun}.",
                 DiagnosticSeverity.Error,
                 at);
-        if (hidesObjectMembers && CommonEmitter.HiddenObjectMembers.Contains(caseName))
+        if (CommonEmitter.HiddenObjectMembers.Contains(caseName))
             return HidesObjectMember(subject, caseName, noun, at);
         if (!hasFields && holderMethods.Contains(caseName))
             return new Diagnostic(
@@ -341,7 +340,7 @@ internal static class HostMemberNameAnalyzer
 
     /// <summary>The refusal of a name whose member would hide one that
     /// <c>object</c> gives the class around it (<see cref="CommonEmitter.HiddenObjectMembers"/>,
-    /// TRULIC2169, D69), naming the warning C# gives it
+    /// TRULIC2169), naming the warning C# gives it
     /// (<see cref="CommonEmitter.HidingWarning"/>): a method that hides a
     /// virtual method is CS0114.</summary>
     private static Diagnostic HidesObjectMember(

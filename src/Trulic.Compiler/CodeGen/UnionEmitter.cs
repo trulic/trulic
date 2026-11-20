@@ -325,7 +325,7 @@ public static class UnionEmitter
     };
 
     /// <summary>The struct's methods a case's factory with a payload overloads,
-    /// as a plain union's case overloads its parsers (D68).</summary>
+    /// as a plain union's case overloads its parsers.</summary>
     internal static readonly IReadOnlyCollection<string> WrapperMethodNames = ["TryGet", .. ParserMemberNames];
 
     /// <summary>

@@ -1692,7 +1692,7 @@ public sealed partial class TypeChecker
                 });
                 continue;
             }
-            if (inRecord && string.Equals(form.Variant, Trulic.Compiler.CodeGen.CommonEmitter.RecordForbiddenMember, StringComparison.Ordinal))
+            if (inRecord && string.Equals(form.Variant, CommonEmitter.RecordForbiddenMember, StringComparison.Ordinal))
             {
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.DuplicateDeclaration,
@@ -1706,8 +1706,8 @@ public sealed partial class TypeChecker
                 continue;
             }
             // The rejection's static member, in the record, the struct or the
-            // companion, would hide the member `object` gives (CS0108, D69).
-            if (Trulic.Compiler.CodeGen.CommonEmitter.HiddenObjectMembers.Contains(form.Variant))
+            // companion, would hide the member `object` gives (CS0108).
+            if (CommonEmitter.HiddenObjectMembers.Contains(form.Variant))
             {
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.DuplicateDeclaration,

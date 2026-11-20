@@ -748,7 +748,7 @@ public static class CommonEmitter
     /// (CS0108). A nested record, a static member or a static method of one
     /// of these names changes what <c>x.GetType()</c> or <c>x.ToString()</c>
     /// binds to in host code that uses the generated type, so a Trulic name
-    /// that becomes such a member is refused (D69). A name the position's
+    /// that becomes such a member is refused. A name the position's
     /// class already declares is that position's collision instead.
     /// </summary>
     internal static readonly IReadOnlyCollection<string> HiddenObjectMembers = new HashSet<string>(StringComparer.Ordinal)

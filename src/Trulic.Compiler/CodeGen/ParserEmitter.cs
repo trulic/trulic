@@ -732,7 +732,7 @@ public static class ParserEmitter
     /// The union as a case's factory is reached from, in an expression: from
     /// <c>global::</c>, since each payload field is read into a local of its
     /// own name, and a field named like its union (<c>union K { Other(K: Integer) }</c>)
-    /// would hide the union in <c>K.Other(K)</c> (D64).
+    /// would hide the union in <c>K.Other(K)</c>.
     /// </summary>
     private static string FactoryOwner(string name, string typeParameters) =>
         ExpressionEmitter.QualifiedInEmittingModule(name) + typeParameters;
