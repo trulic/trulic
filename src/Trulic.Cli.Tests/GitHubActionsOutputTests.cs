@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using Trulic.Cli.Build;
 using Trulic.Cli.Commands;
 using Trulic.Cli.Output;
 using Trulic.Compiler.Ast;
@@ -174,6 +175,14 @@ public sealed class GitHubActionsOutputTests : IDisposable
 
         Assert.Equal("::error file=Fee.trulic,line=1,col=2,title=TRULIC3017::m", annotation);
     }
+
+    [Theory]
+    [InlineData("Weak.trulic(10,14)", "`Weak.trulic(10,14)`")]
+    [InlineData("Fee`[terms](guide)`.trulic(4,7)", "``Fee`[terms](guide)`.trulic(4,7)``")]
+    [InlineData("a``b.trulic", "```a``b.trulic```")]
+    [InlineData("`x.trulic", "`` `x.trulic ``")]
+    public void AJobSummaryLocation_IsOneCodeSpan_WhateverBackticksTheFileNameHolds(string location, string span) =>
+        Assert.Equal(span, MutationGate.CodeSpan(location));
 
     [Fact]
     public void ACancelledBuild_SaysSo_AndExits130()

@@ -306,7 +306,7 @@ internal static class MutationGate
                     ? $" ({diagnostic.Code} {diagnostic.Severity.ToString().ToLowerInvariant()})" : "";
                 // The location is code text, so a file name cannot render as Markdown.
                 var location = At(file, site);
-                text.Append(CultureInfo.InvariantCulture, $"- `{survivor.Subject}`{(location.Length == 0 ? "" : $" `{location.TrimStart()}`")}: {RenderedEdit(site)}{code}\n");
+                text.Append(CultureInfo.InvariantCulture, $"- `{survivor.Subject}`{(location.Length == 0 ? "" : " " + CodeSpan(location.TrimStart()))}: {RenderedEdit(site)}{code}\n");
             }
         }
         if (slowest.Count > 0)
@@ -353,6 +353,24 @@ internal static class MutationGate
         return variant.Equivalence == DocEquivalenceVerdict.Refused
             ? RefusalGuidance(variant, site)
             : " The equivalence check does not decide this kind of declaration. Add a verify row that pins the edited behavior.";
+    }
+
+    /// <summary><paramref name="text"/> as a Markdown code span: its fence is
+    /// one backtick longer than the longest run inside, and a text that starts
+    /// or ends with a backtick is padded with spaces (CommonMark 6.1).</summary>
+    internal static string CodeSpan(string text)
+    {
+        var longest = 0;
+        for (var i = 0; i < text.Length;)
+        {
+            var run = 0;
+            while (i < text.Length && text[i] == '`') { run++; i++; }
+            longest = Math.Max(longest, run);
+            if (run == 0) i++;
+        }
+        var fence = new string('`', longest + 1);
+        var padded = text.StartsWith('`') || text.EndsWith('`') ? " " + text + " " : text;
+        return fence + padded + fence;
     }
 
     private static string At(string? sourceFile, MutationVariant site) =>
