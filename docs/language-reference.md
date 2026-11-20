@@ -6008,24 +6008,23 @@ capability-bearing call there is `TRULIC2119`
 shares a namespace with nothing, so a `shape Guard` and a `pure Guard` both
 answer to `App.Guard`, and the shape's `check` keeps the shape's scope.
 
-Every other place that lowers a call is outside the rule, and the host compiler
-reports the missing argument there instead. The places below each keep a
-probe and a compiled test cell:
+A `verify` row holds no capability either, in any position: its inputs, an
+`it(…)` argument, its expected value, an `is { … }` field or predicate, a
+lambda, a `rejects` payload or an `emits` event. The run passes capabilities
+only to the subject the row applies, so a capability-bearing call there is
+`TRULIC2119`, on a function's, an alias's and a transition block's rows alike
+(`probes/979-a-contextual-call-in-a-verify-row`). To call the function under
+test with a capability, write `it(…)` with the value past its parameters
+(§6.1.2). An `example` value holds none, because it is built once in a static
+initializer, so a capability-bearing call there is `TRULIC2119` as well
+(`probes/979-a-contextual-call-in-an-example-value`).
+`RowContextualCallGridTests` crosses the callee kind with the row position and
+the way the call supplies a capability.
 
-| Place | What happens today |
-| :--- | :--- |
-| A `verify` row's expected value | The host compiler reports the missing argument. |
-| An `example` value | The host compiler reports the missing argument. |
+A tag argument lowers no call at all, so a `contextual` call written there
+reaches neither this rule nor the host compiler.
 
-Do not call a capability-bearing `contextual` function from these scopes.
-They hold no `using [...]` clause to supply its capabilities.
-
-The table is not the whole list. A `verify` row's **inputs** are outside for
-the same reason. They were measured once as `CS7036` and keep no probe.
-A tag argument is different again: it lowers no call at all, so a `contextual`
-call written there reaches neither this rule nor the host compiler.
-
-A `forall` row is different again. It never becomes host code,
+A `forall` row is outside the rule. It never becomes host code,
 so a `contextual` call in one runs on the frozen capability values §6.5
 describes.
 
@@ -7422,7 +7421,9 @@ not the value the leading inputs pass. So over
 `2026-01-01T00:00:00Z` (`SubjectApplicationCapabilityGridTests`). Naming the
 function under test is an ordinary call (§4.4): its arguments are the
 parameters alone, and a row holds no capability to pass
-([Where the rule stops](#where-the-rule-stops)), so write `it`. The row-leading
+([Where the rule stops](#where-the-rule-stops)), so a function under test that
+declares a capability, named in its own row, is **`TRULIC2119`** at the call;
+write `it`. The row-leading
 application is the row's inputs, judged by the rules of §6.1.
 
 Alias construction rows have the separate, restricted form in
@@ -8787,7 +8788,7 @@ verify "Order Submission" {
     (Order.Draft, User.Standard)
       == Order.Submitted
       emits [
-        OrderEvent.Submitted  // Matches any Submitted event
+        OrderEvent.Submitted {}  // Matches any Submitted event
       ]
 
     // 2. Named property matching (recommended)
@@ -8817,8 +8818,28 @@ verify "Order Submission" {
 **Verification Features:**
 
 - **Strict Ordering**: Assertions check the exact sequence of events
-- **Type Matching**: `emits [EventType]` matches event type, ignoring payload
+- **Type Matching**: `emits [OrderEvent.Submitted {}]` matches the case, ignoring
+  its payload. A case with no payload is written alone (`emits [OrderEvent.Closed]`);
+  a case that carries one, written alone, is **TRULIC2157**
 - **Named Properties**: `emits [EventType { Field: Value }]` readable property assertions
+- **Positional Payload**: a case with one payload field may state it by position,
+  `emits [OrderEvent.Paid(20.00)]`, compared as that field
+- **Case Spellings**: an event names its case bare (`Submitted { … }`), through its
+  union (`OrderEvent.Submitted`), through an alias of the union or through an import
+  qualifier. A bare case takes the one visible union that declares it (§3.5.1), so
+  each spelling compares against the same case (`EmittedCaseRowGridTests`). When two
+  visible unions declare it, the bare case is **TRULIC2157**; qualify it. A function
+  named like a case outranks it, so `emits [Seen(1)]` calls the function
+- **Type Cases**: a type case holds one value (§3.5.3), so its expectation states the
+  value whole through its union, `emits [Ev.Integer(1)]` or
+  `emits [Pay.Card(Card { Number: 1 })]`, compared under the type's equality
+- **Unverified Values**: an event union is a union some function `emit`s. An `emits`
+  value that names no case of an event union (`emits [1]` over a union with no
+  `Integer` case, a record, or a case of a union nothing emits), a call of a function,
+  or a type case's value written alone (`emits [1]` over `union Ev(Integer)`, which
+  takes no union) gives the run nothing to compare: the row is unverified, and its
+  reason says which. An unverified row fails the build under the default
+  `verify.failOn`
 - **Partial Matching**: Omit properties you don't need to verify. An expectation
   states which fields must match, so it owes no field it does not name — the
   rule §3.5.1 states and a `rejects` payload follows too (§6.1.3). Each field it
