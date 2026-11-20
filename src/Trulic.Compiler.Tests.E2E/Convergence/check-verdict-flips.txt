@@ -308,3 +308,4 @@
 + probe:1374-union-case-without-a-payload-names-a-parser	Error TRULIC2169 7:3 # a case without a payload is a static member beside the union's `Parse` (CS0102) (#1374)
 + probe:1374-union-case-declared-twice	Error TRULIC2003 7:3 # a second case of one name declared its record and member twice (CS0102) (#1374)
 + probe:1374-transition-names-its-own-record-member	Error TRULIC2169 11:5 # the transition emits as a `Command` record `ToString`, which declares `ToString` (CS0542) (#1374)
++ probe:1374-facts-transition-named-apply	Error TRULIC2104 20:5 # a block with facts emits `Apply(state, fact)` without commands; a transition `Apply(e: Ev)` took its signature and failed in the host (CS0111) (#1374, review R1)

@@ -100,6 +100,7 @@
 1360-a-guarded-option-reads-its-payload
 1374-clone-names-a-record-member
 1374-clone-names-an-inline-rejection
+1374-facts-transition-named-apply
 1374-generic-transition-named-command
 1374-transition-names-its-own-record-member
 1374-type-union-case-names-its-own-record-member

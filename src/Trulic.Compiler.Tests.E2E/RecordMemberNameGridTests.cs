@@ -67,10 +67,8 @@ public sealed class RecordMemberNameGridTests
     /// <summary>
     /// The names refused although the emitted C# compiles, each a rule of
     /// §2.3 or §3.5.3 rather than a collision: a shape's <c>Create</c> is held
-    /// without a check; a case of a union with type cases may not take a
-    /// member of its struct, though a factory with a payload compiles as an
-    /// overload and one that hides a member of <c>object</c> only warns; and a
-    /// transition may not take the name of <c>Apply</c> or <c>Replay</c>, which
+    /// without a check; and a transition may not take the name of
+    /// <c>Apply</c>, <c>Replay</c> or <c>IsTerminal</c>, which
     /// the block generates (TRULIC2104), though the entry compiles as an
     /// overload of either.
     /// </summary>
@@ -79,22 +77,38 @@ public sealed class RecordMemberNameGridTests
         ["shape field"] = ["Create"],
         ["generic shape field"] = ["Create"],
         ["example"] = ["Create"],
-        ["type union case"] = ["GetType", "MemberwiseClone", "ReferenceEquals", "Parse", "ParseAt", "ParseDraft", "TryGet"],
-        ["type union case without a payload"] = ["GetType", "MemberwiseClone", "ReferenceEquals"],
         ["transition with a parameter"] = ["Apply", "Replay"],
         ["transition without a parameter"] = ["Apply", "Replay"],
+    };
+
+    /// <summary>
+    /// The names analysis accepts although the emitted member hides one that
+    /// <c>object</c> gives its class (CS0108), which fails a host that treats
+    /// warnings as errors. D68 refuses these names for a case of a union or an
+    /// error; for these positions the rule is open (plan #1374, BC round 1,
+    /// R3), and each listed cell is checked to fail, so a fix shows here.
+    /// </summary>
+    private static readonly Dictionary<string, string[]> HostWarnings = new(StringComparer.Ordinal)
+    {
+        ["transition with a parameter"] = ["GetType", "MemberwiseClone", "ReferenceEquals"],
+        ["transition without a parameter"] = ["GetType", "MemberwiseClone", "ReferenceEquals"],
+        ["example"] = ["GetType", "MemberwiseClone", "ReferenceEquals"],
+        ["generic example"] = ["Equals", "GetHashCode", "GetType", "MemberwiseClone", "ReferenceEquals", "ToString"],
+        ["shape inline rejection"] = ["GetType", "MemberwiseClone", "ReferenceEquals"],
+        ["alias inline rejection"] = ["GetType", "MemberwiseClone", "ReferenceEquals"],
+        ["generic shape inline rejection"] = ["GetType", "MemberwiseClone", "ReferenceEquals"],
     };
 
     /// <summary>The names and the refused cells of each position, so a member
     /// an emitter adds or drops changes a count here.</summary>
     private static readonly Dictionary<string, (int Names, int Refused)> Counts = new(StringComparer.Ordinal)
     {
-        ["union case"] = (50, 8),
-        ["union case without a payload"] = (49, 10),
-        ["error case"] = (14, 8),
-        ["error case without a payload"] = (13, 7),
-        ["type union case"] = (54, 9),
-        ["type union case without a payload"] = (54, 12),
+        ["union case"] = (50, 11),
+        ["union case without a payload"] = (49, 13),
+        ["error case"] = (14, 11),
+        ["error case without a payload"] = (13, 10),
+        ["type union case"] = (54, 12),
+        ["type union case without a payload"] = (54, 15),
         ["transition with a parameter"] = (54, 10),
         ["transition without a parameter"] = (56, 9),
         ["shape field"] = (48, 13),
@@ -145,9 +159,20 @@ public sealed class RecordMemberNameGridTests
                 refused.Add((index + 1, source));
         }
 
+        var warned = HostWarnings.GetValueOrDefault(id) ?? [];
         var acceptedRun = Compile(accepted);
-        foreach (var (index, _) in accepted.Where(cell => acceptedRun.Failed.ContainsKey(cell.Index)))
-            failures.Add($"{names[index - 1]}: analysis accepts it, and the host fails: {acceptedRun.Failed[index]}");
+        foreach (var (index, _) in accepted)
+        {
+            var name = names[index - 1];
+            var fails = acceptedRun.Failed.TryGetValue(index, out var why);
+            if (warned.Contains(name))
+            {
+                if (!fails || !why!.StartsWith("CS0108", StringComparison.Ordinal))
+                    failures.Add($"{name}: listed as a host warning, but its C# {(fails ? "fails otherwise: " + why : "compiles")}");
+            }
+            else if (fails)
+                failures.Add($"{name}: analysis accepts it, and the host fails: {why}");
+        }
         var refusedRun = Compile(refused);
         foreach (var (index, _) in refused.Where(cell => !refusedRun.Failed.ContainsKey(cell.Index)))
             failures.Add($"{names[index - 1]}: refused, but its C# compiles past analysis");
@@ -257,6 +282,26 @@ public sealed class RecordMemberNameGridTests
         AssertCompilesAndRuns(name, "module Test.C1\n\n" + body, rows: 2);
     }
 
+    /// <summary>
+    /// An inline case with a payload of a union with type cases may take the
+    /// name of a method its struct declares (<c>Parse</c>, <c>ParseDraft</c>,
+    /// <c>ParseAt</c>, <c>TryGet</c>): its factory is an overload of that
+    /// method, as a plain union's is (D68). Each analyses clean, compiles and
+    /// runs every row Verified, built, matched and verified from a function.
+    /// </summary>
+    [Theory]
+    [InlineData("Parse")]
+    [InlineData("ParseDraft")]
+    [InlineData("ParseAt")]
+    [InlineData("TryGet")]
+    public void ATypeUnionCaseWithAPayloadNamedLikeAStructMethod_CompilesAndRunsItsRows(string name)
+    {
+        var body = $"shape Card {{\n  M: Integer\n}}\n\nunion Pay(Card) {{\n  {name}(K: Integer)\n}}\n\n"
+            + $"pure Read(p: Pay): Integer\n  verify \"read\" {{\n    (Card {{ M: 2 }}) == 2\n    ({name}(3)) == 3\n  }}\n"
+            + $"{{\n  return match p {{\n    Card c => c.M\n    {name}(x) => x\n  }};\n}}\n";
+        AssertCompilesAndRuns(name, "module Test.C1\n\n" + body, rows: 2);
+    }
+
     private static readonly Dictionary<string, string> NamedLikeItsField = new(StringComparer.Ordinal)
     {
         ["positional payload"] =
@@ -285,6 +330,75 @@ public sealed class RecordMemberNameGridTests
             "error K {\n  Bad(K: Integer)\n  Worse\n}\n\n"
             + "pure Make(a: Integer): Integer\n  rejects K\n  check a != 3 rejects K.Bad(a)\n"
             + "  verify \"make\" {\n    (1) == 1\n    (3) rejects K.Bad\n  }\n{\n  return a;\n}\n",
+    };
+
+    /// <summary>
+    /// A transition may not take the name of a member its block emits beside
+    /// its entries (TRULIC2104), and only of one it emits. A block with facts
+    /// emits <c>Apply(state, fact)</c> and <c>Replay(state, facts)</c> whether
+    /// or not it generates commands; a block that generates commands adds
+    /// <c>Apply(state, command)</c>, <c>Replay</c> and the nested
+    /// <c>Command</c>; a generic block, or one whose transitions overload a
+    /// name, generates no commands. Each cell is compiled past analysis:
+    /// <c>fails</c> is refused and its C# fails, <c>held</c> is refused by name
+    /// though its C# compiles as an overload, and <c>free</c> analyses clean and
+    /// compiles.
+    /// </summary>
+    [Theory]
+    [InlineData("facts", "Apply", "fails")]
+    [InlineData("facts", "Replay", "held")]
+    [InlineData("facts", "Command", "fails")]
+    [InlineData("overloaded facts", "Apply", "fails")]
+    [InlineData("overloaded facts", "Replay", "held")]
+    [InlineData("overloaded facts", "Command", "free")]
+    [InlineData("generic", "Apply", "free")]
+    [InlineData("generic", "Replay", "free")]
+    [InlineData("generic", "Command", "free")]
+    [InlineData("overloaded", "Apply", "free")]
+    [InlineData("overloaded", "Replay", "free")]
+    [InlineData("overloaded", "Command", "free")]
+    [InlineData("decorating", "Apply", "held")]
+    [InlineData("decorating", "Replay", "free")]
+    [InlineData("decorating", "Command", "fails")]
+    [InlineData("whole record", "IsTerminal", "free")]
+    [InlineData("overloaded", "IsTerminal", "held")]
+    public void ATransitionNamedLikeABlockMember_IsRefusedExactlyWhereTheBlockEmitsIt(string block, string name, string outcome)
+    {
+        var source = "module Test.C1\n\n" + BlockWithTransition(block, name);
+        var errors = Errors(source);
+        var run = Compile([(1, source)]);
+        if (outcome == "free")
+        {
+            Assert.True(errors.Count == 0, $"{block} {name}: " + string.Join("; ", errors.Select(e => $"{e.Code} {e.Location.Line}: {e.Message}")));
+            Assert.True(run.Assembly is not null, $"{block} {name}: {string.Join("; ", run.Failed.Values)}");
+            return;
+        }
+        Assert.True(errors.Count > 0 && errors.All(e => e.Code == "TRULIC2104"),
+            $"{block} {name}: expected TRULIC2104, got " + string.Join("; ", errors.Select(e => $"{e.Code} {e.Location.Line}: {e.Message}")));
+        Assert.Contains(errors, e => e.Message.Contains($".{name}'", StringComparison.Ordinal));
+        if (outcome == "fails")
+            Assert.True(run.Failed.ContainsKey(1), $"{block} {name}: refused, but its C# compiles past analysis");
+        else
+            Assert.True(run.Assembly is not null, $"{block} {name}: listed as held, but its C# fails: {string.Join("; ", run.Failed.Values)}");
+    }
+
+    private static string BlockWithTransition(string block, string n) => block switch
+    {
+        "facts" or "overloaded facts" =>
+            "union Ev {\n  Bumped\n  Reset\n}\n\nunion St {\n  Open\n  Shut\n\n  transitions {\n    init Open\n    Go: Open => Shut\n"
+            + (block == "overloaded facts" ? "    Go(x: Integer): Open => Shut\n" : "")
+            + $"    {n}(e: Ev): Open => Shut\n    Ev {{\n      Bumped: _ => unchanged\n      Reset: _ => Open\n    }}\n  }}\n}}\n",
+        "generic" =>
+            $"shape Door<T> {{\n  Q: Integer\n  V: T\n\n  transitions {{\n    {n}(x: Integer) {{\n      _ => with {{ Q: x }}\n    }}\n  }}\n}}\n",
+        "overloaded" =>
+            "union St {\n  Open\n  Shut\n\n  transitions {\n    init Open\n    Go: Open => Shut\n    Go(x: Integer): Open => Shut\n"
+            + $"    {n}(x: Integer): Open => Shut\n  }}\n}}\n",
+        "whole record" =>
+            $"shape Door {{\n  Q: Integer\n\n  transitions {{\n    init {{ Q: 0 }}\n\n    {n}(x: Integer) {{\n      _ => with {{ Q: x }}\n    }}\n  }}\n}}\n",
+        "decorating" =>
+            $"union St {{\n  Open\n  Shut\n\n  transitions {{\n    init Open\n    {n}(x: Integer): Open => Shut\n  }}\n}}\n\n"
+            + $"shape Door {{\n  State: St\n  N: Integer\n\n  transitions on State {{\n    {n}\n      with {{ N: 1 }}\n  }}\n}}\n",
+        _ => throw new ArgumentOutOfRangeException(nameof(block), block, null),
     };
 
     private static string Source(Position position, string name, int index) =>
@@ -318,7 +432,10 @@ public sealed class RecordMemberNameGridTests
     private sealed record Run(Assembly? Assembly, Dictionary<int, string> Failed);
 
     /// <summary>Emits each cell past analysis as its own module and compiles
-    /// them together; a host error names the cell its file belongs to.</summary>
+    /// them together; a host error names the cell its file belongs to. A
+    /// member that hides one <c>object</c> gives (CS0108) is an error here, as
+    /// in a host that treats warnings as errors: the generated files carry no
+    /// suppression, so the warning reaches the host's build.</summary>
     private static Run Compile(IReadOnlyList<(int Index, string Source)> cells)
     {
         if (cells.Count == 0)
@@ -340,7 +457,8 @@ public sealed class RecordMemberNameGridTests
         }
         var compilation = CSharpCompilation.Create(
             "RecordMemberName_" + Guid.NewGuid().ToString("N"), trees, RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+                .WithSpecificDiagnosticOptions([new("CS0108", ReportDiagnostic.Error)]));
         using var stream = new MemoryStream();
         var result = compilation.Emit(stream);
         foreach (var error in result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error))

@@ -286,24 +286,30 @@ public class TypeUnionTests
     /// <summary>
     /// An inline case of a union with type cases may not take the name of a
     /// member of the struct the union emits as (#1241, review N4): its
-    /// factory would sit beside the member of that name. The declaration is
+    /// factory would sit beside the member of that name. A case without a
+    /// payload is a static member, so the struct's methods are refused too;
+    /// with a payload it overloads them (D68). Nor may a case take a member
+    /// of <c>object</c> its record would hide (CS0108). The declaration is
     /// refused at the case, naming the member.
     /// </summary>
     [Theory]
-    [InlineData("Value")]
-    [InlineData("Case")]
-    [InlineData("TryGet")]
-    [InlineData("Equals")]
-    [InlineData("GetHashCode")]
-    [InlineData("ToString")]
-    [InlineData("Parse")]
-    [InlineData("ParseDraft")]
-    [InlineData("ParseAt")]
-    public void AnInlineCaseNamedAfterAWrapperMember_IsRefused(string name)
+    [InlineData("Value", true)]
+    [InlineData("Case", true)]
+    [InlineData("Equals", true)]
+    [InlineData("GetHashCode", true)]
+    [InlineData("ToString", true)]
+    [InlineData("TryGet", false)]
+    [InlineData("Parse", false)]
+    [InlineData("ParseDraft", false)]
+    [InlineData("ParseAt", false)]
+    [InlineData("GetType", true)]
+    [InlineData("MemberwiseClone", false)]
+    [InlineData("ReferenceEquals", true)]
+    public void AnInlineCaseNamedAfterAWrapperMember_IsRefused(string name, bool payload)
     {
         var errors = Errors($$"""
             union Boxed(Integer) {
-              {{name}}(N: Integer)
+              {{name}}{{(payload ? "(N: Integer)" : "")}}
             }
             """);
 
@@ -315,13 +321,19 @@ public class TypeUnionTests
 
     /// <summary>The struct implements <c>IComparable&lt;T&gt;.CompareTo</c>
     /// explicitly, so an inline case <c>CompareTo</c> sits beside no member of
-    /// that name.</summary>
-    [Fact]
-    public void AnInlineCaseNamedCompareTo_IsAccepted()
+    /// that name; and a case with a payload overloads the struct's methods
+    /// (D68).</summary>
+    [Theory]
+    [InlineData("CompareTo")]
+    [InlineData("TryGet")]
+    [InlineData("Parse")]
+    [InlineData("ParseDraft")]
+    [InlineData("ParseAt")]
+    public void AnInlineCaseThatMeetsNoStructMember_IsAccepted(string name)
     {
-        var errors = Errors("""
+        var errors = Errors($$"""
             union Boxed(Integer) {
-              CompareTo(N: Integer)
+              {{name}}(N: Integer)
             }
             """);
 
