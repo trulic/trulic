@@ -320,6 +320,29 @@ public sealed class MutationGateTests : IDisposable
     }
 
     [Fact]
+    public void NoBaseline_AFailingBuild_OmitsTheUpdateBaselineHint()
+    {
+        // An untaken outcome fails the build, so --update-baseline would refuse.
+        Write("a.trulic", Assert.IsType<string>(Trulic.Compiler.Formatting.Formatter.Format("""
+            module M
+
+            type Item: Integer
+                check value > 0 rejects Bad("positive")
+                verify "positive" {
+                    (1) == 1
+                }
+
+            """).Output));
+
+        var (exit, output) = Compile();
+
+        Assert.Equal(1, exit);
+        Assert.Contains("TRULIC3005", output, StringComparison.Ordinal);
+        var summary = Assert.Single(AfterSummary(output).Split('\n'), line => line.StartsWith("Mutation:", StringComparison.Ordinal));
+        Assert.Equal("Mutation: 2 variant(s) from 1 changed declaration(s) with variants, 2 survivor(s).", summary);
+    }
+
+    [Fact]
     public void ARunWithoutModules_FailsTheMutationGate()
     {
         Write("Weak.trulic", WeakSource);

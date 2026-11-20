@@ -209,8 +209,8 @@ internal static class MutationGate
         var comparison = stored.Count switch
         {
             > 0 => $" (against {BaselineFileName})",
-            // --update-baseline refuses while a declaration's rows fail.
-            0 when !baselineExists && !updateBaseline && baseline.SkippedTargets.Count == 0 => " (use --update-baseline to record a baseline)",
+            // --update-baseline refuses while the build fails.
+            0 when !baselineExists && !updateBaseline && !hasFailingStates && baseline.SkippedTargets.Count == 0 => " (use --update-baseline to record a baseline)",
             _ => "",
         };
         AnsiConsole.MarkupLine($"Mutation: {report.Variants.Count} variant(s) from {declarations} changed declaration(s) with variants{comparison}, "
