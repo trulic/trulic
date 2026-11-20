@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using Microsoft.Extensions.Time.Testing;
 using Spectre.Console.Testing;
 using Trulic.Cli.Build;
@@ -328,7 +329,7 @@ public sealed class MutationProgressDisplayTests : IDisposable
     }
 
     [Fact]
-    public void ALiveDisplay_KeepsItsBarAndPercent_OnAn80ColumnTerminal()
+    public void ALiveDisplay_KeepsItsBarAndPercent_OnAn80ColumnTerminal_WhileAPhaseRunsAndAfter()
     {
         _console.Profile.Capabilities.Interactive = true;
         _console.Profile.Width = 80;
@@ -346,19 +347,29 @@ public sealed class MutationProgressDisplayTests : IDisposable
             for (var i = 0; i < 4; i++)
                 _tally.Assessed(Result(variants[i], i == 0 ? MutationVariantOutcome.Indistinguishable : MutationVariantOutcome.DistinguishedByRowFailure), TimeSpan.Zero);
             _time.Advance(TimeSpan.FromSeconds(8));
+            // Hold the run until the display drew the assess row in flight, with its estimate.
+            var drawn = DateTime.UtcNow.AddSeconds(30);
+            while (!_console.Output.Contains("Assessing", StringComparison.Ordinal) && DateTime.UtcNow < drawn)
+                Thread.Sleep(10);
             return 0;
         });
 
         var lines = _console.Output.ReplaceLineEndings("\n").Split('\n');
-        var frame = Array.LastIndexOf(lines, lines.Last(line => line.StartsWith("Preparing", StringComparison.Ordinal)));
+        var rows = lines.Where(line => line.StartsWith("Assessing", StringComparison.Ordinal)).ToList();
+        Assert.True(rows.Count >= 2, "the display drew no frame while the assess phase ran");
+        // In flight the detail holds the estimate and is cut; after the run it holds the time.
+        // The spinner sits between the percent and the detail while the phase runs.
+        Assert.All(rows, row => Assert.Matches(@"^Assessing variant\(s\) ━{12}  50% . 3 killed, 1 survived, ", row));
         Assert.Equal(
         [
             "Preparing variant(s) ━━━━━━━━━━━━ 100%   0s",
             "Running variant(s)   ━━━━━━━━━━━━ 100%   2 cached · 0s",
-            // The detail is cut where the terminal ends; the bar and percent stay.
-            "Assessing variant(s) ━━━━━━━━━━━━  50%   3 killed, 1 survived, 0 equivalent · 8s",
-        ], lines.Skip(frame).Take(3).Select(line => line.TrimEnd()));
+            "Assessing variant(s) ━━━━━━━━━━━━  50%   3 killed, 1 survived, 0 equivalent ·…",
+        ], lines.Skip(Array.LastIndexOf(lines, lines.Last(line => line.StartsWith("Preparing", StringComparison.Ordinal)))).Take(3)
+            .Select(line => line.TrimEnd()));
         Assert.All(lines, line => Assert.True(line.TrimEnd().Length <= 80, line));
+        // A row that wraps leaves a continuation line that starts with spaces.
+        Assert.DoesNotContain(lines, line => line.StartsWith(' ') && line.Trim().Length > 0);
     }
 
     [Fact]

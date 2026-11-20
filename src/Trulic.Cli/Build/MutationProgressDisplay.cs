@@ -24,6 +24,10 @@ internal sealed class MutationProgressDisplay
     // LspPolicy.MutationProgressIsLive reads a snapshot older than 30 s as stale.
     private static readonly TimeSpan FileHeartbeat = TimeSpan.FromSeconds(5);
     private const int SlowestShown = 5;
+    private const int BarWidth = 12;
+    // The longest row name ("Looking up variant(s)"), the bar, "100%", the
+    // spinner and the gaps between the five columns.
+    private const int ReservedWidth = 21 + BarWidth + 4 + 1 + 5;
 
     private readonly IAnsiConsole _console;
     private readonly MutationProgressTally _tally;
@@ -90,7 +94,7 @@ internal sealed class MutationProgressDisplay
                     .HideCompleted(false)
                     .Columns(
                         new TaskDescriptionColumn { Alignment = Justify.Left },
-                        new ProgressBarColumn { Width = 20 },
+                        new ProgressBarColumn { Width = BarWidth },
                         new PercentageColumn(),
                         new SpinnerColumn(),
                         new DetailColumn(_details))
@@ -217,7 +221,7 @@ internal sealed class MutationProgressDisplay
             var row = rows[i];
             row.Description = LiveDescription(phase, snapshot);
             row.Value = phase.Items == 0 ? 1 : phase.Done;
-            lock (_details) _details[row.Id] = Markup.Escape(LiveDetail(phase, snapshot));
+            lock (_details) _details[row.Id] = LiveDetail(phase, snapshot);
             // Stops the row's spinner; its time comes from the tally either way.
             if (phase.Finished && row.StopTime is null) row.StopTask();
         }
@@ -323,12 +327,20 @@ internal sealed class MutationProgressDisplay
     {
         protected override bool NoWrap => true;
 
+        // A fixed width, so a long detail is cut instead of squeezing the bar.
+        public override int? GetColumnWidth(Spectre.Console.Rendering.RenderOptions options) =>
+            Math.Max(8, options.ConsoleSize.Width - ReservedWidth);
+
         public override Spectre.Console.Rendering.IRenderable Render(
             Spectre.Console.Rendering.RenderOptions options, ProgressTask task, TimeSpan deltaTime)
         {
             string? text;
             lock (details) details.TryGetValue(task.Id, out text);
-            return new Markup(text ?? "") { Overflow = Overflow.Ellipsis };
+            text ??= "";
+            // Spectre wraps text at word breaks whatever its overflow, so the cut is made here.
+            var width = GetColumnWidth(options)!.Value;
+            if (text.Length > width) text = text[..(width - 1)] + "…";
+            return new Text(text);
         }
     }
 
