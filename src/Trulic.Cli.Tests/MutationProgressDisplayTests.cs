@@ -105,6 +105,8 @@ public sealed class MutationProgressDisplayTests : IDisposable
         [
             "Mutation: measuring 8 variant(s) in 2 declaration(s), reusing 5 from 2 unchanged declaration(s).",
             "Mutation: preparing 8/8 variant(s) (100%); 5s elapsed.",
+            // Compile started and ended between two refreshes; it still gets its line.
+            "Mutation: compiling 1/1 batch(es) (100%); 5s elapsed.",
             "Mutation: running 2/6 variant(s) (33%), 2 cached; 11s elapsed, about 12s left in this phase.",
             "Mutation: running 2/6 variant(s) (33%), 2 cached; 41s elapsed, about 1m12s left in this phase.",
             "Mutation: assessing 3/8 variant(s) (37%); 1 killed, 1 survived, 1 equivalent; 42s elapsed.",
@@ -158,7 +160,7 @@ public sealed class MutationProgressDisplayTests : IDisposable
     public void ACancelledRun_PrintsWhatItAssessed_WritesItToTheJobSummary_AndDeletesTheSnapshot()
     {
         var summary = Path.Combine(_root, "summary.md");
-        using var workflow = GitHubActions.Simulate(inWorkflow: true, summary);
+        using var workflow = GitHubActions.Simulate(summary);
         var display = Display(CliPolicy.ProgressStyle.Lines, github: GitHubActions.Current, root: _root);
         List<MutationVariant>? variants = null;
 
@@ -190,7 +192,7 @@ public sealed class MutationProgressDisplayTests : IDisposable
     [Fact]
     public void ARunThatFails_ReachesTheCaller_AndStillDeletesTheSnapshotAndClosesTheGroup()
     {
-        using var workflow = GitHubActions.Simulate(inWorkflow: true);
+        using var workflow = GitHubActions.Simulate();
         var display = Display(CliPolicy.ProgressStyle.Lines, github: GitHubActions.Current, root: _root);
 
         var thrown = Assert.Throws<InvalidOperationException>(() => display.Run<int>(() =>
@@ -280,6 +282,74 @@ public sealed class MutationProgressDisplayTests : IDisposable
         var verbs = Enum.GetValues<MutationPhase>().Select(MutationProgressDisplay.Verb).ToList();
 
         Assert.Equal(["preparing", "looking up", "compiling", "running", "assessing"], verbs);
+    }
+
+    [Fact]
+    public void ALiveRow_ReadsItsTimeFromTheTally_SoAFinishedPhaseStopsAtItsLength()
+    {
+        Plan();
+        _tally.PhaseStarted(MutationPhase.Prepare, 8, cached: 0);
+        Advance(MutationPhase.Prepare, 8);
+        _time.Advance(TimeSpan.FromSeconds(3));
+        _tally.PhaseStarted(MutationPhase.Execute, 6, cached: 2);
+        Advance(MutationPhase.Execute, 2);
+        _time.Advance(TimeSpan.FromSeconds(8));
+        var first = _tally.Snapshot();
+        _time.Advance(TimeSpan.FromMinutes(5));
+        var later = _tally.Snapshot();
+
+        Assert.Equal(
+            ["Preparing variant(s) · 3s", "Running variant(s) (2 cached) · 8s, about 16s left"],
+            first.Phases.Select(phase => MutationProgressDisplay.LiveDescription(phase, first)));
+        Assert.Equal("Preparing variant(s) · 3s", MutationProgressDisplay.LiveDescription(later.Phases[0], later));
+    }
+
+    [Fact]
+    public void ALiveDisplay_ShowsNothing_WhenTheStepMeasuresNoVariant()
+    {
+        _console.Profile.Capabilities.Interactive = true;
+        var display = Display(CliPolicy.ProgressStyle.Live);
+
+        display.Run(() =>
+        {
+            _tally.Planned([]);
+            foreach (var phase in Enum.GetValues<MutationPhase>())
+                _tally.PhaseStarted(phase, 0, cached: 0);
+            return 0;
+        });
+
+        Assert.Equal("", _console.Output);
+    }
+
+    [Fact]
+    public void ABuildThatEnds_LeavesTheSnapshotOfAnotherBuildInTheSameRoot()
+    {
+        var other = MutationProgressFile.ForCurrentProcess(_time.GetUtcNow(), "running", 1, 2, 0, ["M.Other"]) with { ProcessId = -1 };
+        MutationProgressFile.Write(_root, other);
+        var display = Display(CliPolicy.ProgressStyle.Lines, root: _root);
+
+        display.Run(() =>
+        {
+            _tally.Planned([]);
+            return 0;
+        });
+        MutationProgressFile.DeleteOwn(_root);
+
+        Assert.Equal(-1, MutationProgressFile.Read(_root)!.ProcessId);
+    }
+
+    [Fact]
+    public void AWriteThatCannotReplaceTheSnapshot_LeavesNoTemporaryFile()
+    {
+        var first = MutationProgressFile.ForCurrentProcess(_time.GetUtcNow(), "running", 1, 2, 0, []);
+        MutationProgressFile.Write(_root, first);
+        var path = Path.Combine(_root, MutationProgressFile.RelativePath);
+
+        // The language server reads the file with FileShare.Read, which blocks a replace on Windows.
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            MutationProgressFile.Write(_root, first with { Done = 2 });
+
+        Assert.Equal([path], Directory.GetFiles(Path.GetDirectoryName(path)!));
     }
 
     [Theory]

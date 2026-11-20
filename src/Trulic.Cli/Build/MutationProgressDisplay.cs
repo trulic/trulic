@@ -19,8 +19,7 @@ internal sealed record MutationReuse(int Variants, int Declarations);
 /// </summary>
 internal sealed class MutationProgressDisplay
 {
-    private static readonly TimeSpan LiveRefresh = TimeSpan.FromMilliseconds(100);
-    private static readonly TimeSpan LinesRefresh = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan Refresh = TimeSpan.FromMilliseconds(100);
     private static readonly TimeSpan FileRefresh = TimeSpan.FromSeconds(1);
     // LspPolicy.MutationProgressIsLive reads a snapshot older than 30 s as stale.
     private static readonly TimeSpan FileHeartbeat = TimeSpan.FromSeconds(5);
@@ -42,6 +41,7 @@ internal sealed class MutationProgressDisplay
     private TimeSpan _lastLine;
     private TimeSpan? _lastFile;
     private (string Phase, int Done, int Survived)? _fileState;
+    private bool _wroteFile;
 
     public MutationProgressDisplay(
         IAnsiConsole console,
@@ -77,29 +77,32 @@ internal sealed class MutationProgressDisplay
         try
         {
             var task = new Worker<T>(work);
-            if (_style is ProgressStyle.Variants.Live)
+            // A build with nothing to measure gets no live display.
+            var done = false;
+            while (!done && _tally.Snapshot().Planned is null) done = task.Wait(Refresh);
+            if (_style is ProgressStyle.Variants.Live && _tally.Snapshot().Planned > 0)
             {
+                // The loop below is the only writer: Spectre's own refresh thread stays off.
                 _console.Progress()
                     .AutoClear(false)
+                    .AutoRefresh(false)
                     .HideCompleted(false)
                     .Columns(
                         new TaskDescriptionColumn { Alignment = Justify.Left },
                         new ProgressBarColumn(),
                         new PercentageColumn(),
-                        new ElapsedTimeColumn(),
-                        new RemainingTimeColumn(),
                         new SpinnerColumn())
                     .Start(context =>
                     {
-                        var tasks = new List<ProgressTask>();
-                        while (!task.Wait(LiveRefresh)) LiveTick(context, tasks);
+                        var rows = new List<ProgressTask>();
+                        while (!task.Wait(Refresh)) LiveTick(context, rows);
                         _tally.Finish();
-                        LiveTick(context, tasks);
+                        LiveTick(context, rows);
                     });
             }
             else
             {
-                while (!task.Wait(LinesRefresh)) Tick();
+                while (!task.Wait(Refresh)) Tick();
             }
             var result = task.Result();
             _tally.Finish();
@@ -116,7 +119,7 @@ internal sealed class MutationProgressDisplay
         }
         finally
         {
-            if (_progressRoot is not null) MutationProgressFile.Delete(_progressRoot);
+            if (_progressRoot is not null && _wroteFile) MutationProgressFile.DeleteOwn(_progressRoot);
             if (_github is not null) CliOutput.WriteUnwrapped(_console, GitHubActions.GroupEnd);
         }
     }
@@ -178,36 +181,37 @@ internal sealed class MutationProgressDisplay
         var snapshot = _tally.Snapshot();
         if (snapshot.Planned is null) return;
         WritePlanAndSurvivors(snapshot);
-        if (_style is ProgressStyle.Variants.Lines && snapshot.Planned > 0 && snapshot.Current is { } phase)
+        if (_style is ProgressStyle.Variants.Lines && snapshot.Planned > 0)
         {
-            var index = snapshot.Phases.Count - 1;
-            if (index != _linePhase) { _linePhase = index; _lineTenths = 0; }
-            var tenths = phase.Items == 0 ? 10 : phase.Done * 10 / phase.Items;
-            if (CliPolicy.CliPolicyFunctions.HeartbeatDue(
-                    (int)snapshot.Elapsed.TotalSeconds, tenths, _lineTenths, (int)(snapshot.Elapsed - _lastLine).TotalSeconds))
+            for (var index = Math.Max(_linePhase, 0); index < snapshot.Phases.Count; index++)
             {
-                _console.MarkupLine(Markup.Escape(HeartbeatLine(snapshot)));
-                _lineTenths = tenths;
-                _lastLine = snapshot.Elapsed;
+                var phase = snapshot.Phases[index];
+                if (index != _linePhase) { _linePhase = index; _lineTenths = 0; }
+                var tenths = phase.Items == 0 ? 10 : phase.Done * 10 / phase.Items;
+                if (CliPolicy.CliPolicyFunctions.HeartbeatDue(
+                        (int)snapshot.Elapsed.TotalSeconds, tenths, _lineTenths, (int)(snapshot.Elapsed - _lastLine).TotalSeconds))
+                {
+                    _console.MarkupLine(Markup.Escape(HeartbeatLine(snapshot, phase)));
+                    _lineTenths = tenths;
+                    _lastLine = snapshot.Elapsed;
+                }
             }
         }
         WriteProgressFile(snapshot);
     }
 
-    private void LiveTick(ProgressContext context, List<ProgressTask> tasks)
+    private void LiveTick(ProgressContext context, List<ProgressTask> rows)
     {
         var snapshot = _tally.Snapshot();
-        if (snapshot.Planned is null) return;
         WritePlanAndSurvivors(snapshot);
         for (var i = 0; i < snapshot.Phases.Count; i++)
         {
             var phase = snapshot.Phases[i];
-            if (i == tasks.Count)
-                tasks.Add(context.AddTask(LiveDescription(phase, snapshot), maxValue: Math.Max(1, phase.Items)));
-            var task = tasks[i];
-            task.Description = LiveDescription(phase, snapshot);
-            task.Value = phase.Items == 0 ? 1 : phase.Done;
-            if (phase.Finished && !task.IsFinished) task.StopTask();
+            if (i == rows.Count)
+                rows.Add(context.AddTask(LiveDescription(phase, snapshot), maxValue: Math.Max(1, phase.Items)));
+            var row = rows[i];
+            row.Description = LiveDescription(phase, snapshot);
+            row.Value = phase.Items == 0 ? 1 : phase.Done;
         }
         context.Refresh();
         WriteProgressFile(snapshot);
@@ -236,6 +240,7 @@ internal sealed class MutationProgressDisplay
             _time.GetUtcNow(), Verb(phase.Phase), phase.Done, phase.Items, snapshot.Survived, snapshot.Targets));
         _lastFile = snapshot.Elapsed;
         _fileState = state;
+        _wroteFile = true;
     }
 
     internal void End(bool cancelled)
@@ -276,9 +281,8 @@ internal sealed class MutationProgressDisplay
 
     private static string Unit(MutationPhase phase) => phase == MutationPhase.Compile ? "batch(es)" : "variant(s)";
 
-    internal static string HeartbeatLine(MutationProgressSnapshot snapshot)
+    internal static string HeartbeatLine(MutationProgressSnapshot snapshot, MutationPhaseProgress phase)
     {
-        var phase = snapshot.Current!;
         var percent = phase.Items == 0 ? 100 : phase.Done * 100 / phase.Items;
         var line = $"Mutation: {Verb(phase.Phase)} {phase.Done}/{phase.Items} {Unit(phase.Phase)} ({percent}%)";
         if (phase.Phase == MutationPhase.Execute && phase.Cached > 0) line += $", {phase.Cached} cached";
@@ -293,6 +297,9 @@ internal sealed class MutationProgressDisplay
         var text = char.ToUpperInvariant(Verb(phase.Phase)[0]) + Verb(phase.Phase)[1..] + " " + Unit(phase.Phase);
         if (phase.Phase == MutationPhase.Execute && phase.Cached > 0) text += $" ({phase.Cached} cached)";
         if (phase.Phase == MutationPhase.Assess && snapshot.Assessed > 0) text += " · " + Tally(snapshot);
+        // The row's time comes from the tally, so a finished phase stops at its own length.
+        text += " · " + Duration(phase.Elapsed);
+        if (Remaining(phase) is { } left) text += $", about {Duration(left)} left";
         return Markup.Escape(text);
     }
 

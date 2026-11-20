@@ -16,32 +16,36 @@ internal sealed class GitHubActions
     /// <summary>The job summary file, or null when the runner gives none.</summary>
     public string? StepSummaryPath { get; }
 
-    private GitHubActions(string? stepSummaryPath) => StepSummaryPath = stepSummaryPath;
+    /// <summary>The checkout the runner resolves an annotation's file
+    /// against (<c>GITHUB_WORKSPACE</c>), or null when it gives none.</summary>
+    public string? Workspace { get; }
+
+    private GitHubActions(string? stepSummaryPath, string? workspace)
+    {
+        StepSummaryPath = stepSummaryPath;
+        Workspace = workspace;
+    }
 
     /// <summary>The workflow this process runs in, or null outside GitHub Actions.</summary>
     public static GitHubActions? Current
     {
         get
         {
-            if (Override.Value is { } forced) return forced == Outside ? null : forced;
+            if (Override.Value is { } forced) return forced;
             return Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true"
-                ? new GitHubActions(Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY") is { Length: > 0 } summary ? summary : null)
+                ? new GitHubActions(Variable("GITHUB_STEP_SUMMARY"), Variable("GITHUB_WORKSPACE"))
                 : null;
+
+            static string? Variable(string name) => Environment.GetEnvironmentVariable(name) is { Length: > 0 } value ? value : null;
         }
     }
 
-    private static readonly GitHubActions Outside = new(null);
-
-    /// <summary>Whether <see cref="Simulate"/> decides this call context.</summary>
-    internal static bool IsSimulated => Override.Value is not null;
-
     /// <summary>Test seam: the build in this call context runs as if in a
-    /// workflow with this job summary file, or outside one when
-    /// <paramref name="inWorkflow"/> is false. Dispose to restore.</summary>
-    internal static IDisposable Simulate(bool inWorkflow, string? stepSummaryPath = null)
+    /// workflow with this job summary file and checkout. Dispose to restore.</summary>
+    internal static IDisposable Simulate(string? stepSummaryPath = null, string? workspace = null)
     {
         var previous = Override.Value;
-        Override.Value = inWorkflow ? new GitHubActions(stepSummaryPath) : Outside;
+        Override.Value = new GitHubActions(stepSummaryPath, workspace);
         return new Restore(() => Override.Value = previous);
     }
 
@@ -50,8 +54,10 @@ internal sealed class GitHubActions
     public const string GroupEnd = "::endgroup::";
 
     /// <summary>The annotation for <paramref name="diagnostic"/>, at its line
-    /// in <paramref name="sourceFile"/> when the build knows the file.</summary>
-    public static string Annotation(Diagnostic diagnostic, string? sourceFile)
+    /// in <paramref name="sourceFile"/> when the build knows the file. A file
+    /// relative to <paramref name="sourceRoot"/> is named relative to
+    /// <see cref="Workspace"/>, which the runner resolves it against.</summary>
+    public string Annotation(Diagnostic diagnostic, string? sourceFile, string? sourceRoot = null)
     {
         ArgumentNullException.ThrowIfNull(diagnostic);
         var command = CliPolicy.CliPolicyFunctions.AnnotationCommandOf(diagnostic.Severity switch
@@ -64,6 +70,10 @@ internal sealed class GitHubActions
         var properties = new List<string>();
         if (sourceFile is not null)
         {
+            if (Workspace is not null && sourceRoot is not null
+                && Path.GetRelativePath(Workspace, Path.GetFullPath(Path.Combine(sourceRoot, sourceFile))) is var inWorkspace
+                && !inWorkspace.StartsWith("..", StringComparison.Ordinal) && !Path.IsPathRooted(inWorkspace))
+                sourceFile = inWorkspace;
             properties.Add("file=" + EscapeProperty(sourceFile.Replace('\\', '/')));
             if (diagnostic.Location.Line > 0)
             {

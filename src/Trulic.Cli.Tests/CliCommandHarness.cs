@@ -162,11 +162,6 @@ internal static class CliCommandHarness
         AnsiConsole.Console = test;
         Console.SetOut(stdout);
         Console.SetError(stderr);
-        // A suite that runs in a GitHub workflow sees the output a terminal
-        // gets; GitHubActionsOutputTests turn the workflow commands on.
-        using var outsideWorkflow = Trulic.Cli.Output.GitHubActions.IsSimulated
-            ? null
-            : Trulic.Cli.Output.GitHubActions.Simulate(inWorkflow: false);
         try
         {
             var app = new CommandApp();

@@ -87,6 +87,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             ResultOutput.WriteAbortReports(reports, "no trulic.json found", CommandInput.StartDirectory, []);
             return noRoot;
         }
+        using var sourceRoot = DiagnosticOutput.WithSourceRoot(system.Directory);
 
         foreach (var diag in system.Diagnostics)
             DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);

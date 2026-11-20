@@ -35,7 +35,7 @@ internal sealed class WorkDoneProgressSink(ILanguageServer server) : IMutationPr
 
     public void End() => Enqueue(() =>
     {
-        _observer?.OnCompleted();
+        // Dispose sends the one end notification (OmniSharp 0.19.9).
         _observer?.Dispose();
         _observer = null;
         return Task.CompletedTask;

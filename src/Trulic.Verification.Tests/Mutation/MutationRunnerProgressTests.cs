@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Verification.Mutation;
 using Xunit;
@@ -145,6 +146,60 @@ public sealed class MutationRunnerProgressTests : IDisposable
         var assessed = events.Where(e => e.Kind == "assessed").Select(e => e.Result!).ToList();
         Assert.Equal(report.Variants.Count, assessed.Count);
         Assert.All(report.Variants, v => Assert.Contains(assessed, a => ReferenceEquals(a, v)));
+    }
+
+    /// <summary>A recorder that cancels the run at the first advance of
+    /// <paramref name="phase"/>, as Ctrl+C does.</summary>
+    private sealed class CancelAt(MutationPhase phase, CancellationTokenSource cancellation) : IMutationProgress
+    {
+        public List<MutationPhase> Started { get; } = [];
+
+        public void Planned(IReadOnlyList<MutationVariant> variants) { }
+
+        public void PhaseStarted(MutationPhase started, int items, int cached)
+        {
+            lock (Started) Started.Add(started);
+        }
+
+        public void Advanced(MutationPhase advanced)
+        {
+            if (advanced == phase) cancellation.Cancel();
+        }
+
+        public void Assessed(MutationVariantResult result, TimeSpan spent) { }
+    }
+
+    [Fact]
+    public void Cancelling_WhileTheCacheIsLookedUp_StopsBeforeTheNextVariantIsHashed()
+    {
+        var baseline = Baseline();
+        using var runner = new MutationRunner();
+        using var cancellation = new CancellationTokenSource();
+        var recorder = new CancelAt(MutationPhase.Lookup, cancellation);
+
+        Assert.ThrowsAny<OperationCanceledException>(() => runner.Run(
+            baseline, new MutationRunOptions { CacheRoot = _tempDir, Progress = recorder }, cancellation.Token));
+
+        Assert.Equal([MutationPhase.Prepare, MutationPhase.Lookup], recorder.Started);
+    }
+
+    [Fact]
+    public void ARunCancelledWhileItExecutes_LeavesItsFinishedVariantsInTheCache_ForTheNextRun()
+    {
+        var baseline = Baseline();
+        using var runner = new MutationRunner();
+        using var cancellation = new CancellationTokenSource();
+
+        Assert.ThrowsAny<OperationCanceledException>(() => runner.Run(
+            baseline,
+            new MutationRunOptions { CacheRoot = _tempDir, MaxDegreeOfParallelism = 1, Progress = new CancelAt(MutationPhase.Execute, cancellation) },
+            cancellation.Token));
+        var recorder = new Recorder();
+        runner.Run(baseline, new MutationRunOptions { CacheRoot = _tempDir, Progress = recorder });
+
+        var execute = Assert.Single(recorder.Events, e => e.Kind == "phase" && e.Phase == MutationPhase.Execute);
+        Assert.Equal(1, execute.Cached);
+        Assert.True(execute.Items > 0, "the fixture needs a second variant that runs");
     }
 
     [Fact]

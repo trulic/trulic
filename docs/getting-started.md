@@ -239,7 +239,7 @@ trulic compile fix --check
 
 **An aborted build still writes its JUnit or TRX report.** When the config, analysis, an empty system or a missing `trulic.json` stops the build, the report holds one `unverified` entry named `trulic compile (aborted)` that names the offending file and carries the aborting diagnostics. Both formats count it as a failure, so a CI publisher reports a failing suite instead of no suite. An invalid command line is the exception: it is checked before the tree is read, so it reports itself and writes no report.
 
-**The mutation step shows its progress.** It prints its plan first, then a live display on a terminal or a line at each tenth of a phase in a log; `--verbose` adds each survivor as it is found and the slowest declarations. The first Ctrl+C stops the build, prints what it measured and exits 130; the next build reuses the variant runs that finished. See [§6.12](language-reference.md#612-mutation-analysis).
+**The mutation step shows its progress.** It prints its plan first, then a live display on a terminal or a line at each tenth of a phase in a log; `--verbose` adds each survivor as it is found and the slowest declarations. The first Ctrl+C stops the build, prints what it measured and exits 130; the next build reuses the finished variant runs the outcome cache keeps. See [§6.12](language-reference.md#612-mutation-analysis).
 
 **A declaration whose rows fail is not measured further.** When a function's own `verify` row fails, its `verify … forall` claims are skipped and render as `_[skipped: rows failed]_`, and the mutation step leaves the declaration out. The failed row already fails the build; every other declaration is still verified and mutated.
 

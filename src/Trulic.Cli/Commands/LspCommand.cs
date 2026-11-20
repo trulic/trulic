@@ -10,18 +10,10 @@ public sealed class LspCommand : AsyncCommand
         Justification = "The standard input/output streams back the language server for the whole process lifetime and are released at process exit; disposing them here would close the LSP transport.")]
     protected override async Task<int> ExecuteAsync(CommandContext context, CancellationToken cancellationToken)
     {
-        try
-        {
-            await TrulicLanguageServer.StartAsync(
-                Console.OpenStandardInput(),
-                Console.OpenStandardOutput(),
-                cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            // Ctrl+C stops the server; stdout is the transport, so nothing is printed.
-            return CompileCommand.CancelledExitCode;
-        }
+        await TrulicLanguageServer.StartAsync(
+            Console.OpenStandardInput(),
+            Console.OpenStandardOutput(),
+            cancellationToken).ConfigureAwait(false);
         return 0;
     }
 }

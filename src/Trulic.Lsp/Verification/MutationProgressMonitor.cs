@@ -63,7 +63,7 @@ internal sealed class MutationProgressMonitor : IDisposable
 {
     internal static readonly TimeSpan Recheck = TimeSpan.FromSeconds(10);
 
-    private readonly string _root;
+    private readonly Func<string?> _root;
     private readonly IMutationProgressSink _sink;
     private readonly TimeProvider _time;
     private readonly Func<MutationProgressFile, bool>? _processRunning;
@@ -72,8 +72,10 @@ internal sealed class MutationProgressMonitor : IDisposable
     private string? _shown;
     private bool _disposed;
 
+    /// <param name="root">The system root, read at each refresh: a reload of
+    /// <c>trulic.json</c> can move it.</param>
     public MutationProgressMonitor(
-        string root, IMutationProgressSink sink, TimeProvider time, Func<MutationProgressFile, bool>? processRunning = null)
+        Func<string?> root, IMutationProgressSink sink, TimeProvider time, Func<MutationProgressFile, bool>? processRunning = null)
     {
         _root = root;
         _sink = sink;
@@ -87,7 +89,7 @@ internal sealed class MutationProgressMonitor : IDisposable
         lock (_gate)
         {
             if (_disposed) return;
-            var snapshot = MutationProgressStatus.Live(_root, _time.GetUtcNow(), _processRunning);
+            var snapshot = _root() is { Length: > 0 } root ? MutationProgressStatus.Live(root, _time.GetUtcNow(), _processRunning) : null;
             if (snapshot is null)
             {
                 if (_shown is null) return;

@@ -19,6 +19,35 @@ internal sealed record MutationGateResult(int Errors, IReadOnlyDictionary<string
 internal static class MutationGate
 {
     public const string BaselineFileName = MutationRatchet.FileName;
+
+    private static readonly AsyncLocal<IMutationProgress?> Observer = new();
+
+    /// <summary>Test seam: the mutation step in this call context also
+    /// reports its progress to <paramref name="observer"/>, so a test can
+    /// cancel it at a chosen point. Dispose to restore.</summary>
+    internal static IDisposable Observe(IMutationProgress observer)
+    {
+        var previous = Observer.Value;
+        Observer.Value = observer;
+        return new Restore(() => Observer.Value = previous);
+    }
+
+    private sealed class Restore(Action restore) : IDisposable
+    {
+        public void Dispose() => restore();
+    }
+
+    /// <summary>Reports each event to both sinks, the build's first.</summary>
+    private sealed class Both(IMutationProgress first, IMutationProgress second) : IMutationProgress
+    {
+        public void Planned(IReadOnlyList<MutationVariant> variants) { first.Planned(variants); second.Planned(variants); }
+
+        public void PhaseStarted(MutationPhase phase, int items, int cached) { first.PhaseStarted(phase, items, cached); second.PhaseStarted(phase, items, cached); }
+
+        public void Advanced(MutationPhase phase) { first.Advanced(phase); second.Advanced(phase); }
+
+        public void Assessed(MutationVariantResult result, TimeSpan spent) { first.Assessed(result, spent); second.Assessed(result, spent); }
+    }
     public static MutationGateResult Run(
         TrulicRoot system,
         VerifyRun run,
@@ -121,7 +150,8 @@ internal static class MutationGate
         {
             IncludeProofTier = true, CheckEquivalence = true,
             MaxDegreeOfParallelism = Environment.ProcessorCount,
-            CacheRoot = system.Directory, TargetFilter = Changed, Progress = tally,
+            CacheRoot = system.Directory, TargetFilter = Changed,
+            Progress = Observer.Value is { } observer ? new Both(tally, observer) : tally,
         }, cancellationToken));
         var identities = MutationRatchet.Identities(report.Variants.Select(result => result.Variant));
         var measured = report.Variants.GroupBy(result => result.Variant.TargetFqn, StringComparer.Ordinal)
@@ -212,6 +242,8 @@ internal static class MutationGate
             nothingAssessed: $"Mutation analysis assessed nothing: {noOracle} of {all.Length} variant(s) report no independent oracle and none entered the denominator.",
             nothingDerived: null);
         if (lossLine is not null) { AnsiConsole.MarkupLine($"[red]{lossLine}[/]"); errors++; }
+        // A build that Ctrl+C cancelled publishes nothing; the outcome cache keeps its runs.
+        cancellationToken.ThrowIfCancellationRequested();
         if (updateBaseline)
         {
             File.WriteAllText(baselinePath, MutationRatchet.Write(evidence));

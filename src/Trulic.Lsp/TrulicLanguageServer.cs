@@ -150,12 +150,9 @@ public static class TrulicLanguageServer
                     if (initialConfigUri is not null)
                         PublishConfigDiagnostics(languageServer, initialConfigUri, initialConfigDiagnostics);
                     // A build may already be measuring when the editor starts.
-                    if (workspace.RootPath is { Length: > 0 } root)
-                    {
-                        progressMonitor = new MutationProgressMonitor(
-                            root, new WorkDoneProgressSink(languageServer), TimeProvider.System);
-                        progressMonitor.Refresh();
-                    }
+                    progressMonitor = new MutationProgressMonitor(
+                        () => workspace.RootPath, new WorkDoneProgressSink(languageServer), TimeProvider.System);
+                    progressMonitor.Refresh();
                     return Task.CompletedTask;
                 })
                 .WithHandler<TextDocumentSyncHandler>()
@@ -2539,6 +2536,8 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
                 // so every entry runs again under them.
                 await coordinator.ReverifyAllAsync(cancellationToken).ConfigureAwait(false);
             }
+            // The reload can move the root, and with it the progress snapshot.
+            _progressMonitor()?.Refresh();
         }
 
         if (configChanged || resultsChanged)

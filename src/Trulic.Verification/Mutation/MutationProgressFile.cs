@@ -50,15 +50,25 @@ internal sealed record MutationProgressFile(
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             File.WriteAllText(temp, JsonSerializer.Serialize(snapshot, JsonOptions) + "\n");
-            File.Move(temp, path, overwrite: true);
+            try { File.Move(temp, path, overwrite: true); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                // A reader holds the file; the next write tries again.
+                File.Delete(temp);
+            }
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         { /* The next write tries again. */ }
     }
 
-    public static void Delete(string root)
+    /// <summary>Deletes the file when this process wrote it, so a build never
+    /// ends the progress of another build in the same root.</summary>
+    public static void DeleteOwn(string root)
     {
         ArgumentNullException.ThrowIfNull(root);
+        if (Read(root) is not { } snapshot) return;
+        using var process = Process.GetCurrentProcess();
+        if (snapshot.ProcessId != process.Id || snapshot.ProcessStarted.UtcDateTime != process.StartTime.ToUniversalTime()) return;
         try { File.Delete(Path.Combine(root, RelativePath)); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         { /* A reader treats a file whose process is gone as stale. */ }

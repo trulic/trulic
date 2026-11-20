@@ -1,6 +1,8 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using Spectre.Console;
 using Spectre.Console.Testing;
 using Trulic.Cli.Build;
@@ -8,7 +10,9 @@ using Trulic.Cli.Commands;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Verification;
+using Trulic.Verification.Mutation;
 using Xunit;
 
 namespace Trulic.Cli.Tests;
@@ -277,6 +281,85 @@ public sealed class MutationGateTests : IDisposable
             + "Build failed. ",
             Flat(AfterSummary(output)));
         Assert.False(File.Exists(BaselinePath));
+    }
+
+    /// <summary>Cancels the build at the first variant the step runs, as Ctrl+C
+    /// does, and records each Execute phase it sees.</summary>
+    private sealed class CancelAtFirstRun(CancellationTokenSource? cancellation) : IMutationProgress
+    {
+        public List<(int Items, int Cached)> Executes { get; } = [];
+
+        public int Planned { get; private set; }
+
+        void IMutationProgress.Planned(IReadOnlyList<MutationVariant> variants) => Planned = variants.Count;
+
+        public void PhaseStarted(MutationPhase phase, int items, int cached)
+        {
+            if (phase == MutationPhase.Execute) lock (Executes) Executes.Add((items, cached));
+        }
+
+        public void Advanced(MutationPhase phase)
+        {
+            if (phase == MutationPhase.Execute) cancellation?.Cancel();
+        }
+
+        public void Assessed(MutationVariantResult result, TimeSpan spent) { }
+    }
+
+    [Fact]
+    public void ABuildCancelledWhileItMeasures_KeepsItsResultsAndBaseline_AndTheNextBuildReusesTheFinishedRuns()
+    {
+        const string fee = """
+            module Probe.CancelledFee
+
+            pure Fee(weightKg: Integer, express: Boolean): Integer
+              verify "fees" {
+                (30, false) == 12
+                (10, false) == 5
+                (10, true) == 8
+              }
+            {
+              let base = if (weightKg > 20) { 12 } else { 5 };
+              return if (express) { base + 3 } else { base };
+            }
+            """;
+        Write("Fee.trulic", fee);
+        Write("mutation-baseline.json", EmptyBaseline);
+        Compile();
+        // New logic, so the step measures the declaration again.
+        Write("Fee.trulic", fee.Replace("base + 3", "base + 4", StringComparison.Ordinal).Replace("(10, true) == 8", "(10, true) == 9", StringComparison.Ordinal));
+        var results = Path.Combine(_dir, ".trulic", "mutation-results.json");
+        var resultsBefore = File.ReadAllBytes(results);
+        var baselineBefore = File.ReadAllBytes(BaselinePath);
+
+        using var cancellation = new CancellationTokenSource();
+        var cancelled = new CancelAtFirstRun(cancellation);
+        int exit;
+        string output;
+        using (MutationGate.Observe(cancelled))
+            (exit, output, _) = CliCommandHarness.RunCapturingStreamsIn<CompileCommand>(_dir, "compile", [], cancellation.Token);
+        var resultsAfter = File.ReadAllBytes(results);
+        var baselineAfter = File.ReadAllBytes(BaselinePath);
+        var snapshotLeft = File.Exists(Path.Combine(_dir, MutationProgressFile.RelativePath));
+        var next = new CancelAtFirstRun(null);
+        using (MutationGate.Observe(next))
+            Compile();
+
+        Assert.Equal(CompileCommand.CancelledExitCode, exit);
+        var lines = output.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n');
+        Assert.Equal("Build cancelled.", lines[^1]);
+        Assert.Matches(
+            $@"^Mutation cancelled while (running|assessing) \d+/\d+ variant\(s\); \d+ of {cancelled.Planned} variant\(s\) assessed( \(.*\))?\. "
+            + @"The outcome cache keeps the finished runs for the next build\.$",
+            lines[^2]);
+        Assert.Equal(resultsBefore, resultsAfter);
+        Assert.Equal(baselineBefore, baselineAfter);
+        Assert.False(snapshotLeft);
+        var (items, cached) = Assert.Single(next.Executes);
+        Assert.True(cached >= 1, $"the next build reran every variant: {items} run, {cached} cached");
+        Assert.True(cancelled.Planned > 1, "the fixture needs more than one variant");
+        Assert.Equal(cancelled.Planned, next.Planned);
+        Assert.True(items + cached <= next.Planned);
     }
 
     [Fact]

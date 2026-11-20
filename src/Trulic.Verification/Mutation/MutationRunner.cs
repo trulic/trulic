@@ -244,6 +244,8 @@ internal sealed class MutationRunner : IMutationRunner
         progress?.PhaseStarted(MutationPhase.Lookup, pending.Count, cached: 0);
         foreach (var i in pending)
         {
+            // Hashing each module set takes long on a large system, so Ctrl+C is honored here.
+            cancellationToken.ThrowIfCancellationRequested();
             var p = (Pending)prepared[i];
             keys[i] = hostCode[p.Scope.Key] ? null : cache?.Key(p.Substituted, p.Variant.TargetFqn, p.Selected);
             if (keys[i] is { } key && cache!.TryGet(key, p.Selected) is { } stored) fragments[i] = stored;

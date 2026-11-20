@@ -84,8 +84,25 @@ internal static class DiagnosticOutput
 
         AnsiConsole.MarkupLine(
             $"  [{color}]{prefix} {diagnostic.Code}[/]{location}: {Markup.Escape(diagnostic.Message)}");
-        if (Output.GitHubActions.Current is not null)
-            Output.CliOutput.WriteUnwrapped(AnsiConsole.Console, Output.GitHubActions.Annotation(diagnostic, sourceFile));
+        if (Output.GitHubActions.Current is { } github)
+            Output.CliOutput.WriteUnwrapped(AnsiConsole.Console, github.Annotation(diagnostic, sourceFile, SourceRoot.Value));
+    }
+
+    private static readonly AsyncLocal<string?> SourceRoot = new();
+
+    /// <summary>The folder the commands' <c>sourceFile</c> paths are relative
+    /// to (the system root) while the returned scope lives, so an annotation
+    /// can name the file from the checkout. Dispose to restore.</summary>
+    public static IDisposable WithSourceRoot(string root)
+    {
+        var previous = SourceRoot.Value;
+        SourceRoot.Value = root;
+        return new Scope(() => SourceRoot.Value = previous);
+    }
+
+    private sealed class Scope(Action restore) : IDisposable
+    {
+        public void Dispose() => restore();
     }
 
     // NO_COLOR (https://no-color.org/) disables color by its mere presence,

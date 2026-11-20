@@ -31,6 +31,11 @@ public sealed class GitHubActionsOutputTests : IDisposable
         }
         """;
 
+    private static GitHubActions Workflow(string? workspace = null)
+    {
+        using (GitHubActions.Simulate(workspace: workspace)) return GitHubActions.Current!;
+    }
+
     private readonly string _dir = CliCommandHarness.MakeRoot(
         Path.Combine(Path.GetTempPath(), "trulic-github-" + Guid.NewGuid().ToString("N")));
 
@@ -47,7 +52,7 @@ public sealed class GitHubActionsOutputTests : IDisposable
     [InlineData(DiagnosticSeverity.Info, "notice")]
     public void AnAnnotation_TakesTheDiagnosticsSeverity(DiagnosticSeverity severity, string command)
     {
-        var annotation = GitHubActions.Annotation(
+        var annotation = Workflow().Annotation(
             new Diagnostic("TRULIC3017", "m", severity, new SourceLocation(3, 7)), "Fee.trulic");
 
         Assert.Equal($"::{command} file=Fee.trulic,line=3,col=7,title=TRULIC3017::m", annotation);
@@ -57,7 +62,7 @@ public sealed class GitHubActionsOutputTests : IDisposable
     public void EveryDiagnosticSeverity_HasAnAnnotation()
     {
         var commands = Enum.GetValues<DiagnosticSeverity>()
-            .Select(severity => GitHubActions.Annotation(new Diagnostic("C", "m", severity, new SourceLocation(1, 1)), null)
+            .Select(severity => Workflow().Annotation(new Diagnostic("C", "m", severity, new SourceLocation(1, 1)), null)
                 .Split(' ')[0])
             .ToList();
 
@@ -71,10 +76,10 @@ public sealed class GitHubActionsOutputTests : IDisposable
 
         Assert.Equal(
             "::error file=dir%2Ca/b%3Ac.json,title=TRULIC4001::100%25 sure,%0Areally: no",
-            GitHubActions.Annotation(withNewline, "dir,a\\b:c.json"));
+            Workflow().Annotation(withNewline, "dir,a\\b:c.json"));
         Assert.Equal(
             "::error title=TRULIC4001::100%25 sure,%0Areally: no",
-            GitHubActions.Annotation(withNewline, null));
+            Workflow().Annotation(withNewline, null));
     }
 
     [Fact]
@@ -85,7 +90,7 @@ public sealed class GitHubActionsOutputTests : IDisposable
 
         int exit;
         string output;
-        using (GitHubActions.Simulate(inWorkflow: true, summary))
+        using (GitHubActions.Simulate(summary))
             (exit, output, _) = CliCommandHarness.RunCapturingStreamsIn<CompileCommand>(_dir, "compile");
 
         Assert.Equal(1, exit);
@@ -142,6 +147,31 @@ public sealed class GitHubActionsOutputTests : IDisposable
 
             """.ReplaceLineEndings("\n"),
             page);
+    }
+
+    [Fact]
+    public void ARootInASubfolder_NamesTheAnnotatedFileFromTheCheckout()
+    {
+        var sub = CliCommandHarness.MakeRoot(Path.Combine(_dir, "rules"));
+        File.WriteAllText(Path.Combine(sub, "Weak.trulic"), WeakSource);
+
+        string output;
+        using (GitHubActions.Simulate(workspace: _dir))
+            (_, output, _) = CliCommandHarness.RunCapturingStreamsIn<CompileCommand>(sub, "compile");
+
+        Assert.Equal(
+            ["::error file=rules/Weak.trulic,line=10,col=14,title=TRULIC3017"],
+            output.ReplaceLineEndings("\n").Split('\n').Where(line => line.StartsWith("::error", StringComparison.Ordinal))
+                .Select(line => line[..line.IndexOf("::", 2, StringComparison.Ordinal)]));
+    }
+
+    [Fact]
+    public void AFileOutsideTheCheckout_KeepsItsPathFromTheRoot()
+    {
+        var annotation = Workflow(Path.Combine(_dir, "elsewhere")).Annotation(
+            new Diagnostic("TRULIC3017", "m", DiagnosticSeverity.Error, new SourceLocation(1, 2)), "Fee.trulic", _dir);
+
+        Assert.Equal("::error file=Fee.trulic,line=1,col=2,title=TRULIC3017::m", annotation);
     }
 
     [Fact]
