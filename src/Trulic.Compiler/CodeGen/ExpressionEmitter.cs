@@ -3362,7 +3362,7 @@ public static partial class ExpressionEmitter
             return null;
         // The rewrite spells another module's union by its global name
         // (`global::Lib.Box`), so the owner is its last segment.
-        var owner = Analysis.Binding.ExpressionTypes.QualifiedOwner(parts)!;
+        var owner = parts.Count >= 3 && parts[^2] == "Variants" ? parts[^3] : parts[^2];
         owner = owner[(owner.LastIndexOf('.') + 1)..];
         return string.Equals(owner, generic.Name, StringComparison.Ordinal)
             ? CommonEmitter.SpellBoundType(instance, BoundTypeNamespace)

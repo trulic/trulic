@@ -1420,7 +1420,7 @@ public static class UndefinedReferenceAnalyzer
         IReadOnlyList<string> parts, SourceLocation location, AstNode typed, Context context, bool construct)
     {
         var head = parts[0];
-        if (!string.Equals(Binding.ExpressionTypes.QualifiedOwner(parts), head, StringComparison.Ordinal)
+        if (!(parts.Count == 2 || parts.Count == 3 && parts[1] == "Variants")
             || context.IsTypeName(head)
             || context.IsFunction(head)
             || context.VariantNames.Contains(head)

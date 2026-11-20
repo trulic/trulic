@@ -397,6 +397,57 @@ public class QualifiedCaseNamesakeGridTests
         Assert.Equal($"run {8 + libraryRows + rowCount}", Outcome(app, Library + extra));
     }
 
+    /// <summary>A generic union's alias named <c>Variants</c> is a pattern's
+    /// two-part owner, not a holder: the match emits. The host still refuses
+    /// an arm over a type named <c>Variants</c> (CS0426, as on the base; plan
+    /// item BT), which this cell pins until that is fixed.</summary>
+    [Fact]
+    public void AnAliasNamedVariants_OwnsATwoPartPattern()
+    {
+        const string app = """
+            module Gq.App
+
+            /// A box.
+            union Box<T> {
+              Empty
+              Full(N: T)
+            }
+
+            /// The box of text.
+            type Variants: Box<String>
+
+            /// Picks.
+            pure Pick(v: Box<String>): String
+              verify "picks" {
+                (Box.Empty) == ""
+                (Box.Full("a")) == "full"
+              }
+            {
+              return match v {
+                Variants.Empty => ""
+                _ => "full"
+              };
+            }
+            """;
+        Assert.Equal("host CS0426", Outcome(app));
+    }
+
+    /// <summary>A record literal whose two-part owner is an undeclared
+    /// <c>Variants</c>, and a call whose owner repeats the head, keep the
+    /// refusals they had before the owner split was shared.</summary>
+    [Theory]
+    [InlineData("import Gq.Lib as L { Get }", "let x = Variants.Full { N: s };\n  return s;",
+        "TRULIC2001@12: Type 'Variants.Full' is not defined",
+        "TRULIC2002@12: Qualified name 'Variants.Full' is not defined: 'Variants' names no binding, field, type, "
+        + "function, variant, or import visible here")]
+    [InlineData("import Gq.Lib as L { LStatus, Get }", "return Get(Status.Status.Full(s));",
+        "TRULIC2157@12: `Status.Status.Full` names nothing callable here")]
+    public void AnOwnerTheSharedSplitWouldMisread_KeepsItsRefusal(string import, string body, params string[] errors)
+    {
+        var app = $"module Gq.App\n\n{import}\n\n" + Host(body, "\"\"") + "\n";
+        Assert.Equal(errors, Errors(Library, app));
+    }
+
     private static List<string> Errors(params string[] sources) =>
         [.. SemanticAnalyzer.Analyze([.. sources.Select(TrulicParser.Parse)]).Diagnostics
             .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
