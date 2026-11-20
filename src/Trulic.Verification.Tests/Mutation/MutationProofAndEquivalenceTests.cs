@@ -339,6 +339,36 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         Assert.False(variant.CountsInDenominator);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ProofTier_ZeroCoverageVariant_RunsBeforeEquivalence(bool includeProofTier)
+    {
+        var baseline = Baseline("""
+            module Probe.MutationUncoveredProof
+
+            pure Positive(n: Integer): Boolean
+              verify "positive" { (1) == true }
+              verify "nonpositive" forall (n) where n <= 0 { (n) == false }
+            { return if (n > 0) { true } else { false }; }
+            """);
+        Assert.Equal(VerificationState.Verified, Assert.Single(baseline.Results,
+            result => result.EntryName == "forall_Positive_nonpositive").State);
+
+        using var runner = new MutationRunner();
+        var report = runner.Run(baseline, new MutationRunOptions { IncludeProofTier = includeProofTier });
+        var variant = Assert.Single(report.Variants,
+            result => result.Variant.Op == MutationOp.VariantValueStep && result.Variant.Original == "false");
+
+        Assert.Equal("true", variant.Variant.Replacement);
+        Assert.Equal(1, variant.OracleRowCount);
+        Assert.False(variant.SiteReached);
+        Assert.Equal(0, variant.ExecutedRowCount);
+        Assert.Equal(includeProofTier ? MutationVariantOutcome.DistinguishedByProof : MutationVariantOutcome.Indistinguishable,
+            variant.Outcome);
+        Assert.Equal(includeProofTier ? null : EquivalenceVerdict.Disproved, variant.EquivalenceAssessment?.Verdict);
+    }
+
     [Fact]
     public void Equivalence_Disproof_NamesTheInput_AndTheRowThatKillsTheVariant()
     {

@@ -317,7 +317,7 @@ public static class DocumentationHtmlEmitter
     {
         line("<section id=\"sampled-equivalences\" class=\"page\">");
         line("<h1>Sampled mutation equivalences</h1>");
-        line("<p>Deterministic comparisons retained in <code>mutation-baseline.json</code>. Sampling is evidence, not proof.</p>");
+        line("<p>Deterministic samples compare each variant with the original declaration. Sampling is evidence, not proof.</p>");
         var rows = modules.SelectMany(m => m.Trust.Where(e => e.Kind == TrustKind.SampledEquivalence).Select(e => (Module: m, Entry: e))).ToList();
         if (rows.Count == 0)
         {

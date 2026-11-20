@@ -52,7 +52,7 @@ public sealed class DocsIndexTests : IDisposable
 
         pure Twice(n: Integer): Integer
           verify "doubles its input" {
-            (2) == 4
+            (3) == 6
           }
         {
           return n * 2;
@@ -87,7 +87,7 @@ public sealed class DocsIndexTests : IDisposable
 
         pure Half(n: Decimal, note: String): Rational
           verify "concrete case" {
-            (10.0, "a") == 5.00
+            (11.23, "a") == 5.62
           }
           verify "halving rounds" forall (n, note, scope: SampleScope) where scope.Values == scope.Values {
             (n, note) == n / 2.0 rounded HalfUp to 2
@@ -140,7 +140,7 @@ public sealed class DocsIndexTests : IDisposable
           verify "pending" {
           }
           verify "doubles" {
-            (2) == 4
+            (3) == 6
           }
         {
           return n * 2;
@@ -233,7 +233,7 @@ public sealed class DocsIndexTests : IDisposable
 
             ## System evidence
 
-            **Evidence:** no decision · CC 2; mutation: not measured
+            **Evidence:** no decision · CC 2; mutation: 5 variants · 5 by rows
 
             """.ReplaceLineEndings("\n"),
             File.ReadAllText(Path.Combine(output, "README.md")));
@@ -317,5 +317,21 @@ public sealed class DocsIndexTests : IDisposable
         Assert.Equal(
             "- [`Refused`](Test.Index.Refused.md)",
             EntryOf(output, "Test.Index.Refused"));
+    }
+
+    [Fact]
+    public void WithoutClaims_QualifiesTheVerdictAndSkipsMutation()
+    {
+        var (input, _) = Workspace(AlphaModule, RefusedModule);
+        File.WriteAllText(Path.Combine(input, "mutation-baseline.json"), "unreadable baseline");
+
+        using (CompileCommand.WithoutClaims())
+        {
+            var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(input, "compile");
+            Assert.Equal(0, exit);
+            Assert.Equal("Build passed (claims not run; mutation not run).",
+                output.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n')[^1]);
+            Assert.False(File.Exists(Path.Combine(input, ".trulic", "mutation-results.json")));
+        }
     }
 }

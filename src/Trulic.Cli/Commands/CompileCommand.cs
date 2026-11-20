@@ -45,8 +45,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
 
     /// <summary>
     /// Test seam: builds in this call context analyze and render docs without
-    /// running a claim, so a test about the docs layout pays no Z3 cost. No
-    /// option offers this, because a build always verifies. Dispose to restore.
+    /// running claims or mutation analysis. Dispose to restore.
     /// </summary>
     internal static IDisposable WithoutClaims()
     {
@@ -246,13 +245,12 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             failOn.Contains(VerificationState.Refused),
             failOnSampled);
 
-        var mutation = MutationGate.Run(
-            system,
-            run,
-            settings.UpdateBaseline,
-            hasErrorDiagnostics: errors > untaken,
-            hasFailingStates: stateExit != 0 || untaken > 0,
-            cancellationToken);
+        var mutation = verifies
+            ? MutationGate.Run(system, run, settings.UpdateBaseline,
+                hasErrorDiagnostics: errors > untaken,
+                hasFailingStates: stateExit != 0 || untaken > 0,
+                cancellationToken)
+            : new MutationGateResult(0, null);
         errors += mutation.Errors;
 
         // Docs consume this build's measured or retained mutation evidence.
@@ -275,7 +273,10 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         if (verifies && run.Results.Count == 0)
             clauses.Add(VerificationRunNotes.NoRowsEvaluated);
         if (!verifies)
+        {
             clauses.Add("claims not run");
+            clauses.Add("mutation not run");
+        }
         if (failOnSampled && sampled > 0)
             clauses.Add($"{sampled} sampled claim(s) fail by verify.failOn");
         if (excluded.Count > 0)

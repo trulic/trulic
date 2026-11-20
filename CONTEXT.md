@@ -291,6 +291,8 @@ The build (#922): the one CLI command that analyzes the whole system, executes e
 
 **Gate command**:
 A CLI command a pipeline gates on, so its exit code must report what the run measured: `trulic compile` and `trulic compile fix --check`. A system that holds no `.trulic` file is the config error `TRULIC4014` for every command, because a renamed or emptied tree would otherwise read as a pass. `trulic compile fix` without `--check` is not a gate command — it rewrites the sources rather than giving a verdict. This repository's CI runs both in one required job, `trulic`: `trulic compile fix --check`, a cold `trulic compile --update-baseline`, then a check that `docs/generated` and `mutation-baseline.json` match what that build wrote, so a stale mutation baseline fails as stale docs do; `release.yml` runs it before it drafts a release and attaches the rendered `index.html` as `trulic-docs-<tag>.html`.
+
+`trulic compile` runs mutation analysis even when the system has no Mutation baseline. A build fails if it cannot run mutation analysis.
 _Avoid_: check command, CI command.
 
 **Measurement loss**:
@@ -302,7 +304,7 @@ The executed rows of each mutation variant, stored in `.trulic/mutation-cache/` 
 _Avoid_: mutation cache (ambiguous with `mutation-baseline.json`).
 
 **Mutation baseline**:
-The root `mutation-baseline.json` (#922). For each declaration it stores the Logic Hash, the rows hash, exact verdict counts and typed per-variant evidence, and the file names the edit catalog that measured it; a build mutates only the declarations whose two hashes differ from the stored ones or that it does not name, and every declaration while the file names another catalog, until `--update-baseline` records the new one (#755). `trulic compile --update-baseline` writes it. See [ADR-0019](docs/adr/0019-mutation-analysis-native-model.md).
+The optional root `mutation-baseline.json`. It stores each declaration's Logic Hash, rows hash, exact verdict counts and typed evidence for each variant. It also names the edit catalog. A build measures declarations with changed hashes, omitted entries, a different catalog, or missing current evidence. A missing file names no declarations. `trulic compile --update-baseline` writes it. See [ADR-0019](docs/adr/0019-mutation-analysis-native-model.md).
 Executable owner identities remain separate from declaration hash keys and recorded claim hosts; see [the generated evidence rule](docs/coverage.md#generated-evidence-blocks).
 _Avoid_: mutation cache, ratchet file.
 

@@ -31,13 +31,14 @@ public sealed class OutcomeObligationExitCodeTests : IDisposable
 
         pure Sign(n: Integer): Integer
             verify "positive" {
-                (5) == 1
+                (0) == 1
             }
         {
             if (n < 0) {
                 return -1;
+            } else {
+                return 1;
             }
-            return 1;
         }
         """.ReplaceLineEndings("\n");
 
