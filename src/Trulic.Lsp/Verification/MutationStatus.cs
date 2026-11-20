@@ -146,8 +146,10 @@ internal static class MutationStatus
     /// <summary>
     /// The same exact verdict mix the docs show, or pending after a source edit.
     /// </summary>
-    public static string? Describe(Measured? measured)
+    public static string? Describe(Measured? measured, bool measuringNow = false)
     {
+        // A running build that measures the declaration has the newer answer.
+        if (measuringNow && measured is not { Current: true }) return "mutation measuring now";
         if (measured is null) return null;
         if (!measured.Current) return "mutation pending";
         var result = measured.Result;

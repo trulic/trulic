@@ -59,6 +59,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#m-Patterns.Money">Patterns.Money</a></li>
 <li><a href="#m-Trulic.BuildTools.MutationReportPolicy">Trulic.BuildTools.MutationReportPolicy</a></li>
 <li><a href="#m-Trulic.Cli.CliPolicy">Trulic.Cli.CliPolicy</a></li>
+<li><a href="#m-Trulic.Cli.OutputPolicy">Trulic.Cli.OutputPolicy</a></li>
 <li><a href="#m-Trulic.Compiler.Analysis.CapabilityPolicy">Trulic.Compiler.Analysis.CapabilityPolicy</a></li>
 <li><a href="#m-Trulic.Compiler.Analysis.ComplexityPolicy">Trulic.Compiler.Analysis.ComplexityPolicy</a></li>
 <li><a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy">Trulic.Compiler.Analysis.ConversionLatticePolicy</a></li>
@@ -72,6 +73,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy">Trulic.Compiler.CodeGen.TypeMappingPolicy</a></li>
 <li><a href="#m-Trulic.Compiler.Config.ConfigSeverityPolicy">Trulic.Compiler.Config.ConfigSeverityPolicy</a></li>
 <li><a href="#m-Trulic.Lsp.LspPolicy">Trulic.Lsp.LspPolicy</a></li>
+<li><a href="#m-Trulic.Lsp.ProgressPolicy">Trulic.Lsp.ProgressPolicy</a></li>
 <li><a href="#m-Trulic.Verification.VerificationPolicy">Trulic.Verification.VerificationPolicy</a></li>
 <li><a href="#m-Trulic.Verification.CoveragePolicy">Trulic.Verification.CoveragePolicy</a></li>
 <li><a href="#m-Trulic.Verification.MutationDisclosurePolicy">Trulic.Verification.MutationDisclosurePolicy</a></li>
@@ -125,8 +127,11 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <h2><code>Trulic</code></h2>
 <ul>
 <li><a href="#m-Trulic.BuildTools.MutationReportPolicy"><code>BuildTools.MutationReportPolicy</code></a> <em>[verified]</em></li>
-<li><a href="#m-Trulic.Cli.CliPolicy"><code>Cli.CliPolicy</code></a> <em>[verified]</em> — Single source of truth for the CLI's pure command-surface decisions: which report kinds <code>trulic compile --report</code> writes, and whether a requested proof artifact counts as checked.</li>
-<li><a href="#m-Trulic.Lsp.LspPolicy"><code>Lsp.LspPolicy</code></a> <em>[verified]</em> — Single source of truth for how Trulic's symbol vocabulary renders in the Language Server Protocol: which LSP completion-item kind each completion suggestion carries, and which LSP symbol kind each declaration gets in the document outline.</li>
+</ul>
+<h3><code>Trulic.Cli</code></h3>
+<ul>
+<li><a href="#m-Trulic.Cli.CliPolicy"><code>CliPolicy</code></a> <em>[verified]</em> — Single source of truth for the CLI's pure command-surface decisions: which report kinds <code>trulic compile --report</code> writes, and whether a requested proof artifact counts as checked.</li>
+<li><a href="#m-Trulic.Cli.OutputPolicy"><code>OutputPolicy</code></a> <em>[verified]</em> — The pure decisions behind how <code>trulic compile</code> reports while it works: which progress style the mutation step shows, when a log gets a progress line, and which GitHub Actions command annotates a diagnostic.</li>
 </ul>
 <h3><code>Trulic.Compiler</code></h3>
 <ul>
@@ -146,6 +151,11 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#m-Trulic.Compiler.Analysis.TypeSpellingPolicy"><code>TypeSpellingPolicy</code></a> <em>[verified]</em> — Each built-in has exactly one spelling (ADR-0038).</li>
 <li><a href="#m-Trulic.Compiler.Analysis.VisibilityPolicy"><code>VisibilityPolicy</code></a> <em>[verified]</em></li>
 </ul>
+<h3><code>Trulic.Lsp</code></h3>
+<ul>
+<li><a href="#m-Trulic.Lsp.LspPolicy"><code>LspPolicy</code></a> <em>[verified]</em> — Single source of truth for how Trulic's symbol vocabulary renders in the Language Server Protocol: which LSP completion-item kind each completion suggestion carries, and which LSP symbol kind each declaration gets in the document outline.</li>
+<li><a href="#m-Trulic.Lsp.ProgressPolicy"><code>ProgressPolicy</code></a> <em>[verified]</em> — When the language server trusts a running build's mutation progress snapshot.</li>
+</ul>
 <h3><code>Trulic.Verification</code></h3>
 <ul>
 <li><a href="#m-Trulic.Verification.CoveragePolicy"><code>CoveragePolicy</code></a> <em>[verified]</em> — Single source of truth for which evidence source coverage credits a decision outcome or a line with (#1276), and what each kind is worth: of what reaches it, the strongest kind wins, in the order by example, by proof only, sampled only, unverified only, dead, unestablished.</li>
@@ -161,7 +171,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#governance">Tag Governance</a></li>
 </ul>
 <h2>System evidence</h2>
-<p><strong>Evidence:</strong> 798 outcomes · 795 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 802; mutation: 956 variants · 869 by rows · 7 by defect · 52 by analysis · 17 equivalent (Z3) · 11 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 813 outcomes · 810 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 815; mutation: 976 variants · 889 by rows · 7 by defect · 52 by analysis · 17 equivalent (Z3) · 11 equivalent (Sampled)</p>
 </section>
 <section id="m-Examples.AdvancedPatterns" class="page module">
 <h1>Module: Examples.AdvancedPatterns</h1>
@@ -3983,6 +3993,115 @@ the Z3 proof checker. Generation alone cannot satisfy the request.</p>
 <h2>Trust</h2>
 <p>No trust entries.</p>
 </section>
+<section id="m-Trulic.Cli.OutputPolicy" class="page module">
+<h1>Module: Trulic.Cli.OutputPolicy</h1>
+<h2>Rationale</h2>
+<blockquote>
+<p>The pure decisions behind how <code>trulic compile</code> reports while it works:
+which progress style the mutation step shows, when a log gets a progress
+line, and which GitHub Actions command annotates a diagnostic. The build
+calls the functions generated from this module.</p>
+</blockquote>
+<p><strong>Claims:</strong> verified</p>
+<h2>Functions</h2>
+<div class="decl" id="d-Trulic.Cli.OutputPolicy.ProgressStyleOf" data-name="progressstyleof">
+<p><a id="m-Trulic.Cli.OutputPolicy/declarations/function/50726f67726573735374796c654f66"></a></p>
+<h3><code>pure ProgressStyleOf</code>(outputRedirected: <code>Boolean</code>, consoleInteractive: <code>Boolean</code>): <a href="#m-Trulic.Cli.OutputPolicy/declarations/union/50726f67726573735374796c65">ProgressStyle</a></h3>
+<p>Redraw in place only on a terminal: a redirected or CI log keeps every
+frame a live display draws.</p>
+<p><strong>Rule:</strong> <code>if (!outputRedirected &amp;&amp; consoleInteractive) { ProgressStyle.Live } else { ProgressStyle.Lines }</code></p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>every console</strong> <em>[verified]</em>
+<ul>
+<li><code>(outputRedirected: false, consoleInteractive: true)</code> == ProgressStyle.Live</li>
+<li><code>(outputRedirected: false, consoleInteractive: false)</code> == ProgressStyle.Lines</li>
+<li><code>(outputRedirected: true, consoleInteractive: true)</code> == ProgressStyle.Lines</li>
+<li><code>(outputRedirected: true, consoleInteractive: false)</code> == ProgressStyle.Lines</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> 6 outcomes · 6 by rows · CC 3</p>
+<p><strong>Mutation:</strong> 5 variants · 5 by rows</p>
+</div>
+<div class="decl" id="d-Trulic.Cli.OutputPolicy.HeartbeatDue" data-name="heartbeatdue">
+<p><a id="m-Trulic.Cli.OutputPolicy/declarations/function/486561727462656174447565"></a></p>
+<h3><code>pure HeartbeatDue</code>(secondsSinceStart: <code>Integer</code>, tenthsDone: <code>Integer</code>, tenthsAtLastLine: <code>Integer</code>, secondsSinceLastLine: <code>Integer</code>): <code>Boolean</code></h3>
+<p>Whether a log gets a progress line now: when the phase passes into a new tenth, and
+after 30 seconds without one, so a slow phase still shows it is alive.
+The first 5 seconds get none, so a fast build prints no progress.</p>
+<p><strong>Rule:</strong> <code>secondsSinceStart &gt;= 5 &amp;&amp; (tenthsDone &gt; tenthsAtLastLine || secondsSinceLastLine &gt;= 30)</code></p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>tenths, the 30-second limit and the quiet start</strong> <em>[verified]</em>
+<ul>
+<li><code>(secondsSinceStart: 4, tenthsDone: 5, tenthsAtLastLine: 0, secondsSinceLastLine: 4)</code> == false</li>
+<li><code>(secondsSinceStart: 4, tenthsDone: 0, tenthsAtLastLine: 0, secondsSinceLastLine: 30)</code> == false</li>
+<li><code>(secondsSinceStart: 5, tenthsDone: 1, tenthsAtLastLine: 0, secondsSinceLastLine: 5)</code> == true</li>
+<li><code>(secondsSinceStart: 40, tenthsDone: 3, tenthsAtLastLine: 3, secondsSinceLastLine: 29)</code> == false</li>
+<li><code>(secondsSinceStart: 40, tenthsDone: 3, tenthsAtLastLine: 3, secondsSinceLastLine: 30)</code> == true</li>
+<li><code>(secondsSinceStart: 40, tenthsDone: 4, tenthsAtLastLine: 3, secondsSinceLastLine: 0)</code> == true</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> no decision · CC 1</p>
+<p><strong>Mutation:</strong> 8 variants · 8 by rows</p>
+</div>
+<div class="decl" id="d-Trulic.Cli.OutputPolicy.AnnotationCommandOf" data-name="annotationcommandof">
+<p><a id="m-Trulic.Cli.OutputPolicy/declarations/function/416e6e6f746174696f6e436f6d6d616e644f66"></a></p>
+<h3><code>pure AnnotationCommandOf</code>(severity: <a href="#m-Trulic.Cli.OutputPolicy/declarations/union/4275696c645365766572697479">BuildSeverity</a>): <code>String</code></h3>
+<p>The GitHub Actions workflow command that annotates a diagnostic at its
+source line. GitHub has no info level, so info is a notice.</p>
+<p><strong>Rule:</strong> cases of <code>severity</code></p>
+<table>
+<thead>
+<tr><th>case</th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Error</code></td><td><code>"error"</code></td><td><a href="#m-Trulic.Cli.OutputPolicy/functions/AnnotationCommandOf/verify/1/row/1">"every severity", row 1</a></td></tr>
+<tr><td><code>Warning</code></td><td><code>"warning"</code></td><td><a href="#m-Trulic.Cli.OutputPolicy/functions/AnnotationCommandOf/verify/1/row/2">"every severity", row 2</a></td></tr>
+<tr><td><code>Info</code></td><td><code>"notice"</code></td><td><a href="#m-Trulic.Cli.OutputPolicy/functions/AnnotationCommandOf/verify/1/row/3">"every severity", row 3</a></td></tr>
+</tbody>
+</table>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>every severity</strong> <em>[verified]</em>
+<ul>
+<li><a id="m-Trulic.Cli.OutputPolicy/functions/AnnotationCommandOf/verify/1/row/1"></a><code>BuildSeverity.Error</code> == "error"</li>
+<li><a id="m-Trulic.Cli.OutputPolicy/functions/AnnotationCommandOf/verify/1/row/2"></a><code>BuildSeverity.Warning</code> == "warning"</li>
+<li><a id="m-Trulic.Cli.OutputPolicy/functions/AnnotationCommandOf/verify/1/row/3"></a><code>BuildSeverity.Info</code> == "notice"</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> 3 outcomes · 3 by rows · CC 3</p>
+<p><strong>Mutation:</strong> no variants</p>
+</div>
+<h2>Unions</h2>
+<div class="decl" id="d-Trulic.Cli.OutputPolicy.ProgressStyle" data-name="progressstyle">
+<p><a id="m-Trulic.Cli.OutputPolicy/declarations/union/50726f67726573735374796c65"></a></p>
+<h3><code>ProgressStyle</code></h3>
+<p>How <code>trulic compile</code> shows the progress of its mutation step.</p>
+<ul>
+<li><strong><code>Live</code></strong> — A live display that redraws in place.</li>
+<li><strong><code>Lines</code></strong> — A line at each phase and at each heartbeat, for a log.</li>
+</ul>
+</div>
+<div class="decl" id="d-Trulic.Cli.OutputPolicy.BuildSeverity" data-name="buildseverity">
+<p><a id="m-Trulic.Cli.OutputPolicy/declarations/union/4275696c645365766572697479"></a></p>
+<h3><code>BuildSeverity</code></h3>
+<p>The severity of a diagnostic the build prints.</p>
+<ul>
+<li><strong><code>Error</code></strong></li>
+<li><strong><code>Warning</code></strong></li>
+<li><strong><code>Info</code></strong></li>
+</ul>
+</div>
+<h2>Module evidence</h2>
+<p><strong>Evidence:</strong> 9 outcomes · 9 by rows · CC 7</p>
+<p><strong>Mutation:</strong> 13 variants · 13 by rows</p>
+<h2>Trust</h2>
+<p>No trust entries.</p>
+</section>
 <section id="m-Trulic.Compiler.Analysis.CapabilityPolicy" class="page module">
 <h1>Module: Trulic.Compiler.Analysis.CapabilityPolicy</h1>
 <h2>Rationale</h2>
@@ -7124,6 +7243,44 @@ closer kinds for those two.</p>
 <h2>Trust</h2>
 <p>No trust entries.</p>
 </section>
+<section id="m-Trulic.Lsp.ProgressPolicy" class="page module">
+<h1>Module: Trulic.Lsp.ProgressPolicy</h1>
+<h2>Rationale</h2>
+<blockquote>
+<p>When the language server trusts a running build's mutation progress
+snapshot. The editor's progress and the "measuring now" hover call the
+function generated from this module.</p>
+</blockquote>
+<p><strong>Claims:</strong> verified</p>
+<h2>Functions</h2>
+<div class="decl" id="d-Trulic.Lsp.ProgressPolicy.MutationProgressIsLive" data-name="mutationprogressislive">
+<p><a id="m-Trulic.Lsp.ProgressPolicy/declarations/function/4d75746174696f6e50726f677265737349734c697665"></a></p>
+<h3><code>pure MutationProgressIsLive</code>(processRunning: <code>Boolean</code>, secondsSinceUpdate: <code>Integer</code>): <code>Boolean</code></h3>
+<p>Whether a build's mutation progress snapshot still describes a running
+build. The build rewrites it at least every 5 seconds, so a snapshot
+30 seconds old, or one whose process is gone, is left from a build
+that crashed or was killed.</p>
+<p><strong>Rule:</strong> <code>processRunning &amp;&amp; secondsSinceUpdate &lt;= 30</code></p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>process and age</strong> <em>[verified]</em>
+<ul>
+<li><code>(processRunning: true, secondsSinceUpdate: 0)</code> == true</li>
+<li><code>(processRunning: true, secondsSinceUpdate: 30)</code> == true</li>
+<li><code>(processRunning: true, secondsSinceUpdate: 31)</code> == false</li>
+<li><code>(processRunning: false, secondsSinceUpdate: 0)</code> == false</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> no decision · CC 1</p>
+<p><strong>Mutation:</strong> 2 variants · 2 by rows</p>
+</div>
+<h2>Module evidence</h2>
+<p><strong>Evidence:</strong> no decision · CC 1</p>
+<p><strong>Mutation:</strong> 2 variants · 2 by rows</p>
+<h2>Trust</h2>
+<p>No trust entries.</p>
+</section>
 <section id="m-Trulic.Verification.VerificationPolicy" class="page module">
 <h1>Module: Trulic.Verification.VerificationPolicy</h1>
 <h2>Rationale</h2>
@@ -8703,6 +8860,41 @@ nothing either way.</p>
 <p><strong>Evidence:</strong> no decision · CC 1</p>
 <p><strong>Mutation:</strong> 6 variants · 3 by rows · 3 equivalent (Z3)</p>
 </div>
+<div class="decl" id="d-Trulic.Verification.MutationPolicy.ProgressTallyOf" data-name="progresstallyof">
+<p><a id="m-Trulic.Verification.MutationPolicy/declarations/function/50726f677265737354616c6c794f66"></a></p>
+<h3><code>pure ProgressTallyOf</code>(outcome: <a href="#m-Trulic.Verification.MutationPolicy/declarations/union/4d75746174696f6e4f7574636f6d65">MutationOutcome</a>): <a href="#m-Trulic.Verification.MutationPolicy/declarations/union/50726f677265737354616c6c79">ProgressTally</a></h3>
+<p>The tally column of a variant's result, for the progress a build shows.</p>
+<p><strong>Rule:</strong> cases of <code>outcome</code></p>
+<table>
+<thead>
+<tr><th>case</th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Distinguished(channel)</code></td><td><code>match channel { ByAnalysis =&gt; ProgressTally.Other _ =&gt; ProgressTally.Killed }</code></td><td><a href="#m-Trulic.Verification.MutationPolicy/functions/ProgressTallyOf/verify/1/row/1">"every outcome's column", row 1</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/ProgressTallyOf/verify/1/row/2">"every outcome's column", row 2</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/ProgressTallyOf/verify/1/row/3">"every outcome's column", row 3</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/ProgressTallyOf/verify/1/row/4">"every outcome's column", row 4</a></td></tr>
+<tr><td><code>Indistinguishable</code></td><td><code>ProgressTally.Survived</code></td><td><a href="#m-Trulic.Verification.MutationPolicy/functions/ProgressTallyOf/verify/1/row/5">"every outcome's column", row 5</a></td></tr>
+<tr><td><code>Equivalent(_)</code></td><td><code>ProgressTally.Equivalent</code></td><td><a href="#m-Trulic.Verification.MutationPolicy/functions/ProgressTallyOf/verify/1/row/8">"every outcome's column", row 8</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/ProgressTallyOf/verify/1/row/9">"every outcome's column", row 9</a></td></tr>
+<tr><td><code>_</code></td><td><code>ProgressTally.Other</code></td><td><a href="#m-Trulic.Verification.MutationPolicy/functions/ProgressTallyOf/verify/1/row/6">"every outcome's column", row 6</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/ProgressTallyOf/verify/1/row/7">"every outcome's column", row 7</a></td></tr>
+</tbody>
+</table>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>every outcome's column</strong> <em>[verified]</em>
+<ul>
+<li><a id="m-Trulic.Verification.MutationPolicy/functions/ProgressTallyOf/verify/1/row/1"></a><code>MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)</code> == ProgressTally.Killed</li>
+<li><a id="m-Trulic.Verification.MutationPolicy/functions/ProgressTallyOf/verify/1/row/2"></a><code>MutationOutcome.Distinguished(DistinguishedBy.ByDefect)</code> == ProgressTally.Killed</li>
+<li><a id="m-Trulic.Verification.MutationPolicy/functions/ProgressTallyOf/verify/1/row/3"></a><code>MutationOutcome.Distinguished(DistinguishedBy.ByProof)</code> == ProgressTally.Killed</li>
+<li><a id="m-Trulic.Verification.MutationPolicy/functions/ProgressTallyOf/verify/1/row/4"></a><code>MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)</code> == ProgressTally.Other</li>
+<li><a id="m-Trulic.Verification.MutationPolicy/functions/ProgressTallyOf/verify/1/row/5"></a><code>MutationOutcome.Indistinguishable</code> == ProgressTally.Survived</li>
+<li><a id="m-Trulic.Verification.MutationPolicy/functions/ProgressTallyOf/verify/1/row/6"></a><code>MutationOutcome.NoIndependentOracle</code> == ProgressTally.Other</li>
+<li><a id="m-Trulic.Verification.MutationPolicy/functions/ProgressTallyOf/verify/1/row/7"></a><code>MutationOutcome.Unassessed</code> == ProgressTally.Other</li>
+<li><a id="m-Trulic.Verification.MutationPolicy/functions/ProgressTallyOf/verify/1/row/8"></a><code>MutationOutcome.Equivalent(EquivalenceEvidence.Proved)</code> == ProgressTally.Equivalent</li>
+<li><a id="m-Trulic.Verification.MutationPolicy/functions/ProgressTallyOf/verify/1/row/9"></a><code>MutationOutcome.Equivalent(EquivalenceEvidence.Sampled)</code> == ProgressTally.Equivalent</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> 6 outcomes · 6 by rows · CC 5</p>
+<p><strong>Mutation:</strong> 5 variants · 5 by rows</p>
+</div>
 <h2>Unions</h2>
 <div class="decl" id="d-Trulic.Verification.MutationPolicy.RowState" data-name="rowstate">
 <p><a id="m-Trulic.Verification.MutationPolicy/declarations/union/526f775374617465"></a></p>
@@ -8833,6 +9025,17 @@ none of them can disagree.</p>
 <li><strong><code>NothingDerived</code></strong> — The catalog derived no variant at all, so the run measured its own reach rather than the verify surface (#755).</li>
 </ul>
 </div>
+<div class="decl" id="d-Trulic.Verification.MutationPolicy.ProgressTally" data-name="progresstally">
+<p><a id="m-Trulic.Verification.MutationPolicy/declarations/union/50726f677265737354616c6c79"></a></p>
+<h3><code>ProgressTally</code></h3>
+<p>The column of a running mutation tally a variant's result counts in.</p>
+<ul>
+<li><strong><code>Killed</code></strong> — A row, a runtime defect or a re-discharged proof told the variant apart.</li>
+<li><strong><code>Survived</code></strong> — No row told the variant apart.</li>
+<li><strong><code>Equivalent</code></strong> — Z3 proved the variant equivalent, or sampling found no difference.</li>
+<li><strong><code>Other</code></strong> — Analysis rejected the variant, no row could judge it, or the run lost it. The result says nothing about the rows.</li>
+</ul>
+</div>
 <h2>Enums</h2>
 <div class="decl" id="d-Trulic.Verification.MutationPolicy.EquivalenceSampling" data-name="equivalencesampling">
 <p><a id="m-Trulic.Verification.MutationPolicy/declarations/enum/4571756976616c656e636553616d706c696e67"></a></p>
@@ -8849,8 +9052,8 @@ none of them can disagree.</p>
 </table>
 </div>
 <h2>Module evidence</h2>
-<p><strong>Evidence:</strong> 61 outcomes · 61 by rows · CC 47</p>
-<p><strong>Mutation:</strong> 59 variants · 55 by rows · 4 equivalent (Z3)</p>
+<p><strong>Evidence:</strong> 67 outcomes · 67 by rows · CC 52</p>
+<p><strong>Mutation:</strong> 64 variants · 60 by rows · 4 equivalent (Z3)</p>
 <h2>Trust</h2>
 <p>No trust entries.</p>
 </section>

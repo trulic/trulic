@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading;
 using Spectre.Console;
 using Spectre.Console.Cli;
 using Spectre.Console.Testing;
@@ -49,6 +50,18 @@ internal static class CliCommandHarness
     {
         using (CommandInput.StartIn(directory))
             return RunCapturingStreams<TCommand>(verb, args);
+    }
+
+    /// <summary>
+    /// <see cref="RunCapturingStreamsIn{TCommand}(string, string, string[])"/>
+    /// with the token Ctrl+C cancels in <c>Program.cs</c>.
+    /// </summary>
+    public static (int ExitCode, string Out, string Error) RunCapturingStreamsIn<TCommand>(
+        string directory, string verb, string[] args, CancellationToken cancellationToken)
+        where TCommand : class, ICommand
+    {
+        using (CommandInput.StartIn(directory))
+            return RunCapturingStreams<TCommand>(verb, args, cancellationToken);
     }
 
     /// <summary>
@@ -128,6 +141,15 @@ internal static class CliCommandHarness
     /// </summary>
     public static (int ExitCode, string Out, string Error) RunCapturingStreams<TCommand>(
         string verb, params string[] args)
+        where TCommand : class, ICommand =>
+        RunCapturingStreams<TCommand>(verb, args, CancellationToken.None);
+
+    /// <summary>
+    /// <see cref="RunCapturingStreams{TCommand}(string, string[])"/> with the
+    /// token Ctrl+C cancels in <c>Program.cs</c>.
+    /// </summary>
+    public static (int ExitCode, string Out, string Error) RunCapturingStreams<TCommand>(
+        string verb, string[] args, CancellationToken cancellationToken)
         where TCommand : class, ICommand
     {
         var original = AnsiConsole.Console;
@@ -147,7 +169,7 @@ internal static class CliCommandHarness
             var full = new string[args.Length + 1];
             full[0] = verb;
             Array.Copy(args, 0, full, 1, args.Length);
-            var exit = app.Run(full);
+            var exit = app.Run(full, cancellationToken);
             return (exit, test.Output + stdout, stderr.ToString());
         }
         finally

@@ -1,0 +1,45 @@
+# Module: Trulic.Lsp.ProgressPolicy
+
+## Rationale
+
+> When the language server trusts a running build's mutation progress
+> snapshot. The editor's progress and the "measuring now" hover call the
+> function generated from this module.
+
+**Claims:** verified
+
+## Functions
+
+<a id="/declarations/function/4d75746174696f6e50726f677265737349734c697665"></a>
+
+### `pure MutationProgressIsLive`(processRunning: `Boolean`, secondsSinceUpdate: `Integer`): `Boolean`
+
+Whether a build's mutation progress snapshot still describes a running
+build. The build rewrites it at least every 5 seconds, so a snapshot
+30 seconds old, or one whose process is gone, is left from a build
+that crashed or was killed.
+
+**Rule:** `processRunning && secondsSinceUpdate <= 30`
+
+**Verified behaviors:**
+
+- **process and age** _[verified]_
+  - `(processRunning: true, secondsSinceUpdate: 0)` == true
+  - `(processRunning: true, secondsSinceUpdate: 30)` == true
+  - `(processRunning: true, secondsSinceUpdate: 31)` == false
+  - `(processRunning: false, secondsSinceUpdate: 0)` == false
+
+**Evidence:** no decision · CC 1
+
+**Mutation:** 2 variants · 2 by rows
+
+## Module evidence
+
+**Evidence:** no decision · CC 1
+
+**Mutation:** 2 variants · 2 by rows
+
+## Trust
+
+No trust entries.
+

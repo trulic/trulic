@@ -4,6 +4,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Trulic.Lsp.Handlers;
 using Trulic.Lsp.Refactoring;
 using Trulic.Lsp.Verification;
+using Trulic.Verification.Mutation;
 using LspDiagnostic = OmniSharp.Extensions.LanguageServer.Protocol.Models.Diagnostic;
 using LspRange = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
 
@@ -171,6 +172,44 @@ public sealed class MutationStatusTests : IDisposable
 
         Assert.NotNull(result);
         Assert.Equal(Hover + "**Status:** mutation pending\n", result.Markdown);
+    }
+
+    private void WriteProgress(string target, bool live) =>
+        MutationProgressFile.Write(_root, MutationProgressFile.ForCurrentProcess(
+            DateTimeOffset.UtcNow, "running", 1, 2, 0, [target]) is var snapshot && live
+            ? snapshot
+            : snapshot with { ProcessStarted = snapshot.ProcessStarted.AddSeconds(-1) });
+
+    [Theory]
+    [InlineData(true, true, "mutation measuring now")]
+    [InlineData(true, false, "mutation pending")]
+    [InlineData(false, true, "mutation 1 variants · 1 survivors")]
+    public void TheHover_SaysMeasuringNow_WhileARunningBuildMeasuresAPendingDeclaration(
+        bool rowsChanged, bool buildRunning, string expected)
+    {
+        var workspace = Load();
+        if (rowsChanged)
+            workspace.OpenDocument(_uri, WeakSource.Replace("(10) == 5", "(10) == 5\n    (20) == 5", StringComparison.Ordinal));
+        WriteProgress("Examples.MutationUnderConstrained.ParcelFee", buildRunning);
+
+        var result = HoverProvider.GetHover(workspace, _uri, 4, 6);
+
+        Assert.NotNull(result);
+        Assert.Equal(Hover + $"**Status:** {expected}\n", result.Markdown);
+    }
+
+    [Fact]
+    public void TheHover_SaysMeasuringNow_ForADeclarationWithNoResultYet_AndOnlyForTheOnesTheBuildMeasures()
+    {
+        var workspace = Load(results: null);
+
+        WriteProgress("Examples.MutationUnderConstrained.Other", live: true);
+        var other = HoverProvider.GetHover(workspace, _uri, 4, 6);
+        WriteProgress("Examples.MutationUnderConstrained.ParcelFee", live: true);
+        var measured = HoverProvider.GetHover(workspace, _uri, 4, 6);
+
+        Assert.Equal(Hover.TrimEnd('\n') + "\n", other!.Markdown);
+        Assert.Equal(Hover + "**Status:** mutation measuring now\n", measured!.Markdown);
     }
 
     [Fact]
