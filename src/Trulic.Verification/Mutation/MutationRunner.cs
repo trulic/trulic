@@ -241,12 +241,14 @@ internal sealed class MutationRunner : IMutationRunner
             .ToDictionary(scope => scope.Key, scope => ExternImplSources(scope).Count > 0, StringComparer.Ordinal);
         var keys = new string?[ordered.Count];
         var toRun = new List<int>();
+        progress?.PhaseStarted(MutationPhase.Lookup, pending.Count, cached: 0);
         foreach (var i in pending)
         {
             var p = (Pending)prepared[i];
             keys[i] = hostCode[p.Scope.Key] ? null : cache?.Key(p.Substituted, p.Variant.TargetFqn, p.Selected);
             if (keys[i] is { } key && cache!.TryGet(key, p.Selected) is { } stored) fragments[i] = stored;
             else toRun.Add(i);
+            progress?.Advanced(MutationPhase.Lookup);
         }
 
         // One batch per scope. Batch ids are the slot index plus one: 0 selects the baseline.

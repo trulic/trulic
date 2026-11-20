@@ -11,6 +11,10 @@ internal enum MutationPhase
     /// reaches gets its result here.</summary>
     Prepare,
 
+    /// <summary>Look each prepared variant up in the outcome cache, which
+    /// hashes its module set.</summary>
+    Lookup,
+
     /// <summary>Compile one batch per scope for the variants the outcome
     /// cache does not hold.</summary>
     Compile,

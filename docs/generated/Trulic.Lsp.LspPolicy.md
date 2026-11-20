@@ -91,6 +91,27 @@ closer kinds for those two.
 
 **Mutation:** 12 variants · 12 by rows
 
+### `pure MutationProgressIsLive(processRunning: Boolean, secondsSinceUpdate: Integer): Boolean`
+
+Whether a build's mutation progress snapshot still describes a running
+build. The build rewrites it at least every 5 seconds, so a snapshot
+30 seconds old, or one whose process is gone, is left from a build
+that crashed or was killed.
+
+**Rule:** `processRunning && secondsSinceUpdate <= 30`
+
+**Verified behaviors:**
+
+- **process and age** _[verified]_
+  - `(processRunning: true, secondsSinceUpdate: 0)` == true
+  - `(processRunning: true, secondsSinceUpdate: 30)` == true
+  - `(processRunning: true, secondsSinceUpdate: 31)` == false
+  - `(processRunning: false, secondsSinceUpdate: 0)` == false
+
+**Evidence:** no decision · CC 1
+
+**Mutation:** 2 variants · 2 by rows
+
 ## Unions
 
 <a id="/declarations/union/436f6d706c6574696f6e4b696e64"></a>
@@ -156,9 +177,9 @@ The LSP protocol symbol kinds the outline uses.
 
 ## Module evidence
 
-**Evidence:** 18 outcomes · 18 by rows · CC 18
+**Evidence:** 18 outcomes · 18 by rows · CC 19
 
-**Mutation:** 18 variants · 18 by rows
+**Mutation:** 20 variants · 20 by rows
 
 ## Trust
 

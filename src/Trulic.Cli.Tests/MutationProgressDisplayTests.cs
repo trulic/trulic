@@ -274,6 +274,14 @@ public sealed class MutationProgressDisplayTests : IDisposable
         Assert.DoesNotContain("Mutation: preparing", output, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void EveryPhase_HasItsOwnVerb()
+    {
+        var verbs = Enum.GetValues<MutationPhase>().Select(MutationProgressDisplay.Verb).ToList();
+
+        Assert.Equal(["preparing", "looking up", "compiling", "running", "assessing"], verbs);
+    }
+
     [Theory]
     [InlineData(59, "59s")]
     [InlineData(60, "1m00s")]

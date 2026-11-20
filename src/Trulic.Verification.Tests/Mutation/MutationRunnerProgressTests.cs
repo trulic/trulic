@@ -98,12 +98,14 @@ public sealed class MutationRunnerProgressTests : IDisposable
         Assert.Equal(1, events.Count(e => e.Kind == "planned"));
 
         var phases = events.Where(e => e.Kind == "phase").ToList();
-        Assert.Equal([MutationPhase.Prepare, MutationPhase.Compile, MutationPhase.Execute, MutationPhase.Assess],
+        Assert.Equal([MutationPhase.Prepare, MutationPhase.Lookup, MutationPhase.Compile, MutationPhase.Execute, MutationPhase.Assess],
             phases.Select(p => p.Phase!.Value));
         var prepare = phases[0];
-        var compile = phases[1];
-        var execute = phases[2];
-        var assess = phases[3];
+        var lookup = phases[1];
+        var compile = phases[2];
+        var execute = phases[3];
+        var assess = phases[4];
+        Assert.Equal(assess.Items, lookup.Items);
         Assert.Equal(report.Variants.Count, prepare.Items);
         Assert.Equal(1, compile.Items);
         Assert.Equal(0, execute.Cached);
@@ -129,6 +131,7 @@ public sealed class MutationRunnerProgressTests : IDisposable
             }
         }
         Assert.Equal(prepare.Items, advanced[MutationPhase.Prepare]);
+        Assert.Equal(lookup.Items, advanced[MutationPhase.Lookup]);
         Assert.Equal(compile.Items, advanced[MutationPhase.Compile]);
         Assert.Equal(execute.Items, advanced[MutationPhase.Execute]);
         Assert.Equal(assess.Items, advanced[MutationPhase.Assess]);

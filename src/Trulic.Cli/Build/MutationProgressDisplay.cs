@@ -267,6 +267,7 @@ internal sealed class MutationProgressDisplay
     internal static string Verb(MutationPhase phase) => phase switch
     {
         MutationPhase.Prepare => "preparing",
+        MutationPhase.Lookup => "looking up",
         MutationPhase.Compile => "compiling",
         MutationPhase.Execute => "running",
         MutationPhase.Assess => "assessing",
