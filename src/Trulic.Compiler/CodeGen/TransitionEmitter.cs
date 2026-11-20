@@ -407,30 +407,22 @@ public static class TransitionEmitter
             }
         }
 
-        // A whole record is one state (#744): there is no final one to ask about.
-        if (!trans.WholeRecord)
+        var plan = PlanOf(typeParams, trans);
+        if (plan.IsTerminal)
             EmitIsTerminal(sb, declName, typeParams, declarationTypeParameterNames, fields, trans, stateUnion);
 
-        // The seed `Replay` folds from (#744): the declared `init` state of a
-        // union block, or a shape's `init { … }` record as `Initial`. A field
-        // machine's `init State` is its start node only.
         string? seed = null;
-        if (TransitionOwnership.GeneratesInitial(trans, typeParams) && trans.InitRecord is { } record)
+        if (plan.InitialRecord && trans.InitRecord is { } record)
         {
             seed = "Initial";
             EmitInitial(sb, declName, fields, record);
         }
-        else if (statusField is null && trans.InitState is { } initState)
+        else if (plan.SeedState && trans.InitState is { } initState)
         {
             seed = $"{OwnerSpelling(declName)}.{initState}";
         }
 
-        // `Apply` and `Replay` (#744) close over the declaring type's command
-        // union, so a generic owner keeps only its entries and questions: its
-        // type arguments are the host's to name per call. A block whose
-        // entries overload a name has no one command per entry (probe 839),
-        // so it keeps its entries and questions too.
-        if (TransitionOwnership.GeneratesCommands(trans, typeParams))
+        if (plan.Commands)
         {
             var state = StateOf(declName, fields, statusField);
             var channel = ChannelTypeOf(trans, state.Type);
@@ -439,11 +431,11 @@ public static class TransitionEmitter
             EmitApply(sb, declName, channel, commandType, commands, trans.Capabilities, state);
             if (seed is not null)
                 EmitReplay(sb, declName, channel, commandType, seed, trans.Capabilities);
-            else if (statusField is null && commands.Any(e => e.IsCreation))
+            else if (plan.CommandReplay)
                 EmitReplayFromCreation(sb, declName, channel, commandType, commands, trans.Capabilities);
         }
 
-        if (typeParams.Count == 0)
+        if (plan.Facts)
             foreach (var group in trans.Handles)
             {
                 var target = TransitionOwners.FactTarget((ExpressionEmitter.EmittingModuleName ?? "") + "." + declName, group);
@@ -451,6 +443,81 @@ public static class TransitionEmitter
                 try { EmitFacts(sb, declName, fields, StateOf(declName, fields, statusField), group, seed, stateUnion); }
                 finally { EndOwner(target); }
             }
+    }
+
+    /// <summary>
+    /// What a block emits beside its entries and their <c>Can</c> questions
+    /// (#744). <see cref="EmitBlock"/> emits from it, and TRULIC2104 reads
+    /// <see cref="EmittedBlockMembers"/> built from it, so each condition is
+    /// written once.
+    /// </summary>
+    /// <param name="IsTerminal">A whole record is one state, with no final one to ask about.</param>
+    /// <param name="InitialRecord">The block seeds a record, <c>Initial</c>.</param>
+    /// <param name="SeedState">The block's declared <c>init</c> state seeds <c>Replay</c>; a field
+    /// machine's <c>init State</c> is its start node only.</param>
+    /// <param name="Commands">The block generates its <c>Command</c> union, <c>Apply</c> and
+    /// <c>Replay</c>: not for a generic owner, whose type arguments are the host's to name per call,
+    /// nor for entries that overload a name, which have no one command each (probe 839).</param>
+    /// <param name="CommandReplay"><c>Replay(commands)</c>: from a seed, or from a creation entry.</param>
+    /// <param name="Facts">Each group of facts emits <c>Apply(state, fact)</c> and
+    /// <c>Replay(state, facts)</c>, whether or not the block generates commands.</param>
+    internal sealed record BlockPlan(
+        bool IsTerminal, bool InitialRecord, bool SeedState, bool Commands, bool CommandReplay, bool Facts);
+
+    internal static BlockPlan PlanOf(IReadOnlyList<string> typeParams, TransitionsBlock block)
+    {
+        var initialRecord = TransitionOwnership.GeneratesInitial(block, typeParams) && block.InitRecord is not null;
+        var seedState = !initialRecord && block.TargetField is null && block.InitState is not null;
+        var commands = TransitionOwnership.GeneratesCommands(block, typeParams);
+        return new BlockPlan(
+            IsTerminal: !block.WholeRecord,
+            InitialRecord: initialRecord,
+            SeedState: seedState,
+            Commands: commands,
+            CommandReplay: commands
+                && (initialRecord || seedState || (block.TargetField is null && block.Entries.Any(e => e.IsCreation))),
+            Facts: typeParams.Count == 0 && block.Handles.Count > 0);
+    }
+
+    /// <summary>
+    /// The members a block emits beside its entries, each with what it is: the
+    /// class its entries sit in, <c>IsTerminal</c>, <c>Initial</c>, the
+    /// facts' and the commands' <c>Apply</c> and <c>Replay</c>, <c>Command</c>,
+    /// and each entry's <c>Can</c> question (<see cref="PlanOf"/>). A
+    /// transition may not take one of these names (TRULIC2104).
+    /// </summary>
+    internal static IReadOnlyDictionary<string, string> EmittedBlockMembers(
+        string declName, IReadOnlyList<string> typeParams, TransitionsBlock block)
+    {
+        var plan = PlanOf(typeParams, block);
+        var members = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            // A method named as its class is CS0542 (#1241).
+            [declName + "Transitions"] = $"the generated class `{declName}Transitions` its entries sit in",
+        };
+        if (plan.IsTerminal)
+            members["IsTerminal"] = "`IsTerminal(state)`";
+        if (plan.InitialRecord)
+            members["Initial"] = "`Initial`, the record its `init` seeds";
+        if (plan.Facts)
+        {
+            members["Apply"] = "`Apply(state, fact)`";
+            members["Replay"] = "`Replay(state, facts)`";
+        }
+        if (plan.Commands)
+        {
+            members["Apply"] = "`Apply(state, command)`";
+            members[CommandUnion] = "the nested `Command` union";
+        }
+        if (plan.CommandReplay)
+            members["Replay"] = "`Replay(commands)`";
+        foreach (var entry in block.Entries)
+        {
+            var question = CanName(entry.Name);
+            if (!members.ContainsKey(question))
+                members[question] = $"`{question}`, the question of `{entry.Name}`";
+        }
+        return members;
     }
 
     /// <summary><c>Initial</c> (#744): the record a block's <c>init { … }</c> seeds.</summary>
