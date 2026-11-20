@@ -4,4 +4,4 @@ error[TRULIC2093]: operator `==` mixes distinct constrained aliases `UserId` and
 7 | { return a == b; }
   |          ^
   |
-help: unwrap both operands explicitly (`.Value`) if the underlying values are really meant to be compared
+help: unwrap every alias layer on both operands before comparing the underlying values

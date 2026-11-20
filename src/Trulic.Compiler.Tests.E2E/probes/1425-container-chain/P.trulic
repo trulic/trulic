@@ -1,0 +1,8 @@
+module P
+type UserId: Integer check value > 0 rejects NotPositive
+type SubUserId: UserId check value < 100 rejects TooBig
+type OrderId: Integer
+type Users: List<UserId>
+pure Equal(users: Users, others: List<SubUserId>): Boolean
+verify "e" { ([5], [5]) == true }
+{ return users == others; }

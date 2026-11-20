@@ -3586,7 +3586,7 @@ internal sealed class ModuleAnalysis
             }
             if (next is null)
                 return false;
-            if (next.Identity == candidate.Identity)
+            if (SameType(next, candidate))
                 return true;
             current = next;
         }
