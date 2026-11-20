@@ -84,6 +84,8 @@ internal static class DiagnosticOutput
 
         AnsiConsole.MarkupLine(
             $"  [{color}]{prefix} {diagnostic.Code}[/]{location}: {Markup.Escape(diagnostic.Message)}");
+        if (Output.GitHubActions.Current is not null)
+            Output.CliOutput.WriteUnwrapped(AnsiConsole.Console, Output.GitHubActions.Annotation(diagnostic, sourceFile));
     }
 
     // NO_COLOR (https://no-color.org/) disables color by its mere presence,

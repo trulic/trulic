@@ -1,3 +1,4 @@
+using System.Globalization;
 using Spectre.Console;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
@@ -8,6 +9,7 @@ using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Docs;
 using Trulic.Verification;
 using Trulic.Verification.Mutation;
+using Trulic.Cli.Output;
 using MutationPolicyAdapter = Trulic.Verification.Mutation.MutationOutcomePolicy;
 
 namespace Trulic.Cli.Build;
@@ -23,7 +25,8 @@ internal static class MutationGate
         bool updateBaseline,
         bool hasErrorDiagnostics,
         bool hasFailingStates,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool verbose = false)
     {
         var baselinePath = Path.Combine(system.Directory, BaselineFileName);
 
@@ -102,13 +105,24 @@ internal static class MutationGate
                 storedCatalog == MutationRatchet.CatalogVersion,
                 !MutationRatchet.IsChanged(target, current, stored), hasCurrent, complete);
         }
+        var reused = current.Keys.Where(target => !baseline.SkippedDeclarations.Contains(target) && !Changed(target)).ToList();
+        var tally = new MutationProgressTally(TimeProvider.System);
+        var github = GitHubActions.Current;
+        var display = new MutationProgressDisplay(
+            AnsiConsole.Console, tally, TimeProvider.System,
+            CliPolicy.CliPolicyFunctions.ProgressStyleOf(
+                Console.IsOutputRedirected, AnsiConsole.Console.Profile.Capabilities.Interactive),
+            verbose, github, system.Directory,
+            new MutationReuse(reused.Sum(target => currentMeasurements[target].Details!.Count), reused.Count),
+            survivor => $"  survived {survivor.Variant.TargetFqn}: {RenderedEdit(survivor.Variant)}"
+                + At(SourceFileOf(system.Directory, baseline, survivor.Variant.TargetFqn), survivor.Variant));
         using var runner = new MutationRunner();
-        var report = runner.Run(baseline, new MutationRunOptions
+        var report = display.Run(() => runner.Run(baseline, new MutationRunOptions
         {
             IncludeProofTier = true, CheckEquivalence = true,
             MaxDegreeOfParallelism = Environment.ProcessorCount,
-            CacheRoot = system.Directory, TargetFilter = Changed,
-        }, cancellationToken);
+            CacheRoot = system.Directory, TargetFilter = Changed, Progress = tally,
+        }, cancellationToken));
         var identities = MutationRatchet.Identities(report.Variants.Select(result => result.Variant));
         var measured = report.Variants.GroupBy(result => result.Variant.TargetFqn, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => (IReadOnlyList<DocMutationVariant>)group.Select(result =>
@@ -215,7 +229,55 @@ internal static class MutationGate
         };
         AnsiConsole.MarkupLine($"Mutation: {report.Variants.Count} variant(s) from {declarations} changed declaration(s) with variants{comparison}, "
             + $"{all.Count(variant => variant.Verdict == DocMutationVerdict.Indistinguishable)} survivor(s){skipped}.");
+        github?.AppendStepSummary(StepSummary(all, report.Variants.Count, declarations, reused.Count, diagnostics,
+            variant => (Locate(variant), SourceFileOf(system.Directory, baseline, variant.Subject)), display.Slowest()));
         return new MutationGateResult(errors, evidence);
+    }
+
+    /// <summary>The job summary section: every verdict this build holds,
+    /// measured or reused, then the survivors and the slowest declarations.</summary>
+    internal static string StepSummary(
+        IReadOnlyList<DocMutationVariant> all,
+        int measuredVariants,
+        int measuredDeclarations,
+        int reusedDeclarations,
+        IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), Diagnostic> diagnostics,
+        Func<DocMutationVariant, (MutationVariant Site, string? SourceFile)> locate,
+        IReadOnlyList<(string Target, TimeSpan Spent, int Variants)> slowest)
+    {
+        var counts = DocMutationCounts.Of(all);
+        var text = new System.Text.StringBuilder();
+        text.Append("### Mutation analysis\n\n");
+        text.Append(CultureInfo.InvariantCulture, $"Measured {measuredVariants} variant(s) in {measuredDeclarations} changed declaration(s); reused {reusedDeclarations} unchanged declaration(s).\n\n");
+        text.Append("| Verdict | Variants |\n| --- | ---: |\n");
+        foreach (var (label, count) in new[]
+        {
+            ("Told apart by a row", counts.ByRow), ("Told apart by a defect", counts.ByDefect),
+            ("Rejected by analysis", counts.ByAnalysis), ("Told apart by a proof", counts.ByProof),
+            ("Equivalent (Z3)", counts.EquivalentZ3), ("Equivalent (sampled)", counts.EquivalentSampled),
+            ("Survived", counts.Survivors), ("No independent oracle", counts.NoIndependentOracle),
+            ("Unassessed", counts.Unassessed), ("Total", counts.Variants),
+        })
+            text.Append(CultureInfo.InvariantCulture, $"| {label} | {count} |\n");
+        var survivors = all.Where(variant => variant.Verdict == DocMutationVerdict.Indistinguishable).ToList();
+        if (survivors.Count > 0)
+        {
+            text.Append("\n**Survivors**\n\n");
+            foreach (var survivor in survivors)
+            {
+                var (site, file) = locate(survivor);
+                var code = diagnostics.TryGetValue((survivor.Subject, survivor.Op, survivor.Edit, survivor.Occurrence), out var diagnostic)
+                    ? $" ({diagnostic.Code} {diagnostic.Severity.ToString().ToLowerInvariant()})" : "";
+                text.Append(CultureInfo.InvariantCulture, $"- `{survivor.Subject}`{At(file, site)}: {RenderedEdit(site)}{code}\n");
+            }
+        }
+        if (slowest.Count > 0)
+        {
+            text.Append("\n**Slowest declarations**\n\n");
+            foreach (var (target, spent, variants) in slowest)
+                text.Append(CultureInfo.InvariantCulture, $"- {MutationProgressDisplay.Duration(spent)} `{target}`, {variants} variant(s)\n");
+        }
+        return text.Append('\n').ToString();
     }
 
     private static string Guidance(DocMutationVariant variant, MutationVariant site)
@@ -254,6 +316,9 @@ internal static class MutationGate
             ? RefusalGuidance(variant, site)
             : " The equivalence check does not decide this kind of declaration. Add a verify row that pins the edited behavior.";
     }
+
+    private static string At(string? sourceFile, MutationVariant site) =>
+        DiagnosticOutput.Position(sourceFile, site.Location.Line, site.Location.Column) is { Length: > 0 } position ? " " + position : "";
 
     private static string RenderedEdit(MutationVariant variant) =>
         variant.Op == MutationOp.CheckOperandDrop

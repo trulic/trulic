@@ -1,0 +1,166 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Trulic.Compiler.Analysis.Mutation;
+using Trulic.Verification.Mutation;
+using Xunit;
+
+namespace Trulic.Verification.Tests.Mutation;
+
+/// <summary>
+/// What <see cref="MutationRunOptions.Progress"/> receives: the plan before
+/// any work, each phase with its item count, one advance per item inside its
+/// phase, and one result per variant that is the result the report holds.
+/// </summary>
+public sealed class MutationRunnerProgressTests : IDisposable
+{
+    private readonly string _tempDir = Path.Combine(Path.GetTempPath(), "trulic-mutprogress-" + Guid.NewGuid().ToString("N"));
+
+    public MutationRunnerProgressTests() => Directory.CreateDirectory(_tempDir);
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_tempDir, recursive: true); }
+        catch (IOException) { /* best-effort */ }
+        catch (UnauthorizedAccessException) { /* best-effort */ }
+    }
+
+    /// <summary>TRULIC3005 off, so the branch that no row reaches derives
+    /// variants. Those get their result while the run prepares them; the
+    /// other variants run.</summary>
+    private static readonly Trulic.Compiler.Config.TrulicProjectConfig UntakenOutcomesOff = new(
+        new Dictionary<string, string>(),
+        new Dictionary<string, Trulic.Compiler.Config.ConfigSeverityOverride>
+        {
+            ["TRULIC3005"] = Trulic.Compiler.Config.ConfigSeverityOverride.None,
+        });
+
+    private MutationBaseline Baseline()
+    {
+        var path = Path.Combine(_tempDir, "grade.trulic");
+        File.WriteAllText(path, """
+            module Probe.MutationProgress
+
+            pure Grade(n: Integer): Integer
+              verify "graded" {
+                (5) == 0
+                (20) == 1
+              }
+            {
+              if (n > 100) {
+                return n - 100;
+              }
+              return if (n < 10) { 0 } else { 1 };
+            }
+            """);
+        var result = MutationBaseline.Run(new[] { path }, UntakenOutcomesOff);
+        Assert.True(result.IsOk, result.IsError ? result.Error.ToString() : "");
+        return result.Value;
+    }
+
+    private sealed record Event(string Kind, MutationPhase? Phase = null, int Items = 0, int Cached = 0,
+        MutationVariantResult? Result = null, IReadOnlyList<MutationVariant>? Variants = null);
+
+    private sealed class Recorder : IMutationProgress
+    {
+        public ConcurrentQueue<Event> Events { get; } = new();
+
+        public void Planned(IReadOnlyList<MutationVariant> variants) => Events.Enqueue(new Event("planned", Variants: variants));
+
+        public void PhaseStarted(MutationPhase phase, int items, int cached) =>
+            Events.Enqueue(new Event("phase", phase, items, cached));
+
+        public void Advanced(MutationPhase phase) => Events.Enqueue(new Event("advanced", phase));
+
+        public void Assessed(MutationVariantResult result, TimeSpan spent)
+        {
+            Assert.True(spent >= TimeSpan.Zero);
+            Events.Enqueue(new Event("assessed", Result: result));
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    public void TheRunReportsItsPlanPhasesAndEveryResult_InPhaseOrder(int degree)
+    {
+        var baseline = Baseline();
+        var recorder = new Recorder();
+        using var runner = new MutationRunner();
+
+        var report = runner.Run(baseline, new MutationRunOptions { MaxDegreeOfParallelism = degree, Progress = recorder });
+
+        var events = recorder.Events.ToList();
+        Assert.Equal("planned", events[0].Kind);
+        Assert.Equal(report.Variants.Select(v => v.Variant), events[0].Variants!);
+        Assert.Equal(1, events.Count(e => e.Kind == "planned"));
+
+        var phases = events.Where(e => e.Kind == "phase").ToList();
+        Assert.Equal([MutationPhase.Prepare, MutationPhase.Compile, MutationPhase.Execute, MutationPhase.Assess],
+            phases.Select(p => p.Phase!.Value));
+        var prepare = phases[0];
+        var compile = phases[1];
+        var execute = phases[2];
+        var assess = phases[3];
+        Assert.Equal(report.Variants.Count, prepare.Items);
+        Assert.Equal(1, compile.Items);
+        Assert.Equal(0, execute.Cached);
+        Assert.Equal(assess.Items, execute.Items + execute.Cached);
+
+        // Every advance falls inside its own phase, and each phase advances once per item.
+        MutationPhase? current = null;
+        var advanced = new Dictionary<MutationPhase, int>();
+        var assessedIn = new Dictionary<MutationPhase, int>();
+        foreach (var e in events.Skip(1))
+        {
+            switch (e.Kind)
+            {
+                case "phase": current = e.Phase; break;
+                case "advanced":
+                    Assert.Equal(current, e.Phase);
+                    advanced[e.Phase!.Value] = advanced.GetValueOrDefault(e.Phase!.Value) + 1;
+                    break;
+                case "assessed":
+                    assessedIn[current!.Value] = assessedIn.GetValueOrDefault(current!.Value) + 1;
+                    break;
+                default: throw new InvalidOperationException(e.Kind);
+            }
+        }
+        Assert.Equal(prepare.Items, advanced[MutationPhase.Prepare]);
+        Assert.Equal(compile.Items, advanced[MutationPhase.Compile]);
+        Assert.Equal(execute.Items, advanced[MutationPhase.Execute]);
+        Assert.Equal(assess.Items, advanced[MutationPhase.Assess]);
+        Assert.Equal(2, assessedIn.Count);
+        Assert.Equal(prepare.Items - assess.Items, assessedIn[MutationPhase.Prepare]);
+        Assert.Equal(assess.Items, assessedIn[MutationPhase.Assess]);
+        Assert.True(assessedIn[MutationPhase.Prepare] > 0, "the fixture needs a variant that no row reaches");
+        Assert.True(assess.Items > 0, "the fixture needs a variant that runs");
+
+        // One result per variant, and it is the result the report holds.
+        var assessed = events.Where(e => e.Kind == "assessed").Select(e => e.Result!).ToList();
+        Assert.Equal(report.Variants.Count, assessed.Count);
+        Assert.All(report.Variants, v => Assert.Contains(assessed, a => ReferenceEquals(a, v)));
+    }
+
+    [Fact]
+    public void ACachedVariant_CountsAsCached_AndTheExecutePhaseDoesNotRunIt()
+    {
+        var baseline = Baseline();
+        using var runner = new MutationRunner();
+        runner.Run(baseline, new MutationRunOptions { CacheRoot = _tempDir });
+        var recorder = new Recorder();
+
+        runner.Run(baseline, new MutationRunOptions { CacheRoot = _tempDir, Progress = recorder });
+
+        var phases = recorder.Events.Where(e => e.Kind == "phase").ToList();
+        var execute = Assert.Single(phases, p => p.Phase == MutationPhase.Execute);
+        var assess = Assert.Single(phases, p => p.Phase == MutationPhase.Assess);
+        Assert.Equal(0, execute.Items);
+        Assert.Equal(assess.Items, execute.Cached);
+        Assert.True(execute.Cached > 0);
+        Assert.Equal(0, recorder.Events.Count(e => e.Kind == "advanced" && e.Phase == MutationPhase.Execute));
+        Assert.Equal(0, Assert.Single(phases, p => p.Phase == MutationPhase.Compile).Items);
+    }
+}

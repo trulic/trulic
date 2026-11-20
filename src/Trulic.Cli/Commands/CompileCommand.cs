@@ -54,8 +54,25 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         return new Restore(() => SkipClaimsOverride.Value = previous);
     }
 
+    /// <summary>The exit code of a build that Ctrl+C cancelled: 128 + SIGINT,
+    /// as a shell reports a process that SIGINT ended.</summary>
+    public const int CancelledExitCode = 130;
+
     protected override async Task<int> ExecuteAsync(
         CommandContext context, Settings settings, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await BuildAsync(settings, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            AnsiConsole.MarkupLine("[yellow]Build cancelled.[/]");
+            return CancelledExitCode;
+        }
+    }
+
+    private static async Task<int> BuildAsync(Settings settings, CancellationToken cancellationToken)
     {
         // The command line is checked before the tree is read, so a bad
         // option reports itself and writes no report.
@@ -249,7 +266,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             ? MutationGate.Run(system, run, settings.UpdateBaseline,
                 hasErrorDiagnostics: errors > untaken,
                 hasFailingStates: stateExit != 0 || untaken > 0,
-                cancellationToken)
+                cancellationToken, settings.Verbose)
             : new MutationGateResult(0, null);
         errors += mutation.Errors;
 
