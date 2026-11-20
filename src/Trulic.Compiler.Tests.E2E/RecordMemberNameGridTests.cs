@@ -81,24 +81,6 @@ public sealed class RecordMemberNameGridTests
         ["transition without a parameter"] = ["Apply", "Replay"],
     };
 
-    /// <summary>
-    /// The names analysis accepts although the emitted member hides one that
-    /// <c>object</c> gives its class (CS0108), which fails a host that treats
-    /// warnings as errors. D68 refuses these names for a case of a union or an
-    /// error; for these positions the rule is open (plan #1374, BC round 1,
-    /// R3), and each listed cell is checked to fail, so a fix shows here.
-    /// </summary>
-    private static readonly Dictionary<string, string[]> HostWarnings = new(StringComparer.Ordinal)
-    {
-        ["transition with a parameter"] = ["GetType", "MemberwiseClone", "ReferenceEquals"],
-        ["transition without a parameter"] = ["GetType", "MemberwiseClone", "ReferenceEquals"],
-        ["example"] = ["GetType", "MemberwiseClone", "ReferenceEquals"],
-        ["generic example"] = ["Equals", "GetHashCode", "GetType", "MemberwiseClone", "ReferenceEquals", "ToString"],
-        ["shape inline rejection"] = ["GetType", "MemberwiseClone", "ReferenceEquals"],
-        ["alias inline rejection"] = ["GetType", "MemberwiseClone", "ReferenceEquals"],
-        ["generic shape inline rejection"] = ["GetType", "MemberwiseClone", "ReferenceEquals"],
-    };
-
     /// <summary>The names and the refused cells of each position, so a member
     /// an emitter adds or drops changes a count here.</summary>
     private static readonly Dictionary<string, (int Names, int Refused)> Counts = new(StringComparer.Ordinal)
@@ -109,17 +91,17 @@ public sealed class RecordMemberNameGridTests
         ["error case without a payload"] = (13, 10),
         ["type union case"] = (54, 12),
         ["type union case without a payload"] = (54, 15),
-        ["transition with a parameter"] = (54, 10),
-        ["transition without a parameter"] = (56, 9),
+        ["transition with a parameter"] = (54, 13),
+        ["transition without a parameter"] = (56, 12),
         ["shape field"] = (48, 13),
         ["generic shape field"] = (52, 13),
         ["case field"] = (50, 10),
         ["transition parameter"] = (54, 10),
-        ["example"] = (48, 10),
-        ["generic example"] = (52, 0),
-        ["shape inline rejection"] = (54, 14),
-        ["alias inline rejection"] = (56, 18),
-        ["generic shape inline rejection"] = (57, 8),
+        ["example"] = (48, 13),
+        ["generic example"] = (52, 6),
+        ["shape inline rejection"] = (54, 17),
+        ["alias inline rejection"] = (56, 21),
+        ["generic shape inline rejection"] = (57, 11),
     };
 
     public static TheoryData<string> PositionIds() => new(Positions.Select(p => p.Id));
@@ -159,20 +141,9 @@ public sealed class RecordMemberNameGridTests
                 refused.Add((index + 1, source));
         }
 
-        var warned = HostWarnings.GetValueOrDefault(id) ?? [];
         var acceptedRun = Compile(accepted);
-        foreach (var (index, _) in accepted)
-        {
-            var name = names[index - 1];
-            var fails = acceptedRun.Failed.TryGetValue(index, out var why);
-            if (warned.Contains(name))
-            {
-                if (!fails || !why!.StartsWith("CS0108", StringComparison.Ordinal))
-                    failures.Add($"{name}: listed as a host warning, but its C# {(fails ? "fails otherwise: " + why : "compiles")}");
-            }
-            else if (fails)
-                failures.Add($"{name}: analysis accepts it, and the host fails: {why}");
-        }
+        foreach (var (index, _) in accepted.Where(cell => acceptedRun.Failed.ContainsKey(cell.Index)))
+            failures.Add($"{names[index - 1]}: analysis accepts it, and the host fails: {acceptedRun.Failed[index]}");
         var refusedRun = Compile(refused);
         foreach (var (index, _) in refused.Where(cell => !refusedRun.Failed.ContainsKey(cell.Index)))
             failures.Add($"{names[index - 1]}: refused, but its C# compiles past analysis");
@@ -361,6 +332,8 @@ public sealed class RecordMemberNameGridTests
     [InlineData("decorating", "Replay", "free")]
     [InlineData("decorating", "Command", "fails")]
     [InlineData("whole record", "IsTerminal", "free")]
+    [InlineData("generic", "GetType", "free")]
+    [InlineData("overloaded", "ToString", "free")]
     [InlineData("overloaded", "IsTerminal", "held")]
     public void ATransitionNamedLikeABlockMember_IsRefusedExactlyWhereTheBlockEmitsIt(string block, string name, string outcome)
     {

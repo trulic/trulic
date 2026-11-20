@@ -213,14 +213,14 @@ public sealed class GeneratedMemberNameGridTests
         [("alias", "own")] = (25, 8),
         [("shape", "own")] = (27, 10),
         [("entity", "own")] = (28, 10),
-        [("alias", "variant")] = (24, 6),
-        [("shape", "variant")] = (26, 9),
-        [("entity", "variant")] = (27, 9),
+        [("alias", "variant")] = (24, 4),
+        [("shape", "variant")] = (26, 7),
+        [("entity", "variant")] = (27, 7),
         [("shape", "field")] = (25, 8),
         [("entity", "field")] = (25, 8),
-        [("shape", "example")] = (27, 10),
-        [("entity", "example")] = (28, 10),
-        [("shape with a block", "example")] = (19, 7),
+        [("shape", "example")] = (27, 8),
+        [("entity", "example")] = (28, 8),
+        [("shape with a block", "example")] = (19, 5),
     };
 
     /// <summary>
@@ -272,8 +272,13 @@ public sealed class GeneratedMemberNameGridTests
         ["Message", "Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract"];
 
     /// <summary>The members of <c>object</c> a field of a record may not take
-    /// (§2.3). An example of one of these names compiles.</summary>
+    /// (§2.3): its positional parameter binds to the member.</summary>
     private static readonly string[] ObjectReserved = ["GetType", "MemberwiseClone", "ReferenceEquals"];
+
+    /// <summary>The members of <c>object</c> a static member or a nested
+    /// record of the same name hides (CS0108): an example or an inline
+    /// rejection may not take one (§2.3, D69).</summary>
+    private static readonly string[] ObjectHidden = ["Equals", "GetHashCode", "ToString", "GetType", "MemberwiseClone", "ReferenceEquals"];
 
     /// <summary>
     /// The refusal of a member the declaration names after another member of
@@ -291,20 +296,22 @@ public sealed class GeneratedMemberNameGridTests
         // The block puts the nested `Command` union on the record beside its
         // field `Q`; its other members sit on the transitions class.
         if (host == "shape with a block")
-            return OwnNameRefusals["shape"].Append("Q").Append("Command").Contains(name) ? "TRULIC2169" : null;
+            return OwnNameRefusals["shape"].Append("Q").Append("Command").Contains(name)
+                || (use == "example" && ObjectHidden.Contains(name)) ? "TRULIC2169" : null;
         var fields = host == "entity" ? new[] { "Id", "K", "T" } : ["K", "T"];
         return use switch
         {
             "variant" when host == "alias" =>
-                OwnNameRefusals["type"].Concat(NestedTypes).Concat(RejectionRecordMembers).Contains(name) ? "TRULIC2003" : null,
+                OwnNameRefusals["type"].Concat(NestedTypes).Concat(RejectionRecordMembers).Concat(ObjectHidden)
+                    .Contains(name) ? "TRULIC2003" : null,
             "variant" =>
-                OwnNameRefusals[host].Concat(NestedTypes).Concat(RejectionRecordMembers).Concat(fields)
+                OwnNameRefusals[host].Concat(NestedTypes).Concat(RejectionRecordMembers).Concat(fields).Concat(ObjectHidden)
                     .Append("One").Contains(name) ? "TRULIC2003" : null,
             _ when name == "Low" => "TRULIC2003",
             "field" when name == "One" => "TRULIC2169",
             "field" => OwnNameRefusals[host].Concat(ObjectReserved).Concat(NestedTypes).Contains(name) ? "TRULIC2169" : null,
             _ when name == "One" => "TRULIC2003",
-            _ => OwnNameRefusals[host].Concat(NestedTypes).Concat(fields).Contains(name) ? "TRULIC2169" : null,
+            _ => OwnNameRefusals[host].Concat(NestedTypes).Concat(fields).Concat(ObjectHidden).Contains(name) ? "TRULIC2169" : null,
         };
     }
 
@@ -1755,13 +1762,15 @@ public sealed class GeneratedMemberNameGridTests
     /// <summary>
     /// A generic shape's examples live on its non-generic companion class,
     /// with its rejections, so an example there may take the name of a field
-    /// or of a member the record declares, and not the shape's own name or a
-    /// nested type its checks generate (TRULIC2169).
+    /// or of a member only the generic record declares, and not the shape's
+    /// own name, a nested type its checks generate, or a member of
+    /// <c>object</c> its static member would hide (TRULIC2169, D69).
     /// </summary>
     [Theory]
     [InlineData("K", null)]
     [InlineData("Parse", null)]
-    [InlineData("Equals", null)]
+    [InlineData("Equals", "TRULIC2169")]
+    [InlineData("GetType", "TRULIC2169")]
     [InlineData("Box", "TRULIC2169")]
     [InlineData("Rejection", "TRULIC2169")]
     [InlineData("Variants", "TRULIC2169")]
@@ -1862,7 +1871,7 @@ public sealed class GeneratedMemberNameGridTests
         var names = MemberNames(controlRun.Assembly!, control.Module, ["Box", "Box`1"])
             .Where(name => name != ControlName && !template.Contains(name) && !name.Contains('`'))
             .ToList();
-        string[] refused = [.. NestedTypes, .. RejectionRecordMembers, "One"];
+        string[] refused = [.. NestedTypes, .. RejectionRecordMembers, .. ObjectHidden, "One"];
 
         var failures = new List<string>();
         var legal = new List<CellSource>();
@@ -1905,8 +1914,8 @@ public sealed class GeneratedMemberNameGridTests
     /// <summary>The names and legal cells of each generic record kind.</summary>
     private static readonly Dictionary<string, (int Names, int Legal)> GenericRecordCounts = new(StringComparer.Ordinal)
     {
-        ["shape"] = (26, 16),
-        ["entity"] = (27, 17),
+        ["shape"] = (26, 14),
+        ["entity"] = (27, 15),
     };
 
     /// <summary>A generic shape or entity whose check names the inline
@@ -2090,7 +2099,8 @@ public sealed class GeneratedMemberNameGridTests
             "GeneratedMemberName_" + Guid.NewGuid().ToString("N"),
             trees,
             RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+                .WithSpecificDiagnosticOptions([new("CS0108", ReportDiagnostic.Error)]));
         using var stream = new MemoryStream();
         var result = compilation.Emit(stream);
         if (!result.Success)
