@@ -312,8 +312,8 @@ internal static class PayloadCaseGrid
     {
         if (Unresolved(cell) is { } refusal)
             return [refusal];
-        // A case value names a visible owner (D67, #1374): in the same-name mode
-        // the owner is visible only as the union the slot's alias renames.
+        // A case value names a visible owner. In the same-name mode the owner
+        // is visible only as the union the slot's alias renames (#1374).
         IReadOnlyList<(string, int, string)> hidden = cell.Hidden && cell.Spelling == "owner" && cell.Positional
             ? [("TRULIC2002", 0, $"Qualified name '{cell.Owner}.{cell.Case}' is not defined: '{cell.Owner}' is not "
                 + $"visible here; it is the union the imported alias '{cell.SlotType}' renames. Write "
@@ -504,11 +504,9 @@ internal static class PayloadCaseGrid
         // A bare call with no slot names a visible case or nothing.
         if (cell.Positional && cell.Hidden && bare && unslotted)
             return ("TRULIC2002", 0, $"Function '{cell.Case}' is not defined");
-        // A case through a hidden owner names nothing (D67): a brace anywhere,
-        // and a call no slot types, which the typing pass binds to no union,
-        // so no one alias renames it and the message names none (finding F8
-        // gave the brace TRULIC2157). A call at a slot is bound to the slot's
-        // union, and Expected adds its TRULIC2002 beside the payload's errors.
+        // A case through a hidden owner names nothing: a brace anywhere, and a
+        // call no slot types. A call at a slot is bound to the slot's union, and
+        // Expected adds its TRULIC2002 beside the payload's errors.
         if (cell.Hidden && cell.Spelling == "owner" && (!cell.Positional || unslotted))
             return ("TRULIC2002", 0, $"Qualified name '{cell.Owner}.{cell.Case}' is not defined: '{cell.Owner}' names "
                 + "no binding, field, type, function, variant, or import visible here");

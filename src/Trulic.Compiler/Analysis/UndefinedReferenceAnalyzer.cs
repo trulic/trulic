@@ -662,9 +662,8 @@ public static class UndefinedReferenceAnalyzer
             // `SA` that the consumer's import list has no vote on (#639) — the
             // emitted file resolves it through the `using` for the declaring
             // module, so a pattern or example path rooted at `Status` compiles.
-            // A case VALUE is the exception (`RefuseHiddenBaseCase`, D67): it is
-            // spelled through the visible alias, `SA.Draft`, as the
-            // `620-selective-alias-hidden-base` probe does.
+            // A case value is spelled through the visible alias, `SA.Draft`, as
+            // the `620-selective-alias-hidden-base` probe does.
             //
             // Deliberately NOT a chain walk of its own — the chain's END comes
             // from the alias OWNER (`VariantDomains.DomainThroughAliases`),
@@ -1421,7 +1420,7 @@ public static class UndefinedReferenceAnalyzer
         IReadOnlyList<string> parts, SourceLocation location, AstNode typed, Context context, bool construct)
     {
         var head = parts[0];
-        if (!(parts.Count == 2 || parts.Count == 3 && parts[1] == "Variants")
+        if (!string.Equals(Binding.ExpressionTypes.QualifiedOwner(parts), head, StringComparison.Ordinal)
             || context.IsTypeName(head)
             || context.IsFunction(head)
             || context.VariantNames.Contains(head)

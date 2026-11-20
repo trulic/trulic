@@ -34,5 +34,5 @@ pure Weigh(s: SA, n: Integer): Integer
   };
 }
 
-// The row spells the case through the visible alias, `SA.Draft`: since D67
-// (#1374) `Status.Draft` names nothing here (TRULIC2002).
+// The row spells the case through the visible alias, `SA.Draft`, because
+// `Status.Draft` names nothing here (TRULIC2002, #1374).

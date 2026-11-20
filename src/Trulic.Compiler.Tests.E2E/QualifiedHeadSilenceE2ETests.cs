@@ -237,7 +237,7 @@ public class QualifiedHeadSilenceE2ETests
     /// the alias owner's walk, which continues in the declaring module's scope
     /// (#620). A case VALUE is spelled through the visible alias,
     /// `Public.Draft`: `Status` is not visible here, so `Status.Draft` names
-    /// nothing (TRULIC2002, D67), as the `620-selective-alias-hidden-base`
+    /// nothing (TRULIC2002), as the `620-selective-alias-hidden-base`
     /// probe now spells it for the one-hop shape.
     /// </summary>
     private const string HiddenChainLib = """

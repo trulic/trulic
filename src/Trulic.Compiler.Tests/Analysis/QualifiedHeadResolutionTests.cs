@@ -288,7 +288,7 @@ public class QualifiedHeadResolutionTests
     /// the alias OWNER's walk, which continues in the DECLARING module's scope
     /// (#620). The one-hop shape is the `620-selective-alias-hidden-base`
     /// probe; this is its two-hop escalation (`636-hidden-alias-chain-head`).
-    /// A case VALUE is the exception (D67): `Status` is not visible here, so
+    /// A case value is the exception: `Status` is not visible here, so
     /// `Status.Draft` in a row names nothing, and the message names the
     /// visible alias to write instead.
     /// </summary>

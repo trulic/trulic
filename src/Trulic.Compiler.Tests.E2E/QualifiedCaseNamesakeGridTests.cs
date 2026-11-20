@@ -172,7 +172,7 @@ public class QualifiedCaseNamesakeGridTests
     /// TRULIC2115 beside it. With no local type it names nothing where no
     /// import makes <c>Status</c> itself visible, also where only the alias
     /// <c>LStatus</c> over it is, and also beside an unrelated field named
-    /// <c>Status</c> (D67): TRULIC2002. Every other cell runs the ten rows of
+    /// <c>Status</c>: TRULIC2002. Every other cell runs the ten rows of
     /// the three modules.
     /// </summary>
     private static string Expected(string app, string namesake, string position, string import)
@@ -374,7 +374,7 @@ public class QualifiedCaseNamesakeGridTests
     /// <summary>
     /// A type the library names <c>Variants</c> is read as written: the
     /// <c>Variants</c> holder is dropped only where the path as written names
-    /// no case (C15's alias forms). Each program compiles and runs its rows.
+    /// no case. Each program compiles and runs its rows.
     /// </summary>
     [Theory]
     [InlineData("alias", "return L.Get(L.Variants.Full(s));", "(\"a\") == \"a\"", 1)]

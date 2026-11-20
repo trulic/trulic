@@ -525,7 +525,7 @@ public sealed class PayloadCaseGridTests
     /// union also declares: the message names the slot's case in prose, and
     /// <c>compile fix</c> leaves the call, whether it is bare or qualified and
     /// whether the owner is visible or hidden. A hidden owner's name spells no
-    /// case value (D67): that call is also TRULIC2002, naming the alias.
+    /// case value: that call is also TRULIC2002, naming the alias.
     /// </summary>
     [Theory]
     [InlineData("import Probe.Left\nimport Probe.Right", "Pair(1, 2)", false)]

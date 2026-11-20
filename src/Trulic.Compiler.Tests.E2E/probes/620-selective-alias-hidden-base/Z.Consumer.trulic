@@ -23,9 +23,9 @@
 // never reaches the walk, because its declared type does not resolve at all
 // (TRULIC2001). That is the over-correction guard, pinned as a unit test.
 //
-// The rows spell each case through the visible alias, `SA.Draft`: since D67
-// (#1374) `Status.Draft` names nothing here, because `Status` is not visible,
-// and it is TRULIC2002. The arms still unfold `SA` to `Status`.
+// The rows spell each case through the visible alias, `SA.Draft`. The value
+// `Status.Draft` names nothing here because `Status` is not visible
+// (TRULIC2002, #1374). The arms still unfold `SA` to `Status`.
 module Z.Consumer
 
 import A.Lib { SA }

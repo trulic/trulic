@@ -13,10 +13,9 @@
 // with the owner's termination and scope-continuation rules instead of a
 // re-derived walk.
 //
-// The admission holds for a PATTERN head (the arm below, D70). A case VALUE is
-// spelled through the visible alias, `Public.Draft`: since D67 (#1374)
-// `Status.Draft` as a value names nothing here, because `Status` is not
-// visible, and it is TRULIC2002.
+// The admission holds for a pattern head in the arm below. A case value is
+// spelled through the visible alias, `Public.Draft`: `Status.Draft` names
+// nothing here because `Status` is not visible (TRULIC2002, #1374).
 module Z.Consumer
 
 import A.Lib { Public }

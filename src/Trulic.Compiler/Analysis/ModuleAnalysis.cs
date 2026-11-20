@@ -3221,12 +3221,15 @@ internal sealed class ModuleAnalysis
     public string? VariantPayloadTypeName(string unionName, string variantName, int index) =>
         VariantPayloadTypeRef(unionName, variantName, index)?.Name;
 
-    public TypeRef? VariantPayloadTypeRef(string unionName, string variantName, int index) =>
-        (DeclaredOwnerPayload(unionName, variantName)?.Select(field => field.Type).ToList()
-         ?? (_ownerPositionalFieldTypes.TryGetValue((LastSegment(unionName), variantName), out var types) ? types : null))
-        is { } payload && index >= 0 && index < payload.Count
-            ? payload[index]
+    public TypeRef? VariantPayloadTypeRef(string unionName, string variantName, int index)
+    {
+        if (DeclaredOwnerPayload(unionName, variantName) is { } fields)
+            return index >= 0 && index < fields.Count ? fields[index].Type : null;
+        return _ownerPositionalFieldTypes.TryGetValue((LastSegment(unionName), variantName), out var types)
+               && index >= 0 && index < types.Count
+            ? types[index]
             : null;
+    }
 
     /// <summary>The named analog of the owner-qualified positional lookup — the
     /// declared type of field <paramref name="fieldName"/> on variant
