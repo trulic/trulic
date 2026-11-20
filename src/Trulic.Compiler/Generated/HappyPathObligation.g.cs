@@ -126,11 +126,11 @@ public abstract record HappyPathObligation : global::System.IComparable<HappyPat
         {
             case "Satisfied":
             {
-                return global::Trulic.Runtime.ParseResult.Success<HappyPathObligation>(HappyPathObligation.Satisfied);
+                return global::Trulic.Runtime.ParseResult.Success<HappyPathObligation>(global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Satisfied);
             }
             case "MissingHappyPath":
             {
-                return global::Trulic.Runtime.ParseResult.Success<HappyPathObligation>(HappyPathObligation.MissingHappyPath);
+                return global::Trulic.Runtime.ParseResult.Success<HappyPathObligation>(global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.MissingHappyPath);
             }
             case "UntakenOutcomes":
             {
@@ -143,7 +143,7 @@ public abstract record HappyPathObligation : global::System.IComparable<HappyPat
                     if (__TrulicParseSupport.TryLong(__raw_Count, out long __v_0)) { Count = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Count"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Count)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<HappyPathObligation>(HappyPathObligation.UntakenOutcomes(Count)) : global::Trulic.Runtime.ParseResult.Failure<HappyPathObligation>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<HappyPathObligation>(global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.UntakenOutcomes(Count)) : global::Trulic.Runtime.ParseResult.Failure<HappyPathObligation>(errors);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Satisfied, MissingHappyPath, UntakenOutcomes" }));

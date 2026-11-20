@@ -141,27 +141,27 @@ public abstract record ScalarClass : global::System.IComparable<ScalarClass>
         {
             case "Bool":
             {
-                return global::Trulic.Runtime.ParseResult.Success<ScalarClass>(ScalarClass.Bool);
+                return global::Trulic.Runtime.ParseResult.Success<ScalarClass>(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Bool);
             }
             case "Integral":
             {
-                return global::Trulic.Runtime.ParseResult.Success<ScalarClass>(ScalarClass.Integral);
+                return global::Trulic.Runtime.ParseResult.Success<ScalarClass>(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Integral);
             }
             case "Fractional":
             {
-                return global::Trulic.Runtime.ParseResult.Success<ScalarClass>(ScalarClass.Fractional);
+                return global::Trulic.Runtime.ParseResult.Success<ScalarClass>(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Fractional);
             }
             case "Text":
             {
-                return global::Trulic.Runtime.ParseResult.Success<ScalarClass>(ScalarClass.Text);
+                return global::Trulic.Runtime.ParseResult.Success<ScalarClass>(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Text);
             }
             case "Opaque":
             {
-                return global::Trulic.Runtime.ParseResult.Success<ScalarClass>(ScalarClass.Opaque);
+                return global::Trulic.Runtime.ParseResult.Success<ScalarClass>(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque);
             }
             case "Unclassified":
             {
-                return global::Trulic.Runtime.ParseResult.Success<ScalarClass>(ScalarClass.Unclassified);
+                return global::Trulic.Runtime.ParseResult.Success<ScalarClass>(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Bool, Integral, Fractional, Text, Opaque, Unclassified" }));

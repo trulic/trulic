@@ -178,7 +178,7 @@ public abstract record CallbackContract : global::System.IComparable<CallbackCon
         {
             case "NoCallback":
             {
-                return global::Trulic.Runtime.ParseResult.Success<CallbackContract>(CallbackContract.NoCallback);
+                return global::Trulic.Runtime.ParseResult.Success<CallbackContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.NoCallback);
             }
             case "Element":
             {
@@ -191,7 +191,7 @@ public abstract record CallbackContract : global::System.IComparable<CallbackCon
                     if (__TrulicParseSupport.TryLong(__raw_ArgumentIndex, out long __v_0)) { ArgumentIndex = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_ArgumentIndex)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<CallbackContract>(CallbackContract.Element(ArgumentIndex)) : global::Trulic.Runtime.ParseResult.Failure<CallbackContract>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<CallbackContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Element(ArgumentIndex)) : global::Trulic.Runtime.ParseResult.Failure<CallbackContract>(errors);
             }
             case "Fold":
             {
@@ -212,7 +212,7 @@ public abstract record CallbackContract : global::System.IComparable<CallbackCon
                     if (__TrulicParseSupport.TryLong(__raw_ArgumentIndex, out long __v_1)) { ArgumentIndex = __v_1; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_ArgumentIndex)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<CallbackContract>(CallbackContract.Fold(SeedIndex, ArgumentIndex)) : global::Trulic.Runtime.ParseResult.Failure<CallbackContract>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<CallbackContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Fold(SeedIndex, ArgumentIndex)) : global::Trulic.Runtime.ParseResult.Failure<CallbackContract>(errors);
             }
             case "Reduce":
             {
@@ -225,7 +225,7 @@ public abstract record CallbackContract : global::System.IComparable<CallbackCon
                     if (__TrulicParseSupport.TryLong(__raw_ArgumentIndex, out long __v_0)) { ArgumentIndex = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_ArgumentIndex)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<CallbackContract>(CallbackContract.Reduce(ArgumentIndex)) : global::Trulic.Runtime.ParseResult.Failure<CallbackContract>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<CallbackContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Reduce(ArgumentIndex)) : global::Trulic.Runtime.ParseResult.Failure<CallbackContract>(errors);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "NoCallback, Element, Fold, Reduce" }));

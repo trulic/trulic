@@ -145,7 +145,7 @@ public abstract record PaymentMethod : global::System.IComparable<PaymentMethod>
         {
             case "Cash":
             {
-                return global::Trulic.Runtime.ParseResult.Success<PaymentMethod>(PaymentMethod.Cash);
+                return global::Trulic.Runtime.ParseResult.Success<PaymentMethod>(global::Snapshot.Unions.PaymentMethod.Cash);
             }
             case "Card":
             {
@@ -158,7 +158,7 @@ public abstract record PaymentMethod : global::System.IComparable<PaymentMethod>
                     if (__TrulicParseSupport.TryString(__raw_Last4, out string __v_0)) { Last4 = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Last4"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Last4)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<PaymentMethod>(PaymentMethod.Card(Last4)) : global::Trulic.Runtime.ParseResult.Failure<PaymentMethod>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<PaymentMethod>(global::Snapshot.Unions.PaymentMethod.Card(Last4)) : global::Trulic.Runtime.ParseResult.Failure<PaymentMethod>(errors);
             }
             case "BankTransfer":
             {
@@ -179,7 +179,7 @@ public abstract record PaymentMethod : global::System.IComparable<PaymentMethod>
                     if (__TrulicParseSupport.TryString(__raw_Reference, out string __v_1)) { Reference = __v_1; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Reference"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Reference)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<PaymentMethod>(PaymentMethod.BankTransfer(Iban, Reference)) : global::Trulic.Runtime.ParseResult.Failure<PaymentMethod>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<PaymentMethod>(global::Snapshot.Unions.PaymentMethod.BankTransfer(Iban, Reference)) : global::Trulic.Runtime.ParseResult.Failure<PaymentMethod>(errors);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Cash, Card, BankTransfer" }));

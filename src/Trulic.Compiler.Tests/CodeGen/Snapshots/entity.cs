@@ -232,15 +232,15 @@ public abstract record OrderStatus : global::System.IComparable<OrderStatus>
         {
             case "Draft":
             {
-                return global::Trulic.Runtime.ParseResult.Success<OrderStatus>(OrderStatus.Draft);
+                return global::Trulic.Runtime.ParseResult.Success<OrderStatus>(global::Test.EntitySnapshot.OrderStatus.Draft);
             }
             case "Confirmed":
             {
-                return global::Trulic.Runtime.ParseResult.Success<OrderStatus>(OrderStatus.Confirmed);
+                return global::Trulic.Runtime.ParseResult.Success<OrderStatus>(global::Test.EntitySnapshot.OrderStatus.Confirmed);
             }
             case "Paid":
             {
-                return global::Trulic.Runtime.ParseResult.Success<OrderStatus>(OrderStatus.Paid);
+                return global::Trulic.Runtime.ParseResult.Success<OrderStatus>(global::Test.EntitySnapshot.OrderStatus.Paid);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Draft, Confirmed, Paid" }));

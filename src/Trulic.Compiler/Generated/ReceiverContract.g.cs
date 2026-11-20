@@ -157,7 +157,7 @@ public abstract record ReceiverContract : global::System.IComparable<ReceiverCon
         {
             case "NumericReceiver":
             {
-                return global::Trulic.Runtime.ParseResult.Success<ReceiverContract>(ReceiverContract.NumericReceiver);
+                return global::Trulic.Runtime.ParseResult.Success<ReceiverContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.NumericReceiver);
             }
             case "Exact":
             {
@@ -170,23 +170,23 @@ public abstract record ReceiverContract : global::System.IComparable<ReceiverCon
                     if (__TrulicParseSupport.TryString(__raw_TypeName, out string __v_0)) { TypeName = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "TypeName"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_TypeName)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ReceiverContract>(ReceiverContract.Exact(TypeName)) : global::Trulic.Runtime.ParseResult.Failure<ReceiverContract>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ReceiverContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.Exact(TypeName)) : global::Trulic.Runtime.ParseResult.Failure<ReceiverContract>(errors);
             }
             case "ListReceiver":
             {
-                return global::Trulic.Runtime.ParseResult.Success<ReceiverContract>(ReceiverContract.ListReceiver);
+                return global::Trulic.Runtime.ParseResult.Success<ReceiverContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.ListReceiver);
             }
             case "StringListReceiver":
             {
-                return global::Trulic.Runtime.ParseResult.Success<ReceiverContract>(ReceiverContract.StringListReceiver);
+                return global::Trulic.Runtime.ParseResult.Success<ReceiverContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.StringListReceiver);
             }
             case "NestedListReceiver":
             {
-                return global::Trulic.Runtime.ParseResult.Success<ReceiverContract>(ReceiverContract.NestedListReceiver);
+                return global::Trulic.Runtime.ParseResult.Success<ReceiverContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.NestedListReceiver);
             }
             case "MapReceiver":
             {
-                return global::Trulic.Runtime.ParseResult.Success<ReceiverContract>(ReceiverContract.MapReceiver);
+                return global::Trulic.Runtime.ParseResult.Success<ReceiverContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.MapReceiver);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "NumericReceiver, Exact, ListReceiver, StringListReceiver, NestedListReceiver, MapReceiver" }));

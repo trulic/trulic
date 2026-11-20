@@ -111,11 +111,11 @@ public abstract record SignatureLookup : global::System.IComparable<SignatureLoo
                     if (__r_0.IsSuccess) { Value = __r_0.Value; _ = true; }
                     else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<SignatureLookup>(SignatureLookup.Found(Value)) : global::Trulic.Runtime.ParseResult.Failure<SignatureLookup>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<SignatureLookup>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Found(Value)) : global::Trulic.Runtime.ParseResult.Failure<SignatureLookup>(errors);
             }
             case "Unknown":
             {
-                return global::Trulic.Runtime.ParseResult.Success<SignatureLookup>(SignatureLookup.Unknown);
+                return global::Trulic.Runtime.ParseResult.Success<SignatureLookup>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Unknown);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Found, Unknown" }));

@@ -136,19 +136,19 @@ public abstract record ArgumentContract : global::System.IComparable<ArgumentCon
                     if (__TrulicParseSupport.TryString(__raw_TypeName, out string __v_0)) { TypeName = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "TypeName"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_TypeName)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ArgumentContract>(ArgumentContract.Exact(TypeName)) : global::Trulic.Runtime.ParseResult.Failure<ArgumentContract>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact(TypeName)) : global::Trulic.Runtime.ParseResult.Failure<ArgumentContract>(errors);
             }
             case "MapKey":
             {
-                return global::Trulic.Runtime.ParseResult.Success<ArgumentContract>(ArgumentContract.MapKey);
+                return global::Trulic.Runtime.ParseResult.Success<ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.MapKey);
             }
             case "MapValue":
             {
-                return global::Trulic.Runtime.ParseResult.Success<ArgumentContract>(ArgumentContract.MapValue);
+                return global::Trulic.Runtime.ParseResult.Success<ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.MapValue);
             }
             case "Element":
             {
-                return global::Trulic.Runtime.ParseResult.Success<ArgumentContract>(ArgumentContract.Element);
+                return global::Trulic.Runtime.ParseResult.Success<ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Element);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Exact, MapKey, MapValue, Element" }));

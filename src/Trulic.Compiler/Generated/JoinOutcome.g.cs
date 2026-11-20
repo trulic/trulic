@@ -103,15 +103,15 @@ public abstract record JoinOutcome : global::System.IComparable<JoinOutcome>
         {
             case "Joined":
             {
-                return global::Trulic.Runtime.ParseResult.Success<JoinOutcome>(JoinOutcome.Joined);
+                return global::Trulic.Runtime.ParseResult.Success<JoinOutcome>(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Joined);
             }
             case "NoCandidate":
             {
-                return global::Trulic.Runtime.ParseResult.Success<JoinOutcome>(JoinOutcome.NoCandidate);
+                return global::Trulic.Runtime.ParseResult.Success<JoinOutcome>(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.NoCandidate);
             }
             case "Ambiguous":
             {
-                return global::Trulic.Runtime.ParseResult.Success<JoinOutcome>(JoinOutcome.Ambiguous);
+                return global::Trulic.Runtime.ParseResult.Success<JoinOutcome>(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Ambiguous);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Joined, NoCandidate, Ambiguous" }));

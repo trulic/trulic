@@ -115,11 +115,11 @@ public abstract record SeverityParse : global::System.IComparable<SeverityParse>
                     if (__r_0.IsSuccess) { Value = __r_0.Value; _ = true; }
                     else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<SeverityParse>(SeverityParse.Recognized(Value)) : global::Trulic.Runtime.ParseResult.Failure<SeverityParse>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<SeverityParse>(global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Recognized(Value)) : global::Trulic.Runtime.ParseResult.Failure<SeverityParse>(errors);
             }
             case "Unrecognized":
             {
-                return global::Trulic.Runtime.ParseResult.Success<SeverityParse>(SeverityParse.Unrecognized);
+                return global::Trulic.Runtime.ParseResult.Success<SeverityParse>(global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Unrecognized);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Recognized, Unrecognized" }));

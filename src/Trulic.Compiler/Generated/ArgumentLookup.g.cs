@@ -129,11 +129,11 @@ public abstract record ArgumentLookup : global::System.IComparable<ArgumentLooku
                         if (__listOk_1) { Value = global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(__acc_1.ToArray()); _ = true; }
                     }
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ArgumentLookup>(ArgumentLookup.Found(Value)) : global::Trulic.Runtime.ParseResult.Failure<ArgumentLookup>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ArgumentLookup>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(Value)) : global::Trulic.Runtime.ParseResult.Failure<ArgumentLookup>(errors);
             }
             case "Unknown":
             {
-                return global::Trulic.Runtime.ParseResult.Success<ArgumentLookup>(ArgumentLookup.Unknown);
+                return global::Trulic.Runtime.ParseResult.Success<ArgumentLookup>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Unknown);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Found, Unknown" }));
