@@ -1705,6 +1705,21 @@ public sealed partial class TypeChecker
                 });
                 continue;
             }
+            // The rejection's static member, in the record, the struct or the
+            // companion, would hide the member `object` gives (CS0108, D69).
+            if (Trulic.Compiler.CodeGen.CommonEmitter.HiddenObjectMembers.Contains(form.Variant))
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.DuplicateDeclaration,
+                    $"{kind} '{owner}' names the rejection '{form.Variant}', whose static member would hide the member "
+                    + $"'{form.Variant}' that 'object' gives the class holding it (CS0108).",
+                    DiagnosticSeverity.Error,
+                    check.RejectsExpr.Location)
+                {
+                    Help = $"Rename the rejection, for example `{owner}{form.Variant}`.",
+                });
+                continue;
+            }
             // `rejects Neg("…")` beside a function `Neg` reads as a call to
             // the function (review N7): a name clash, not a call error.
             if (BareFunctionNames().Contains(form.Variant))

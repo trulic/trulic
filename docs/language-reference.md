@@ -734,10 +734,17 @@ generates: each is `TRULIC2169` at the example, and a second example of one
 name is `TRULIC2003`. An example named like a transition (`example Go`)
 compiles. A generic record keeps its examples on a non-generic companion class
 beside the nested types, so there only the record's name and the nested types
-are refused: `example K` beside a field `K` compiles. An example may take the name
-of a member `object` gives, such as `GetType`. A non-generic record's example
-may not be named `Clone`, which C# does not allow for a member of a record
-(CS8859); a generic record's companion is no record, so there it may.
+are refused: `example K` beside a field `K` compiles. A non-generic record's
+example may not be named `Clone`, which C# does not allow for a member of a
+record (CS8859); a generic record's companion is no record, so there it may.
+
+No example may take the name of a member `object` gives that the example's
+static member would hide (CS0108): `GetType`, `MemberwiseClone` and
+`ReferenceEquals`, and on a generic record's companion also `Equals`,
+`GetHashCode` and `ToString` (a non-generic record declares those itself). The
+hiding member changes what `x.GetType()` or `x.ToString()` binds to in host code
+that uses the generated type, so the name is `TRULIC2169` at the example. An
+example could take `GetType` before; the C# compiler warned and built.
 
 A shape's or an entity's field, a case's payload field, and a transition
 parameter (a field of its `Command` record, named in PascalCase: `toString`
@@ -779,10 +786,10 @@ transition:
   the union's record, so it may not take `Parse`, `ParseDraft` or `ParseAt`,
   the union's boundary parsers. With a payload it is a factory method, which
   those parsers' parameters never match, and the name is free.
-- A case of a union or an error may not take `GetType`, `MemberwiseClone` or
-  `ReferenceEquals`. Its record, and without a payload its factory, would hide
-  the member `object` gives the class around it (CS0108). The generated files
-  carry no suppression, so a host that treats warnings as errors fails.
+- It may not take `GetType`, `MemberwiseClone` or `ReferenceEquals`. Its
+  record, and a case's factory without a payload, would hide the member
+  `object` gives the class around it (CS0108), which changes what
+  `x.GetType()` binds to in host code that uses the generated type.
 
 A union or an error declares each case once: a second case of one name is
 `TRULIC2003` at that case, and its message names the line of the first.
@@ -2070,7 +2077,9 @@ member the alias's generated type has (`Value`, `Create`, `Rejection` and the
 others), a member its own record declares (`Message`, `Equals`, `GetHashCode`,
 `ToString`, `PrintMembers` or `EqualityContract`), the alias
 itself, `Clone` (the rejection is a member of the alias's `record struct`,
-§2.3), or a function the module calls by its bare name (`rejects Neg("…")`
+§2.3), a member `object` gives that the rejection's static member would hide
+(`GetType`, `MemberwiseClone`, `ReferenceEquals`; CS0108, §2.3), or a function
+the module calls by its bare name (`rejects Neg("…")`
 beside `pure Neg`, which reads as a call to it) is **`TRULIC2003`** at the
 check, and only that: the text a call spelling passes is not reported again.
 A check may name the alias's own rejection under the alias's name, with or
@@ -2091,7 +2100,9 @@ such as `Message`), an error type, a member of a visible `error` or a function
 the module calls by its bare name: each is **`TRULIC2003`** at the check. The
 record implements `CompareTo` explicitly, so `rejects CompareTo` is free;
 `rejects Clone` is refused too, since the rejection is a member of the record
-(§2.3). A generic record's rejections sit on its companion, with its examples and nested
+(§2.3), and so is a member `object` gives that the rejection would hide
+(`GetType`, `MemberwiseClone`, `ReferenceEquals`), on a generic record's
+companion as well. A generic record's rejections sit on its companion, with its examples and nested
 types, so there a rejection may take the name of a field or of a member only
 the generic type holds, such as `Parse`, `Create` or `Deconstruct`, or
 `Clone` (`rejects Parse` in `shape Box<T>`). The `Command` a
@@ -5672,8 +5683,10 @@ than one owner, the generated C# error type is one union for each function,
 `<Function>Rejection`, with one variant for each owner. A variant record takes
 its owner's name, except where the record declares a member of that name
 (`Value`, `Kind`, and the members of a positional record such as
-`Deconstruct` and `EqualityContract`): it then takes a trailing `_`, and one more
-while another variant holds the name (`Value_`, `Value__`). An alias's or a
+`Deconstruct` and `EqualityContract`) or would hide a member `object` gives
+(`GetType`, `MemberwiseClone`, `ReferenceEquals`; CS0108): it then takes a
+trailing `_`, and one more while another variant holds the name (`Value_`,
+`Value__`, `GetType_`). An alias's or a
 record's `CreateRejection` names its variants the same way. The type that
 holds `CreateRejection`, or the `Rejection` and `Variants` of its inline
 rejections, may not take one of those names (`TRULIC2169`, §2.3). A name

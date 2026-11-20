@@ -121,6 +121,9 @@ internal static class HostMemberNameAnalyzer
                              generic ? "class that holds its examples" : $"C# {form} it emits as",
                              beside, example.Location, reserveObjectMembers: false, inRecord: !generic) is { } refusal)
                     yield return refusal;
+                else if (CommonEmitter.HiddenObjectMembers.Contains(example.Name))
+                    yield return HidesObjectMember(
+                        $"the example `{example.Name}` of {kind} `{name}`", example.Name, "example", example.Location);
             }
             // An inline case emits as a record of its own, whose payload
             // fields are its members.
@@ -163,7 +166,7 @@ internal static class HostMemberNameAnalyzer
             {
                 if (CaseNameRefusal(entry.Name, entry.Params.Count > 0, $"the transition `{entry.Name}` of {kind} `{name}`",
                         "transition", $"the `Command` union of {kind} `{name}`", inRecord: true, typeUnion: false, [],
-                        entry.Location) is { } entryRefusal)
+                        entry.Location, hidesObjectMembers: true) is { } entryRefusal)
                     yield return entryRefusal;
                 foreach (var parameter in entry.Params)
                 {
@@ -195,17 +198,19 @@ internal static class HostMemberNameAnalyzer
     /// holder's record, so it may not take the name of a method the holder
     /// declares (<paramref name="holderMethods"/>); with a payload it is a
     /// factory method, an overload of it. Where <paramref name="hidesObjectMembers"/>,
-    /// a case may not take a member of <c>object</c> its record or factory
-    /// would hide (<see cref="CommonEmitter.ReservedObjectMembers"/>, CS0108):
-    /// the generated files carry no suppression, so the warning fails a host
-    /// that treats warnings as errors (D68).
+    /// a case or a transition may not take a member of <c>object</c> its record
+    /// or factory would hide (<see cref="CommonEmitter.HiddenObjectMembers"/>,
+    /// D68, D69).
     /// </summary>
     private static Diagnostic? CaseNameRefusal(
         string caseName, bool hasFields, string subject, string noun, string holder, bool inRecord, bool typeUnion,
         IReadOnlyCollection<string> holderMethods, SourceLocation at, bool hidesObjectMembers = false)
     {
+        // A member of a type union's struct is TypeUnionAnalyzer's refusal.
+        if (typeUnion && UnionEmitter.WrapperMemberNames.Contains(caseName))
+            return null;
         var declares = hasFields ? CommonEmitter.PositionalRecordMembers : CommonEmitter.RecordMembers;
-        if (declares.Contains(caseName) && !(typeUnion && UnionEmitter.WrapperMemberNames.Contains(caseName)))
+        if (declares.Contains(caseName))
             return new Diagnostic(
                 DiagnosticCodes.HostMemberName,
                 $"{subject} emits as a C# record `{caseName}`, which declares a member `{caseName}` of its own, and a "
@@ -219,13 +224,8 @@ internal static class HostMemberNameAnalyzer
                 + $"`{caseName}` in a record. Rename the {noun}.",
                 DiagnosticSeverity.Error,
                 at);
-        if (hidesObjectMembers && CommonEmitter.ReservedObjectMembers.Contains(caseName))
-            return new Diagnostic(
-                DiagnosticCodes.HostMemberName,
-                $"{subject} emits a member `{caseName}` that hides the member `{caseName}` `object` gives the class "
-                + $"around it (CS0108), and a host that treats warnings as errors fails on it. Rename the {noun}.",
-                DiagnosticSeverity.Error,
-                at);
+        if (hidesObjectMembers && CommonEmitter.HiddenObjectMembers.Contains(caseName))
+            return HidesObjectMember(subject, caseName, noun, at);
         if (!hasFields && holderMethods.Contains(caseName))
             return new Diagnostic(
                 DiagnosticCodes.HostMemberName,
@@ -314,6 +314,17 @@ internal static class HostMemberNameAnalyzer
             generated.AddRange(UnionEmitter.ReservedStatusColumnNames);
         return generated;
     }
+
+    /// <summary>The refusal of a name whose member would hide one that
+    /// <c>object</c> gives the class around it (<see cref="CommonEmitter.HiddenObjectMembers"/>,
+    /// TRULIC2169, D69).</summary>
+    private static Diagnostic HidesObjectMember(string subject, string name, string noun, SourceLocation at) =>
+        new(
+            DiagnosticCodes.HostMemberName,
+            $"{subject} emits a member `{name}` that hides the member `{name}` `object` gives the class around it "
+            + $"(CS0108), so host code that calls `{name}` there would reach the Trulic member. Rename the {noun}.",
+            DiagnosticSeverity.Error,
+            at);
 
     private static Diagnostic SelfNamedField(FieldDecl field, string owner) =>
         new(
