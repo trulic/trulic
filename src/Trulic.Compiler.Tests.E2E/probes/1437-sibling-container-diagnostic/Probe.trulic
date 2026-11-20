@@ -1,0 +1,6 @@
+module Probe
+type UserId: Integer
+type Label: String
+pure Equal(users: List<UserId>, labels: List<Label>): Boolean
+verify "different" { ([1], ["a"]) == false }
+{ return users == labels; }

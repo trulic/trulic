@@ -2398,7 +2398,8 @@ implicit base-domain equality. Only `==`/`!=` demands the explicit unwrap.
 
 **Enforcement scope.** TRULIC2093/2094 cover typed `==`/`!=` operands in every
 expression root. A synthesized row reports TRULIC2093 for sibling aliases in
-all claim tiers. A forall row also reports TRULIC2094 for a
+all claim tiers, including siblings inside typed containers at any depth.
+A forall row also reports TRULIC2094 for a
 nonliteral alias/base pair (§6.9.1, §6.10). A concrete `verify` expectation is
 a landing value and converts to the result type before comparison. Direct
 function-call arguments are checked only in executable roots with a resolvable

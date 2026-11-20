@@ -133,7 +133,7 @@ public static class ScalarEqualityAnalyzer
             CheckBinary(
                 ClaimRowComparison.Lower(assertion), scope, analysis, diagnostics, subject,
                 checkAliasOwner: ClaimRowComparison.DispatchesAliasOwner(
-                    assertion, forall, scope, subject, analysis));
+                    assertion, analysis), landing: !forall);
         }
     }
 
@@ -174,7 +174,8 @@ public static class ScalarEqualityAnalyzer
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics,
         ExpressionTypes.SiteTypes site,
-        bool checkAliasOwner = false)
+        bool checkAliasOwner = false,
+        bool landing = false)
     {
         if (NumberBesideARoundedOrDividedValue(node, scope, site, analysis))
             return;
@@ -208,12 +209,12 @@ public static class ScalarEqualityAnalyzer
                 leftDeclared, rightDeclared, analysis))
         {
             if (checkAliasOwner)
-                AliasMixingAnalyzer.CheckComparison(node, scope, site, analysis, diagnostics);
+                AliasMixingAnalyzer.CheckComparison(node, scope, site, analysis, diagnostics, landing);
             return;
         }
         var beforeAlias = diagnostics.Count;
         if (checkAliasOwner)
-            AliasMixingAnalyzer.CheckComparison(node, scope, site, analysis, diagnostics);
+            AliasMixingAnalyzer.CheckComparison(node, scope, site, analysis, diagnostics, landing);
         if (diagnostics.Count != beforeAlias)
             return;
         var before = diagnostics.Count;
@@ -666,6 +667,8 @@ public static class ScalarEqualityAnalyzer
         // One type has one equality; this also ends the walk through a
         // recursive alias (`type A: Option<A>`).
         if (ModuleAnalysis.SameType(left, right))
+            return null;
+        if (AliasMixingAnalyzer.OwnsDistinctAliasComparison(left, right, analysis))
             return null;
         var l = analysis.ResolveBaseType(left)?.Base;
         var r = analysis.ResolveBaseType(right)?.Base;

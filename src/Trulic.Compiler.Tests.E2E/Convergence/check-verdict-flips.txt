@@ -286,3 +286,5 @@
 + probe:1425-container-raw	Error TRULIC2094 7:10 # #1425: new probe records the raw element boundary
 + probe:1425-container-sibling	Error TRULIC2093 7:10 # #1425: new probe records the sibling element boundary
 + probe:1425-container-chain	Error TRULIC2094 8:10 # #1425: a chain-related element does not bypass the outer container alias
++ probe:1436-sibling-alias-in-concrete-row	Error TRULIC2093 6:18 # #1436: new probe refuses typed sibling elements in a concrete expectation
++ probe:1437-sibling-container-diagnostic	Error TRULIC2093 6:10 # #1437: new probe reports the sibling cause without the base mismatch

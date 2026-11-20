@@ -61,6 +61,30 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class AliasExpectationRefusalE2ETests
 {
+    [Theory]
+    [InlineData("List<UserId>", "List<Integer>", "[1]")]
+    [InlineData("Option<UserId>", "Option<Integer>", "Some(1)")]
+    [InlineData("Map<UserId, String>", "Map<Integer, String>", "Map { 1: \"one\" }")]
+    [InlineData("Map<String, UserId>", "Map<String, Integer>", "Map { \"one\": 1 }")]
+    [InlineData("List<Option<UserId>>", "List<Option<Integer>>", "[Some(1)]")]
+    [InlineData("List<Result<UserId, String>>", "List<Result<UserId, String>>", "[]")]
+    [InlineData("List<Result<String, UserId>>", "List<Result<String, UserId>>", "[]")]
+    public void ConcreteContainerExpectations_LandRawAndBaseValues(string result, string baseType, string literal)
+    {
+        var entries = CompileManifest($$"""
+            module Landing
+            type UserId: Integer
+            type Answer: {{result}}
+            private pure Base(): {{baseType}} { return {{literal}}; }
+            pure Same(): Answer
+            verify "raw" { () == {{literal}} }
+            verify "base" { () == Base() }
+            { return {{literal}}; }
+            """);
+        Assert.Equal(2, entries.Count);
+        Assert.Equal(new[] { VerifyOutcome.Pass, VerifyOutcome.Pass }, entries.Select(entry => Run(entry).Outcome));
+    }
+
     private const string AliasRows = """
         module Probe.AliasRows
 

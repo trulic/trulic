@@ -21,6 +21,27 @@ namespace Trulic.Cli.Tests;
 public sealed class CompileCommandTests
 {
     [Fact]
+    public void SiblingContainerExpectation_StopsTheBuildBeforeVerification()
+    {
+        InTempWorkspace("""
+            module Claim
+            type UserId: Integer
+            type OrderId: Integer
+            type Orders: List<OrderId>
+            pure Same(): List<UserId>
+            verify "mixed" { () == Orders([1]).Value }
+            { return [1]; }
+            """, dir =>
+        {
+            var (exit, output) = RunVerify(dir);
+            Assert.Equal(1, exit);
+            Assert.Equal("  ERR TRULIC2093 Module.trulic(6,18): operator `==` mixes distinct constrained aliases `UserId` and `OrderId` inside its operands — sibling aliases are nominally distinct even when they share a base \ntype, so comparing them defeats the distinction the aliases exist to create\n"
+                + "Build aborted due to compilation errors.\n", output);
+            Assert.False(Directory.Exists(Path.Combine(dir, "docs", "generated")));
+        });
+    }
+
+    [Fact]
     public void AnIncompleteVariantMatch_StopsTheBuildBeforeDocs()
     {
         InTempWorkspace("""
