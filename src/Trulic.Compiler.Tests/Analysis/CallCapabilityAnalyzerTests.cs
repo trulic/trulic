@@ -1280,36 +1280,51 @@ public class CallCapabilityAnalyzerTests
         Assert.StartsWith("Add 'Moment' to the `using [...]` clause of 'Counter',", error.Help);
     }
 
+    private const string RowCallee = """
+        contextual Bump(n: Integer): Integer
+          using [Moment]
+        {
+          return n + 1;
+        }
+        """;
+
+    private const string RowHolder =
+        "A row holds no capability: the run passes capabilities only to the subject the row applies.";
+
+    private const string RowHelp =
+        "Write the value the call returns, or state the claim with `it(…)` in a verify row of the function it calls.";
+
     /// <summary>
-    /// The scopes this rule does NOT reach, pinned so the boundary is a
-    /// measured claim rather than an omission.
-    /// <see cref="CallCapabilityAnalyzer"/> states which scopes those are and
-    /// why; each one keeps its own probe, named on its row below.
+    /// A verify row and an example value hold no capability (#1374): the
+    /// manifest passes capabilities only to the subject a row applies, and an
+    /// example is built in a static initializer. Each is refused at the call,
+    /// with the place named; the generated code reached the host as CS7036
+    /// before. <c>RowContextualCallGridTests</c> crosses the row positions.
     /// </summary>
     [Theory]
-    [MemberData(nameof(ScopesOutsideTheRule))]
-    public void AScopeThisRuleDoesNotReach_IsSilent(string _, string source)
+    [MemberData(nameof(PlacesThatHoldNoCapability))]
+    public void ACallFromAPlaceThatHoldsNoCapability_IsRefusedAtTheCall(
+        string _, string source, string subject, string holder, string help, int line, int column)
     {
-        Assert.Empty(Analyze(source));
+        var error = Assert.Single(Analyze(source));
+        Assert.Equal(DiagnosticCodes.CallerLacksCalleeCapability, error.Code);
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.Equal(
+            $"{subject} contextual function 'Bump', which requires capability 'Moment'. {holder}",
+            error.Message);
+        Assert.Equal(help, error.Help);
+        Assert.Equal((line, column), (error.Location.Line, error.Location.Column));
     }
 
-    public static TheoryData<string, string> ScopesOutsideTheRule()
+    public static TheoryData<string, string, string, string, string, int, int> PlacesThatHoldNoCapability()
     {
-        const string callee = """
-            contextual Bump(n: Integer): Integer
-              using [Moment]
-            {
-              return n + 1;
-            }
-            """;
-
-        var data = new TheoryData<string, string>();
+        var data = new TheoryData<string, string, string, string, string, int, int>();
 
         // probes/979-a-contextual-call-in-a-verify-row
-        data.Add("a verify row's expectation", $$"""
+        data.Add("a function row's expected value", $$"""
             module Probe
 
-            {{callee}}
+            {{RowCallee}}
 
             pure Id(n: Integer): Integer
               verify "id" {
@@ -1318,13 +1333,72 @@ public class CallCapabilityAnalyzerTests
             {
               return n;
             }
-            """);
+            """, "A verify row of function 'Id' calls", RowHolder, RowHelp, 11, 12);
+
+        data.Add("a function row's input", $$"""
+            module Probe
+
+            {{RowCallee}}
+
+            pure Id(n: Integer): Integer
+              verify "id" {
+                (Bump(1)) == 2
+              }
+            {
+              return n;
+            }
+            """, "A verify row of function 'Id' calls", RowHolder, RowHelp, 11, 6);
+
+        data.Add("the subject named in its own row", """
+            module Probe
+
+            contextual Bump(n: Integer): Integer
+              using [Moment]
+              verify "bump" {
+                (1) == Bump(1)
+              }
+            {
+              return n + 1;
+            }
+            """, "A verify row of function 'Bump' calls", RowHolder,
+            "Write `it(…)` to apply 'Bump': a value past its parameters supplies a capability, "
+            + "and a capability it leaves out takes the run's default.", 6, 12);
+
+        data.Add("an alias row", $$"""
+            module Probe
+
+            {{RowCallee}}
+
+            type Small: Integer
+              check value < 100 rejects TooBig("too big")
+              verify "range" {
+                (Bump(1)) == 2
+              }
+            """, "A verify row of type 'Small' calls", RowHolder, RowHelp, 12, 6);
+
+        data.Add("a transition row", $$"""
+            module Probe
+
+            {{RowCallee}}
+
+            shape Counter {
+              Total: Integer
+
+              transitions {
+                Add(n: Integer): _ => with { Total: Total + n }
+
+                verify "adds" {
+                  Add(Counter { Total: 1 }, Bump(1)) is { Total: 3 }
+                }
+              }
+            }
+            """, "A verify row of shape 'Counter' calls", RowHolder, RowHelp, 16, 33);
 
         // probes/979-a-contextual-call-in-an-example-value
         data.Add("an example value", $$"""
             module Probe
 
-            {{callee}}
+            {{RowCallee}}
 
             shape Item {
               N: Integer
@@ -1333,12 +1407,73 @@ public class CallCapabilityAnalyzerTests
                 N: Bump(1)
               }
             }
-            """);
+            """, "An example of shape 'Item' calls",
+            "An example holds no capability: it is built once, where none is passed.",
+            "Write the value the call returns, or call a function that requires no capability.", 13, 8);
 
         // Retired with projections (#744, D5): "a projection handler" sat
         // outside the rule. A read model's fact is inside it, refused with
         // no capability held; see AFactsCall_IsRefused_* above.
 
+        return data;
+    }
+
+    /// <summary>
+    /// A <c>verify … forall</c> row is not emitted, and runs on the frozen
+    /// capability values (language reference §4.4), so a call there stays
+    /// outside the rule. So does a capability-free callee, and the subject
+    /// applied with <c>it(…)</c>, which takes its capability by position.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(RowCallsTheRuleLeavesAlone))]
+    public void ARowCallThatNeedsNoCapabilityPassed_IsSilent(string _, string source)
+    {
+        Assert.Empty(Analyze(source));
+    }
+
+    public static TheoryData<string, string> RowCallsTheRuleLeavesAlone()
+    {
+        var data = new TheoryData<string, string>();
+        data.Add("a forall row", $$"""
+            module Probe
+
+            {{RowCallee}}
+
+            pure Id(n: Integer): Integer
+              verify "law" forall (n) where n >= 0 && n <= 10 {
+                (n) < Bump(n)
+              }
+            {
+              return n;
+            }
+            """);
+        data.Add("a contextual callee that declares no capability", """
+            module Probe
+
+            contextual Bump(n: Integer): Integer {
+              return n + 1;
+            }
+
+            pure Id(n: Integer): Integer
+              verify "id" {
+                (2) == Bump(1)
+              }
+            {
+              return n;
+            }
+            """);
+        data.Add("the subject applied with it", """
+            module Probe
+
+            contextual Bump(n: Integer): Integer
+              using [Moment]
+              verify "bump" {
+                (1) == it(1, "2026-01-01T00:00:00Z")
+              }
+            {
+              return n + 1;
+            }
+            """);
         return data;
     }
 

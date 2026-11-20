@@ -10,8 +10,10 @@ namespace Trulic.Compiler.Analysis;
 /// transition block does not hold (TRULIC2119). A block's record seed and
 /// its facts (#744) hold none: the fold takes no capability. A declaration's
 /// own <c>check</c> (alias, shape, entity) holds none either: it runs wherever
-/// a value of the type is built (#979). The language reference 4.4
-/// states the scope boundary; ContextualCapabilityThreadingTests pins it.
+/// a value of the type is built (#979). A verify row and an example value
+/// hold none: the run passes capabilities only to the subject a row applies
+/// (#1374). The language reference 4.4 states the scope boundary;
+/// ContextualCapabilityThreadingTests pins it.
 /// <see cref="Binding.CodeRootEnumerator"/> owns evaluated roots and
 /// <see cref="ModuleAnalysis.CallCallee"/> resolves the callee.
 /// </summary>
@@ -36,6 +38,49 @@ public static class CallCapabilityAnalyzer
             foreach (var root in Binding.CodeRootEnumerator.Enumerate(module, function, analysis.BuiltOver))
                 foreach (var call in Calls(root.Node))
                     Check(function, function.Name, held, call, analysis, diagnostics);
+        }
+
+        // A verify row and an example value hold no capability: the manifest
+        // passes capabilities only to the subject a row applies, and an example
+        // is built in a static initializer (#1374). A `forall` row is not
+        // emitted, and runs on the frozen capability values.
+        foreach (var declaration in module.Declarations)
+        {
+            var (kind, name) = declaration switch
+            {
+                FunctionDecl function => ("function", function.Name),
+                TypeAliasDecl alias => ("type", alias.Name),
+                ShapeDecl shape => ("shape", shape.Name),
+                EntityDecl entity => ("entity", entity.Name),
+                UnionDecl union => ("union", union.Name),
+                _ => (null, null),
+            };
+            if (kind is null || name is null) continue;
+            var subject = declaration as FunctionDecl;
+            foreach (var root in Binding.ExpressionRootEnumerator.EmittedSpecificationRoots(declaration))
+                foreach (var call in Calls(root.Node))
+                {
+                    // A transition row's head names its entry, and a `rejects`
+                    // row's head names an error form: neither calls a function.
+                    if (root.PayloadOnly && ReferenceEquals(call, root.Node)) continue;
+                    var callsSubject = subject is not null
+                        && call.Target is IdentifierExpr { Name: var called }
+                        && string.Equals(called, subject.Name, System.StringComparison.Ordinal);
+                    Check(declaration, name, [], call, analysis, diagnostics, new FoldPosition(
+                        $"A verify row of {kind} '{name}' calls",
+                        "A row holds no capability: the run passes capabilities only to the subject the row applies.",
+                        callsSubject
+                            ? $"Write `it(…)` to apply '{name}': a value past its parameters supplies a "
+                              + "capability, and a capability it leaves out takes the run's default."
+                            : "Write the value the call returns, or state the claim with `it(…)` in a "
+                              + "verify row of the function it calls."));
+                }
+            foreach (var root in Binding.ExpressionRootEnumerator.ExampleValueRoots(declaration))
+                foreach (var call in Calls(root.Node))
+                    Check(declaration, name, [], call, analysis, diagnostics, new FoldPosition(
+                        $"An example of {kind} '{name}' calls",
+                        "An example holds no capability: it is built once, where none is passed.",
+                        "Write the value the call returns, or call a function that requires no capability."));
         }
 
         foreach (var declaration in module.Declarations)

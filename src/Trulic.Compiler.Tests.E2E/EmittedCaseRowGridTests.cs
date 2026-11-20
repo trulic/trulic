@@ -1,0 +1,252 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>
+/// The event a row's <c>emits [...]</c> list expects, crossed by how its case
+/// is spelled, how its payload is written and which row carries it (#1374).
+/// The manifest names each event's case from the typed table, so a bare, a
+/// qualified, an aliased and an import-qualified spelling compare against one
+/// record. A bare or aliased case reached the host as CS0246 or CS0426 before,
+/// and a positional payload compiled with no check on the case or the payload.
+/// <para>
+/// A legal cell compiles and runs three rows: the expectation that matches,
+/// which passes, and one naming another case and one stating another value,
+/// which fail. A fieldless case has no value to state, so it runs two. A
+/// payload case named alone is refused (TRULIC2157): <c>{}</c> states its case
+/// alone. A transition row takes no <c>emits</c> list, so each transition cell
+/// is a parse error.
+/// </para>
+/// <para>
+/// <b>The three axes are hand-kept.</b> Nothing derives the spellings, so a
+/// spelling the language adds is not crossed until an axis names it.
+/// </para>
+/// </summary>
+public class EmittedCaseRowGridTests
+{
+    [AxisWithNoOwner(
+        "the ways §7.5 lets an event name its case: bare, through its union, through an alias "
+        + "of the union and through an import qualifier")]
+    public enum Form { Bare, Qualified, AliasedUnion, ImportQualified }
+
+    [AxisWithNoOwner(
+        "the payload forms an expectation writes: by name, by position, a fieldless case, and a "
+        + "payload case named alone")]
+    public enum Payload { Named, Positional, None, PayloadCaseAlone }
+
+    [AxisWithNoOwner("the declarations whose verify rows could carry an `emits` list")]
+    public enum RowKind { Function, Transition }
+
+    public static TheoryData<Form, Payload, RowKind> Cells()
+    {
+        var data = new TheoryData<Form, Payload, RowKind>();
+        foreach (var form in Enum.GetValues<Form>())
+            foreach (var payload in Enum.GetValues<Payload>())
+                foreach (var row in Enum.GetValues<RowKind>())
+                    data.Add(form, payload, row);
+        return data;
+    }
+
+    [Fact]
+    public void TheGrid_HasEveryCell() =>
+        Assert.Equal(4 * 4 * 2, Cells().Count);
+
+    [Theory]
+    [MemberData(nameof(Cells))]
+    public void ACell_HasItsExactOutcome(Form form, Payload payload, RowKind row)
+    {
+        var sources = Sources(form, payload, row);
+
+        if (row == RowKind.Transition)
+        {
+            var parsed = TrulicParser.TryParse(sources[^1]);
+            var error = Assert.Single(parsed.Diagnostics);
+            Assert.Equal(DiagnosticCodes.UnexpectedToken, error.Code);
+            Assert.Equal("expected `}` to close the verify block, found `emits`", error.Message);
+            return;
+        }
+
+        if (payload == Payload.PayloadCaseAlone)
+        {
+            var analysis = SemanticAnalyzer.Analyze([.. sources.Select(TrulicParser.Parse)]);
+            var errors = analysis.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+            Assert.Equal(2, errors.Count);
+            Assert.All(errors, error => Assert.Equal(DiagnosticCodes.TypeNotInferred, error.Code));
+            return;
+        }
+
+        var expected = payload == Payload.None
+            ? new[] { "Emit_cell_Case1: Pass", "Emit_cell_Case2: Fail" }
+            : new[] { "Emit_cell_Case1: Pass", "Emit_cell_Case2: Fail", "Emit_cell_Case3: Fail" };
+        var outcomes = ListSlotElementGridTests.RunRows(sources, withActual: false, fullNames: true)
+            .Where(outcome => outcome.StartsWith("Emit_cell", StringComparison.Ordinal))
+            .ToList();
+        Assert.Equal(expected, outcomes);
+    }
+
+    /// <summary>
+    /// A generic union's event is compared at the instance the table gives
+    /// it, so its record type and its payload carry the type argument. The
+    /// named form reached the host as CS0246, and the positional one checked
+    /// only the event count.
+    /// </summary>
+    [Theory]
+    [InlineData("Full { V: 1 }", "Full { V: 2 }")]
+    [InlineData("Full(1)", "Full(2)")]
+    [InlineData("Box.Full { V: 1 }", "Box.Full { V: 2 }")]
+    [InlineData("Box.Full(1)", "Box.Full(2)")]
+    public void AGenericUnionsEvent_IsComparedAtItsInstance(string matching, string otherValue)
+    {
+        var outcomes = ListSlotElementGridTests.RunRows([$$"""
+            module Grid.Generic
+
+            /// A box.
+            union Box<T> {
+              Full(V: T)
+              Spare(V: T)
+            }
+
+            /// Emits one event.
+            pure Emit(n: Integer): Integer
+              verify "cell" {
+                (1) == 0 emits [{{matching}}]
+                (1) == 0 emits [{{matching.Replace("Full", "Spare", StringComparison.Ordinal)}}]
+                (1) == 0 emits [{{otherValue}}]
+              }
+            {
+              emit Box.Full(n);
+              return 0;
+            }
+            """], withActual: false, fullNames: true);
+        Assert.Equal(
+            ["Emit_cell_Case1: Pass", "Emit_cell_Case2: Fail", "Emit_cell_Case3: Fail"],
+            outcomes.Where(outcome => outcome.StartsWith("Emit_cell", StringComparison.Ordinal)));
+    }
+
+    /// <summary>
+    /// Analysis accepts a value of no event union in an <c>emits</c> list,
+    /// and the manifest names no case for it, so the row is unverified. It
+    /// passed on the event count alone before.
+    /// </summary>
+    [Theory]
+    [InlineData("1")]
+    [InlineData("\"x\"")]
+    [InlineData("S { N: 1 }")]
+    public void AValueOfNoEventUnion_LeavesTheRowUnverified(string expectation)
+    {
+        var outcomes = ListSlotElementGridTests.RunRows([$$"""
+            module Grid.NotAnEvent
+
+            /// An event.
+            union Ev {
+              Seen(N: Integer)
+            }
+
+            /// A record.
+            shape S {
+              N: Integer
+            }
+
+            /// Emits one event.
+            pure Emit(n: Integer): Integer
+              verify "cell" {
+                (1) == 0 emits [{{expectation}}]
+              }
+            {
+              emit Ev.Seen(n);
+              return 0;
+            }
+            """], withActual: false, fullNames: true);
+        Assert.Equal(
+            ["Emit_cell: Unverified the `emits` expectation 1 names no case"],
+            outcomes.Where(outcome => outcome.StartsWith("Emit_cell", StringComparison.Ordinal)));
+    }
+
+    private static string Owner(Form form) => form switch
+    {
+        Form.Bare => "",
+        Form.Qualified => "Ev.",
+        Form.AliasedUnion => "Events.",
+        _ => "L.Ev.",
+    };
+
+    /// <summary>The expected event for <paramref name="caseName"/>, carrying
+    /// <paramref name="at"/> where the payload form has one.</summary>
+    private static string Event(Form form, Payload payload, string caseName, string at) => payload switch
+    {
+        Payload.Named => $"{Owner(form)}{caseName} {{ At: \"{at}\" }}",
+        Payload.Positional => $"{Owner(form)}{caseName}(\"{at}\")",
+        _ => $"{Owner(form)}{caseName}",
+    };
+
+    private static string[] Sources(Form form, Payload payload, RowKind row)
+    {
+        const string At = "2026-03-01T00:00:00Z";
+        const string Later = "2026-03-02T00:00:00Z";
+        var (matching, otherCase) = payload == Payload.None ? ("Ping", "Pong") : ("Seen", "Other");
+        var expectations = new List<string>
+        {
+            Event(form, payload, matching, At),
+            Event(form, payload, otherCase, At),
+        };
+        if (payload is Payload.Named or Payload.Positional)
+            expectations.Add(Event(form, payload, matching, Later));
+
+        const string Union = """
+            /// An event.
+            union Ev {
+              Seen(At: Instant)
+              Other(At: Instant)
+              Ping
+              Pong
+            }
+            """;
+        var imported = form == Form.ImportQualified;
+        var header = imported
+            ? "module Grid.Emits\n\nimport Grid.Lib as L\n"
+            : $"module Grid.Emits\n\n{Union}\n\n/// The event union by another name.\ntype Events: Ev\n";
+        var emitted = payload == Payload.None ? "Ping" : "Seen(t)";
+        var qualifier = imported ? "L.Ev" : "Ev";
+
+        string module;
+        if (row == RowKind.Function)
+        {
+            var rows = string.Join("\n", expectations.Select(expectation =>
+                $"    (\"{At}\") == 0 emits [{expectation}]"));
+            module = $$"""
+                {{header}}
+                /// Emits one event.
+                pure Emit(t: Instant): Integer
+                  verify "cell" {
+                {{rows}}
+                  }
+                {
+                  emit {{qualifier}}.{{emitted}};
+                  return 0;
+                }
+                """;
+        }
+        else
+        {
+            module = $$"""
+                {{header}}
+                /// A door.
+                union Door {
+                  Open
+                  Closed
+
+                  transitions {
+                    Close(): Open => Closed
+
+                    verify "cell" {
+                      Close(Open) == Closed emits [{{expectations[0]}}]
+                    }
+                  }
+                }
+                """;
+        }
+        return imported ? [$"module Grid.Lib\n\n{Union}\n", module] : [module];
+    }
+}

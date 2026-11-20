@@ -862,6 +862,16 @@ internal static class GateProvenanceAudit
                 Unowned, "EveryCapabilityRelationEmitsItsDeclaredResult",
                 "Cells is the capability-relation axis, hand-kept, and nothing crosses it "
                 + "against the relations FunctionEmitter can actually emit"),
+            ["RowContextualCallGridTests"] = new(
+                StatedUnowned, "TheGrid_HasEveryCell",
+                "the callee-kind, row-position and capability-supply axes are hand-kept enums, and "
+                + "the class states that a row position the language adds is not crossed until "
+                + "an axis names it"),
+            ["EmittedCaseRowGridTests"] = new(
+                StatedUnowned, "TheGrid_HasEveryCell",
+                "the case-spelling, payload-form and row-kind axes are hand-kept enums, and the "
+                + "class states that a spelling the language adds is not crossed until an axis "
+                + "names it"),
             ["UnionTransitionsExecutionTests"] = new(
                 NoClaim, "",
                 "one union machine, run through its entries and its verify rows, with one wrong "

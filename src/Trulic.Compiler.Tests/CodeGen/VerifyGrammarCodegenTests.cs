@@ -35,6 +35,7 @@ public class VerifyGrammarCodegenTests
             ["ExpressionEmitter._successReturnType"] = "A handling-match scope closes before an emitted file is yielded.",
             ["ManifestEmitter._aliases"] = "Only verification-manifest emission populates this registry.",
             ["ManifestEmitter._authoredPredicates"] = "Only verification-manifest emission populates this registry.",
+            ["ManifestEmitter._emittedCases"] = "Only verification-manifest emission populates this registry.",
             ["TransitionEmitter._entryChecks"] = "A transition scope closes before an emitted file is yielded.",
             ["TransitionEmitter._coverageOwner"] = "A transition scope closes before an emitted file is yielded.",
             ["TransitionEmitter._projectedArrow"] = "A transition scope closes before an emitted file is yielded.",
