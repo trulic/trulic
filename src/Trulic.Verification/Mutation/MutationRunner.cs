@@ -53,6 +53,8 @@ internal sealed class MutationRunner : IMutationRunner
     // Called when a cancelled run starts to drain a call its wait gave up on:
     // the one point a test can order a late stage result after. Null in production.
     private readonly Action? _drainStarting;
+    // The clock a variant's time is read from (Stopwatch ticks); a test's clock in tests.
+    private readonly Func<long> _timestamp;
     private readonly object _gate = new();
     private readonly object _smtGate = new();
     private readonly CancellationTokenSource _lifetime = new();
@@ -64,13 +66,15 @@ internal sealed class MutationRunner : IMutationRunner
         IMutationVariantSource? variantSource = null,
         IEquivalenceProver? equivalenceProver = null,
         TaskScheduler? variantScheduler = null,
-        Action? drainStarting = null)
+        Action? drainStarting = null,
+        Func<long>? timestamp = null)
     {
         _stage = stage ?? new ExecutionStageAdapter();
         _variantSource = variantSource ?? new GeneratorVariantSource();
         _equivalenceProver = equivalenceProver ?? new EquivalenceChecker();
         _variantScheduler = variantScheduler ?? TaskScheduler.Default;
         _drainStarting = drainStarting;
+        _timestamp = timestamp ?? Stopwatch.GetTimestamp;
     }
 
     public MutationRunReport Run(
@@ -216,12 +220,12 @@ internal sealed class MutationRunner : IMutationRunner
         var prepared = new object[ordered.Count];
         Parallel.For(0, ordered.Count, parallelOptions, index =>
         {
-            var started = Stopwatch.GetTimestamp();
+            var started = _timestamp();
             var (moduleIndex, variant) = ordered[index];
             prepared[index] = Prepare(
                 baseline, scopes[moduleIndex], options, oracle, references, variantConfig, moduleIndex, variant,
                 cancellationToken);
-            spent[index] = Stopwatch.GetTimestamp() - started;
+            spent[index] = _timestamp() - started;
             progress?.Advanced(MutationPhase.Prepare);
             if (prepared[index] is MutationVariantResult done)
                 progress?.Assessed(done, Stopwatch.GetElapsedTime(0, spent[index]));
@@ -246,12 +250,12 @@ internal sealed class MutationRunner : IMutationRunner
         {
             // Hashing each module set takes long on a large system, so Ctrl+C is honored here.
             cancellationToken.ThrowIfCancellationRequested();
-            var started = Stopwatch.GetTimestamp();
+            var started = _timestamp();
             var p = (Pending)prepared[i];
             keys[i] = hostCode[p.Scope.Key] ? null : cache?.Key(p.Substituted, p.Variant.TargetFqn, p.Selected);
             if (keys[i] is { } key && cache!.TryGet(key, p.Selected) is { } stored) fragments[i] = stored;
             else toRun.Add(i);
-            spent[i] += Stopwatch.GetTimestamp() - started;
+            spent[i] += _timestamp() - started;
             progress?.Advanced(MutationPhase.Lookup);
         }
 
@@ -284,7 +288,7 @@ internal sealed class MutationRunner : IMutationRunner
         progress?.PhaseStarted(MutationPhase.Execute, toRun.Count, cached: pending.Count - toRun.Count);
         ForEachVariant(toRun, parallelOptions, _variantScheduler, async i =>
         {
-            var started = Stopwatch.GetTimestamp();
+            var started = _timestamp();
             var p = (Pending)prepared[i];
             fragments[i] = await Bounded(
                 batches.For(i + 1) is { } batch
@@ -292,16 +296,16 @@ internal sealed class MutationRunner : IMutationRunner
                     : VariantCall(p, variantConfig, references, cancellationToken),
                 options, cancellationToken).ConfigureAwait(false);
             if (keys[i] is { } key && fragments[i] is { } fragment) cache!.Put(key, p.Selected, fragment);
-            spent[i] += Stopwatch.GetTimestamp() - started;
+            spent[i] += _timestamp() - started;
             progress?.Advanced(MutationPhase.Execute);
         });
 
         progress?.PhaseStarted(MutationPhase.Assess, pending.Count, cached: 0);
         Parallel.ForEach(pending, parallelOptions, i =>
         {
-            var started = Stopwatch.GetTimestamp();
+            var started = _timestamp();
             results[i] = Complete(baseline, options, (Pending)prepared[i], fragments[i], cancellationToken);
-            spent[i] += Stopwatch.GetTimestamp() - started;
+            spent[i] += _timestamp() - started;
             progress?.Advanced(MutationPhase.Assess);
             progress?.Assessed(results[i], Stopwatch.GetElapsedTime(0, spent[i]));
         });

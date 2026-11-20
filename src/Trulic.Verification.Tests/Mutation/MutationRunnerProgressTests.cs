@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using Trulic.Compiler.Analysis.Mutation;
@@ -200,6 +201,45 @@ public sealed class MutationRunnerProgressTests : IDisposable
         var execute = Assert.Single(recorder.Events, e => e.Kind == "phase" && e.Phase == MutationPhase.Execute);
         Assert.Equal(1, execute.Cached);
         Assert.True(execute.Items > 0, "the fixture needs a second variant that runs");
+    }
+
+    /// <summary>A clock that moves only while the run looks the cache up,
+    /// by <see cref="Step"/> on each read.</summary>
+    private sealed class LookupClock : IMutationProgress
+    {
+        public const long Step = 1_000_000_000;
+
+        private volatile bool _lookingUp;
+        private long _now;
+
+        public ConcurrentQueue<(MutationVariantResult Result, TimeSpan Spent)> Assessed { get; } = new();
+
+        public long Read() => _lookingUp ? Interlocked.Add(ref _now, Step) : Interlocked.Read(ref _now);
+
+        public void Planned(IReadOnlyList<MutationVariant> variants) { }
+
+        public void PhaseStarted(MutationPhase phase, int items, int cached) => _lookingUp = phase == MutationPhase.Lookup;
+
+        public void Advanced(MutationPhase phase) { }
+
+        void IMutationProgress.Assessed(MutationVariantResult result, TimeSpan spent) => Assessed.Enqueue((result, spent));
+    }
+
+    [Fact]
+    public void AVariantsTime_CountsItsCacheLookup()
+    {
+        var baseline = Baseline();
+        var clock = new LookupClock();
+        using var runner = new MutationRunner(timestamp: clock.Read);
+
+        var report = runner.Run(baseline, new MutationRunOptions { CacheRoot = _tempDir, Progress = clock });
+
+        // A looked-up variant read the clock twice, one step apart; a variant
+        // decided while preparing read it only while it stood still.
+        var lookedUp = clock.Assessed.Where(a => a.Spent > TimeSpan.Zero).ToList();
+        Assert.NotEmpty(lookedUp);
+        Assert.All(lookedUp, a => Assert.Equal(Stopwatch.GetElapsedTime(0, LookupClock.Step), a.Spent));
+        Assert.Equal(report.Variants.Count, clock.Assessed.Count);
     }
 
     [Fact]
