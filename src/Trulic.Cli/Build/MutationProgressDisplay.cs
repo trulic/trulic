@@ -197,6 +197,9 @@ internal sealed class MutationProgressDisplay
                     _lineTenths = tenths;
                     _lastLine = snapshot.Elapsed;
                 }
+                // A tenth with no line yet, such as one reached in the quiet
+                // start, keeps the cursor on its phase until the line prints.
+                if (tenths > _lineTenths) break;
             }
         }
         WriteProgressFile(snapshot);

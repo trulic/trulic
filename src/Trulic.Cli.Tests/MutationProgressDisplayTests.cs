@@ -114,6 +114,26 @@ public sealed class MutationProgressDisplayTests : IDisposable
     }
 
     [Fact]
+    public void APhaseThatEndsInTheQuietStart_GetsItsLineWhenTheQuietStartEnds()
+    {
+        var display = Display(CliPolicy.ProgressStyle.Lines);
+        Plan();
+        _tally.PhaseStarted(MutationPhase.Prepare, 8, cached: 0);
+        Advance(MutationPhase.Prepare, 8);
+        _tally.PhaseStarted(MutationPhase.Lookup, 8, cached: 0);
+        _time.Advance(TimeSpan.FromSeconds(1));
+        display.Tick();
+        _time.Advance(TimeSpan.FromSeconds(4));
+        display.Tick();
+
+        Assert.Equal(
+        [
+            "Mutation: measuring 8 variant(s) in 2 declaration(s), reusing 5 from 2 unchanged declaration(s).",
+            "Mutation: preparing 8/8 variant(s) (100%); 5s elapsed.",
+        ], Lines());
+    }
+
+    [Fact]
     public void Verbose_PrintsEachSurvivorAsItArrives_ThenThePhaseTimesAndTheSlowestDeclarations()
     {
         var display = Display(CliPolicy.ProgressStyle.Lines, verbose: true);
@@ -378,15 +398,14 @@ public sealed class MutationProgressDisplayTests : IDisposable
     [Fact]
     public void AWriteThatCannotReplaceTheSnapshot_LeavesNoTemporaryFile()
     {
-        var first = MutationProgressFile.ForCurrentProcess(_time.GetUtcNow(), "running", 1, 2, 0, []);
-        MutationProgressFile.Write(_root, first);
         var path = Path.Combine(_root, MutationProgressFile.RelativePath);
+        // A directory where the snapshot goes makes the replace fail on every platform.
+        Directory.CreateDirectory(path);
 
-        // The language server reads the file with FileShare.Read, which blocks a replace on Windows.
-        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
-            MutationProgressFile.Write(_root, first with { Done = 2 });
+        MutationProgressFile.Write(_root, MutationProgressFile.ForCurrentProcess(_time.GetUtcNow(), "running", 1, 2, 0, []));
 
-        Assert.Equal([path], Directory.GetFiles(Path.GetDirectoryName(path)!));
+        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!));
+        Assert.True(Directory.Exists(path));
     }
 
     [Theory]

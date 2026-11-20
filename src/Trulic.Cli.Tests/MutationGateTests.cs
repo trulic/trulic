@@ -324,8 +324,7 @@ public sealed class MutationGateTests : IDisposable
             }
             """;
         Write("Fee.trulic", fee);
-        Write("mutation-baseline.json", EmptyBaseline);
-        Compile();
+        Compile("--update-baseline");
         // New logic, so the step measures the declaration again.
         Write("Fee.trulic", fee.Replace("base + 3", "base + 4", StringComparison.Ordinal).Replace("(10, true) == 8", "(10, true) == 9", StringComparison.Ordinal));
         var results = Path.Combine(_dir, ".trulic", "mutation-results.json");
@@ -337,13 +336,13 @@ public sealed class MutationGateTests : IDisposable
         int exit;
         string output;
         using (MutationGate.Observe(cancelled))
-            (exit, output, _) = CliCommandHarness.RunCapturingStreamsIn<CompileCommand>(_dir, "compile", [], cancellation.Token);
+            (exit, output, _) = CliCommandHarness.RunCapturingStreamsIn<CompileCommand>(_dir, "compile", ["--update-baseline"], cancellation.Token);
         var resultsAfter = File.ReadAllBytes(results);
         var baselineAfter = File.ReadAllBytes(BaselinePath);
         var snapshotLeft = File.Exists(Path.Combine(_dir, MutationProgressFile.RelativePath));
         var next = new CancelAtFirstRun(null);
         using (MutationGate.Observe(next))
-            Compile();
+            Compile("--update-baseline");
 
         Assert.Equal(CompileCommand.CancelledExitCode, exit);
         var lines = output.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n');
@@ -354,6 +353,9 @@ public sealed class MutationGateTests : IDisposable
             lines[^2]);
         Assert.Equal(resultsBefore, resultsAfter);
         Assert.Equal(baselineBefore, baselineAfter);
+        // The same build, not cancelled, does change both files.
+        Assert.NotEqual(resultsBefore, File.ReadAllBytes(results));
+        Assert.NotEqual(baselineBefore, File.ReadAllBytes(BaselinePath));
         Assert.False(snapshotLeft);
         var (items, cached) = Assert.Single(next.Executes);
         Assert.True(cached >= 1, $"the next build reran every variant: {items} run, {cached} cached");

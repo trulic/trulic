@@ -44,21 +44,26 @@ internal sealed record MutationProgressFile(
     public static void Write(string root, MutationProgressFile snapshot)
     {
         ArgumentNullException.ThrowIfNull(root);
+        string? temp = null;
         try
         {
             var path = Path.Combine(root, RelativePath);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             File.WriteAllText(temp, JsonSerializer.Serialize(snapshot, JsonOptions) + "\n");
-            try { File.Move(temp, path, overwrite: true); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-            {
-                // A reader holds the file; the next write tries again.
-                File.Delete(temp);
-            }
+            File.Move(temp, path, overwrite: true);
+            temp = null;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        { /* The next write tries again. */ }
+        { /* A reader may hold the file, or the disk is full; the next write tries again. */ }
+        finally
+        {
+            if (temp is not null)
+            {
+                try { File.Delete(temp); }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { /* Ignored like the file. */ }
+            }
+        }
     }
 
     /// <summary>Deletes the file when this process wrote it, so a build never
