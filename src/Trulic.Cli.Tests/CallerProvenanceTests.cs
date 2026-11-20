@@ -219,7 +219,12 @@ public sealed class CallerProvenanceTests(Xunit.Abstractions.ITestOutputHelper o
             Assert.Equal(1, run.Exit);
             output.WriteLine(JsonSerializer.Serialize(new { color, run.Exit, run.Output }));
             Assert.Equal(color, run.Output.Contains("\u001b[", StringComparison.Ordinal));
-            Assert.Equal(new[] { "ERR TRULIC3005 lib.trulic(5,13): Clamp: then branch of `if (n < 0)` (line 5) is reached by no verify row. The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, and the expected value is yours to state" }, Messages(run.Output));
+            const string message = "Clamp: then branch of `if (n < 0)` (line 5) is reached by no verify row. The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, and the expected value is yours to state";
+            Assert.Equal(new[] { "ERR TRULIC3005 lib.trulic(5,13): " + message }, Messages(run.Output));
+            // The colored run sets GITHUB_ACTIONS, so it also annotates the diagnostic, on one line.
+            Assert.Equal(
+                color ? ["::error file=lib.trulic,line=5,col=13,title=TRULIC3005::" + message] : [],
+                run.Output.ReplaceLineEndings("\n").Split('\n').Where(line => line.StartsWith("::", StringComparison.Ordinal) && line.Contains("title=TRULIC3005::", StringComparison.Ordinal)));
         }
         finally { Directory.Delete(root, recursive: true); }
     }
@@ -229,7 +234,7 @@ public sealed class CallerProvenanceTests(Xunit.Abstractions.ITestOutputHelper o
         output = Regex.Replace(output, @"\x1B\[[0-9;]*m", "");
         var lines = output.ReplaceLineEndings("\n").Split('\n');
         return [.. lines.Select((line, i) => (line, i)).Where(p => p.line.TrimStart().StartsWith("ERR TRULIC3005", StringComparison.Ordinal))
-            .Select(p => Regex.Replace(string.Join(" ", lines.Skip(p.i).TakeWhile((line, index) => index == 0 || line.Length > 0 && !line.StartsWith("  ", StringComparison.Ordinal) && !line.StartsWith('╭'))), @"\s+", " ").Trim())];
+            .Select(p => Regex.Replace(string.Join(" ", lines.Skip(p.i).TakeWhile((line, index) => index == 0 || line.Length > 0 && !line.StartsWith("  ", StringComparison.Ordinal) && !line.StartsWith('╭') && !line.StartsWith("::", StringComparison.Ordinal))), @"\s+", " ").Trim())];
     }
 
     private static async Task<(int Exit, string Output)> RunAsync(string root, params string[] args)

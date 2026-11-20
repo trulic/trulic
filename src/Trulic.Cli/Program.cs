@@ -25,7 +25,8 @@ Console.CancelKeyPress += (_, press) =>
 {
     if (Interlocked.Exchange(ref cancelRequested, 1) != 0) return;
     press.Cancel = true;
-    cancellation.Cancel();
+    try { cancellation.Cancel(); }
+    catch (ObjectDisposedException) { /* The command already returned. */ }
 };
 
 return await app.RunAsync(CliApp.Arguments(args), cancellation.Token).ConfigureAwait(false);

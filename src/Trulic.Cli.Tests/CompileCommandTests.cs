@@ -902,6 +902,7 @@ public sealed class CompileCommandTests
         + "Verified|1\n"
         + "Total|1\n"
         + "Time|*\n"
+        + "Mutation: measuring 1 variant(s) in 1 declaration(s).\n"
         + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (use --update-baseline to record a baseline), 0 survivor(s).\n"
         + docsLines
         + $"Docs: 3 file(s) written to {Path.Combine("DIR", "docs", "generated")}.\n"
