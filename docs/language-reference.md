@@ -2357,7 +2357,7 @@ the type system keeps aliases apart even when they share a base.
   (`let raw: String = email;`).
 - **The element of a container is judged too** (#1151). The element type of a
   `List`, the payload type of an `Option`, and the key and value types of a
-  `Map` meet as two operands do, at any depth: `List<Price> == List<Money>`
+  `Map`, and both payload types of a `Result` meet as two operands do, at any depth: `List<Price> == List<Money>`
   and `Some(p) == Some(m)` are TRULIC2093, and `Option<Price> ==
   Option<Decimal>` is TRULIC2094. An alias over a container compared with a
   non-alias container of the same kind reports an element-level clash first.
@@ -2397,19 +2397,24 @@ an alias subject in `match` arms and decision-table cells likewise keep
 implicit base-domain equality. Only `==`/`!=` demands the explicit unwrap.
 
 **Enforcement scope.** TRULIC2093/2094 cover typed `==`/`!=` operands in every
-expression root. A synthesized row reports TRULIC2093 for sibling aliases in
-all claim tiers, including siblings inside typed containers at any depth.
-A forall row also reports TRULIC2094 for a
-nonliteral alias/base pair (§6.9.1, §6.10). A concrete `verify` expectation is
-a landing value and converts to the result type before comparison. Direct
-function-call arguments are checked only in executable roots with a resolvable
-callee. An operand the compiler cannot type stays silent. Constructor fields
-and other landing positions validate at their own seam.
+expression root. TRULIC2093 also checks the branch results of an `if`, `match`
+or table operand for sibling aliases. A forall row reports TRULIC2094 for a nonliteral alias/base pair
+(§6.9.1, §6.10). An operand the compiler cannot type stays silent.
+
+A concrete `verify` row's typed expected value, and each branch result of that
+value, lands element by element at the function's result type. Raw or base
+values land. An alias on the same chain lands, wider or narrower; a narrowing
+runs the alias's checks. A sibling alias inside that typed expected value is
+TRULIC2093 at any container depth. A builder element already refused by the
+slot rule keeps that diagnostic; TRULIC2147 names a refused sibling conversion.
+These comparison rules describe the row's own equality;
+they do not cover fields, payloads, arguments, `rejects` payloads, `emits` events
+or `is { … }` fields.
 
 If an alias check refuses a concrete expected value, the verification row
 compares the raw written value instead of treating the refusal as an execution
-failure. This applies through alias chains and to alias-typed fields in a
-construct expectation, so a false claim reports `Failed` with both raw values.
+failure. This applies through the expected value's alias chains, so a false
+claim reports `Failed` with both raw values.
 
 ## 3.4 Standard Library and Boundary Types
 

@@ -1,0 +1,7 @@
+module Claim
+type UserId: Integer
+type OrderId: Integer
+private pure Other(): List<OrderId> { return [1]; }
+pure Same(): List<UserId>
+verify "mixed" { () == if (true) { Other() } else { [UserId(1)] } }
+{ return [1]; }

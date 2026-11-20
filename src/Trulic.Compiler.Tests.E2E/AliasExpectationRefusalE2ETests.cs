@@ -61,6 +61,43 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class AliasExpectationRefusalE2ETests
 {
+    public static IEnumerable<object[]> ConditionalExpectationCases()
+    {
+        foreach (var flag in new[] { false, true })
+        foreach (var op in new[] { "==", "!=" })
+        foreach (var pick in new[] { "A", "B", "C" })
+            yield return [flag, op, pick];
+    }
+
+    [Theory]
+    [MemberData(nameof(ConditionalExpectationCases))]
+    public void ConditionalExpectations_LandRawBaseAndChainValues(bool flag, string op, string pick)
+    {
+        var source = $$"""
+            module BranchLanding
+            type Id: Integer check value > 0 rejects Bad("positive")
+            type UserId: Id check value < 100 rejects Bad("small")
+            type SubId: UserId check value < 10 rejects Bad("smaller")
+            enum Pick { A, B, C }
+            private pure Flag(): Boolean { return {{(flag ? "true" : "false")}}; }
+            private pure Chosen(): Pick { return Pick.{{pick}}; }
+            private pure Base(): List<Integer> { return [1]; }
+            private pure Wide(): List<Id> { return [1]; }
+            private pure Narrow(): List<SubId> { return [1]; }
+            pure Same(): List<UserId>
+            verify "base" { () {{op}} if (Flag()) { Base() } else { Wide() } }
+            verify "narrow" { () {{op}} if (Flag()) { Narrow() } else { [1] } }
+            verify "nested" { () {{op}} if (Flag()) { if (Flag()) { Wide() } else { Narrow() } } else { [1] } }
+            verify "match" { () {{op}} match Chosen() { A => Base(), B => Wide(), C => Narrow() } }
+            { return [{{(op == "==" ? "1" : "2")}}]; }
+            """;
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        var entries = CompileManifest(source);
+        Assert.Equal(new[] { ("base", VerifyOutcome.Pass), ("narrow", VerifyOutcome.Pass),
+            ("nested", VerifyOutcome.Pass), ("match", VerifyOutcome.Pass) },
+            entries.Select(entry => (entry.Block, Run(entry).Outcome)));
+    }
+
     [Theory]
     [InlineData("List<UserId>", "List<Integer>", "[1]")]
     [InlineData("Option<UserId>", "Option<Integer>", "Some(1)")]

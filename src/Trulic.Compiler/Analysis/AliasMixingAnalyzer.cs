@@ -121,13 +121,60 @@ public static class AliasMixingAnalyzer
             scope = new TypedScope(scope, site.Types,
                 site.BoundTypes ?? new Dictionary<string, BoundType>(), site.Binders ?? new HashSet<string>());
 
+        CheckOperands(comparison, new ComparisonOperand(comparison.Left, scope, site),
+            new ComparisonOperand(comparison.Right, scope, site), analysis, diagnostics, landing);
+    }
+
+    private sealed record ComparisonOperand(
+        AstNode Node, IReadOnlyDictionary<string, string> Scope, ExpressionTypes.SiteTypes Site,
+        bool IsBranchResult = false)
+    {
+        public IEnumerable<ComparisonOperand> Results(ModuleAnalysis analysis)
+        {
+            var leaves = ResultFlow.Leaves(Node).ToList();
+            return BoundSites.CollectUnder(Node, Scope, Site.Types, Site.BoundTypes, analysis,
+                    candidate => leaves.Any(leaf => ReferenceEquals(leaf, candidate)))
+                .Select(result => new ComparisonOperand(result.Node, result.Scope, ExpressionTypes.SiteTypes.Of(result), IsBranchResult: true));
+        }
+    }
+
+    private static void CheckOperands(
+        BinaryExpr comparison, ComparisonOperand leftOperand, ComparisonOperand rightOperand,
+        ModuleAnalysis analysis, List<Diagnostic> diagnostics, bool landing,
+        bool expandResults = true, bool? siblingsOnly = null)
+    {
+        var onlySiblings = siblingsOnly ?? landing;
+        if (expandResults && (ResultFlow.Branches(leftOperand.Node) || ResultFlow.Branches(rightOperand.Node)))
+        {
+            var lefts = ResultFlow.Branches(leftOperand.Node) ? leftOperand.Results(analysis) : [leftOperand];
+            var rights = ResultFlow.Branches(rightOperand.Node) ? rightOperand.Results(analysis) : [rightOperand];
+            foreach (var leftResult in lefts)
+                foreach (var rightResult in rights)
+                {
+                    var before = diagnostics.Count;
+                    CheckOperands(comparison, leftResult, rightResult, analysis, diagnostics, landing, siblingsOnly: true);
+                    if (diagnostics.Count != before) return;
+                }
+            if (!onlySiblings)
+                CheckOperands(comparison, leftOperand, rightOperand, analysis, diagnostics, landing,
+                    expandResults: false, siblingsOnly: false);
+            return;
+        }
+        if (landing && (leftOperand.IsBranchResult && analysis.Typed.HoleAt(leftOperand.Node) is not null
+            || rightOperand.IsBranchResult && analysis.Typed.HoleAt(rightOperand.Node) is not null))
+            return;
+        comparison = comparison with { Left = leftOperand.Node, Right = rightOperand.Node };
+        var payloadSite = comparison.Left is SomeExpr ? rightOperand : leftOperand;
+        var scope = payloadSite.Scope;
+        var site = payloadSite.Site;
+
         // `o == Some(0)` over an `Option<Adult>` is `a == 0` over an `Adult`
         // one envelope in (#970): the constant has not passed the alias's
         // check, and the conversion that would run it can throw, so a
         // constrained element is judged against its base as the bare spelling
         // is. An unconstrained element has no check to run, so its payload
         // takes the alias as a constant takes the other operand's type below.
-        if (!landing && ExpressionTypes.SpelledOptionPayloadElement(comparison, scope, site, analysis) is { } payload
+        if (!onlySiblings && ExpressionTypes.SpelledOptionPayloadElement(comparison, scope, site, analysis) is { } payload
             && analysis.AliasChecksOf(payload.Element).Count > 0
             && ScalarEqualityAnalyzer.OptionPayloadOutsideElementRange(
                 comparison, scope, site, analysis) is null
@@ -142,18 +189,18 @@ public static class AliasMixingAnalyzer
         var leftForm = TakesTheOtherSide(comparison.Left);
         var rightForm = TakesTheOtherSide(comparison.Right);
         if (!leftForm && !rightForm
-            && OperandType(comparison.Left, scope, analysis) is { } left
-            && OperandType(comparison.Right, scope, analysis) is { } right
+            && OperandType(comparison.Left, leftOperand.Scope, analysis) is { } left
+            && OperandType(comparison.Right, rightOperand.Scope, analysis) is { } right
             && ContainerBoundary(left, right, analysis) is null
-            && JudgeComparison(comparison, left, right, inside: false, analysis, diagnostics, landing))
+            && JudgeComparison(comparison, left, right, inside: false, analysis, diagnostics, onlySiblings))
         {
             return;
         }
 
-        var leftSide = Side.Of(comparison.Left, scope, analysis);
-        var rightSide = Side.Of(comparison.Right, scope, analysis);
+        var leftSide = Side.Of(comparison.Left, leftOperand.Scope, analysis);
+        var rightSide = Side.Of(comparison.Right, rightOperand.Scope, analysis);
         if (leftSide?.Head is null || rightSide?.Head is null) return;
-        var walk = new Walk(comparison, analysis, diagnostics, landing);
+        var walk = new Walk(comparison, analysis, diagnostics, landing, onlySiblings);
         if (leftForm != rightForm)
             walk.Convert(leftForm ? leftSide : rightSide, leftForm ? rightSide : leftSide, convertedIsLeft: leftForm);
         else
@@ -166,23 +213,34 @@ public static class AliasMixingAnalyzer
     /// A <c>List</c> literal holds one element for each item, and each is
     /// judged.
     /// </summary>
-    private sealed class Walk(BinaryExpr comparison, ModuleAnalysis analysis, List<Diagnostic> diagnostics, bool landing)
+    private sealed class Walk(BinaryExpr comparison, ModuleAnalysis analysis, List<Diagnostic> diagnostics, bool landing, bool siblingsOnly)
     {
         /// <summary>Two sides that take no type from each other.</summary>
-        public bool Compare(Side left, Side right, bool root = false)
+        public bool Compare(Side left, Side right, bool root = false, bool? siblingResults = null)
         {
+            var onlySiblings = siblingResults ?? siblingsOnly;
+            if (left.Alternatives is { } lefts)
+            {
+                if (lefts.Any(result => result is not null && Compare(result, right, root, siblingResults: true))) return true;
+                return Compare(left with { Alternatives = null }, right, root, onlySiblings);
+            }
+            if (right.Alternatives is { } rights)
+            {
+                if (rights.Any(result => result is not null && Compare(left, result, root, siblingResults: true))) return true;
+                return Compare(left, right with { Alternatives = null }, root, onlySiblings);
+            }
             if (left.Type is { } leftType && right.Type is { } rightType
                 && ContainerBoundary(leftType, rightType, analysis) is { } boundary)
             {
-                if (Pairs(left, right, (x, y) => Compare(x, y))) return true;
-                if (landing) return false;
+                if (Pairs(left, right, (x, y) => Compare(x, y, siblingResults: onlySiblings))) return true;
+                if (onlySiblings) return false;
                 ReportAliasBaseComparison(comparison, boundary.Alias, boundary.Other, inside: !root, onChain: ModuleAnalysis.SameType(boundary.Base, boundary.Other), analysis, diagnostics);
                 return true;
             }
             if (!root && left.Type is { } l && right.Type is { } r
-                && JudgeComparison(comparison, l, r, inside: true, analysis, diagnostics, landing))
+                && JudgeComparison(comparison, l, r, inside: true, analysis, diagnostics, onlySiblings))
                 return true;
-            return Pairs(left, right, (x, y) => Compare(x, y));
+            return Pairs(left, right, (x, y) => Compare(x, y, siblingResults: onlySiblings));
         }
 
         /// <summary>
@@ -191,17 +249,29 @@ public static class AliasMixingAnalyzer
         /// converts to the declared element type. A declared container inside
         /// the builder is not converted.
         /// </summary>
-        public bool Convert(Side form, Side declared, bool convertedIsLeft)
+        public bool Convert(Side form, Side declared, bool convertedIsLeft, bool? siblingResults = null)
         {
+            var onlySiblings = siblingResults ?? siblingsOnly;
+            if (form.Alternatives is { } forms)
+            {
+                if (forms.Any(result => result is not null && Convert(result, declared, convertedIsLeft, siblingResults: true))) return true;
+                return Convert(form with { Alternatives = null }, declared, convertedIsLeft, onlySiblings);
+            }
+            if (declared.Alternatives is { } declarations)
+            {
+                if (declarations.Any(result => result is not null && Convert(form, result, convertedIsLeft, siblingResults: true))) return true;
+                return Convert(form, declared with { Alternatives = null }, convertedIsLeft, onlySiblings);
+            }
             if (!form.Built)
             {
                 if (form.Head is not null)
-                    return convertedIsLeft ? Compare(form, declared) : Compare(declared, form);
+                    return convertedIsLeft ? Compare(form, declared, siblingResults: onlySiblings) : Compare(declared, form, siblingResults: onlySiblings);
                 return form is { Type: { } source, Builder: { } builder } && declared is { Head: null, Type: { } target }
-                    && (!landing || OwnsDistinctAliasComparison(source, target, analysis))
+                    && (!landing || form.Value is { } value && analysis.Typed.HoleAt(value) is null)
+                    && (!onlySiblings || OwnsDistinctAliasComparison(source, target, analysis))
                     && JudgeConversion(comparison, source, target, builder, analysis, diagnostics);
             }
-            return Pairs(form, declared, (x, y) => Convert(x, y, convertedIsLeft));
+            return Pairs(form, declared, (x, y) => Convert(x, y, convertedIsLeft, onlySiblings));
         }
 
         private static bool Pairs(Side left, Side right, System.Func<Side, Side, bool> judge)
@@ -404,7 +474,8 @@ public static class AliasMixingAnalyzer
     /// it is null, and so is an operand the binder cannot type.
     /// </summary>
     private sealed record Side(
-        BoundType? Type, string? Head, IReadOnlyList<Side?> Elements, bool Built, AstNode? Builder = null)
+        BoundType? Type, string? Head, IReadOnlyList<Side?> Elements, bool Built, AstNode? Builder = null,
+        IReadOnlyList<Side?>? Alternatives = null, AstNode? Value = null)
     {
         public static Side? Of(AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
             Of(node, builder: null, scope, analysis);
@@ -413,6 +484,17 @@ public static class AliasMixingAnalyzer
             AstNode node, AstNode? builder, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
         {
             if (NumericNarrowingAnalyzer.IsConstant(node)) return null;
+            if (ResultFlow.Branches(node))
+            {
+                var typed = scope as TypedScope;
+                var operand = new ComparisonOperand(node, scope,
+                    new ExpressionTypes.SiteTypes(typed?.Types ?? new Dictionary<string, TypeRef>(), typed?.BoundTypes, typed?.Binders));
+                var whole = OperandType(node, scope, analysis);
+                var original = whole is null ? new Side(null, null, [], Built: false)
+                    : Element(whole, analysis, new HashSet<BoundTypeIdentity>()) with { Builder = builder, Value = node };
+                return original with { Alternatives = operand.Results(analysis)
+                    .Select(result => Of(result.Node, builder, result.Scope, analysis)).ToList() };
+            }
             switch (node)
             {
                 case SomeExpr some:
@@ -425,8 +507,8 @@ public static class AliasMixingAnalyzer
             var bound = OperandType(node, scope, analysis);
             if (bound is not null
                 && Container(bound, analysis, new HashSet<BoundTypeIdentity>()) is { } container)
-                return new Side(bound, container.Head, container.Elements, Built: false, builder);
-            return bound is null ? null : new Side(bound, null, [], Built: false, builder);
+                return new Side(bound, container.Head, container.Elements, Built: false, builder, Value: node);
+            return bound is null ? null : new Side(bound, null, [], Built: false, builder, Value: node);
         }
 
         /// <summary>The container kind and elements of <paramref name="type"/>'s
