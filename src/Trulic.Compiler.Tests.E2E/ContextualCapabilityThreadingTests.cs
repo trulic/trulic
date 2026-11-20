@@ -237,10 +237,10 @@ public class ContextualCapabilityThreadingTests
                 """),
             ["TRULIC2119"], [], "probes/979-a-contextual-call-in-a-read-model-fact"),
 
-        // BROKEN, deliberately: the call sits in a scope TRULIC2119 does not
-        // reach, so the emitter threads nothing and the host refuses the call.
-        // `CallCapabilityAnalyzer` states which scopes those are and why. Each
-        // one keeps its own probe, named on its cell.
+        // A verify row and an example value hold no capability (#1374):
+        // the manifest passes capabilities only to the subject a row applies,
+        // and an example is built in a static initializer. Both reached the
+        // host as CS7036 before.
         ["a verify row's expectation"] = new(
             OutsideAFunction("""
                 pure Id(n: Integer): Integer
@@ -251,7 +251,7 @@ public class ContextualCapabilityThreadingTests
                   return n;
                 }
                 """),
-            [], ["CS7036"], "probes/979-a-contextual-call-in-a-verify-row"),
+            ["TRULIC2119"], [], "probes/979-a-contextual-call-in-a-verify-row"),
 
         ["an example value"] = new(
             OutsideAFunction("""
@@ -263,7 +263,7 @@ public class ContextualCapabilityThreadingTests
                   }
                 }
                 """),
-            [], ["CS7036"], "probes/979-a-contextual-call-in-an-example-value"),
+            ["TRULIC2119"], [], "probes/979-a-contextual-call-in-an-example-value"),
 
         // A declaration's check runs wherever a value of the type is built,
         // so it holds no capability (#979).

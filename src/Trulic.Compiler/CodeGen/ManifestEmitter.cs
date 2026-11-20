@@ -189,6 +189,7 @@ public static class ManifestEmitter
         // of the lowering is `SubjectApplicationLowerer`; nothing downstream
         // lowers `it` a second time.
         _authoredPredicates = AuthoredPredicates(module);
+        _emittedCases = EmittedCases(module, sourceAnalysis, rewriteScope ?? [module]);
         module = UfcsRewriter.RewriteModule(
             SubjectApplicationLowerer.LowerModuleForEmission(module, functionsClass),
             allModules: rewriteScope,
@@ -1096,59 +1097,82 @@ public static class ManifestEmitter
         for (int i = 0; i < emitsValues.Count; i++)
         {
             var evt = emitsValues[i];
-            string? variantType = null;
-            ConstructExpr? constructExpr = null;
-            // Both spellings can carry an import qualifier, which names a Trulic
-            // module and has no C# counterpart (#593) — `emits [L.Ev.Stopped]`
-            // would otherwise emit `is not L.Ev.Variants.Stopped` (CS0246).
-            if (evt is ConstructExpr construct)
+            // The case is the binder's, so a bare, a qualified and an aliased
+            // spelling name one record. An event the run cannot compare leaves
+            // the row unverified, with the reason, rather than unchecked.
+            EmittedEvent? read = null;
+            _emittedCases?.TryGetValue(evt.Location, out read);
+            if (read is not { Case: { } emitted })
             {
-                constructExpr = construct;
-                variantType = VariantRecordType(ResolveVariantValueType(construct.Type.Name));
+                var declined = read?.Declined ?? "names no case";
+                sb.AppendLine($"                    ctx.Unverified(\"{Escape($"the `emits` expectation {i + 1} {declined}")}\");");
+                sb.AppendLine("                    return;");
+                return;
             }
-            else if (evt is QualifiedIdentifierExpr qid)
+            var caseName = emitted.Case;
+            if (ExpressionEmitter.CaseHoldingPattern(emitted.Union, caseName, $"__evt{i}") is not { } holding)
             {
-                variantType = VariantRecordType(ResolveVariantValueType(string.Join(".", qid.Parts)));
-            }
-
-            if (variantType is null)
-            {
-                continue;
+                sb.AppendLine($"                    ctx.Unverified(\"{Escape($"the `emits` expectation {i + 1} names no case")}\");");
+                sb.AppendLine("                    return;");
+                return;
             }
 
             // Both slots name the MEMBER. The actual side reads a runtime type
             // name, so an expected side carrying the generated C# path would
             // spell one mismatch two ways — and the C# path is a name the author
-            // never wrote.
-            sb.AppendLine($"                    if (__events[{i}] is not {variantType} __evt{i})");
+            // never wrote. A wrapping union names its case by its `Case`.
+            var unionType = CommonEmitter.ResolveType(emitted.Union);
+            sb.AppendLine($"                    if (__events[{i}] is not {holding})");
             sb.AppendLine("                    {");
             sb.AppendLine(
-                $"                        ctx.Fail(__events[{i}].GetType().Name, "
-                + $"\"{Escape(RejectionForms.LastSegment(variantType))}\");");
+                $"                        ctx.Fail("
+                + (emitted.Wrapped
+                    ? $"__events[{i}] is {unionType} __held{i} ? __held{i}.Case : __events[{i}].GetType().Name, "
+                    : $"__events[{i}].GetType().Name, ")
+                + $"\"{Escape(caseName)}\");");
             sb.AppendLine("                        return;");
             sb.AppendLine("                    }");
 
-            if (constructExpr is not null)
+            // A type case holds one value, which the expectation states whole.
+            if (emitted.Held is { } held)
             {
-                // An event's owner is the segment BEFORE its member. A module
-                // qualifier sits in FRONT of the type, so `Probe.Lib.Ev.Started`
-                // names `Ev`; `QualifiedVariantReferenceE2ETests` holds every
-                // qualifier spelling to one emission.
-                var parts = ExpressionEmitter.StripImportQualifier(constructExpr.Type.Name).Split('.');
-                for (var f = 0; f < constructExpr.Assignments.Count; f++)
+                if (evt is not CallExpr { Arguments: [{ } whole] })
                 {
-                    var field = constructExpr.Assignments[f];
-                    var fieldType = parts.Length >= 2 && field.Path.Count == 1
-                        ? ResolveVariantFieldType(parts[^2], parts[^1], field.Path[0])
-                        : null;
-                    EmitPayloadFieldCheck(
-                        sb,
-                        AccessPath($"__evt{i}", field.Path),
-                        BindPayloadValue(field.Value, fieldType, module),
-                        fieldType,
-                        $"__evtExp{i}_{f}",
-                        $"events[{i}].{string.Join(".", field.Path)}");
+                    sb.AppendLine($"                    ctx.Unverified(\"{Escape($"the `emits` expectation {i + 1} names a type case without the one value it holds")}\");");
+                    sb.AppendLine("                    return;");
+                    return;
                 }
+                EmitPayloadFieldCheck(
+                    sb, $"__evt{i}", BindPayloadValue(whole, held, module), held,
+                    $"__evtExp{i}_0", $"events[{i}]");
+                continue;
+            }
+
+            var payload = emitted.Payload;
+            // A named payload names its fields; a positional one takes them in
+            // declaration order.
+            var stated = evt switch
+            {
+                ConstructExpr construct => construct.Assignments
+                    .Select(field => (field.Path, field.Value)).ToList(),
+                CallExpr positional => positional.Arguments
+                    .Take(payload.Count)
+                    .Select((argument, index) => ((IReadOnlyList<string>)[payload[index].Name], argument)).ToList(),
+                _ => [],
+            };
+            for (var f = 0; f < stated.Count; f++)
+            {
+                var (path, value) = stated[f];
+                var fieldType = path.Count == 1
+                    ? payload.FirstOrDefault(declared => declared.Name == path[0]).Type
+                    : null;
+                EmitPayloadFieldCheck(
+                    sb,
+                    AccessPath($"__evt{i}", path),
+                    BindPayloadValue(value, fieldType, module),
+                    fieldType,
+                    $"__evtExp{i}_{f}",
+                    $"events[{i}].{string.Join(".", path)}");
             }
         }
 
@@ -1313,16 +1337,6 @@ public static class ManifestEmitter
         _aliases is null
             ? fieldType.Name
             : _aliases.BaseTypeName(fieldType);
-
-    /// <summary>Resolves a union/error variant field's declared type through the
-    /// variant-domain owner (#613), so effective error variants (extern faults)
-    /// and IMPORTED unions resolve their payload fields too.</summary>
-    private static TypeRef? ResolveVariantFieldType(
-        string unionName, string variantName, string fieldName)
-    {
-        var domain = Domains().DomainOf(unionName);
-        return domain?.PayloadOf(variantName)?.FirstOrDefault(f => f.Name == fieldName)?.Type;
-    }
 
     /// <summary>Whether <paramref name="declName"/> is a union with type
     /// cases whose own block <paramref name="transitions"/> is: its state is
@@ -2357,10 +2371,115 @@ public static class ManifestEmitter
         _names = null;
         _aliases = null;
         _authoredPredicates = null;
+        _emittedCases = null;
     }
 
     internal static bool EmissionContextCleared =>
-        _names is null && _aliases is null && _authoredPredicates is null;
+        _names is null && _aliases is null && _authoredPredicates is null && _emittedCases is null;
+
+    /// <summary>
+    /// The case each event a function's row expects names, by the event's
+    /// location, read off the typed table before the emission rewrite respells
+    /// the event (#1374). The union is the event's type, so an alias
+    /// resolves to its union, a bare case takes the union the binder gave it,
+    /// and a generic union keeps its instance. An event the run cannot compare
+    /// carries why instead of a case: the table types it as no case, it calls
+    /// a function rather than a case (a function of the name outranks a bare
+    /// case), its union is no event union, whose cases no run emits, or it is a
+    /// bare value of a type case, to which no slot gives a union.
+    /// </summary>
+    [System.ThreadStatic]
+    private static Dictionary<SourceLocation, EmittedEvent>? _emittedCases;
+
+    /// <summary>An expected event's union instance, its case, the case's
+    /// payload fields typed at that instance in declaration order, the type of
+    /// the value a type case holds, and whether the union wraps its case (a
+    /// union with type cases, whose <c>Case</c> names a mismatch).</summary>
+    private sealed record EmittedCase(
+        BoundType Union, string Case, IReadOnlyList<(string Name, TypeRef Type)> Payload, TypeRef? Held, bool Wrapped);
+
+    /// <summary>The case an expected event names, or why the run cannot
+    /// compare it.</summary>
+    private sealed record EmittedEvent(EmittedCase? Case, string? Declined);
+
+    private static Dictionary<SourceLocation, EmittedEvent> EmittedCases(
+        ModuleDecl module, ModuleAnalysis analysis, IReadOnlyList<ModuleDecl> scopeModules)
+    {
+        var cases = new Dictionary<SourceLocation, EmittedEvent>();
+        var scope = analysis.VariantInjectionScope();
+        var eventUnions = IntentInferrer.InferEventUnionNames(scopeModules);
+        var domains = VariantDomains.BuildIndex(scopeModules).Domains;
+        foreach (var emitted in module.Declarations.OfType<FunctionDecl>()
+                     .SelectMany(function => function.VerifyBlocks)
+                     .SelectMany(block => block.Assertions)
+                     .SelectMany(assertion => assertion.Expected.EmitsValues ?? []))
+        {
+            if (emitted is CallExpr { Target: var called } && analysis.CallCallee(called) is { } function)
+            {
+                cases[emitted.Location] = new EmittedEvent(null,
+                    $"calls the function '{function.Name}', whose value the run does not compare with an event");
+                continue;
+            }
+            var caseName = emitted switch
+            {
+                ConstructExpr construct => construct.Type.Name.Split('.')[^1],
+                CallExpr { Target: var head } => (analysis.Typed.SymbolOf(head) as Analysis.Binding.Symbol.Variant)?.Name,
+                IdentifierExpr head => head.Name,
+                QualifiedIdentifierExpr head => head.Parts[^1],
+                _ => null,
+            };
+            var type = analysis.Typed.TypeOf(emitted);
+            if (caseName is null
+                || type is null
+                || analysis.ResolveBaseType(type)?.Base is not { } union
+                || analysis.VariantDomainOf(union, scope) is not { DeclaringModule: { } owner } domain
+                || domain.PayloadOf(caseName) is not { } fields)
+            {
+                // A type case's value written alone takes no union (§3.5.3).
+                // A holder's case is the value's type by identity, not by name,
+                // and a holder from another module is named with its module.
+                var holders = type is null
+                    ? []
+                    : domains
+                        .Where(candidate => candidate.DeclaringModule is { } declaring
+                            && eventUnions.Contains($"{declaring}.{candidate.Name}")
+                            && candidate.TypeCaseOf(Analysis.UnionCases.NameOf(type.Type)) is not null
+                            && analysis.CaseTypeOf(
+                                new BoundType(TypeRef.Simple(candidate.Name),
+                                    new BoundTypeIdentity.Declared(declaring, candidate.Name), []),
+                                Analysis.UnionCases.NameOf(type.Type), scope) is { } held
+                            && ModuleAnalysis.SameType(held, type))
+                        .Select(candidate => string.Equals(candidate.DeclaringModule, module.Name, StringComparison.Ordinal)
+                            ? $"'{candidate.Name}'"
+                            : $"'{candidate.DeclaringModule}.{candidate.Name}'")
+                        .ToList();
+                cases[emitted.Location] = new EmittedEvent(null, holders.Count == 0
+                    ? "names no case"
+                    : $"is a value of a type case of {string.Join(" and ", holders)}, which the run does not "
+                      + "compare: write the case through its union");
+                continue;
+            }
+            if (!eventUnions.Contains($"{owner}.{domain.Name}"))
+            {
+                cases[emitted.Location] = new EmittedEvent(null,
+                    $"names a case of '{domain.Name}', which no function emits");
+                continue;
+            }
+            // As `ExpressionEmitter.FieldTypeAt` reads a generic union's payload.
+            var generic = union.TypeArguments.Count > 0 && analysis.GenericUnionOf(union) is not null;
+            var payload = fields
+                .Select(field => (field.Name, generic && analysis.BindType(field.Type) is { } bound
+                    ? analysis.Instantiated(bound, union).Type
+                    : field.Type))
+                .ToList();
+            var held = domain.TypeCaseOf(caseName) is not null
+                ? analysis.CaseTypeOf(union, caseName, scope)?.Type
+                : null;
+            cases[emitted.Location] = new EmittedEvent(
+                new EmittedCase(union, caseName, payload, held, domain.HasTypeCases), null);
+        }
+        return cases;
+    }
 
     /// <summary>
     /// Each <c>is { … }</c> predicate of a function's rows as the author wrote
@@ -2702,26 +2821,6 @@ public static class ManifestEmitter
         if (_names?.Domains.DomainOf(sourceName) is { DeclaringModule: { } owner } domain)
             return CommonEmitter.ResolveDeclaredTypeName(owner, domain.Name);
         return CommonEmitter.ResolveType(type);
-    }
-
-    private static string ResolveVariantValueType(string spelling)
-    {
-        var parts = spelling.Split('.');
-        if (parts.Length < 2 || _names is null)
-            return spelling;
-
-        var ownerName = parts[^2];
-        var memberName = parts[^1];
-        var prefix = parts.Length == 2
-            ? null
-            : string.Join(".", parts.Take(parts.Length - 2));
-        var declaringModule = prefix is null
-            ? _names.Value.Domains.DomainOf(ownerName)?.DeclaringModule
-            : _names.Value.Bindings.Bind(prefix, ownerName);
-        if (declaringModule is null)
-            return ExpressionEmitter.StripImportQualifier(spelling);
-
-        return $"{CommonEmitter.ResolveDeclaredTypeName(declaringModule, ownerName)}.{memberName}";
     }
 
     private static UnionVariant? ResolveVariantAcrossModules(
