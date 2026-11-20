@@ -571,13 +571,11 @@ public record TransitionsBlock(
 /// <summary>
 /// A group of facts, <c>Union { … }</c> (#744): each member is a fact, a
 /// variant of <see cref="Union"/> with its arrows. A fact is refused only
-/// through its own <c>check … rejects E.Member</c>; <see cref="Rejects"/> is
-/// that <c>E</c>, the owner the group's first such check names, at that
-/// check's rejection, and null when no check names one.
+/// through its own <c>check … rejects</c>; the group's error is the one its
+/// first such check rejects with, which analysis answers from the binder.
 /// </summary>
 public record HandlesGroup(
     TypeRef Union,
-    TypeRef? Rejects,
     IReadOnlyList<TransitionEntry> Facts,
     SourceLocation Location
 ) : AstNode(Location);

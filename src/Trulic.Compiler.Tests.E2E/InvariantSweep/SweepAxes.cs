@@ -187,18 +187,19 @@ internal static class SweepAxes
             r => $"union Ev {{\n  Tick(Amount: Integer)\n}}\n\n{ProjectionState}\n\n"
                 + $"projection P handles Ev rejects {r.TypeName} {{\n  init {{\n    Amount: 0,\n  }}\n\n"
                 + "  when Tick(e) {\n    return state;\n  }\n}"),
-        // A fact group (#744, PR 4) names the union its facts come from;
-        // the error union they reject with is the one a fact's `check`
-        // names, so that position is written as a check's rejection.
+        // A fact group (#744, PR 4) names the union its facts come from.
         new("handles-events", "ShapeDecl.Transitions.Handles.Union", r => HandlesUse("shape", "", r.TypeName)),
         new("entity-handles-events", "EntityDecl.Transitions.Handles.Union",
             r => HandlesUse("entity", "  Id: Integer\n", r.TypeName)),
         new("union-handles-events", "UnionDecl.Transitions.Handles.Union", r => UnionHandlesUse(r.TypeName)),
-        new("handles-rejects", "ShapeDecl.Transitions.Handles.Rejects",
+        // An expression, not a TypeRef: a fact's check names the owner its
+        // group rejects into, which analysis reads from the check, as for
+        // `rejection-target` below.
+        new("handles-rejects", null,
             r => HandlesUse("shape", "", "Ev", rejects: r.TypeName)),
-        new("entity-handles-rejects", "EntityDecl.Transitions.Handles.Rejects",
+        new("entity-handles-rejects", null,
             r => HandlesUse("entity", "  Id: Integer\n", "Ev", rejects: r.TypeName)),
-        new("union-handles-rejects", "UnionDecl.Transitions.Handles.Rejects",
+        new("union-handles-rejects", null,
             r => UnionHandlesUse("Ev", rejects: r.TypeName)),
         new("let-annotation", "LetStatement.TypeAnnotation",
             r => $"pure Use(): Integer\n{SmokeRow("() == 1")}\n{{\n  let v: {r.TypeName} = {r.Value};\n  return 1;\n}}"),
