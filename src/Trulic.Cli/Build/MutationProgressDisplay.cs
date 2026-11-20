@@ -311,14 +311,16 @@ internal sealed class MutationProgressDisplay
 
     /// <summary>A live row's detail after the bar: the phase's time first,
     /// so a narrow terminal cuts the counts rather than the estimate, then the
-    /// cache and tally counts. The time comes from the tally, so a finished
+    /// cache and tally counts, survivors first. The time comes from the tally, so a finished
     /// phase stops at its own length.</summary>
     internal static string LiveDetail(MutationPhaseProgress phase, MutationProgressSnapshot snapshot)
     {
         var text = Duration(phase.Elapsed);
         if (Remaining(phase) is { } left) text += $", about {Duration(left)} left";
         if (phase.Phase == MutationPhase.Execute && phase.Cached > 0) text += $" · {phase.Cached} cached";
-        if (phase.Phase == MutationPhase.Assess && snapshot.Assessed > 0) text += " · " + Tally(snapshot);
+        // Survivors first: on a narrow terminal the count a user acts on is the last to go.
+        if (phase.Phase == MutationPhase.Assess && snapshot.Assessed > 0)
+            text += $" · {snapshot.Survived} survived, {snapshot.Killed} killed, {snapshot.Equivalent} equivalent";
         return text;
     }
 

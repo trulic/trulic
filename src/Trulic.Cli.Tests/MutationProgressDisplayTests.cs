@@ -293,7 +293,7 @@ public sealed class MutationProgressDisplayTests : IDisposable
         Assert.Contains("Mutation: measuring 8 variant(s) in 2 declaration(s), reusing 5 from 2 unchanged declaration(s).", output, StringComparison.Ordinal);
         Assert.Contains("Preparing variant(s)", output, StringComparison.Ordinal);
         Assert.Contains("0s · 2 cached", output, StringComparison.Ordinal);
-        Assert.Contains("0s · 8 killed, 0 survived, 0 equivalent", output, StringComparison.Ordinal);
+        Assert.Contains("0s · 0 survived, 8 killed, 0 equivalent", output, StringComparison.Ordinal);
         Assert.DoesNotContain("Mutation: preparing", output, StringComparison.Ordinal);
     }
 
@@ -372,6 +372,8 @@ public sealed class MutationProgressDisplayTests : IDisposable
             WaitForReads(time, 3);
             tally.PhaseStarted(MutationPhase.Prepare, 8, cached: 0);
             for (var i = 0; i < 8; i++) tally.Advanced(MutationPhase.Prepare);
+            tally.PhaseStarted(MutationPhase.Execute, 6, cached: 2);
+            for (var i = 0; i < 6; i++) tally.Advanced(MutationPhase.Execute);
             tally.PhaseStarted(MutationPhase.Assess, 8, cached: 0);
             for (var i = 0; i < 4; i++)
             {
@@ -386,10 +388,17 @@ public sealed class MutationProgressDisplayTests : IDisposable
 
         var lines = _console.Output.ReplaceLineEndings("\n").Split('\n');
         var rows = lines.Where(line => line.StartsWith("Assessing", StringComparison.Ordinal)).Distinct().ToList();
-        // In flight the spinner turns and the estimate shows; after the run the row holds its time.
+        // In flight the spinner turns and the estimate shows.
         Assert.Contains(rows, row => System.Text.RegularExpressions.Regex.IsMatch(
-            row.TrimEnd(), @"^Assessing variant\(s\) ━{12}  50% . 8s, about 8s left · 3 killed, 1 surv…$"));
-        Assert.Equal("Assessing variant(s) ━━━━━━━━━━━━  50%   8s · 3 killed, 1 survived, 0 equival…", rows[^1].TrimEnd());
+            row.TrimEnd(), @"^Assessing variant\(s\) ━{12}  50% . 8s, about 8s left · 1 survived, 3 ki…$"));
+        // The final frame, whole and in order: every row keeps its bar and percent.
+        var frame = Array.LastIndexOf(lines, lines.Last(line => line.StartsWith("Preparing", StringComparison.Ordinal)));
+        Assert.Equal(
+        [
+            "Preparing variant(s) ━━━━━━━━━━━━ 100%   0s",
+            "Running variant(s)   ━━━━━━━━━━━━ 100%   0s · 2 cached",
+            "Assessing variant(s) ━━━━━━━━━━━━  50%   8s · 1 survived, 3 killed, 0 equival…",
+        ], lines.Skip(frame).Take(3).Select(line => line.TrimEnd()));
         Assert.All(lines, line => Assert.True(line.TrimEnd().Length <= 80, line));
         // A row that wraps leaves a continuation line that starts with spaces.
         Assert.DoesNotContain(lines, line => line.StartsWith(' ') && line.Trim().Length > 0);
