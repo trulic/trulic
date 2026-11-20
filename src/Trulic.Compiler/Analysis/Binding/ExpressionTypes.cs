@@ -512,9 +512,14 @@ internal static class ExpressionTypes
 
         // A module-qualified payload construction, `L.Fig.Circle(n)`, is a
         // value of the union its owner binds in that module, which an import
-        // list may leave out here. A function call never has three segments
-        // ending in a variant of a type the prefix binds.
-        if (node is CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: >= 3 } construction }
+        // list may leave out here; one through an alias, `LFig.Circle(n)`, of
+        // the union the alias renames, whatever this module declares under
+        // that union's name. A function call never has three segments ending
+        // in a variant of a type the prefix binds, nor an alias for a head.
+        if (node is CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: >= 2 } construction }
+            && (construction.Parts.Count >= 3
+                || analysis.BindType(TypeRef.Simple(construction.Parts[0], node.Location)) is { } head
+                   && analysis.ResolveBaseType(head) is { AliasHops: > 0 })
             && !scope.ContainsKey(construction.Parts[0])
             && binders?.Contains(construction.Parts[0]) != true
             && VariantValueBoundType(construction.Parts, analysis, node.Location) is { } constructedType)
@@ -1588,7 +1593,21 @@ internal static class ExpressionTypes
             analysis, value.Location);
     }
 
+    /// <summary>The union a case value names, read as written; where that
+    /// names none and a <c>Variants</c> holder follows the owner, read as the
+    /// same reference without it (<c>LStatus.Variants.Full</c> is
+    /// <c>LStatus.Full</c>). Read as written first, so a type named
+    /// <c>Variants</c> (<c>L.Variants.Full</c>) keeps its own reading.</summary>
     private static BoundType? VariantValueBoundType(
+        IReadOnlyList<string> parts,
+        ModuleAnalysis analysis,
+        SourceLocation location) =>
+        WrittenVariantValueBoundType(parts, analysis, location)
+        ?? (parts.Count >= 3 && parts[^2] == "Variants"
+            ? WrittenVariantValueBoundType([.. parts.Take(parts.Count - 2), parts[^1]], analysis, location)
+            : null);
+
+    private static BoundType? WrittenVariantValueBoundType(
         IReadOnlyList<string> parts,
         ModuleAnalysis analysis,
         SourceLocation location)
@@ -1596,13 +1615,16 @@ internal static class ExpressionTypes
         // A module-qualified owner, `L.Fig.Circle`: the owner is bound in the
         // module its prefix binds, which an import list may leave it out of
         // (a module qualifier reaches every type its module declares, #694).
+        // A case built through an alias (`L.LStatus.Full`) is a value of the
+        // union, as the unqualified spelling below is.
         if (parts.Count >= 3)
         {
             return analysis.ConstructType(
                        TypeRef.Simple(string.Join(".", parts.Take(parts.Count - 1)), location)) is { } qualified
                    && analysis.VariantDomainOf(qualified, analysis.VariantInjectionScope()) is { } qualifiedDomain
                    && qualifiedDomain.EffectiveVariants.Any(variant => variant.Name == parts[^1])
-                ? analysis.Relocate(qualified, location)
+                   && analysis.ResolveBaseType(qualified) is { Base: var union }
+                ? analysis.Relocate(union, location)
                 : null;
         }
         if (parts.Count != 2) return null;
@@ -1684,6 +1706,37 @@ internal static class ExpressionTypes
             return analysis.BaseTypeName(declared);
         return null;
     }
+
+    /// <summary>
+    /// The declared union a bare arm over <paramref name="subject"/> reads its
+    /// payload from, where the subject's type name <paramref name="owner"/>
+    /// does not name it here: a local <c>Status</c> beside a subject of an
+    /// imported one, whether or not this module imports that union's module.
+    /// A subject the scope cannot type yet, such as <c>LBox.Full { V: s }</c>,
+    /// is read as the variant reference it is. Null where the name answers.
+    /// </summary>
+    internal static BoundType? SubjectUnionTheNameMisses(
+        AstNode subject, string? owner, IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types, ModuleAnalysis analysis, ISet<string>? binders)
+    {
+        if ((Read(subject, scope, types, null, analysis, binders) ?? VariantReferenceOf(subject, scope, analysis))
+                is not { } bound
+            || analysis.ResolveBaseType(bound)?.Base is not { Identity: BoundTypeIdentity.Declared } union
+            || owner is not null && analysis.BindType(TypeRef.Simple(owner)) is { } named
+                && analysis.ResolveBaseType(named)?.Base.Identity == union.Identity)
+            return null;
+        return union;
+    }
+
+    /// <summary>The payload of the case a bare pattern names, read from
+    /// <paramref name="subjectUnion"/> (<see cref="SubjectUnionTheNameMisses"/>),
+    /// or null where the pattern names its owner, no such union is given, or
+    /// the union declares no such case.</summary>
+    private static IReadOnlyList<FieldDecl>? SubjectUnionPayload(
+        AstNode pattern, string? variant, BoundType? subjectUnion, ModuleAnalysis? analysis) =>
+        subjectUnion is null || variant is null || analysis is null || PatternOwnerSpelling(pattern) is not null
+            ? null
+            : analysis.VariantDomainOf(subjectUnion, analysis.VariantInjectionScope())?.PayloadOf(variant);
 
     /// <summary>The declared type name of <paramref name="node"/>, or the
     /// name of its bound type where the declared reading has none and that
@@ -2611,10 +2664,10 @@ internal static class ExpressionTypes
     /// </summary>
     public static Dictionary<string, string> ExtendWithArmBindings(
         MatchExpr match, MatchArm arm, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis,
-        string? subjectOwner, TypeRef? subjectType)
+        string? subjectOwner, TypeRef? subjectType, BoundType? subjectUnion = null)
     {
         if (RejectionSites.HandlingOf(match) is not { } handling)
-            return ExtendWithArmBindings(arm.Pattern, scope, analysis, subjectOwner, subjectType);
+            return ExtendWithArmBindings(arm.Pattern, scope, analysis, subjectOwner, subjectType, subjectUnion);
         var armScope = new Dictionary<string, string>(System.StringComparer.Ordinal);
         foreach (var kv in scope) armScope[kv.Key] = kv.Value;
         if (RejectionSites.ValueBinding(handling, arm.Pattern) is { } value)
@@ -2631,13 +2684,14 @@ internal static class ExpressionTypes
     }
 
     /// <summary>The declared types an arm of <paramref name="match"/> binds,
-    /// read as <see cref="ExtendWithArmBindings(MatchExpr, MatchArm, IReadOnlyDictionary{string, string}, ModuleAnalysis, string?, TypeRef?)"/>
+    /// read as <see cref="ExtendWithArmBindings(MatchExpr, MatchArm, IReadOnlyDictionary{string, string}, ModuleAnalysis, string?, TypeRef?, BoundType?)"/>
     /// reads them.</summary>
     public static IEnumerable<(string Name, TypeRef Type)> ArmBindingTypeRefs(
-        MatchExpr match, MatchArm arm, TypeRef? subjectType, string? subjectOwner, ModuleAnalysis? analysis)
+        MatchExpr match, MatchArm arm, TypeRef? subjectType, string? subjectOwner, ModuleAnalysis? analysis,
+        BoundType? subjectUnion = null)
     {
         if (RejectionSites.HandlingOf(match) is not { } handling)
-            return ArmBindingTypeRefs(arm.Pattern, subjectType, subjectOwner, analysis);
+            return ArmBindingTypeRefs(arm.Pattern, subjectType, subjectOwner, analysis, subjectUnion);
         if (RejectionSites.ValueBinding(handling, arm.Pattern) is { } value)
             return [(value.Name, handling.Success)];
         return analysis is null
@@ -2653,7 +2707,7 @@ internal static class ExpressionTypes
     /// that declares the union (<see cref="RejectionSites.ErrorDomainOf"/>), so
     /// a consumer's own union of the same name never answers. A name with no
     /// field to read (a nested binder, an unknown kind) carries null and is
-    /// dropped from the scope, as <see cref="ExtendWithArmBindings(AstNode, IReadOnlyDictionary{string, string}, ModuleAnalysis, string?, TypeRef?)"/>
+    /// dropped from the scope, as <see cref="ExtendWithArmBindings(AstNode, IReadOnlyDictionary{string, string}, ModuleAnalysis, string?, TypeRef?, BoundType?)"/>
     /// drops it.
     /// </summary>
     internal static IEnumerable<(string Name, TypeRef? Type)> KindPayloadBindings(
@@ -2703,7 +2757,7 @@ internal static class ExpressionTypes
     /// </summary>
     public static Dictionary<string, string> ExtendWithArmBindings(
         AstNode pattern, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis,
-        string? subjectOwner = null, TypeRef? subjectType = null)
+        string? subjectOwner = null, TypeRef? subjectType = null, BoundType? subjectUnion = null)
     {
         var armScope = new Dictionary<string, string>(System.StringComparer.Ordinal);
         foreach (var kv in scope) armScope[kv.Key] = kv.Value;
@@ -2720,19 +2774,27 @@ internal static class ExpressionTypes
         var variant = MatchArmSubsumption.VariantName(pattern);
         var byTypeRef = new Dictionary<string, TypeRef>(System.StringComparer.Ordinal);
         foreach (var (name, type) in ArmBindingTypeRefs(
-                     pattern, subjectType, subjectOwner, analysis))
+                     pattern, subjectType, subjectOwner, analysis, subjectUnion))
             byTypeRef[name] = type;
 
-        var owner = PatternUnionOwner(pattern) ?? subjectOwner;
+        // A pattern that names its owner reads that owner's payload or none:
+        // the bare case name may be a local namesake's (`LStatus.Full(v)`
+        // where `LStatus` names nothing, beside a local `Status.Full`).
+        var spelledOwner = PatternOwnerSpelling(pattern);
+        var owner = spelledOwner ?? subjectOwner;
+        // A bare pattern over a subject whose union its name misses reads
+        // that union's payload through the declared occurrences above, and
+        // never a name-keyed one, which the local namesake owns.
+        var readsSubjectUnion = spelledOwner is null && subjectUnion is not null;
 
         string? Positional(int i) =>
-            variant is null ? null
+            variant is null || readsSubjectUnion ? null
             : (owner is not null ? analysis.VariantPayloadTypeName(owner, variant, i) : null)
-              ?? analysis.VariantPayloadTypeName(variant, i);
+              ?? (spelledOwner is null ? analysis.VariantPayloadTypeName(variant, i) : null);
         string? Named(string field) =>
-            variant is null ? null
+            variant is null || readsSubjectUnion ? null
             : (owner is not null ? analysis.VariantNamedFieldTypeName(owner, variant, field) : null)
-              ?? analysis.VariantNamedFieldTypeName(variant, field);
+              ?? (spelledOwner is null ? analysis.VariantNamedFieldTypeName(variant, field) : null);
 
         void Bind(string name, string? declaredType)
         {
@@ -2768,7 +2830,7 @@ internal static class ExpressionTypes
     /// </summary>
     public static IEnumerable<(string Name, TypeRef Type)> ArmBindingTypeRefs(
         AstNode pattern, TypeRef? subjectType,
-        string? subjectOwner = null, ModuleAnalysis? analysis = null)
+        string? subjectOwner = null, ModuleAnalysis? analysis = null, BoundType? subjectUnion = null)
     {
         if (subjectType is not null)
         {
@@ -2783,7 +2845,7 @@ internal static class ExpressionTypes
                     // headless destructure hold the subject's type; a variant
                     // narrows to its case, which no name-keyed scope spells,
                     // so that name is left to the typed table.
-                    foreach (var inner in ArmBindingTypeRefs(binding.Case, subjectType, subjectOwner, analysis))
+                    foreach (var inner in ArmBindingTypeRefs(binding.Case, subjectType, subjectOwner, analysis, subjectUnion))
                         yield return inner;
                     if (binding.Case is IdentifierExpr { Name: "_" } or SomeExpr or NoneExpr
                         or ConstructExpr { Bare: true })
@@ -2816,7 +2878,21 @@ internal static class ExpressionTypes
         }
 
         var variant = MatchArmSubsumption.VariantName(pattern);
-        var owner = PatternUnionOwner(pattern) ?? subjectOwner;
+        var spelledOwner = PatternOwnerSpelling(pattern);
+        if (spelledOwner is null && subjectUnion is not null)
+        {
+            if (SubjectUnionPayload(pattern, variant, subjectUnion, analysis) is not { } payload) yield break;
+            foreach (var position in ArmBindingPositions(pattern))
+            {
+                if (position.Name == "_") continue;
+                var field = position.Field is not null
+                    ? payload.FirstOrDefault(f => string.Equals(f.Name, position.Field, System.StringComparison.Ordinal))
+                    : position.Positional >= 0 && position.Positional < payload.Count ? payload[position.Positional] : null;
+                if (field is not null) yield return (position.Name, field.Type);
+            }
+            yield break;
+        }
+        var owner = spelledOwner ?? subjectOwner;
         if (variant is null || owner is null || analysis is null) yield break;
         foreach (var position in ArmBindingPositions(pattern))
         {
@@ -2970,6 +3046,16 @@ internal static class ExpressionTypes
         QualifiedIdentifierExpr q => QualifiedPrefix(q.Parts),
         _ => null,
     };
+
+    /// <summary>The owner a pattern or variant reference names with its
+    /// <see cref="PatternOwnerPrefix"/> kept (<c>L.Status</c> for
+    /// <c>L.Status.Full</c>), for a consumer that claims something about the
+    /// owner: <c>ModuleAnalysis.VariantPayloadTypeRef</c> resolves such a
+    /// spelling as a pair. Null for an unqualified pattern.</summary>
+    public static string? PatternOwnerSpelling(AstNode pattern) =>
+        PatternUnionOwner(pattern) is not { } owner
+            ? null
+            : PatternOwnerPrefix(pattern) is { } prefix ? prefix + "." + owner : owner;
 
     /// <summary>
     /// The owner segment of a dotted SPELLING — the same split

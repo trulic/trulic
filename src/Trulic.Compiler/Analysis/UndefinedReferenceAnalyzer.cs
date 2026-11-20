@@ -499,8 +499,28 @@ public static class UndefinedReferenceAnalyzer
         private List<string>? _functionNames;
         private HashSet<string>? _qualifiedHeads;
         private HashSet<string>? _declarationHeads;
+        private Dictionary<string, List<(string Alias, string? Module)>>? _hiddenBaseHeads;
+        private HashSet<string>? _moduleHeads;
 
         public bool PreciseValueScope { get; set; }
+
+        /// <summary>
+        /// The union names the alias walk admits as heads (<c>Status</c> under
+        /// <c>import Lib { LStatus }</c> over <c>type LStatus: Status</c>), each
+        /// with every visible alias that renames a union of that name and the
+        /// module declaring it. A case value may not be spelled through such a
+        /// name alone: it names no declaration visible here
+        /// (§"Union-qualified variant values").
+        /// </summary>
+        public IReadOnlyDictionary<string, List<(string Alias, string? Module)>> HiddenBaseHeads =>
+            _hiddenBaseHeads ??= CollectHiddenBaseHeads(Symbols, ModuleLookup, Module.Name);
+
+        /// <summary>The heads that name a module: each import's spellings and
+        /// this module's own path.</summary>
+        public HashSet<string> ModuleHeads => _moduleHeads ??= new HashSet<string>(
+            Module.Imports.SelectMany(ImportBindings.QualifiersOf).Select(q => q.Split('.')[0])
+                .Append(Module.Name.Split('.')[0]),
+            StringComparer.Ordinal);
 
         /// <summary>The analysis whose typed table resolves each name: a call
         /// target it binds to a variant constructs that case (#1374), whether or
@@ -586,6 +606,22 @@ public static class UndefinedReferenceAnalyzer
         /// a second thing to drift.
         /// </para>
         /// </summary>
+        private static Dictionary<string, List<(string Alias, string? Module)>> CollectHiddenBaseHeads(
+            SymbolTable symbols, IReadOnlyDictionary<string, ModuleDecl> moduleLookup, string moduleName)
+        {
+            var heads = new Dictionary<string, List<(string, string?)>>(StringComparer.Ordinal);
+            foreach (var entry in symbols.AllTypes)
+            {
+                if (entry.Declaration is not TypeAliasDecl
+                    || VariantDomains.DomainThroughAliases(entry.Name, symbols, moduleLookup, moduleName, out _) is not { } domain)
+                    continue;
+                if (!heads.TryGetValue(domain.Name, out var aliases))
+                    heads[domain.Name] = aliases = [];
+                aliases.Add((entry.Name, domain.DeclaringModule));
+            }
+            return heads;
+        }
+
         private static HashSet<string> CollectQualifiedHeads(
             ModuleDecl module, SymbolTable symbols, IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
             bool includeValueBindings)
@@ -625,8 +661,10 @@ public static class UndefinedReferenceAnalyzer
             // makes `SA` visible, and `Status` is then an INTERNAL property of
             // `SA` that the consumer's import list has no vote on (#639) — the
             // emitted file resolves it through the `using` for the declaring
-            // module, so `Status.Draft` compiles. Without this the rule refused
-            // the `620-selective-alias-hidden-base` probe, which is `clean`.
+            // module, so a pattern or example path rooted at `Status` compiles.
+            // A case VALUE is the exception (`RefuseHiddenBaseCase`, D67): it is
+            // spelled through the visible alias, `SA.Draft`, as the
+            // `620-selective-alias-hidden-base` probe does.
             //
             // Deliberately NOT a chain walk of its own — the chain's END comes
             // from the alias OWNER (`VariantDomains.DomainThroughAliases`),
@@ -921,6 +959,10 @@ public static class UndefinedReferenceAnalyzer
                 foreach (var argument in call.Arguments)
                     Walk(argument, scope, context);
                 break;
+            case ConstructExpr construct:
+                foreach (var assignment in construct.Assignments)
+                    Walk(assignment, scope, context);
+                break;
             case IdentifierExpr or QualifiedIdentifierExpr:
                 break;
             default:
@@ -983,7 +1025,7 @@ public static class UndefinedReferenceAnalyzer
                 // example-qualified and are resolved by their own machinery
                 // (type checker, extern contracts, verify generation). The head
                 // was resolved by nothing at all before #636.
-                CheckQualifiedHead(qualified, scope, context);
+                CheckQualifiedHead(qualified, scope, context, value: true);
                 break;
 
             case CallExpr call:
@@ -1096,6 +1138,12 @@ public static class UndefinedReferenceAnalyzer
                 Walk(indexed.Value, scope, context);
                 break;
             case ConstructExpr construct:
+                // A record literal's owner is a head as a call's is
+                // (`Status.Full { N: s }` beside `Status.Full(s)`).
+                if (construct.Type.Name.IndexOf('.') > 0
+                    && !construct.Type.Name.StartsWith("global::", StringComparison.Ordinal))
+                    CheckQualifiedHead(
+                        construct.Type.Name.Split('.'), construct.Location, construct.Type, scope, context, value: true, construct: true);
                 foreach (var assignment in construct.Assignments)
                     Walk(assignment, scope, context);
                 break;
@@ -1304,16 +1352,29 @@ public static class UndefinedReferenceAnalyzer
     /// </para>
     /// </summary>
     private static void CheckQualifiedHead(
-        QualifiedIdentifierExpr qualified, HashSet<string> scope, Context context)
+        QualifiedIdentifierExpr qualified, HashSet<string> scope, Context context, bool value = false) =>
+        CheckQualifiedHead(qualified.Parts, qualified.Location, qualified, scope, context, value);
+
+    /// <summary>As <see cref="CheckQualifiedHead(QualifiedIdentifierExpr, HashSet{string}, Context, bool)"/>,
+    /// for a head the parser keeps as a type name (a record literal's
+    /// <c>Status.Full</c>); <paramref name="typed"/> is the node the typed
+    /// table records the reference at.</summary>
+    private static void CheckQualifiedHead(
+        IReadOnlyList<string> parts, SourceLocation location, AstNode typed, HashSet<string> scope,
+        Context context, bool value, bool construct = false)
     {
-        var head = qualified.Parts[0];
+        var head = parts[0];
         if (scope.Contains(head))
+            return;
+        // A private declaration's name keeps its own refusal (TRULIC2176).
+        if (value && context.Symbols.PrivateDeclarationSpelled(head) is null
+            && RefuseHiddenBaseCase(parts, location, typed, context, construct))
             return;
         if (context.IsDefinedHead(head))
             return;
-        if (RefuseOmittedClaimParameter(head, qualified.Location, context))
+        if (RefuseOmittedClaimParameter(head, location, context))
             return;
-        if (RefusePrivate(head, qualified.Location, context))
+        if (RefusePrivate(head, location, context))
             return;
 
         // The suggestion pool is the ADMISSION set — the same four sources
@@ -1326,7 +1387,7 @@ public static class UndefinedReferenceAnalyzer
         candidates.AddRange(context.VariantNames);
         candidates.AddRange(context.Symbols.TypeNameCandidates(includeErrorTypes: true));
         var suggestion = Suggestions.ClosestKeyword(head, candidates);
-        var path = string.Join(".", qualified.Parts);
+        var path = string.Join(".", parts);
         context.Diagnostics.Add(new Diagnostic(
             DiagnosticCodes.UndefinedSymbol,
             suggestion is null
@@ -1335,7 +1396,64 @@ public static class UndefinedReferenceAnalyzer
                 : $"Qualified name '{path}' is not defined: '{head}' names no binding, "
                   + $"field, type, function, variant, or import; did you mean '{suggestion}'?",
             DiagnosticSeverity.Error,
-            qualified.Location));
+            location));
+    }
+
+    /// <summary>
+    /// A case value whose owner is visible only as the hidden base of an
+    /// imported alias: <c>Status.Full(s)</c> under <c>import Lib { LStatus }</c>
+    /// over <c>type LStatus: Status</c>. A case qualifier names a declaration
+    /// visible here (§"Union-qualified variant values"), and <c>Status</c> is
+    /// not one: <c>let st: Status</c> is TRULIC2001 under the same import.
+    /// Patterns and example paths keep the alias walk's admission.
+    /// <para>
+    /// The question is one of scope, asked of the owner (an optional
+    /// <c>Variants</c> holder after it is the same reference): does it name a
+    /// type, function, case or module visible here, or a value in scope at
+    /// this position (the caller has asked that)? If the alias walk is the
+    /// only source that admits it, the case names nothing, whatever union the
+    /// typing pass bound it to. The remedy names the alias only when it
+    /// renames this union: the one the typing pass bound, or the only union
+    /// of that name an alias renames.
+    /// </para>
+    /// </summary>
+    private static bool RefuseHiddenBaseCase(
+        IReadOnlyList<string> parts, SourceLocation location, AstNode typed, Context context, bool construct)
+    {
+        var head = parts[0];
+        if (!(parts.Count == 2 || parts.Count == 3 && parts[1] == "Variants")
+            || context.IsTypeName(head)
+            || context.IsFunction(head)
+            || context.VariantNames.Contains(head)
+            || context.ModuleHeads.Contains(head))
+            return false;
+        // A head the alias walk admits, or any case value (a record literal's
+        // owner is never a value): a field of some other record, or a name
+        // bound elsewhere in the module, is no value in scope here.
+        var hidden = context.HiddenBaseHeads.TryGetValue(head, out var aliases);
+        var variant = context.Analysis?.Typed.SymbolOf(typed) as Binding.Symbol.Variant;
+        if (!hidden && !construct && variant is null)
+            return false;
+        aliases ??= [];
+        var bound = variant is not null
+            ? context.Analysis!.ResolveBaseType(variant.Owner)?.Base.Identity as BoundTypeIdentity.Declared
+            : null;
+        var renaming = bound is not null
+            ? aliases.Where(alias => string.Equals(bound.Name, head, StringComparison.Ordinal)
+                                     && string.Equals(alias.Module, bound.ModuleName, StringComparison.Ordinal)).ToList()
+            : aliases.Select(alias => alias.Module).Distinct().Count() == 1 ? aliases : [];
+        var caseName = parts[^1];
+        var path = string.Join(".", parts);
+        context.Diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.UndefinedSymbol,
+            renaming.FirstOrDefault() is ({ } alias, var module)
+                ? $"Qualified name '{path}' is not defined: '{head}' is not visible here; it is the union the "
+                  + $"imported alias '{alias}' renames. Write '{alias}.{caseName}', or import '{head}' from '{module}'"
+                : $"Qualified name '{path}' is not defined: '{head}' names no binding, field, type, function, "
+                  + "variant, or import visible here",
+            DiagnosticSeverity.Error,
+            location));
+        return true;
     }
 
     /// <summary>A name that resolves to nothing here because it names a

@@ -4800,12 +4800,16 @@ internal sealed partial class Typer
 
     /// <summary><c>Owner.Variant</c> where the slot's type is the owner, or
     /// an alias along its chain names it: the slot's union, read in the
-    /// module that declares it, whatever this module imports.</summary>
+    /// module that declares it, whatever this module imports. An owner name
+    /// that binds another declaration here (a local <c>Status</c> beside the
+    /// slot's imported one) names that declaration, not the slot's.</summary>
     private Symbol.Variant? SlotVariant(IReadOnlyList<string> parts, BoundType? slot)
     {
+        var here = parts.Count == 2 ? _analysis.BindType(TypeRef.Simple(parts[0])) : null;
         if (parts.Count != 2 || slot is null
             || _analysis.ResolveBaseType(slot) is not { } resolved
-            || !resolved.AliasPath.Append(resolved.Base).Any(step => string.Equals(step.Type.Name, parts[0], StringComparison.Ordinal))
+            || !resolved.AliasPath.Append(resolved.Base).Any(step => string.Equals(step.Type.Name, parts[0], StringComparison.Ordinal)
+                && (here is null || here.Identity == step.Identity))
             || _analysis.VariantDomainOf(slot, InjectionScope) is not { } domain
             || !domain.Declares(parts[1]))
             return null;

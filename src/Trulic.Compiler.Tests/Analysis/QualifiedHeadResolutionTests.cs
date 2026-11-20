@@ -288,11 +288,14 @@ public class QualifiedHeadResolutionTests
     /// the alias OWNER's walk, which continues in the DECLARING module's scope
     /// (#620). The one-hop shape is the `620-selective-alias-hidden-base`
     /// probe; this is its two-hop escalation (`636-hidden-alias-chain-head`).
+    /// A case VALUE is the exception (D67): `Status` is not visible here, so
+    /// `Status.Draft` in a row names nothing, and the message names the
+    /// visible alias to write instead.
     /// </summary>
     [Fact]
-    public void HiddenAliasChainTerminalHead_IsSilent()
+    public void HiddenAliasChainTerminalHead_IsAPatternHead_ButNoCaseValueHead()
     {
-        var diags = AnalyzeAll("""
+        const string lib = """
             module A.Lib
 
             union Status {
@@ -303,25 +306,34 @@ public class QualifiedHeadResolutionTests
             type Mid: Status
 
             type Public: Mid
-            """, """
+            """;
+        string Consumer(string draft, string active) => $$"""
             module Z.Consumer
 
             import A.Lib { Public }
 
             pure Bare(s: Public): Integer
               verify "smoke" {
-                (Status.Draft) == 0
-                (Status.Active(3)) == 9
+                ({{draft}}) == 0
+                ({{active}}) == 9
               }
             {
               return match s {
-                Draft => 0
+                Status.Draft => 0
                 _ => 9
               };
             }
-            """);
+            """;
 
-        Assert.Empty(Undefined(diags));
+        Assert.Empty(Undefined(AnalyzeAll(lib, Consumer("Public.Draft", "Public.Active(3)"))));
+        Assert.Equal(
+            [
+                "Qualified name 'Status.Draft' is not defined: 'Status' is not visible here; it is the union the "
+                + "imported alias 'Public' renames. Write 'Public.Draft', or import 'Status' from 'A.Lib'",
+                "Qualified name 'Status.Active' is not defined: 'Status' is not visible here; it is the union the "
+                + "imported alias 'Public' renames. Write 'Public.Active', or import 'Status' from 'A.Lib'",
+            ],
+            Undefined(AnalyzeAll(lib, Consumer("Status.Draft", "Status.Active(3)"))).Select(d => d.Message));
     }
 
     /// <summary>
