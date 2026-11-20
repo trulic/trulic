@@ -1,0 +1,162 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using Trulic.Cli.Commands;
+using Trulic.Cli.Output;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
+using Xunit;
+
+namespace Trulic.Cli.Tests;
+
+/// <summary>
+/// The workflow commands a build writes in GitHub Actions, and the exit a
+/// cancelled build gives.
+/// </summary>
+[Collection("CliConsole")]
+public sealed class GitHubActionsOutputTests : IDisposable
+{
+    private const string WeakSource = """
+        module Examples.MutationUnderConstrained
+
+        /// Flat shipping fee: parcels over 20 kg pay the bulk rate.
+        pure ParcelFee(weightKg: Integer): Integer
+          verify "Bulk and standard rates" {
+            (30) == 12
+            (10) == 5
+          }
+        {
+          return if (weightKg > 20) { 12 } else { 5 };
+        }
+        """;
+
+    private readonly string _dir = CliCommandHarness.MakeRoot(
+        Path.Combine(Path.GetTempPath(), "trulic-github-" + Guid.NewGuid().ToString("N")));
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_dir, recursive: true); }
+        catch (IOException) { /* best-effort */ }
+        catch (UnauthorizedAccessException) { /* best-effort */ }
+    }
+
+    [Theory]
+    [InlineData(DiagnosticSeverity.Error, "error")]
+    [InlineData(DiagnosticSeverity.Warning, "warning")]
+    [InlineData(DiagnosticSeverity.Info, "notice")]
+    public void AnAnnotation_TakesTheDiagnosticsSeverity(DiagnosticSeverity severity, string command)
+    {
+        var annotation = GitHubActions.Annotation(
+            new Diagnostic("TRULIC3017", "m", severity, new SourceLocation(3, 7)), "Fee.trulic");
+
+        Assert.Equal($"::{command} file=Fee.trulic,line=3,col=7,title=TRULIC3017::m", annotation);
+    }
+
+    [Fact]
+    public void EveryDiagnosticSeverity_HasAnAnnotation()
+    {
+        var commands = Enum.GetValues<DiagnosticSeverity>()
+            .Select(severity => GitHubActions.Annotation(new Diagnostic("C", "m", severity, new SourceLocation(1, 1)), null)
+                .Split(' ')[0])
+            .ToList();
+
+        Assert.Equal(["::error", "::warning", "::notice"], commands);
+    }
+
+    [Fact]
+    public void AnAnnotation_EscapesItsDataAndProperties_AndOmitsAPositionItDoesNotHave()
+    {
+        var withNewline = new Diagnostic("TRULIC4001", "100% sure,\nreally: no", DiagnosticSeverity.Error, new SourceLocation(0, 0));
+
+        Assert.Equal(
+            "::error file=dir%2Ca/b%3Ac.json,title=TRULIC4001::100%25 sure,%0Areally: no",
+            GitHubActions.Annotation(withNewline, "dir,a\\b:c.json"));
+        Assert.Equal(
+            "::error title=TRULIC4001::100%25 sure,%0Areally: no",
+            GitHubActions.Annotation(withNewline, null));
+    }
+
+    [Fact]
+    public void InAWorkflow_TheBuildFoldsTheStep_AnnotatesTheSurvivor_AndWritesTheJobSummary()
+    {
+        File.WriteAllText(Path.Combine(_dir, "Weak.trulic"), WeakSource);
+        var summary = Path.Combine(_dir, "summary.md");
+
+        int exit;
+        string output;
+        using (GitHubActions.Simulate(inWorkflow: true, summary))
+            (exit, output, _) = CliCommandHarness.RunCapturingStreamsIn<CompileCommand>(_dir, "compile");
+
+        Assert.Equal(1, exit);
+        var lines = output.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n');
+        var after = lines.Skip(Array.FindLastIndex(lines, l => l.StartsWith('╰')) + 1)
+            .Where(l => !l.StartsWith("Docs: ", StringComparison.Ordinal) && !l.StartsWith(_dir[..10], StringComparison.Ordinal))
+            .ToList();
+        const string message = "Indistinguishable mutation variant of 'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — "
+            + "2 oracle row(s) ran and passed. An input tells it apart (weightKg = 20): add the row `(20) == 5` to a verify block of "
+            + "`ParcelFee`. Its expected side is read from the code, so check it against the rule first.";
+        Assert.Equal(
+        [
+            "::group::Mutation analysis",
+            "Mutation: measuring 1 variant(s) in 1 declaration(s).",
+            "::endgroup::",
+            // The console wraps the diagnostic at 200 columns; the annotation is one line.
+            "  ERR TRULIC3017 Weak.trulic(10,14): Indistinguishable mutation variant of 'Examples.MutationUnderConstrained.ParcelFee': "
+                + "`>` -> `>=` — 2 oracle row(s) ran and passed. An input tells it apart ",
+            "(weightKg = 20): add the row `(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.",
+            "::error file=Weak.trulic,line=10,col=14,title=TRULIC3017::" + message,
+            "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (use --update-baseline to record a baseline), 1 survivor(s).",
+            "Build failed.",
+        ], after);
+        // The workers' time is the one figure a run does not repeat.
+        var page = System.Text.RegularExpressions.Regex.Replace(
+            File.ReadAllText(summary), @"^- \d+(s|m\d\ds) `", "- TIME `", System.Text.RegularExpressions.RegexOptions.Multiline);
+        Assert.Equal(
+            """
+            ### Mutation analysis
+
+            Measured 1 variant(s) in 1 changed declaration(s); reused 0 unchanged declaration(s).
+
+            | Verdict | Variants |
+            | --- | ---: |
+            | Told apart by a row | 0 |
+            | Told apart by a defect | 0 |
+            | Rejected by analysis | 0 |
+            | Told apart by a proof | 0 |
+            | Equivalent (Z3) | 0 |
+            | Equivalent (sampled) | 0 |
+            | Survived | 1 |
+            | No independent oracle | 0 |
+            | Unassessed | 0 |
+            | Total | 1 |
+
+            **Survivors**
+
+            - `Examples.MutationUnderConstrained.ParcelFee` Weak.trulic(10,14): `>` -> `>=` (TRULIC3017 error)
+
+            **Slowest declarations**
+
+            - TIME `Examples.MutationUnderConstrained.ParcelFee`, 1 variant(s)
+
+
+            """.ReplaceLineEndings("\n"),
+            page);
+    }
+
+    [Fact]
+    public void ACancelledBuild_SaysSo_AndExits130()
+    {
+        File.WriteAllText(Path.Combine(_dir, "Weak.trulic"), WeakSource);
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        var (exit, output, error) = CliCommandHarness.RunCapturingStreamsIn<CompileCommand>(_dir, "compile", [], cancellation.Token);
+
+        Assert.Equal(CompileCommand.CancelledExitCode, exit);
+        Assert.Equal(130, exit);
+        Assert.Equal("Build cancelled.\n", output.ReplaceLineEndings("\n"));
+        Assert.Equal("", error);
+        Assert.False(File.Exists(Path.Combine(_dir, ".trulic", "mutation-results.json")));
+    }
+}

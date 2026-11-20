@@ -32,6 +32,9 @@ internal sealed class GitHubActions
 
     private static readonly GitHubActions Outside = new(null);
 
+    /// <summary>Whether <see cref="Simulate"/> decides this call context.</summary>
+    internal static bool IsSimulated => Override.Value is not null;
+
     /// <summary>Test seam: the build in this call context runs as if in a
     /// workflow with this job summary file, or outside one when
     /// <paramref name="inWorkflow"/> is false. Dispose to restore.</summary>

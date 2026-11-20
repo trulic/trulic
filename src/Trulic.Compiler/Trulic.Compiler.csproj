@@ -27,6 +27,8 @@
     <!-- `compile mutate` renders MutationVariant edits (operator, span,
          before/after) from the internal generation layer. -->
     <InternalsVisibleTo Include="trulic" />
+    <!-- The build's progress display counts variants; its tests feed it some. -->
+    <InternalsVisibleTo Include="Trulic.Cli.Tests" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />

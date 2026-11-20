@@ -238,7 +238,7 @@ internal sealed class MutationProgressDisplay
         _fileState = state;
     }
 
-    private void End(bool cancelled)
+    internal void End(bool cancelled)
     {
         var snapshot = _tally.Snapshot();
         if (cancelled)
