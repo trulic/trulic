@@ -42,6 +42,7 @@ internal sealed class MutationProgressDisplay
     private TimeSpan? _lastFile;
     private (string Phase, int Done, int Survived)? _fileState;
     private bool _wroteFile;
+    private readonly Dictionary<int, string> _details = [];
 
     public MutationProgressDisplay(
         IAnsiConsole console,
@@ -89,9 +90,10 @@ internal sealed class MutationProgressDisplay
                     .HideCompleted(false)
                     .Columns(
                         new TaskDescriptionColumn { Alignment = Justify.Left },
-                        new ProgressBarColumn(),
+                        new ProgressBarColumn { Width = 20 },
                         new PercentageColumn(),
-                        new SpinnerColumn())
+                        new SpinnerColumn(),
+                        new DetailColumn(_details))
                     .Start(context =>
                     {
                         var rows = new List<ProgressTask>();
@@ -212,6 +214,9 @@ internal sealed class MutationProgressDisplay
             var row = rows[i];
             row.Description = LiveDescription(phase, snapshot);
             row.Value = phase.Items == 0 ? 1 : phase.Done;
+            lock (_details) _details[row.Id] = Markup.Escape(LiveDetail(phase, snapshot));
+            // Stops the row's spinner; its time comes from the tally either way.
+            if (phase.Finished && row.StopTime is null) row.StopTask();
         }
         context.Refresh();
         WriteProgressFile(snapshot);
@@ -292,15 +297,36 @@ internal sealed class MutationProgressDisplay
         return line + ".";
     }
 
-    internal static string LiveDescription(MutationPhaseProgress phase, MutationProgressSnapshot snapshot)
+    /// <summary>A live row's name, short enough that the bar fits beside it
+    /// on an 80-column terminal.</summary>
+    internal static string LiveDescription(MutationPhaseProgress phase, MutationProgressSnapshot snapshot) =>
+        Markup.Escape(char.ToUpperInvariant(Verb(phase.Phase)[0]) + Verb(phase.Phase)[1..] + " " + Unit(phase.Phase));
+
+    /// <summary>A live row's detail after the bar: the cache and tally counts
+    /// and the phase's time, which comes from the tally, so a finished phase
+    /// stops at its own length.</summary>
+    internal static string LiveDetail(MutationPhaseProgress phase, MutationProgressSnapshot snapshot)
     {
-        var text = char.ToUpperInvariant(Verb(phase.Phase)[0]) + Verb(phase.Phase)[1..] + " " + Unit(phase.Phase);
-        if (phase.Phase == MutationPhase.Execute && phase.Cached > 0) text += $" ({phase.Cached} cached)";
-        if (phase.Phase == MutationPhase.Assess && snapshot.Assessed > 0) text += " · " + Tally(snapshot);
-        // The row's time comes from the tally, so a finished phase stops at its own length.
-        text += " · " + Duration(phase.Elapsed);
+        var text = Duration(phase.Elapsed);
         if (Remaining(phase) is { } left) text += $", about {Duration(left)} left";
-        return Markup.Escape(text);
+        if (phase.Phase == MutationPhase.Execute && phase.Cached > 0) text = $"{phase.Cached} cached · " + text;
+        if (phase.Phase == MutationPhase.Assess && snapshot.Assessed > 0) text = Tally(snapshot) + " · " + text;
+        return text;
+    }
+
+    /// <summary>The detail column: one line, cut with an ellipsis where the
+    /// terminal ends.</summary>
+    private sealed class DetailColumn(Dictionary<int, string> details) : ProgressColumn
+    {
+        protected override bool NoWrap => true;
+
+        public override Spectre.Console.Rendering.IRenderable Render(
+            Spectre.Console.Rendering.RenderOptions options, ProgressTask task, TimeSpan deltaTime)
+        {
+            string? text;
+            lock (details) details.TryGetValue(task.Id, out text);
+            return new Markup(text ?? "") { Overflow = Overflow.Ellipsis };
+        }
     }
 
     internal static string CancelLine(MutationProgressSnapshot snapshot)
@@ -310,7 +336,7 @@ internal sealed class MutationProgressDisplay
         return $"Mutation cancelled while {Verb(phase.Phase)} {phase.Done}/{phase.Items} {Unit(phase.Phase)}; "
             + $"{snapshot.Assessed} of {snapshot.Planned} variant(s) assessed"
             + (snapshot.Assessed > 0 ? $" ({Tally(snapshot)})" : "")
-            + ". The outcome cache keeps the finished runs for the next build.";
+            + ". The outcome cache keeps the finished runs it can key for the next build.";
     }
 
     internal static string PhaseTimesLine(MutationProgressSnapshot snapshot) =>

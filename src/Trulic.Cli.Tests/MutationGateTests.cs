@@ -350,7 +350,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal("Build cancelled.", lines[^1]);
         Assert.Matches(
             $@"^Mutation cancelled while (running|assessing) \d+/\d+ variant\(s\); \d+ of {cancelled.Planned} variant\(s\) assessed( \(.*\))?\. "
-            + @"The outcome cache keeps the finished runs for the next build\.$",
+            + @"The outcome cache keeps the finished runs it can key for the next build\.$",
             lines[^2]);
         Assert.Equal(resultsBefore, resultsAfter);
         Assert.Equal(baselineBefore, baselineAfter);

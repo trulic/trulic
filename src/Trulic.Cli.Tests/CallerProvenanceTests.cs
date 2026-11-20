@@ -223,7 +223,8 @@ public sealed class CallerProvenanceTests(Xunit.Abstractions.ITestOutputHelper o
             Assert.Equal(new[] { "ERR TRULIC3005 lib.trulic(5,13): " + message }, Messages(run.Output));
             // The colored run sets GITHUB_ACTIONS, so it also annotates the diagnostic, on one line.
             Assert.Equal(
-                color ? ["::error file=lib.trulic,line=5,col=13,title=TRULIC3005::" + message] : [],
+                // GITHUB_WORKSPACE is the root's parent, so the file is named from there.
+                color ? [$"::error file={Path.GetFileName(root)}/lib.trulic,line=5,col=13,title=TRULIC3005::" + message] : [],
                 run.Output.ReplaceLineEndings("\n").Split('\n').Where(line => line.StartsWith("::", StringComparison.Ordinal) && line.Contains("title=TRULIC3005::", StringComparison.Ordinal)));
         }
         finally { Directory.Delete(root, recursive: true); }
@@ -246,6 +247,7 @@ public sealed class CallerProvenanceTests(Xunit.Abstractions.ITestOutputHelper o
         if (color is { } enabled)
         {
             start.Environment["GITHUB_ACTIONS"] = "true";
+            start.Environment["GITHUB_WORKSPACE"] = Path.GetDirectoryName(root);
             start.Environment["CI"] = "true";
             start.Environment.Remove("NO_COLOR");
             if (!enabled)

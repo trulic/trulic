@@ -71,8 +71,7 @@ internal sealed class GitHubActions
         if (sourceFile is not null)
         {
             if (Workspace is not null && sourceRoot is not null
-                && Path.GetRelativePath(Workspace, Path.GetFullPath(Path.Combine(sourceRoot, sourceFile))) is var inWorkspace
-                && !inWorkspace.StartsWith("..", StringComparison.Ordinal) && !Path.IsPathRooted(inWorkspace))
+                && Trulic.Compiler.Config.TrulicSources.RelativeToRoot(Workspace, Path.Combine(sourceRoot, sourceFile)) is { } inWorkspace)
                 sourceFile = inWorkspace;
             properties.Add("file=" + EscapeProperty(sourceFile.Replace('\\', '/')));
             if (diagnostic.Location.Line > 0)

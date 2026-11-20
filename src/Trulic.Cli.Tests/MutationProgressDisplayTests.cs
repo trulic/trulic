@@ -177,7 +177,7 @@ public sealed class MutationProgressDisplayTests : IDisposable
 
         Assert.NotNull(thrown);
         var cancelled = "Mutation cancelled while running 3/7 variant(s); 1 of 8 variant(s) assessed "
-            + "(0 killed, 1 survived, 0 equivalent). The outcome cache keeps the finished runs for the next build.";
+            + "(0 killed, 1 survived, 0 equivalent). The outcome cache keeps the finished runs it can key for the next build.";
         Assert.Equal(
         [
             "::group::Mutation analysis",
@@ -271,8 +271,8 @@ public sealed class MutationProgressDisplayTests : IDisposable
         var output = _console.Output;
         Assert.Contains("Mutation: measuring 8 variant(s) in 2 declaration(s), reusing 5 from 2 unchanged declaration(s).", output, StringComparison.Ordinal);
         Assert.Contains("Preparing variant(s)", output, StringComparison.Ordinal);
-        Assert.Contains("Running variant(s) (2 cached)", output, StringComparison.Ordinal);
-        Assert.Contains("Assessing variant(s) · 8 killed, 0 survived, 0 equivalent", output, StringComparison.Ordinal);
+        Assert.Contains("2 cached · 0s", output, StringComparison.Ordinal);
+        Assert.Contains("8 killed, 0 survived, 0 equivalent · 0s", output, StringComparison.Ordinal);
         Assert.DoesNotContain("Mutation: preparing", output, StringComparison.Ordinal);
     }
 
@@ -299,9 +299,46 @@ public sealed class MutationProgressDisplayTests : IDisposable
         var later = _tally.Snapshot();
 
         Assert.Equal(
-            ["Preparing variant(s) · 3s", "Running variant(s) (2 cached) · 8s, about 16s left"],
+            ["Preparing variant(s)", "Running variant(s)"],
             first.Phases.Select(phase => MutationProgressDisplay.LiveDescription(phase, first)));
-        Assert.Equal("Preparing variant(s) · 3s", MutationProgressDisplay.LiveDescription(later.Phases[0], later));
+        Assert.Equal(
+            ["3s", "2 cached · 8s, about 16s left"],
+            first.Phases.Select(phase => MutationProgressDisplay.LiveDetail(phase, first)));
+        Assert.Equal("3s", MutationProgressDisplay.LiveDetail(later.Phases[0], later));
+    }
+
+    [Fact]
+    public void ALiveDisplay_KeepsItsBarAndPercent_OnAn80ColumnTerminal()
+    {
+        _console.Profile.Capabilities.Interactive = true;
+        _console.Profile.Width = 80;
+        var display = Display(CliPolicy.ProgressStyle.Live);
+
+        display.Run(() =>
+        {
+            var variants = Plan();
+            _tally.PhaseStarted(MutationPhase.Prepare, 8, cached: 0);
+            Advance(MutationPhase.Prepare, 8);
+            _tally.PhaseStarted(MutationPhase.Execute, 6, cached: 2);
+            Advance(MutationPhase.Execute, 6);
+            _tally.PhaseStarted(MutationPhase.Assess, 8, cached: 0);
+            Advance(MutationPhase.Assess, 4);
+            for (var i = 0; i < 4; i++)
+                _tally.Assessed(Result(variants[i], i == 0 ? MutationVariantOutcome.Indistinguishable : MutationVariantOutcome.DistinguishedByRowFailure), TimeSpan.Zero);
+            _time.Advance(TimeSpan.FromSeconds(8));
+            return 0;
+        });
+
+        var lines = _console.Output.ReplaceLineEndings("\n").Split('\n');
+        var frame = Array.LastIndexOf(lines, lines.Last(line => line.StartsWith("Preparing", StringComparison.Ordinal)));
+        Assert.Equal(
+        [
+            "Preparing variant(s) ━━━━━━━━━━━━ 100%   0s",
+            "Running variant(s)   ━━━━━━━━━━━━ 100%   2 cached · 0s",
+            // The detail is cut where the terminal ends; the bar and percent stay.
+            "Assessing variant(s) ━━━━━━━━━━━━  50%   3 killed, 1 survived, 0 equivalent · 8s",
+        ], lines.Skip(frame).Take(3).Select(line => line.TrimEnd()));
+        Assert.All(lines, line => Assert.True(line.TrimEnd().Length <= 80, line));
     }
 
     [Fact]
