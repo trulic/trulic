@@ -292,8 +292,8 @@ public sealed class MutationProgressDisplayTests : IDisposable
         var output = _console.Output;
         Assert.Contains("Mutation: measuring 8 variant(s) in 2 declaration(s), reusing 5 from 2 unchanged declaration(s).", output, StringComparison.Ordinal);
         Assert.Contains("Preparing variant(s)", output, StringComparison.Ordinal);
-        Assert.Contains("2 cached · 0s", output, StringComparison.Ordinal);
-        Assert.Contains("8 killed, 0 survived, 0 equivalent · 0s", output, StringComparison.Ordinal);
+        Assert.Contains("0s · 2 cached", output, StringComparison.Ordinal);
+        Assert.Contains("0s · 8 killed, 0 survived, 0 equivalent", output, StringComparison.Ordinal);
         Assert.DoesNotContain("Mutation: preparing", output, StringComparison.Ordinal);
     }
 
@@ -323,50 +323,73 @@ public sealed class MutationProgressDisplayTests : IDisposable
             ["Preparing variant(s)", "Running variant(s)"],
             first.Phases.Select(phase => MutationProgressDisplay.LiveDescription(phase, first)));
         Assert.Equal(
-            ["3s", "2 cached · 8s, about 16s left"],
+            ["3s", "8s, about 16s left · 2 cached"],
             first.Phases.Select(phase => MutationProgressDisplay.LiveDetail(phase, first)));
         Assert.Equal("3s", MutationProgressDisplay.LiveDetail(later.Phases[0], later));
     }
 
+    /// <summary>The test clock, counting the reads of its timestamp: the
+    /// display reads it once per frame, when it takes the tally's snapshot.</summary>
+    private sealed class CountingTime(FakeTimeProvider inner) : TimeProvider
+    {
+        private int _reads;
+
+        public int Reads => Volatile.Read(ref _reads);
+
+        public override long TimestampFrequency => inner.TimestampFrequency;
+
+        public override DateTimeOffset GetUtcNow() => inner.GetUtcNow();
+
+        public override long GetTimestamp()
+        {
+            Interlocked.Increment(ref _reads);
+            return inner.GetTimestamp();
+        }
+    }
+
+    private static void WaitForReads(CountingTime time, int more)
+    {
+        var target = time.Reads + more;
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (time.Reads < target && DateTime.UtcNow < deadline) Thread.Sleep(5);
+    }
+
     [Fact]
-    public void ALiveDisplay_KeepsItsBarAndPercent_OnAn80ColumnTerminal_WhileAPhaseRunsAndAfter()
+    public void ALiveDisplay_KeepsItsBarPercentAndTimes_OnAn80ColumnTerminal_WhileAPhaseRunsAndAfter()
     {
         _console.Profile.Capabilities.Interactive = true;
         _console.Profile.Width = 80;
-        var display = Display(CliPolicy.ProgressStyle.Live);
+        var time = new CountingTime(_time);
+        var tally = new MutationProgressTally(time);
+        var display = new MutationProgressDisplay(_console, tally, time, CliPolicy.ProgressStyle.Live, false, null, null,
+            new MutationReuse(0, 0), survivor => "");
 
         display.Run(() =>
         {
-            var variants = Plan();
-            _tally.PhaseStarted(MutationPhase.Prepare, 8, cached: 0);
-            Advance(MutationPhase.Prepare, 8);
-            _tally.PhaseStarted(MutationPhase.Execute, 6, cached: 2);
-            Advance(MutationPhase.Execute, 6);
-            _tally.PhaseStarted(MutationPhase.Assess, 8, cached: 0);
-            Advance(MutationPhase.Assess, 4);
+            var variants = Enumerable.Range(1, 8).Select(i => Variant("M.F", i)).ToList();
+            tally.Planned(variants);
+            // The display reads twice before the live display starts, then once per frame.
+            WaitForReads(time, 3);
+            tally.PhaseStarted(MutationPhase.Prepare, 8, cached: 0);
+            for (var i = 0; i < 8; i++) tally.Advanced(MutationPhase.Prepare);
+            tally.PhaseStarted(MutationPhase.Assess, 8, cached: 0);
             for (var i = 0; i < 4; i++)
-                _tally.Assessed(Result(variants[i], i == 0 ? MutationVariantOutcome.Indistinguishable : MutationVariantOutcome.DistinguishedByRowFailure), TimeSpan.Zero);
+            {
+                tally.Advanced(MutationPhase.Assess);
+                tally.Assessed(Result(variants[i], i == 0 ? MutationVariantOutcome.Indistinguishable : MutationVariantOutcome.DistinguishedByRowFailure), TimeSpan.Zero);
+            }
             _time.Advance(TimeSpan.FromSeconds(8));
-            // Hold the run until the display drew the assess row in flight, with its estimate.
-            var drawn = DateTime.UtcNow.AddSeconds(30);
-            while (!_console.Output.Contains("Assessing", StringComparison.Ordinal) && DateTime.UtcNow < drawn)
-                Thread.Sleep(10);
+            // Two more frames start after the clock moved, so one whole frame shows the phase in flight.
+            WaitForReads(time, 2);
             return 0;
         });
 
         var lines = _console.Output.ReplaceLineEndings("\n").Split('\n');
-        var rows = lines.Where(line => line.StartsWith("Assessing", StringComparison.Ordinal)).ToList();
-        Assert.True(rows.Count >= 2, "the display drew no frame while the assess phase ran");
-        // In flight the detail holds the estimate and is cut; after the run it holds the time.
-        // The spinner sits between the percent and the detail while the phase runs.
-        Assert.All(rows, row => Assert.Matches(@"^Assessing variant\(s\) ━{12}  50% . 3 killed, 1 survived, ", row));
-        Assert.Equal(
-        [
-            "Preparing variant(s) ━━━━━━━━━━━━ 100%   0s",
-            "Running variant(s)   ━━━━━━━━━━━━ 100%   2 cached · 0s",
-            "Assessing variant(s) ━━━━━━━━━━━━  50%   3 killed, 1 survived, 0 equivalent ·…",
-        ], lines.Skip(Array.LastIndexOf(lines, lines.Last(line => line.StartsWith("Preparing", StringComparison.Ordinal)))).Take(3)
-            .Select(line => line.TrimEnd()));
+        var rows = lines.Where(line => line.StartsWith("Assessing", StringComparison.Ordinal)).Distinct().ToList();
+        // In flight the spinner turns and the estimate shows; after the run the row holds its time.
+        Assert.Contains(rows, row => System.Text.RegularExpressions.Regex.IsMatch(
+            row.TrimEnd(), @"^Assessing variant\(s\) ━{12}  50% . 8s, about 8s left · 3 killed, 1 surv…$"));
+        Assert.Equal("Assessing variant(s) ━━━━━━━━━━━━  50%   8s · 3 killed, 1 survived, 0 equival…", rows[^1].TrimEnd());
         Assert.All(lines, line => Assert.True(line.TrimEnd().Length <= 80, line));
         // A row that wraps leaves a continuation line that starts with spaces.
         Assert.DoesNotContain(lines, line => line.StartsWith(' ') && line.Trim().Length > 0);

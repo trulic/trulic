@@ -309,15 +309,16 @@ internal sealed class MutationProgressDisplay
     internal static string LiveDescription(MutationPhaseProgress phase, MutationProgressSnapshot snapshot) =>
         Markup.Escape(char.ToUpperInvariant(Verb(phase.Phase)[0]) + Verb(phase.Phase)[1..] + " " + Unit(phase.Phase));
 
-    /// <summary>A live row's detail after the bar: the cache and tally counts
-    /// and the phase's time, which comes from the tally, so a finished phase
-    /// stops at its own length.</summary>
+    /// <summary>A live row's detail after the bar: the phase's time first,
+    /// so a narrow terminal cuts the counts rather than the estimate, then the
+    /// cache and tally counts. The time comes from the tally, so a finished
+    /// phase stops at its own length.</summary>
     internal static string LiveDetail(MutationPhaseProgress phase, MutationProgressSnapshot snapshot)
     {
         var text = Duration(phase.Elapsed);
         if (Remaining(phase) is { } left) text += $", about {Duration(left)} left";
-        if (phase.Phase == MutationPhase.Execute && phase.Cached > 0) text = $"{phase.Cached} cached · " + text;
-        if (phase.Phase == MutationPhase.Assess && snapshot.Assessed > 0) text = Tally(snapshot) + " · " + text;
+        if (phase.Phase == MutationPhase.Execute && phase.Cached > 0) text += $" · {phase.Cached} cached";
+        if (phase.Phase == MutationPhase.Assess && snapshot.Assessed > 0) text += " · " + Tally(snapshot);
         return text;
     }
 
