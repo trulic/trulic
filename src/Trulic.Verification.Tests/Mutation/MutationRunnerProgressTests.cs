@@ -209,20 +209,26 @@ public sealed class MutationRunnerProgressTests : IDisposable
     {
         public const long Step = 1_000_000_000;
 
-        private volatile bool _lookingUp;
+        private volatile int _phase = -1;
         private long _now;
 
-        public ConcurrentQueue<(MutationVariantResult Result, TimeSpan Spent)> Assessed { get; } = new();
+        public ConcurrentQueue<(MutationPhase Phase, TimeSpan Spent)> Assessed { get; } = new();
 
-        public long Read() => _lookingUp ? Interlocked.Add(ref _now, Step) : Interlocked.Read(ref _now);
+        public int LookedUp { get; private set; }
+
+        public long Read() => _phase == (int)MutationPhase.Lookup ? Interlocked.Add(ref _now, Step) : Interlocked.Read(ref _now);
 
         public void Planned(IReadOnlyList<MutationVariant> variants) { }
 
-        public void PhaseStarted(MutationPhase phase, int items, int cached) => _lookingUp = phase == MutationPhase.Lookup;
+        public void PhaseStarted(MutationPhase phase, int items, int cached)
+        {
+            _phase = (int)phase;
+            if (phase == MutationPhase.Lookup) LookedUp = items;
+        }
 
         public void Advanced(MutationPhase phase) { }
 
-        void IMutationProgress.Assessed(MutationVariantResult result, TimeSpan spent) => Assessed.Enqueue((result, spent));
+        void IMutationProgress.Assessed(MutationVariantResult result, TimeSpan spent) => Assessed.Enqueue(((MutationPhase)_phase, spent));
     }
 
     [Fact]
@@ -234,12 +240,16 @@ public sealed class MutationRunnerProgressTests : IDisposable
 
         var report = runner.Run(baseline, new MutationRunOptions { CacheRoot = _tempDir, Progress = clock });
 
-        // A looked-up variant read the clock twice, one step apart; a variant
-        // decided while preparing read it only while it stood still.
-        var lookedUp = clock.Assessed.Where(a => a.Spent > TimeSpan.Zero).ToList();
-        Assert.NotEmpty(lookedUp);
-        Assert.All(lookedUp, a => Assert.Equal(Stopwatch.GetElapsedTime(0, LookupClock.Step), a.Spent));
-        Assert.Equal(report.Variants.Count, clock.Assessed.Count);
+        // Every variant assessed after the lookup read the clock twice there,
+        // one step apart; a variant decided while preparing never reached it.
+        var assessed = clock.Assessed.Where(a => a.Phase == MutationPhase.Assess).ToList();
+        var prepared = clock.Assessed.Where(a => a.Phase == MutationPhase.Prepare).ToList();
+        Assert.True(clock.LookedUp > 0, "the fixture needs a variant that is looked up");
+        Assert.Equal(clock.LookedUp, assessed.Count);
+        Assert.All(assessed, a => Assert.Equal(Stopwatch.GetElapsedTime(0, LookupClock.Step), a.Spent));
+        Assert.NotEmpty(prepared);
+        Assert.All(prepared, a => Assert.Equal(TimeSpan.Zero, a.Spent));
+        Assert.Equal(report.Variants.Count, assessed.Count + prepared.Count);
     }
 
     [Fact]
