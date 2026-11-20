@@ -189,7 +189,7 @@ public static class ManifestEmitter
         // of the lowering is `SubjectApplicationLowerer`; nothing downstream
         // lowers `it` a second time.
         _authoredPredicates = AuthoredPredicates(module);
-        _emittedCases = EmittedCases(module, sourceAnalysis);
+        _emittedCases = EmittedCases(module, sourceAnalysis, rewriteScope ?? [module]);
         module = UfcsRewriter.RewriteModule(
             SubjectApplicationLowerer.LowerModuleForEmission(module, functionsClass),
             allModules: rewriteScope,
@@ -2355,8 +2355,10 @@ public static class ManifestEmitter
     /// location, read off the typed table before the emission rewrite respells
     /// the event (#1374). The union is the event's type, so an alias
     /// resolves to its union, a bare case takes the union the binder gave it,
-    /// and a generic union keeps its instance; an event the table does not
-    /// type is absent.
+    /// and a generic union keeps its instance. An event is absent when the
+    /// table does not type it as a case, when it calls a function rather than
+    /// a case (a function of the name outranks a bare case), or when its union
+    /// is no event union, whose cases no run emits.
     /// </summary>
     [System.ThreadStatic]
     private static Dictionary<SourceLocation, EmittedCase>? _emittedCases;
@@ -2367,10 +2369,11 @@ public static class ManifestEmitter
         BoundType Union, string Case, IReadOnlyList<(string Name, TypeRef Type)> Payload);
 
     private static Dictionary<SourceLocation, EmittedCase> EmittedCases(
-        ModuleDecl module, ModuleAnalysis analysis)
+        ModuleDecl module, ModuleAnalysis analysis, IReadOnlyList<ModuleDecl> scopeModules)
     {
         var cases = new Dictionary<SourceLocation, EmittedCase>();
         var scope = analysis.VariantInjectionScope();
+        var eventUnions = IntentInferrer.InferEventUnionNames(scopeModules);
         foreach (var emitted in module.Declarations.OfType<FunctionDecl>()
                      .SelectMany(function => function.VerifyBlocks)
                      .SelectMany(block => block.Assertions)
@@ -2379,8 +2382,7 @@ public static class ManifestEmitter
             var caseName = emitted switch
             {
                 ConstructExpr construct => construct.Type.Name.Split('.')[^1],
-                CallExpr { Target: IdentifierExpr head } => head.Name,
-                CallExpr { Target: QualifiedIdentifierExpr head } => head.Parts[^1],
+                CallExpr { Target: var head } => (analysis.Typed.SymbolOf(head) as Analysis.Binding.Symbol.Variant)?.Name,
                 IdentifierExpr head => head.Name,
                 QualifiedIdentifierExpr head => head.Parts[^1],
                 _ => null,
@@ -2388,7 +2390,9 @@ public static class ManifestEmitter
             if (caseName is null
                 || analysis.Typed.TypeOf(emitted) is not { } type
                 || analysis.ResolveBaseType(type)?.Base is not { } union
-                || analysis.VariantDomainOf(union, scope)?.PayloadOf(caseName) is not { } fields)
+                || analysis.VariantDomainOf(union, scope) is not { DeclaringModule: { } owner } domain
+                || !eventUnions.Contains($"{owner}.{domain.Name}")
+                || domain.PayloadOf(caseName) is not { } fields)
                 continue;
             // As `ExpressionEmitter.FieldTypeAt` reads a generic union's payload.
             var generic = union.TypeArguments.Count > 0 && analysis.GenericUnionOf(union) is not null;

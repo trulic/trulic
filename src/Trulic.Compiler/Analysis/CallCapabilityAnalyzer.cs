@@ -63,9 +63,13 @@ public static class CallCapabilityAnalyzer
                     // A transition row's head names its entry, and a `rejects`
                     // row's head names an error form: neither calls a function.
                     if (root.PayloadOnly && ReferenceEquals(call, root.Node)) continue;
+                    // The callee is the subject when it resolves to the
+                    // subject's name and to no other module's declaration,
+                    // however the call is spelled (bare, qualified, receiver).
                     var callsSubject = subject is not null
-                        && call.Target is IdentifierExpr { Name: var called }
-                        && string.Equals(called, subject.Name, System.StringComparison.Ordinal);
+                        && string.Equals(analysis.CallCallee(call.Target)?.Name, subject.Name, System.StringComparison.Ordinal)
+                        && !(analysis.Typed.SymbolOf(call.Target) is Binding.Symbol.Declaration other
+                             && !string.Equals(other.Module, module.Name, System.StringComparison.Ordinal));
                     Check(declaration, name, [], call, analysis, diagnostics, new FoldPosition(
                         $"A verify row of {kind} '{name}' calls",
                         "A row holds no capability: the run passes capabilities only to the subject the row applies.",

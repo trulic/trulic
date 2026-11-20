@@ -8827,7 +8827,11 @@ verify "Order Submission" {
 - **Case Spellings**: an event names its case bare (`Submitted { … }`), through its
   union (`OrderEvent.Submitted`), through an alias of the union or through an import
   qualifier. A bare case takes the one visible union that declares it (§3.5.1), so
-  each spelling compares against the same case (`EmittedCaseRowGridTests`)
+  each spelling compares against the same case (`EmittedCaseRowGridTests`). When two
+  visible unions declare it, the bare case is **TRULIC2157**; qualify it. A function
+  named like a case outranks it, so `emits [Seen(1)]` calls the function; the run
+  compares no called value, and the row is unverified, as it is for a value of no
+  event union
 - **Partial Matching**: Omit properties you don't need to verify. An expectation
   states which fields must match, so it owes no field it does not name — the
   rule §3.5.1 states and a `rejects` payload follows too (§6.1.3). Each field it

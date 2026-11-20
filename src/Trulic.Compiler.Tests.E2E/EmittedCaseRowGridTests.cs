@@ -14,10 +14,10 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <para>
 /// A legal cell compiles and runs three rows: the expectation that matches,
 /// which passes, and one naming another case and one stating another value,
-/// which fail. A fieldless case has no value to state, so it runs two. A
-/// payload case named alone is refused (TRULIC2157): <c>{}</c> states its case
-/// alone. A transition row takes no <c>emits</c> list, so each transition cell
-/// is a parse error.
+/// which fail. A fieldless case, and a payload case written with <c>{}</c>,
+/// state no value, so they run two. A payload case named alone is refused
+/// (TRULIC2157): <c>{}</c> states its case alone. A transition row takes no
+/// <c>emits</c> list, so each transition cell is a parse error.
 /// </para>
 /// <para>
 /// <b>The three axes are hand-kept.</b> Nothing derives the spellings, so a
@@ -32,9 +32,10 @@ public class EmittedCaseRowGridTests
     public enum Form { Bare, Qualified, AliasedUnion, ImportQualified }
 
     [AxisWithNoOwner(
-        "the payload forms an expectation writes: by name, by position, a fieldless case, and a "
-        + "payload case named alone")]
-    public enum Payload { Named, Positional, None, PayloadCaseAlone }
+        "the payload forms an expectation writes: by name, by position, a fieldless case, a "
+        + "payload case named alone, and a payload case with empty braces, which matches its "
+        + "case alone")]
+    public enum Payload { Named, Positional, None, PayloadCaseAlone, EmptyBraces }
 
     [AxisWithNoOwner("the declarations whose verify rows could carry an `emits` list")]
     public enum RowKind { Function, Transition }
@@ -51,7 +52,7 @@ public class EmittedCaseRowGridTests
 
     [Fact]
     public void TheGrid_HasEveryCell() =>
-        Assert.Equal(4 * 4 * 2, Cells().Count);
+        Assert.Equal(4 * 5 * 2, Cells().Count);
 
     [Theory]
     [MemberData(nameof(Cells))]
@@ -77,7 +78,7 @@ public class EmittedCaseRowGridTests
             return;
         }
 
-        var expected = payload == Payload.None
+        var expected = payload is Payload.None or Payload.EmptyBraces
             ? new[] { "Emit_cell_Case1: Pass", "Emit_cell_Case2: Fail" }
             : new[] { "Emit_cell_Case1: Pass", "Emit_cell_Case2: Fail", "Emit_cell_Case3: Fail" };
         var outcomes = ListSlotElementGridTests.RunRows(sources, withActual: false, fullNames: true)
@@ -127,13 +128,17 @@ public class EmittedCaseRowGridTests
 
     /// <summary>
     /// Analysis accepts a value of no event union in an <c>emits</c> list,
-    /// and the manifest names no case for it, so the row is unverified. It
-    /// passed on the event count alone before.
+    /// and the manifest names no case for it, so the row is unverified. A
+    /// literal or a record passed on the event count alone before, and a case
+    /// of a union no run emits stopped in the host (CS8121).
     /// </summary>
     [Theory]
     [InlineData("1")]
     [InlineData("\"x\"")]
     [InlineData("S { N: 1 }")]
+    [InlineData("Audit.Logged { N: 1 }")]
+    [InlineData("Audit.Logged(1)")]
+    [InlineData("Logged { N: 1 }")]
     public void AValueOfNoEventUnion_LeavesTheRowUnverified(string expectation)
     {
         var outcomes = ListSlotElementGridTests.RunRows([$$"""
@@ -142,6 +147,11 @@ public class EmittedCaseRowGridTests
             /// An event.
             union Ev {
               Seen(N: Integer)
+            }
+
+            /// A union no function emits.
+            union Audit {
+              Logged(N: Integer)
             }
 
             /// A record.
@@ -164,6 +174,91 @@ public class EmittedCaseRowGridTests
             outcomes.Where(outcome => outcome.StartsWith("Emit_cell", StringComparison.Ordinal)));
     }
 
+    /// <summary>
+    /// A function of a case's name outranks the bare case, so
+    /// <c>emits [Seen(1)]</c> calls the function. The manifest compares no
+    /// called value, so the row is unverified whichever case the body emits.
+    /// It read the call as the case before: a row failed where the function
+    /// returned the event the body emits, and passed where it did not.
+    /// </summary>
+    [Theory]
+    [InlineData("Seen(1)", "Other", false)]
+    [InlineData("Seen(1)", "Seen", false)]
+    [InlineData("L.Seen(1)", "Other", true)]
+    [InlineData("L.Seen(1)", "Seen", true)]
+    public void AFunctionNamedLikeACase_LeavesTheRowUnverified(string expectation, string emitted, bool imported)
+    {
+        const string Library = """
+            /// An event.
+            union Ev {
+              Seen(N: Integer)
+              Other(N: Integer)
+            }
+
+            /// Returns the other case.
+            pure Seen(n: Integer): Ev
+              verify "result" {
+                (1) == Ev.Other(1)
+              }
+            {
+              return Ev.Other(n);
+            }
+            """;
+        var emitter = $$"""
+            /// Emits one event.
+            pure Emit(n: Integer): Integer
+              verify "cell" {
+                (1) == 0 emits [{{expectation}}]
+              }
+            {
+              emit {{(imported ? "L.Ev" : "Ev")}}.{{emitted}}(n);
+              return 0;
+            }
+            """;
+        string[] sources = imported
+            ? [$"module Grid.Lib\n\n{Library}\n", $"module Grid.Named\n\nimport Grid.Lib as L\n\n{emitter}\n"]
+            : [$"module Grid.Named\n\n{Library}\n\n{emitter}\n"];
+        var outcomes = ListSlotElementGridTests.RunRows(sources, withActual: false, fullNames: true);
+        Assert.Equal(
+            ["Emit_cell: Unverified the `emits` expectation 1 names no case"],
+            outcomes.Where(outcome => outcome.StartsWith("Emit_cell", StringComparison.Ordinal)));
+    }
+
+    /// <summary>
+    /// A bare case two visible unions declare names no union, so it is
+    /// refused at the case (TRULIC2157); the qualified spelling compares.
+    /// </summary>
+    [Fact]
+    public void ABareCaseTwoUnionsDeclare_IsRefused()
+    {
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+            module Grid.Ambiguous
+
+            /// An event.
+            union Ev {
+              Seen(N: Integer)
+            }
+
+            /// Another event.
+            union Ev2 {
+              Seen(N: Integer)
+            }
+
+            /// Emits one event.
+            pure Emit(n: Integer): Integer
+              verify "cell" {
+                (1) == 0 emits [Seen { N: 1 }]
+              }
+            {
+              emit Ev.Seen(n);
+              return 0;
+            }
+            """)]);
+        var error = Assert.Single(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.TypeNotInferred, error.Code);
+        Assert.Equal((16, 21), (error.Location.Line, error.Location.Column));
+    }
+
     private static string Owner(Form form) => form switch
     {
         Form.Bare => "",
@@ -178,6 +273,7 @@ public class EmittedCaseRowGridTests
     {
         Payload.Named => $"{Owner(form)}{caseName} {{ At: \"{at}\" }}",
         Payload.Positional => $"{Owner(form)}{caseName}(\"{at}\")",
+        Payload.EmptyBraces => $"{Owner(form)}{caseName} {{}}",
         _ => $"{Owner(form)}{caseName}",
     };
 

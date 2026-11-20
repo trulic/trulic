@@ -1364,6 +1364,75 @@ public class CallCapabilityAnalyzerTests
             "Write `it(…)` to apply 'Bump': a value past its parameters supplies a capability, "
             + "and a capability it leaves out takes the run's default.", 6, 12);
 
+        data.Add("the subject named in its own row through its module", """
+            module Probe
+
+            contextual Bump(n: Integer): Integer
+              using [Moment]
+              verify "bump" {
+                (1) == Probe.Bump(1)
+              }
+            {
+              return n + 1;
+            }
+            """, "A verify row of function 'Bump' calls", RowHolder,
+            "Write `it(…)` to apply 'Bump': a value past its parameters supplies a capability, "
+            + "and a capability it leaves out takes the run's default.", 6, 12);
+
+        data.Add("the subject named in its own row as a receiver call", """
+            module Probe
+
+            contextual Bump(n: Integer): Integer
+              using [Moment]
+              verify "bump" {
+                (2) == 1.Bump()
+              }
+            {
+              return n + 1;
+            }
+            """, "A verify row of function 'Bump' calls", RowHolder,
+            "Write `it(…)` to apply 'Bump': a value past its parameters supplies a capability, "
+            + "and a capability it leaves out takes the run's default.", 6, 12);
+
+        data.Add("a rejects row's payload", $$"""
+            module Probe
+
+            {{RowCallee}}
+
+            error E {
+              Big(Max: Integer)
+            }
+
+            pure Cap(n: Integer): Integer
+              rejects E
+              check n < 10 rejects E.Big(10)
+              verify "cap" {
+                (11) rejects E.Big(Bump(9))
+              }
+            {
+              return n;
+            }
+            """, "A verify row of function 'Cap' calls", RowHolder, RowHelp, 17, 24);
+
+        data.Add("an emitted event's payload", $$"""
+            module Probe
+
+            {{RowCallee}}
+
+            union Ev {
+              Seen(N: Integer)
+            }
+
+            pure Emit(n: Integer): Integer
+              verify "e" {
+                (1) == 0 emits [Ev.Seen(Bump(0))]
+              }
+            {
+              emit Ev.Seen(n);
+              return 0;
+            }
+            """, "A verify row of function 'Emit' calls", RowHolder, RowHelp, 15, 29);
+
         data.Add("an alias row", $$"""
             module Probe
 
@@ -1457,6 +1526,26 @@ public class CallCapabilityAnalyzerTests
             pure Id(n: Integer): Integer
               verify "id" {
                 (2) == Bump(1)
+              }
+            {
+              return n;
+            }
+            """);
+        data.Add("a rejects head that shares a contextual function's name", $$"""
+            module Probe
+
+            {{RowCallee}}
+
+            error E {
+              Bump(Why: String)
+            }
+
+            pure Cap(n: Integer): Integer
+              rejects E
+              check n > 0 rejects E.Bump("low")
+              verify "cap" {
+                (1) == 1
+                (0) rejects Bump("low")
               }
             {
               return n;
