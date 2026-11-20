@@ -100,20 +100,25 @@ public class EmittedCaseRowGridTests
     /// A generic union's event is compared at the instance the table gives
     /// it, so its record type and its payload carry the type argument. The
     /// named form reached the host as CS0246, and the positional one checked
-    /// only the event count.
+    /// only the event count. A generic union with a type case wraps its
+    /// instance's case the same way.
     /// </summary>
     [Theory]
-    [InlineData("Full { V: 1 }", "Full { V: 2 }")]
-    [InlineData("Full(1)", "Full(2)")]
-    [InlineData("Box.Full { V: 1 }", "Box.Full { V: 2 }")]
-    [InlineData("Box.Full(1)", "Box.Full(2)")]
-    public void AGenericUnionsEvent_IsComparedAtItsInstance(string matching, string otherValue)
+    [InlineData("Full { V: 1 }", "Full { V: 2 }", false)]
+    [InlineData("Full(1)", "Full(2)", false)]
+    [InlineData("Box.Full { V: 1 }", "Box.Full { V: 2 }", false)]
+    [InlineData("Box.Full(1)", "Box.Full(2)", false)]
+    [InlineData("Full { V: 1 }", "Full { V: 2 }", true)]
+    [InlineData("Full(1)", "Full(2)", true)]
+    [InlineData("Box.Full { V: 1 }", "Box.Full { V: 2 }", true)]
+    [InlineData("Box.Full(1)", "Box.Full(2)", true)]
+    public void AGenericUnionsEvent_IsComparedAtItsInstance(string matching, string otherValue, bool withATypeCase)
     {
         var outcomes = ListSlotElementGridTests.RunRows([$$"""
             module Grid.Generic
 
             /// A box.
-            union Box<T> {
+            union Box<T>{{(withATypeCase ? "(List<T>)" : "")}} {
               Full(V: T)
               Spare(V: T)
             }
@@ -133,6 +138,175 @@ public class EmittedCaseRowGridTests
         Assert.Equal(
             ["Emit_cell_Case1: Pass", "Emit_cell_Case2: Fail", "Emit_cell_Case3: Fail"],
             outcomes.Where(outcome => outcome.StartsWith("Emit_cell", StringComparison.Ordinal)));
+    }
+
+    private const string TypeCases = """
+        /// A card.
+        shape Card {
+          Number: Integer
+        }
+
+        /// An event with two type cases and an inline case.
+        union Ev(Integer, Card) {
+          Seen(N: Integer)
+        }
+
+        /// An event of type cases alone.
+        union Only(Integer, String)
+
+        /// A count.
+        type Count: Integer
+
+        /// Emits the inline case.
+        pure EmitSeen(n: Integer): Integer
+          verify "seen" {
+            (1) == 0 emits [Ev.Seen(1)]
+          }
+        {
+          emit Ev.Seen(n);
+          return 0;
+        }
+        """;
+
+    /// <summary>
+    /// A type case holds one value, so its expectation states the value whole
+    /// (<c>Ev.Integer(1)</c>), and the run reads it back at the case's type and
+    /// compares it under the type's equality. A wrong case fails with the case
+    /// the event holds. Each reached the host as CS0426 before: the check
+    /// looked for a record under <c>Variants</c>, which only an inline case has.
+    /// </summary>
+    [Theory]
+    [InlineData("emit Ev.Integer(n);", "Ev.Integer(1)", "Ev.Integer(2)", "1", "Ev.Seen(1)", "Integer")]
+    [InlineData("emit Ev.Card(Card { Number: n });", "Ev.Card(Card { Number: 1 })", "Ev.Card(Card { Number: 2 })",
+        "Card { Number = 1 }", "Ev.Integer(1)", "Card")]
+    [InlineData("emit Only.Integer(n);", "Only.Integer(1)", "Only.Integer(2)", "1", "Only.String(\"x\")", "Integer")]
+    public void ATypeCaseEvent_IsComparedAsTheValueItHolds(
+        string emit, string matching, string otherValue, string otherValueActual, string otherCase, string held)
+    {
+        var outcomes = ListSlotElementGridTests.RunRows([$$"""
+            module Grid.TypeCases
+
+            {{TypeCases}}
+
+            /// Emits one event.
+            pure Emit(n: Integer): Integer
+              verify "cell" {
+                (1) == 0 emits [{{matching}}]
+                (1) == 0 emits [{{otherValue}}]
+                (1) == 0 emits [{{otherCase}}]
+              }
+            {
+              {{emit}}
+              return 0;
+            }
+            """], withActual: true, fullNames: true);
+        Assert.Equal(
+            [
+                "Emit_cell_Case1: Pass",
+                $"Emit_cell_Case2: Fail {otherValueActual}",
+                $"Emit_cell_Case3: Fail {held}",
+            ],
+            outcomes.Where(outcome => outcome.StartsWith("Emit_cell", StringComparison.Ordinal)));
+    }
+
+    /// <summary>
+    /// The inline case a function emits fails a row that expects a type case,
+    /// with the inline case's name as the actual value.
+    /// </summary>
+    [Fact]
+    public void AnInlineEvent_FailsATypeCaseExpectation_NamingItsCase()
+    {
+        var outcomes = ListSlotElementGridTests.RunRows([$$"""
+            module Grid.TypeCases
+
+            {{TypeCases}}
+
+            /// Emits the inline case, and expects a type case.
+            pure Emit(n: Integer): Integer
+              verify "cell" {
+                (1) == 0 emits [Ev.Integer(1)]
+                (1) == 0 emits [Ev.Card(Card { Number: 1 })]
+              }
+            {
+              emit Ev.Seen(n);
+              return 0;
+            }
+            """], withActual: true, fullNames: true);
+        Assert.Equal(
+            ["Emit_cell_Case1: Fail Seen", "Emit_cell_Case2: Fail Seen"],
+            outcomes.Where(outcome => outcome.StartsWith("Emit_cell", StringComparison.Ordinal)));
+    }
+
+    /// <summary>
+    /// A wrong inline case of a union with a type case fails with the case the
+    /// event holds, read from the union's <c>Case</c>, not the union's type.
+    /// </summary>
+    [Fact]
+    public void AWrongInlineCaseOfAWrappingUnion_NamesTheHeldCase()
+    {
+        var outcomes = ListSlotElementGridTests.RunRows(
+            Sources(Form.Qualified, Payload.Positional, RowKind.Function, UnionShape.WithATypeCase),
+            withActual: true, fullNames: true);
+        Assert.Equal("Emit_cell_Case2: Fail Seen",
+            outcomes.Single(outcome => outcome.StartsWith("Emit_cell_Case2", StringComparison.Ordinal)));
+    }
+
+    /// <summary>
+    /// A type case's value written alone takes no union (§3.5.3), so the run
+    /// does not compare it, and its reason names the event union that holds
+    /// the type. An alias call is a value of no case.
+    /// </summary>
+    [Theory]
+    [InlineData("1", TypeCaseReason)]
+    [InlineData("Card { Number: 1 }", TypeCaseReason)]
+    [InlineData("Count(1)", "names no case")]
+    public void AValueNoCaseIsWrittenFor_IsUnverifiedWithItsReason(string expectation, string reason)
+    {
+        var outcomes = ListSlotElementGridTests.RunRows([$$"""
+            module Grid.TypeCases
+
+            {{TypeCases}}
+
+            /// Emits one event.
+            pure Emit(n: Integer): Integer
+              verify "cell" {
+                (1) == 0 emits [{{expectation}}]
+              }
+            {
+              emit Ev.Integer(n);
+              return 0;
+            }
+            """], withActual: false, fullNames: true);
+        Assert.Equal(
+            [$"Emit_cell: Unverified the `emits` expectation 1 {reason}"],
+            outcomes.Where(outcome => outcome.StartsWith("Emit_cell", StringComparison.Ordinal)));
+    }
+
+    private const string TypeCaseReason =
+        "is a value of a type case of 'Ev', which the run does not compare: write the case through its union";
+
+    /// <summary>A union called as a constructor in an <c>emits</c> list is
+    /// refused by analysis (TRULIC2157), so it never reaches the run.</summary>
+    [Fact]
+    public void AUnionCalledAsAConstructor_IsRefused()
+    {
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
+            module Grid.TypeCases
+
+            {{TypeCases}}
+
+            /// Emits one event.
+            pure Emit(n: Integer): Integer
+              verify "cell" {
+                (1) == 0 emits [Ev(1)]
+              }
+            {
+              emit Ev.Integer(n);
+              return 0;
+            }
+            """)]);
+        var error = Assert.Single(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.TypeNotInferred, error.Code);
     }
 
     /// <summary>
