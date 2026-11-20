@@ -765,14 +765,26 @@ public static class CommonEmitter
     /// <c>object</c> itself.
     /// </summary>
     internal static readonly IReadOnlyCollection<string> ParameterlessObjectMethods = new HashSet<string>(
-        HiddenObjectMembers.Where(name => typeof(object).GetMethod(
+        HiddenObjectMembers.Where(name => ParameterlessObjectMethod(name) is not null),
+        StringComparer.Ordinal);
+
+    /// <summary>
+    /// The warning C# gives a member named <paramref name="name"/> that hides
+    /// <c>object</c>'s: CS0114 where a method hides a virtual method
+    /// (<c>ToString</c>, <c>GetHashCode</c>), CS0108 otherwise. Read from
+    /// <c>object</c> itself.
+    /// </summary>
+    internal static string HidingWarning(string name, bool byMethod) =>
+        byMethod && ParameterlessObjectMethod(name) is { IsVirtual: true } ? "CS0114" : "CS0108";
+
+    private static System.Reflection.MethodInfo? ParameterlessObjectMethod(string name) =>
+        typeof(object).GetMethod(
             name,
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static
                 | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic,
             binder: null,
             Type.EmptyTypes,
-            modifiers: null) is not null),
-        StringComparer.Ordinal);
+            modifiers: null);
 
     /// <summary>
     /// Emits <c>Equals</c> and <c>GetHashCode</c> comparing <paramref name="members"/>

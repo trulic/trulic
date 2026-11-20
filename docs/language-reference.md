@@ -793,14 +793,16 @@ transition:
 
 A transition and a function each emit a static method as well. Where that
 method takes no argument, it hides `object`'s method of its name, so it may not
-take `GetType`, `MemberwiseClone`, `ToString` or `GetHashCode` (CS0108, CS0114
-for a virtual one): `TRULIC2169` at the transition or the function. That is a
-creation transition without parameters in a non-generic block without
-capabilities, whether or not the block generates `Command`, and a function
-without parameters (and, if it is `contextual`, without capabilities). A transition that takes its state, a
-creation transition with parameters, and a function with parameters each
-overload `object`'s method instead, so in a block that generates no `Command`
-such a transition may take these names, and such a function may anywhere.
+take `GetType` or `MemberwiseClone` (CS0108), nor `ToString` or `GetHashCode`
+(CS0114, since those are virtual): `TRULIC2169` at the transition or the
+function. That is a creation transition without parameters in a non-generic
+block without capabilities, whether or not the block generates `Command`, and
+a function without parameters (and, if it is `contextual`, without
+capabilities). A transition that takes its state, a creation transition with
+parameters or capabilities, a generic block's creation transition, and a
+function with parameters or capabilities each overload `object`'s method or
+take type parameters instead, so in a block that generates no `Command` such a
+transition may take these names, and such a function may anywhere.
 
 A union or an error declares each case once: a second case of one name is
 `TRULIC2003` at that case, and its message names the line of the first.
@@ -5676,8 +5678,10 @@ public extern Sha256(data: Bytes): Sha256Digest
 Functions must explicitly declare their return type, including the error union. Type inference is intentionally **disabled** for function signatures to ensure explicit public contracts and API stability. A body is inferred against the signature ([§3.15](#315-type-inference)): each `return` is checked against the return type, and each argument against its parameter.
 
 A function is a static method of its module's functions class, so a function
-without parameters may not take the name of a parameterless method of `object`
-(`GetType`, `MemberwiseClone`, `ToString`, `GetHashCode`; `TRULIC2169`, §2.3).
+without parameters (and, if it is `contextual`, without capabilities, each of
+which becomes a parameter) may not take the name of a parameterless method of
+`object` (`GetType`, `MemberwiseClone`, `ToString`, `GetHashCode`;
+`TRULIC2169`, §2.3).
 
 Every path through a body ends with `return` or `reject`. An `if` ends the body
 when both its branches do, and a statement `match` when every arm does; a value

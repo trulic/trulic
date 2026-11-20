@@ -48,7 +48,8 @@ internal static class HostMemberNameAnalyzer
                 && FunctionEmitter.EmitsParameterlessMethod(function)
                 && CommonEmitter.ParameterlessObjectMethods.Contains(function.Name))
             {
-                yield return HidesObjectMember($"the function `{function.Name}`", function.Name, "function", function.Location);
+                yield return HidesObjectMember(
+                    $"the function `{function.Name}`", function.Name, "function", function.Location, byMethod: true);
                 continue;
             }
             var (kind, name, form, reserved, fields) = declaration switch
@@ -181,7 +182,8 @@ internal static class HostMemberNameAnalyzer
                              TransitionEmitter.EmitsParameterlessMethod(entry, typeParams, block)
                              && CommonEmitter.ParameterlessObjectMethods.Contains(entry.Name)))
                     yield return HidesObjectMember(
-                        $"the transition `{entry.Name}` of {kind} `{name}`", entry.Name, "transition", entry.Location);
+                        $"the transition `{entry.Name}` of {kind} `{name}`", entry.Name, "transition", entry.Location,
+                        byMethod: true);
                 continue;
             }
             foreach (var entry in block.Entries)
@@ -339,12 +341,16 @@ internal static class HostMemberNameAnalyzer
 
     /// <summary>The refusal of a name whose member would hide one that
     /// <c>object</c> gives the class around it (<see cref="CommonEmitter.HiddenObjectMembers"/>,
-    /// TRULIC2169, D69).</summary>
-    private static Diagnostic HidesObjectMember(string subject, string name, string noun, SourceLocation at) =>
+    /// TRULIC2169, D69), naming the warning C# gives it
+    /// (<see cref="CommonEmitter.HidingWarning"/>): a method that hides a
+    /// virtual method is CS0114.</summary>
+    private static Diagnostic HidesObjectMember(
+        string subject, string name, string noun, SourceLocation at, bool byMethod = false) =>
         new(
             DiagnosticCodes.HostMemberName,
             $"{subject} emits a member `{name}` that hides the member `{name}` `object` gives the class around it "
-            + $"(CS0108), so host code that calls `{name}` there would reach the Trulic member. Rename the {noun}.",
+            + $"({CommonEmitter.HidingWarning(name, byMethod)}), so host code that calls `{name}` there would reach "
+            + $"the Trulic member. Rename the {noun}.",
             DiagnosticSeverity.Error,
             at);
 
