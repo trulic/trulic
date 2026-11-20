@@ -635,6 +635,7 @@ public static class ParserEmitter
         var tpDecl = decl.TypeParams.Count > 0 ? $"<{string.Join(", ", decl.TypeParams)}>" : "";
         var resultType = $"{name}{tpDecl}";
         var tpSet = new HashSet<string>(decl.TypeParams, StringComparer.Ordinal);
+        var factoryOwner = FactoryOwner(name, tpDecl);
         var delegateParams = string.Concat(decl.TypeParams
             .Select(tp => $", {EmittedFrameworkTypeNames.Func}<object?, string, bool, {EmittedTypeNames.ParseResult}<{tp}>> {DelegateName(tp)}"));
         var delegateArgs = string.Concat(decl.TypeParams.Select(tp => $", {DelegateName(tp)}"));
@@ -678,7 +679,7 @@ public static class ParserEmitter
             sb.AppendLine("            {");
             if (variant.Fields.Count == 0)
             {
-                sb.AppendLine($"                return {EmittedTypeNames.ParseResult}.Success<{resultType}>({resultType}.{variant.Name});");
+                sb.AppendLine($"                return {EmittedTypeNames.ParseResult}.Success<{resultType}>({factoryOwner}.{variant.Name});");
                 sb.AppendLine("            }");
                 continue;
             }
@@ -707,7 +708,7 @@ public static class ParserEmitter
                 sb.AppendLine("                }");
             }
             var ctorArgs = string.Join(", ", variant.Fields.Select(f => CommonEmitter.EscapeCSharpIdentifier(f.Name)));
-            sb.AppendLine($"                return errors.Count == 0 ? {EmittedTypeNames.ParseResult}.Success<{resultType}>({resultType}.{variant.Name}({ctorArgs})) : {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors);");
+            sb.AppendLine($"                return errors.Count == 0 ? {EmittedTypeNames.ParseResult}.Success<{resultType}>({factoryOwner}.{variant.Name}({ctorArgs})) : {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors);");
             sb.AppendLine("            }");
         }
         sb.AppendLine("            default:");
@@ -727,6 +728,15 @@ public static class ParserEmitter
     private static string NoneOf(TypeRef option, Registry registry) =>
         $"{EmittedTypeNames.Option}.None<{registry.Render(option.TypeArgs[0])}>()";
 
+    /// <summary>
+    /// The union as a case's factory is reached from, in an expression: from
+    /// <c>global::</c>, since each payload field is read into a local of its
+    /// own name, and a field named like its union (<c>union K { Other(K: Integer) }</c>)
+    /// would hide the union in <c>K.Other(K)</c> (D64).
+    /// </summary>
+    private static string FactoryOwner(string name, string typeParameters) =>
+        ExpressionEmitter.QualifiedInEmittingModule(name) + typeParameters;
+
     private static string EmitUnion(UnionDecl decl, Registry registry)
     {
         if (decl.TypeCases.Count > 0)
@@ -735,6 +745,7 @@ public static class ParserEmitter
         var tpDecl = decl.TypeParams.Count > 0 ? $"<{string.Join(", ", decl.TypeParams)}>" : "";
         var resultType = $"{name}{tpDecl}";
         var tpSet = new HashSet<string>(decl.TypeParams, StringComparer.Ordinal);
+        var factoryOwner = FactoryOwner(name, tpDecl);
 
         var delegateParams = string.Concat(decl.TypeParams
             .Select(tp => $", {EmittedFrameworkTypeNames.Func}<object?, string, bool, {EmittedTypeNames.ParseResult}<{tp}>> {DelegateName(tp)}"));
@@ -758,7 +769,7 @@ public static class ParserEmitter
             sb.AppendLine("            {");
             if (variant.Fields.Count == 0)
             {
-                sb.AppendLine($"                return {EmittedTypeNames.ParseResult}.Success<{resultType}>({name}{tpDecl}.{variant.Name});");
+                sb.AppendLine($"                return {EmittedTypeNames.ParseResult}.Success<{resultType}>({factoryOwner}.{variant.Name});");
             }
             else
             {
@@ -799,7 +810,7 @@ public static class ParserEmitter
                     sb.AppendLine("                }");
                 }
                 var ctorArgs = string.Join(", ", variant.Fields.Select(f => CommonEmitter.EscapeCSharpIdentifier(f.Name)));
-                sb.AppendLine($"                return errors.Count == 0 ? {EmittedTypeNames.ParseResult}.Success<{resultType}>({name}{tpDecl}.{variant.Name}({ctorArgs})) : {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors);");
+                sb.AppendLine($"                return errors.Count == 0 ? {EmittedTypeNames.ParseResult}.Success<{resultType}>({factoryOwner}.{variant.Name}({ctorArgs})) : {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors);");
             }
             sb.AppendLine("            }");
         }

@@ -759,7 +759,10 @@ names them. Each refusal is `TRULIC2169` at the field or the parameter:
 A payload field may take the name of another case of its union
 (`Carry(Payload: String)` beside `Payload(Value: Integer)`), of `Variants`,
 of a parser or of `Command`, and a transition parameter the name of another
-transition: the field's property hides the union's member of that name.
+transition: the field's property hides the union's member of that name. A
+payload field may also take the name of its own union (`union K { Other(K: Integer) }`):
+the generated code reaches the union from `global::` wherever the field's
+value is in scope.
 
 A case of a union or an error emits as a record of its own name in
 `Variants`, and so does a transition in its block's `Command` union where the
