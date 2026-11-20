@@ -64,7 +64,7 @@ public static partial class DocSystemBuilder
             states.Count > 0 ? graph.FinalStates.ToList() : null,
             [.. transitions.Handles.Select(group => new DocHandlesGroup(
                 group.Union.Format(),
-                group.Rejects?.Format(),
+                scope.Context.Inferred.FactErrorOf(scope.Name, group),
                 TransitionFacts.VariantsNamed(group).ToList(),
                 FactMembers(group, factStates, $"{anchorBase}/handles/{group.Union.Name}", target, run.Claims?.UncertifiedArrows)))],
             transitions.InitRecord?.Select(PathValue).ToList(),

@@ -510,7 +510,7 @@ public static class TransitionAnalyzer
                     DiagnosticSeverity.Error,
                     claim.Location));
             diagnostics.AddRange(InitRecordFields(declKind, declName, fields, transitions, null, entered));
-            diagnostics.AddRange(TransitionFacts.Diagnose(declKind, declName, typeParams, transitions, null, symbols));
+            diagnostics.AddRange(TransitionFacts.Diagnose(declKind, declName, typeParams, transitions, null, symbols, analysis));
             return diagnostics;
         }
 
@@ -695,7 +695,7 @@ public static class TransitionAnalyzer
         }
         diagnostics.AddRange(InitRecordFields(declKind, declName, fields, transitions, unionDecl, entered));
         diagnostics.AddRange(TransitionFacts.Diagnose(
-            declKind, declName, typeParams, transitions, TransitionFacts.StatesOf(unionDecl), symbols));
+            declKind, declName, typeParams, transitions, TransitionFacts.StatesOf(unionDecl), symbols, analysis));
 
         return diagnostics;
     }

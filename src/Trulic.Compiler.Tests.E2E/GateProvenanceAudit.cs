@@ -907,6 +907,10 @@ internal static class GateProvenanceAudit
                 StatedUnowned, "Grid_HasEveryCombinationOfItsDeclaredAxes",
                 "the regression axes are hand-kept; the class states that a new call form "
                 + "or expression position needs an explicit addition to Cells"),
+            ["FactCheckRejectionHeadGridTests"] = new(
+                StatedUnowned, "Population_IsComplete",
+                "the form, depth, owner, held-type and block axes are hand-kept, with one named exclusion; "
+                + "the class states that the group's channel, its module and its visibility are named theories"),
             ["TransitionFieldValueGridTests"] = new(
                 StatedUnowned, "Population_IsComplete",
                 "the position, held-type, identity and contribution axes are hand-kept, with three "

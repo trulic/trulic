@@ -64,6 +64,11 @@ internal sealed partial class Typer
     /// rejection names a member of (D38): read when the row is typed, from
     /// the payloads this pass has typed by then.</summary>
     private readonly Dictionary<AstNode, TransitionsBlock> _transitionExpectedBlocks = new(ByReference.Instance);
+    /// <summary>The group of facts whose channel a row of facts' expected
+    /// rejection names a member of: read when the row is typed, as a
+    /// command row's block is, since a check that reads a value decides it
+    /// (<see cref="TransitionRejections.FactError"/>).</summary>
+    private readonly Dictionary<AstNode, HandlesGroup> _factExpectedGroups = new(ByReference.Instance);
 
     private readonly HashSet<AstNode> _variantTests = new(ByReference.Instance);
 
@@ -288,7 +293,7 @@ internal sealed partial class Typer
 
     private void Expectation(
         VerifyExpectation expected, BoundType? result, BoundType? rejects, FunctionDecl? owner = null, bool transitionRow = false,
-        string? expectedSource = null, bool comparedByEquality = false)
+        string? expectedSource = null, bool comparedByEquality = false, bool channelWhenTyped = false)
     {
         void Own(AstNode node)
         {
@@ -318,7 +323,7 @@ internal sealed partial class Typer
             else
             {
                 Target(expected.RejectsValue);
-                if (rejects is not null || !transitionRow) Rejection(expected.RejectsValue, rejects);
+                if (rejects is not null || !(transitionRow || channelWhenTyped)) Rejection(expected.RejectsValue, rejects);
             }
             _expectedRejections.Add(expected.RejectsValue);
             Own(expected.RejectsValue);
@@ -537,12 +542,11 @@ internal sealed partial class Typer
                 if (assignment.Path.Count > 0)
                     BuildSlot(assignment.Value, owner, assignment.Path);
         // A fact (#744) reads the record, or the union value, and its
-        // binding, which is its variant; a check rejects into its group's
-        // channel.
+        // binding, which is its variant. A check is typed as a command's is:
+        // a value is that value, and an owner's member names its owner.
         foreach (var group in transitions.Handles)
         {
             var events = _analysis.BindType(group.Union);
-            var channel = group.Rejects is null ? null : _analysis.BindType(group.Rejects);
             foreach (var fact in group.Facts)
             {
                 // A type case's member (#1241, D8) binds the value the case
@@ -584,8 +588,7 @@ internal sealed partial class Typer
                         Condition(check.Condition, "a `check` condition");
                         Root(check.Condition);
                         Root(check.RejectsExpr);
-                        if (channel is not null) Rejection(check.RejectsExpr, channel);
-                        else Target(check.RejectsExpr);
+                        Target(check.RejectsExpr);
                     }
                     foreach (var update in arrow.WithUpdates)
                     {
@@ -654,9 +657,11 @@ internal sealed partial class Typer
                     Slot(from, state);
                     Source(from, TransitionFacts.FromStatePosition(name));
                 }
+                var rejects = group is not null && TransitionRejections.FactPayloads(group).Any();
+                if (rejects && assertion.Expected.RejectsValue is { } rejected)
+                    _factExpectedGroups[rejected] = group!;
                 Expectation(assertion.Expected, state is not null && transitions.TargetField is null ? state : owner,
-                    group?.Rejects is { } rejects ? _analysis.BindType(rejects) : null,
-                    expectedSource: TransitionFacts.ExpectedValuePosition(name));
+                    null, channelWhenTyped: rejects, expectedSource: TransitionFacts.ExpectedValuePosition(name));
                 continue;
             }
             if (assertion.Expected.RejectsValue is { } form)
@@ -2651,6 +2656,10 @@ internal sealed partial class Typer
                     && typer._transitionExpectedBlocks.TryGetValue(form, out var block)
                     && TransitionRejections.BlockErrors(block, _analysis, _typed) is { Count: 1 } errors
                     ? RejectionForms.ResolveTarget(form, RejectionHeads.SingleChannel(errors[0]), _analysis.RejectionScope)
+                : channel is null
+                    && typer._factExpectedGroups.TryGetValue(form, out var group)
+                    && TransitionRejections.FactError(group, _analysis, _typed) is { } factError
+                    ? RejectionForms.ResolveTarget(form, RejectionHeads.SingleChannel(factError), _analysis.RejectionScope)
                     : RejectionForms.ResolveTarget(form, channel?.Type.Name, _analysis.RejectionScope);
             if (target.Kind is not (RejectionTargetKind.Resolved or RejectionTargetKind.ForeignOwner)
                 || target.Domain is not { IsAliasRejection: false, DeclaringModule: { } module } domain

@@ -158,38 +158,63 @@ public sealed class ContractValidator
 
     private void ValidateTransitions(string declName, TransitionsBlock transitions)
     {
+        if (_analysis is null)
+            return;
         foreach (var group in transitions.Handles)
-            if (group.Rejects is { } contract)
-                ValidateFactContract(declName, group, contract);
+            if (TransitionRejections.FactError(group, _analysis) is { IsError: true } error)
+                ValidateFactContract(declName, group, error);
     }
 
     /// <summary>
-    /// A <c>handles</c> group's <c>rejects</c> contract (#744), held as a
-    /// function's is: a fact's check rejects a variant of the declared union
-    /// only (TRULIC3004; another union's value reaches the host as the
-    /// group's error type, CS1503), and a declared variant no fact's check
-    /// rejects is a dead member (TRULIC3003).
+    /// A group of facts' channel (#744), held as a function's clause is: a
+    /// fact's check rejects a member of the group's error only (TRULIC3004;
+    /// another error's value reaches the host as the group's error type,
+    /// CS1503), and a member no fact's check rejects is a dead member
+    /// (TRULIC3003). A check that reads a value rejects with any member of
+    /// its error (<see cref="TransitionRejections.ErrorOf"/>), so it leaves
+    /// none dead.
     /// </summary>
-    private void ValidateFactContract(string declName, HandlesGroup group, TypeRef contract)
+    private void ValidateFactContract(string declName, HandlesGroup group, VariantDomain error)
     {
-        var declaredVariants = GetErrorVariants(contract.Name);
+        var analysis = _analysis!;
+        var spelled = TransitionRejections.Spelling(error, analysis);
         var subject = $"the facts of `{group.Union.Name}` in '{declName}'";
         var uses = new List<RejectionUse>();
-        foreach (var check in group.Facts.SelectMany(fact => fact.Arrows).SelectMany(arrow => arrow.Checks))
-            if (DescribeRejectionUse(check.RejectsExpr, check.RejectsExpr.Location) is { } use)
-                uses.Add(use);
-        ValidateClosedRejectionSet(
-            uses, RejectionHeads.SingleChannel(contract.Name, _analysis!.RejectionDomains), contract.Name, subject, group.Location);
+        var readsAValue = false;
+        foreach (var payload in TransitionRejections.FactPayloads(group))
+        {
+            if (!TransitionRejections.ReadsAValue(payload, analysis.Typed))
+            {
+                if (DescribeRejectionUse(payload, payload.Location) is { } use)
+                    uses.Add(use);
+                continue;
+            }
+            if (TransitionRejections.ErrorOf(payload, analysis) is not { } own)
+                continue;
+            if (own.SameAs(error))
+            {
+                readsAValue = true;
+                continue;
+            }
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ClosedRejectionSetViolation,
+                $"Rejection '{CodeGen.TrulicExpressionFormatter.Format(payload)}' reads a value of "
+                    + $"'{TransitionRejections.Spelling(own, analysis)}', not of '{spelled}', in {subject}",
+                DiagnosticSeverity.Error,
+                payload.Location));
+        }
+        ValidateClosedRejectionSet(uses, RejectionHeads.SingleChannel(error), spelled, subject, group.Location);
 
-        if (declaredVariants is null)
+        if (readsAValue)
             return;
         var used = new HashSet<string>(uses.Select(use => use.Variant), StringComparer.Ordinal);
-        foreach (var declared in declaredVariants.Where(variant => !used.Contains(variant)))
+        var at = TransitionRejections.FactChannelPayload(group, analysis.Typed)?.Location ?? group.Location;
+        foreach (var declared in error.EffectiveVariants.Select(variant => variant.Name).Where(variant => !used.Contains(variant)))
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.DeadContractMember,
-                $"Rejection variant '{declared}' is declared in '{contract.Name}' but never rejected by {subject}",
+                $"Rejection variant '{declared}' is declared in '{spelled}' but never rejected by {subject}",
                 DiagnosticSeverity.Warning,
-                contract.Location));
+                at));
     }
 
     private void ValidateFulfills(FunctionDecl func)

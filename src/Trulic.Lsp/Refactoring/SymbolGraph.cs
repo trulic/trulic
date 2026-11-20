@@ -594,8 +594,8 @@ internal sealed class DocumentSymbolWalker
 
         // A fact group (#744): the union that heads it is a type reference,
         // each fact names one of its variants, and a fact's binding is a
-        // renameable local over the record's fields. The group's error union
-        // is the one its facts' checks name, so it is walked there, once.
+        // renameable local over the record's fields. The group's error is
+        // the one its facts' checks reject with, so it is walked there, once.
         foreach (var group in transitions.Handles)
         {
             WalkTypeRef(group.Union);

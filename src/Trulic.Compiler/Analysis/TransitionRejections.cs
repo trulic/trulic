@@ -93,6 +93,31 @@ internal static class TransitionRejections
             : null;
     }
 
+    /// <summary>
+    /// The error a group of facts rejects into, its channel (§3.6.1, Facts,
+    /// rule 3): the error of its first check that names one, as
+    /// <see cref="ErrorOf"/> answers it, so a value's error comes from its
+    /// type, with its declaring module. Null where the group rejects nothing,
+    /// or where that check names no declared error; the rules refuse it there.
+    /// </summary>
+    internal static VariantDomain? FactError(HandlesGroup group, ModuleAnalysis analysis, Binding.TypedModule? typed = null)
+    {
+        typed ??= analysis.Typed;
+        return FactChannelPayload(group, typed) is { } payload ? ErrorOf(payload, analysis, typed) : null;
+    }
+
+    /// <summary>The check of <paramref name="group"/> that decides its
+    /// channel: the first that reads a value or names an owner. A bare
+    /// member names neither (TRULIC2095). Null where no check does.</summary>
+    internal static AstNode? FactChannelPayload(HandlesGroup group, Binding.TypedModule typed) =>
+        FactPayloads(group).FirstOrDefault(payload =>
+            ReadsAValue(payload, typed) || RejectionForms.Resolve(payload) is { Owner: not null });
+
+    /// <summary>Every rejection a group's facts declare, in source order:
+    /// each arrow's <c>check … rejects</c> payload.</summary>
+    internal static IEnumerable<AstNode> FactPayloads(HandlesGroup group) =>
+        group.Facts.SelectMany(fact => fact.Arrows).SelectMany(arrow => arrow.Checks).Select(check => check.RejectsExpr);
+
     /// <summary>Whether the block rejects at all: a payload or a channel its
     /// union lends, whether or not it resolves to a declared error.</summary>
     internal static bool Rejects(TransitionsBlock block) =>

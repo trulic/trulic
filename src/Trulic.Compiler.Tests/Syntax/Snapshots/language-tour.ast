@@ -802,7 +802,6 @@ ModuleDecl @1:1-195:3
             Union: TypeRef @187:5-187:15
               Name: "OrderEvent"
               TypeArgs: []
-            Rejects: <null>
             Facts: [1]
               [0] TransitionEntry @188:7-188:50
                 Name: "OrderPlaced"
