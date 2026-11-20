@@ -154,6 +154,14 @@ public static class FunctionEmitter
     }
 
     /// <summary>
+    /// Whether the static method a function emits takes no argument
+    /// (<see cref="BuildParameterList"/>): its parameters, then, for a
+    /// contextual function, one per capability.
+    /// </summary>
+    internal static bool EmitsParameterlessMethod(FunctionDecl decl) =>
+        decl.Params.Count == 0 && (decl.Kind != FunctionKind.Contextual || decl.Capabilities.Count == 0);
+
+    /// <summary>
     /// Builds the C# return type for a function. The intent-capable cases
     /// (function has any <c>emit</c>) wrap the result in <c>DomainOutcome&lt;T&gt;</c>.
     /// When the function also rejects, the wrap is <c>Result&lt;DomainOutcome&lt;T&gt;, E&gt;</c> —

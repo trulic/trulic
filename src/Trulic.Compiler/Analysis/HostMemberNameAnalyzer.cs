@@ -42,6 +42,15 @@ internal static class HostMemberNameAnalyzer
     {
         foreach (var declaration in module.Declarations)
         {
+            // A function is a static method of the module's functions class;
+            // without an argument it hides `object`'s method of its name (D69).
+            if (declaration is FunctionDecl { IsCheckOwnerProjection: false } function
+                && FunctionEmitter.EmitsParameterlessMethod(function)
+                && CommonEmitter.ParameterlessObjectMethods.Contains(function.Name))
+            {
+                yield return HidesObjectMember($"the function `{function.Name}`", function.Name, "function", function.Location);
+                continue;
+            }
             var (kind, name, form, reserved, fields) = declaration switch
             {
                 ShapeDecl shape => ("shape", shape.Name, "record", ShapeEmitter.ReservedNames, shape.Fields),
@@ -160,8 +169,21 @@ internal static class HostMemberNameAnalyzer
             // A transition is a record in its block's `Command` union, and its
             // parameter is a field of that record.
             var (typeParams, block) = TransitionsOf(declaration);
-            if (block is null || !TransitionOwnership.GeneratesCommands(block, typeParams))
+            if (block is null)
                 continue;
+            if (!TransitionOwnership.GeneratesCommands(block, typeParams))
+            {
+                // Without `Command`, an entry is only a static method of the
+                // transitions class, which hides `object`'s method of its name
+                // where it takes no argument (D69). With `Command`, its record
+                // hides it, below.
+                foreach (var entry in block.Entries.Where(entry =>
+                             TransitionEmitter.EmitsParameterlessMethod(entry, typeParams, block)
+                             && CommonEmitter.ParameterlessObjectMethods.Contains(entry.Name)))
+                    yield return HidesObjectMember(
+                        $"the transition `{entry.Name}` of {kind} `{name}`", entry.Name, "transition", entry.Location);
+                continue;
+            }
             foreach (var entry in block.Entries)
             {
                 if (CaseNameRefusal(entry.Name, entry.Params.Count > 0, $"the transition `{entry.Name}` of {kind} `{name}`",

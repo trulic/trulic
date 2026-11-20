@@ -520,6 +520,16 @@ public static class TransitionEmitter
         return members;
     }
 
+    /// <summary>
+    /// Whether the static method an entry emits takes no argument and no type
+    /// parameter (<see cref="EmitTransitionMethod"/>): a creation entry takes
+    /// no state, then its parameters and the block's capabilities, and the
+    /// method carries the declaring type's parameters.
+    /// </summary>
+    internal static bool EmitsParameterlessMethod(
+        TransitionEntry entry, IReadOnlyList<string> typeParams, TransitionsBlock block) =>
+        entry.IsCreation && entry.Params.Count == 0 && block.Capabilities.Count == 0 && typeParams.Count == 0;
+
     /// <summary><c>Initial</c> (#744): the record a block's <c>init { … }</c> seeds.</summary>
     private static void EmitInitial(
         StringBuilder sb, string selfType, IReadOnlyList<FieldDecl> fields, IReadOnlyList<FieldAssignment> record)

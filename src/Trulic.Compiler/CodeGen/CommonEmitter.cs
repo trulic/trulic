@@ -757,6 +757,24 @@ public static class CommonEmitter
     };
 
     /// <summary>
+    /// The <see cref="HiddenObjectMembers"/> that <c>object</c> declares as a
+    /// method without parameters (<c>GetType</c>, <c>MemberwiseClone</c>,
+    /// <c>ToString</c>, <c>GetHashCode</c>): a static method of one of these
+    /// names that takes no argument hides it (CS0108, CS0114 for a virtual
+    /// one), while one that takes an argument overloads it. Read from
+    /// <c>object</c> itself.
+    /// </summary>
+    internal static readonly IReadOnlyCollection<string> ParameterlessObjectMethods = new HashSet<string>(
+        HiddenObjectMembers.Where(name => typeof(object).GetMethod(
+            name,
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static
+                | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic,
+            binder: null,
+            Type.EmptyTypes,
+            modifiers: null) is not null),
+        StringComparer.Ordinal);
+
+    /// <summary>
     /// Emits <c>Equals</c> and <c>GetHashCode</c> comparing <paramref name="members"/>
     /// by VALUE, for a record type named <paramref name="fullName"/>.
     ///
