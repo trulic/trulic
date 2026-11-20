@@ -1,2 +1,2 @@
-status: invariant-violation CS1061
+status: clean
 issue: #1374

@@ -191,6 +191,68 @@ public sealed class RecordMemberNameGridTests
         Assert.True(run.Failed.ContainsKey(1), "the repeated case compiles past analysis");
     }
 
+    /// <summary>
+    /// A union may take the name of a payload field of its own case (D64):
+    /// the field's local in the boundary parser, the case's record and the
+    /// factories hides no spelling of the union. Each cell analyses clean,
+    /// compiles and runs every row Verified, over a positional and a record
+    /// payload, a generic union, a union with type cases, a state of a union's
+    /// transitions block, and a command parameter of that block. An error of
+    /// the same shape, which has no parser, is the control.
+    /// </summary>
+    [Theory]
+    [InlineData("positional payload", 2)]
+    [InlineData("record payload", 2)]
+    [InlineData("generic union", 2)]
+    [InlineData("type union", 2)]
+    [InlineData("transition state", 1)]
+    [InlineData("command parameter", 1)]
+    [InlineData("error control", 2)]
+    public void AUnionNamedLikeItsOwnCasesField_CompilesAndRunsItsRows(string cell, int rows)
+    {
+        var source = "module Test.C1\n\n" + NamedLikeItsField[cell];
+        var errors = Errors(source);
+        Assert.True(errors.Count == 0, $"{cell}: " + string.Join("; ", errors.Select(e => $"{e.Code} {e.Location.Line}: {e.Message}")));
+        var run = Compile([(1, source)]);
+        Assert.True(run.Assembly is not null, $"{cell}: {string.Join("; ", run.Failed.Values)}");
+        var states = Trulic.Verification.VerificationExecutor.Run(EmittedManifest.EntriesIn(run.Assembly!))
+            .Where(r => r.Claim == Trulic.Verification.ModuleVcClaim.None)
+            .Select(r => r.State)
+            .ToList();
+        Assert.Equal(rows, states.Count);
+        Assert.All(states, state => Assert.Equal(Trulic.Verification.VerificationState.Verified, state));
+    }
+
+    private static readonly Dictionary<string, string> NamedLikeItsField = new(StringComparer.Ordinal)
+    {
+        ["positional payload"] =
+            "union K {\n  Other(K: Integer)\n  Nothing\n}\n\n"
+            + "pure Read(k: K): Integer\n  verify \"read\" {\n    (K.Other(3)) == 3\n    (K.Nothing) == 0\n  }\n"
+            + "{\n  return match k {\n    K.Other(n) => n\n    K.Nothing => 0\n  };\n}\n",
+        ["record payload"] =
+            "union K {\n  Other(K: Integer, M: Integer)\n  Nothing\n}\n\n"
+            + "pure Read(k: K): Integer\n  verify \"read\" {\n    (K.Other { K: 3, M: 4 }) == 7\n    (K.Nothing) == 0\n  }\n"
+            + "{\n  return match k {\n    K.Other { K: a, M: b } => a + b\n    K.Nothing => 0\n  };\n}\n",
+        ["generic union"] =
+            "union K<T> {\n  Other(K: T)\n  Nothing\n}\n\n"
+            + "pure Read(k: K<Integer>): Integer\n  verify \"read\" {\n    (K.Other(3)) == 3\n    (K.Nothing) == 0\n  }\n"
+            + "{\n  return match k {\n    K.Other(n) => n\n    K.Nothing => 0\n  };\n}\n",
+        ["type union"] =
+            "shape Card {\n  M: Integer\n}\n\nunion K(Card) {\n  Other(K: Integer)\n}\n\n"
+            + "pure Read(k: K): Integer\n  verify \"read\" {\n    (Card { M: 2 }) == 2\n    (Other(3)) == 3\n  }\n"
+            + "{\n  return match k {\n    Card c => c.M\n    Other(n) => n\n  };\n}\n",
+        ["transition state"] =
+            "union K {\n  Open(K: Integer)\n  Done\n\n  transitions {\n    Finish {\n      Open => Done\n    }\n\n"
+            + "    verify \"finish\" {\n      Finish(K.Open(1)) is K.Done\n    }\n  }\n}\n",
+        ["command parameter"] =
+            "union K {\n  Open\n  Done\n\n  transitions {\n    init Open\n\n    Finish(k: Integer) {\n      Open => Done\n    }\n\n"
+            + "    verify \"finish\" {\n      Finish(K.Open, 1) is K.Done\n    }\n  }\n}\n",
+        ["error control"] =
+            "error K {\n  Bad(K: Integer)\n  Worse\n}\n\n"
+            + "pure Make(a: Integer): Integer\n  rejects K\n  check a != 3 rejects K.Bad(a)\n"
+            + "  verify \"make\" {\n    (1) == 1\n    (3) rejects K.Bad\n  }\n{\n  return a;\n}\n",
+    };
+
     private static string Source(Position position, string name, int index) =>
         $"module Test.C{index}\n\n" + position.Body(name);
 
