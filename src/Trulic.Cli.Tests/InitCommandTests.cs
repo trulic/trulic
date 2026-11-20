@@ -156,7 +156,12 @@ public sealed class InitCommandTests : IDisposable
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_dir, "domain"), "compile");
 
         Assert.Equal(0, exit);
-        Assert.Contains("Build passed", output, StringComparison.Ordinal);
+        var lines = output.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n');
+        Assert.Equal("Mutation: 1 variant(s) from 1 changed declaration(s) with variants (use --update-baseline to record a baseline), 0 survivor(s).",
+            Assert.Single(lines, line => line.StartsWith("Mutation:", StringComparison.Ordinal)));
+        Assert.Equal("Build passed.", lines[^1]);
+        Assert.True(File.Exists(PathOf(Path.Combine(".trulic", "mutation-results.json"))));
+        Assert.False(File.Exists(PathOf("mutation-baseline.json")));
         Assert.DoesNotContain("TRULIC9001", output, StringComparison.Ordinal);
         Assert.True(File.Exists(PathOf(Path.Combine("docs", "generated", "Sample.Domain.md"))));
     }

@@ -3467,7 +3467,7 @@ transitions on Status {
 - Multiple `check` statements in the same block can each carry their own independent `because` clause.
 - `because` clauses on transitions document the *purpose* of the transition; `because` clauses on `check` statements document the *reason for a specific guard*.
 - A transition states its rationale on its header, `Submit because "…" { … }`, which opens a block of arrows: `Submit because "…": Draft => Submitted` is a parse error, and the formatter keeps such a block even when it holds one arrow. An arrow states its own on the line right after the arrow and its `when`, before its `check` clauses, as `Remind` does above; that is how a one-line transition states one. A `because` after a `check` is that check's, and one after `with` or `fulfills` is a parse error that says where it goes. A fact's arrow takes one the same way.
-- A transition's or an arrow's rationale is documentation: changing it moves no Logic Hash, so it re-verifies nothing and re-runs no mutation.
+- A transition's or an arrow's rationale changes leave the Logic Hash unchanged, so the build can reuse current verification and mutation evidence.
 
 **Documentation output:**
 
@@ -5599,7 +5599,7 @@ public extern Sha256(data: Bytes): Sha256Digest
   }
 ```
 
-The clause goes after the signature, on its own line before any `check` or `verify`; the formatter puts it there. The text reaches the docs, as the extern's **Trusted because** line and in the trust report of every module whose functions reach it (§2.2.5). It reaches the hover, and the `TRULIC3013` message of a `forall` claim the extern blocks. A `public extern` without the clause, or with a blank one, warns **`TRULIC3019`**, which `trulic.json` can raise to an error or silence; a bare, library-internal extern is exempt. The text is not logic: changing it moves no Logic Hash and re-runs no mutation.
+The clause goes after the signature, on its own line before any `check` or `verify`; the formatter puts it there. The text reaches the docs, as the extern's **Trusted because** line and in the trust report of every module whose functions reach it (§2.2.5). It reaches the hover, and the `TRULIC3013` message of a `forall` claim the extern blocks. A `public extern` without the clause, or with a blank one, warns **`TRULIC3019`**, which `trulic.json` can raise to an error or silence; a bare, library-internal extern is exempt. A change to the text leaves the Logic Hash unchanged, so the build can reuse current mutation evidence.
 
 A `public extern` with no `verify` vectors warns with **`TRULIC3014`** (escalatable to an error via `trulic.json`); bare, library-internal externs are exempt — the obligation applies to the exported surface. `Bytes` test-vector literals use the total compile-time constructors `Bytes.Empty`, `Bytes.FromHex("…")` (hex validated at compile time, `TRULIC2042` on bad input), and `Bytes.FromString("…")` (UTF-8; **`TRULIC2042`** on a literal UTF-8 cannot encode):
 
@@ -6014,24 +6014,23 @@ capability-bearing call there is `TRULIC2119`
 shares a namespace with nothing, so a `shape Guard` and a `pure Guard` both
 answer to `App.Guard`, and the shape's `check` keeps the shape's scope.
 
-Every other place that lowers a call is outside the rule, and the host compiler
-reports the missing argument there instead. The places below each keep a
-probe and a compiled test cell:
+A `verify` row holds no capability either, in any position: its inputs, an
+`it(…)` argument, its expected value, an `is { … }` field or predicate, a
+lambda, a `rejects` payload or an `emits` event. The run passes capabilities
+only to the subject the row applies, so a capability-bearing call there is
+`TRULIC2119`, on a function's, an alias's and a transition block's rows alike
+(`probes/979-a-contextual-call-in-a-verify-row`). To call the function under
+test with a capability, write `it(…)` with the value past its parameters
+(§6.1.2). An `example` value holds none, because it is built once in a static
+initializer, so a capability-bearing call there is `TRULIC2119` as well
+(`probes/979-a-contextual-call-in-an-example-value`).
+`RowContextualCallGridTests` crosses the callee kind with the row position and
+the way the call supplies a capability.
 
-| Place | What happens today |
-| :--- | :--- |
-| A `verify` row's expected value | The host compiler reports the missing argument. |
-| An `example` value | The host compiler reports the missing argument. |
+A tag argument lowers no call at all, so a `contextual` call written there
+reaches neither this rule nor the host compiler.
 
-Do not call a capability-bearing `contextual` function from these scopes.
-They hold no `using [...]` clause to supply its capabilities.
-
-The table is not the whole list. A `verify` row's **inputs** are outside for
-the same reason. They were measured once as `CS7036` and keep no probe.
-A tag argument is different again: it lowers no call at all, so a `contextual`
-call written there reaches neither this rule nor the host compiler.
-
-A `forall` row is different again. It never becomes host code,
+A `forall` row is outside the rule. It never becomes host code,
 so a `contextual` call in one runs on the frozen capability values §6.5
 describes.
 
@@ -7428,7 +7427,9 @@ not the value the leading inputs pass. So over
 `2026-01-01T00:00:00Z` (`SubjectApplicationCapabilityGridTests`). Naming the
 function under test is an ordinary call (§4.4): its arguments are the
 parameters alone, and a row holds no capability to pass
-([Where the rule stops](#where-the-rule-stops)), so write `it`. The row-leading
+([Where the rule stops](#where-the-rule-stops)), so a function under test that
+declares a capability, named in its own row, is **`TRULIC2119`** at the call;
+write `it`. The row-leading
 application is the row's inputs, judged by the rules of §6.1.
 
 Alias construction rows have the separate, restricted form in
@@ -8620,13 +8621,13 @@ For an operand drop, a killing row also gives the deletion alternative for the c
 Declarations run mutation again when their hashes change, the catalog changes, or their current-producer measurement is missing, expired or incomplete. Committed counts alone never certify the current producer. A matching complete live measurement retains its verdicts and sample provenance; the toolchain identity includes the loaded numeric runtime implementations. See [ADR-0044](adr/0044-exact-rational-arithmetic.md). Every build reapplies current diagnostic severity to the stored data: raising TRULIC3006 to error fails on sampled equivalence without rerunning it. Stored survivors still report TRULIC3017. Schema 0.1–0.3 and the retired `Accepted` or `Reason` key are refused with #1285 migration guidance; there is no human acceptance escape.
 
 ```bash
-trulic compile                    # measure declarations without current evidence and replay current evidence
+trulic compile                   # check mutations with or without a baseline
 trulic compile --update-baseline  # write the current typed evidence
 ```
 
-`--update-baseline` refuses a failing original program or unmeasured verify rows. A mutation finding can still be recorded, but it remains a failing finding on later builds. With no baseline file, mutation analysis is off and the build says so.
+`trulic compile` runs mutation analysis even without a baseline file. An absent or empty baseline names no declarations, so each build measures them again, except a declaration whose own rows fail (the green baseline rule above). If mutation analysis cannot run, the build fails. Only `--update-baseline` writes the baseline. It refuses a failing original program or unmeasured verify rows. It can record a mutation finding, which later builds continue to report.
 
-The build also writes an editor projection to `.trulic/mutation-results.json`. Hover shows the exact verdict mix, including "no variants", or `mutation pending` after a source change. The server places each reported TRULIC3017 on its current edit and offers **Add verify row** when a witness row exists. Without a current-producer local projection, hover reports `mutation pending`; committed baseline counts remain ratchet expectations, not current evidence.
+The build also writes an editor projection to `.trulic/mutation-results.json`. Hover shows the exact verdict mix, including "no variants". It shows `mutation pending` when a recorded result no longer matches the declaration. Hover omits mutation status when the declaration has no local result from the current producer. The server places each reported TRULIC3017 on its current edit and offers **Add verify row** when a witness row exists. Committed baseline counts remain ratchet expectations.
 
 **Rendered evidence.** Each function, check owner, transition command and fact group carries the strongest coverage-kind mix, mutation-verdict mix and CC. The block replaces the Obligations line. It follows the rows and claims of the declaration that holds the owner: a function shows its own, and a type lists its checks, transitions and fact groups by name. A line prints only the buckets that hold a count; an owner with no outcome reads `no decision`, and one with no variant reads `no variants`. Each module figure prints once, under the page's module evidence, and the index gives the system figure; the trust report repeats neither. A shared edit can name several owners; module totals count its variant identity once. Pages show counts without percentages; `docs.json` carries every counter, zero or not, and every variant and its sample data. A matrix arrow names each row that reached its source arrow by the row's verify label and one-based position, and each claim by its label, and links to it. `EvidencePersistenceTests`, `MutationEvidenceTests`, `DocEvidenceTests` and `DocPagePresentationTests` protect these surfaces.
 
@@ -8793,7 +8794,7 @@ verify "Order Submission" {
     (Order.Draft, User.Standard)
       == Order.Submitted
       emits [
-        OrderEvent.Submitted  // Matches any Submitted event
+        OrderEvent.Submitted {}  // Matches any Submitted event
       ]
 
     // 2. Named property matching (recommended)
@@ -8823,8 +8824,28 @@ verify "Order Submission" {
 **Verification Features:**
 
 - **Strict Ordering**: Assertions check the exact sequence of events
-- **Type Matching**: `emits [EventType]` matches event type, ignoring payload
+- **Type Matching**: `emits [OrderEvent.Submitted {}]` matches the case, ignoring
+  its payload. A case with no payload is written alone (`emits [OrderEvent.Closed]`);
+  a case that carries one, written alone, is **TRULIC2157**
 - **Named Properties**: `emits [EventType { Field: Value }]` readable property assertions
+- **Positional Payload**: a case with one payload field may state it by position,
+  `emits [OrderEvent.Paid(20.00)]`, compared as that field
+- **Case Spellings**: an event names its case bare (`Submitted { … }`), through its
+  union (`OrderEvent.Submitted`), through an alias of the union or through an import
+  qualifier. A bare case takes the one visible union that declares it (§3.5.1), so
+  each spelling compares against the same case (`EmittedCaseRowGridTests`). When two
+  visible unions declare it, the bare case is **TRULIC2157**; qualify it. A function
+  named like a case outranks it, so `emits [Seen(1)]` calls the function
+- **Type Cases**: a type case holds one value (§3.5.3), so its expectation states the
+  value whole through its union, `emits [Ev.Integer(1)]` or
+  `emits [Pay.Card(Card { Number: 1 })]`, compared under the type's equality
+- **Unverified Values**: an event union is a union some function `emit`s. An `emits`
+  value that names no case of an event union (`emits [1]` over a union with no
+  `Integer` case, a record, or a case of a union nothing emits), a call of a function,
+  or a type case's value written alone (`emits [1]` over `union Ev(Integer)`, which
+  takes no union) gives the run nothing to compare: the row is unverified, and its
+  reason says which. An unverified row fails the build under the default
+  `verify.failOn`
 - **Partial Matching**: Omit properties you don't need to verify. An expectation
   states which fields must match, so it owes no field it does not name — the
   rule §3.5.1 states and a `rejects` payload follows too (§6.1.3). Each field it

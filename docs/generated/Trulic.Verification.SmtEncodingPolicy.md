@@ -20,7 +20,9 @@
 
 ## Functions
 
-### `pure SortFamily(typeName: String): SmtSort`
+<a id="/declarations/function/536f727446616d696c79"></a>
+
+### `pure SortFamily`(typeName: `String`): [SmtSort](Trulic.Verification.SmtEncodingPolicy.md#/declarations/union/536d74536f7274)
 
 Sort family for a Trulic type name.
 
@@ -61,6 +63,8 @@ encoder has arithmetic for it. `Zone` holds an ABI row and no arithmetic.
 | `"Time"` | `SmtSort.IntSort` | ["The timeline names count, so they reach the Int sort", row 4](Trulic.Verification.SmtEncodingPolicy.md#/functions/SortFamily/verify/2/row/4) |
 | `_` | `SmtSort.Uninterpreted` | ["Calendar, zone and datetime work is not linear, so it refuses", row 1](Trulic.Verification.SmtEncodingPolicy.md#/functions/SortFamily/verify/3/row/1), ["Calendar, zone and datetime work is not linear, so it refuses", row 2](Trulic.Verification.SmtEncodingPolicy.md#/functions/SortFamily/verify/3/row/2), ["Calendar, zone and datetime work is not linear, so it refuses", row 3](Trulic.Verification.SmtEncodingPolicy.md#/functions/SortFamily/verify/3/row/3), ["Calendar, zone and datetime work is not linear, so it refuses", row 4](Trulic.Verification.SmtEncodingPolicy.md#/functions/SortFamily/verify/3/row/4), ["Calendar, zone and datetime work is not linear, so it refuses", row 5](Trulic.Verification.SmtEncodingPolicy.md#/functions/SortFamily/verify/3/row/5), ["Sort classification", row 5](Trulic.Verification.SmtEncodingPolicy.md#/functions/SortFamily/verify/1/row/5), ["Sort classification", row 6](Trulic.Verification.SmtEncodingPolicy.md#/functions/SortFamily/verify/1/row/6), ["Sort classification", row 8](Trulic.Verification.SmtEncodingPolicy.md#/functions/SortFamily/verify/1/row/8), ["Containers, envelopes, unions and type parameters refuse", row 2](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/2), ["Containers, envelopes, unions and type parameters refuse", row 3](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/3), ["Containers, envelopes, unions and type parameters refuse", row 4](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/4), ["Containers, envelopes, unions and type parameters refuse", row 5](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/5), ["Containers, envelopes, unions and type parameters refuse", row 6](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/6), ["Containers, envelopes, unions and type parameters refuse", row 7](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/7), ["Containers, envelopes, unions and type parameters refuse", row 8](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/8) |
 
+**Called by Trulic functions:** [Trulic.Verification.SmtEncodingPolicy.UndeclaredEquality](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/556e6465636c61726564457175616c697479)
+
 **Verified behaviors:**
 
 - **Sort classification** _[verified]_
@@ -88,7 +92,9 @@ encoder has arithmetic for it. `Zone` holds an ABI row and no arithmetic.
 
 **Mutation:** 10 variants · 10 by rows
 
-### `pure EqualityEncodingFor(typeName: String, declared: TypeDeclKind): EqualityEncoding`
+<a id="/declarations/function/457175616c697479456e636f64696e67466f72"></a>
+
+### `pure EqualityEncodingFor`(typeName: `String`, declared: [TypeDeclKind](Trulic.Verification.SmtEncodingPolicy.md#/declarations/union/547970654465636c4b696e64)): [EqualityEncoding](Trulic.Verification.SmtEncodingPolicy.md#/declarations/union/457175616c697479456e636f64696e67)
 
 Declared equality for a type name at an SMT equality site. A shape
 compares field-wise, an entity by its identity projection, and a name
@@ -108,6 +114,8 @@ same-named built-in.
 | `TypeDeclKind.Ambiguous` | `EqualityEncoding.Inexpressible` | ["Declared equality by declaration kind", row 3](Trulic.Verification.SmtEncodingPolicy.md#/functions/EqualityEncodingFor/verify/1/row/3) |
 | `TypeDeclKind.Undeclared` | `UndeclaredEquality(typeName)` | ["Declared equality by declaration kind", row 4](Trulic.Verification.SmtEncodingPolicy.md#/functions/EqualityEncodingFor/verify/1/row/4), ["Declared equality by declaration kind", row 5](Trulic.Verification.SmtEncodingPolicy.md#/functions/EqualityEncodingFor/verify/1/row/5) |
 
+**Calls:** [Trulic.Verification.SmtEncodingPolicy.UndeclaredEquality](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/556e6465636c61726564457175616c697479)
+
 **Verified behaviors:**
 
 - **Declared equality by declaration kind** _[verified]_
@@ -124,7 +132,9 @@ same-named built-in.
 
 **Mutation:** 5 variants · 5 by rows
 
-### `pure UndeclaredEquality(typeName: String): EqualityEncoding`
+<a id="/declarations/function/556e6465636c61726564457175616c697479"></a>
+
+### `pure UndeclaredEquality`(typeName: `String`): [EqualityEncoding](Trulic.Verification.SmtEncodingPolicy.md#/declarations/union/457175616c697479456e636f64696e67)
 
 Equality for a name nothing in the parsed module set declares: the
 built-in opaque scalars carry their value in the sort element, everything
@@ -145,6 +155,10 @@ else falls to its sort family.
 | `"Zone"` | `EqualityEncoding.ByValue` | ["Opaque scalars compare by value", row 9](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/1/row/9) |
 | `"CalendarDuration"` | `EqualityEncoding.ByValue` | ["Opaque scalars compare by value", row 10](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/1/row/10) |
 | `_` | `PrimitiveEquality(SortFamily(typeName))` | ["Declared equality by declaration kind", row 5](Trulic.Verification.SmtEncodingPolicy.md#/functions/EqualityEncodingFor/verify/1/row/5), ["Containers, envelopes, unions and type parameters refuse", row 1](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/1), ["Containers, envelopes, unions and type parameters refuse", row 2](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/2), ["Containers, envelopes, unions and type parameters refuse", row 3](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/3), ["Containers, envelopes, unions and type parameters refuse", row 4](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/4), ["Containers, envelopes, unions and type parameters refuse", row 5](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/5), ["Containers, envelopes, unions and type parameters refuse", row 6](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/6), ["Containers, envelopes, unions and type parameters refuse", row 7](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/7), ["Containers, envelopes, unions and type parameters refuse", row 8](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/8), ["Numeric and boolean names reach a primitive sort", row 1](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/2/row/1), ["Numeric and boolean names reach a primitive sort", row 2](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/2/row/2), ["Numeric and boolean names reach a primitive sort", row 3](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/2/row/3) |
+
+**Calls:** [Trulic.Verification.SmtEncodingPolicy.PrimitiveEquality](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/5072696d6974697665457175616c697479), [Trulic.Verification.SmtEncodingPolicy.SortFamily](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/536f727446616d696c79)
+
+**Called by Trulic functions:** [Trulic.Verification.SmtEncodingPolicy.EqualityEncodingFor](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/457175616c697479456e636f64696e67466f72)
 
 **Verified behaviors:**
 
@@ -177,7 +191,9 @@ else falls to its sort family.
 
 **Mutation:** 10 variants · 10 by rows
 
-### `pure PrimitiveEquality(sort: SmtSort): EqualityEncoding`
+<a id="/declarations/function/5072696d6974697665457175616c697479"></a>
+
+### `pure PrimitiveEquality`(sort: [SmtSort](Trulic.Verification.SmtEncodingPolicy.md#/declarations/union/536d74536f7274)): [EqualityEncoding](Trulic.Verification.SmtEncodingPolicy.md#/declarations/union/457175616c697479456e636f64696e67)
 
 A name that reaches a primitive sort carries its value in that sort, so
 `=` is exact. A name left on the uninterpreted family is a container,
@@ -200,6 +216,8 @@ was made for (#729, ADR-0028).
 | `SmtSort.SeqSort` | `EqualityEncoding.Inexpressible` | ["Declared equality by declaration kind", row 5](Trulic.Verification.SmtEncodingPolicy.md#/functions/EqualityEncodingFor/verify/1/row/5), ["Primitive sorts compare by value", row 5](Trulic.Verification.SmtEncodingPolicy.md#/functions/PrimitiveEquality/verify/1/row/5), ["Containers, envelopes, unions and type parameters refuse", row 1](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/1) |
 | `SmtSort.Uninterpreted` | `EqualityEncoding.Inexpressible` | ["Primitive sorts compare by value", row 4](Trulic.Verification.SmtEncodingPolicy.md#/functions/PrimitiveEquality/verify/1/row/4), ["Containers, envelopes, unions and type parameters refuse", row 2](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/2), ["Containers, envelopes, unions and type parameters refuse", row 3](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/3), ["Containers, envelopes, unions and type parameters refuse", row 4](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/4), ["Containers, envelopes, unions and type parameters refuse", row 5](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/5), ["Containers, envelopes, unions and type parameters refuse", row 6](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/6), ["Containers, envelopes, unions and type parameters refuse", row 7](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/7), ["Containers, envelopes, unions and type parameters refuse", row 8](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/3/row/8) |
 
+**Called by Trulic functions:** [Trulic.Verification.SmtEncodingPolicy.UndeclaredEquality](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/556e6465636c61726564457175616c697479)
+
 **Verified behaviors:**
 
 - **Primitive sorts compare by value** _[verified]_
@@ -213,7 +231,9 @@ was made for (#729, ADR-0028).
 
 **Mutation:** 5 variants · 5 by rows
 
-### `pure CanCarrySlotObligation(slotSort: SmtSort, termIsWholeNumber: Boolean): Boolean`
+<a id="/declarations/function/43616e4361727279536c6f744f626c69676174696f6e"></a>
+
+### `pure CanCarrySlotObligation`(slotSort: [SmtSort](Trulic.Verification.SmtEncodingPolicy.md#/declarations/union/536d74536f7274), termIsWholeNumber: `Boolean`): `Boolean`
 
 Whether a term bound into a declared slot can carry that slot's runtime
 WIDTH obligation (ADR-0009). An integer slot's obligation can only be
@@ -255,7 +275,9 @@ from the RESULT's sort without asking here (#910).
 
 **Mutation:** 4 variants · 4 by rows
 
-### `pure RefusalOwnershipOf(cause: RefusalCause): RefusalOwnership`
+<a id="/declarations/function/5265667573616c4f776e6572736869704f66"></a>
+
+### `pure RefusalOwnershipOf`(cause: [RefusalCause](Trulic.Verification.SmtEncodingPolicy.md#/declarations/union/5265667573616c4361757365)): [RefusalOwnership](Trulic.Verification.SmtEncodingPolicy.md#/declarations/union/5265667573616c4f776e657273686970)
 
 Which side of the boundary a refusal cause sits on.
 
@@ -306,7 +328,9 @@ refusal; explicit conversions retain their representability obligations.
 
 **Mutation:** 13 variants · 13 by rows
 
-### `pure HasDecimalDomain(typeName: String): Boolean`
+<a id="/declarations/function/486173446563696d616c446f6d61696e"></a>
+
+### `pure HasDecimalDomain`(typeName: `String`): `Boolean`
 
 A runtime Decimal representation carries bounds; Rational arithmetic does not.
 
@@ -323,7 +347,9 @@ A runtime Decimal representation carries bounds; Rational arithmetic does not.
 
 **Mutation:** 1 variants · 1 by rows
 
-### `pure SizeHasHostWidth(receiver: String, member: String): Boolean`
+<a id="/declarations/function/53697a65486173486f73745769647468"></a>
+
+### `pure SizeHasHostWidth`(receiver: `String`, member: `String`): `Boolean`
 
 Supplied host collections and text expose a signed 32-bit length.
 
@@ -347,6 +373,8 @@ Supplied host collections and text expose a signed 32-bit length.
 
 ## Unions
 
+<a id="/declarations/union/536d74536f7274"></a>
+
 ### `SmtSort`
 
 The sort families the day-one encoder discharges under.
@@ -356,6 +384,8 @@ The sort families the day-one encoder discharges under.
 - **`BoolSort`**
 - **`SeqSort`** — A Z3 sequence, which carries length and slicing. `List` moves here so `take` and `drop` discharge rather than reporting undischarged (#729, ADR-0028). The ELEMENT stays opaque: no claim this encoder discharges reads an element, and equality at `List` is still Inexpressible below, so two lists are never related whatever they hold.
 - **`Uninterpreted`**
+
+<a id="/declarations/union/547970654465636c4b696e64"></a>
 
 ### `TypeDeclKind`
 
@@ -371,6 +401,8 @@ its own variant rather than being folded into Undeclared.
 - **`Hidden`** — A shape or entity declares the name, but not one this module can see (a non-imported module, or a selective import that did not select it), so its declared equality cannot be read here.
 - **`Ambiguous`** — Two visible declarations claim the name with differing structure, so the name cannot pin one declared equality.
 
+<a id="/declarations/union/457175616c697479456e636f64696e67"></a>
+
 ### `EqualityEncoding`
 
 How the encoder compares two values of a Trulic type (§3.7.5).
@@ -379,6 +411,8 @@ How the encoder compares two values of a Trulic type (§3.7.5).
 - **`ByFields`** — Expand to the conjunction of every declared field's equality.
 - **`ByIdentity`** — Expand to the conjunction of the declared identity fields' equality.
 - **`Inexpressible`** — The encoder cannot express this position: refuse the obligation.
+
+<a id="/declarations/union/5265667573616c4f776e657273686970"></a>
 
 ### `RefusalOwnership`
 
@@ -390,6 +424,8 @@ encoder would make the answer wrong rather than better.
 
 - **`EncoderOwned`**
 - **`LanguageIntended`**
+
+<a id="/declarations/union/5265667573616c4361757365"></a>
 
 ### `RefusalCause`
 

@@ -17,12 +17,16 @@
 
 ## Functions
 
-### `pure OwnRowsOwed(isPublic: Boolean): Integer`
+<a id="/declarations/function/4f776e526f77734f776564"></a>
+
+### `pure OwnRowsOwed`(isPublic: `Boolean`): `Integer`
 
 The verify rows a function owes of its own: one for a public function,
 none for a private one.
 
 **Rule:** `if (isPublic) { 1 } else { 0 }`
+
+**Called by Trulic functions:** [Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/4a756467654f776e526f7773)
 
 **Verified behaviors:**
 
@@ -34,7 +38,9 @@ none for a private one.
 
 **Mutation:** 1 variants · 1 by rows
 
-### `pure JudgeOwnRows(isPublic: Boolean, ownHappyPaths: Integer): HappyPathObligation`
+<a id="/declarations/function/4a756467654f776e526f7773"></a>
+
+### `pure JudgeOwnRows`(isPublic: `Boolean`, ownHappyPaths: `Integer`): [HappyPathObligation](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/union/4861707079506174684f626c69676174696f6e)
 
 The judgement before any row runs: a function with fewer happy-path
 rows of its own than it owes has nothing guarding it.
@@ -54,6 +60,8 @@ rows of its own than it owes has nothing guarding it.
 
 </details>
 
+**Calls:** [Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/4f776e526f77734f776564)
+
 **Verified behaviors:**
 
 - **Own rows before the run** _[verified]_
@@ -67,7 +75,9 @@ rows of its own than it owes has nothing guarding it.
 
 **Mutation:** 4 variants · 4 by rows
 
-### `pure JudgeRun(untakenOutcomes: Integer): HappyPathObligation`
+<a id="/declarations/function/4a7564676552756e"></a>
+
+### `pure JudgeRun`(untakenOutcomes: `Integer`): [HappyPathObligation](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/union/4861707079506174684f626c69676174696f6e)
 
 The judgement after the rows ran: every outcome requires evidence,
 regardless of visibility or the number of rows that ran the body.
@@ -100,13 +110,15 @@ regardless of visibility or the number of rows that ran the body.
 
 ## Unions
 
+<a id="/declarations/union/4861707079506174684f626c69676174696f6e"></a>
+
 ### `HappyPathObligation`
 
 What a function's verify rows leave owed.
 
 - **`Satisfied`** — Nothing is owed.
 - **`MissingHappyPath`** — No row guards the body (TRULIC3001).
-- **`UntakenOutcomes`(Count: Integer)** — Outcomes no row, proof or sample takes (one TRULIC3005 each).
+- **`UntakenOutcomes`(Count: `Integer`)** — Outcomes no row, proof or sample takes (one TRULIC3005 each).
 
 ## Module evidence
 

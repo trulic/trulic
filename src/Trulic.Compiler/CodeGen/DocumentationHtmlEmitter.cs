@@ -134,14 +134,17 @@ public static class DocumentationHtmlEmitter
     /// </summary>
     private static string? DeclarationAttributes(
         DocModule module,
-        string rawHeading,
+        string identity,
         Dictionary<(string Module, DeclarationSide Side, string Declaration), SortedSet<string>> tags,
         Dictionary<(string Module, DeclarationSide Side, string Declaration), SortedSet<string>> requirements,
         HashSet<string> usedIds)
     {
-        var name = DeclarationName(rawHeading);
+        var target = module.DeclarationLinks.Select(d => d.Target).SingleOrDefault(t => t.Anchor == identity);
+        var name = target?.Name ?? DeclarationName(identity);
         if (name is null) return null;
-        var key = (Module: module.Name, Side: SideOf(rawHeading), Declaration: name);
+        var side = target is null ? SideOf(identity)
+            : target.Kind == "function" ? DeclarationSide.Function : DeclarationSide.Type;
+        var key = (Module: module.Name, Side: side, Declaration: name);
         // The whole-system tables link to this id; should two headings still
         // share one, the first keeps it.
         var heading = HeadingId(module, key.Side, name);
@@ -317,7 +320,7 @@ public static class DocumentationHtmlEmitter
     {
         line("<section id=\"sampled-equivalences\" class=\"page\">");
         line("<h1>Sampled mutation equivalences</h1>");
-        line("<p>Deterministic comparisons retained in <code>mutation-baseline.json</code>. Sampling is evidence, not proof.</p>");
+        line("<p>Deterministic samples compare each variant with the original declaration. Sampling is evidence, not proof.</p>");
         var rows = modules.SelectMany(m => m.Trust.Where(e => e.Kind == TrustKind.SampledEquivalence).Select(e => (Module: m, Entry: e))).ToList();
         if (rows.Count == 0)
         {

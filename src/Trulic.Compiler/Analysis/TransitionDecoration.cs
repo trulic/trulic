@@ -206,7 +206,10 @@ public static class TransitionDecoration
             var declaringName = lentFrom ?? VariantDomains.VisibleTypeDeclaringModule(governor.UnionModule, simple, lookup)?.Name;
             if (declaringName is null)
                 continue;
-            var seenThere = VariantDomains.VisibleTypeDeclaringModule(governor.Module, simple, lookup);
+            var ownership = VariantDomains.ResolveTypeOwnership(governor.Module, simple, lookup);
+            if (ownership.HasVisibleContest)
+                continue;
+            var seenThere = ownership.IsAccessible ? ownership.Declaring : null;
             if (seenThere?.Name == declaringName || lentFrom is not null && seenThere is null || !reported.Add(simple))
                 continue;
             yield return Error(DiagnosticCodes.UndefinedType,

@@ -1,0 +1,2 @@
+module Links.Types
+shape Ready { V: Integer }

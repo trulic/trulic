@@ -312,6 +312,15 @@ public static class DocumentationMarkdownEmitter
               .Append(string.Join(", ", module.ImplPaths.Select(p => $"`{p}`")))
               .Append("_\n\n");
 
+        if (module.Imports.Count > 0)
+            sb.Append("**Imports:** ").Append(string.Join(", ", module.Imports.Select(i =>
+                (docs.Modules.Count(m => m.Name == i.Module) == 1 ? $"[{i.Module}]({i.Module}.md)" : i.Module)
+                + (i.Alias is null ? "" : " as `" + i.Alias + "`")
+                + (i.Symbols.Count == 0 ? "" : " { " + string.Join(", ", i.Symbols) + " }"))))
+                .Append("\n\n");
+        if (module.UsedBy.Count > 0)
+            sb.Append("**Used by (imports):** ").Append(string.Join(", ", module.UsedBy.Select(n => $"[{n}]({n}.md)"))).Append("\n\n");
+
         if (module.Rationale is { } rationale)
         {
             sb.Append("## Rationale\n\n");
@@ -422,6 +431,39 @@ public static class DocumentationMarkdownEmitter
         }
 
         public string References(IEnumerable<string> ids) => string.Join(", ", ids.Select(Reference));
+        private DocDeclarationLinks? Current { get; set; }
+
+        public void Declaration(string kind, string name)
+        {
+            Current = module.DeclarationLinks.SingleOrDefault(d => d.Target.Kind == kind && d.Target.Name == name);
+            if (Current is { } links)
+                Builder.Append("<a id=\"").Append(links.Target.Anchor).Append("\"></a>\n\n");
+        }
+
+        public void Relationships()
+        {
+            if (Current is not { } links) return;
+            if (links.UsedBy.Count > 0)
+                Builder.Append("**Used by:** ").Append(string.Join(", ", links.UsedBy.Select(n => $"[{n}]({n}.md)"))).Append("\n\n");
+            void Write(string label, IReadOnlyList<DocDeclarationTarget> targets)
+            {
+                if (targets.Count > 0)
+                    Builder.Append("**").Append(label).Append(":** ").Append(string.Join(", ", targets.Select(t =>
+                        $"[{t.Module}.{t.Name}]({t.Module}.md#{t.Anchor})"))).Append("\n\n");
+            }
+            Write("Calls", links.Calls);
+            Write("Called by Trulic functions", links.CalledBy);
+        }
+
+        public string Type(string spelling)
+        {
+            var type = Current?.Types.SingleOrDefault(t => t.Text == spelling);
+            if (Current is not null && type is null)
+                throw new InvalidOperationException($"Missing type text for {Current.Target.Module}.{Current.Target.Name}: {spelling}");
+            return type is null || type.Parts.All(p => p.Target is null) ? $"`{spelling}`" : string.Concat(type.Parts.Select(p =>
+                p.Target is { } t ? $"[{p.Text}]({t.Module}.md#{t.Anchor})" : p.Text.Replace("<", "\\<").Replace(">", "\\>")));
+        }
+
     }
 
     private static bool HasPrivate(DocModule module) =>
@@ -497,9 +539,11 @@ public static class DocumentationMarkdownEmitter
         headings.Section(sb, "Types");
         foreach (var t in types)
         {
+            page.Declaration("alias", t.Name);
             sb.Append("### `").Append(headings.TypeLead("type")).Append(t.Name).Append("`\n\n");
+            page.Relationships();
             WriteDoc(sb, t.Docs);
-            sb.Append("**Base type:** `").Append(t.BaseType).Append("`\n\n");
+            sb.Append("**Base type:** ").Append(page.Type(t.BaseType)).Append("\n\n");
             if (t.Checks.Count > 0)
             {
                 sb.Append("**Constraints:**\n\n");
@@ -547,10 +591,12 @@ public static class DocumentationMarkdownEmitter
         headings.Section(sb, "Traits");
         foreach (var t in traits)
         {
+            page.Declaration("trait", t.Name);
             sb.Append("### `").Append(headings.TypeLead("trait")).Append(t.Name).Append("`\n\n");
+            page.Relationships();
             WriteDoc(sb, t.Docs);
             if (t.Fields.Count > 0)
-                WriteFieldsTable(sb, t.Fields);
+                WriteFieldsTable(page, t.Fields);
         }
     }
 
@@ -595,14 +641,16 @@ public static class DocumentationMarkdownEmitter
         headings.Section(sb, "Unions");
         foreach (var u in unions)
         {
+            page.Declaration("union", u.Name);
             sb.Append("### `").Append(headings.TypeLead("union")).Append(WithTypeParams(u.Name, u.TypeParams)).Append("`\n\n");
+            page.Relationships();
             WriteDoc(sb, u.Docs);
             // A case named by a type (#1241, D8) is listed first, by the name
             // a pattern and the wire tag use, before the inline cases.
             foreach (var typeCase in u.Cases.Where(c => c.Kind == DocUnionCaseKind.Type))
-                sb.Append("- **`").Append(typeCase.Name).Append("`** _(type case: `")
-                  .Append(typeCase.Type).Append("`)_\n");
-            WriteVariantList(sb, u.Variants);
+                sb.Append("- **`").Append(typeCase.Name).Append("`** _(type case: ")
+                  .Append(page.Type(typeCase.Type!)).Append(")_\n");
+            WriteVariantList(page, u.Variants);
             if (u.TransitionGraph is { } graph)
                 WriteTransitions(page, graph, u.TransitionCoverage, DocEvidenceLinks.Base("unions", u.Name));
             WriteEvidence(page, u.Name, function: false);
@@ -620,7 +668,9 @@ public static class DocumentationMarkdownEmitter
         headings.Section(sb, "Enums");
         foreach (var en in enums)
         {
+            page.Declaration("enum", en.Name);
             sb.Append("### `").Append(headings.TypeLead("enum")).Append(en.Name).Append("`\n\n");
+            page.Relationships();
             WriteDoc(sb, en.Docs);
             WriteTable(sb,
                 [("Member", "---", false), ("Value", "---", false), ("Wire string", "---", false), ("Description", "---", true)],
@@ -652,9 +702,11 @@ public static class DocumentationMarkdownEmitter
         headings.Section(sb, "Errors");
         foreach (var e in errors)
         {
+            page.Declaration("error", e.Name);
             sb.Append("### `").Append(headings.TypeLead("error")).Append(e.Name).Append("`\n\n");
+            page.Relationships();
             WriteDoc(sb, e.Docs);
-            WriteVariantList(sb, e.Variants);
+            WriteVariantList(page, e.Variants);
         }
     }
 
@@ -664,13 +716,15 @@ public static class DocumentationMarkdownEmitter
         headings.Section(sb, "Shapes");
         foreach (var s in shapes)
         {
+            page.Declaration("shape", s.Name);
             sb.Append("### `").Append(headings.TypeLead("shape")).Append(WithTypeParams(s.Name, s.TypeParams)).Append("`\n\n");
+            page.Relationships();
             WriteDoc(sb, s.Docs);
             WriteTypeLevelTags(sb, s.Tags);
             if (s.Traits.Count > 0)
-                sb.Append("**Implements:** ").Append(string.Join(", ", s.Traits.Select(t => $"`{t}`"))).Append("\n\n");
+                sb.Append("**Implements:** ").Append(string.Join(", ", s.Traits.Select(page.Type))).Append("\n\n");
             if (s.Fields.Count > 0)
-                WriteFieldsTable(sb, s.Fields);
+                WriteFieldsTable(page, s.Fields);
             if (s.Checks.Count > 0)
                 WriteInvariantsSection(page, s.Checks);
             WriteImplementBlocks(sb, s.ImplementBlocks);
@@ -688,15 +742,17 @@ public static class DocumentationMarkdownEmitter
         headings.Section(sb, "Entities");
         foreach (var e in entities)
         {
+            page.Declaration("entity", e.Name);
             sb.Append("### `").Append(headings.TypeLead("entity")).Append(WithTypeParams(e.Name, e.TypeParams)).Append("`\n\n");
+            page.Relationships();
             WriteDoc(sb, e.Docs);
             WriteTypeLevelTags(sb, e.Tags);
             if (e.Traits.Count > 0)
-                sb.Append("**Implements:** ").Append(string.Join(", ", e.Traits.Select(t => $"`{t}`"))).Append("\n\n");
+                sb.Append("**Implements:** ").Append(string.Join(", ", e.Traits.Select(page.Type))).Append("\n\n");
             if (e.IdentityFields.Count > 0)
                 sb.Append("**Identity:** ").Append(string.Join(", ", e.IdentityFields.Select(id => $"`{id}`"))).Append("\n\n");
             if (e.Fields.Count > 0)
-                WriteFieldsTable(sb, e.Fields);
+                WriteFieldsTable(page, e.Fields);
             if (e.Checks.Count > 0)
                 WriteInvariantsSection(page, e.Checks);
             WriteImplementBlocks(sb, e.ImplementBlocks);
@@ -787,10 +843,11 @@ public static class DocumentationMarkdownEmitter
         headings.Section(sb, "Functions");
         foreach (var f in functions)
         {
+            page.Declaration("function", f.Name);
             // Signatures render tag annotations exactly as written in source:
             // `name: @Tag Type` for parameters, `): @Tag Type` for the return.
-            var paramList = string.Join(", ", f.Params.Select(p => $"{p.Name}: {FormatTagPrefix(p.Tags)}{p.Type}"));
-            var returnPart = $"{FormatTagPrefix(f.ReturnTags)}{f.Returns}";
+            var paramList = string.Join(", ", f.Params.Select(p => $"{p.Name}: {FormatTagPrefix(p.Tags)}{page.Type(p.Type)}"));
+            var returnPart = $"{FormatTagPrefix(f.ReturnTags)}{page.Type(f.Returns)}";
             // The modifier as the source writes it: `public` on a host-callable
             // extern (ADR-0005), `private` on a private function (#1247).
             var visibilityPrefix = f.Visibility switch
@@ -800,7 +857,7 @@ public static class DocumentationMarkdownEmitter
                 _ => "",
             };
             sb.Append("### `").Append(visibilityPrefix).Append(DocJson.NameOf(f.Kind)).Append(' ')
-              .Append(f.Name).Append('(').Append(paramList).Append("): ").Append(returnPart).Append("`\n\n");
+              .Append(f.Name).Append("`(").Append(paramList).Append("): ").Append(returnPart).Append("\n\n");
 
             if (f.Visibility == DocVisibility.Internal)
                 sb.Append("_(internal — not host-callable)_\n\n");
@@ -818,7 +875,8 @@ public static class DocumentationMarkdownEmitter
                 sb.Append("**Trusted because:** ").Append(because.Replace("\r", "").Replace("\n", " ")).Append("\n\n");
 
             if (f.Rejects is { } rejects)
-                sb.Append("**Rejects:** `").Append(rejects).Append("`\n\n");
+                sb.Append("**Rejects:** ").Append(f.RejectsChannels.Count > 0
+                    ? string.Join(" | ", f.RejectsChannels.Select(page.Type)) : page.Type(rejects)).Append("\n\n");
 
             if (f.Capabilities.Count > 0)
                 sb.Append("**Uses capabilities:** ")
@@ -838,6 +896,8 @@ public static class DocumentationMarkdownEmitter
 
             if (f.Rule is { } rule)
                 WriteRule(page, rule, page.Module + "." + f.Name);
+
+            page.Relationships();
 
             if (f.Verifications.Count > 0)
             {
@@ -1030,26 +1090,27 @@ public static class DocumentationMarkdownEmitter
             sb.Append(docs).Append("\n\n");
     }
 
-    private static void WriteFieldsTable(StringBuilder sb, IReadOnlyList<DocField> fields) =>
-        WriteTable(sb,
+    private static void WriteFieldsTable(Page page, IReadOnlyList<DocField> fields) =>
+        WriteTable(page.Builder,
             [("Field", "-------", false), ("Type", "------", false), ("Tags", "------", true), ("Description", "-------------", true)],
             [.. fields.Select(f => new[]
             {
                 $"`{f.Name}`",
-                $"`{f.Type}`",
+                page.Type(f.Type),
                 f.Tags.Count == 0 ? null : string.Join(" ", f.Tags.Select(t => $"`{t.Text}`")),
                 f.Docs is null ? null : EscapePipe(FlattenWhitespace(f.Docs)),
             })]);
 
-    private static void WriteVariantList(StringBuilder sb, IReadOnlyList<DocVariant> variants)
+    private static void WriteVariantList(Page page, IReadOnlyList<DocVariant> variants)
     {
+        var sb = page.Builder;
         foreach (var v in variants)
         {
             sb.Append("- **`").Append(v.Name).Append('`');
             // Variant fields render their tag annotations (`@PII Email: String`),
             // matching the source form.
             if (v.Fields.Count > 0)
-                sb.Append('(').Append(string.Join(", ", v.Fields.Select(f => $"{FormatTagPrefix(f.Tags)}{f.Name}: {f.Type}"))).Append(')');
+                sb.Append('(').Append(string.Join(", ", v.Fields.Select(f => $"{FormatTagPrefix(f.Tags)}{f.Name}: {page.Type(f.Type)}"))).Append(')');
             sb.Append("**");
             // #380: a variant code generation adds (Unexpected).
             if (v.Injected)

@@ -4,7 +4,9 @@
 
 ## Functions
 
-### `pure AdmitsModel(algebraic: Boolean, realQuantifier: Boolean, completeQuery: Boolean): Boolean`
+<a id="/declarations/function/41646d6974734d6f64656c"></a>
+
+### `pure AdmitsModel`(algebraic: `Boolean`, realQuantifier: `Boolean`, completeQuery: `Boolean`): `Boolean`
 
 Concrete Rational evidence requires a complete query and rational assignments.
 
@@ -26,7 +28,9 @@ Concrete Rational evidence requires a complete query and rational assignments.
 
 **Mutation:** 6 variants · 5 by rows · 1 equivalent (Z3)
 
-### `pure RequiresUniversalDefinedness(unsatisfiable: Boolean, hasOperations: Boolean): Boolean`
+<a id="/declarations/function/5265717569726573556e6976657273616c446566696e65646e657373"></a>
+
+### `pure RequiresUniversalDefinedness`(unsatisfiable: `Boolean`, hasOperations: `Boolean`): `Boolean`
 
 An absence query must also prove that excluded operational defects cannot occur.
 
@@ -44,7 +48,9 @@ An absence query must also prove that excluded operational defects cannot occur.
 
 **Mutation:** 2 variants · 1 by rows · 1 equivalent (Z3)
 
-### `pure EncodesDecimalGrid(places: Integer): Boolean`
+<a id="/declarations/function/456e636f646573446563696d616c47726964"></a>
+
+### `pure EncodesDecimalGrid`(places: `Integer`): `Boolean`
 
 Bounds backend numeral work, not the mathematical value or runtime precision.
 

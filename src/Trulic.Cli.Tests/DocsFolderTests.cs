@@ -41,7 +41,7 @@ public sealed class DocsFolderTests : IDisposable
 
         pure Twice(n: Integer): Integer
           verify "doubles its input" {
-            (2) == 4
+            (3) == 6
           }
         {
           return n * 2;

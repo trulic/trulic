@@ -1,0 +1,10 @@
+module Links.Use
+import Links.Left
+import Links.Right
+shape Host {
+ State: Status
+ transitions on State {
+  Make: init => Closed
+  Finish: Ready => Closed
+ }
+}

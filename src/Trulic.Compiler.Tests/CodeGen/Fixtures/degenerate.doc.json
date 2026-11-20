@@ -1,5 +1,5 @@
 {
-  "version": "0.41",
+  "version": "0.42",
   "numericModel": "exact-rational-v1",
   "modules": [
     {
@@ -101,7 +101,91 @@
           "verifications": []
         }
       ],
-      "trust": []
+      "trust": [],
+      "usedBy": [],
+      "declarationLinks": [
+        {
+          "target": {
+            "module": "Test.Degenerate",
+            "kind": "alias",
+            "name": "Code",
+            "anchor": "/declarations/alias/436f6465"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "String",
+              "parts": [
+                {
+                  "text": "String"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Test.Degenerate",
+            "kind": "function",
+            "name": "Identity",
+            "anchor": "/declarations/function/4964656e74697479"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Tiny",
+              "parts": [
+                {
+                  "text": "Tiny",
+                  "target": {
+                    "module": "Test.Degenerate",
+                    "kind": "shape",
+                    "name": "Tiny",
+                    "anchor": "/declarations/shape/54696e79"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Test.Degenerate",
+            "kind": "shape",
+            "name": "Tiny",
+            "anchor": "/declarations/shape/54696e79"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Uuid",
+              "parts": [
+                {
+                  "text": "Uuid"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Test.Degenerate",
+            "kind": "union",
+            "name": "Mode",
+            "anchor": "/declarations/union/4d6f6465"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": []
+        }
+      ]
     }
   ],
   "referenceIndex": [],

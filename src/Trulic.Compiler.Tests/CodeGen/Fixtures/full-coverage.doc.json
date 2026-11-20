@@ -1,5 +1,5 @@
 {
-  "version": "0.41",
+  "version": "0.42",
   "numericModel": "exact-rational-v1",
   "modules": [
     {
@@ -1069,7 +1069,465 @@
           ]
         }
       ],
-      "trust": []
+      "trust": [],
+      "usedBy": [],
+      "declarationLinks": [
+        {
+          "target": {
+            "module": "Test.FullCoverage",
+            "kind": "alias",
+            "name": "Money",
+            "anchor": "/declarations/alias/4d6f6e6579"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Decimal",
+              "parts": [
+                {
+                  "text": "Decimal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Test.FullCoverage",
+            "kind": "alias",
+            "name": "Quantity",
+            "anchor": "/declarations/alias/5175616e74697479"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Integer",
+              "parts": [
+                {
+                  "text": "Integer"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Test.FullCoverage",
+            "kind": "entity",
+            "name": "Order",
+            "anchor": "/declarations/entity/4f72646572"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Billable",
+              "parts": [
+                {
+                  "text": "Billable",
+                  "target": {
+                    "module": "Test.FullCoverage",
+                    "kind": "trait",
+                    "name": "Billable",
+                    "anchor": "/declarations/trait/42696c6c61626c65"
+                  }
+                }
+              ]
+            },
+            {
+              "text": "List<LineItem>",
+              "parts": [
+                {
+                  "text": "List"
+                },
+                {
+                  "text": "<"
+                },
+                {
+                  "text": "LineItem",
+                  "target": {
+                    "module": "Test.FullCoverage",
+                    "kind": "shape",
+                    "name": "LineItem",
+                    "anchor": "/declarations/shape/4c696e654974656d"
+                  }
+                },
+                {
+                  "text": ">"
+                }
+              ]
+            },
+            {
+              "text": "Money",
+              "parts": [
+                {
+                  "text": "Money",
+                  "target": {
+                    "module": "Test.FullCoverage",
+                    "kind": "alias",
+                    "name": "Money",
+                    "anchor": "/declarations/alias/4d6f6e6579"
+                  }
+                }
+              ]
+            },
+            {
+              "text": "OrderStatus",
+              "parts": [
+                {
+                  "text": "OrderStatus",
+                  "target": {
+                    "module": "Test.FullCoverage",
+                    "kind": "union",
+                    "name": "OrderStatus",
+                    "anchor": "/declarations/union/4f72646572537461747573"
+                  }
+                }
+              ]
+            },
+            {
+              "text": "Uuid",
+              "parts": [
+                {
+                  "text": "Uuid"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Test.FullCoverage",
+            "kind": "error",
+            "name": "OrderError",
+            "anchor": "/declarations/error/4f726465724572726f72"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Money",
+              "parts": [
+                {
+                  "text": "Money",
+                  "target": {
+                    "module": "Test.FullCoverage",
+                    "kind": "alias",
+                    "name": "Money",
+                    "anchor": "/declarations/alias/4d6f6e6579"
+                  }
+                }
+              ]
+            },
+            {
+              "text": "String",
+              "parts": [
+                {
+                  "text": "String"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Test.FullCoverage",
+            "kind": "function",
+            "name": "AnonymizeEmail",
+            "anchor": "/declarations/function/416e6f6e796d697a65456d61696c"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "String",
+              "parts": [
+                {
+                  "text": "String"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Test.FullCoverage",
+            "kind": "function",
+            "name": "CanCancel",
+            "anchor": "/declarations/function/43616e43616e63656c"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Boolean",
+              "parts": [
+                {
+                  "text": "Boolean"
+                }
+              ]
+            },
+            {
+              "text": "OrderStatus",
+              "parts": [
+                {
+                  "text": "OrderStatus",
+                  "target": {
+                    "module": "Test.FullCoverage",
+                    "kind": "union",
+                    "name": "OrderStatus",
+                    "anchor": "/declarations/union/4f72646572537461747573"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Test.FullCoverage",
+            "kind": "function",
+            "name": "SubmitOrder",
+            "anchor": "/declarations/function/5375626d69744f72646572"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Order",
+              "parts": [
+                {
+                  "text": "Order",
+                  "target": {
+                    "module": "Test.FullCoverage",
+                    "kind": "entity",
+                    "name": "Order",
+                    "anchor": "/declarations/entity/4f72646572"
+                  }
+                }
+              ]
+            },
+            {
+              "text": "OrderError",
+              "parts": [
+                {
+                  "text": "OrderError",
+                  "target": {
+                    "module": "Test.FullCoverage",
+                    "kind": "error",
+                    "name": "OrderError",
+                    "anchor": "/declarations/error/4f726465724572726f72"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Test.FullCoverage",
+            "kind": "shape",
+            "name": "Invoice",
+            "anchor": "/declarations/shape/496e766f696365"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Billable",
+              "parts": [
+                {
+                  "text": "Billable",
+                  "target": {
+                    "module": "Test.FullCoverage",
+                    "kind": "trait",
+                    "name": "Billable",
+                    "anchor": "/declarations/trait/42696c6c61626c65"
+                  }
+                }
+              ]
+            },
+            {
+              "text": "Money",
+              "parts": [
+                {
+                  "text": "Money",
+                  "target": {
+                    "module": "Test.FullCoverage",
+                    "kind": "alias",
+                    "name": "Money",
+                    "anchor": "/declarations/alias/4d6f6e6579"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Test.FullCoverage",
+            "kind": "shape",
+            "name": "LineItem",
+            "anchor": "/declarations/shape/4c696e654974656d"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Quantity",
+              "parts": [
+                {
+                  "text": "Quantity",
+                  "target": {
+                    "module": "Test.FullCoverage",
+                    "kind": "alias",
+                    "name": "Quantity",
+                    "anchor": "/declarations/alias/5175616e74697479"
+                  }
+                }
+              ]
+            },
+            {
+              "text": "String",
+              "parts": [
+                {
+                  "text": "String"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Test.FullCoverage",
+            "kind": "shape",
+            "name": "OrderCount",
+            "anchor": "/declarations/shape/4f72646572436f756e74"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Integer",
+              "parts": [
+                {
+                  "text": "Integer"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Test.FullCoverage",
+            "kind": "trait",
+            "name": "Billable",
+            "anchor": "/declarations/trait/42696c6c61626c65"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Money",
+              "parts": [
+                {
+                  "text": "Money",
+                  "target": {
+                    "module": "Test.FullCoverage",
+                    "kind": "alias",
+                    "name": "Money",
+                    "anchor": "/declarations/alias/4d6f6e6579"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Test.FullCoverage",
+            "kind": "union",
+            "name": "AuditEvent",
+            "anchor": "/declarations/union/41756469744576656e74"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "String",
+              "parts": [
+                {
+                  "text": "String"
+                }
+              ]
+            },
+            {
+              "text": "Uuid",
+              "parts": [
+                {
+                  "text": "Uuid"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Test.FullCoverage",
+            "kind": "union",
+            "name": "OrderEvent",
+            "anchor": "/declarations/union/4f726465724576656e74"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Uuid",
+              "parts": [
+                {
+                  "text": "Uuid"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Test.FullCoverage",
+            "kind": "union",
+            "name": "OrderStatus",
+            "anchor": "/declarations/union/4f72646572537461747573"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "String",
+              "parts": [
+                {
+                  "text": "String"
+                }
+              ]
+            }
+          ]
+        }
+      ]
     }
   ],
   "referenceIndex": [],

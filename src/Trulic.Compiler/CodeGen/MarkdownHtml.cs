@@ -17,7 +17,7 @@ internal static class MarkdownHtml
 {
     /// <summary>What a converter call needs from its page.</summary>
     /// <param name="LinkTarget">Maps a relative link (<c>Foo.md</c>) to the page's anchor, or null to drop the link and keep its text.</param>
-    /// <param name="Declaration">For a level-3 heading's raw text, the attributes of the block it opens, or null when it opens none.</param>
+    /// <param name="Declaration">For a declaration anchor, or raw level-3 heading when no anchor exists, the block's attributes or null.</param>
     /// <param name="AnchorPrefix">Put before each <c>&lt;a id&gt;</c> anchor's id, so a check anchor stays unique across the pages of one document.</param>
     internal sealed record Options(
         Func<string, string?> LinkTarget,
@@ -89,6 +89,21 @@ internal static class MarkdownHtml
             }
 
             var heading = Heading.Match(line);
+            string? declarationAnchor = null;
+            if (topLevel && Anchor.Match(line) is { Success: true } anchor
+                && anchor.Length == line.Length
+                && anchor.Groups[1].Value.StartsWith("/declarations/", StringComparison.Ordinal))
+            {
+                var following = i + 1;
+                while (following < end && lines[following].Trim().Length == 0) following++;
+                if (following < end && Heading.Match(lines[following]) is { Success: true } next
+                    && next.Groups[1].Value.Length == 3)
+                {
+                    declarationAnchor = line;
+                    heading = next;
+                    i = following;
+                }
+            }
             if (heading.Success)
             {
                 var level = heading.Groups[1].Value.Length;
@@ -98,11 +113,13 @@ internal static class MarkdownHtml
                     output.Add("</div>");
                     declarationOpen = false;
                 }
-                if (topLevel && level == 3 && options.Declaration?.Invoke(raw) is { } attributes)
+                if (topLevel && level == 3 && options.Declaration?.Invoke(declarationAnchor is null ? raw : Anchor.Match(declarationAnchor).Groups[1].Value) is { } attributes)
                 {
                     output.Add($"<div class=\"decl\"{attributes}>");
                     declarationOpen = true;
                 }
+                if (declarationAnchor is not null)
+                    output.Add("<p>" + Inline(declarationAnchor, options) + "</p>");
                 output.Add($"<h{level}>{Inline(raw, options)}</h{level}>");
                 i++;
                 continue;

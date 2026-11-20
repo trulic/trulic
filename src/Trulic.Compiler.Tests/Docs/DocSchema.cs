@@ -130,6 +130,8 @@ internal static class DocSchema
                 value["const"] = constant.Value;
             if (member.GetCustomAttribute<DescriptionAttribute>() is { } said)
                 value["description"] = said.Description;
+            if (property.Name == "kind" && (type == typeof(DocDeclarationTarget) || type == typeof(DocReferenceEdge)))
+                value["enum"] = new[] { "alias", "trait", "union", "enum", "error", "shape", "entity", "function" };
             properties[property.Name] = value;
         }
 

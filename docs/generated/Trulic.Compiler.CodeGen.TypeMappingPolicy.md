@@ -21,7 +21,9 @@
 
 ## Functions
 
-### `pure CsType(name: String): String`
+<a id="/declarations/function/437354797065"></a>
+
+### `pure CsType`(name: `String`): `String`
 
 The C# type a Trulic scalar type name emits as.
 
@@ -74,7 +76,9 @@ The C# type a Trulic scalar type name emits as.
 
 **Mutation:** no variants
 
-### `pure IsOrderable(name: String): Boolean`
+<a id="/declarations/function/49734f7264657261626c65"></a>
+
+### `pure IsOrderable`(name: `String`): `Boolean`
 
 Whether the runtime type for a built-in scalar implements IComparable.
 Bytes stays orderless although its host wrapper could gain unrelated members.
@@ -122,7 +126,9 @@ Bytes stays orderless although its host wrapper could gain unrelated members.
 
 **Mutation:** 12 variants · 12 by rows
 
-### `pure NeedsFieldConverter(name: String, opaque: Boolean): Boolean`
+<a id="/declarations/function/4e656564734669656c64436f6e766572746572"></a>
+
+### `pure NeedsFieldConverter`(name: `String`, opaque: `Boolean`): `Boolean`
 
 Field types that need Trulic wire handling or exact numeric validation.
 

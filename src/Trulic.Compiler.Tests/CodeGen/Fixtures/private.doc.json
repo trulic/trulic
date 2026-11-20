@@ -1,5 +1,5 @@
 {
-  "version": "0.41",
+  "version": "0.42",
   "numericModel": "exact-rational-v1",
   "modules": [
     {
@@ -88,7 +88,68 @@
           ]
         }
       ],
-      "trust": []
+      "trust": [],
+      "usedBy": [],
+      "declarationLinks": [
+        {
+          "target": {
+            "module": "Docs.Host",
+            "kind": "function",
+            "name": "Internal",
+            "anchor": "/declarations/function/496e7465726e616c"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "ExternFault",
+              "parts": [
+                {
+                  "text": "ExternFault"
+                }
+              ]
+            },
+            {
+              "text": "Integer",
+              "parts": [
+                {
+                  "text": "Integer"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Docs.Host",
+            "kind": "function",
+            "name": "Public",
+            "anchor": "/declarations/function/5075626c6963"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "ExternFault",
+              "parts": [
+                {
+                  "text": "ExternFault"
+                }
+              ]
+            },
+            {
+              "text": "Integer",
+              "parts": [
+                {
+                  "text": "Integer"
+                }
+              ]
+            }
+          ]
+        }
+      ]
     },
     {
       "name": "Docs.Private",
@@ -238,7 +299,186 @@
           "verifications": []
         }
       ],
-      "trust": []
+      "trust": [],
+      "usedBy": [],
+      "declarationLinks": [
+        {
+          "target": {
+            "module": "Docs.Private",
+            "kind": "alias",
+            "name": "A",
+            "anchor": "/declarations/alias/41"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Integer",
+              "parts": [
+                {
+                  "text": "Integer"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Docs.Private",
+            "kind": "entity",
+            "name": "R",
+            "anchor": "/declarations/entity/52"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Uuid",
+              "parts": [
+                {
+                  "text": "Uuid"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Docs.Private",
+            "kind": "enum",
+            "name": "E",
+            "anchor": "/declarations/enum/45"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": []
+        },
+        {
+          "target": {
+            "module": "Docs.Private",
+            "kind": "error",
+            "name": "F",
+            "anchor": "/declarations/error/46"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": []
+        },
+        {
+          "target": {
+            "module": "Docs.Private",
+            "kind": "function",
+            "name": "H",
+            "anchor": "/declarations/function/48"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Integer",
+              "parts": [
+                {
+                  "text": "Integer"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Docs.Private",
+            "kind": "shape",
+            "name": "PublicS",
+            "anchor": "/declarations/shape/5075626c696353"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Integer",
+              "parts": [
+                {
+                  "text": "Integer"
+                }
+              ]
+            },
+            {
+              "text": "T",
+              "parts": [
+                {
+                  "text": "T",
+                  "target": {
+                    "module": "Docs.Private",
+                    "kind": "trait",
+                    "name": "T",
+                    "anchor": "/declarations/trait/54"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Docs.Private",
+            "kind": "shape",
+            "name": "S",
+            "anchor": "/declarations/shape/53"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Integer",
+              "parts": [
+                {
+                  "text": "Integer"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Docs.Private",
+            "kind": "trait",
+            "name": "T",
+            "anchor": "/declarations/trait/54"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Integer",
+              "parts": [
+                {
+                  "text": "Integer"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Docs.Private",
+            "kind": "union",
+            "name": "U",
+            "anchor": "/declarations/union/55"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": []
+        }
+      ]
     }
   ],
   "referenceIndex": [],

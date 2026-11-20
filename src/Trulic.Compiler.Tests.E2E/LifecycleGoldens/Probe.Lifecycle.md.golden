@@ -2,10 +2,14 @@
 
 ## Unions
 
+<a id="/declarations/union/4661696c757265526561736f6e"></a>
+
 ### `FailureReason`
 
 - **`Transient`**
 - **`Permanent`**
+
+<a id="/declarations/union/44656c6574696f6e537461747573"></a>
 
 ### `DeletionStatus`
 

@@ -9,7 +9,9 @@
 
 ## Functions
 
-### `pure Exceeds(cc: Integer, maximum: Integer): Boolean`
+<a id="/declarations/function/45786365656473"></a>
+
+### `pure Exceeds`(cc: `Integer`, maximum: `Integer`): `Boolean`
 
 **Rule:** `cc > maximum`
 

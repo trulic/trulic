@@ -203,7 +203,7 @@ public class AliasWalkConvergenceTests
                     + "the two domain lookups read effective union/error payloads; alias resolution "
                     + "itself delegates to ModuleAnalysis.ResolveBaseType"),
             ["src/Trulic.Compiler/Analysis/VariantDomains.cs"] =
-                (3, 8, "the owner itself, plus the index's domain of a constrained alias's own "
+                (2, 8, "VisibleAlias delegates to the declaration owner; the remaining walks are the owner itself and the index's domain of a constrained alias's own "
                     + "rejections, read off that alias's checks by its own name with no chain (#751), "
                     + "and the same domain of a shape's or an entity's own rejections, read off the "
                     + "record's checks by its own name"),
@@ -283,14 +283,18 @@ public class AliasWalkConvergenceTests
                     + "chain) so a kind's payload binding is typed from the union's EffectiveVariants, "
                     + "an injected kind included, as VariantOwnershipRatchetTests requires"),
             ["src/Trulic.Compiler/Analysis/ModuleAnalysis.cs"] =
-                (10, 4, "two SEPARATE questions in one file, not one walk: the type-resolution family "
+                (11, 4, "two SEPARATE questions in one file, not one walk: the type-resolution family "
                     + "(base resolution, declared identity, slot compatibility and equality, all retaining each TypeRef's "
                     + "declaring module, including the occurrence-bound conversion path and AliasCall's direct-base binding) and the domain projections, "
                     + "which read VisibleUnions, an already-resolved BoundType, or the shared VariantDomains index when a construct head may be a local variant. "
                     + "Four fewer walks since #1241: the TypeRef forms of ValueFitsSlot and HasDeclaredEquality and their "
                     + "scope-retaining helpers had no caller left. One more since Codex round 3 on #1286: AliasChainContains' "
                     + "BoundType form binds each alias's base in its declaring module, so the first hop of an alias chain is "
-                    + "compared by identity, not by name"),
+                    + "compared by identity, not by name. FieldAliasBasesDisagree compares accessible direct base names in the caller scope; "
+                    + "it does not follow a chain or resolve a domain"),
+            ["src/Trulic.Compiler/Docs/DocSystemBuilder.Relationships.cs"] =
+                (1, 2, "independent displayed positions: an alias contributes its direct base; "
+                    + "unions and errors contribute effective variant payloads. Neither follows an alias chain"),
             ["src/Trulic.Compiler/CodeGen/CrossModuleGraph.cs"] =
                 (1, 1, "alias mentions are declaration-kind switch arms collecting exported names; "
                     + "the domain lookup is a single DomainOf per declaration, with no chain"),
@@ -316,17 +320,17 @@ public class AliasWalkConvergenceTests
                     + "simply not found, and the refusal declines — the conservative answer here, "
                     + "because a refusal of a SHARED channel would reject a program that compiles"),
             ["src/Trulic.Compiler/CodeGen/ManifestEmitter.cs"] =
-                (5, 4, "three SEPARATE questions in one file, and none walks a chain to a "
+                (5, 2, "three SEPARATE questions in one file, and none walks a chain to a "
                     + "domain: the alias mention reads the BASE of each alias "
                     + "`VisibleDeclarations` yields, building the one-hop index the expectation "
                     + "lift consults for its outermost NAME only. The other alias mentions enumerate "
                     + "direct alias verification and target-type its input and expectation against "
-                    + "the declaration's direct BaseType. (#1241 adds one: the direct row declares its expectation local at that BaseType.) The four domain lookups "
+                    + "the declaration's direct BaseType. (#1241 adds one: the direct row declares its expectation local at that BaseType.) The two domain lookups "
                     + "are single first-wins DomainOf calls over names the emitter already "
-                    + "holds — the union whose variant a payload field belongs to, and whether "
-                    + "that slot's declared type declares the bare head a payload value writes "
-                    + "(ADR-0030), plus the declaring identities used to qualify event and "
-                    + "projection variant type positions. None is a chain: an alias-named slot resolves to no domain "
+                    + "holds — whether a slot's declared type declares the bare head a payload "
+                    + "value writes (ADR-0030), and the declaring identity used to qualify a "
+                    + "projection variant type position. An expected event's union is read from "
+                    + "the typed table, not looked up (#1374). None is a chain: an alias-named slot resolves to no domain "
                     + "and the value is left for the coercion owner to lower, which is the "
                     + "decline. The member a `rejects` row names is resolved by "
                     + "`RejectionForms`, not here. The lift deliberately does NOT continue "

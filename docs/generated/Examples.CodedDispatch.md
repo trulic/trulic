@@ -10,7 +10,9 @@
 
 ## Functions
 
-### `pure IsInternalSwedish(code: String): Boolean`
+<a id="/declarations/function/4973496e7465726e616c53776564697368"></a>
+
+### `pure IsInternalSwedish`(code: `String`): `Boolean`
 
 Whether a code belongs to the internal Swedish dispatch channel.
 
@@ -27,7 +29,9 @@ Whether a code belongs to the internal Swedish dispatch channel.
 
 **Mutation:** 3 variants · 3 by rows
 
-### `pure CountryField(code: String): String`
+<a id="/declarations/function/436f756e7472794669656c64"></a>
+
+### `pure CountryField`(code: `String`): `String`
 
 The two-code-point country field at the start of a dispatch code.
 
@@ -42,7 +46,9 @@ The two-code-point country field at the start of a dispatch code.
 
 **Mutation:** 1 variants · 1 by rows
 
-### `pure FinalTag(tags: List<String>): Option<String>`
+<a id="/declarations/function/46696e616c546167"></a>
+
+### `pure FinalTag`(tags: `List<String>`): `Option<String>`
 
 The final tag, when the route has any tags.
 
@@ -59,7 +65,9 @@ The final tag, when the route has any tags.
 
 **Mutation:** 1 variants · 1 by rows
 
-### `pure UniqueTags(tags: List<String>): List<String>`
+<a id="/declarations/function/556e6971756554616773"></a>
+
+### `pure UniqueTags`(tags: `List<String>`): `List<String>`
 
 The first occurrence of each tag, in the author's order.
 
@@ -74,7 +82,9 @@ The first occurrence of each tag, in the author's order.
 
 **Mutation:** 1 variants · 1 by rows
 
-### `pure AllTags(batches: List<List<String>>): List<String>`
+<a id="/declarations/function/416c6c54616773"></a>
+
+### `pure AllTags`(batches: `List<List<String>>`): `List<String>`
 
 All tags from ordered batches, with one list level removed.
 
@@ -89,7 +99,9 @@ All tags from ordered batches, with one list level removed.
 
 **Mutation:** 1 variants · 1 by rows
 
-### `pure WithoutDestination(routes: Map<String, Integer>, destination: String): Map<String, Integer>`
+<a id="/declarations/function/576974686f757444657374696e6174696f6e"></a>
+
+### `pure WithoutDestination`(routes: `Map<String, Integer>`, destination: `String`): `Map<String, Integer>`
 
 Routing overrides without one destination.
 

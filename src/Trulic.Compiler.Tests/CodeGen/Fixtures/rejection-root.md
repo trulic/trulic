@@ -2,7 +2,9 @@
 
 ## Functions
 
-### `pure Take(pin: String): Boolean`
+<a id="/declarations/function/54616b65"></a>
+
+### `pure Take`(pin: `String`): `Boolean`
 
 **Rule:** `true`
 
@@ -11,9 +13,11 @@
 - **own** _[not run]_
   - `"x"` == true
 
-### `pure Subject(x: Integer): Integer`
+<a id="/declarations/function/5375626a656374"></a>
 
-**Rejects:** `Fault`
+### `pure Subject`(x: `Integer`): `Integer`
+
+**Rejects:** [Fault](Probe.Use.md#/declarations/error/4661756c74)
 
 **Rule:**
 
@@ -38,9 +42,11 @@
 
 ## Errors
 
+<a id="/declarations/error/4661756c74"></a>
+
 ### `Fault`
 
-- **`Take`(N: Integer)**
+- **`Take`(N: `Integer`)**
 
 ## Trust
 

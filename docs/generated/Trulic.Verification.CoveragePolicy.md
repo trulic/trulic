@@ -19,7 +19,9 @@
 
 ## Functions
 
-### `pure EvidenceOf(byRow: Boolean, byProof: Boolean, bySample: Boolean, byUnverified: Boolean, dead: Boolean): OutcomeEvidence`
+<a id="/declarations/function/45766964656e63654f66"></a>
+
+### `pure EvidenceOf`(byRow: `Boolean`, byProof: `Boolean`, bySample: `Boolean`, byUnverified: `Boolean`, dead: `Boolean`): [OutcomeEvidence](Trulic.Verification.CoveragePolicy.md#/declarations/union/4f7574636f6d6545766964656e6365)
 
 The strongest evidence of what reaches one outcome or line: a row
 before a proof, a proof before a sample, a sample before an Unverified
@@ -68,7 +70,9 @@ row, any of them before a dead path, and a dead path before nothing
 
 **Mutation:** 15 variants · 15 by rows
 
-### `pure CountsInReport(evidence: OutcomeEvidence): Boolean`
+<a id="/declarations/function/436f756e7473496e5265706f7274"></a>
+
+### `pure CountsInReport`(evidence: [OutcomeEvidence](Trulic.Verification.CoveragePolicy.md#/declarations/union/4f7574636f6d6545766964656e6365)): `Boolean`
 
 Whether a coverage report counts an outcome or a line with this
 evidence as covered: what ran, ran.
@@ -95,7 +99,9 @@ evidence as covered: what ran, ran.
 
 **Mutation:** 3 variants · 3 by rows
 
-### `pure MeetsObligation(evidence: OutcomeEvidence): Boolean`
+<a id="/declarations/function/4d656574734f626c69676174696f6e"></a>
+
+### `pure MeetsObligation`(evidence: [OutcomeEvidence](Trulic.Verification.CoveragePolicy.md#/declarations/union/4f7574636f6d6545766964656e6365)): `Boolean`
 
 Whether evidence of this kind meets a coverage obligation. An Unverified
 row meets none: a crash is no evidence of the outcome's result.
@@ -124,6 +130,8 @@ row meets none: a crash is no evidence of the outcome's result.
 **Mutation:** 4 variants · 4 by rows
 
 ## Unions
+
+<a id="/declarations/union/4f7574636f6d6545766964656e6365"></a>
 
 ### `OutcomeEvidence`
 

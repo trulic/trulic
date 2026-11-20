@@ -11,7 +11,9 @@
 
 ## Functions
 
-### `pure Lookup(name: String): SignatureLookup`
+<a id="/declarations/function/4c6f6f6b7570"></a>
+
+### `pure Lookup`(name: `String`): [SignatureLookup](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/union/5369676e61747572654c6f6f6b7570)
 
 **Rule:** cases of `name`
 
@@ -58,7 +60,9 @@
 
 **Mutation:** 57 variants · 57 by rows
 
-### `pure CollectionOperationOf(name: String): CollectionOperationLookup`
+<a id="/declarations/function/436f6c6c656374696f6e4f7065726174696f6e4f66"></a>
+
+### `pure CollectionOperationOf`(name: `String`): [CollectionOperationLookup](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/union/436f6c6c656374696f6e4f7065726174696f6e4c6f6f6b7570)
 
 **Rule:** cases of `name`
 
@@ -123,7 +127,9 @@
 
 **Mutation:** 86 variants · 86 by rows
 
-### `pure IsCollatedSort(name: String, arity: Integer): Boolean`
+<a id="/declarations/function/4973436f6c6c61746564536f7274"></a>
+
+### `pure IsCollatedSort`(name: `String`, arity: `Integer`): `Boolean`
 
 Whether this call shape is the contextual linguistic sort overload.
 
@@ -140,7 +146,9 @@ Whether this call shape is the contextual linguistic sort overload.
 
 **Mutation:** 3 variants · 3 by rows
 
-### `pure ArgumentsOf(kind: String, member: String): ArgumentLookup`
+<a id="/declarations/function/417267756d656e74734f66"></a>
+
+### `pure ArgumentsOf`(kind: `String`, member: `String`): [ArgumentLookup](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/union/417267756d656e744c6f6f6b7570)
 
 The argument types an intrinsic takes, keyed by the receiver kind and the
 member: every member that takes an argument and no callback. A member a
@@ -231,7 +239,9 @@ kind does not carry, or one whose argument is a callback, is Unknown.
 
 **Mutation:** 9 variants · 9 by rows
 
-### `pure ResultOf(kind: String, member: String): ResultLookup`
+<a id="/declarations/function/526573756c744f66"></a>
+
+### `pure ResultOf`(kind: `String`, member: `String`): [ResultLookup](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/union/526573756c744c6f6f6b7570)
 
 The result of an intrinsic that takes an argument and no callback, keyed
 by the receiver kind and the member, where no named signature and no
@@ -287,7 +297,9 @@ collection operation states one. A member a kind does not carry is Unknown.
 
 **Mutation:** 3 variants · 3 by rows
 
-### `pure HostSpelling(name: String, comparison: String, arguments: Integer, onString: Boolean): HostSpellingLookup`
+<a id="/declarations/function/486f73745370656c6c696e67"></a>
+
+### `pure HostSpelling`(name: `String`, comparison: `String`, arguments: `Integer`, onString: `Boolean`): [HostSpellingLookup](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/union/486f73745370656c6c696e674c6f6f6b7570)
 
 The Trulic member that does the job of a .NET or LINQ member call, so an
 unknown member call names it: edit distance never bridges `Select` to
@@ -361,46 +373,58 @@ the Trulic member's job: `Replace` is ordinal and case-sensitive, and
 
 ## Unions
 
+<a id="/declarations/union/5265636569766572436f6e7472616374"></a>
+
 ### `ReceiverContract`
 
 `StringListReceiver` is a `List` whose element is a `String`, or an alias
 over one.
 
 - **`NumericReceiver`**
-- **`Exact`(TypeName: String)**
+- **`Exact`(TypeName: `String`)**
 - **`ListReceiver`**
 - **`StringListReceiver`**
 - **`NestedListReceiver`**
 - **`MapReceiver`**
 
+<a id="/declarations/union/417267756d656e74436f6e7472616374"></a>
+
 ### `ArgumentContract`
 
-- **`Exact`(TypeName: String)**
+- **`Exact`(TypeName: `String`)**
 - **`MapKey`**
 - **`MapValue`**
 - **`Element`**
 
+<a id="/declarations/union/526573756c74436f6e7472616374"></a>
+
 ### `ResultContract`
 
-- **`Exact`(TypeName: String)**
+- **`Exact`(TypeName: `String`)**
 - **`ReceiverResult`**
 - **`OptionOfElement`**
 - **`OptionOfMapValue`**
 - **`ListOfNestedElement`**
 
+<a id="/declarations/union/4d75746174696f6e436f6e7472616374"></a>
+
 ### `MutationContract`
 
-- **`ReplaceMember`(Name: String)**
+- **`ReplaceMember`(Name: `String`)**
 - **`ReplaceWithReceiver`**
 - **`ReplaceWithHead`**
 - **`ReverseResult`**
 - **`ReverseReceiver`**
 - **`ReplaceWithEquality`**
 
+<a id="/declarations/union/5369676e61747572654c6f6f6b7570"></a>
+
 ### `SignatureLookup`
 
-- **`Found`(Value: IntrinsicSignature)**
+- **`Found`(Value: [IntrinsicSignature](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/shape/496e7472696e7369635369676e6174757265))**
 - **`Unknown`**
+
+<a id="/declarations/union/436f6c6c656374696f6e5265636569766572436f6e7472616374"></a>
 
 ### `CollectionReceiverContract`
 
@@ -415,12 +439,16 @@ A receiver contract of a collection operation. `SequenceReceiver` is a
 - **`ListOrStringReceiver`**
 - **`SequenceReceiver`**
 
+<a id="/declarations/union/43616c6c6261636b436f6e7472616374"></a>
+
 ### `CallbackContract`
 
 - **`NoCallback`**
-- **`Element`(ArgumentIndex: Integer)**
-- **`Fold`(SeedIndex: Integer, ArgumentIndex: Integer)**
-- **`Reduce`(ArgumentIndex: Integer)**
+- **`Element`(ArgumentIndex: `Integer`)**
+- **`Fold`(SeedIndex: `Integer`, ArgumentIndex: `Integer`)**
+- **`Reduce`(ArgumentIndex: `Integer`)**
+
+<a id="/declarations/union/436f6c6c656374696f6e526573756c74436f6e7472616374"></a>
 
 ### `CollectionResultContract`
 
@@ -430,62 +458,74 @@ for a `Map`.
 
 - **`ReceiverResult`**
 - **`WalkResult`**
-- **`LambdaList`(ArgumentIndex: Integer)**
+- **`LambdaList`(ArgumentIndex: `Integer`)**
 - **`StringList`**
 - **`MapKeys`**
 - **`MapValues`**
-- **`FoldSeed`(ArgumentIndex: Integer)**
+- **`FoldSeed`(ArgumentIndex: `Integer`)**
 - **`ReduceElement`**
 - **`BooleanResult`**
 - **`IntegerResult`**
-- **`NumericSelector`(ArgumentIndex: Integer)**
+- **`NumericSelector`(ArgumentIndex: `Integer`)**
 - **`ElementOption`**
+
+<a id="/declarations/union/436f6c6c656374696f6e4f7065726174696f6e4c6f6f6b7570"></a>
 
 ### `CollectionOperationLookup`
 
-- **`Found`(Value: CollectionOperationContract)**
+- **`Found`(Value: [CollectionOperationContract](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/shape/436f6c6c656374696f6e4f7065726174696f6e436f6e7472616374))**
 - **`Unknown`**
+
+<a id="/declarations/union/417267756d656e744c6f6f6b7570"></a>
 
 ### `ArgumentLookup`
 
-- **`Found`(Value: List<ArgumentContract>)**
+- **`Found`(Value: List\<[ArgumentContract](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/union/417267756d656e74436f6e7472616374)\>)**
 - **`Unknown`**
+
+<a id="/declarations/union/526573756c744c6f6f6b7570"></a>
 
 ### `ResultLookup`
 
-- **`Found`(Value: ResultContract)**
+- **`Found`(Value: [ResultContract](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/union/526573756c74436f6e7472616374))**
 - **`Unknown`**
+
+<a id="/declarations/union/486f73745370656c6c696e674c6f6f6b7570"></a>
 
 ### `HostSpellingLookup`
 
 `NoTrulicMember` is a host spelling known to do a job no Trulic member
 does, so no member is suggested for it, not even by edit distance.
 
-- **`Found`(Member: String)**
+- **`Found`(Member: `String`)**
 - **`NoTrulicMember`**
 - **`Unknown`**
 
 ## Shapes
 
+<a id="/declarations/shape/496e7472696e7369635369676e6174757265"></a>
+
 ### `IntrinsicSignature`
 
 | Field | Type |
 |-------|------|
-| `Receiver` | `ReceiverContract` |
-| `Arguments` | `List<ArgumentContract>` |
-| `Returns` | `ResultContract` |
+| `Receiver` | [ReceiverContract](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/union/5265636569766572436f6e7472616374) |
+| `Arguments` | List\<[ArgumentContract](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/union/417267756d656e74436f6e7472616374)\> |
+| `Returns` | [ResultContract](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/union/526573756c74436f6e7472616374) |
 | `AllowsProperty` | `Boolean` |
 | `RequiresDeclaredEquality` | `Boolean` |
-| `Mutation` | `MutationContract` |
+| `Mutation` | [MutationContract](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/union/4d75746174696f6e436f6e7472616374) |
+
+<a id="/declarations/shape/436f6c6c656374696f6e4f7065726174696f6e436f6e7472616374"></a>
 
 ### `CollectionOperationContract`
 
 | Field | Type |
 |-------|------|
-| `Receiver` | `CollectionReceiverContract` |
+| `Receiver` | [CollectionReceiverContract](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/union/436f6c6c656374696f6e5265636569766572436f6e7472616374) |
 | `Arity` | `Integer` |
-| `Callback` | `CallbackContract` |
-| `Returns` | `CollectionResultContract` |
+| `Callback` | [CallbackContract](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/union/43616c6c6261636b436f6e7472616374) |
+| `Returns` | [CollectionResultContract](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/union/436f6c6c656374696f6e526573756c74436f6e7472616374) |
 | `AllowsProperty` | `Boolean` |
 
 ## Module evidence

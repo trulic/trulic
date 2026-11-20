@@ -18,6 +18,37 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.42 — Declaration links, imports and direct calls (#1385)
+
+Import headers list modules and symbols without classifying import usage.
+The declaration graph does not cover every use site. Declaration `kind` is
+closed to `alias`, `trait`, `union`, `enum`, `error`, `shape`, `entity` and
+`function`; `alias` refers to the module's `types` section.
+
+Each module adds required `usedBy` and `declarationLinks` arrays. `usedBy`
+lists importing modules, including unused imports, in sorted distinct order.
+Each declaration has a target (`module`, `kind`, `name`, `anchor`), actual
+cross-module `usedBy`, direct `calls`, inverse `calledBy`, and `types`.
+Empty relations are empty arrays. Calls include a function's checks and
+exclude constructions, verify rows and transitive calls. Cross-module calls
+require an importable target. Measured `callers`
+keeps its existing meaning.
+
+The reverse relation renders as "Called by Trulic functions" to exclude
+host callers. This wording does not change the artifact shape or version.
+
+Targets come from declarations in the supplied model. Type text has its
+canonical `text` and ordered `parts`; each part has `text` and an optional
+`target`. Built-ins, punctuation, type parameters and names without one
+visible declaration have no target. Types cover each displayed position, including
+an extern's effective rejects type, and are sorted by spelling;
+declarations by kind and name; calls by module, kind and name.
+
+`referenceIndex` adds required `kind`, types used only inside function
+bodies, and direct cross-module function references. Its entries are sorted
+by module, kind and name, with sorted distinct module users. Emitters use
+the same targets in every format.
+
 ## 0.41 — The error a group of facts rejects into
 
 A fact's check may reject with a value, as a command's may

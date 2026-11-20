@@ -17,7 +17,9 @@
 
 ## Functions
 
-### `pure DeclaredCapabilities(): List<String>`
+<a id="/declarations/function/4465636c617265644361706162696c6974696573"></a>
+
+### `pure DeclaredCapabilities`(): `List<String>`
 
 Every capability a `using [...]` clause may declare, in declaration order —
 which is the order a row's positional capability inputs pair against.
@@ -33,7 +35,9 @@ which is the order a row's positional capability inputs pair against.
 
 **Mutation:** no variants
 
-### `pure DeclaredCapability(spelling: String): String`
+<a id="/declarations/function/4465636c617265644361706162696c697479"></a>
+
+### `pure DeclaredCapability`(spelling: `String`): `String`
 
 The declared capability a written spelling names, or "" when it names none.
 
@@ -45,6 +49,8 @@ The declared capability a written spelling names, or "" when it names none.
 | `"CauseId"` | `"CauseId"` | ["a spelling resolves to the declared name", row 4](Trulic.Compiler.Analysis.CapabilityPolicy.md#/functions/DeclaredCapability/verify/1/row/4), ["a capability's slot type", row 3](Trulic.Compiler.Analysis.CapabilityPolicy.md#/functions/SlotType/verify/1/row/3) |
 | `"Collation"` | `"Collation"` | ["a spelling resolves to the declared name", row 6](Trulic.Compiler.Analysis.CapabilityPolicy.md#/functions/DeclaredCapability/verify/1/row/6), ["a capability's slot type", row 4](Trulic.Compiler.Analysis.CapabilityPolicy.md#/functions/SlotType/verify/1/row/4) |
 | `_` | `""` | ["a spelling resolves to the declared name", row 2](Trulic.Compiler.Analysis.CapabilityPolicy.md#/functions/DeclaredCapability/verify/1/row/2), ["a spelling resolves to the declared name", row 3](Trulic.Compiler.Analysis.CapabilityPolicy.md#/functions/DeclaredCapability/verify/1/row/3), ["a spelling resolves to the declared name", row 5](Trulic.Compiler.Analysis.CapabilityPolicy.md#/functions/DeclaredCapability/verify/1/row/5), ["a spelling resolves to the declared name", row 7](Trulic.Compiler.Analysis.CapabilityPolicy.md#/functions/DeclaredCapability/verify/1/row/7), ["a spelling resolves to the declared name", row 8](Trulic.Compiler.Analysis.CapabilityPolicy.md#/functions/DeclaredCapability/verify/1/row/8), ["a spelling resolves to the declared name", row 9](Trulic.Compiler.Analysis.CapabilityPolicy.md#/functions/DeclaredCapability/verify/1/row/9), ["a capability's slot type", row 2](Trulic.Compiler.Analysis.CapabilityPolicy.md#/functions/SlotType/verify/1/row/2), ["a capability's slot type", row 5](Trulic.Compiler.Analysis.CapabilityPolicy.md#/functions/SlotType/verify/1/row/5) |
+
+**Called by Trulic functions:** [Trulic.Compiler.Analysis.CapabilityPolicy.SlotType](Trulic.Compiler.Analysis.CapabilityPolicy.md#/declarations/function/536c6f7454797065)
 
 **Verified behaviors:**
 
@@ -63,7 +69,9 @@ The declared capability a written spelling names, or "" when it names none.
 
 **Mutation:** no variants
 
-### `pure SlotType(spelling: String): String`
+<a id="/declarations/function/536c6f7454797065"></a>
+
+### `pure SlotType`(spelling: `String`): `String`
 
 The Trulic type a capability's slot holds, or "" when the spelling names no
 capability. `Instant` is a zoned point in time, which is what the emitted
@@ -78,6 +86,8 @@ parameter's host type is the mapping of.
 | `"Collation"` | `"Collation"` | ["a capability's slot type", row 4](Trulic.Compiler.Analysis.CapabilityPolicy.md#/functions/SlotType/verify/1/row/4) |
 | `_` | `""` | ["a capability's slot type", row 2](Trulic.Compiler.Analysis.CapabilityPolicy.md#/functions/SlotType/verify/1/row/2), ["a capability's slot type", row 5](Trulic.Compiler.Analysis.CapabilityPolicy.md#/functions/SlotType/verify/1/row/5) |
 
+**Calls:** [Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability](Trulic.Compiler.Analysis.CapabilityPolicy.md#/declarations/function/4465636c617265644361706162696c697479)
+
 **Verified behaviors:**
 
 - **a capability's slot type** _[verified]_
@@ -91,7 +101,9 @@ parameter's host type is the mapping of.
 
 **Mutation:** no variants
 
-### `pure IsCapabilityOnlyType(typeName: String): Boolean`
+<a id="/declarations/function/49734361706162696c6974794f6e6c7954797065"></a>
+
+### `pure IsCapabilityOnlyType`(typeName: `String`): `Boolean`
 
 Whether a built-in type exists only as a synthesized capability slot.
 

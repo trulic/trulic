@@ -11,11 +11,13 @@
 
 ## Functions
 
-### `pure Entitlement(total: Money, weight: Rational, totalWeight: Rational): Rational`
+<a id="/declarations/function/456e7469746c656d656e74"></a>
+
+### `pure Entitlement`(total: [Money](Examples.WeightedSettlement.md#/declarations/alias/4d6f6e6579), weight: `Rational`, totalWeight: `Rational`): `Rational`
 
 The exact entitlement remains available for accounting and audit.
 
-**Rejects:** `AllocationError`
+**Rejects:** [AllocationError](Examples.WeightedSettlement.md#/declarations/error/416c6c6f636174696f6e4572726f72)
 
 **Preconditions:**
 
@@ -23,6 +25,8 @@ The exact entitlement remains available for accounting and audit.
 - `totalWeight > 0.0` rejects `AllocationError.ZeroWeight`
 
 **Rule:** `total * weight / totalWeight`
+
+**Called by Trulic functions:** [Examples.WeightedSettlement.Allocate](Examples.WeightedSettlement.md#/declarations/function/416c6c6f63617465), [Examples.WeightedSettlement.EntitlementConserves](Examples.WeightedSettlement.md#/declarations/function/456e7469746c656d656e74436f6e736572766573)
 
 **Verified behaviors:**
 
@@ -37,11 +41,13 @@ The exact entitlement remains available for accounting and audit.
 
 **Mutation:** 7 variants · 3 by rows · 4 by analysis
 
-### `pure Allocate(total: Money, firstWeight: Rational, secondWeight: Rational): Settlement`
+<a id="/declarations/function/416c6c6f63617465"></a>
+
+### `pure Allocate`(total: [Money](Examples.WeightedSettlement.md#/declarations/alias/4d6f6e6579), firstWeight: `Rational`, secondWeight: `Rational`): [Settlement](Examples.WeightedSettlement.md#/declarations/shape/536574746c656d656e74)
 
 Recipient order decides who receives the remainder; domain checks run on both outputs.
 
-**Rejects:** `AllocationError`
+**Rejects:** [AllocationError](Examples.WeightedSettlement.md#/declarations/error/416c6c6f636174696f6e4572726f72)
 
 **Preconditions:**
 
@@ -64,6 +70,10 @@ Recipient order decides who receives the remainder; domain checks run on both ou
 
 </details>
 
+**Calls:** [Examples.WeightedSettlement.Entitlement](Examples.WeightedSettlement.md#/declarations/function/456e7469746c656d656e74)
+
+**Called by Trulic functions:** [Examples.WeightedSettlement.AllocateStored](Examples.WeightedSettlement.md#/declarations/function/416c6c6f6361746553746f726564), [Examples.WeightedSettlement.Conserves](Examples.WeightedSettlement.md#/declarations/function/436f6e736572766573)
+
 **Verified behaviors:**
 
 - **weighted settlement and final balance** _[verified]_
@@ -80,9 +90,11 @@ Recipient order decides who receives the remainder; domain checks run on both ou
 
 **Mutation:** 11 variants · 5 by rows · 6 by analysis
 
-### `pure Conserves(total: Money, firstWeight: Rational, secondWeight: Rational): Boolean`
+<a id="/declarations/function/436f6e736572766573"></a>
 
-**Rejects:** `AllocationError`
+### `pure Conserves`(total: [Money](Examples.WeightedSettlement.md#/declarations/alias/4d6f6e6579), firstWeight: `Rational`, secondWeight: `Rational`): `Boolean`
+
+**Rejects:** [AllocationError](Examples.WeightedSettlement.md#/declarations/error/416c6c6f636174696f6e4572726f72)
 
 **Rule:**
 
@@ -96,6 +108,8 @@ Recipient order decides who receives the remainder; domain checks run on both ou
 ```
 
 </details>
+
+**Calls:** [Examples.WeightedSettlement.Allocate](Examples.WeightedSettlement.md#/declarations/function/416c6c6f63617465)
 
 **Verified behaviors:**
 
@@ -114,11 +128,15 @@ Recipient order decides who receives the remainder; domain checks run on both ou
 
 **Mutation:** 4 variants · 4 by rows
 
-### `pure EntitlementConserves(total: Money, weight: Rational, totalWeight: Rational): Boolean`
+<a id="/declarations/function/456e7469746c656d656e74436f6e736572766573"></a>
 
-**Rejects:** `AllocationError`
+### `pure EntitlementConserves`(total: [Money](Examples.WeightedSettlement.md#/declarations/alias/4d6f6e6579), weight: `Rational`, totalWeight: `Rational`): `Boolean`
+
+**Rejects:** [AllocationError](Examples.WeightedSettlement.md#/declarations/error/416c6c6f636174696f6e4572726f72)
 
 **Rule:** `Entitlement(total, weight, totalWeight) * totalWeight == total * weight`
+
+**Calls:** [Examples.WeightedSettlement.Entitlement](Examples.WeightedSettlement.md#/declarations/function/456e7469746c656d656e74)
 
 **Verified behaviors:**
 
@@ -136,11 +154,15 @@ Recipient order decides who receives the remainder; domain checks run on both ou
 
 **Mutation:** 5 variants · 3 by rows · 2 by analysis
 
-### `pure ToStorage(amount: Money): Decimal`
+<a id="/declarations/function/546f53746f72616765"></a>
+
+### `pure ToStorage`(amount: [Money](Examples.WeightedSettlement.md#/declarations/alias/4d6f6e6579)): `Decimal`
 
 Storage conversion checks the representation after the domain has settled its amounts.
 
 **Rule:** `amount.Value.toDecimalExact()`
+
+**Called by Trulic functions:** [Examples.WeightedSettlement.AllocateStored](Examples.WeightedSettlement.md#/declarations/function/416c6c6f6361746553746f726564)
 
 **Verified behaviors:**
 
@@ -156,9 +178,11 @@ Storage conversion checks the representation after the domain has settled its am
 
 **Mutation:** 1 variants · 1 by analysis
 
-### `pure AllocateStored(request: AllocationRequest): StoredSettlement`
+<a id="/declarations/function/416c6c6f6361746553746f726564"></a>
 
-**Rejects:** `AllocationError`
+### `pure AllocateStored`(request: [AllocationRequest](Examples.WeightedSettlement.md#/declarations/shape/416c6c6f636174696f6e52657175657374)): [StoredSettlement](Examples.WeightedSettlement.md#/declarations/shape/53746f726564536574746c656d656e74)
+
+**Rejects:** [AllocationError](Examples.WeightedSettlement.md#/declarations/error/416c6c6f636174696f6e4572726f72)
 
 **Rule:**
 
@@ -177,6 +201,8 @@ Storage conversion checks the representation after the domain has settled its am
 
 </details>
 
+**Calls:** [Examples.WeightedSettlement.Allocate](Examples.WeightedSettlement.md#/declarations/function/416c6c6f63617465), [Examples.WeightedSettlement.ToStorage](Examples.WeightedSettlement.md#/declarations/function/546f53746f72616765)
+
 **Verified behaviors:**
 
 - **storage boundary** _[verified]_
@@ -189,6 +215,8 @@ Storage conversion checks the representation after the domain has settled its am
 **Mutation:** 1 variants · 1 by rows
 
 ## Types
+
+<a id="/declarations/alias/4d6f6e6579"></a>
 
 ### `Money`
 
@@ -215,28 +243,36 @@ Storage conversion checks the representation after the domain has settled its am
 
 ## Errors
 
+<a id="/declarations/error/416c6c6f636174696f6e4572726f72"></a>
+
 ### `AllocationError`
 
-- **`NegativeWeight`(Message: String)**
+- **`NegativeWeight`(Message: `String`)**
 - **`ZeroWeight`**
 
 ## Shapes
+
+<a id="/declarations/shape/536574746c656d656e74"></a>
 
 ### `Settlement`
 
 | Field | Type |
 |-------|------|
-| `First` | `Money` |
-| `Second` | `Money` |
+| `First` | [Money](Examples.WeightedSettlement.md#/declarations/alias/4d6f6e6579) |
+| `Second` | [Money](Examples.WeightedSettlement.md#/declarations/alias/4d6f6e6579) |
 | `ExactFirst` | `Rational` |
+
+<a id="/declarations/shape/416c6c6f636174696f6e52657175657374"></a>
 
 ### `AllocationRequest`
 
 | Field | Type |
 |-------|------|
-| `Total` | `Money` |
+| `Total` | [Money](Examples.WeightedSettlement.md#/declarations/alias/4d6f6e6579) |
 | `FirstWeight` | `Rational` |
 | `SecondWeight` | `Rational` |
+
+<a id="/declarations/shape/53746f726564536574746c656d656e74"></a>
 
 ### `StoredSettlement`
 

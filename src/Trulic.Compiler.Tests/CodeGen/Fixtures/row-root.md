@@ -2,7 +2,9 @@
 
 ## Functions
 
-### `pure Take(a: Integer, n: @Secret Integer): Integer`
+<a id="/declarations/function/54616b65"></a>
+
+### `pure Take`(a: `Integer`, n: @Secret `Integer`): `Integer`
 
 **Rule:** `1`
 
@@ -19,10 +21,12 @@
 
 ## Unions
 
+<a id="/declarations/union/53656174"></a>
+
 ### `Seat`
 
 - **`Open`**
-- **`Shut`(N: Integer)**
+- **`Shut`(N: `Integer`)**
 
 **Commands by state:**
 
@@ -54,4 +58,3 @@ flowchart LR
 ## Trust
 
 No trust entries.
-

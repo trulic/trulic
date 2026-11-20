@@ -52,7 +52,7 @@ public sealed class DocsIndexTests : IDisposable
 
         pure Twice(n: Integer): Integer
           verify "doubles its input" {
-            (2) == 4
+            (3) == 6
           }
         {
           return n * 2;
@@ -87,7 +87,7 @@ public sealed class DocsIndexTests : IDisposable
 
         pure Half(n: Decimal, note: String): Rational
           verify "concrete case" {
-            (10.0, "a") == 5.00
+            (11.23, "a") == 5.62
           }
           verify "halving rounds" forall (n, note, scope: SampleScope) where scope.Values == scope.Values {
             (n, note) == n / 2.0 rounded HalfUp to 2
@@ -140,7 +140,7 @@ public sealed class DocsIndexTests : IDisposable
           verify "pending" {
           }
           verify "doubles" {
-            (2) == 4
+            (3) == 6
           }
         {
           return n * 2;
@@ -167,6 +167,75 @@ public sealed class DocsIndexTests : IDisposable
     {
         var (exit, _) = CliCommandHarness.RunIn<CompileCommand>(input, "compile");
         return exit;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DeclarationLinks_ResolveThroughDocsOutput_AndRepeatDeterministically(bool reverse)
+    {
+        var imports = reverse ? "import Links.Right as R { Item, Leaf }\nimport Links.Left" : "import Links.Left\nimport Links.Right as R { Item, Leaf }";
+        var (input, output) = WorkspaceWith("""{ "docs": { "formats": ["markdown", "json", "html"] } }""",
+            "module Links.Left\nprivate shape Item { V: Integer }",
+            "module Links.Right\nshape Item { V: String }\npure Item(n: Integer): Integer verify \"one\" { (1) == 1 } { return n; }\npure Leaf(n: Integer): Integer verify \"one\" { (1) == 1 } { return n; }",
+            $"module Links.Use\n{imports}\nshape Box {{ Value: List<Option<Item>> }}\nunion Event {{ Added(Value: Item) }}\ntype Local: Item\npure Run(n: Integer): Integer verify \"two\" {{ (1) == 2 }} {{ return R.Item(R.Leaf(n)) + R.Leaf(n); }}");
+        Assert.Equal(0, Build(input));
+        var first = Directory.GetFiles(output).Order(StringComparer.Ordinal).ToDictionary(p => Path.GetFileName(p)!, File.ReadAllText);
+        using var json = JsonDocument.Parse(first["docs.json"]);
+        Assert.Equal("0.42", json.RootElement.GetProperty("version").GetString());
+        Assert.Equal(["Links.Right:function:Item:Links.Use", "Links.Right:function:Leaf:Links.Use", "Links.Right:shape:Item:Links.Use"],
+            json.RootElement.GetProperty("referenceIndex").EnumerateArray().Select(e =>
+                e.GetProperty("module").GetString() + ":" + e.GetProperty("kind").GetString() + ":" + e.GetProperty("name").GetString() + ":" + string.Join(',', e.GetProperty("referencedBy").EnumerateArray().Select(n => n.GetString()))));
+        foreach (var page in first.Where(p => p.Key!.EndsWith(".md", StringComparison.Ordinal)))
+            foreach (Match link in Regex.Matches(page.Value, @"\]\(([^)]+\.md)(#[^)]*)?\)"))
+            {
+                Assert.True(first.TryGetValue(link.Groups[1].Value, out var destination), link.Value);
+                if (!link.Groups[2].Success) continue;
+                var anchor = link.Groups[2].Value[1..];
+                Assert.Equal(1, Regex.Count(destination!, Regex.Escape($"<a id=\"{anchor}\"></a>")));
+                var module = Path.GetFileNameWithoutExtension(link.Groups[1].Value);
+                Assert.Equal(1, Regex.Count(first["index.html"], Regex.Escape($"id=\"m-{module}{anchor}\"")));
+            }
+        Assert.Equal(0, Build(input));
+        Assert.Equal(first, Directory.GetFiles(output).Order(StringComparer.Ordinal).ToDictionary(p => Path.GetFileName(p)!, File.ReadAllText));
+    }
+
+    [Theory]
+    [InlineData("Item", "shape", "let item = Item { V: n }; return item.V;")]
+    [InlineData("Item", "shape", "return Item.One.V * n;")]
+    [InlineData("Flag", "enum", "let flag = Flag.On; return n;")]
+    public void BodyOnlyTypeReferences_KeepTheImportUsedThroughDocsOutput(string name, string kind, string body)
+    {
+        var (input, output) = WorkspaceWith("""{ "docs": { "formats": ["markdown", "json", "html"] } }""",
+            "module Links.Library\nshape Item { V: Integer\nexample One { V: 1 } }\nenum Flag { On\nOff }",
+            "module Links.Unused\nshape Spare { V: Integer }",
+            $"module Links.Use\nimport Links.Library\nimport Links.Unused\npure Run(n: Integer): Integer verify \"one\" {{ (1) == 1 }} {{ {body} }}");
+        var (exit, transcript) = CliCommandHarness.RunIn<CompileCommand>(input, "compile");
+        Assert.True(exit == 0, transcript);
+        using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "docs.json")));
+        var root = json.RootElement;
+        Assert.Equal([$"Links.Library:{kind}:{name}:Links.Use"], root.GetProperty("referenceIndex").EnumerateArray().Select(e =>
+            $"{e.GetProperty("module").GetString()}:{e.GetProperty("kind").GetString()}:{e.GetProperty("name").GetString()}:{string.Join(',', e.GetProperty("referencedBy").EnumerateArray().Select(n => n.GetString()))}"));
+        var declarations = root.GetProperty("modules").EnumerateArray().SelectMany(m => m.GetProperty("declarationLinks").EnumerateArray()).ToList();
+        Assert.Equal([$"{name}:Links.Use"], declarations.Where(d => d.GetProperty("usedBy").GetArrayLength() > 0).Select(d =>
+            d.GetProperty("target").GetProperty("name").GetString() + ":" + string.Join(',', d.GetProperty("usedBy").EnumerateArray().Select(n => n.GetString()))));
+        Assert.All(declarations, d => { Assert.Empty(d.GetProperty("calls").EnumerateArray()); Assert.Empty(d.GetProperty("calledBy").EnumerateArray()); });
+        Assert.Equal("**Imports:** [Links.Library](Links.Library.md), [Links.Unused](Links.Unused.md)",
+            File.ReadAllLines(Path.Combine(output, "Links.Use.md")).Single(line => line.StartsWith("**Imports:**", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void AmbiguousTypes_AbortBeforeDocs_AndPreserveExistingFiles()
+    {
+        var (input, output) = WorkspaceWith("""{ "docs": { "formats": ["markdown", "json", "html"] } }""",
+            "module Links.Left\nshape Item { V: Integer }",
+            "module Links.Right\nshape Item { V: String }",
+            "module Links.Use\nimport Links.Left\nimport Links.Right\nshape Box { Value: Item }");
+        Directory.CreateDirectory(output);
+        File.WriteAllText(Path.Combine(output, "docs.json"), "existing docs");
+        Assert.Equal(1, Build(input));
+        Assert.Equal(["docs.json"], Directory.GetFiles(output).Select(Path.GetFileName));
+        Assert.Equal("existing docs", File.ReadAllText(Path.Combine(output, "docs.json")));
     }
 
     [Fact]
@@ -233,7 +302,7 @@ public sealed class DocsIndexTests : IDisposable
 
             ## System evidence
 
-            **Evidence:** no decision · CC 2; mutation: not measured
+            **Evidence:** no decision · CC 2; mutation: 5 variants · 5 by rows
 
             """.ReplaceLineEndings("\n"),
             File.ReadAllText(Path.Combine(output, "README.md")));
@@ -317,5 +386,21 @@ public sealed class DocsIndexTests : IDisposable
         Assert.Equal(
             "- [`Refused`](Test.Index.Refused.md)",
             EntryOf(output, "Test.Index.Refused"));
+    }
+
+    [Fact]
+    public void WithoutClaims_QualifiesTheVerdictAndSkipsMutation()
+    {
+        var (input, _) = Workspace(AlphaModule, RefusedModule);
+        File.WriteAllText(Path.Combine(input, "mutation-baseline.json"), "unreadable baseline");
+
+        using (CompileCommand.WithoutClaims())
+        {
+            var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(input, "compile");
+            Assert.Equal(0, exit);
+            Assert.Equal("Build passed (claims not run; mutation not run).",
+                output.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n')[^1]);
+            Assert.False(File.Exists(Path.Combine(input, ".trulic", "mutation-results.json")));
+        }
     }
 }

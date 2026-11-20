@@ -1,5 +1,7 @@
 # Module: Examples.EventsAndProjections
 
+**Imports:** [Examples.Core](Examples.Core.md) { ApplyDiscount, Billable }, [Examples.Shared](Examples.Shared.md)
+
 ## Rationale
 
 > This file groups event emission and projection patterns in one compact,
@@ -14,12 +16,16 @@
 
 ## Functions
 
-### `pure DiscountedTotal(order: Order, rate: Rate): Money`
+<a id="/declarations/function/446973636f756e746564546f74616c"></a>
+
+### `pure DiscountedTotal`(order: [Order](Examples.EventsAndProjections.md#/declarations/shape/4f72646572), rate: [Rate](Examples.Shared.md#/declarations/alias/52617465)): [Money](Examples.Shared.md#/declarations/alias/4d6f6e6579)
 
 Cross-module trait polymorphism: Order satisfies Billable (declared in
 Examples.Core), so Core's ApplyDiscount accepts it as-is.
 
 **Rule:** `ApplyDiscount(order, rate)`
+
+**Calls:** [Examples.Core.ApplyDiscount](Examples.Core.md#/declarations/function/4170706c79446973636f756e74)
 
 **Verified behaviors:**
 
@@ -30,9 +36,11 @@ Examples.Core), so Core's ApplyDiscount accepts it as-is.
 
 **Mutation:** no variants
 
-### `contextual SubmitOrder(order: Order): Order`
+<a id="/declarations/function/5375626d69744f72646572"></a>
 
-**Rejects:** `OrderError`
+### `contextual SubmitOrder`(order: [Order](Examples.EventsAndProjections.md#/declarations/shape/4f72646572)): [Order](Examples.EventsAndProjections.md#/declarations/shape/4f72646572)
+
+**Rejects:** [OrderError](Examples.EventsAndProjections.md#/declarations/error/4f726465724572726f72)
 
 **Uses capabilities:** `Moment`
 
@@ -56,40 +64,50 @@ Examples.Core), so Core's ApplyDiscount accepts it as-is.
 
 ## Unions
 
+<a id="/declarations/union/4f72646572537461747573"></a>
+
 ### `OrderStatus`
 
 - **`Draft`**
 - **`Submitted`**
 - **`Paid`**
 
+<a id="/declarations/union/4f726465724576656e74"></a>
+
 ### `OrderEvent`
 
-- **`OrderSubmitted`(OrderId: Uuid, CustomerId: Uuid, At: Instant)**
-- **`PaymentCaptured`(OrderId: Uuid, Amount: Money, At: Instant)**
-- **`InventoryReserved`(Sku: String, Quantity: Quantity)**
+- **`OrderSubmitted`(OrderId: `Uuid`, CustomerId: `Uuid`, At: `Instant`)**
+- **`PaymentCaptured`(OrderId: `Uuid`, Amount: [Money](Examples.Shared.md#/declarations/alias/4d6f6e6579), At: `Instant`)**
+- **`InventoryReserved`(Sku: `String`, Quantity: [Quantity](Examples.Shared.md#/declarations/alias/5175616e74697479))**
 
 ## Errors
 
+<a id="/declarations/error/4f726465724572726f72"></a>
+
 ### `OrderError`
 
-- **`InvalidStateTransition`(From: String, To: String)**
+- **`InvalidStateTransition`(From: `String`, To: `String`)**
+
+<a id="/declarations/error/4c65646765724572726f72"></a>
 
 ### `LedgerError`
 
-- **`PaymentBeforeSubmission`(OrderId: Uuid)**
+- **`PaymentBeforeSubmission`(OrderId: `Uuid`)**
 
 ## Shapes
 
+<a id="/declarations/shape/4f72646572"></a>
+
 ### `Order`
 
-**Implements:** `Billable`
+**Implements:** [Billable](Examples.Core.md#/declarations/trait/42696c6c61626c65)
 
 | Field | Type |
 |-------|------|
 | `Id` | `Uuid` |
 | `CustomerId` | `Uuid` |
-| `Status` | `OrderStatus` |
-| `Total` | `Money` |
+| `Status` | [OrderStatus](Examples.EventsAndProjections.md#/declarations/union/4f72646572537461747573) |
+| `Total` | [Money](Examples.Shared.md#/declarations/alias/4d6f6e6579) |
 
 **Example `Draft`**
 
@@ -109,13 +127,15 @@ Status: OrderStatus.Submitted
 Total: 120.00
 ```
 
+<a id="/declarations/shape/437573746f6d657244617368626f617264"></a>
+
 ### `CustomerDashboard`
 
 | Field | Type |
 |-------|------|
 | `CustomerId` | `Uuid` |
 | `OrdersSubmitted` | `Integer` |
-| `TotalPaid` | `Money` |
+| `TotalPaid` | [Money](Examples.Shared.md#/declarations/alias/4d6f6e6579) |
 | `LastActivityAt` | `Option<Instant>` |
 
 **Built from:** `OrderEvent`
@@ -137,12 +157,14 @@ Total: 120.00
 
 - `OrderEvent` facts: 3 outcomes · 2 by rows · 1 without evidence (1 plain; no row owed) · CC 1; mutation: 2 variants · 1 by rows · 1 by analysis
 
+<a id="/declarations/shape/5061796d656e744c6564676572"></a>
+
 ### `PaymentLedger`
 
 | Field | Type |
 |-------|------|
 | `Submitted` | `Boolean` |
-| `Received` | `Money` |
+| `Received` | [Money](Examples.Shared.md#/declarations/alias/4d6f6e6579) |
 
 **Built from:** `OrderEvent` (rejects `LedgerError`)
 

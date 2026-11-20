@@ -2,7 +2,9 @@
 
 ## Functions
 
-### `pure Formula(a: Boolean, b: Boolean): Boolean`
+<a id="/declarations/function/466f726d756c61"></a>
+
+### `pure Formula`(a: `Boolean`, b: `Boolean`): `Boolean`
 
 **Rule:** `a || b`
 
@@ -12,7 +14,9 @@
   - `(a: false, b: false)` == false
   - `(a: true, b: false)` == true
 
-### `pure Cases(a: Boolean, b: Boolean): Boolean`
+<a id="/declarations/function/4361736573"></a>
+
+### `pure Cases`(a: `Boolean`, b: `Boolean`): `Boolean`
 
 **Rule:** cases of `a || b`
 
@@ -29,7 +33,9 @@ _No run joined these cases to examples._
   - `(a: false, b: false)` == false
   - `(a: true, b: false)` == true
 
-### `pure Literal(): String`
+<a id="/declarations/function/4c69746572616c"></a>
+
+### `pure Literal`(): `String`
 
 **Rule:** `"a\\|b"`
 
@@ -39,6 +45,8 @@ _No run joined these cases to examples._
   - `()` == "a\\\|b"
 
 ## Types
+
+<a id="/declarations/alias/47617465"></a>
 
 ### `Gate`
 
@@ -57,4 +65,3 @@ _No run joined these cases to examples._
 ## Trust
 
 No trust entries.
-
