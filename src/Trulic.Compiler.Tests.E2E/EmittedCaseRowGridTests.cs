@@ -282,6 +282,66 @@ public class EmittedCaseRowGridTests
             outcomes.Where(outcome => outcome.StartsWith("Emit_cell", StringComparison.Ordinal)));
     }
 
+    /// <summary>
+    /// The union a type case's value belongs to is found by the case's type,
+    /// not its name: a record that only shares the name of another module's
+    /// type case names no case, and a holder in another module is named with
+    /// its module.
+    /// </summary>
+    [Theory]
+    [InlineData("Card { Number: 1 }", "emit Local.Seen(n);", "names no case")]
+    [InlineData("L.Card { Number: 1 }", "emit L.Ev.Card(L.Card { Number: n });",
+        "is a value of a type case of 'Grid.Lib.Ev', which the run does not compare: write the case through its union")]
+    public void ATypeCaseHolder_IsFoundByTheCasesType(string expectation, string emit, string reason)
+    {
+        const string Library = """
+            module Grid.Lib
+
+            /// A card.
+            shape Card {
+              Number: Integer
+            }
+
+            /// An event with a type case.
+            union Ev(Card) {
+              Seen(N: Integer)
+            }
+
+            /// Emits the inline case.
+            pure EmitLib(n: Integer): Integer
+              verify "lib" {
+                (1) == 0 emits [Ev.Seen(1)]
+              }
+            {
+              emit Ev.Seen(n);
+              return 0;
+            }
+            """;
+        var imported = expectation.StartsWith("L.", StringComparison.Ordinal);
+        var main = $$"""
+            module Grid.Main
+            {{(imported ? "\nimport Grid.Lib as L\n" : "")}}
+            /// A local event.
+            union Local {
+              Seen(N: Integer)
+            }
+            {{(imported ? "" : "\n/// A card of this module.\nshape Card {\n  Number: Integer\n}\n")}}
+            /// Emits one event.
+            pure Emit(n: Integer): Integer
+              verify "cell" {
+                (1) == 0 emits [{{expectation}}]
+              }
+            {
+              {{emit}}
+              return 0;
+            }
+            """;
+        var outcomes = ListSlotElementGridTests.RunRows([Library, main], withActual: false, fullNames: true);
+        Assert.Equal(
+            [$"Emit_cell: Unverified the `emits` expectation 1 {reason}"],
+            outcomes.Where(outcome => outcome.StartsWith("Emit_cell", StringComparison.Ordinal)));
+    }
+
     private const string TypeCaseReason =
         "is a value of a type case of 'Ev', which the run does not compare: write the case through its union";
 

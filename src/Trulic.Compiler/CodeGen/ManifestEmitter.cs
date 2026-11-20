@@ -1136,10 +1136,15 @@ public static class ManifestEmitter
             // A type case holds one value, which the expectation states whole.
             if (emitted.Held is { } held)
             {
-                if (evt is CallExpr { Arguments: [{ } whole] })
-                    EmitPayloadFieldCheck(
-                        sb, $"__evt{i}", BindPayloadValue(whole, held, module), held,
-                        $"__evtExp{i}_0", $"events[{i}]");
+                if (evt is not CallExpr { Arguments: [{ } whole] })
+                {
+                    sb.AppendLine($"                    ctx.Unverified(\"{Escape($"the `emits` expectation {i + 1} names a type case without the one value it holds")}\");");
+                    sb.AppendLine("                    return;");
+                    return;
+                }
+                EmitPayloadFieldCheck(
+                    sb, $"__evt{i}", BindPayloadValue(whole, held, module), held,
+                    $"__evtExp{i}_0", $"events[{i}]");
                 continue;
             }
 
@@ -2431,13 +2436,22 @@ public static class ManifestEmitter
                 || domain.PayloadOf(caseName) is not { } fields)
             {
                 // A type case's value written alone takes no union (§3.5.3).
+                // A holder's case is the value's type by identity, not by name,
+                // and a holder from another module is named with its module.
                 var holders = type is null
                     ? []
                     : domains
                         .Where(candidate => candidate.DeclaringModule is { } declaring
                             && eventUnions.Contains($"{declaring}.{candidate.Name}")
-                            && candidate.TypeCaseOf(Analysis.UnionCases.NameOf(type.Type)) is not null)
-                        .Select(candidate => $"'{candidate.Name}'")
+                            && candidate.TypeCaseOf(Analysis.UnionCases.NameOf(type.Type)) is not null
+                            && analysis.CaseTypeOf(
+                                new BoundType(TypeRef.Simple(candidate.Name),
+                                    new BoundTypeIdentity.Declared(declaring, candidate.Name), []),
+                                Analysis.UnionCases.NameOf(type.Type), scope) is { } held
+                            && ModuleAnalysis.SameType(held, type))
+                        .Select(candidate => string.Equals(candidate.DeclaringModule, module.Name, StringComparison.Ordinal)
+                            ? $"'{candidate.Name}'"
+                            : $"'{candidate.DeclaringModule}.{candidate.Name}'")
                         .ToList();
                 cases[emitted.Location] = new EmittedEvent(null, holders.Count == 0
                     ? "names no case"
