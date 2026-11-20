@@ -152,7 +152,8 @@ public sealed class GitHubActionsOutputTests : IDisposable
     [Fact]
     public void ARootInASubfolder_NamesTheAnnotatedFileFromTheCheckout()
     {
-        var sub = CliCommandHarness.MakeRoot(Path.Combine(_dir, "rules"));
+        // A folder name that starts with ".." is still inside the checkout.
+        var sub = CliCommandHarness.MakeRoot(Path.Combine(_dir, "..rules"));
         File.WriteAllText(Path.Combine(sub, "Weak.trulic"), WeakSource);
 
         string output;
@@ -160,7 +161,7 @@ public sealed class GitHubActionsOutputTests : IDisposable
             (_, output, _) = CliCommandHarness.RunCapturingStreamsIn<CompileCommand>(sub, "compile");
 
         Assert.Equal(
-            ["::error file=rules/Weak.trulic,line=10,col=14,title=TRULIC3017"],
+            ["::error file=..rules/Weak.trulic,line=10,col=14,title=TRULIC3017"],
             output.ReplaceLineEndings("\n").Split('\n').Where(line => line.StartsWith("::error", StringComparison.Ordinal))
                 .Select(line => line[..line.IndexOf("::", 2, StringComparison.Ordinal)]));
     }
