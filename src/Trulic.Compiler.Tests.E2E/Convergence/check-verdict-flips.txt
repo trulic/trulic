@@ -299,3 +299,5 @@
 + probe:1425-container-raw	Error TRULIC2094 7:10 # #1425: new probe records the raw element boundary
 + probe:1425-container-sibling	Error TRULIC2093 7:10 # #1425: new probe records the sibling element boundary
 + probe:1425-container-chain	Error TRULIC2094 8:10 # #1425: a chain-related element does not bypass the outer container alias
++ probe:979-a-contextual-call-in-a-verify-row	Error TRULIC2119 14:24 # #1374: a verify row holds no capability, so a capability call on its expected side is TRULIC2119 at the call
++ probe:979-a-contextual-call-in-an-example-value	Error TRULIC2119 17:8 # #1374: an example value holds no capability, so a capability call there is TRULIC2119 at the call
