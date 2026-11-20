@@ -290,3 +290,6 @@
 + probe:1437-sibling-container-diagnostic	Error TRULIC2093 6:10 # #1437: new probe reports the sibling cause without the base mismatch
 + probe:1436-conditional-sibling-expectation	Error TRULIC2093 6:18 # #1436: a branch result keeps its sibling element type
 + probe:1436-builder-slot-ownership	Error TRULIC2147 5:25 # #1436: the slot rule owns a builder element's sibling refusal
+
++ probe:1436-add-receiver-sibling-expectation	Error TRULIC2093 7:18 # #1436: the expected list retains its receiver branch results
++ probe:1436-map-callback-sibling-expectation	Error TRULIC2093 7:18 # #1436: the expected list retains its callback branch results

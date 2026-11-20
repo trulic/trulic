@@ -61,6 +61,43 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class AliasExpectationRefusalE2ETests
 {
+    public static IEnumerable<object[]> FlowLandingCases()
+    {
+        foreach (var route in Trulic.Compiler.Tests.Testing.AliasResultFlowCases.Routes)
+        foreach (var sourceType in new[] { "Integer", "Id", "UserId", "SubId" })
+        foreach (var op in new[] { "==", "!=" })
+        {
+            // A block cannot be written at a row equality; the semantic grid covers its AST route.
+            if (route == "block") continue;
+            yield return [route, sourceType, op];
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(FlowLandingCases))]
+    public void ResultFlowRoutes_LandValidValues(string route, string sourceType, string op)
+    {
+        var (target, expected, literal) = Trulic.Compiler.Tests.Testing.AliasResultFlowCases.Wrap(
+            route, "List<UserId>", "Other()", "Valid()", "Flag()", "[1]");
+        var source = $$"""
+            module FlowLanding
+            type Id: Integer check value > 0 rejects Bad("positive")
+            type UserId: Id check value < 100 rejects Bad("small")
+            type SubId: UserId check value < 10 rejects Bad("smaller")
+            enum Pick { A, B, C }
+            private pure Flag(): Boolean { return true; }
+            private pure Base(): List<{{sourceType}}> { return [1]; }
+            private pure Other(): List<{{sourceType}}> { return [1]; }
+            private pure Valid(): List<{{sourceType}}> { return [1]; }
+            pure Same(): {{target}}
+            verify "landing" { () {{op}} {{expected}} }
+            { return {{(op == "==" ? literal : literal.Replace("1", "2", StringComparison.Ordinal))}}; }
+            """;
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        Assert.Equal(new[] { ("landing", VerifyOutcome.Pass) },
+            CompileManifest(source).Select(entry => (entry.Block, Run(entry).Outcome)));
+    }
+
     public static IEnumerable<object[]> ConditionalExpectationCases()
     {
         foreach (var flag in new[] { false, true })

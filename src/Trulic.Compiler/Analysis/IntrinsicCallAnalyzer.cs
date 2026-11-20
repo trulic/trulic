@@ -413,6 +413,14 @@ public static class IntrinsicCallAnalyzer
         }
     }
 
+    /// <summary>Whether the intrinsic slot owner already refuses this call's arguments.</summary>
+    internal static bool RefusesArguments(BoundSite site, ModuleAnalysis analysis)
+    {
+        var diagnostics = new List<Diagnostic>();
+        CheckArgumentTypes(site, analysis, diagnostics);
+        return diagnostics.Count > 0;
+    }
+
     /// <summary>
     /// Judges the arguments of a call against the policy row keyed by the
     /// receiver's kind and the member (<see cref="IntrinsicCallSignatures.ArgumentsOf"/>).

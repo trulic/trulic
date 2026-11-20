@@ -63,6 +63,22 @@ public class ResultFlowTests
         }
     }
 
+    [Theory]
+    [InlineData("Some(value)")]
+    [InlineData("[value]")]
+    [InlineData("List.Repeat(value, 1)")]
+    [InlineData("[value].add(value)")]
+    [InlineData("[1].map(x => value)")]
+    public void UnbranchedBuilders_DefaultResultsPreserveTheirWholeValue(string source)
+    {
+        var value = TrulicParser.ParseExpression(source);
+        var result = Assert.Single(ResultFlow.Results(value));
+        Assert.Same(value, result.Node);
+        Assert.Equal("", result.Containers);
+        Assert.Null(result.Branch);
+        Assert.Equal("", result.Within);
+    }
+
     [Fact]
     public void UnbranchedValue_IsItsOwnResultWithoutContainersOrBranchMetadata()
     {

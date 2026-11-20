@@ -219,6 +219,9 @@ public static class AliasMixingAnalyzer
         public bool Compare(Side left, Side right, bool root = false, bool? siblingResults = null)
         {
             var onlySiblings = siblingResults ?? siblingsOnly;
+            if (landing && (left.Value is { } leftValue && analysis.Typed.HoleAt(leftValue) is not null
+                || right.Value is { } rightValue && analysis.Typed.HoleAt(rightValue) is not null))
+                return false;
             if (left.Alternatives is { } lefts)
             {
                 if (lefts.Any(result => result is not null && Compare(result, right, root, siblingResults: true))) return true;
@@ -406,7 +409,8 @@ public static class AliasMixingAnalyzer
         {
             SomeExpr => "`Some(…)`",
             ListExpr => "list literal",
-            _ => "`List.Repeat(…)`",
+            _ when ListBuilders.IsRepeat(form) => "`List.Repeat(…)`",
+            _ => "list value",
         };
         var because = $"because the {spelled} takes the type of the other operand";
 
@@ -484,25 +488,30 @@ public static class AliasMixingAnalyzer
             AstNode node, AstNode? builder, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
         {
             if (NumericNarrowingAnalyzer.IsConstant(node)) return null;
-            if (ResultFlow.Branches(node))
+            if (ResultFlow.Parts(node, includeUnbranchedBuilders: true) is { } parts)
             {
                 var typed = scope as TypedScope;
-                var operand = new ComparisonOperand(node, scope,
-                    new ExpressionTypes.SiteTypes(typed?.Types ?? new Dictionary<string, TypeRef>(), typed?.BoundTypes, typed?.Binders));
+                var sites = BoundSites.CollectUnder(node, scope, typed?.Types ?? new Dictionary<string, TypeRef>(),
+                    typed?.BoundTypes, analysis, candidate => parts.Any(part => ReferenceEquals(part.Node, candidate) || ReferenceEquals(part.SlotOwner, candidate)));
+                Side? Read(ResultFlow.Part part)
+                {
+                    if (part.SlotOwner is { } owner
+                        && sites.FirstOrDefault(site => ReferenceEquals(site.Node, owner)) is { Node: not null } ownerSite
+                        && IntrinsicCallAnalyzer.RefusesArguments(ownerSite, analysis)) return null;
+                    var site = sites.FirstOrDefault(site => ReferenceEquals(site.Node, part.Node));
+                    return site.Node is null ? null : Of(part.Node, part.Builder ?? builder, site.Scope, analysis);
+                }
+                if (parts.Count > 0 && parts[0].Containers.Length > 0
+                    && parts.All(part => part.Containers == parts[0].Containers))
+                    return new Side(null, parts[0].Containers.TrimEnd('/'), parts.Select(Read).ToList(), Built: true);
                 var whole = OperandType(node, scope, analysis);
                 var original = whole is null ? new Side(null, null, [], Built: false)
                     : Element(whole, analysis, new HashSet<BoundTypeIdentity>()) with { Builder = builder, Value = node };
-                return original with { Alternatives = operand.Results(analysis)
-                    .Select(result => Of(result.Node, builder, result.Scope, analysis)).ToList() };
-            }
-            switch (node)
-            {
-                case SomeExpr some:
-                    return new Side(null, "Option", [Of(some.Value, some, scope, analysis)], Built: true);
-                case ListExpr list:
-                    return new Side(null, "List", list.Elements.Select(e => Of(e, list, scope, analysis)).ToList(), Built: true);
-                case CallExpr { Target: QualifiedIdentifierExpr { Parts: ["List", "Repeat"] }, Arguments.Count: > 0 } repeat:
-                    return new Side(null, "List", [Of(repeat.Arguments[0], repeat, scope, analysis)], Built: true);
+                if (parts.Count == 0) return new Side(null, original.Head, [], Built: true);
+                var alternatives = parts.Select(part => part.Containers.Length == 0 ? Read(part)
+                    : new Side(null, part.Containers.TrimEnd('/'), [Read(part)], Built: true)).ToList();
+                return original with { Alternatives = alternatives,
+                    Head = original.Head ?? alternatives.FirstOrDefault(side => side?.Head is not null)?.Head };
             }
             var bound = OperandType(node, scope, analysis);
             if (bound is not null

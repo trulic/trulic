@@ -109,8 +109,10 @@
 1425-container-chain
 1425-container-raw
 1425-container-sibling
+1436-add-receiver-sibling-expectation
 1436-builder-slot-ownership
 1436-conditional-sibling-expectation
+1436-map-callback-sibling-expectation
 1436-sibling-alias-in-concrete-row
 1437-sibling-container-diagnostic
 592-bare-pattern-hidden-base-collision
