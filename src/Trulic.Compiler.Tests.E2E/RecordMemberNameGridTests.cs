@@ -383,9 +383,14 @@ public sealed class RecordMemberNameGridTests
     /// parameters in a block without capabilities, whatever else the block
     /// generates, and a function without parameters. With parameters, or for
     /// a transition that takes its state, the method is an overload and the
-    /// name is free. Where the block generates <c>Command</c>, the
-    /// transition's record hides the member anyway. Each cell is compiled
-    /// past analysis.
+    /// name is free: so is a generic block's entry, whose method carries the
+    /// declaring type's parameters, a block's entry that takes its
+    /// capabilities, and a contextual function that takes its capability.
+    /// Where the block generates <c>Command</c>, the transition's record
+    /// hides the member anyway. A refusal names the warning the host gives:
+    /// CS0114 where a method hides the virtual <c>ToString</c> or
+    /// <c>GetHashCode</c>, CS0108 otherwise. Each cell is compiled past
+    /// analysis.
     /// </summary>
     [Theory]
     [InlineData("overloaded creation", "GetType", "", "refused")]
@@ -407,6 +412,9 @@ public sealed class RecordMemberNameGridTests
     [InlineData("function", "MemberwiseClone", "", "refused")]
     [InlineData("function", "GetType", "(a: Integer)", "free")]
     [InlineData("function", "ToString", "(a: Integer)", "free")]
+    [InlineData("generic creation", "GetType", "", "free")]
+    [InlineData("capability creation", "GetType", "", "free")]
+    [InlineData("contextual function", "GetType", "", "free")]
     public void AMethodTakingNoArgument_IsRefusedWhereItHidesAMethodOfObject(
         string form, string name, string parameters, string outcome)
     {
@@ -422,6 +430,12 @@ public sealed class RecordMemberNameGridTests
         Assert.True(errors is [{ Code: "TRULIC2169" } only] && only.Message.Contains($"`{name}`", StringComparison.Ordinal),
             $"{form} {name}{parameters}: expected one TRULIC2169 naming it, got " + string.Join("; ", errors.Select(e => $"{e.Code} {e.Location.Line}: {e.Message}")));
         Assert.True(run.Failed.ContainsKey(1), $"{form} {name}{parameters}: refused, but its C# compiles past analysis");
+        if (form != "commands creation")
+        {
+            var warning = name is "ToString" or "GetHashCode" ? "CS0114" : "CS0108";
+            Assert.Contains($"({warning})", errors[0].Message, StringComparison.Ordinal);
+            Assert.StartsWith(warning, run.Failed[1], StringComparison.Ordinal);
+        }
     }
 
     private static string ParameterlessForm(string form, string n, string parameters) => form switch
@@ -437,6 +451,13 @@ public sealed class RecordMemberNameGridTests
             + "shape Door {\n  State: St\n  N: Integer\n\n  transitions on State {\n    Go\n      with { N: 1 }\n  }\n}\n",
         "commands creation" =>
             $"union St {{\n  Open\n  Shut\n\n  transitions {{\n    {n}{parameters}: init => Open\n    Go: Open => Shut\n  }}\n}}\n",
+        "generic creation" =>
+            $"union Box<T> {{\n  Empty\n  Full(V: T)\n\n  transitions {{\n    {n}{parameters}: init => Empty\n    Clear: Full => Empty\n  }}\n}}\n",
+        "capability creation" =>
+            "union St {\n  Open\n  Shut\n\n  transitions {\n    using [Moment]\n    Go: Open => Shut\n    Go(x: Integer): Open => Shut\n"
+            + $"    {n}{parameters}: init => Open\n  }}\n}}\n",
+        "contextual function" =>
+            $"contextual {n}(): Instant\n  using [Moment]\n  verify \"f\" {{\n    (Moment: \"2026-06-11T09:30:00Z\") == \"2026-06-11T09:30:00Z\"\n  }}\n{{\n  return Moment;\n}}\n",
         "function" =>
             $"pure {n}{(parameters.Length == 0 ? "()" : parameters)}: Integer\n  verify \"f\" {{\n    ({(parameters.Length == 0 ? "" : "1")}) == 1\n  }}\n{{\n  return 1;\n}}\n",
         _ => throw new ArgumentOutOfRangeException(nameof(form), form, null),
