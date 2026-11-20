@@ -159,10 +159,10 @@ public class LandingGateReadingTests
           }
         {
           return match k {
-            0 when i >= 0 => WireId(i).Value
+            0 when i >= 0 => WireId(i.Value).Value
             0 => WireId(0 - i).Value
-            _ when k > 0 => WireId(k).Value
-            _ => WireId(i).Value
+            _ when k > 0 => WireId(k.Value).Value
+            _ => WireId(i.Value).Value
           };
         }
 
@@ -177,10 +177,10 @@ public class LandingGateReadingTests
         {
           return table (k, j) {
             (< 0, _) => WireId(0 - k).Value
-            (<= 5, >= 0) => WireId(j).Value
-            (> 100, _) => WireId(k).Value
+            (<= 5, >= 0) => WireId(j.Value).Value
+            (> 100, _) => WireId(k.Value).Value
             (>= 50, < 0) => WireId(k + j).Value
-            (_, _) => WireId(k).Value
+            (_, _) => WireId(k.Value).Value
           };
         }
 
@@ -188,8 +188,8 @@ public class LandingGateReadingTests
           verify "rows" { ("a", 1) == 3 }
         {
           return match s {
-            "a" when i >= 0 => WireId(i).Value + WireId(i + 1).Value
-            "b" => WireId(i).Value
+            "a" when i >= 0 => WireId(i.Value).Value + WireId(i + 1).Value
+            "b" => WireId(i.Value).Value
             _ => 0
           };
         }
@@ -410,7 +410,7 @@ public class LandingGateReadingTests
     [InlineData("Rows", 128, 22)]
     // A string pattern with a `when`, read twice in one arm.
     [InlineData("Spelled", 136, 31)]
-    [InlineData("Spelled", 136, 49)]
+    [InlineData("Spelled", 136, 55)]
     // A comparison of a Decimal subject with a whole number.
     [InlineData("DecimalArms", 147, 10)]
     // An earlier landing with two checks states both.
@@ -430,11 +430,11 @@ public class LandingGateReadingTests
 
     [Theory]
     // The last arm: `k` is neither 0 nor positive, and nothing bounds `i`.
-    [InlineData("Arms", 110, 17, "`i` may not be a valid WireId: Z3 found it can be -1, which fails `value >= 0` (WireId.OutOfRange).")]
+    [InlineData("Arms", 110, 17, "`i.Value` may not be a valid WireId: Z3 found that for i = -1 it is -1, which fails `value >= 0` (WireId.OutOfRange).")]
     // `k` is in 50..100 and `j` is negative, so the sum can be -1.
     [InlineData("Rows", 127, 28, "`k + j` may not be a valid WireId: Z3 found that for j = -51, k = 50 it is -1, which fails `value >= 0` (WireId.OutOfRange).")]
     // The `"b"` arm has no `when`.
-    [InlineData("Spelled", 137, 19, "`i` may not be a valid WireId: Z3 found it can be -1, which fails `value >= 0` (WireId.OutOfRange).")]
+    [InlineData("Spelled", 137, 19, "`i.Value` may not be a valid WireId: Z3 found that for i = -1 it is -1, which fails `value >= 0` (WireId.OutOfRange).")]
     // Both checks are owed; the first one the value fails is named.
     [InlineData("Share", 171, 16, "`i` may not be a valid Pct: Z3 found it can be -1, which fails `value >= 0` (Pct.Low).")]
     // The clause carries `Low`, so only `High` is owed, read where `Low` passed.

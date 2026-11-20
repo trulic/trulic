@@ -1,0 +1,11 @@
+module Probe
+type UserId: Integer
+type OrderId: Integer
+type RoomId: Integer
+type FloorId: Integer
+pure Build(o: OrderId, u: UserId, r: RoomId, f: FloorId): Integer
+verify "mixed" { (1, 2, 3, 4) == 2 }
+{
+    let entries = Map<Integer, Integer> { (o): r, (u): f };
+    return entries.Length;
+}

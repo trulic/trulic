@@ -324,3 +324,7 @@
 + probe:1436-fixed-add-map-join	Error TRULIC2093 7:77 # #1436: sibling results have no join; the later result owns the refusal
 + probe:1436-mapped-base-equality	Error TRULIC2094 3:56 # #1436: captured regression probe keeps the ordinary alias/base equality diagnostic
 + probe:1452-event-payload	Error TRULIC2147 7:38 # #1452: the typed landing owner refuses the sibling value
++ probe:1436-generic-evidence-after-base	Error TRULIC2093 8:42 # every original generic argument participates in sibling inference, including those after a base binding (#1436)
++ probe:1436-map-key-and-value-joins	Error TRULIC2093 9:52 # the new probe refuses its sibling key join (#1436)
++ probe:1436-map-key-and-value-joins	Error TRULIC2093 9:56 # the same probe independently refuses its sibling value join (#1436)
++ probe:1452-alias-constructor	Error TRULIC2147 6:17 # the constructed alias judges the original argument before its base conversion (#1452)

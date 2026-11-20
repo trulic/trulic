@@ -2405,7 +2405,8 @@ Equal types, raw or base values, and aliases on one chain can land. A narrowing
 runs the target alias's checks. Two sibling aliases cannot land at each other,
 including inside List, Option, Map keys and values, either Result arm, and
 nested containers. This applies to concrete expected values, fields, case
-payloads, call arguments, row inputs, `rejects`/`emits` payloads and function bodies.
+payloads, alias constructors, call arguments, row inputs, `rejects`/`emits`
+payloads and function bodies.
 
 An inference merge with two sibling results has no common type and reports
 TRULIC2093 at the branch or element expression. The same rule applies to

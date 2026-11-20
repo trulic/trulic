@@ -2005,21 +2005,22 @@ internal sealed class ModuleAnalysis
     /// <paramref name="declaration"/> that <paramref name="pattern"/> mentions
     /// to the matching part of <paramref name="actual"/>: a payload field
     /// <c>Items: List&lt;T&gt;</c> given a <c>List&lt;Integer&gt;</c> binds
-    /// <c>T</c> to <c>Integer</c>. The first binding of a parameter stands; the
-    /// slot rules judge the payload against it (#1241, D2).
+    /// <c>T</c> to <c>Integer</c>. The first binding instantiates the parameter;
+    /// every original binding participates in the sibling judgment.
     /// </summary>
     internal static void BindTypeParameters(
-        BoundType pattern, BoundType actual, string module, string declaration, Dictionary<string, BoundType> bindings,
+        BoundType pattern, BoundType actual, string module, string declaration, Dictionary<string, List<BoundType>> bindings,
         Action<BoundType, BoundType>? repeated = null)
     {
         if (pattern.Identity is BoundTypeIdentity.TypeParameter parameter
             && string.Equals(parameter.ModuleName, module, StringComparison.Ordinal)
             && string.Equals(parameter.DeclarationName, declaration, StringComparison.Ordinal))
         {
-            if (bindings.TryGetValue(parameter.Name, out var earlier))
+            if (!bindings.TryGetValue(parameter.Name, out var evidence))
+                bindings[parameter.Name] = evidence = [];
+            foreach (var earlier in evidence)
                 repeated?.Invoke(earlier, actual);
-            else
-                bindings[parameter.Name] = actual;
+            evidence.Add(actual);
             return;
         }
         if (pattern.TypeArguments.Count == 0

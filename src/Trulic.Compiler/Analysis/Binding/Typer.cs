@@ -1586,7 +1586,7 @@ internal sealed partial class Typer
 
         /// <summary>Whether a name's type is missing because its binding's is:
         /// the binding is the cause.</summary>
-        private bool Follows(AstNode node) => _typed.SymbolOf(node) switch
+        private bool Follows(AstNode node) => _typed.HasSiblingRefusalBelow(node, _analysis) || (_typed.SymbolOf(node) switch
         {
             Symbol.Let let => _holeNodes.Contains(let.Statement.Value) || _holeNodes.Contains(let.Statement),
             Symbol.ArmBinder binder => _holeNodes.Contains(binder.Binder) || _followers.Contains(binder.Binder),
@@ -1599,7 +1599,7 @@ internal sealed partial class Typer
             Symbol.Field { Name: var field } => _current is { } fieldSite
                 && fieldSite.Types.TryGetValue(field, out var fieldType) && _analysis.BindType(fieldType) is null,
             _ => false,
-        };
+        });
 
         /// <summary>Whether a bare name stands for a type where a value goes.</summary>
         private bool NamesAType(AstNode node) =>
@@ -1768,7 +1768,8 @@ internal sealed partial class Typer
             }
         }
 
-        private BoundType? Value(AstNode node, ImmutableDictionary<string, Symbol> env, BoundType? expected)
+        private BoundType? Value(AstNode node, ImmutableDictionary<string, Symbol> env, BoundType? expected,
+            BoundType? constructedAlias = null)
         {
             if (node is Block or LetStatement or ReturnStatement or RejectStatement or EmitStatement
                 or IfStatement or ExprStatement)
@@ -1859,6 +1860,9 @@ internal sealed partial class Typer
                 }
                 if (RefuseSiblingMerge(node))
                     type = null;
+                if (_typed.LetReadBy(node) is { } binding && _typed.TypeOf(binding) is null
+                    && _typed.HasSiblingRefusalBelow(binding.Value, _analysis))
+                    type = null;
                 // A guarded `Option` read where its payload is wanted is the
                 // payload (#1360).
                 // A later round reads the read's recorded type, which is
@@ -1902,8 +1906,12 @@ internal sealed partial class Typer
                 }
                 else if (type is not null && expected is not null && AmbiguousCase(type, expected) is { } ambiguous)
                     Hole(node, ambiguous, DiagnosticCodes.AmbiguousUnionCase);
-                else if (type is not null && expected is not null && SiblingSlotMisfit(type, expected, node) is { } sibling)
+                else if (type is not null && (constructedAlias ?? expected) is { } landing
+                    && SiblingSlotMisfit(type, landing, node, constructedAlias is not null) is { } sibling)
+                {
                     Hole(node, sibling.Message, sibling.Code);
+                    if (constructedAlias is not null) _typed.RecordMisfit(node, constructedAlias);
+                }
                 else if (type is not null && expected is not null && ScalarSlotMisfit(type, expected, node) is { } misfit)
                     Hole(node, misfit.Message, misfit.Code);
                 else if (type is not null && expected is not null && DeclaredSlotMisfit(type, expected, node) is { } declared)
@@ -2102,7 +2110,7 @@ internal sealed partial class Typer
         {
             var start = _holes.Count;
             Children(construct, env, null, expected);
-            var bindings = new Dictionary<string, BoundType>(StringComparer.Ordinal);
+            var bindings = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
             var fields = _analysis.ConstructFields(construct.Type);
             foreach (var assignment in construct.Assignments)
             {
@@ -2116,7 +2124,7 @@ internal sealed partial class Typer
             }
             // A field walked against its declared type types a hole as the
             // parameter itself (`None` at `Option<T>`), which pins nothing.
-            foreach (var parameter in bindings.Where(binding => MentionsAParameter(binding.Value)).Select(binding => binding.Key).ToList())
+            foreach (var parameter in bindings.Where(binding => MentionsAParameter(binding.Value[0])).Select(binding => binding.Key).ToList())
                 bindings.Remove(parameter);
             for (var i = start; i < _holes.Count; i++)
                 _followers.Add(_holes[i].Node);
@@ -2124,7 +2132,7 @@ internal sealed partial class Typer
             if (generic.Parameters.All(bindings.ContainsKey))
             {
                 var instance = _analysis.Relocate(
-                    generic.Owner with { TypeArguments = [.. generic.Parameters.Select(parameter => bindings[parameter])] },
+                    generic.Owner with { TypeArguments = [.. generic.Parameters.Select(parameter => bindings[parameter][0])] },
                     construct.Location);
                 Children(construct, env, instance, expected);
                 return instance;
@@ -2240,14 +2248,14 @@ internal sealed partial class Typer
             {
                 var start = _holes.Count;
                 BraceVariantFields(construct, env, payload, null);
-                var bindings = new Dictionary<string, BoundType>(StringComparer.Ordinal);
+                var bindings = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
                 foreach (var assignment in construct.Assignments)
                     if (assignment.Path.Count == 1
                         && payload?.FirstOrDefault(field => field.Name == assignment.Path[0]) is { } field
                         && _analysis.BindType(field.Type) is { } fieldType
                         && _typed.TypeOf(assignment.Value) is { } value)
                         if (!BindEvidence(fieldType, value, module, union, bindings, assignment.Value)) return null;
-                foreach (var parameter in bindings.Where(binding => MentionsAParameter(binding.Value)).Select(binding => binding.Key).ToList())
+                foreach (var parameter in bindings.Where(binding => MentionsAParameter(binding.Value[0])).Select(binding => binding.Key).ToList())
                     bindings.Remove(parameter);
                 for (var i = start; i < _holes.Count; i++)
                     _followers.Add(_holes[i].Node);
@@ -2263,7 +2271,7 @@ internal sealed partial class Typer
                     _typed.RecordType(construct.Type, null);
                     return null;
                 }
-                instance = owner with { TypeArguments = [.. parameters.Select(parameter => bindings[parameter])] };
+                instance = owner with { TypeArguments = [.. parameters.Select(parameter => bindings[parameter][0])] };
             }
             instance = _analysis.Relocate(instance, construct.Location);
             BraceVariantFields(construct, env, payload, instance);
@@ -2348,7 +2356,7 @@ internal sealed partial class Typer
             if (expected is not null && _analysis.ResolveBaseType(expected)?.Base is { } slot
                 && slot.Identity == owner.Identity && slot.TypeArguments.Count == parameters.Count)
                 return _analysis.Relocate(slot, node.Location);
-            var bindings = new Dictionary<string, BoundType>(StringComparer.Ordinal);
+            var bindings = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
             if (node is CallExpr call
                 && _analysis.VariantDomainOf(owner, typer.InjectionScope)?.PayloadOf(variant.Name) is { } fields)
             {
@@ -2358,7 +2366,7 @@ internal sealed partial class Typer
             }
             if (parameters.All(bindings.ContainsKey))
                 return _analysis.Relocate(
-                    owner with { TypeArguments = [.. parameters.Select(parameter => bindings[parameter])] }, node.Location);
+                    owner with { TypeArguments = [.. parameters.Select(parameter => bindings[parameter][0])] }, node.Location);
             var missing = parameters.Where(parameter => !bindings.ContainsKey(parameter)).ToList();
             var written = TrulicExpressionFormatter.Format(node is CallExpr { Target: var target } ? target : node);
             _unpinnedVariants[node] =
@@ -2974,13 +2982,15 @@ internal sealed partial class Typer
         private BoundType? ElementJoin(ListExpr list) => Results(list.Elements, list);
 
         private bool BindEvidence(BoundType pattern, BoundType actual, string module, string declaration,
-            Dictionary<string, BoundType> bindings, AstNode at)
+            Dictionary<string, List<BoundType>> bindings, AstNode at)
         {
             var agrees = true;
             ModuleAnalysis.BindTypeParameters(pattern, actual, module, declaration, bindings, (earlier, other) =>
             {
-                if (SiblingJoin([(at, earlier), (at, other)], _analysis) is not { } refusal) return;
+                var results = new List<(AstNode Leaf, BoundType Type)> { (at, earlier), (at, other) };
+                if (!agrees || SiblingJoin(results, _analysis) is not { } refusal) return;
                 Hole(at, SiblingJoinMessage(refusal.Pair), DiagnosticCodes.DistinctAliasMixing);
+                _typed.RecordJoin(at, new BranchJoin(false, null, false, results) { RefusedSiblings = true }, null);
                 agrees = false;
             });
             return agrees;
@@ -3000,6 +3010,7 @@ internal sealed partial class Typer
                     when CalledMember(call.Target) == "fold" => [[seed, step.Body]],
                 _ => [],
             };
+            var refused = false;
             foreach (var group in groups)
             {
                 var results = group.SelectMany(ResultFlow.Leaves)
@@ -3022,13 +3033,14 @@ internal sealed partial class Typer
                         Retract(index, index + 1);
                 }
                 Hole(refusal.Other, SiblingJoinMessage(refusal.Pair), DiagnosticCodes.DistinctAliasMixing);
-                Hole(node, null);
-                _typed.RecordJoin(node, new BranchJoin(false, null, false, results) { RefusedSiblings = true },
-                    new BranchDisagreement(node, refusal.Other, refusal.Pair.Value, refusal.Pair.Slot,
-                        ConversionLattice.Judge(refusal.Pair.Value, refusal.Pair.Slot, _analysis)));
-                return true;
+                if (!refused)
+                    _typed.RecordJoin(node, new BranchJoin(false, null, false, results) { RefusedSiblings = true },
+                        new BranchDisagreement(node, refusal.Other, refusal.Pair.Value, refusal.Pair.Slot,
+                            ConversionLattice.Judge(refusal.Pair.Value, refusal.Pair.Slot, _analysis)));
+                refused = true;
             }
-            return false;
+            if (refused) Hole(node, null);
+            return refused;
         }
 
         private void Children(AstNode node, ImmutableDictionary<string, Symbol> env, BoundType? type, BoundType? expected)
@@ -3064,6 +3076,7 @@ internal sealed partial class Typer
                     if (_typed.SymbolOf(call.Target) is Symbol.Declaration called)
                         _typed.RecordSymbol(call, called);
                     var slots = CallSlots(call, expected);
+                    var alias = _analysis.AliasCall(call.Target, _current?.Binders);
                     if (CalledFunction(call) is not null)
                         foreach (var argument in call.Arguments) _functionArguments.Add(argument);
                     var intrinsic = IntrinsicMember(call.Target);
@@ -3130,7 +3143,7 @@ internal sealed partial class Typer
                         // (`ExpressionEmitter.IsFoldSeededAtItsSlot`).
                         if (i == seedIndex && !NumericNarrowingAnalyzer.SeedTakesTheSlot(call.Arguments[i]))
                             _typed.RecordOwnTypeSeed(call.Arguments[i]);
-                        Value(call.Arguments[i], env, slot);
+                        Value(call.Arguments[i], env, slot, i == 0 ? alias?.AliasType : null);
                     }
                     return;
                 }
@@ -3372,9 +3385,9 @@ internal sealed partial class Typer
                 .Select(a => (BoundTypeIdentity.TypeParameter)a.Identity)
                 .ToList();
             var (module, declaration) = (parameters[0].ModuleName, parameters[0].DeclarationName);
-            var bindings = new Dictionary<string, BoundType>(StringComparer.Ordinal);
+            var bindings = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
             BoundType? Instance() => parameters.All(p => bindings.ContainsKey(p.Name))
-                ? generic with { TypeArguments = [.. parameters.Select(p => bindings[p.Name])] }
+                ? generic with { TypeArguments = [.. parameters.Select(p => bindings[p.Name][0])] }
                 : null;
 
             AstNode? receiver = null;
@@ -4361,13 +4374,14 @@ internal sealed partial class Typer
         /// that reports it first in the root stays its owner
         /// (<see cref="TypedModule.DiagnosticsBeside"/>).
         /// </summary>
-        private (string Code, string Message)? SiblingSlotMisfit(BoundType type, BoundType slot, AstNode node)
+        private (string Code, string Message)? SiblingSlotMisfit(BoundType type, BoundType slot, AstNode node,
+            bool aliasConstructor = false)
         {
             if (_typed.IsOperand(node) || typer._equalityComparisons.Contains(node)
                 || node is SomeExpr or IfExpr or MatchExpr or TableExpr or Block || ListBuilders.Builds(node)
                 || ConversionLattice.Siblings(type, slot, _analysis) is not { } pair)
                 return null;
-            if (!_functionArguments.Contains(node)
+            if (!aliasConstructor && !_functionArguments.Contains(node)
                 && _analysis.ResolveBaseType(type)?.Base is { TypeArguments.Count: 0 } sourceBase
                 && _analysis.ResolveBaseType(slot)?.Base is { TypeArguments.Count: 0 } targetBase
                 && ConversionLattice.IsNumeric(sourceBase.Type.Name) && ConversionLattice.IsNumeric(targetBase.Type.Name)

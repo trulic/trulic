@@ -36,6 +36,11 @@ internal static class MemberSurfaceAnalyzer
                     site, module, symbols, analysis, emitContext, temporalMembers,
                     builtInNamesOwnedInCSharp, importedTypesByQualifier);
                 if (refusal is null) continue;
+                var receiver = ReceiverRoot(site.Node);
+                var binding = analysis.Typed.LetReadBy(receiver);
+                if (analysis.Typed.TypeOf(binding ?? receiver) is null
+                    && analysis.Typed.HasSiblingRefusalBelow(receiver, analysis))
+                    continue;
                 // A member read off a value member written as a call, or off
                 // an old spelling (`xs.head().Value`), follows the spelling
                 // rule's report, which is the one mistake (#1249).

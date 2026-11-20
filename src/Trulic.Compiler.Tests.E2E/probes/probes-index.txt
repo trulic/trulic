@@ -120,10 +120,13 @@
 1436-conditional-sibling-expectation
 1436-filtered-map-join
 1436-fixed-add-map-join
+1436-generic-evidence-after-base
 1436-map-callback-sibling-expectation
+1436-map-key-and-value-joins
 1436-mapped-base-equality
 1436-sibling-alias-in-concrete-row
 1437-sibling-container-diagnostic
+1452-alias-constructor
 1452-body-call
 1452-body-record
 1452-call-argument

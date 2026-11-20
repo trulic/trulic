@@ -147,12 +147,24 @@ internal sealed class TypedModule
     /// typed it.</summary>
     internal Hole? HoleAt(AstNode node) => _holeNodes.TryGetValue(node, out var hole) ? hole : null;
 
+    internal LetStatement? LetReadBy(AstNode node) =>
+        (SymbolOf(node) as Symbol.Let
+            ?? (node is QualifiedIdentifierExpr path ? PathHeadSymbolOf(path) as Symbol.Let : null))?.Statement;
+
     internal bool HasSiblingRefusalBelow(AstNode node, ModuleAnalysis analysis) =>
-        JoinAt(node)?.RefusedSiblings == true
+        HasSiblingRefusalBelow(node, analysis, new HashSet<AstNode>(ByReference.Instance));
+
+    private bool HasSiblingRefusalBelow(AstNode node, ModuleAnalysis analysis, HashSet<AstNode> seen)
+    {
+        if (!seen.Add(node)) return false;
+        var binding = LetReadBy(node);
+        return JoinAt(node)?.RefusedSiblings == true
         || HoleAt(node) is not null && TypeOf(node) is { } source
             && (MisfitSlotAt(node) ?? SlotAt(node)) is { } slot
             && ConversionLattice.Siblings(source, slot, analysis) is not null
-        || AstWalk.EvaluatedChildren(node).Any(child => HasSiblingRefusalBelow(child, analysis));
+        || binding is not null && HasSiblingRefusalBelow(binding.Value, analysis, seen)
+        || AstWalk.EvaluatedChildren(node).Any(child => HasSiblingRefusalBelow(child, analysis, seen));
+    }
 
     internal bool HasChildSiblingRefusal(AstNode node, ModuleAnalysis analysis) =>
         AstWalk.EvaluatedChildren(node).Any(child => HasSiblingRefusalBelow(child, analysis));

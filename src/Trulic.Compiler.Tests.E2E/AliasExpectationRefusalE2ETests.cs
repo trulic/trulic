@@ -61,6 +61,86 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class AliasExpectationRefusalE2ETests
 {
+    [Theory]
+    [InlineData("bou")]
+    [InlineData("buo")]
+    [InlineData("obu")]
+    [InlineData("oub")]
+    [InlineData("ubo")]
+    [InlineData("uob")]
+    public void GenericEvidence_KeepsBaseAndSameChainLandingsInEveryOrder(string order)
+    {
+        var values = order.Select(item => item switch { 'b' => "1", 'o' => "Wide()", _ => "Narrow()" }).ToArray();
+        var source = "module GenericLanding\ntype Id: Integer check value > 0 rejects Bad(\"positive\")\n"
+            + "type UserId: Id check value < 100 rejects Bad(\"small\")\nshape Triple<T> { A: T, B: T, C: T }\n"
+            + "private pure Wide(): Id { return 1; }\nprivate pure Narrow(): UserId { return 1; }\n"
+            + $"pure Same(): Integer verify \"landing\" {{ () == 1 }} "
+            + $"{{ let x = Triple {{ A: {values[0]}, B: {values[1]}, C: {values[2]} }}; return 1; }}";
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        Assert.Equal(new[] { ("landing", VerifyOutcome.Pass) },
+            CompileManifest(source).Select(entry => (entry.Block, Run(entry).Outcome)));
+    }
+
+    public static IEnumerable<object[]> ConstructorLandingCases()
+    {
+        foreach (var shape in new[] { "{0}", "List<{0}>", "Option<{0}>", "Map<{0}, String>",
+                     "Map<String, {0}>", "List<Option<{0}>>", "Option<Map<String, List<{0}>>>" })
+        foreach (var source in new[] { "raw", "Integer", "Id", "UserId", "SubId" })
+            yield return [shape, source];
+    }
+
+    [Theory]
+    [MemberData(nameof(ConstructorLandingCases))]
+    public void AliasConstructors_KeepValidatingRawBaseAndChainLandings(string shape, string sourceType)
+    {
+        string Type(string element) => string.Format(System.Globalization.CultureInfo.InvariantCulture, shape, element);
+        var literal = shape switch
+        {
+            "{0}" => "1",
+            "Option<{0}>" => "Some(1)",
+            "Map<{0}, String>" => "Map { 1: \"one\" }",
+            "Map<String, {0}>" => "Map { \"one\": 1 }",
+            "List<Option<{0}>>" => "[Some(1)]",
+            "Option<Map<String, List<{0}>>>" => "Some(Map { \"one\": [1] })",
+            _ => "[1]",
+        };
+        var constructor = shape == "{0}" ? "UserId" : "Landing";
+        var source = "module ConstructorLanding\ntype Id: Integer check value > 0 rejects Bad(\"positive\")\n"
+            + "type UserId: Id check value < 100 rejects Bad(\"small\")\ntype SubId: UserId check value < 10 rejects Bad(\"smaller\")\n"
+            + (shape == "{0}" ? "" : $"type Landing: {Type("UserId")}\n")
+            + $"private pure Base(): {Type(sourceType == "raw" ? "Integer" : sourceType)} {{ return {literal}; }}\n"
+            + $"pure Same(): {constructor} verify \"landing\" {{ () == {literal} }} "
+            + $"{{ return {constructor}({(sourceType == "raw" ? literal : "Base()")}); }}";
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        Assert.Equal(new[] { ("landing", VerifyOutcome.Pass) },
+            CompileManifest(source).Select(entry => (entry.Block, Run(entry).Outcome)));
+    }
+
+    [Theory]
+    [InlineData("20")]
+    [InlineData("Base()")]
+    [InlineData("Wide()")]
+    public void AnAuthoredAliasConstructor_StillRunsItsNarrowingCheck(string argument)
+    {
+        var source = "module ConstructorCheck\ntype Id: Integer check value > 0 rejects Bad(\"positive\")\n"
+            + "type UserId: Id check value < 10 rejects Bad(\"small\")\n"
+            + "private pure Base(): Integer { return 20; }\nprivate pure Wide(): Id { return 20; }\n"
+            + $"pure Same(): UserId verify \"check\" {{ () == UserId({argument}) }} {{ return 1; }}";
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        Assert.Equal(new[] { ("check", VerifyOutcome.Unverified) },
+            CompileManifest(source).Select(entry => (entry.Block, Run(entry).Outcome)));
+    }
+
+    [Fact]
+    public void AnExplicitlyUnwrappedSibling_CanEnterAnAliasConstructor()
+    {
+        const string source = "module ExplicitConstructor\ntype UserId: Integer\ntype OrderId: Integer\n"
+            + "pure Same(o: OrderId): UserId verify \"explicit\" { (1) == 1 } { return UserId(o.Value); }";
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        Assert.Equal(new[] { ("explicit", VerifyOutcome.Pass) },
+            CompileManifest(source).Select(entry => (entry.Block, Run(entry).Outcome)));
+    }
+
     public static IEnumerable<object[]> FlowLandingCases()
     {
         foreach (var route in Trulic.Compiler.Tests.Testing.AliasResultFlowCases.Routes)
