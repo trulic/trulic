@@ -102,7 +102,8 @@ internal static class CrossModuleGraph
                 if (TransitionRejections.FactChannelPayload(group, analysis.Typed) is { } payload)
                 {
                     var bound = TransitionRejections.ReadsAValue(payload, analysis.Typed) ? analysis.Typed.TypeOf(payload)
-                        : RejectionForms.Resolve(payload) is { Owner: { } owner }
+                        : RejectionForms.Resolve(payload) is { Owner: { } owner } form
+                            && RejectionForms.WrittenOwner(form, analysis.RejectionScope) is not null
                             ? analysis.VisibleTypeHead(TypeRef.Simple(owner, payload.Location)) : null;
                     if (bound is not null && TransitionRejections.FactError(group, analysis) is not null)
                         AddBound(analysis.ResolveBaseType(bound)?.Base ?? bound);
