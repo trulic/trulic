@@ -8829,9 +8829,12 @@ verify "Order Submission" {
   qualifier. A bare case takes the one visible union that declares it (§3.5.1), so
   each spelling compares against the same case (`EmittedCaseRowGridTests`). When two
   visible unions declare it, the bare case is **TRULIC2157**; qualify it. A function
-  named like a case outranks it, so `emits [Seen(1)]` calls the function; the run
-  compares no called value, and the row is unverified, as it is for a value of no
-  event union
+  named like a case outranks it, so `emits [Seen(1)]` calls the function
+- **Unverified Values**: an event union is a union some function `emit`s. An `emits`
+  value that names no case of an event union (`emits [1]`, a record, or a case of a
+  union nothing emits), or a call of a function, gives the run nothing to compare: the
+  row is unverified, and its reason says which. An unverified row fails the build
+  under the default `verify.failOn`
 - **Partial Matching**: Omit properties you don't need to verify. An expectation
   states which fields must match, so it owes no field it does not name — the
   rule §3.5.1 states and a `rejects` payload follows too (§6.1.3). Each field it

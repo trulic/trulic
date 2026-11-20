@@ -6,11 +6,13 @@ namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
 /// The event a row's <c>emits [...]</c> list expects, crossed by how its case
-/// is spelled, how its payload is written and which row carries it (#1374).
-/// The manifest names each event's case from the typed table, so a bare, a
-/// qualified, an aliased and an import-qualified spelling compare against one
-/// record. A bare or aliased case reached the host as CS0246 or CS0426 before,
-/// and a positional payload compiled with no check on the case or the payload.
+/// is spelled, how its payload is written, which row carries it and the shape
+/// of its union (#1374). The manifest names each event's case from the typed
+/// table, so a bare, a qualified, an aliased and an import-qualified spelling
+/// compare against one record; a union with a type case is unwrapped to its
+/// case first. A bare or aliased case reached the host as CS0246 or CS0426
+/// before, a positional payload compiled with no check on the case or the
+/// payload, and every case of a union with a type case reached it as CS8121.
 /// <para>
 /// A legal cell compiles and runs three rows: the expectation that matches,
 /// which passes, and one naming another case and one stating another value,
@@ -20,7 +22,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <c>emits</c> list, so each transition cell is a parse error.
 /// </para>
 /// <para>
-/// <b>The three axes are hand-kept.</b> Nothing derives the spellings, so a
+/// <b>The four axes are hand-kept.</b> Nothing derives the spellings, so a
 /// spelling the language adds is not crossed until an axis names it.
 /// </para>
 /// </summary>
@@ -40,25 +42,32 @@ public class EmittedCaseRowGridTests
     [AxisWithNoOwner("the declarations whose verify rows could carry an `emits` list")]
     public enum RowKind { Function, Transition }
 
-    public static TheoryData<Form, Payload, RowKind> Cells()
+    [AxisWithNoOwner(
+        "the two shapes a union's generated code takes (§3.5): inline cases only, whose case "
+        + "records are the union's subtypes, and inline cases beside a type case, where a "
+        + "struct wraps each case's record")]
+    public enum UnionShape { InlineOnly, WithATypeCase }
+
+    public static TheoryData<Form, Payload, RowKind, UnionShape> Cells()
     {
-        var data = new TheoryData<Form, Payload, RowKind>();
+        var data = new TheoryData<Form, Payload, RowKind, UnionShape>();
         foreach (var form in Enum.GetValues<Form>())
             foreach (var payload in Enum.GetValues<Payload>())
                 foreach (var row in Enum.GetValues<RowKind>())
-                    data.Add(form, payload, row);
+                    foreach (var shape in Enum.GetValues<UnionShape>())
+                        data.Add(form, payload, row, shape);
         return data;
     }
 
     [Fact]
     public void TheGrid_HasEveryCell() =>
-        Assert.Equal(4 * 5 * 2, Cells().Count);
+        Assert.Equal(4 * 5 * 2 * 2, Cells().Count);
 
     [Theory]
     [MemberData(nameof(Cells))]
-    public void ACell_HasItsExactOutcome(Form form, Payload payload, RowKind row)
+    public void ACell_HasItsExactOutcome(Form form, Payload payload, RowKind row, UnionShape shape)
     {
-        var sources = Sources(form, payload, row);
+        var sources = Sources(form, payload, row, shape);
 
         if (row == RowKind.Transition)
         {
@@ -128,18 +137,19 @@ public class EmittedCaseRowGridTests
 
     /// <summary>
     /// Analysis accepts a value of no event union in an <c>emits</c> list,
-    /// and the manifest names no case for it, so the row is unverified. A
-    /// literal or a record passed on the event count alone before, and a case
-    /// of a union no run emits stopped in the host (CS8121).
+    /// and the manifest has no case to compare it with, so the row is
+    /// unverified with the reason: no case at all, or a case of a union no
+    /// function emits. A literal or a record passed on the event count alone
+    /// before, and a case of a union no run emits stopped in the host (CS8121).
     /// </summary>
     [Theory]
-    [InlineData("1")]
-    [InlineData("\"x\"")]
-    [InlineData("S { N: 1 }")]
-    [InlineData("Audit.Logged { N: 1 }")]
-    [InlineData("Audit.Logged(1)")]
-    [InlineData("Logged { N: 1 }")]
-    public void AValueOfNoEventUnion_LeavesTheRowUnverified(string expectation)
+    [InlineData("1", "names no case")]
+    [InlineData("\"x\"", "names no case")]
+    [InlineData("S { N: 1 }", "names no case")]
+    [InlineData("Audit.Logged { N: 1 }", AuditReason)]
+    [InlineData("Audit.Logged(1)", AuditReason)]
+    [InlineData("Logged { N: 1 }", AuditReason)]
+    public void AValueOfNoEventUnion_LeavesTheRowUnverified(string expectation, string reason)
     {
         var outcomes = ListSlotElementGridTests.RunRows([$$"""
             module Grid.NotAnEvent
@@ -170,9 +180,11 @@ public class EmittedCaseRowGridTests
             }
             """], withActual: false, fullNames: true);
         Assert.Equal(
-            ["Emit_cell: Unverified the `emits` expectation 1 names no case"],
+            [$"Emit_cell: Unverified the `emits` expectation 1 {reason}"],
             outcomes.Where(outcome => outcome.StartsWith("Emit_cell", StringComparison.Ordinal)));
     }
+
+    private const string AuditReason = "names a case of 'Audit', which no function emits";
 
     /// <summary>
     /// A function of a case's name outranks the bare case, so
@@ -220,7 +232,8 @@ public class EmittedCaseRowGridTests
             : [$"module Grid.Named\n\n{Library}\n\n{emitter}\n"];
         var outcomes = ListSlotElementGridTests.RunRows(sources, withActual: false, fullNames: true);
         Assert.Equal(
-            ["Emit_cell: Unverified the `emits` expectation 1 names no case"],
+            ["Emit_cell: Unverified the `emits` expectation 1 calls the function 'Seen', "
+             + "whose value the run does not compare with an event"],
             outcomes.Where(outcome => outcome.StartsWith("Emit_cell", StringComparison.Ordinal)));
     }
 
@@ -277,7 +290,7 @@ public class EmittedCaseRowGridTests
         _ => $"{Owner(form)}{caseName}",
     };
 
-    private static string[] Sources(Form form, Payload payload, RowKind row)
+    private static string[] Sources(Form form, Payload payload, RowKind row, UnionShape shape)
     {
         const string At = "2026-03-01T00:00:00Z";
         const string Later = "2026-03-02T00:00:00Z";
@@ -290,9 +303,9 @@ public class EmittedCaseRowGridTests
         if (payload is Payload.Named or Payload.Positional)
             expectations.Add(Event(form, payload, matching, Later));
 
-        const string Union = """
+        var union = $$"""
             /// An event.
-            union Ev {
+            union Ev{{(shape == UnionShape.WithATypeCase ? "(Integer)" : "")}} {
               Seen(At: Instant)
               Other(At: Instant)
               Ping
@@ -302,7 +315,7 @@ public class EmittedCaseRowGridTests
         var imported = form == Form.ImportQualified;
         var header = imported
             ? "module Grid.Emits\n\nimport Grid.Lib as L\n"
-            : $"module Grid.Emits\n\n{Union}\n\n/// The event union by another name.\ntype Events: Ev\n";
+            : $"module Grid.Emits\n\n{union}\n\n/// The event union by another name.\ntype Events: Ev\n";
         var emitted = payload == Payload.None ? "Ping" : "Seen(t)";
         var qualifier = imported ? "L.Ev" : "Ev";
 
@@ -343,6 +356,6 @@ public class EmittedCaseRowGridTests
                 }
                 """;
         }
-        return imported ? [$"module Grid.Lib\n\n{Union}\n", module] : [module];
+        return imported ? [$"module Grid.Lib\n\n{union}\n", module] : [module];
     }
 }

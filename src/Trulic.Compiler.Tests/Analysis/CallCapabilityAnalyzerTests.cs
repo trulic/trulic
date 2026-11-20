@@ -1316,6 +1316,40 @@ public class CallCapabilityAnalyzerTests
         Assert.Equal((line, column), (error.Location.Line, error.Location.Column));
     }
 
+    /// <summary>
+    /// Another module's function of the subject's name is not the subject:
+    /// an imported <c>L.Bump(1)</c> in the local <c>Bump</c>'s own row gets
+    /// the help for a call of another function, not the <c>it(…)</c> help.
+    /// </summary>
+    [Fact]
+    public void AnImportedNamesakeOfTheSubject_GetsTheHelpForAnotherFunction()
+    {
+        var error = Assert.Single(Analyze("""
+            module Probe
+
+            import Lib as L
+
+            contextual Bump(n: Integer): Integer
+              using [Moment]
+              verify "bump" {
+                (1) == L.Bump(1)
+              }
+            {
+              return n + 1;
+            }
+            """, $$"""
+            module Lib
+
+            {{RowCallee}}
+            """));
+        Assert.Equal(DiagnosticCodes.CallerLacksCalleeCapability, error.Code);
+        Assert.Equal(
+            $"A verify row of function 'Bump' calls contextual function 'Bump', which requires capability 'Moment'. {RowHolder}",
+            error.Message);
+        Assert.Equal(RowHelp, error.Help);
+        Assert.Equal((8, 12), (error.Location.Line, error.Location.Column));
+    }
+
     public static TheoryData<string, string, string, string, string, int, int> PlacesThatHoldNoCapability()
     {
         var data = new TheoryData<string, string, string, string, string, int, int>();
