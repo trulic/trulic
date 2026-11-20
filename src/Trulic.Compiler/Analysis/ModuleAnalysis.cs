@@ -1875,7 +1875,8 @@ internal sealed class ModuleAnalysis
     {
         if (_typeParameters.ContainsKey(type)) return null;
         var head = type.TypeArgs.Count == 0 ? type : TypeRef.Simple(type.Name, type.Location);
-        return BindType(head, ScopeOf(type)) is { Identity: BoundTypeIdentity.Declared } bound
+        var resolved = head.Name.Contains('.') ? ConstructType(head) : BindType(head, ScopeOf(type));
+        return resolved is { Identity: BoundTypeIdentity.Declared } bound
             && BoundTypeOrigins.IsVisible(bound) ? bound : null;
     }
 
@@ -3624,7 +3625,7 @@ internal sealed class ModuleAnalysis
             }
             if (next is null)
                 return false;
-            if (next.Identity == candidate.Identity)
+            if (SameType(next, candidate))
                 return true;
             current = next;
         }

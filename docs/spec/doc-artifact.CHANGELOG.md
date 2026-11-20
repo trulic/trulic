@@ -18,7 +18,7 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
-## 0.41 — Declaration links, imports and direct calls (#1385)
+## 0.42 — Declaration links, imports and direct calls (#1385)
 
 Each module adds required `usedBy` and `declarationLinks` arrays. `usedBy`
 lists importing modules, including unused imports, in sorted distinct order.
@@ -43,6 +43,28 @@ declarations by kind and name; calls by module, kind and name.
 bodies, and direct cross-module function references. Its entries are sorted
 by module, kind and name, with sorted distinct module users. Emitters use
 the same targets in every format.
+
+## 0.41 — The error a group of facts rejects into
+
+A fact's check may reject with a value, as a command's may
+(`check N < 1 rejects Kind.Bad` beside a field `Kind` whose `Bad` holds a
+`Fault`). The group's error is now the one the binder gives its first
+check, so `handles[].rejects` names `Fault` there, not the `Kind` its
+spelling looks like. It is spelled as the module spells it, qualified by
+its module (`P.L.Fault`) where the module does not reach it by name. That
+holds for a group whose check names its owner too, which 0.40 wrote by the
+owner's name alone (`Fault`). A fact's check that reads a value renders with
+its error (`Kind.Bad: Fault`), as a command's does since 0.40; a static
+check's own text renders as before. `referenceIndex` reads each type name in
+the module that writes it, where 0.40 read a name two modules declare as the
+module listed last: a type case a fact's head or an arrow's source names is
+read in its union's module. It lists a group of facts' error by its declaring
+module, and a function's rejection channel by the owner it names, an error
+or an alias's or a record's rejections. A qualified or member channel
+(`rejects L.E.Low`), which 0.40 left out, has its entry, and a channel that
+names an alias's rejection (`rejects Neg`) lists that alias.
+
+- `handles[].rejects`: description changed.
 
 ## 0.40 — The error a value rejection rejects with
 

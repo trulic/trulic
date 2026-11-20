@@ -2656,7 +2656,7 @@
       ]
     },
     "Examples.EventsAndProjections.CustomerDashboard": {
-      "Logic": "d085887d4a022d81",
+      "Logic": "ab5c94ae9ed7b7e9",
       "Rows": "902263bb1165aff4",
       "Verdicts": {
         "Variants": 2,
@@ -2818,7 +2818,7 @@
       "Variants": []
     },
     "Examples.EventsAndProjections.PaymentLedger": {
-      "Logic": "c5c0178f169f1d39",
+      "Logic": "3622efc91ab2f590",
       "Rows": "f14cb53b906c7621",
       "Verdicts": {
         "Variants": 4,

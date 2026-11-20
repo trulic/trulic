@@ -13,8 +13,8 @@ namespace Trulic.Compiler.Analysis;
 /// that names the variant in order, and the first whose source matches and
 /// whose <c>when</c> holds is taken. A fact has already happened, so every
 /// (state, variant) pair is covered by an unguarded arrow (TRULIC2029), and
-/// a fact is refused only through its own <c>check … rejects E.Member</c>,
-/// which names its error union (TRULIC2095). An arrow an earlier unguarded
+/// a fact is refused only through its own <c>check … rejects</c>, which
+/// names its error or reads a value of one (TRULIC2095). An arrow an earlier unguarded
 /// arrow takes first is never taken (TRULIC2049). A transition named after
 /// a union in scope is refused (TRULIC2003): that name heads the union's
 /// facts.
@@ -281,7 +281,7 @@ internal static class TransitionFacts
     /// </summary>
     internal static IEnumerable<Diagnostic> Diagnose(
         string declKind, string declName, IReadOnlyList<string> typeParams, TransitionsBlock transitions,
-        IReadOnlyList<string>? states, SymbolTable symbols)
+        IReadOnlyList<string>? states, SymbolTable symbols, ModuleAnalysis analysis)
     {
         // A generic owner's block has no `Apply` or `Replay` (its type
         // arguments are the host's to name per call), and a row of facts
@@ -378,11 +378,13 @@ internal static class TransitionFacts
                             DiagnosticSeverity.Error,
                             arrow.Location);
                     // A fact is refused only through its own check, which
-                    // names the error union it rejects into: no group head
-                    // declares one.
+                    // names the error it rejects into: no group head declares
+                    // one. A bare name a value binds is that value
+                    // (TransitionRejections.ReadsAValue), as in a command.
                     foreach (var check in arrow.Checks)
                     {
-                        if (RejectionForms.Resolve(check.RejectsExpr) is not { Owner: null } bare)
+                        if (RejectionForms.Resolve(check.RejectsExpr) is not { Owner: null } bare
+                            || TransitionRejections.ReadsAValue(check.RejectsExpr, analysis.Typed))
                             continue;
                         yield return new Diagnostic(
                             DiagnosticCodes.ProjectionRejectionWithoutContract,

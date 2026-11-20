@@ -1693,12 +1693,19 @@ public sealed partial class TypeChecker
     }
 
     /// <summary>The commands' checks and <c>otherwise</c> of a transitions
-    /// block. A fact's check is <see cref="TransitionFacts"/>'s, with the
-    /// same code.</summary>
+    /// block. A fact's bare check is <see cref="TransitionFacts"/>'s, with
+    /// the same code; a fact's check that reads a value is judged as a
+    /// command's is.</summary>
     private void CheckBareMembers(TransitionsBlock? transitions, IReadOnlyList<FieldDecl>? fields = null)
     {
         if (transitions is null)
             return;
+        if (_activeAnalysis is { } analysis)
+            foreach (var fact in transitions.Handles.SelectMany(group => group.Facts))
+                CheckWrittenOwners($"fact '{fact.Name}'",
+                    fact.Arrows.SelectMany(arrow => arrow.Checks).Select(check => check.RejectsExpr)
+                        .Where(payload => TransitionRejections.ReadsAValue(payload, analysis.Typed)),
+                    valueRejects: true);
         foreach (var entry in transitions.Entries)
         {
             var raised = entry.Arrows
@@ -2249,16 +2256,22 @@ public sealed partial class TypeChecker
                     Help = home is null ? null : $"import the union by its name: `import {home} {{ {viaAlias!.Name} }}`",
                 });
             }
-            if (group.Rejects is null)
+            // The check that decides the group's channel names its owner
+            // there; a value's error is judged with the value (CheckBareMembers).
+            if (_activeAnalysis is not { } analysis
+                || TransitionRejections.FactChannelPayload(group, analysis.Typed) is not { } payload
+                || TransitionRejections.ReadsAValue(payload, analysis.Typed)
+                || TransitionRejections.ErrorUnionOf(payload) is not { } owner)
                 continue;
-            CheckTypeRef(group.Rejects, includeErrorTypes: true);
-            var resolved = _symbols.ResolveType(group.Rejects.Name, includeErrorTypes: true);
+            var rejects = TypeRef.Simple(owner, payload.Location);
+            CheckTypeRef(rejects, includeErrorTypes: true);
+            var resolved = _symbols.ResolveType(owner, includeErrorTypes: true);
             if (resolved is not null && resolved.Declaration is not ErrorDecl && !IsBuiltInErrorType(resolved))
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.TypeMismatch,
-                    $"the `{group.Union.Name}` facts reject type '{group.Rejects.Name}', which is not an error declaration",
+                    $"the `{group.Union.Name}` facts reject type '{owner}', which is not an error declaration",
                     DiagnosticSeverity.Error,
-                    group.Rejects.Location));
+                    rejects.Location));
         }
     }
 }

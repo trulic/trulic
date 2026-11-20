@@ -636,10 +636,12 @@ public sealed partial class TypeChecker
         var expectedChecked = CheckTransitionExpectedValue(declName, typeParams, assertion, closed, analysis);
         if (TransitionFacts.GroupOf(transitions, sequence, TransitionFacts.UnionsIn(analysis)) is not { } group)
             return;
+        var error = TransitionRejections.FactError(group, analysis);
         CheckExpectationValues(
             assertion.Expected, TypeRef.Simple(declName), $"'{declName}'",
             analysis, moduleFunctions, equalityValueChecked: expectedChecked,
-            group.Rejects?.Name, patternItemsChecked: expectedChecked);
+            error?.Name, patternItemsChecked: expectedChecked,
+            rejectsChannels: error is null ? null : RejectionHeads.SingleChannel(error));
         foreach (var fact in sequence.Elements)
         {
             CheckValueAgainst(fact, group.Union, $"the row of facts of '{declName}'", closed);

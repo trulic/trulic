@@ -193,8 +193,27 @@ public static class TransitionEmitter
     internal static string AuthorErrorOf(TransitionsBlock transitions)
     {
         var analysis = EmittingAnalysis();
-        if (TransitionRejections.BlockError(transitions, analysis) is not { } error)
-            return EmittedTypeNames.NoRejection;
+        return TransitionRejections.BlockError(transitions, analysis) is { } error
+            ? ErrorTypeName(error, analysis)
+            : EmittedTypeNames.NoRejection;
+    }
+
+    /// <summary>
+    /// The C# error type of a group of facts (#744), the error its first
+    /// check rejects with (<see cref="TransitionRejections.FactError"/>), or
+    /// null for a group that rejects nothing.
+    /// </summary>
+    internal static string? FactErrorOf(HandlesGroup group)
+    {
+        var analysis = EmittingAnalysis();
+        return TransitionRejections.FactError(group, analysis) is { } error ? ErrorTypeName(error, analysis) : null;
+    }
+
+    /// <summary>A declared error as C# names it, spelled from its module
+    /// where the module that emits does not see that declaration by its
+    /// name.</summary>
+    internal static string ErrorTypeName(VariantDomain error, ModuleAnalysis analysis)
+    {
         var seen = RejectionForms.DeclaredErrorDomainFor(error.Name, analysis.RejectionDomains);
         return error.DeclaringModule is { } module && (seen is null || !seen.SameAs(error))
             ? CommonEmitter.ResolveDeclaredTypeName(module, error.Name)
@@ -462,7 +481,7 @@ public static class TransitionEmitter
         HandlesGroup group, string? seed, UnionDecl? stateUnion)
     {
         var eventType = ExpressionEmitter.ResolveBaseType(group.Union);
-        var errorType = group.Rejects is null ? null : CommonEmitter.ResolveType(group.Rejects);
+        var errorType = FactErrorOf(group);
         var stepType = errorType is null ? selfType : $"{EmittedTypeNames.Result}<{selfType}, {errorType}>";
         sb.AppendLine($"    /// <summary>Takes the fact <paramref name=\"event\"/> into <paramref name=\"self\"/>.</summary>");
         var checks = _entryChecks;
@@ -634,7 +653,7 @@ public static class TransitionEmitter
         foreach (var check in arrow.Checks)
         {
             sb.AppendLine($"!({Check(check.Condition)})");
-            sb.AppendLine($"{indent}    ? {EmittedTypeNames.Result}.Error<{selfType}, {errorType}>({ExpressionEmitter.Emit(check.RejectsExpr)})");
+            sb.AppendLine($"{indent}    ? {EmittedTypeNames.Result}.Error<{selfType}, {errorType}>({RejectionValue(check.RejectsExpr)})");
             sb.AppendLine($"{indent}    :");
             sb.Append(indent);
         }
@@ -1544,7 +1563,7 @@ public static class TransitionEmitter
         {
             IdentifierExpr id => $"{statusUnionType}.{id.Name}",
             CallExpr { Target: IdentifierExpr id } call =>
-                $"{statusUnionType}.{id.Name}({string.Join(", ", call.Arguments.Select(ExpressionEmitter.Emit))})",
+                $"{statusUnionType}.{id.Name}({ExpressionEmitter.EmitVariantArguments(call, $"{statusUnionType}.{id.Name}")})",
             // Already qualified (QualifiedIdentifierExpr, CallExpr on a qualified target,
             // MemberAccessExpr, etc.) — emit verbatim.
             _ => ExpressionEmitter.Emit(targetVariant)

@@ -295,3 +295,7 @@
 + probe:1385-imported-contested-return	Error TRULIC3001 4:1 # new #1385 review probe; this diagnostic is unchanged from the pre-D compiler
 + probe:1385-qualified-contested-type	Error TRULIC2082 3:1 # new #1385 review probe; this diagnostic is unchanged from the pre-D compiler
 + probe:1385-qualified-contested-type	Error TRULIC3001 4:1 # new #1385 review probe; this diagnostic is unchanged from the pre-D compiler
++ probe:1425-container-base	Error TRULIC2094 7:10 # #1425: new probe records refusal against the true container base
++ probe:1425-container-raw	Error TRULIC2094 7:10 # #1425: new probe records the raw element boundary
++ probe:1425-container-sibling	Error TRULIC2093 7:10 # #1425: new probe records the sibling element boundary
++ probe:1425-container-chain	Error TRULIC2094 8:10 # #1425: a chain-related element does not bypass the outer container alias

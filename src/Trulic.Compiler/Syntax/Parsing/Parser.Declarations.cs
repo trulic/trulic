@@ -3181,9 +3181,10 @@ public sealed partial class Parser
     /// <summary>
     /// <c>Union { … }</c> (#744): the facts a block takes, one member per
     /// variant, <c>Variant[(binding)]: Source =&gt; Target</c> or a block of
-    /// arrows, <c>Variant[(binding)] { … }</c>. The group's error union is
-    /// the one its facts' <c>check … rejects E.Member</c> names: a fact is
-    /// refused only through its own check, so no head declares one.
+    /// arrows, <c>Variant[(binding)] { … }</c>. A fact is refused only
+    /// through its own check, so no head declares an error; analysis gives
+    /// the group the one its first check rejects with
+    /// (<c>TransitionRejections.FactError</c>).
     /// </summary>
     private HandlesGroup ParseFactGroup()
     {
@@ -3231,34 +3232,7 @@ public sealed partial class Parser
         }
         SkipNewlines();
         ExpectTerminator(TokenKind.RBrace, $"to close the facts of `{union.Format()}`");
-        return Spanned(new HandlesGroup(union, ErrorUnionOfFacts(facts), facts, loc));
-    }
-
-    /// <summary>
-    /// The error union a group's facts reject into: the union the first of
-    /// their checks names (<c>E</c> in <c>rejects E.Member</c>), at that
-    /// check's rejection. Null when no check names one; analysis refuses a
-    /// check that names none (TRULIC2095) and one that names another union.
-    /// It is the union's simple name, the segment before the member, as a
-    /// command's channel takes it (<c>TransitionRejections.ErrorUnionOf</c>):
-    /// a module or alias qualifier names where the union lives, and the
-    /// emitter references the union by the name its declaration is keyed by.
-    /// </summary>
-    private static TypeRef? ErrorUnionOfFacts(IReadOnlyList<TransitionEntry> facts)
-    {
-        foreach (var check in facts.SelectMany(fact => fact.Arrows).SelectMany(arrow => arrow.Checks))
-        {
-            var owner = check.RejectsExpr switch
-            {
-                CallExpr { Target: QualifiedIdentifierExpr q } when q.Parts.Count >= 2 => q.Parts[q.Parts.Count - 2],
-                QualifiedIdentifierExpr q when q.Parts.Count >= 2 => q.Parts[q.Parts.Count - 2],
-                ConstructExpr { Type.Name: var name } when name.Contains('.') => name.Split('.')[name.Split('.').Length - 2],
-                _ => null,
-            };
-            if (owner is not null)
-                return TypeRef.Simple(owner, check.RejectsExpr.Location);
-        }
-        return null;
+        return Spanned(new HandlesGroup(union, facts, loc));
     }
 
     /// <summary>One fact of a group: its head, a pattern that names the
