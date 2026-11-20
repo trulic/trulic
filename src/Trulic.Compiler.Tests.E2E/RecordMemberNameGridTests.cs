@@ -254,6 +254,46 @@ public sealed class RecordMemberNameGridTests
     }
 
     /// <summary>
+    /// An error kind may take the name of a member of <c>object</c> and stand
+    /// beside another owner in one function's <c>rejects</c>: the rejection
+    /// union's variant record for it is named <c>GetType_</c> (or
+    /// <c>MemberwiseClone_</c>, <c>ReferenceEquals_</c>), since a record named
+    /// <c>GetType</c> would hide the member <c>object</c> gives its
+    /// <c>Variants</c> class (CS0108). The module analyses clean, compiles with
+    /// the hiding warnings as errors, and runs a row for each owner Verified.
+    /// </summary>
+    [Theory]
+    [InlineData("GetType")]
+    [InlineData("MemberwiseClone")]
+    [InlineData("ReferenceEquals")]
+    public void ARejectionUnionOwnerNamedLikeAMemberOfObject_NamesItsVariantApart(string name)
+    {
+        var source = "module Test.C1\n\n"
+            + $"error {name} {{ Bad }}\n\nerror Fault {{ Worse }}\n\n"
+            + $"pure Pick(x: Integer): Integer\n  rejects {name}.Bad | Fault.Worse\n"
+            + $"  check x != 0 rejects {name}.Bad\n  check x != 1 rejects Fault.Worse\n"
+            + $"  verify \"pick\" {{\n    (2) == 2\n    (0) rejects {name}.Bad\n    (1) rejects Fault.Worse\n  }}\n"
+            + "{\n  return x;\n}\n";
+        var errors = Errors(source);
+        Assert.True(errors.Count == 0, string.Join("; ", errors.Select(e => $"{e.Code} {e.Location.Line}: {e.Message}")));
+        var run = Compile([(1, source)]);
+        Assert.True(run.Assembly is not null, string.Join("; ", run.Failed.Values));
+        var variants = run.Assembly!.GetTypes()
+            .Where(type => type.DeclaringType is { Name: "Variants" })
+            .Select(type => type.Name)
+            .ToList();
+        Assert.Contains(name + "_", variants);
+        Assert.Contains("Fault", variants);
+        Assert.DoesNotContain(name, variants);
+        var states = Trulic.Verification.VerificationExecutor.Run(EmittedManifest.EntriesIn(run.Assembly!))
+            .Where(r => r.Claim == Trulic.Verification.ModuleVcClaim.None)
+            .Select(r => r.State)
+            .ToList();
+        Assert.Equal(3, states.Count);
+        Assert.All(states, state => Assert.Equal(Trulic.Verification.VerificationState.Verified, state));
+    }
+
+    /// <summary>
     /// An inline case with a payload of a union with type cases may take the
     /// name of a method its struct declares (<c>Parse</c>, <c>ParseDraft</c>,
     /// <c>ParseAt</c>, <c>TryGet</c>): its factory is an overload of that
