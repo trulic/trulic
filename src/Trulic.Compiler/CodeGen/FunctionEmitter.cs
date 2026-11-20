@@ -45,9 +45,9 @@ public static class FunctionEmitter
             sb.AppendLine($"    {decl.Visibility.CSharpAccessibility()} static {returnType} {decl.Name}({paramStr})");
             sb.AppendLine("    {");
             EmitEntryCheck(sb, decl, entryChecked, emitsType is not null, context, "        ");
-            var args = decl.Params.Select(p => CommonEmitter.EscapeCSharpIdentifier(p.Name));
-            if (decl.Kind == FunctionKind.Contextual)
-                args = args.Concat(decl.Capabilities.Select(CommonEmitter.CapabilityReference));
+            var args = FunctionArguments(decl).Select(argument => argument.Kind == FunctionArgumentKind.Parameter
+                ? CommonEmitter.EscapeCSharpIdentifier(decl.Params[argument.Index].Name)
+                : CommonEmitter.CapabilityReference(decl.Capabilities[argument.Index]));
             sb.AppendLine($"        return {bodyName}({string.Join(", ", args)});");
             sb.AppendLine("    }");
             sb.AppendLine();
@@ -122,8 +122,16 @@ public static class FunctionEmitter
         // body method behind a re-checking entry is no receiver member.
         var emitsThis = receiver && EmitsAsExtensionMethod(decl, context);
         var isFirstParam = true;
-        foreach (var p in decl.Params)
+        foreach (var argument in FunctionArguments(decl))
         {
+            // Contextual functions get capability parameters as required,
+            // non-nullable host-supplied arguments (ADR-0011); no default is injected.
+            if (argument.Kind == FunctionArgumentKind.Capability)
+            {
+                parameters.Add(CommonEmitter.CapabilityParameter(decl.Capabilities[argument.Index]));
+                continue;
+            }
+            var p = decl.Params[argument.Index];
             var paramType = CommonEmitter.ResolveType(p.Type, context);
             var thisPrefix = isFirstParam && emitsThis ? "this " : "";
             // #417: governance tags on the parameter (e.g. `@PII`) emit the
@@ -142,24 +150,30 @@ public static class FunctionEmitter
             isFirstParam = false;
         }
 
-        // Contextual functions get capability parameters as required,
-        // non-nullable host-supplied arguments (ADR-0011); no default is injected.
-        if (decl.Kind == FunctionKind.Contextual)
-        {
-            foreach (var cap in decl.Capabilities)
-                parameters.Add(CommonEmitter.CapabilityParameter(cap));
-        }
-
         return parameters;
     }
 
+    /// <summary>What one argument of the static method a function emits is.</summary>
+    internal enum FunctionArgumentKind { Parameter, Capability }
+
     /// <summary>
-    /// Whether the static method a function emits takes no argument
-    /// (<see cref="BuildParameterList"/>): its parameters, then, for a
-    /// contextual function, one per capability.
+    /// The arguments of the static method a function emits, in order: its
+    /// parameters, then, for a contextual function, one per capability.
+    /// <see cref="BuildParameterList"/> and the re-checking entry's call build
+    /// their lists from it, and <see cref="EmitsParameterlessMethod"/> reads it.
     /// </summary>
-    internal static bool EmitsParameterlessMethod(FunctionDecl decl) =>
-        decl.Params.Count == 0 && (decl.Kind != FunctionKind.Contextual || decl.Capabilities.Count == 0);
+    internal static IEnumerable<(FunctionArgumentKind Kind, int Index)> FunctionArguments(FunctionDecl decl)
+    {
+        for (var i = 0; i < decl.Params.Count; i++)
+            yield return (FunctionArgumentKind.Parameter, i);
+        if (decl.Kind == FunctionKind.Contextual)
+            for (var i = 0; i < decl.Capabilities.Count; i++)
+                yield return (FunctionArgumentKind.Capability, i);
+    }
+
+    /// <summary>Whether the static method a function emits takes no argument
+    /// (<see cref="FunctionArguments"/>).</summary>
+    internal static bool EmitsParameterlessMethod(FunctionDecl decl) => !FunctionArguments(decl).Any();
 
     /// <summary>
     /// Builds the C# return type for a function. The intent-capable cases

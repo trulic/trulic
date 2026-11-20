@@ -520,15 +520,45 @@ public static class TransitionEmitter
         return members;
     }
 
+    /// <summary>What one argument of the static method an entry emits is.</summary>
+    internal enum EntryArgumentKind { State, Parameter, Capability }
+
     /// <summary>
-    /// Whether the static method an entry emits takes no argument and no type
-    /// parameter (<see cref="EmitTransitionMethod"/>): a creation entry takes
-    /// no state, then its parameters and the block's capabilities, and the
-    /// method carries the declaring type's parameters.
+    /// The arguments of the static method an entry emits, in order: the state
+    /// it takes unless it creates one, its parameters, then the block's
+    /// capabilities. <see cref="EmitTransitionMethod"/> and <see cref="EmitCan"/>
+    /// build their parameter and argument lists from it, and
+    /// <see cref="EmitsParameterlessMethod"/> reads it, so the list is stated once.
+    /// </summary>
+    internal static IEnumerable<(EntryArgumentKind Kind, int Index)> EntryArguments(
+        TransitionEntry entry, IReadOnlyList<string> capabilities)
+    {
+        if (!entry.IsCreation)
+            yield return (EntryArgumentKind.State, 0);
+        for (var i = 0; i < entry.Params.Count; i++)
+            yield return (EntryArgumentKind.Parameter, i);
+        for (var i = 0; i < capabilities.Count; i++)
+            yield return (EntryArgumentKind.Capability, i);
+    }
+
+    /// <summary>An entry argument as a call passes it on.</summary>
+    private static string EntryArgumentReference(
+        TransitionEntry entry, IReadOnlyList<string> capabilities, (EntryArgumentKind Kind, int Index) argument) =>
+        argument.Kind switch
+        {
+            EntryArgumentKind.State => "self",
+            EntryArgumentKind.Parameter => CommonEmitter.EscapeCSharpIdentifier(entry.Params[argument.Index].Name),
+            _ => CommonEmitter.CapabilityReference(capabilities[argument.Index]),
+        };
+
+    /// <summary>
+    /// Whether the static method an entry emits takes no argument
+    /// (<see cref="EntryArguments"/>) and no type parameter: the method
+    /// carries the declaring type's parameters.
     /// </summary>
     internal static bool EmitsParameterlessMethod(
         TransitionEntry entry, IReadOnlyList<string> typeParams, TransitionsBlock block) =>
-        entry.IsCreation && entry.Params.Count == 0 && block.Capabilities.Count == 0 && typeParams.Count == 0;
+        typeParams.Count == 0 && !EntryArguments(entry, block.Capabilities).Any();
 
     /// <summary><c>Initial</c> (#744): the record a block's <c>init { … }</c> seeds.</summary>
     private static void EmitInitial(
@@ -762,10 +792,7 @@ public static class TransitionEmitter
         StringBuilder sb, TransitionEntry entry, string typeParamList, string paramStr,
         IReadOnlyList<string> capabilities)
     {
-        var args = new List<string>();
-        if (!entry.IsCreation) args.Add("self");
-        args.AddRange(entry.Params.Select(p => CommonEmitter.EscapeCSharpIdentifier(p.Name)));
-        args.AddRange(capabilities.Select(CommonEmitter.CapabilityReference));
+        var args = EntryArguments(entry, capabilities).Select(argument => EntryArgumentReference(entry, capabilities, argument));
         sb.AppendLine($"    public static bool {CanName(entry.Name)}{typeParamList}({paramStr}) => {entry.Name}{typeParamList}({string.Join(", ", args)}).IsOk;");
         sb.AppendLine();
     }
@@ -1265,10 +1292,10 @@ public static class TransitionEmitter
         // no state: it enters its target from nothing.
         var creation = entry.IsCreation;
 
-        // Build parameters: first the current value (closed over the declaring
-        // type's parameters), then transition params, then capabilities
-        var parameters = creation ? new List<string>() : new List<string> { $"{selfType} self" };
-        foreach (var p in entry.Params)
+        // Build parameters from the entry's arguments: the current value (closed
+        // over the declaring type's parameters), transition params, capabilities.
+        var arguments = EntryArguments(entry, capabilities).ToList();
+        string Parameter(ParamDecl p)
         {
             // #417: governance tags on the parameter emit the same attribute(s)
             // as the equivalent field tags, so parameter-level governance is as
@@ -1281,10 +1308,14 @@ public static class TransitionEmitter
             // `IBillable`), exactly as FunctionEmitter does — a raw trait name
             // is not a real C# type and would not compile.
             var paramType = CommonEmitter.ResolveType(p.Type, context, n => Respell(renames, n));
-            parameters.Add($"{tagAttrs}{paramType} {CommonEmitter.EscapeCSharpIdentifier(p.Name)}");
+            return $"{tagAttrs}{paramType} {CommonEmitter.EscapeCSharpIdentifier(p.Name)}";
         }
-        foreach (var cap in capabilities)
-            parameters.Add(CommonEmitter.CapabilityParameter(cap));
+        var parameters = arguments.Select(argument => argument.Kind switch
+        {
+            EntryArgumentKind.State => $"{selfType} self",
+            EntryArgumentKind.Parameter => Parameter(entry.Params[argument.Index]),
+            _ => CommonEmitter.CapabilityParameter(capabilities[argument.Index]),
+        }).ToList();
 
         var paramStr = string.Join(", ", parameters);
         var result = $"{EmittedTypeNames.Result}<{selfType}, {errorType}>";
@@ -1297,10 +1328,7 @@ public static class TransitionEmitter
         {
             // The entry re-checks what a host hands it, then runs the body,
             // which Apply and Replay reach directly (§3.6, Q1 = B).
-            var args = new List<string>();
-            if (!creation) args.Add("self");
-            args.AddRange(entry.Params.Select(p => CommonEmitter.EscapeCSharpIdentifier(p.Name)));
-            args.AddRange(capabilities.Select(CommonEmitter.CapabilityReference));
+            var args = arguments.Select(argument => EntryArgumentReference(entry, capabilities, argument));
             sb.AppendLine($"    {access} static {result} {entry.Name}{typeParamList}({paramStr})");
             sb.AppendLine("    {");
             if (!creation)
