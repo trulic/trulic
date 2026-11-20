@@ -374,6 +374,74 @@ public sealed class RecordMemberNameGridTests
         _ => throw new ArgumentOutOfRangeException(nameof(block), block, null),
     };
 
+    /// <summary>
+    /// A transition or a function emits a static method; where that method
+    /// takes no argument and no type parameter, a name that <c>object</c>'s
+    /// own parameterless methods use (<c>GetType</c>, <c>MemberwiseClone</c>
+    /// CS0108; <c>ToString</c>, <c>GetHashCode</c> CS0114) hides one, and the
+    /// name is TRULIC2169 (D69). That is a creation transition without
+    /// parameters in a block without capabilities, whatever else the block
+    /// generates, and a function without parameters. With parameters, or for
+    /// a transition that takes its state, the method is an overload and the
+    /// name is free. Where the block generates <c>Command</c>, the
+    /// transition's record hides the member anyway. Each cell is compiled
+    /// past analysis.
+    /// </summary>
+    [Theory]
+    [InlineData("overloaded creation", "GetType", "", "refused")]
+    [InlineData("overloaded creation", "ToString", "", "refused")]
+    [InlineData("overloaded creation", "GetHashCode", "", "refused")]
+    [InlineData("overloaded creation", "MemberwiseClone", "", "refused")]
+    [InlineData("overloaded creation", "GetType", "(x: Integer)", "free")]
+    [InlineData("overloaded creation", "ToString", "(x: Integer)", "free")]
+    [InlineData("overloaded", "GetType", "", "free")]
+    [InlineData("overloaded", "ToString", "", "free")]
+    [InlineData("decorated creation", "GetType", "", "refused")]
+    [InlineData("decorated creation", "ToString", "", "refused")]
+    [InlineData("decorated creation", "GetType", "(x: Integer)", "free")]
+    [InlineData("commands creation", "GetType", "", "refused")]
+    [InlineData("commands creation", "GetType", "(x: Integer)", "refused")]
+    [InlineData("function", "GetType", "", "refused")]
+    [InlineData("function", "ToString", "", "refused")]
+    [InlineData("function", "GetHashCode", "", "refused")]
+    [InlineData("function", "MemberwiseClone", "", "refused")]
+    [InlineData("function", "GetType", "(a: Integer)", "free")]
+    [InlineData("function", "ToString", "(a: Integer)", "free")]
+    public void AMethodTakingNoArgument_IsRefusedWhereItHidesAMethodOfObject(
+        string form, string name, string parameters, string outcome)
+    {
+        var source = "module Test.C1\n\n" + ParameterlessForm(form, name, parameters);
+        var errors = Errors(source);
+        var run = Compile([(1, source)]);
+        if (outcome == "free")
+        {
+            Assert.True(errors.Count == 0, $"{form} {name}{parameters}: " + string.Join("; ", errors.Select(e => $"{e.Code} {e.Location.Line}: {e.Message}")));
+            Assert.True(run.Assembly is not null, $"{form} {name}{parameters}: {string.Join("; ", run.Failed.Values)}");
+            return;
+        }
+        Assert.True(errors is [{ Code: "TRULIC2169" } only] && only.Message.Contains($"`{name}`", StringComparison.Ordinal),
+            $"{form} {name}{parameters}: expected one TRULIC2169 naming it, got " + string.Join("; ", errors.Select(e => $"{e.Code} {e.Location.Line}: {e.Message}")));
+        Assert.True(run.Failed.ContainsKey(1), $"{form} {name}{parameters}: refused, but its C# compiles past analysis");
+    }
+
+    private static string ParameterlessForm(string form, string n, string parameters) => form switch
+    {
+        "overloaded creation" =>
+            "union St {\n  Open\n  Shut\n\n  transitions {\n    Go: Open => Shut\n    Go(x: Integer): Open => Shut\n"
+            + $"    {n}{parameters}: init => Open\n  }}\n}}\n",
+        "overloaded" =>
+            "union St {\n  Open\n  Shut\n\n  transitions {\n    init Open\n    Go: Open => Shut\n    Go(x: Integer): Open => Shut\n"
+            + $"    {n}{parameters}: Shut => Open\n  }}\n}}\n",
+        "decorated creation" =>
+            $"union St {{\n  Open\n  Shut\n\n  transitions {{\n    {n}{parameters}: init => Open\n    Go: Open => Shut\n  }}\n}}\n\n"
+            + "shape Door {\n  State: St\n  N: Integer\n\n  transitions on State {\n    Go\n      with { N: 1 }\n  }\n}\n",
+        "commands creation" =>
+            $"union St {{\n  Open\n  Shut\n\n  transitions {{\n    {n}{parameters}: init => Open\n    Go: Open => Shut\n  }}\n}}\n",
+        "function" =>
+            $"pure {n}{(parameters.Length == 0 ? "()" : parameters)}: Integer\n  verify \"f\" {{\n    ({(parameters.Length == 0 ? "" : "1")}) == 1\n  }}\n{{\n  return 1;\n}}\n",
+        _ => throw new ArgumentOutOfRangeException(nameof(form), form, null),
+    };
+
     private static string Source(Position position, string name, int index) =>
         $"module Test.C{index}\n\n" + position.Body(name);
 
@@ -406,9 +474,10 @@ public sealed class RecordMemberNameGridTests
 
     /// <summary>Emits each cell past analysis as its own module and compiles
     /// them together; a host error names the cell its file belongs to. A
-    /// member that hides one <c>object</c> gives (CS0108) is an error here, as
-    /// in a host that treats warnings as errors: the generated files carry no
-    /// suppression, so the warning reaches the host's build.</summary>
+    /// member that hides one <c>object</c> gives (CS0108, or CS0114 for a
+    /// virtual one) is an error here, as in a host that treats warnings as
+    /// errors: the generated files carry no suppression, so the warning
+    /// reaches the host's build.</summary>
     private static Run Compile(IReadOnlyList<(int Index, string Source)> cells)
     {
         if (cells.Count == 0)
@@ -431,7 +500,7 @@ public sealed class RecordMemberNameGridTests
         var compilation = CSharpCompilation.Create(
             "RecordMemberName_" + Guid.NewGuid().ToString("N"), trees, RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
-                .WithSpecificDiagnosticOptions([new("CS0108", ReportDiagnostic.Error)]));
+                .WithSpecificDiagnosticOptions([new("CS0108", ReportDiagnostic.Error), new("CS0114", ReportDiagnostic.Error)]));
         using var stream = new MemoryStream();
         var result = compilation.Emit(stream);
         foreach (var error in result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error))

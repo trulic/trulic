@@ -2100,7 +2100,7 @@ public sealed class GeneratedMemberNameGridTests
             trees,
             RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
-                .WithSpecificDiagnosticOptions([new("CS0108", ReportDiagnostic.Error)]));
+                .WithSpecificDiagnosticOptions([new("CS0108", ReportDiagnostic.Error), new("CS0114", ReportDiagnostic.Error)]));
         using var stream = new MemoryStream();
         var result = compilation.Emit(stream);
         if (!result.Success)
