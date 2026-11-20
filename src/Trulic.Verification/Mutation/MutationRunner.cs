@@ -383,10 +383,8 @@ internal sealed class MutationRunner : IMutationRunner
                 equivalenceAssessment: null);
         }
 
-        // Coverage pre-filter: select only the oracle rows whose baseline
-        // execution reaches the edited site. None → the variant is classified
-        // Indistinguishable without compiling it (zero rows fold the
-        // identity); baseline determinism makes the shortcut sound.
+        // A row whose baseline execution misses the edited site cannot
+        // distinguish the variant.
         var requiredSteps = oracle.RequiredSteps(variant);
         var covering = qualified
             .Where(r => oracle.RowCoversSite(r, requiredSteps, variant))
@@ -395,8 +393,8 @@ internal sealed class MutationRunner : IMutationRunner
         {
             var uncoveredOutcome = MutationOutcomePolicy.Classify(
                 false, oracleEmpty: false, MutationOutcomePolicy.AgreesSignal);
-            var uncoveredAssessment = ApplyEquivalence(
-                baseline, moduleIndex, variant, options, ref uncoveredOutcome, cancellationToken);
+            var uncoveredAssessment = ApplyProofAndEquivalence(
+                baseline, substituted, moduleIndex, variant, options, ref uncoveredOutcome, cancellationToken);
             return Finish(
                 variant, uncoveredOutcome,
                 qualified.Count, disqualifiedCount, executedRowCount: 0, siteReached: false,
@@ -609,14 +607,8 @@ internal sealed class MutationRunner : IMutationRunner
             : MutationOutcomePolicy.FoldRows(fragment.Results);
         var outcome = MutationOutcomePolicy.Classify(false, oracleEmpty: false, folded);
 
-        if (options.IncludeProofTier && outcome is Policy.MutationOutcome.Variants.Indistinguishable)
-        {
-            outcome = MutationOutcomePolicy.ApplyProofTier(
-                outcome, ProofTierDistinguishes(baseline, substituted, moduleIndex, variant, cancellationToken));
-        }
-
-        var equivalenceAssessment = ApplyEquivalence(
-            baseline, moduleIndex, variant, options, ref outcome, cancellationToken);
+        var equivalenceAssessment = ApplyProofAndEquivalence(
+            baseline, substituted, moduleIndex, variant, options, ref outcome, cancellationToken);
 
         return Finish(
             variant, outcome, qualifiedCount, disqualifiedCount,
@@ -624,14 +616,21 @@ internal sealed class MutationRunner : IMutationRunner
             siteReached: true, equivalenceAssessment);
     }
 
-    private EquivalenceAssessment? ApplyEquivalence(
+    private EquivalenceAssessment? ApplyProofAndEquivalence(
         MutationBaseline baseline,
+        List<ModuleDecl> substituted,
         int moduleIndex,
         MutationVariant variant,
         MutationRunOptions options,
         ref Policy.MutationOutcome outcome,
         CancellationToken cancellationToken)
     {
+        if (options.IncludeProofTier && outcome is Policy.MutationOutcome.Variants.Indistinguishable)
+        {
+            outcome = MutationOutcomePolicy.ApplyProofTier(
+                outcome, ProofTierDistinguishes(baseline, substituted, moduleIndex, variant, cancellationToken));
+        }
+
         if (!options.CheckEquivalence
             || outcome is not Policy.MutationOutcome.Variants.Indistinguishable)
         {

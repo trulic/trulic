@@ -46,7 +46,7 @@ public sealed class AuditTrxAbortPinTests : IDisposable
         module Audit.TrxClean
 
         pure Double(n: Integer): Integer
-          verify "twice" { (2) == 4 }
+          verify "twice" { (3) == 6 }
         {
           return n * 2;
         }

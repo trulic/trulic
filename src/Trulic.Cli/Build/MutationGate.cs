@@ -50,16 +50,10 @@ internal static class MutationGate
             }
         }
 
-        if (!updateBaseline && !File.Exists(baselinePath))
-        {
-            AnsiConsole.MarkupLine(
-                $"[dim]Mutation analysis off: no {BaselineFileName} at the root. `trulic compile --update-baseline` writes one.[/]");
-            return new MutationGateResult(0, null);
-        }
-
         IReadOnlyDictionary<string, MutationRatchet.Entry> stored = new Dictionary<string, MutationRatchet.Entry>();
         var storedCatalog = MutationRatchet.CatalogVersion;
-        if (File.Exists(baselinePath))
+        var baselineExists = File.Exists(baselinePath);
+        if (baselineExists)
         {
             var (read, problem) = MutationRatchet.Read(File.ReadAllText(baselinePath));
             if (read is not null)
@@ -87,15 +81,11 @@ internal static class MutationGate
         var baselineResult = MutationBaseline.From(run, system.Config, system.Directory, skipFailedDeclarations: true);
         if (baselineResult.IsError)
         {
-            if (updateBaseline)
-            {
-                AnsiConsole.MarkupLine(
-                    $"[red]Error:[/] {BaselineFileName} not written: {Markup.Escape(baselineResult.Error.Reason)}.");
-                return new MutationGateResult(1, null);
-            }
-            AnsiConsole.MarkupLine(
-                $"[yellow]Mutation analysis skipped — {Markup.Escape(baselineResult.Error.Reason)}.[/]");
-            return new MutationGateResult(0, null);
+            var reason = Markup.Escape(baselineResult.Error.Reason);
+            AnsiConsole.MarkupLine(updateBaseline
+                ? $"[red]Error:[/] {BaselineFileName} not written: {reason}."
+                : $"[red]Error:[/] mutation analysis could not run: {reason}.");
+            return new MutationGateResult(1, null);
         }
 
         var baseline = baselineResult.Value;
@@ -216,8 +206,15 @@ internal static class MutationGate
         MutationResults.Record(system.Directory, evidence, diagnostics);
         var declarations = report.Variants.Select(result => (result.Variant.TargetFqn, result.Variant.SubjectKind)).Distinct().Count();
         var skipped = baseline.SkippedTargets.Count > 0 ? $"; {baseline.SkippedTargets.Count} declaration(s) skipped because their rows failed" : "";
-        AnsiConsole.MarkupLine($"Mutation: {report.Variants.Count} variant(s) from {declarations} changed declaration(s) with variants "
-            + $"(against {BaselineFileName}), {all.Count(variant => variant.Verdict == DocMutationVerdict.Indistinguishable)} survivor(s){skipped}.");
+        var comparison = stored.Count switch
+        {
+            > 0 => $" (against {BaselineFileName})",
+            // --update-baseline refuses while the build fails.
+            0 when !baselineExists && !updateBaseline && !hasFailingStates && baseline.SkippedTargets.Count == 0 => " (use --update-baseline to record a baseline)",
+            _ => "",
+        };
+        AnsiConsole.MarkupLine($"Mutation: {report.Variants.Count} variant(s) from {declarations} changed declaration(s) with variants{comparison}, "
+            + $"{all.Count(variant => variant.Verdict == DocMutationVerdict.Indistinguishable)} survivor(s){skipped}.");
         return new MutationGateResult(errors, evidence);
     }
 

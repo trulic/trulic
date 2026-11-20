@@ -156,7 +156,7 @@ public sealed class CompileCommandTests
 
         pure Half(n: Decimal, note: String): Rational
           verify "concrete case" {
-            (10.0, "a") == 5.00
+            (11.23, "a") == 5.62
           }
           verify "refused: neither tier answers" forall (n, note, scope: SampleScope) where scope.Values == scope.Values {
             (n, note) == n / 2.0 rounded HalfUp to 2
@@ -331,7 +331,7 @@ public sealed class CompileCommandTests
 
             pure FirstPlusCount(xs: List<Integer>): Integer
                 verify "row" {
-                    ([1, -1, 2]) == 3
+                    ([0, 1, -1, 2]) == 3
                 }
             {
                 return xs.filter(x => x > 0)[0] + xs.filter(x => x > 0).Length;
@@ -714,7 +714,7 @@ public sealed class CompileCommandTests
         pure Sign(n: Integer): Integer
           verify "signs" {
             (-3) == -1
-            (4) == 1
+            (0) == 1
           }
         {
           if (n < 0) {
@@ -787,16 +787,12 @@ public sealed class CompileCommandTests
     private const string ClaimOnlyAndWrongRowModule = """
         module Test.Verify.Lowered
 
-        pure Abs(n: Integer): Integer
+        pure Identity(n: Integer): Integer
           verify "non-negative input passes through" forall (n: Integer) where n >= 0 {
             (n) == n
           }
         {
-          if (n < 0) {
-            return 0 - n;
-          } else {
-            return n;
-          }
+          return n;
         }
 
         pure Twice(n: Integer): Integer
@@ -814,19 +810,17 @@ public sealed class CompileCommandTests
         // A trulic.json that lowers an error lowered it only in the printout:
         // the runner's error gate read the raw severity, so nothing was
         // evaluated and the build passed over the wrong row ("0 rows
-        // evaluated"). The gate reads the configured severity now. Abs's then
-        // side is owed (TRULIC3005, #302), turned off here: the case is the
-        // lowered TRULIC3001.
+        // evaluated"). The gate reads the configured severity now.
         InTempWorkspace(ClaimOnlyAndWrongRowModule, dir =>
         {
-            WriteFailOn(dir, """["failed"]""", """, "diagnostics": { "TRULIC3001": "warning", "TRULIC3005": "none" }""");
+            WriteFailOn(dir, """["failed"]""", """, "diagnostics": { "TRULIC3001": "warning" }""");
             var (exit, output) = RunVerify(dir);
 
             Assert.Equal(1, exit);
             Assert.Equal(
-                "  WRN TRULIC3001 Module.trulic(3,1): Function 'Abs' has no happy-path verification\n"
+                "  WRN TRULIC3001 Module.trulic(3,1): Function 'Identity' has no happy-path verification\n"
                 + "  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.\n"
-                + "  FAIL Module.trulic(17,5) Twice_doubles\n"
+                + "  FAIL Module.trulic(13,5) Twice_doubles\n"
                 + "       expected 5\n"
                 + "       actual   4\n"
                 + "       values:\n"
@@ -837,7 +831,7 @@ public sealed class CompileCommandTests
                 + "Total|2\n"
                 + "Time|*\n"
                 + "Cross-check: the run confirmed 1 of 1 Z3 answer(s).\n"
-                + "Mutation analysis off: no mutation-baseline.json at the root. `trulic compile --update-baseline` writes one.\n"
+                + SkippedDeclarationSummary
                 + $"Docs: 2 file(s) written to {Path.Combine("DIR", "docs", "generated")}.\n"
                 + "Build failed.\n",
                 WithTableCells(output).Replace(dir, "DIR", StringComparison.Ordinal));
@@ -888,7 +882,7 @@ public sealed class CompileCommandTests
 
         pure Twice(n: Integer): Integer
           verify "doubles" fulfills("ABC-1") {
-            (2) == 4
+            (3) == 6
           }
         {
           return n * 2;
@@ -908,7 +902,7 @@ public sealed class CompileCommandTests
         + "Verified|1\n"
         + "Total|1\n"
         + "Time|*\n"
-        + "Mutation analysis off: no mutation-baseline.json at the root. `trulic compile --update-baseline` writes one.\n"
+        + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (use --update-baseline to record a baseline), 0 survivor(s).\n"
         + docsLines
         + $"Docs: 3 file(s) written to {Path.Combine("DIR", "docs", "generated")}.\n"
         + verdict;
@@ -974,12 +968,16 @@ public sealed class CompileCommandTests
                 + "Failed|1\n"
                 + "Total|1\n"
                 + "Time|*\n"
-                + "Mutation analysis off: no mutation-baseline.json at the root. `trulic compile --update-baseline` writes one.\n"
+                + SkippedDeclarationSummary
                 + $"Docs: 2 file(s) written to {Path.Combine("DIR", "docs", "generated")}.\n"
                 + "Build failed.\n",
                 WithTableCells(output).Replace(dir, "DIR", StringComparison.Ordinal));
         });
     }
+
+    private const string SkippedDeclarationSummary =
+        "Mutation: 0 variant(s) from 0 changed declaration(s) with variants, "
+        + "0 survivor(s); 1 declaration(s) skipped because their rows failed.\n";
 
     [Fact]
     public void AMissingExternImpl_WithTRULIC3012Lowered_FailsTheBuild()
@@ -1016,7 +1014,7 @@ public sealed class CompileCommandTests
 
             Assert.Equal(1, exit);
             Assert.Equal(
-                "  ERR TRULIC3001 Module.trulic(3,1): Function 'Abs' has no happy-path verification\n"
+                "  ERR TRULIC3001 Module.trulic(3,1): Function 'Identity' has no happy-path verification\n"
                 + "Build aborted due to compilation errors.\n",
                 output.ReplaceLineEndings("\n"));
         });
@@ -1810,7 +1808,8 @@ public sealed class CompileCommandTests
           check value >= -1000000.0 && value <= 1000000.0 rejects AmountError.OutOfRange
           verify "check boundaries" {
             (-1000001.0) rejects AmountError.OutOfRange
-            (0.0) == 0.0
+            (-1000000.0) == -1000000.0
+            (1000000.0) == 1000000.0
             (1000001.0) rejects AmountError.OutOfRange
           }
 
