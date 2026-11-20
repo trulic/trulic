@@ -438,6 +438,29 @@ public sealed class RecordMemberNameGridTests
         }
     }
 
+    /// <summary>
+    /// A generic record's example named <c>ToString</c> or <c>GetHashCode</c>
+    /// is a static property of its companion, not a method, so it hides the
+    /// virtual member with CS0108, not CS0114: the refusal names CS0108, as
+    /// the host does.
+    /// </summary>
+    [Theory]
+    [InlineData("ToString")]
+    [InlineData("GetHashCode")]
+    public void AStaticPropertyHidingAVirtualMethod_NamesCS0108(string name)
+    {
+        var source = "module Test.C1\n\n"
+            + $"shape S<T> {{\n  K: Integer\n  V: T\n  example {name}: S<Integer> {{\n    K: 1\n    V: 2\n  }}\n}}\n";
+        var errors = Errors(source);
+        var refusal = Assert.Single(errors);
+        Assert.Equal("TRULIC2169", refusal.Code);
+        Assert.Contains($"`{name}`", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("(CS0108)", refusal.Message, StringComparison.Ordinal);
+        var run = Compile([(1, source)]);
+        Assert.True(run.Failed.TryGetValue(1, out var why), "refused, but its C# compiles past analysis");
+        Assert.StartsWith("CS0108", why, StringComparison.Ordinal);
+    }
+
     private static string ParameterlessForm(string form, string n, string parameters) => form switch
     {
         "overloaded creation" =>
