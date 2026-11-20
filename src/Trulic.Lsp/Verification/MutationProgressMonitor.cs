@@ -18,7 +18,7 @@ internal static class MutationProgressStatus
         if (MutationProgressFile.Read(root) is not { } snapshot) return null;
         var age = Math.Clamp((now - snapshot.Updated).TotalSeconds, 0, int.MaxValue);
         return LspPolicy.LspPolicyFunctions.MutationProgressIsLive(
-            (processRunning ?? (file => file.ProcessRunning()))(snapshot), (int)age)
+            processRunning?.Invoke(snapshot) ?? snapshot.ProcessRunning(), (int)age)
             ? snapshot
             : null;
     }
@@ -31,14 +31,6 @@ internal static class MutationProgressStatus
         return workspace.RootPath is { } root
             && Live(root, DateTimeOffset.UtcNow) is { } snapshot
             && snapshot.Targets.Contains(moduleName + "." + declarationName, StringComparer.Ordinal);
-    }
-
-    /// <summary>The progress message the editor shows for a snapshot.</summary>
-    public static string Message(MutationProgressFile snapshot)
-    {
-        ArgumentNullException.ThrowIfNull(snapshot);
-        return $"{snapshot.Phase} {snapshot.Done}/{snapshot.Items}"
-            + (snapshot.Survived > 0 ? $", {snapshot.Survived} survived" : "");
     }
 }
 
@@ -99,7 +91,8 @@ internal sealed class MutationProgressMonitor : IDisposable
                 _timer = null;
                 return;
             }
-            var message = MutationProgressStatus.Message(snapshot);
+            var message = $"{snapshot.Phase} {snapshot.Done}/{snapshot.Items}"
+                + (snapshot.Survived > 0 ? $", {snapshot.Survived} survived" : "");
             if (_shown is null)
             {
                 _sink.Begin(message);

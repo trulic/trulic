@@ -321,7 +321,7 @@ public sealed class MutationProgressDisplayTests : IDisposable
 
         Assert.Equal(
             ["Preparing variant(s)", "Running variant(s)"],
-            first.Phases.Select(phase => MutationProgressDisplay.LiveDescription(phase, first)));
+            first.Phases.Select(phase => MutationProgressDisplay.LiveDescription(phase.Phase)));
         Assert.Equal(
             ["3s", "8s, about 16s left · 2 cached"],
             first.Phases.Select(phase => MutationProgressDisplay.LiveDetail(phase, first)));

@@ -45,7 +45,6 @@ internal sealed class MutationProgressDisplay
     private TimeSpan _lastLine;
     private TimeSpan? _lastFile;
     private (string Phase, int Done, int Survived)? _fileState;
-    private bool _wroteFile;
     private readonly Dictionary<int, string> _details = [];
 
     public MutationProgressDisplay(
@@ -78,13 +77,22 @@ internal sealed class MutationProgressDisplay
     public T Run<T>(Func<T> work)
     {
         ArgumentNullException.ThrowIfNull(work);
-        if (_github is not null) CliOutput.WriteUnwrapped(_console, GitHubActions.GroupStart("Mutation analysis"));
+        if (_github is not null) CliOutput.WriteUnwrapped(_console, GitHubActions.MutationGroupStart);
         try
         {
-            var task = new Worker<T>(work);
+            T? result = default;
+            ExceptionDispatchInfo? failure = null;
+            var worker = new Thread(() =>
+            {
+                try { result = work(); }
+#pragma warning disable CA1031 // The caller rethrows the worker's failure after joining.
+                catch (Exception error) { failure = ExceptionDispatchInfo.Capture(error); }
+#pragma warning restore CA1031
+            }) { IsBackground = true, Name = "trulic mutation" };
+            worker.Start();
             // A build with nothing to measure gets no live display.
             var done = false;
-            while (!done && _tally.Snapshot().Planned is null) done = task.Wait(Refresh);
+            while (!done && _tally.Snapshot().Planned is null) done = worker.Join(Refresh);
             if (_style is ProgressStyle.Variants.Live && _tally.Snapshot().Planned > 0)
             {
                 // The loop below is the only writer: Spectre's own refresh thread stays off.
@@ -101,20 +109,21 @@ internal sealed class MutationProgressDisplay
                     .Start(context =>
                     {
                         var rows = new List<ProgressTask>();
-                        while (!task.Wait(Refresh)) LiveTick(context, rows);
+                        while (!worker.Join(Refresh)) LiveTick(context, rows);
                         _tally.Finish();
                         LiveTick(context, rows);
                     });
             }
             else
             {
-                while (!task.Wait(Refresh)) Tick();
+                while (!worker.Join(Refresh)) Tick();
             }
-            var result = task.Result();
+            worker.Join();
+            failure?.Throw();
             _tally.Finish();
             Tick();
             End(cancelled: false);
-            return result;
+            return result!;
         }
         catch (OperationCanceledException)
         {
@@ -125,57 +134,8 @@ internal sealed class MutationProgressDisplay
         }
         finally
         {
-            if (_progressRoot is not null && _wroteFile) MutationProgressFile.DeleteOwn(_progressRoot);
+            if (_progressRoot is not null && _lastFile is not null) MutationProgressFile.DeleteOwn(_progressRoot);
             if (_github is not null) CliOutput.WriteUnwrapped(_console, GitHubActions.GroupEnd);
-        }
-    }
-
-    /// <summary>The run on a thread of its own, so the caller's thread stays
-    /// free to draw. <see cref="Result"/> rethrows what the run threw.</summary>
-    private sealed class Worker<T>
-    {
-        private readonly object _gate = new();
-        private bool _finished;
-        private T? _result;
-        private ExceptionDispatchInfo? _failure;
-
-        public Worker(Func<T> work)
-        {
-            new Thread(() =>
-            {
-                try { _result = work(); }
-#pragma warning disable CA1031 // Every failure reaches the caller through Result.
-                catch (Exception error) { _failure = ExceptionDispatchInfo.Capture(error); }
-#pragma warning restore CA1031
-                finally
-                {
-                    lock (_gate)
-                    {
-                        _finished = true;
-                        Monitor.PulseAll(_gate);
-                    }
-                }
-            }) { IsBackground = true, Name = "trulic mutation" }.Start();
-        }
-
-        /// <summary>Whether the run ended within <paramref name="timeout"/>.</summary>
-        public bool Wait(TimeSpan timeout)
-        {
-            lock (_gate)
-            {
-                if (!_finished) Monitor.Wait(_gate, timeout);
-                return _finished;
-            }
-        }
-
-        public T Result()
-        {
-            lock (_gate)
-            {
-                while (!_finished) Monitor.Wait(_gate);
-            }
-            _failure?.Throw();
-            return _result!;
         }
     }
 
@@ -217,9 +177,8 @@ internal sealed class MutationProgressDisplay
         {
             var phase = snapshot.Phases[i];
             if (i == rows.Count)
-                rows.Add(context.AddTask(LiveDescription(phase, snapshot), maxValue: Math.Max(1, phase.Items)));
+                rows.Add(context.AddTask(LiveDescription(phase.Phase), maxValue: Math.Max(1, phase.Items)));
             var row = rows[i];
-            row.Description = LiveDescription(phase, snapshot);
             row.Value = phase.Items == 0 ? 1 : phase.Done;
             lock (_details) _details[row.Id] = LiveDetail(phase, snapshot);
             // Stops the row's spinner; its time comes from the tally either way.
@@ -245,14 +204,14 @@ internal sealed class MutationProgressDisplay
     private void WriteProgressFile(MutationProgressSnapshot snapshot)
     {
         if (_progressRoot is null || snapshot.Planned is not > 0 || snapshot.Current is not { } phase) return;
-        var state = (Verb(phase.Phase), phase.Done, snapshot.Survived);
+        var verb = Verb(phase.Phase);
+        var state = (verb, phase.Done, snapshot.Survived);
         var since = _lastFile is { } last ? snapshot.Elapsed - last : TimeSpan.MaxValue;
         if (since < FileRefresh || (since < FileHeartbeat && state == _fileState)) return;
         MutationProgressFile.Write(_progressRoot, MutationProgressFile.ForCurrentProcess(
-            _time.GetUtcNow(), Verb(phase.Phase), phase.Done, phase.Items, snapshot.Survived, snapshot.Targets));
+            _time.GetUtcNow(), verb, phase.Done, phase.Items, snapshot.Survived, snapshot.Targets));
         _lastFile = snapshot.Elapsed;
         _fileState = state;
-        _wroteFile = true;
     }
 
     internal void End(bool cancelled)
@@ -268,7 +227,7 @@ internal sealed class MutationProgressDisplay
         if (!_verbose || snapshot.Planned is not > 0) return;
         _console.MarkupLine(Markup.Escape(PhaseTimesLine(snapshot)));
         _console.MarkupLine("Slowest declarations:");
-        foreach (var (target, spent, variants) in _tally.Slowest(SlowestShown))
+        foreach (var (target, spent, variants) in Slowest())
             _console.MarkupLine(Markup.Escape($"  {Duration(spent),7}  {target}, {variants} variant(s)"));
     }
 
@@ -306,13 +265,12 @@ internal sealed class MutationProgressDisplay
 
     /// <summary>A live row's name, short enough that the bar fits beside it
     /// on an 80-column terminal.</summary>
-    internal static string LiveDescription(MutationPhaseProgress phase, MutationProgressSnapshot snapshot) =>
-        Markup.Escape(char.ToUpperInvariant(Verb(phase.Phase)[0]) + Verb(phase.Phase)[1..] + " " + Unit(phase.Phase));
+    internal static string LiveDescription(MutationPhase phase)
+    {
+        var verb = Verb(phase);
+        return char.ToUpperInvariant(verb[0]) + verb[1..] + " " + Unit(phase);
+    }
 
-    /// <summary>A live row's detail after the bar: the phase's time first,
-    /// so a narrow terminal cuts the counts rather than the estimate, then the
-    /// cache and tally counts, survivors first. The time comes from the tally, so a finished
-    /// phase stops at its own length.</summary>
     internal static string LiveDetail(MutationPhaseProgress phase, MutationProgressSnapshot snapshot)
     {
         var text = Duration(phase.Elapsed);

@@ -49,8 +49,7 @@ internal sealed class GitHubActions
         return new Restore(() => Override.Value = previous);
     }
 
-    public static string GroupStart(string title) => "::group::" + EscapeData(title);
-
+    public const string MutationGroupStart = "::group::Mutation analysis";
     public const string GroupEnd = "::endgroup::";
 
     /// <summary>The annotation for <paramref name="diagnostic"/>, at its line
