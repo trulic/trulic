@@ -14,7 +14,9 @@
 
 ## Functions
 
-### `pure RefusalOutcome(kind: RefusalKind): ProofEngineOutcome`
+<a id="/declarations/function/5265667573616c4f7574636f6d65"></a>
+
+### `pure RefusalOutcome`(kind: [RefusalKind](Trulic.Verification.VerificationPolicy.md#/declarations/union/5265667573616c4b696e64)): [ProofEngineOutcome](Trulic.Verification.VerificationPolicy.md#/declarations/union/50726f6f66456e67696e654f7574636f6d65)
 
 Engine outcome for a refused proof: extern taint is permanently
 undischargeable and must not be masked as an ordinary refusal, so it
@@ -39,7 +41,9 @@ every widenable refusal reports the documented encoder boundary.
 
 **Mutation:** 2 variants · 2 by rows
 
-### `pure DefectLabel(kind: DefectKind): String`
+<a id="/declarations/function/4465666563744c6162656c"></a>
+
+### `pure DefectLabel`(kind: [DefectKind](Trulic.Verification.VerificationPolicy.md#/declarations/union/4465666563744b696e64)): `String`
 
 The name a verdict prints for a defect (ADR-0009). One phrase per kind, so
 a reader of a row learns which partial operation the run reached, and every
@@ -67,7 +71,9 @@ and the Z3 tier's refusal both render from here.
 
 **Mutation:** no variants
 
-### `pure TrxOutcome(state: VerificationState): String`
+<a id="/declarations/function/5472784f7574636f6d65"></a>
+
+### `pure TrxOutcome`(state: [VerificationState](Trulic.Verification.VerificationPolicy.md#/declarations/union/566572696669636174696f6e5374617465)): `String`
 
 TRX per-test outcome attribute. Unverified counts as failed so CI never
 reports an unproven claim as green; Refused maps to NotExecuted so TRX
@@ -96,7 +102,9 @@ where the platform allows it.
 
 **Mutation:** no variants
 
-### `pure JUnitOutcome(state: VerificationState): String`
+<a id="/declarations/function/4a556e69744f7574636f6d65"></a>
+
+### `pure JUnitOutcome`(state: [VerificationState](Trulic.Verification.VerificationPolicy.md#/declarations/union/566572696669636174696f6e5374617465)): `String`
 
 JUnit testcase outcome. Same policy as TRX in JUnit's vocabulary:
 pass carries no child element, failure covers Failed and Unverified,
@@ -123,7 +131,9 @@ skipped covers Refused.
 
 **Mutation:** no variants
 
-### `pure TestNodeOutcome(state: VerificationState): String`
+<a id="/declarations/function/546573744e6f64654f7574636f6d65"></a>
+
+### `pure TestNodeOutcome`(state: [VerificationState](Trulic.Verification.VerificationPolicy.md#/declarations/union/566572696669636174696f6e5374617465)): `String`
 
 Microsoft.Testing.Platform test node outcome (ADR-0025). Unverified maps
 to Error, not Failed. The difference from TrxOutcome is deliberate: an
@@ -153,7 +163,9 @@ Error still fails the run.
 
 **Mutation:** no variants
 
-### `pure CountsAsFailure(state: VerificationState): Boolean`
+<a id="/declarations/function/436f756e747341734661696c757265"></a>
+
+### `pure CountsAsFailure`(state: [VerificationState](Trulic.Verification.VerificationPolicy.md#/declarations/union/566572696669636174696f6e5374617465)): `Boolean`
 
 Whether a state counts as a failure in export counters and summary
 outcomes (TRX failed counter, JUnit failures attribute).
@@ -178,7 +190,9 @@ outcomes (TRX failed counter, JUnit failures attribute).
 
 **Mutation:** 3 variants · 3 by rows
 
-### `pure CountsAsSkipped(state: VerificationState): Boolean`
+<a id="/declarations/function/436f756e74734173536b6970706564"></a>
+
+### `pure CountsAsSkipped`(state: [VerificationState](Trulic.Verification.VerificationPolicy.md#/declarations/union/566572696669636174696f6e5374617465)): `Boolean`
 
 Whether a state counts as skipped in export counters (TRX notExecuted,
 JUnit skipped).
@@ -202,7 +216,9 @@ JUnit skipped).
 
 **Mutation:** 2 variants · 2 by rows
 
-### `pure DocBadge(state: VerificationState): ClaimBadge`
+<a id="/declarations/function/446f634261646765"></a>
+
+### `pure DocBadge`(state: [VerificationState](Trulic.Verification.VerificationPolicy.md#/declarations/union/566572696669636174696f6e5374617465)): [ClaimBadge](Trulic.Verification.VerificationPolicy.md#/declarations/union/436c61696d4261646765)
 
 The badge of a verify block's outcome in the docs (#407).
 
@@ -214,6 +230,8 @@ The badge of a verify block's outcome in the docs (#407).
 | `Failed` | `ClaimBadge.Failed` | ["Doc badge per state", row 2](Trulic.Verification.VerificationPolicy.md#/functions/DocBadge/verify/1/row/2), ["Forall badge per state", row 3](Trulic.Verification.VerificationPolicy.md#/functions/ForallDocBadge/verify/1/row/3), ["Forall badge per state", row 4](Trulic.Verification.VerificationPolicy.md#/functions/ForallDocBadge/verify/1/row/4) |
 | `Unverified` | `ClaimBadge.Unverified` | ["Doc badge per state", row 3](Trulic.Verification.VerificationPolicy.md#/functions/DocBadge/verify/1/row/3), ["Forall badge per state", row 5](Trulic.Verification.VerificationPolicy.md#/functions/ForallDocBadge/verify/1/row/5), ["Forall badge per state", row 6](Trulic.Verification.VerificationPolicy.md#/functions/ForallDocBadge/verify/1/row/6) |
 | `Refused` | `ClaimBadge.Refused` | ["Doc badge per state", row 4](Trulic.Verification.VerificationPolicy.md#/functions/DocBadge/verify/1/row/4), ["Forall badge per state", row 7](Trulic.Verification.VerificationPolicy.md#/functions/ForallDocBadge/verify/1/row/7), ["Forall badge per state", row 8](Trulic.Verification.VerificationPolicy.md#/functions/ForallDocBadge/verify/1/row/8) |
+
+**Called by Trulic functions:** [Trulic.Verification.VerificationPolicy.ForallDocBadge](Trulic.Verification.VerificationPolicy.md#/declarations/function/466f72616c6c446f634261646765)
 
 **Verified behaviors:**
 
@@ -227,7 +245,9 @@ The badge of a verify block's outcome in the docs (#407).
 
 **Mutation:** 4 variants · 4 by rows
 
-### `pure ForallDocBadge(state: VerificationState, sampled: Boolean): ClaimBadge`
+<a id="/declarations/function/466f72616c6c446f634261646765"></a>
+
+### `pure ForallDocBadge`(state: [VerificationState](Trulic.Verification.VerificationPolicy.md#/declarations/union/566572696669636174696f6e5374617465), sampled: `Boolean`): [ClaimBadge](Trulic.Verification.VerificationPolicy.md#/declarations/union/436c61696d4261646765)
 
 The badge of a forall claim's outcome in the docs. A Verified claim is
 Proven when Z3 proved it and Sampled when Z3 refused and the sampler
@@ -240,6 +260,8 @@ held; the doc model carries the case count beside Sampled.
 | `Verified` | `false` | `ClaimBadge.Proven` | ["Forall badge per state", row 1](Trulic.Verification.VerificationPolicy.md#/functions/ForallDocBadge/verify/1/row/1) |
 | `Verified` | `true` | `ClaimBadge.Sampled` | ["Forall badge per state", row 2](Trulic.Verification.VerificationPolicy.md#/functions/ForallDocBadge/verify/1/row/2) |
 | `_` | `_` | `DocBadge(state)` | ["Forall badge per state", row 3](Trulic.Verification.VerificationPolicy.md#/functions/ForallDocBadge/verify/1/row/3), ["Forall badge per state", row 4](Trulic.Verification.VerificationPolicy.md#/functions/ForallDocBadge/verify/1/row/4), ["Forall badge per state", row 5](Trulic.Verification.VerificationPolicy.md#/functions/ForallDocBadge/verify/1/row/5), ["Forall badge per state", row 6](Trulic.Verification.VerificationPolicy.md#/functions/ForallDocBadge/verify/1/row/6), ["Forall badge per state", row 7](Trulic.Verification.VerificationPolicy.md#/functions/ForallDocBadge/verify/1/row/7), ["Forall badge per state", row 8](Trulic.Verification.VerificationPolicy.md#/functions/ForallDocBadge/verify/1/row/8) |
+
+**Calls:** [Trulic.Verification.VerificationPolicy.DocBadge](Trulic.Verification.VerificationPolicy.md#/declarations/function/446f634261646765)
 
 **Verified behaviors:**
 
@@ -257,7 +279,9 @@ held; the doc model carries the case count beside Sampled.
 
 **Mutation:** 2 variants · 2 by rows
 
-### `pure SeverityRank(state: VerificationState): Integer`
+<a id="/declarations/function/536576657269747952616e6b"></a>
+
+### `pure SeverityRank`(state: [VerificationState](Trulic.Verification.VerificationPolicy.md#/declarations/union/566572696669636174696f6e5374617465)): `Integer`
 
 Badge precedence when folding several assertion outcomes into one
 block-level status: failed > unverified > refused > verified.
@@ -271,6 +295,8 @@ block-level status: failed > unverified > refused > verified.
 | `Refused` | `1` | ["Precedence ranks", row 3](Trulic.Verification.VerificationPolicy.md#/functions/SeverityRank/verify/1/row/3), ["Worst outcome wins", row 2](Trulic.Verification.VerificationPolicy.md#/functions/WorstOf/verify/1/row/2), ["Worst outcome wins", row 3](Trulic.Verification.VerificationPolicy.md#/functions/WorstOf/verify/1/row/3) |
 | `Verified` | `0` | ["Precedence ranks", row 4](Trulic.Verification.VerificationPolicy.md#/functions/SeverityRank/verify/1/row/4), ["Worst outcome wins", row 1](Trulic.Verification.VerificationPolicy.md#/functions/WorstOf/verify/1/row/1), ["Worst outcome wins", row 3](Trulic.Verification.VerificationPolicy.md#/functions/WorstOf/verify/1/row/3), ["Worst outcome wins", row 4](Trulic.Verification.VerificationPolicy.md#/functions/WorstOf/verify/1/row/4) |
 
+**Called by Trulic functions:** [Trulic.Verification.VerificationPolicy.WorstOf](Trulic.Verification.VerificationPolicy.md#/declarations/function/576f7273744f66)
+
 **Verified behaviors:**
 
 - **Precedence ranks** _[verified]_
@@ -283,11 +309,15 @@ block-level status: failed > unverified > refused > verified.
 
 **Mutation:** no variants
 
-### `pure WorstOf(a: VerificationState, b: VerificationState): VerificationState`
+<a id="/declarations/function/576f7273744f66"></a>
+
+### `pure WorstOf`(a: [VerificationState](Trulic.Verification.VerificationPolicy.md#/declarations/union/566572696669636174696f6e5374617465), b: [VerificationState](Trulic.Verification.VerificationPolicy.md#/declarations/union/566572696669636174696f6e5374617465)): [VerificationState](Trulic.Verification.VerificationPolicy.md#/declarations/union/566572696669636174696f6e5374617465)
 
 Fold two outcomes into the one that dominates the block badge.
 
 **Rule:** `if (SeverityRank(a) >= SeverityRank(b)) { a } else { b }`
+
+**Calls:** [Trulic.Verification.VerificationPolicy.SeverityRank](Trulic.Verification.VerificationPolicy.md#/declarations/function/536576657269747952616e6b)
 
 **Verified behaviors:**
 
@@ -301,7 +331,9 @@ Fold two outcomes into the one that dominates the block badge.
 
 **Mutation:** 2 variants · 2 equivalent (Z3)
 
-### `pure ProofOutcomeState(outcome: ProofEngineOutcome): VerificationState`
+<a id="/declarations/function/50726f6f664f7574636f6d655374617465"></a>
+
+### `pure ProofOutcomeState`(outcome: [ProofEngineOutcome](Trulic.Verification.VerificationPolicy.md#/declarations/union/50726f6f66456e67696e654f7574636f6d65)): [VerificationState](Trulic.Verification.VerificationPolicy.md#/declarations/union/566572696669636174696f6e5374617465)
 
 Map a proof-discharge engine outcome onto the four-state model.
 ExternTainted is exactly Unverified's documented meaning (ADR-0002):
@@ -330,7 +362,9 @@ the claim is not discharged and never will be by this route.
 
 **Mutation:** 5 variants · 5 by rows
 
-### `pure SampledForallState(sampled: VerificationState): VerificationState`
+<a id="/declarations/function/53616d706c6564466f72616c6c5374617465"></a>
+
+### `pure SampledForallState`(sampled: [VerificationState](Trulic.Verification.VerificationPolicy.md#/declarations/union/566572696669636174696f6e5374617465)): [VerificationState](Trulic.Verification.VerificationPolicy.md#/declarations/union/566572696669636174696f6e5374617465)
 
 The state of a forall claim Z3 refused, from the sampler's state (#922).
 The sampler can only add evidence: a held sample makes the claim
@@ -359,7 +393,9 @@ refusal standing, so the claim stays Refused and still warns.
 
 **Mutation:** 4 variants · 4 by rows
 
-### `pure StateAfterResourceLoss(state: VerificationState, resourceLoss: Boolean): VerificationState`
+<a id="/declarations/function/537461746541667465725265736f757263654c6f7373"></a>
+
+### `pure StateAfterResourceLoss`(state: [VerificationState](Trulic.Verification.VerificationPolicy.md#/declarations/union/566572696669636174696f6e5374617465), resourceLoss: `Boolean`): [VerificationState](Trulic.Verification.VerificationPolicy.md#/declarations/union/566572696669636174696f6e5374617465)
 
 Resource loss leaves no completed verification outcome.
 
@@ -381,7 +417,9 @@ Resource loss leaves no completed verification outcome.
 
 **Mutation:** 2 variants · 2 by rows
 
-### `pure IsCacheable(state: VerificationState): Boolean`
+<a id="/declarations/function/4973436163686561626c65"></a>
+
+### `pure IsCacheable`(state: [VerificationState](Trulic.Verification.VerificationPolicy.md#/declarations/union/566572696669636174696f6e5374617465)): `Boolean`
 
 Whether a claim outcome may enter the proof cache. Unverified is
 excluded: it can be transient (a Z3 timeout under load), and freezing
@@ -407,7 +445,9 @@ until the logic changes (#392).
 
 **Mutation:** 2 variants · 2 by rows
 
-### `pure DiagnosticFor(kind: ClaimKind, state: VerificationState, externTaint: Boolean, transient: Boolean, defectReachable: Boolean, assumptionEvidence: Boolean, sampled: Boolean, crossCheck: CrossCheckFinding): DiagnosticChoice`
+<a id="/declarations/function/446961676e6f73746963466f72"></a>
+
+### `pure DiagnosticFor`(kind: [ClaimKind](Trulic.Verification.VerificationPolicy.md#/declarations/union/436c61696d4b696e64), state: [VerificationState](Trulic.Verification.VerificationPolicy.md#/declarations/union/566572696669636174696f6e5374617465), externTaint: `Boolean`, transient: `Boolean`, defectReachable: `Boolean`, assumptionEvidence: `Boolean`, sampled: `Boolean`, crossCheck: [CrossCheckFinding](Trulic.Verification.VerificationPolicy.md#/declarations/union/43726f7373436865636b46696e64696e67)): [DiagnosticChoice](Trulic.Verification.VerificationPolicy.md#/declarations/union/446961676e6f7374696343686f696365)
 
 Which diagnostic a claim outcome surfaces (TRULIC3006/3007/3008/3010/3013/3015/3016/3018/3024/3025).
 `sampled` marks a forall claim Z3 refused, which the sampler then ran. A
@@ -470,7 +510,9 @@ vacuously.
 
 **Mutation:** 16 variants · 16 by rows
 
-### `pure RejectionVerdict(hasWitness: Boolean, hasSite: Boolean, prod: Producibility): RejectionDischarge`
+<a id="/declarations/function/52656a656374696f6e56657264696374"></a>
+
+### `pure RejectionVerdict`(hasWitness: `Boolean`, hasSite: `Boolean`, prod: [Producibility](Trulic.Verification.VerificationPolicy.md#/declarations/union/50726f6475636962696c697479)): [RejectionDischarge](Trulic.Verification.VerificationPolicy.md#/declarations/union/52656a656374696f6e446973636861726765)
 
 Classify a rejection-completeness variant. A passing verify row that
 executes the kind is a concrete witness (no solver). Otherwise: a missing
@@ -502,7 +544,9 @@ member, unknown is refused with the reason recorded.
 
 **Mutation:** 6 variants · 6 by rows
 
-### `pure RejectionState(discharge: RejectionDischarge): VerificationState`
+<a id="/declarations/function/52656a656374696f6e5374617465"></a>
+
+### `pure RejectionState`(discharge: [RejectionDischarge](Trulic.Verification.VerificationPolicy.md#/declarations/union/52656a656374696f6e446973636861726765)): [VerificationState](Trulic.Verification.VerificationPolicy.md#/declarations/union/566572696669636174696f6e5374617465)
 
 The four-state verification outcome for a rejection discharge form.
 
@@ -529,7 +573,9 @@ The four-state verification outcome for a rejection discharge form.
 
 **Mutation:** 5 variants · 5 by rows
 
-### `pure FailingCount(failed: Integer, unverified: Integer, refused: Integer, sampled: Integer, failOnFailed: Boolean, failOnUnverified: Boolean, failOnRefused: Boolean, failOnSampled: Boolean): Integer`
+<a id="/declarations/function/4661696c696e67436f756e74"></a>
+
+### `pure FailingCount`(failed: `Integer`, unverified: `Integer`, refused: `Integer`, sampled: `Integer`, failOnFailed: `Boolean`, failOnUnverified: `Boolean`, failOnRefused: `Boolean`, failOnSampled: `Boolean`): `Integer`
 
 How many result rows flip the build, given the states `verify.failOn`
 treats as failing. Refused defaults to warning-level and only counts
@@ -552,6 +598,8 @@ so it counts only when `"sampled"` is opted in too.
 
 </details>
 
+**Called by Trulic functions:** [Trulic.Verification.VerificationPolicy.VerifyExitCode](Trulic.Verification.VerificationPolicy.md#/declarations/function/56657269667945786974436f6465)
+
 **Verified behaviors:**
 
 - **Fail-on selection** _[verified]_
@@ -568,12 +616,16 @@ so it counts only when `"sampled"` is opted in too.
 
 **Mutation:** 13 variants · 13 by rows
 
-### `pure VerifyExitCode(failed: Integer, unverified: Integer, refused: Integer, sampled: Integer, failOnFailed: Boolean, failOnUnverified: Boolean, failOnRefused: Boolean, failOnSampled: Boolean): Integer`
+<a id="/declarations/function/56657269667945786974436f6465"></a>
+
+### `pure VerifyExitCode`(failed: `Integer`, unverified: `Integer`, refused: `Integer`, sampled: `Integer`, failOnFailed: `Boolean`, failOnUnverified: `Boolean`, failOnRefused: `Boolean`, failOnSampled: `Boolean`): `Integer`
 
 The `trulic compile` process exit code: non-zero iff any state counted
 by the `verify.failOn` policy occurred.
 
 **Rule:** `if (FailingCount(failed, unverified, refused, sampled, failOnFailed, failOnUnverified, failOnRefused, failOnSampled) > 0) { 1 } else { 0 }`
+
+**Calls:** [Trulic.Verification.VerificationPolicy.FailingCount](Trulic.Verification.VerificationPolicy.md#/declarations/function/4661696c696e67436f756e74)
 
 **Verified behaviors:**
 
@@ -593,6 +645,8 @@ by the `verify.failOn` policy occurred.
 
 ## Unions
 
+<a id="/declarations/union/566572696669636174696f6e5374617465"></a>
+
 ### `VerificationState`
 
 The four-state outcome model locked by ADR-0002.
@@ -601,6 +655,8 @@ The four-state outcome model locked by ADR-0002.
 - **`Failed`**
 - **`Unverified`**
 - **`Refused`**
+
+<a id="/declarations/union/4465666563744b696e64"></a>
 
 ### `DefectKind`
 
@@ -612,6 +668,8 @@ tier that reports a defect names it from this set.
 - **`OutOfBoundsIndex`**
 - **`NonRepresentableConversion`**
 
+<a id="/declarations/union/436c61696d4b696e64"></a>
+
 ### `ClaimKind`
 
 The claim kinds that produce verification result rows. A Forall claim is
@@ -620,6 +678,8 @@ a `verify … forall` block: Z3 proves it, or samples it when Z3 refuses.
 - **`Verify`**
 - **`Forall`**
 - **`ModuleVc`**
+
+<a id="/declarations/union/43726f7373436865636b46696e64696e67"></a>
 
 ### `CrossCheckFinding`
 
@@ -632,6 +692,8 @@ the claim is the author's to fix.
 - **`Disputed`**
 - **`EmptyDomain`**
 
+<a id="/declarations/union/446961676e6f737469635365766572697479"></a>
+
 ### `DiagnosticSeverity`
 
 Severity a policy-selected diagnostic is reported at.
@@ -640,6 +702,8 @@ Severity a policy-selected diagnostic is reported at.
 - **`Warning`**
 - **`Error`**
 
+<a id="/declarations/union/446961676e6f7374696343686f696365"></a>
+
 ### `DiagnosticChoice`
 
 Whether a claim outcome surfaces a diagnostic, and if so which code at
@@ -647,7 +711,9 @@ which severity. NoDiagnostic covers outcomes rendered through other
 channels (results, decorations, module-VC ownership).
 
 - **`NoDiagnostic`**
-- **`Emit`(Code: String, Severity: DiagnosticSeverity)**
+- **`Emit`(Code: `String`, Severity: [DiagnosticSeverity](Trulic.Verification.VerificationPolicy.md#/declarations/union/446961676e6f737469635365766572697479))**
+
+<a id="/declarations/union/50726f6f66456e67696e654f7574636f6d65"></a>
 
 ### `ProofEngineOutcome`
 
@@ -661,6 +727,8 @@ encoder boundary that later encoder versions may widen.
 - **`Unverified`**
 - **`ExternTainted`**
 
+<a id="/declarations/union/5265667573616c4b696e64"></a>
+
 ### `RefusalKind`
 
 Why the #268 refusal predicate blocked a proof. Operator (a non-exact
@@ -672,6 +740,8 @@ see) are widenable "can't-yet" boundaries; ExternTaint is the permanent
 - **`OutOfModule`**
 - **`ExternTaint`**
 
+<a id="/declarations/union/50726f6475636962696c697479"></a>
+
 ### `Producibility`
 
 Symbolic producibility of a declared rejection variant (ADR-0010, tier 2):
@@ -681,6 +751,8 @@ contract member), and an undecided solver result is Unknown.
 - **`Producible`**
 - **`Dead`**
 - **`Unknown`**
+
+<a id="/declarations/union/52656a656374696f6e446973636861726765"></a>
 
 ### `RejectionDischarge`
 
@@ -695,6 +767,8 @@ symbolic one, and a syntactically-dead variant from a UNSAT-dead one.
 - **`DeadNoSite`**
 - **`DeadUnsat`**
 - **`RefusedUnknown`**
+
+<a id="/declarations/union/436c61696d4261646765"></a>
 
 ### `ClaimBadge`
 

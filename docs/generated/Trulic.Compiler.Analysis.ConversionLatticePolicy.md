@@ -14,7 +14,9 @@
 
 ## Functions
 
-### `pure RankOf(name: String): Integer`
+<a id="/declarations/function/52616e6b4f66"></a>
+
+### `pure RankOf`(name: `String`): `Integer`
 
 The rank of a numeric scalar: Integer, then Decimal, then Rational. Zero
 for a name that is not a number.
@@ -28,6 +30,8 @@ for a name that is not a number.
 | `"Rational"` | `3` | ["equality domains", row 3](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/3), ["equality domains", row 4](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/4), ["equality domains", row 5](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/5), ["numeric ranks", row 3](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/RankOf/verify/1/row/3) |
 | `_` | `0` | ["equality domains", row 10](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/10), ["equality domains", row 11](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/11), ["equality domains", row 5](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/5), ["equality domains", row 7](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/7), ["equality domains", row 8](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/8), ["equality domains", row 9](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/9), ["numeric joins", row 4](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/NumericJoin/verify/1/row/4), ["numeric joins", row 5](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/NumericJoin/verify/1/row/5), ["numeric ranks", row 4](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/RankOf/verify/1/row/4), ["scalar steps", row 5](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/ScalarStep/verify/1/row/5), ["scalar steps", row 6](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/ScalarStep/verify/1/row/6), ["scalar steps", row 7](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/ScalarStep/verify/1/row/7), ["scalar steps", row 8](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/ScalarStep/verify/1/row/8) |
 
+**Called by Trulic functions:** [Trulic.Compiler.Analysis.ConversionLatticePolicy.EqualityAccepts](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/457175616c69747941636365707473), [Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/4e756d657269634a6f696e), [Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/5363616c617253746570)
+
 **Verified behaviors:**
 
 - **numeric ranks** _[verified]_
@@ -40,7 +44,9 @@ for a name that is not a number.
 
 **Mutation:** no variants
 
-### `pure ScalarStep(value: String, slot: String): Step`
+<a id="/declarations/function/5363616c617253746570"></a>
+
+### `pure ScalarStep`(value: `String`, slot: `String`): [Step](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/union/53746570)
 
 The step a built-in scalar takes to fill a slot of another. An Integer
 widens to Decimal or Rational; Decimal widens to Rational. Other distinct pairs refuse.
@@ -68,6 +74,10 @@ widens to Decimal or Rational; Decimal widens to Rational. Other distinct pairs 
 
 </details>
 
+**Calls:** [Trulic.Compiler.Analysis.ConversionLatticePolicy.RankOf](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/52616e6b4f66)
+
+**Called by Trulic functions:** [Trulic.Compiler.Analysis.ConversionLatticePolicy.StepOf](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/537465704f66)
+
 **Verified behaviors:**
 
 - **scalar steps** _[verified]_
@@ -84,7 +94,9 @@ widens to Decimal or Rational; Decimal widens to Rational. Other distinct pairs 
 
 **Mutation:** 13 variants · 12 by rows · 1 equivalent (Sampled)
 
-### `pure StepOf(relation: Relation): Step`
+<a id="/declarations/function/537465704f66"></a>
+
+### `pure StepOf`(relation: [Relation](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/union/52656c6174696f6e)): [Step](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/union/53746570)
 
 The step a value takes to fill a slot, by how the two relate.
 
@@ -99,6 +111,8 @@ The step a value takes to fill a slot, by how the two relate.
 | `DeclaredTrait` | `Step.ToTrait` | ["steps", row 6](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StepOf/verify/1/row/6) |
 | `CaseOfUnion` | `Step.ToCase` | ["steps", row 7](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StepOf/verify/1/row/7) |
 | `Unrelated` | `Step.Refused` | ["steps", row 8](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StepOf/verify/1/row/8) |
+
+**Calls:** [Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/5363616c617253746570)
 
 **Verified behaviors:**
 
@@ -116,7 +130,9 @@ The step a value takes to fill a slot, by how the two relate.
 
 **Mutation:** 7 variants · 7 by rows
 
-### `pure Fills(step: Step): Boolean`
+<a id="/declarations/function/46696c6c73"></a>
+
+### `pure Fills`(step: [Step](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/union/53746570)): `Boolean`
 
 Whether a step lets the value fill the slot.
 
@@ -142,7 +158,9 @@ Whether a step lets the value fill the slot.
 
 **Mutation:** 2 variants · 2 by rows
 
-### `pure NumericJoin(left: String, right: String): String`
+<a id="/declarations/function/4e756d657269634a6f696e"></a>
+
+### `pure NumericJoin`(left: `String`, right: `String`): `String`
 
 The name two numbers join at: the one of the higher rank, whichever side
 it is on (#1120). An empty name is no join.
@@ -170,6 +188,8 @@ it is on (#1120). An empty name is no join.
 
 </details>
 
+**Calls:** [Trulic.Compiler.Analysis.ConversionLatticePolicy.RankOf](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/52616e6b4f66)
+
 **Verified behaviors:**
 
 - **numeric joins** _[verified]_
@@ -184,7 +204,9 @@ it is on (#1120). An empty name is no join.
 
 **Mutation:** 9 variants · 7 by rows · 2 equivalent (Sampled)
 
-### `pure JoinOf(candidates: Integer): JoinOutcome`
+<a id="/declarations/function/4a6f696e4f66"></a>
+
+### `pure JoinOf`(candidates: `Integer`): [JoinOutcome](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/union/4a6f696e4f7574636f6d65)
 
 What a join gives, from how many candidates hold every value (D4). One is
 the join. None is an error that names the values; two or more an error
@@ -220,7 +242,9 @@ that names each candidate.
 
 **Mutation:** 7 variants · 7 by rows
 
-### `pure CaseFitOf(ownType: Integer, converting: Integer): CaseFit`
+<a id="/declarations/function/436173654669744f66"></a>
+
+### `pure CaseFitOf`(ownType: `Integer`, converting: `Integer`): [CaseFit](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/union/43617365466974)
 
 The case a value fills, from how many of the union's cases are its own
 type and how many it converts to in one step (D8b). A case whose type is
@@ -263,7 +287,9 @@ case is the value's own type.
 
 **Mutation:** 11 variants · 11 by rows
 
-### `pure ComparisonCarrier(name: String): Boolean`
+<a id="/declarations/function/436f6d70617269736f6e43617272696572"></a>
+
+### `pure ComparisonCarrier`(name: `String`): `Boolean`
 
 Numeric comparison joins recurse through value containers, not Result contracts.
 
@@ -286,11 +312,15 @@ Numeric comparison joins recurse through value containers, not Result contracts.
 
 **Mutation:** 5 variants · 5 by rows
 
-### `pure EqualityAccepts(left: String, right: String): Boolean`
+<a id="/declarations/function/457175616c69747941636365707473"></a>
+
+### `pure EqualityAccepts`(left: `String`, right: `String`): `Boolean`
 
 Numeric equality compares exact values at their common numeric representation.
 
 **Rule:** `left == right || RankOf(left) > 0 && RankOf(right) > 0`
+
+**Calls:** [Trulic.Compiler.Analysis.ConversionLatticePolicy.RankOf](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/52616e6b4f66)
 
 **Verified behaviors:**
 
@@ -313,6 +343,8 @@ Numeric equality compares exact values at their common numeric representation.
 
 ## Unions
 
+<a id="/declarations/union/53746570"></a>
+
 ### `Step`
 
 The step a value takes to fill a slot. Identity is no step. Refused is a
@@ -326,17 +358,21 @@ positive statement that no step exists, not "unknown".
 - **`ToCase`**
 - **`Refused`**
 
+<a id="/declarations/union/52656c6174696f6e"></a>
+
 ### `Relation`
 
 How the adapter relates a value's type to a slot's type.
 
 - **`SameType`** — The two are one type.
-- **`Scalars`(Value: String, Slot: String)** — Two built-in scalars, by name.
+- **`Scalars`(Value: `String`, Slot: `String`)** — Two built-in scalars, by name.
 - **`AlongAliasChain`** — The slot is a type along the value's alias chain.
 - **`IntoAliasChain`** — The value is a type along the slot's alias chain: the alias checks it.
 - **`DeclaredTrait`** — The slot is a trait the value's shape or entity declares.
 - **`CaseOfUnion`** — The slot is a union that lists the value's type as a case, or whose case a pattern narrowed the value to: one step (#1241, D8).
 - **`Unrelated`** — Nothing above.
+
+<a id="/declarations/union/4a6f696e4f7574636f6d65"></a>
 
 ### `JoinOutcome`
 
@@ -345,6 +381,8 @@ What a join over the candidates of a hole gives (D4).
 - **`Joined`** — One candidate: the hole takes it.
 - **`NoCandidate`** — No candidate holds every value.
 - **`Ambiguous`** — Two candidates that neither holds the other.
+
+<a id="/declarations/union/43617365466974"></a>
 
 ### `CaseFit`
 

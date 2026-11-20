@@ -1,5 +1,7 @@
 # Module: Standard.Digests
 
+**Used by (imports):** [Standard.Security](Standard.Security.md)
+
 ## Rationale
 
 > A digest and an authentication tag are byte strings of a FIXED length,
@@ -17,7 +19,11 @@
 
 ## Types
 
+<a id="/declarations/alias/536861323536446967657374"></a>
+
 ### `Sha256Digest`
+
+**Used by:** [Standard.Security](Standard.Security.md)
 
 A SHA-256 hash: 32 bytes.
 
@@ -37,7 +43,11 @@ A SHA-256 hash: 32 bytes.
 
 - checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by rows
 
+<a id="/declarations/alias/536861353132446967657374"></a>
+
 ### `Sha512Digest`
+
+**Used by:** [Standard.Security](Standard.Security.md)
 
 A SHA-512 hash: 64 bytes.
 
@@ -57,7 +67,11 @@ A SHA-512 hash: 64 bytes.
 
 - checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by rows
 
+<a id="/declarations/alias/486d6163536861323536546167"></a>
+
 ### `HmacSha256Tag`
+
+**Used by:** [Standard.Security](Standard.Security.md)
 
 An HMAC-SHA256 authentication tag: 32 bytes.
 
@@ -77,7 +91,11 @@ An HMAC-SHA256 authentication tag: 32 bytes.
 
 - checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by rows
 
+<a id="/declarations/alias/486d6163536861353132546167"></a>
+
 ### `HmacSha512Tag`
+
+**Used by:** [Standard.Security](Standard.Security.md)
 
 An HMAC-SHA512 authentication tag: 64 bytes.
 
@@ -97,7 +115,11 @@ An HMAC-SHA512 authentication tag: 64 bytes.
 
 - checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by rows
 
+<a id="/declarations/alias/4d6435446967657374"></a>
+
 ### `Md5Digest`
+
+**Used by:** [Standard.Security](Standard.Security.md)
 
 An MD5 hash: 16 bytes. MD5 is broken; the alias exists for legacy
 interoperability, exactly as Standard.Security.Md5 does.
@@ -118,7 +140,11 @@ interoperability, exactly as Standard.Security.Md5 does.
 
 - checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by rows
 
+<a id="/declarations/alias/53686131446967657374"></a>
+
 ### `Sha1Digest`
+
+**Used by:** [Standard.Security](Standard.Security.md)
 
 A SHA-1 hash: 20 bytes. SHA-1 is broken; the alias exists for legacy
 interoperability, exactly as Standard.Security.Sha1 does.

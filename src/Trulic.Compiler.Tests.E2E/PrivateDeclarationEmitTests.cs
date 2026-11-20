@@ -16,6 +16,28 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class PrivateDeclarationEmitTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PrivateAndPublicImports_EmitThePublicFieldType(bool reverse)
+    {
+        var imports = reverse ? "import Links.Right\nimport Links.Left" : "import Links.Left\nimport Links.Right";
+        var modules = new[] {
+            "module Links.Left\nprivate shape Item { V: Integer }",
+            "module Links.Right\nshape Item { V: String }",
+            $"module Links.Use\n{imports}\nshape Box {{ Value: Item }}"
+        }.Select(TrulicParser.Parse).ToList();
+        Assert.Empty(SemanticAnalyzer.Analyze(modules).Diagnostics);
+        var emitted = CodeGenPipeline.EmitProject(modules, modules.Select(m => m.Name + ".trulic").ToList(), config: null).ToList();
+        var compilation = CSharpCompilation.Create("PublicImport_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)), RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var stream = new MemoryStream();
+        RoslynCompilationAssert.EmitOrFail(compilation, stream, emitted, "private and public imports");
+        var assembly = Assembly.Load(stream.ToArray());
+        Assert.Equal("Links.Right.Item", assembly.GetType("Links.Use.Box")!.GetProperty("Value")!.PropertyType.FullName);
+    }
+
     private const string Lib = """
         module Probe.Emit
 

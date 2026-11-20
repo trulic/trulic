@@ -26,7 +26,16 @@ internal abstract record BoundTypeIdentity
 internal sealed record BoundType(
     TypeRef Type,
     BoundTypeIdentity Identity,
-    IReadOnlyList<BoundType> TypeArguments);
+    IReadOnlyList<BoundType> TypeArguments)
+{
+    private BoundType(BoundType original)
+    {
+        Type = original.Type;
+        Identity = original.Identity;
+        TypeArguments = original.TypeArguments;
+        BoundTypeOrigins.Copy(original, this);
+    }
+}
 
 internal sealed record ResolvedBoundType(
     BoundType Declared,

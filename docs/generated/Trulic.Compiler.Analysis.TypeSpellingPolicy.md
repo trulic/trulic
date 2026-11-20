@@ -16,7 +16,9 @@
 
 ## Functions
 
-### `pure ForeignSpellingAdvice(name: String): String`
+<a id="/declarations/function/466f726569676e5370656c6c696e67416476696365"></a>
+
+### `pure ForeignSpellingAdvice`(name: `String`): `String`
 
 The advice the pointing error gives for a foreign spelling of a
 built-in. Empty for a name that is no known foreign spelling.
@@ -72,7 +74,9 @@ built-in. Empty for a name that is no known foreign spelling.
 
 **Mutation:** no variants
 
-### `pure FixedSpelling(name: String): String`
+<a id="/declarations/function/46697865645370656c6c696e67"></a>
+
+### `pure FixedSpelling`(name: `String`): `String`
 
 The spelling `trulic compile fix` writes in place of a foreign one.
 Only DateTime has one: it was a Trulic name, and LocalDateTime means
@@ -99,7 +103,9 @@ compiled, so no source needs them migrated.
 
 **Mutation:** no variants
 
-### `pure ArticleOf(name: String): String`
+<a id="/declarations/function/41727469636c654f66"></a>
+
+### `pure ArticleOf`(name: `String`): `String`
 
 **Rule:** cases of `name`
 
@@ -146,7 +152,9 @@ compiled, so no source needs them migrated.
 
 **Mutation:** no variants
 
-### `pure ExactRepresentationMember(name: String): String`
+<a id="/declarations/function/4578616374526570726573656e746174696f6e4d656d626572"></a>
+
+### `pure ExactRepresentationMember`(name: `String`): `String`
 
 **Rule:** cases of `name`
 
@@ -167,7 +175,9 @@ compiled, so no source needs them migrated.
 
 **Mutation:** no variants
 
-### `pure DefaultLiteralType(kind: String): String`
+<a id="/declarations/function/44656661756c744c69746572616c54797065"></a>
+
+### `pure DefaultLiteralType`(kind: `String`): `String`
 
 The type of an uncaptured literal. Empty means the literal needs a slot.
 

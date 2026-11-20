@@ -993,7 +993,8 @@ internal static class VariantDomains
                         name, IsBuiltIn: false,
                         declaring.Declarations.FirstOrDefault(d => DeclaredTypeName(d) == name));
                 }
-                else if (SymbolTable.IsBuiltInTypeName(name, includeErrorTypes: true))
+                else if (SymbolTable.IsBuiltInTypeName(name, includeErrorTypes: true)
+                    && !BindsTypeName(owner, name, moduleLookup))
                 {
                     terminal = new TerminalType(name, IsBuiltIn: true);
                 }
@@ -1014,25 +1015,10 @@ internal static class VariantDomains
     private static (TypeRef Base, ModuleDecl Declaring)? VisibleAlias(
         ModuleDecl owner, string name, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
     {
-        foreach (var decl in owner.Declarations)
-        {
-            if (decl is TypeAliasDecl a && string.Equals(a.Name, name, StringComparison.Ordinal))
-                return (a.BaseType, owner);
-        }
-
-        foreach (var import in owner.Imports)
-        {
-            if (!moduleLookup.TryGetValue(import.ModulePath, out var imported)
-                || ReferenceEquals(imported, owner))
-                continue;
-            if (import.TypeList.Count > 0 && !import.TypeList.Contains(name))
-                continue;
-            foreach (var decl in imported.Declarations)
-            {
-                if (decl is TypeAliasDecl a && string.Equals(a.Name, name, StringComparison.Ordinal))
-                    return (a.BaseType, imported);
-            }
-        }
+        var declaring = TypeDeclaringModule(owner, name, moduleLookup);
+        var alias = declaring?.Declarations.OfType<TypeAliasDecl>()
+            .FirstOrDefault(a => string.Equals(a.Name, name, StringComparison.Ordinal));
+        if (alias is not null) return (alias.BaseType, declaring!);
 
         return null;
     }
@@ -1057,61 +1043,71 @@ internal static class VariantDomains
     /// </para>
     /// </summary>
     internal static bool BindsTypeName(
-        ModuleDecl owner, string name, IReadOnlyDictionary<string, ModuleDecl> moduleLookup) =>
-        TypeDeclaringModule(owner, name, moduleLookup) is not null;
+        ModuleDecl owner, string name, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+    {
+        var resolution = ResolveTypeOwnership(owner, name, moduleLookup);
+        return resolution.Declaring is not null || resolution.IsContested;
+    }
 
-    /// <summary>
-    /// The module whose type <paramref name="name"/> names in
-    /// <paramref name="owner"/>'s scope: <paramref name="owner"/> itself,
-    /// whatever the type's visibility, or one it imports the name from, where
-    /// the import brings it in as <c>SymbolTable.ImportFrom</c> does: a
-    /// declaration it may import, which an import list names when it has one.
-    /// A private namesake in an imported module holds no name there (O5-S5,
-    /// O5-S6), which <see cref="TypeDeclaringModule"/> does not read.
-    /// </summary>
+    /// <summary>A recovery declaration with its accessibility and ambiguity.
+    /// Ambiguous recovery may contain only inaccessible candidates; <see cref="TypeOwnership.HasVisibleContest"/> identifies an import collision.</summary>
+    internal readonly record struct TypeOwnership(ModuleDecl? Declaring, bool IsAccessible, bool IsContested)
+    {
+        /// <summary>Whether distinct accessible imports contest this name.</summary>
+        internal bool HasVisibleContest { get; init; }
+    }
+
+    /// <summary>The declaration used for semantic recovery; accessibility is
+    /// reported separately by <see cref="ResolveTypeOwnership"/>.</summary>
+    internal static ModuleDecl? TypeDeclaringModule(
+        ModuleDecl owner, string name, IReadOnlyDictionary<string, ModuleDecl> moduleLookup) =>
+        ResolveTypeOwnership(owner, name, moduleLookup).Declaring;
+
+    /// <summary>The single accessible declaration that holds the name in this scope.
+    /// Inaccessible and contested recovery declarations hold no visible name.</summary>
     internal static ModuleDecl? VisibleTypeDeclaringModule(
         ModuleDecl owner, string name, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
     {
-        if (owner.Declarations.Any(d => DeclaredTypeName(d) == name))
-            return owner;
-        foreach (var import in owner.Imports)
-        {
-            if (!moduleLookup.TryGetValue(import.ModulePath, out var imported) || ReferenceEquals(imported, owner)
-                || import.TypeList.Count > 0 && !import.TypeList.Contains(name))
-                continue;
-            if (imported.Declarations.Any(d => DeclaredTypeName(d) == name && (VisibilityRules.Of(d)?.IsImportable() ?? true)))
-                return imported;
-        }
-        return null;
+        var resolution = ResolveTypeOwnership(owner, name, moduleLookup);
+        return resolution.IsAccessible && !resolution.IsContested ? resolution.Declaring : null;
     }
 
-    /// <summary>
-    /// The module that DECLARES the type name <paramref name="name"/> within
-    /// <paramref name="owner"/>'s scope — its own declarations first, then its
-    /// direct imports with their selective lists honoured, exactly the
-    /// visibility <see cref="VisibleAlias"/> walks — or null when that scope
-    /// binds no such declaration (a built-in, or an unresolvable name).
-    /// <see cref="BindsTypeName"/> is this question collapsed to a Boolean;
-    /// they share one body so the two can never disagree about a scope.
-    /// </summary>
-    internal static ModuleDecl? TypeDeclaringModule(
-        ModuleDecl owner, string name, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+    internal static TypeOwnership ResolveTypeOwnership(
+        ModuleDecl owner, string name, IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
+        ModuleDecl? qualifiedFrom = null)
     {
-        if (owner.Declarations.Any(d => DeclaredTypeName(d) == name))
-            return owner;
-
+        if (owner.Declarations.FirstOrDefault(d => DeclaredTypeName(d) == name) is { } local)
+            return new(owner, qualifiedFrom is null || ReferenceEquals(owner, qualifiedFrom)
+                || (VisibilityRules.Of(local)?.IsImportable() ?? true), false);
+        ModuleDecl? recovery = null;
+        var visible = new HashSet<ModuleDecl>();
+        var inaccessible = new HashSet<ModuleDecl>();
         foreach (var import in owner.Imports)
         {
             if (!moduleLookup.TryGetValue(import.ModulePath, out var imported)
-                || ReferenceEquals(imported, owner))
-                continue;
-            if (import.TypeList.Count > 0 && !import.TypeList.Contains(name))
-                continue;
-            if (imported.Declarations.Any(d => DeclaredTypeName(d) == name))
-                return imported;
+                || ReferenceEquals(imported, owner)
+                || (import.TypeList.Count > 0 && !import.TypeList.Contains(name))) continue;
+            foreach (var declaration in imported.Declarations.Where(d => DeclaredTypeName(d) == name))
+            {
+                recovery ??= imported;
+                ((VisibilityRules.Of(declaration)?.IsImportable() ?? true) ? visible : inaccessible).Add(imported);
+            }
         }
+        if (visible.Count == 1) return new(visible.Single(), true, false);
+        if (visible.Count > 1) return new(recovery, false, true) { HasVisibleContest = true };
+        return inaccessible.Count == 1 ? new(inaccessible.Single(), false, false)
+            : new(recovery, false, inaccessible.Count > 1);
+    }
 
-        return null;
+    /// <summary>Whether two scopes determine the same declaration or an unshadowed built-in.</summary>
+    internal static bool SameTypeOwner(ModuleDecl left, ModuleDecl right, string name,
+        IReadOnlyDictionary<string, ModuleDecl> modules)
+    {
+        var a = TypeDeclaringModule(left, name, modules);
+        var b = TypeDeclaringModule(right, name, modules);
+        if (a is not null) return ReferenceEquals(a, b);
+        return b is null && SymbolTable.IsBuiltInTypeName(name, includeErrorTypes: true)
+            && !BindsTypeName(left, name, modules) && !BindsTypeName(right, name, modules);
     }
 
     /// <summary>

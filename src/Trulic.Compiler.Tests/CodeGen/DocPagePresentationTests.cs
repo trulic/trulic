@@ -150,7 +150,9 @@ public class DocPagePresentationTests
 
             ## Functions
 
-            ### `pure Double(n: Integer): Integer`
+            <a id="/declarations/function/446f75626c65"></a>
+
+            ### `pure Double`(n: `Integer`): `Integer`
 
             **Rule:** `n + n`
 
@@ -164,6 +166,8 @@ public class DocPagePresentationTests
             **Mutation:** 2 variants · 1 by rows · 1 by analysis
 
             ## Types
+
+            <a id="/declarations/alias/52617465"></a>
 
             ### `Rate`
 
@@ -185,10 +189,14 @@ public class DocPagePresentationTests
 
             ## Unions
 
+            <a id="/declarations/union/537461747573"></a>
+
             ### `Status`
 
             - **`Draft`**
             - **`Paid`**
+
+            <a id="/declarations/union/4576656e74"></a>
 
             ### `Event`
 
@@ -197,11 +205,15 @@ public class DocPagePresentationTests
 
             ## Errors
 
+            <a id="/declarations/error/4661756c74"></a>
+
             ### `Fault`
 
             - **`Bad`**
 
             ## Shapes
+
+            <a id="/declarations/shape/54616c6c79"></a>
 
             ### `Tally`
 
@@ -224,6 +236,8 @@ public class DocPagePresentationTests
 
             ## Entities
 
+            <a id="/declarations/entity/4f72646572"></a>
+
             ### `Order`
 
             **Identity:** `Id`
@@ -231,8 +245,8 @@ public class DocPagePresentationTests
             | Field | Type |
             |-------|------|
             | `Id` | `Uuid` |
-            | `Total` | `Rate` |
-            | `Status` | `Status` |
+            | `Total` | [Rate](Probe.Page.md#/declarations/alias/52617465) |
+            | `Status` | [Status](Probe.Page.md#/declarations/union/537461747573) |
 
             **Invariants:**
 
@@ -472,7 +486,7 @@ public class DocPagePresentationTests
             ["### `Door`"] = ["- checks: " + Line(1), "- `Go`: " + Line(8)],
             ["### `Profile`"] = ["- `Reset`: " + Line(9), "- `Rename`: " + Line(10), "- `Ev` facts: " + Line(11), "- `Ping` facts: " + Line(12)],
             ["### `private type Code`"] = ["- checks: " + Line(2)],
-            ["### `private pure Code(n: Integer): Integer`"] = ["**Evidence:** 1 outcomes · 1 by rows · CC 3", "**Mutation:** no variants"],
+            ["### `private pure Code`(n: `Integer`): `Integer`"] = ["**Evidence:** 1 outcomes · 1 by rows · CC 3", "**Mutation:** no variants"],
         }, sections);
         foreach (var internalName in new[] { "check:", "handles:", "Dim_1", "Dim_2", "Outcome owner" })
             Assert.DoesNotContain(internalName, page, StringComparison.Ordinal);
@@ -616,14 +630,19 @@ public class DocPagePresentationTests
         // reference names carries one.
         Assert.Equal(new[]
         {
+            "<a id=\"/declarations/function/52617465\"></a>",
             "  - <a id=\"/functions/Rate/verify/1/row/1\"></a>`0.5` == 0.5",
             "- <a id=\"/functions/Rate/forall/1\"></a>**doubling is even** _[not run]_ — `forall (n)`",
+            "<a id=\"/declarations/alias/52617465\"></a>",
             "  - <a id=\"/types/Rate/verify/1/row/2\"></a>`0.5` == 0.5",
+            "<a id=\"/declarations/union/4c69676874\"></a>",
             "  - <a id=\"/unions/Light/verify/1/row/1\"></a>`Flip(Off)` == Light.On",
             "  - <a id=\"/unions/Light/verify/1/row/2\"></a>`Flip(On)` == Light.Off",
+            "<a id=\"/declarations/error/4661756c74\"></a>",
         },pages["Probe.Links.md"].Split('\n').Where(line => line.Contains("<a id=", StringComparison.Ordinal)));
         Assert.Equal(new[]
         {
+            "<a id=\"/declarations/function/557365\"></a>",
             "  - <a id=\"/functions/Use/verify/1/row/1\"></a>`1` == 1",
             "  - <a id=\"/functions/Use/verify/2/row/2\"></a>`3` == 3",
         }, pages["Probe.Other.md"].Split('\n').Where(line => line.Contains("<a id=", StringComparison.Ordinal)));

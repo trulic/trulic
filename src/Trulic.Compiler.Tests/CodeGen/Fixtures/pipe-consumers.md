@@ -2,7 +2,9 @@
 
 ## Functions
 
-### `pure F(a: Boolean): Boolean`
+<a id="/declarations/function/46"></a>
+
+### `pure F`(a: `Boolean`): `Boolean`
 
 **Preconditions:**
 
@@ -38,4 +40,3 @@
 ## Trust
 
 No trust entries.
-

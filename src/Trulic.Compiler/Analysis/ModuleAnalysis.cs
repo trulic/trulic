@@ -316,13 +316,6 @@ internal sealed class ModuleAnalysis
     // field's alias type to its primitive base (the per-module AliasesByName
     // only sees the current module).
     private readonly IReadOnlyDictionary<string, string> _fieldAliasBase;
-
-    // Alias declarations across every module in scope (name → decl). Backs the
-    // cross-module fallback in CollectInheritedChecks so a
-    // module VC over a field whose type is an *imported* alias resolves to the
-    // base sort and inherited checks. AliasesByName (module-scoped) is consulted
-    // first, so a local alias always wins a name clash and the forall
-    // paths — which read AliasesByName directly — keep their existing scoping.
     private readonly IReadOnlyDictionary<string, TypeAliasDecl> _allAliasesByName;
 
     // Alias names declared by MORE THAN ONE visible module with a DIFFERING base:
@@ -730,7 +723,6 @@ internal sealed class ModuleAnalysis
         var fieldTypes = new Dictionary<(string, string), TypeRef>();
         var exampleTypes = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
         var fieldAliasBase = new Dictionary<string, string>(StringComparer.Ordinal);
-        var allAliases = new Dictionary<string, TypeAliasDecl>(StringComparer.Ordinal);
 
         // Member-typing indexing is scoped to what `module` can actually SEE,
         // not the whole run — a non-imported module cannot be referenced in valid
@@ -1049,6 +1041,7 @@ internal sealed class ModuleAnalysis
         // (the same cross-module leak as the shape/variant keys). Imported
         // aliases stay in the closure, so #364 cross-module alias resolution is
         // preserved.
+        var allAliasesByName = new Dictionary<string, TypeAliasDecl>(StringComparer.Ordinal);
         var ambiguousFieldAliases = new HashSet<string>(StringComparer.Ordinal);
         foreach (var m in visibleModules)
             foreach (var alias in m.Declarations.OfType<TypeAliasDecl>())
@@ -1058,6 +1051,7 @@ internal sealed class ModuleAnalysis
                 // same-named imported one — matching `LookupAlias` /
                 // `BaseTypeName` (which resolve against the current module's
                 // `aliases` first) and the compiler's name resolution.
+                if (!allAliasesByName.ContainsKey(alias.Name)) allAliasesByName[alias.Name] = alias;
                 if (fieldAliasBase.TryGetValue(alias.Name, out var seenBase))
                 {
                     // The SAME alias name in another visible module with a DIFFERING
@@ -1072,7 +1066,6 @@ internal sealed class ModuleAnalysis
                     continue;
                 }
                 fieldAliasBase[alias.Name] = alias.BaseType.Name;
-                allAliases[alias.Name] = alias;
             }
 
         var callSignatures = BuildCallSignatures(module, byName);
@@ -1081,7 +1074,7 @@ internal sealed class ModuleAnalysis
 
         return new ModuleAnalysis(
             module, byName, typeScopes, typeParameters,
-            functions, aliases, fieldTypes, exampleTypes, fieldAliasBase, allAliases, ambiguousFieldAliases,
+            functions, aliases, fieldTypes, exampleTypes, fieldAliasBase, allAliasesByName, ambiguousFieldAliases,
             variantPositional, variantNamed, ownerPositional, ownerNamed, ownerEffectiveVariants,
             equalityModels, ambiguousAggregates, declaredAggregates, declaredNonAggregates,
             callReturnTypes.Kept ?? noReturnTypes,
@@ -1414,11 +1407,7 @@ internal sealed class ModuleAnalysis
             var kept = new List<ParamDecl?>(fn.Params.Count);
             foreach (var p in fn.Params)
             {
-                var declared = VariantDomains.TypeDeclaringModule(declaringModule, p.Type.Name, byName);
-                var used = VariantDomains.TypeDeclaringModule(module, p.Type.Name, byName);
-                var agrees = declared is null
-                    ? used is null
-                    : used is not null && string.Equals(declared.Name, used.Name, StringComparison.Ordinal);
+                var agrees = VariantDomains.SameTypeOwner(declaringModule, module, p.Type.Name, byName);
                 kept.Add(agrees ? p : null);
             }
             return kept;
@@ -1660,17 +1649,12 @@ internal sealed class ModuleAnalysis
         // Asks the ownership owner
         // (`VariantDomains.TypeDeclaringModule`, which honours selective
         // imports and answers null for a built-in) rather than re-deriving
-        // visibility here; null on both sides means both scopes mean the same
-        // built-in, which agrees.
+        // visibility here; the owner distinguishes built-ins from contested names.
         bool IdentityPreserved(TypeRef type, ModuleDecl declaringModule)
         {
             if (!ReferenceEquals(declaringModule, module))
             {
-                var declared = VariantDomains.TypeDeclaringModule(declaringModule, type.Name, byName);
-                var used = VariantDomains.TypeDeclaringModule(module, type.Name, byName);
-                if (!(declared is null
-                    ? used is null
-                    : used is not null && string.Equals(declared.Name, used.Name, StringComparison.Ordinal)))
+                if (!VariantDomains.SameTypeOwner(declaringModule, module, type.Name, byName))
                     return false;
             }
             return type.TypeArgs.All(argument => IdentityPreserved(argument, declaringModule));
@@ -1881,6 +1865,21 @@ internal sealed class ModuleAnalysis
             ? resolved.AliasHops
             : null;
 
+    /// <summary>The accessible declaration identity of a written type head.
+    /// Recovery declarations never become documentation targets.</summary>
+    internal BoundTypeIdentity.Declared? VisibleTypeIdentity(TypeRef type) =>
+        VisibleTypeHead(type)?.Identity as BoundTypeIdentity.Declared;
+
+    /// <summary>A declaration head for documentation, independent of unresolved arguments.</summary>
+    internal BoundType? VisibleTypeHead(TypeRef type)
+    {
+        if (_typeParameters.ContainsKey(type)) return null;
+        var head = type.TypeArgs.Count == 0 ? type : TypeRef.Simple(type.Name, type.Location);
+        var resolved = head.Name.Contains('.') ? ImportQualifiedType(head) : BindType(head, ScopeOf(type));
+        return resolved is { Identity: BoundTypeIdentity.Declared } bound
+            && BoundTypeOrigins.IsVisible(bound) ? bound : null;
+    }
+
     public BoundType? BindType(TypeRef type) =>
         _boundTypes.TryGetValue(type, out var bound)
             ? bound
@@ -1895,6 +1894,12 @@ internal sealed class ModuleAnalysis
             return BindType(written);
         if (LocalConstructVariant(parts) is not null)
             return null;
+        return ImportQualifiedType(written);
+    }
+
+    private BoundType? ImportQualifiedType(TypeRef written)
+    {
+        var parts = written.Name.Split('.');
         var member = parts[^1];
         var prefix = string.Join(".", parts.Take(parts.Length - 1));
         _importBindings ??= ImportBindings.For(_module, _moduleLookup);
@@ -1903,7 +1908,7 @@ internal sealed class ModuleAnalysis
         {
             return null;
         }
-        return BindType(new TypeRef(member, written.TypeArgs, written.Location), declaring);
+        return BindType(new TypeRef(member, written.TypeArgs, written.Location), declaring, _module);
     }
 
     /// <summary>The field slots a brace construction names after resolving a
@@ -2302,22 +2307,22 @@ internal sealed class ModuleAnalysis
         // union, at the union's type arguments.
         if (domain.TypeCaseOf(caseName) is { } caseType)
             return DeclaringModuleOf(resolved) is { } owner && BindType(caseType, owner) is { } bound
-                ? Instantiated(bound, resolved)
+                ? BoundTypeOrigins.Through(Instantiated(bound, resolved), resolved)
                 : null;
-        return Remember(new BoundType(
+        return Remember(BoundTypeOrigins.Derived(new BoundType(
             new TypeRef($"{resolved.Type.Name}.{caseName}", resolved.Type.TypeArgs, resolved.Type.Location),
             new BoundTypeIdentity.Case(declared.ModuleName, declared.Name, caseName),
-            resolved.TypeArguments));
+            resolved.TypeArguments), resolved));
     }
 
     /// <summary>The union a case type (<see cref="CaseTypeOf"/>) is a case
     /// of, at the same type arguments; null for any other type.</summary>
     internal BoundType? UnionOfCase(BoundType type) =>
         type.Identity is BoundTypeIdentity.Case @case
-            ? Remember(new BoundType(
+            ? Remember(BoundTypeOrigins.Derived(new BoundType(
                 new TypeRef(@case.UnionName, type.Type.TypeArgs, type.Type.Location),
                 new BoundTypeIdentity.Declared(@case.ModuleName, @case.UnionName),
-                type.TypeArguments))
+                type.TypeArguments), type))
             : null;
 
     /// <summary>
@@ -2342,7 +2347,7 @@ internal sealed class ModuleAnalysis
             return payload is not null
                    && DeclaringModuleOf(union) is { } owner
                    && BindType(payload.Type, owner) is { } payloadType
-                ? Instantiated(payloadType, union)
+                ? BoundTypeOrigins.Through(Instantiated(payloadType, union), union)
                 : null;
         }
         var resolved = ResolveBaseType(type);
@@ -2368,18 +2373,18 @@ internal sealed class ModuleAnalysis
         if (fieldType is null || typeParameters is null) return null;
         var bound = BindType(fieldType, declaration.Module);
         if (bound is null) return null;
-        if (typeParameters.Count == 0) return bound;
+        if (typeParameters.Count == 0) return BoundTypeOrigins.Through(bound, resolved.Base);
         if (typeParameters.Count != resolved.Base.TypeArguments.Count) return null;
         var substitutions = typeParameters
             .Select((name, index) => (name, type: resolved.Base.TypeArguments[index]))
             .ToDictionary(pair => pair.name, pair => pair.type, StringComparer.Ordinal);
-        return SubstituteTypeParameters(bound, declaration.Module.Name,
+        return BoundTypeOrigins.Through(SubstituteTypeParameters(bound, declaration.Module.Name,
             declaration.Declaration switch
             {
                 ShapeDecl shape => shape.Name,
                 EntityDecl entity => entity.Name,
                 _ => string.Empty,
-            }, substitutions);
+            }, substitutions), resolved.Base);
     }
 
     public ModuleDecl? DeclaringModuleOf(BoundType type) => type.Identity switch
@@ -2447,7 +2452,7 @@ internal sealed class ModuleAnalysis
                 return null;
             }
         }
-        return BindType(TypeRef.Simple(owner, pattern.Location), scope);
+        return BindType(TypeRef.Simple(owner, pattern.Location), scope, _module);
     }
 
     /// <summary>
@@ -2576,8 +2581,8 @@ internal sealed class ModuleAnalysis
                 return (path, current, false);
             var next = BindType(alias.BaseType, owner);
             if (next is null) return (path, null, false);
-            path.Add(next);
-            current = next;
+            current = BoundTypeOrigins.Through(next, current);
+            path.Add(current);
         }
     }
 
@@ -2690,19 +2695,27 @@ internal sealed class ModuleAnalysis
     /// <see langword="null"/> when neither a shape/entity nor a visible variant
     /// owns the key, or the member isn't a declared field (e.g. a built-in
     /// projection like <c>String.Length</c>), so the caller can fall back to
-    /// its heuristic.
+    /// its heuristic. An uninstantiated type parameter keeps its name, so
+    /// consumers decline its unsupported type instead of guessing a primitive.
     /// </summary>
     public string? MemberBaseTypeName(string typeName, string memberName)
     {
-        if (FieldTypesByIdentity().TryGetValue((typeName, memberName), out var byIdentity))
-            return TypeNameHere(byIdentity, throughAliases: true);
+        string? FieldBaseName(TypeRef field) => IsTypeParameter(field)
+            ? field.Name : TypeNameHere(field, throughAliases: true);
+
+        var key = FieldOwnerKey(typeName);
+        if (key is null) return null;
+        if (FieldTypesByIdentity().TryGetValue((key, memberName), out var byIdentity))
+            return FieldBaseName(byIdentity);
         if (!_fieldTypes.TryGetValue((typeName, memberName), out var fieldType))
             return null;
-        // A field typed by a cross-module-ambiguous alias won't resolve to a single
-        // base — refuse rather than pick the wrong module's (:476).
-        if (_ambiguousFieldAliases.Contains(fieldType.Name)) return null;
-        if (TypeNameHere(fieldType, throughAliases: true) is { } here)
-            return here;
+        var bound = BindType(fieldType);
+        if (HasContestedFieldType(fieldType, bound))
+            return null;
+        if (bound is not null)
+            return FieldBaseName(fieldType);
+        if (VariantDomains.ResolveTypeOwnership(ScopeOf(fieldType), fieldType.Name, _moduleLookup).IsContested)
+            return null;
         var current = fieldType.Name;
         for (int i = 0; i < 32 && _fieldAliasBase.TryGetValue(current, out var next); i++)
             current = next;
@@ -2743,6 +2756,14 @@ internal sealed class ModuleAnalysis
             }
             return _fieldTypesByIdentity = index;
         }
+    }
+
+    private string? FieldOwnerKey(string name)
+    {
+        if (VariantDomains.ResolveTypeOwnership(_module, name, _moduleLookup).IsContested) return name;
+        if (BindTypeName(name)?.Identity is BoundTypeIdentity.Declared declared)
+            return QualifiedTypeName(declared.ModuleName, declared.Name);
+        return name;
     }
 
     private Dictionary<(string Type, string Field), TypeRef>? _fieldTypesByIdentity;
@@ -2825,12 +2846,34 @@ internal sealed class ModuleAnalysis
     /// of <c>Payload: T</c> in <c>shape Box&lt;T&gt;</c>.</summary>
     public bool IsTypeParameter(TypeRef type) => _typeParameters.ContainsKey(type);
 
-    public TypeRef? MemberDeclaredTypeRef(string typeName, string memberName) =>
-        FieldTypesByIdentity().TryGetValue((typeName, memberName), out var byIdentity)
-            ? byIdentity
-            : _fieldTypes.TryGetValue((typeName, memberName), out var fieldType)
-                && !_ambiguousFieldAliases.Contains(fieldType.Name)
-                    ? fieldType : null;
+    public TypeRef? MemberDeclaredTypeRef(string typeName, string memberName)
+    {
+        var key = FieldOwnerKey(typeName);
+        if (key is null) return null;
+        if (FieldTypesByIdentity().TryGetValue((key, memberName), out var byIdentity))
+            return byIdentity;
+        if (!_fieldTypes.TryGetValue((typeName, memberName), out var fieldType))
+            return null;
+        var bound = BindType(fieldType);
+        return !HasContestedFieldType(fieldType, bound)
+            && (bound is not null
+                || !VariantDomains.ResolveTypeOwnership(ScopeOf(fieldType), fieldType.Name, _moduleLookup).IsContested)
+            ? fieldType : null;
+    }
+
+    private bool HasContestedFieldType(TypeRef type, BoundType? bound) =>
+        bound?.Identity is not BoundTypeIdentity.TypeParameter
+        && (VariantDomains.ResolveTypeOwnership(ScopeOf(type), type.Name, _moduleLookup).IsContested
+            || (bound is not null && DeclarationOf(bound)?.Declaration is TypeAliasDecl
+                && FieldAliasBasesDisagree(_module, type.Name, accessibleOnly: true)));
+
+    private bool FieldAliasBasesDisagree(ModuleDecl scope, string name, bool accessibleOnly) =>
+        VariantDomains.ResolveTypeOwnership(scope, name, _moduleLookup).IsContested
+        && scope.Imports.Where(i => i.TypeList.Count == 0 || i.TypeList.Contains(name))
+            .Where(i => _moduleLookup.ContainsKey(i.ModulePath))
+            .SelectMany(i => _moduleLookup[i.ModulePath].Declarations.OfType<TypeAliasDecl>())
+            .Where(a => a.Name == name && (!accessibleOnly || (VisibilityRules.Of(a)?.IsImportable() ?? true)))
+            .Select(a => a.BaseType.Name).Distinct(StringComparer.Ordinal).Skip(1).Any();
 
     /// <summary>
     /// The example a dotted name's root names, and how many segments the root
@@ -3249,16 +3292,19 @@ internal sealed class ModuleAnalysis
         {
             var declared = scope.Declarations.OfType<TypeAliasDecl>()
                 .FirstOrDefault(alias => string.Equals(alias.Name, hop, StringComparison.Ordinal));
-            if (declared is null || !Equals(declared, LookupAlias(hop))) return false;
+            var here = VariantDomains.ResolveTypeOwnership(_module, hop, _moduleLookup);
+            var read = here.IsContested
+                ? AliasesByName.TryGetValue(hop, out var local) ? local
+                    : _allAliasesByName.TryGetValue(hop, out var imported) ? imported : null
+                : LookupAlias(hop);
+            if (declared is null
+                || ((here.IsAccessible || here.IsContested) && !Equals(declared, read))) return false;
             hop = next.Name;
         }
         // The terminal names no alias by name here, and the same declaration
         // (or none, for a built-in) from the last hop's scope as from this one.
         return LookupAlias(hop) is null
-               && string.Equals(
-                   VariantDomains.TypeDeclaringModule(chain[^1].Scope, hop, _moduleLookup)?.Name,
-                   VariantDomains.TypeDeclaringModule(_module, hop, _moduleLookup)?.Name,
-                   StringComparison.Ordinal);
+            && VariantDomains.SameTypeOwner(chain[^1].Scope, _module, hop, _moduleLookup);
     }
 
     // One line per variant, so two domains claiming a name are compared by what
@@ -3316,13 +3362,14 @@ internal sealed class ModuleAnalysis
     private ModuleDecl ScopeOf(TypeRef type) =>
         _typeScopes.TryGetValue(type, out var scope) ? scope : _module;
 
-    private BoundType? BindType(TypeRef type, ModuleDecl scope)
+    private BoundType? BindType(TypeRef type, ModuleDecl scope, ModuleDecl? qualifiedFrom = null)
     {
         if (_boundTypes.TryGetValue(type, out var existing)) return existing;
         if (_typeParameters.TryGetValue(type, out var typeParameter))
             return Remember(new BoundType(type, typeParameter, Array.Empty<BoundType>()));
 
-        var declaring = VariantDomains.TypeDeclaringModule(scope, type.Name, _moduleLookup);
+        var ownership = VariantDomains.ResolveTypeOwnership(scope, type.Name, _moduleLookup, qualifiedFrom);
+        var declaring = ownership.Declaring;
         var declaration = declaring?.Declarations.FirstOrDefault(candidate =>
             string.Equals(DeclaredTypeName(candidate), type.Name, StringComparison.Ordinal));
         BoundTypeIdentity identity;
@@ -3346,10 +3393,10 @@ internal sealed class ModuleAnalysis
             if (bound is null) return null;
             arguments.Add(bound);
         }
-        return Remember(new BoundType(
+        return Remember(BoundTypeOrigins.Record(new BoundType(
             type,
             identity,
-            arguments));
+            arguments), ownership));
     }
 
     private BoundType Remember(BoundType type)
@@ -3376,10 +3423,10 @@ internal sealed class ModuleAnalysis
             .Select(argument => SubstituteTypeParameters(
                 argument, moduleName, declarationName, substitutions))
             .ToList();
-        return Remember(new BoundType(
+        return Remember(BoundTypeOrigins.Derived(new BoundType(
             new TypeRef(type.Type.Name, arguments.Select(argument => argument.Type).ToList(), type.Type.Location),
             type.Identity,
-            arguments));
+            arguments), type));
     }
 
     private static bool SameIdentity(BoundType left, BoundType right)
@@ -3521,10 +3568,8 @@ internal sealed class ModuleAnalysis
 
     /// <summary>Whether <paramref name="typeName"/> names a declared
     /// constrained alias — locally or through the import closure — resolved
-    /// exactly as <see cref="BaseTypeName(TypeRef, int)"/> resolves a chain hop. A
-    /// name two visible modules declare with DIFFERING bases is
-    /// ambiguity-poisoned and refuses (<c>false</c>): the bare name cannot pin
-    /// a single declaration, matching the member-typing seams (:476).</summary>
+    /// exactly as <see cref="BaseTypeName(TypeRef, int)"/> resolves a chain hop.
+    /// Recovery follows <see cref="VariantDomains.ResolveTypeOwnership"/>.</summary>
     public bool IsAliasName(string typeName) =>
         BindTypeName(typeName) is { } bound
             ? DeclarationOf(bound)?.Declaration is TypeAliasDecl
@@ -3622,15 +3667,9 @@ internal sealed class ModuleAnalysis
         return bound;
     }
 
-    // Resolve an alias by name, preferring the current module's declaration so a
-    // local alias always wins a cross-module name clash, then falling back to any
-    // alias imported into scope. A name says nothing about which module wrote
-    // it, so the proof, the reachability domain and a member projection read
-    // the bound chain instead (AliasChecksOf, #1276).
     private TypeAliasDecl? LookupAlias(string name) =>
-        AliasesByName.TryGetValue(name, out var local) ? local
-        : _allAliasesByName.TryGetValue(name, out var imported) ? imported
-        : null;
+        VariantDomains.TypeDeclaringModule(_module, name, _moduleLookup)?.Declarations
+            .OfType<TypeAliasDecl>().FirstOrDefault(alias => alias.Name == name);
 
     /// <summary>
     /// Collect every <c>check</c> clause inherited along the alias chain

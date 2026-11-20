@@ -134,14 +134,17 @@ public static class DocumentationHtmlEmitter
     /// </summary>
     private static string? DeclarationAttributes(
         DocModule module,
-        string rawHeading,
+        string identity,
         Dictionary<(string Module, DeclarationSide Side, string Declaration), SortedSet<string>> tags,
         Dictionary<(string Module, DeclarationSide Side, string Declaration), SortedSet<string>> requirements,
         HashSet<string> usedIds)
     {
-        var name = DeclarationName(rawHeading);
+        var target = module.DeclarationLinks.Select(d => d.Target).SingleOrDefault(t => t.Anchor == identity);
+        var name = target?.Name ?? DeclarationName(identity);
         if (name is null) return null;
-        var key = (Module: module.Name, Side: SideOf(rawHeading), Declaration: name);
+        var side = target is null ? SideOf(identity)
+            : target.Kind == "function" ? DeclarationSide.Function : DeclarationSide.Type;
+        var key = (Module: module.Name, Side: side, Declaration: name);
         // The whole-system tables link to this id; should two headings still
         // share one, the first keeps it.
         var heading = HeadingId(module, key.Side, name);

@@ -1,0 +1,4 @@
+module Links.Conflict
+import Links.Left as L
+import Links.Right
+pure Read(): Integer { return L.Item { V: 1 }.V; }

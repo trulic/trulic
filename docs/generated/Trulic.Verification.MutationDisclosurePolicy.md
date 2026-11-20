@@ -16,7 +16,9 @@
 
 ## Functions
 
-### `pure TextOf(op: EditOperator, byIncrement: Boolean): EditText`
+<a id="/declarations/function/546578744f66"></a>
+
+### `pure TextOf`(op: [EditOperator](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/union/456469744f70657261746f72), byIncrement: `Boolean`): [EditText](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/union/4564697454657874)
 
 What an edit of `op` prints. A rounding step prints its precision, or the
 increment literal of a rounding `by` one.
@@ -64,7 +66,9 @@ increment literal of a rounding `by` one.
 
 **Mutation:** 9 variants · 9 by rows
 
-### `pure ShowsEdit(text: EditText, position: EditPosition, returnRedacts: Boolean): Boolean`
+<a id="/declarations/function/53686f777345646974"></a>
+
+### `pure ShowsEdit`(text: [EditText](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/union/4564697454657874), position: [EditPosition](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/union/45646974506f736974696f6e), returnRedacts: `Boolean`): `Boolean`
 
 Whether a page shows an edit's text: an expression in a value position
 of a function whose return carries a redacting tag reads as the
@@ -93,6 +97,8 @@ placeholder; a value at a tagged field is masked apart from this.
 
 ## Unions
 
+<a id="/declarations/union/456469744f70657261746f72"></a>
+
 ### `EditOperator`
 
 The operator of a mutation variant, as the variant generator names it.
@@ -118,6 +124,8 @@ The operator of a mutation variant, as the variant generator names it.
 - **`CheckOperandDrop`**
 - **`ConditionNegation`**
 
+<a id="/declarations/union/4564697454657874"></a>
+
 ### `EditText`
 
 What an edit's text prints.
@@ -125,6 +133,8 @@ What an edit's text prints.
 - **`Operator`** — An operator, a rounding mode, a precision or parameter names: no value.
 - **`Expression`** — Source with the values it writes.
 - **`Guard`** — A guard's condition.
+
+<a id="/declarations/union/45646974506f736974696f6e"></a>
 
 ### `EditPosition`
 

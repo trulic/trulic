@@ -225,7 +225,7 @@ public class DocFunctionRuleTests
     {
         var page = DocRender.Markdown(TrulicParser.Parse(Rules));
         Assert.Contains("""
-            ### `pure Fee(zip: String, subtotal: Decimal): Decimal`
+            ### `pure Fee`(zip: `String`, subtotal: `Decimal`): `Decimal`
 
             **Rule:** decision table
 
@@ -246,7 +246,7 @@ public class DocFunctionRuleTests
 
             """.Replace("\r\n", "\n"), page, StringComparison.Ordinal);
         Assert.Contains("""
-            ### `pure Size(n: Integer): String`
+            ### `pure Size`(n: `Integer`): `String`
 
             **Rule:** cases of `n`
 
@@ -262,7 +262,7 @@ public class DocFunctionRuleTests
 
             """.Replace("\r\n", "\n"), page, StringComparison.Ordinal);
         Assert.Contains("""
-            ### `pure Due(total: Decimal, discount: Decimal): Decimal`
+            ### `pure Due`(total: `Decimal`, discount: `Decimal`): `Decimal`
 
             **Rule:** `total * (1.0 - discount)`
 
@@ -270,7 +270,7 @@ public class DocFunctionRuleTests
 
             """.Replace("\r\n", "\n"), page, StringComparison.Ordinal);
         Assert.Contains("""
-            ### `pure Label(n: Integer): String`
+            ### `pure Label`(n: `Integer`): `String`
 
             **Rule:**
 
@@ -292,7 +292,7 @@ public class DocFunctionRuleTests
 
             """.Replace("\r\n", "\n"), page, StringComparison.Ordinal);
         Assert.Contains("""
-            ### `pure Pick(n: Integer): Integer`
+            ### `pure Pick`(n: `Integer`): `Integer`
 
             **Rule:**
 
@@ -429,7 +429,7 @@ public class DocFunctionRuleTests
             **Verified behaviors:**
 
             """.Replace("\r\n", "\n"), page, StringComparison.Ordinal);
-        Assert.Equal(new[] { "/functions/Grade/verify/1/row/1", "/functions/Grade/verify/1/row/2", "/functions/Grade/forall/1" },
+        Assert.Equal(new[] { "/declarations/function/4772616465", "/functions/Grade/verify/1/row/1", "/functions/Grade/verify/1/row/2", "/functions/Grade/forall/1" },
             System.Text.RegularExpressions.Regex.Matches(page, "<a id=\"([^\"]+)\"></a>").Select(m => m.Groups[1].Value));
     }
 

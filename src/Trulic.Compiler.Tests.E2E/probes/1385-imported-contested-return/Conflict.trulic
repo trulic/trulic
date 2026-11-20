@@ -1,0 +1,4 @@
+module Links.Conflict
+import Links.Left as L
+import Links.Right
+pure Make(): Item { return L.Item { V: 1 }; }

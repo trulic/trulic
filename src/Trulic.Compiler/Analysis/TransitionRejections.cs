@@ -174,7 +174,7 @@ internal static class TransitionRejections
     /// <summary>
     /// <paramref name="error"/> as a <see cref="HiddenError"/> of the module
     /// <paramref name="analysis"/> types, or null where its own name reaches
-    /// it there, or where something no module declares answers that name.
+    /// it there, where accessible imports contest the name, or where something no module declares answers it.
     /// </summary>
     internal static HiddenError? HiddenOf(VariantDomain error, ModuleAnalysis analysis)
     {
@@ -184,7 +184,10 @@ internal static class TransitionRejections
         // A declared type answers by the visibility rule the holder reads; the
         // binder may also answer with a private namesake no import brings in
         // (plan item AZ), which holds no name here.
-        var holder = VariantDomains.VisibleTypeDeclaringModule(analysis.Module, error.Name, analysis.ModuleLookup);
+        var ownership = VariantDomains.ResolveTypeOwnership(analysis.Module, error.Name, analysis.ModuleLookup);
+        if (ownership.HasVisibleContest)
+            return null;
+        var holder = ownership.IsAccessible ? ownership.Declaring : null;
         if (holder is null && analysis.BindType(TypeRef.Simple(error.Name)) is { Identity: not BoundTypeIdentity.Declared })
             return null;
         return new HiddenError(error, $"import {module} {{ {error.Name} }}", holder?.Name);

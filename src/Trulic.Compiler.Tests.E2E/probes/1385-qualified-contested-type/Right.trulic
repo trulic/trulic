@@ -1,0 +1,2 @@
+module Links.Right
+shape Item { V: String }

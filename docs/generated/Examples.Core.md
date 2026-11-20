@@ -1,5 +1,9 @@
 # Module: Examples.Core
 
+**Imports:** [Examples.Shared](Examples.Shared.md)
+
+**Used by (imports):** [Examples.EventsAndProjections](Examples.EventsAndProjections.md)
+
 ## Rationale
 
 > This file groups core Trulic modeling patterns in one place:
@@ -14,7 +18,9 @@
 
 ## Functions
 
-### `pure ChannelLabel(channel: Channel): String`
+<a id="/declarations/function/4368616e6e656c4c6162656c"></a>
+
+### `pure ChannelLabel`(channel: [Channel](Examples.Core.md#/declarations/enum/4368616e6e656c)): `String`
 
 A label per channel. `.Text` renders the alias where one is declared.
 
@@ -37,9 +43,11 @@ A label per channel. `.Text` renders the alias where one is declared.
 
 **Mutation:** no variants
 
-### `pure AddItem(order: Order, item: LineItem): Order`
+<a id="/declarations/function/4164644974656d"></a>
 
-**Rejects:** `ItemLimitError`
+### `pure AddItem`(order: [Order](Examples.Core.md#/declarations/entity/4f72646572), item: [LineItem](Examples.Core.md#/declarations/shape/4c696e654974656d)): [Order](Examples.Core.md#/declarations/entity/4f72646572)
+
+**Rejects:** [ItemLimitError](Examples.Core.md#/declarations/error/4974656d4c696d69744572726f72)
 
 **Preconditions:**
 
@@ -72,7 +80,9 @@ A label per channel. `.Text` renders the alias where one is declared.
 
 **Mutation:** 5 variants · 3 by rows · 2 by analysis
 
-### `pure MarkPriority(order: Order): Order`
+<a id="/declarations/function/4d61726b5072696f72697479"></a>
+
+### `pure MarkPriority`(order: [Order](Examples.Core.md#/declarations/entity/4f72646572)): [Order](Examples.Core.md#/declarations/entity/4f72646572)
 
 **Rule:**
 
@@ -91,9 +101,15 @@ order with {
 
 **Mutation:** 1 variants · 1 by rows
 
-### `pure ApplyDiscount(item: Billable, rate: Rate): Money`
+<a id="/declarations/function/4170706c79446973636f756e74"></a>
+
+### `pure ApplyDiscount`(item: [Billable](Examples.Core.md#/declarations/trait/42696c6c61626c65), rate: [Rate](Examples.Shared.md#/declarations/alias/52617465)): [Money](Examples.Shared.md#/declarations/alias/4d6f6e6579)
 
 **Rule:** `item.Total * (1.0 - rate)`
+
+**Used by:** [Examples.EventsAndProjections](Examples.EventsAndProjections.md)
+
+**Called by Trulic functions:** [Examples.EventsAndProjections.DiscountedTotal](Examples.EventsAndProjections.md#/declarations/function/446973636f756e746564546f74616c)
 
 **Verified behaviors:**
 
@@ -104,7 +120,9 @@ order with {
 
 **Mutation:** 2 variants · 1 by rows · 1 by analysis
 
-### `pure SplitEvenly(total: Money, parts: Quantity): Money`
+<a id="/declarations/function/53706c69744576656e6c79"></a>
+
+### `pure SplitEvenly`(total: [Money](Examples.Shared.md#/declarations/alias/4d6f6e6579), parts: [Quantity](Examples.Shared.md#/declarations/alias/5175616e74697479)): [Money](Examples.Shared.md#/declarations/alias/4d6f6e6579)
 
 `parts` is a `Quantity`, so it is positive: the quotient of a `Money`
 and a positive count is never negative, and Z3 proves that it lands as
@@ -122,14 +140,16 @@ and a positive count is never negative, and Z3 proves that it lands as
 
 **Mutation:** 1 variants · 1 by rows
 
-### `pure CompletionRatio(done: Quantity, planned: Integer): Rational`
+<a id="/declarations/function/436f6d706c6574696f6e526174696f"></a>
+
+### `pure CompletionRatio`(done: [Quantity](Examples.Shared.md#/declarations/alias/5175616e74697479), planned: `Integer`): `Rational`
 
 Calculates the completed share as an exact ratio.
 Integer/Integer division returns exact Rational values (0.25 = 1/4).
 A divisor must be guarded against zero (`check planned != 0`); the rejection
 carries the author's chosen error.
 
-**Rejects:** `MathError`
+**Rejects:** [MathError](Examples.Core.md#/declarations/error/4d6174684572726f72)
 
 **Preconditions:**
 
@@ -147,9 +167,11 @@ carries the author's chosen error.
 
 **Mutation:** 2 variants · 2 by analysis
 
-### `pure PageCount(totalItems: Quantity, itemsPerPage: Integer): Integer`
+<a id="/declarations/function/50616765436f756e74"></a>
 
-**Rejects:** `MathError`
+### `pure PageCount`(totalItems: [Quantity](Examples.Shared.md#/declarations/alias/5175616e74697479), itemsPerPage: `Integer`): `Integer`
+
+**Rejects:** [MathError](Examples.Core.md#/declarations/error/4d6174684572726f72)
 
 **Preconditions:**
 
@@ -168,7 +190,9 @@ carries the author's chosen error.
 
 **Mutation:** 5 variants · 1 by rows · 1 by defect · 3 by analysis
 
-### `pure SplitBill(totalBill: Money, guestCount: Quantity): Money`
+<a id="/declarations/function/53706c697442696c6c"></a>
+
+### `pure SplitBill`(totalBill: [Money](Examples.Shared.md#/declarations/alias/4d6f6e6579), guestCount: [Quantity](Examples.Shared.md#/declarations/alias/5175616e74697479)): [Money](Examples.Shared.md#/declarations/alias/4d6f6e6579)
 
 **Rule:** `totalBill / guestCount rounded HalfUp to 2`
 
@@ -182,7 +206,9 @@ carries the author's chosen error.
 
 **Mutation:** 4 variants · 4 by rows
 
-### `pure ShippingFee(zip: ZipCode, subtotal: Money): Money`
+<a id="/declarations/function/5368697070696e67466565"></a>
+
+### `pure ShippingFee`(zip: [ZipCode](Examples.Shared.md#/declarations/alias/5a6970436f6465), subtotal: [Money](Examples.Shared.md#/declarations/alias/4d6f6e6579)): [Money](Examples.Shared.md#/declarations/alias/4d6f6e6579)
 
 **Rule:** decision table
 
@@ -208,15 +234,21 @@ carries the author's chosen error.
 
 ## Traits
 
+<a id="/declarations/trait/42696c6c61626c65"></a>
+
 ### `Billable`
+
+**Used by:** [Examples.EventsAndProjections](Examples.EventsAndProjections.md)
 
 Any entity with a monetary total that can be priced.
 
 | Field | Type |
 |-------|------|
-| `Total` | `Money` |
+| `Total` | [Money](Examples.Shared.md#/declarations/alias/4d6f6e6579) |
 
 ## Unions
+
+<a id="/declarations/union/4f72646572537461747573"></a>
 
 ### `OrderStatus`
 
@@ -224,7 +256,9 @@ Any entity with a monetary total that can be priced.
 - **`Confirmed`**
 - **`Paid`**
 - **`Shipped`**
-- **`Cancelled`(Reason: String)**
+- **`Cancelled`(Reason: `String`)**
+
+<a id="/declarations/union/4661696c757265526561736f6e"></a>
 
 ### `FailureReason`
 
@@ -232,6 +266,8 @@ Why a deletion attempt failed.
 
 - **`Transient`**
 - **`Permanent`**
+
+<a id="/declarations/union/44656c6574696f6e537461747573"></a>
 
 ### `DeletionStatus`
 
@@ -317,6 +353,8 @@ flowchart LR
 
 ## Enums
 
+<a id="/declarations/enum/4368616e6e656c"></a>
+
 ### `Channel`
 
 Where an order was placed. No member carries data, so this is an enum
@@ -331,12 +369,16 @@ parser that accepts member names, aliases and the declared integers.
 
 ## Errors
 
+<a id="/declarations/error/4f726465724572726f72"></a>
+
 ### `OrderError`
 
 Rejections produced by the Order state machine.
 
-- **`InvalidStateTransition`(From: String, To: String)**
-- **`InvalidPayment`(Expected: Money, Received: Money)**
+- **`InvalidStateTransition`(From: `String`, To: `String`)**
+- **`InvalidPayment`(Expected: [Money](Examples.Shared.md#/declarations/alias/4d6f6e6579), Received: [Money](Examples.Shared.md#/declarations/alias/4d6f6e6579))**
+
+<a id="/declarations/error/4974656d4c696d69744572726f72"></a>
 
 ### `ItemLimitError`
 
@@ -344,7 +386,9 @@ Rejections produced by item-level operations. Kept separate from
 OrderError so each function declares exactly the rejections it can
 produce — whole-module verification checks this (rejection completeness).
 
-- **`TooManyItems`(Current: Integer, Max: Integer)**
+- **`TooManyItems`(Current: `Integer`, Max: `Integer`)**
+
+<a id="/declarations/error/4d6174684572726f72"></a>
 
 ### `MathError`
 
@@ -354,6 +398,8 @@ the author's own domain error rather than a built-in.
 
 - **`DivideByZero`**
 
+<a id="/declarations/error/44656c6574696f6e4572726f72"></a>
+
 ### `DeletionError`
 
 The rejection of a retry that has run out of attempts.
@@ -361,6 +407,8 @@ The rejection of a retry that has run out of attempts.
 - **`GaveUp`**
 
 ## Shapes
+
+<a id="/declarations/shape/466c616773"></a>
 
 ### `Flags`
 
@@ -376,6 +424,8 @@ Priority: false
 GiftWrap: false
 ```
 
+<a id="/declarations/shape/4175646974"></a>
+
 ### `Audit`
 
 | Field | Type |
@@ -390,13 +440,15 @@ CreatedAt: "2026-01-01T00:00:00Z"
 UpdatedAt: None  // Option<Instant>
 ```
 
+<a id="/declarations/shape/4c696e654974656d"></a>
+
 ### `LineItem`
 
 | Field | Type |
 |-------|------|
-| `Sku` | `Sku` |
-| `Quantity` | `Quantity` |
-| `UnitPrice` | `Money` |
+| `Sku` | [Sku](Examples.Shared.md#/declarations/alias/536b75) |
+| `Quantity` | [Quantity](Examples.Shared.md#/declarations/alias/5175616e74697479) |
+| `UnitPrice` | [Money](Examples.Shared.md#/declarations/alias/4d6f6e6579) |
 
 **Example `Standard`**
 
@@ -408,21 +460,23 @@ UnitPrice: 10.00
 
 ## Entities
 
+<a id="/declarations/entity/4f72646572"></a>
+
 ### `Order`
 
-**Implements:** `Billable`
+**Implements:** [Billable](Examples.Core.md#/declarations/trait/42696c6c61626c65)
 
 **Identity:** `Id`
 
 | Field | Type |
 |-------|------|
 | `Id` | `Uuid` |
-| `CustomerEmail` | `Email` |
-| `Status` | `OrderStatus` |
-| `Items` | `List<LineItem>` |
-| `Total` | `Money` |
-| `Flags` | `Flags` |
-| `Audit` | `Audit` |
+| `CustomerEmail` | [Email](Examples.Shared.md#/declarations/alias/456d61696c) |
+| `Status` | [OrderStatus](Examples.Core.md#/declarations/union/4f72646572537461747573) |
+| `Items` | List\<[LineItem](Examples.Core.md#/declarations/shape/4c696e654974656d)\> |
+| `Total` | [Money](Examples.Shared.md#/declarations/alias/4d6f6e6579) |
+| `Flags` | [Flags](Examples.Core.md#/declarations/shape/466c616773) |
+| `Audit` | [Audit](Examples.Core.md#/declarations/shape/4175646974) |
 
 **Example `Draft`**
 

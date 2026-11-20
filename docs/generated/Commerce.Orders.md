@@ -9,7 +9,9 @@
 
 ## Functions
 
-### `pure AmountDue(order: Order, discount: Rate): Money`
+<a id="/declarations/function/416d6f756e74447565"></a>
+
+### `pure AmountDue`(order: [Order](Commerce.Orders.md#/declarations/entity/4f72646572), discount: [Rate](Commerce.Orders.md#/declarations/alias/52617465)): [Money](Commerce.Orders.md#/declarations/alias/4d6f6e6579)
 
 **Rule:** `order.Total * (1.0 - discount)`
 
@@ -28,7 +30,9 @@
 
 **Mutation:** 2 variants · 1 by rows · 1 by analysis
 
-### `contextual IsOverdue(order: Order): Boolean`
+<a id="/declarations/function/49734f766572647565"></a>
+
+### `contextual IsOverdue`(order: [Order](Commerce.Orders.md#/declarations/entity/4f72646572)): `Boolean`
 
 **Uses capabilities:** `Moment`
 
@@ -48,6 +52,8 @@
 
 ## Types
 
+<a id="/declarations/alias/4d6f6e6579"></a>
+
 ### `Money`
 
 **Base type:** `Rational`
@@ -65,6 +71,8 @@
 **Evidence:**
 
 - checks: 2 outcomes · 2 by rows · CC 2; mutation: 3 variants · 1 by rows · 2 by analysis
+
+<a id="/declarations/alias/52617465"></a>
 
 ### `Rate`
 
@@ -87,22 +95,28 @@
 
 ## Unions
 
+<a id="/declarations/union/4f72646572537461747573"></a>
+
 ### `OrderStatus`
 
 - **`Draft`**
 - **`Paid`**
 - **`Shipped`**
-- **`Cancelled`(Reason: String)**
+- **`Cancelled`(Reason: `String`)**
 
 ## Errors
+
+<a id="/declarations/error/4f726465724572726f72"></a>
 
 ### `OrderError`
 
 - **`InvalidMoney`**
 - **`InvalidRate`**
-- **`InvalidPayment`(Expected: Money, Received: Money)**
+- **`InvalidPayment`(Expected: [Money](Commerce.Orders.md#/declarations/alias/4d6f6e6579), Received: [Money](Commerce.Orders.md#/declarations/alias/4d6f6e6579))**
 
 ## Entities
+
+<a id="/declarations/entity/4f72646572"></a>
 
 ### `Order`
 
@@ -111,9 +125,9 @@
 | Field | Type |
 |-------|------|
 | `Id` | `Uuid` |
-| `Total` | `Money` |
+| `Total` | [Money](Commerce.Orders.md#/declarations/alias/4d6f6e6579) |
 | `DueAt` | `Instant` |
-| `Status` | `OrderStatus` |
+| `Status` | [OrderStatus](Commerce.Orders.md#/declarations/union/4f72646572537461747573) |
 
 **Example `Draft`**
 

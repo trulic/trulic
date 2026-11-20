@@ -41,12 +41,7 @@ internal static class CrossModuleGraph
     /// truly repo-wide view.
     /// </remarks>
     /// <param name="modules">Every module of the system.</param>
-    /// <param name="factErrorOf">The error a group of facts rejects into, by
-    /// its declaring module and name, read in the module that declares the
-    /// group as analysis answers it (<see cref="TransitionRejections.FactError"/>);
-    /// null names none, and a group's error is then no reference.</param>
-    internal static IReadOnlyList<ReferenceEdge> Build(
-        IReadOnlyList<ModuleDecl> modules, Func<string, HandlesGroup, (string Module, string Name)?>? factErrorOf = null)
+    internal static IReadOnlyList<ReferenceEdge> Build(IReadOnlyList<ModuleDecl> modules)
     {
         // Each name is resolved in the module that writes it, as its imports
         // bring names in: two modules may each declare a type of one name.
@@ -54,7 +49,6 @@ internal static class CrossModuleGraph
         // type (#1241, D8), which only the union that lists it tells from a
         // variant: that union is the one the name reaches from the module, by
         // the variant-domain owner's visibility walk (#613).
-        var moduleLookup = UfcsRewriter.BuildModuleLookup(modules);
 
         // Aggregate: (defining-module, symbol-name) -> set of referencing
         // modules. HashSet to dedupe within a module and to let us sort
@@ -77,31 +71,59 @@ internal static class CrossModuleGraph
         // walks below go through the effective domain, not raw declarations.
         var scope = VariantDomains.InjectionScope.Build(modules);
 
-        foreach (var module in modules)
+        var unique = modules.GroupBy(m => m.Name, StringComparer.Ordinal).Where(g => g.Count() == 1)
+            .ToDictionary(g => g.Key, g => g.Single(), StringComparer.Ordinal);
+        var analyses = new Dictionary<string, ModuleAnalysis>(StringComparer.Ordinal);
+        ModuleAnalysis Analysis(ModuleDecl module) => analyses.TryGetValue(module.Name, out var known) ? known
+            : analyses[module.Name] = ModuleAnalysis.Build(module, modules);
+        foreach (var module in unique.Values)
         {
-            (ModuleDecl Module, UnionDecl Union)? UnionNamed(string name) => TransitionOwnership.UnionNamed(module, name, moduleLookup);
-            foreach (var written in CollectReferencedTypeNames(module, scope, UnionNamed).Distinct())
-                // A built-in type, an unknown name or a generic parameter
-                // resolves to no module.
-                if (VariantDomains.VisibleTypeDeclaringModule(written.In ?? module, written.Name, moduleLookup) is { } defining)
-                    Add(defining.Name, written.Name, module.Name);
-            // A function's channel may be written behind a module qualifier
-            // (`rejects L.E`, `rejects L.E.Low`), so it is read through the
-            // owner it names in this module (RejectionChannels), not by its
-            // spelling: an error, or an alias's or a record's rejections. The
-            // scope is built only for a module whose functions name a channel.
-            var rejecting = module.Declarations.OfType<FunctionDecl>().Where(function => function.Rejects is not null).ToList();
-            var domains = rejecting.Count == 0 ? null : RejectionScope.For(module, modules).Domains;
-            foreach (var function in rejecting)
-                foreach (var channel in RejectionChannels.Of(function, domains!).Entries)
-                    if (channel.Group is { DeclaringModule: { } declaring } owner && moduleLookup.ContainsKey(declaring))
-                        Add(declaring, owner.Name, module.Name);
-            // A group's error is the one its first check rejects with, which
-            // a check that reads a value names by no type.
-            if (factErrorOf is not null)
-                foreach (var group in TransitionRejections.BlocksOf(module).SelectMany(block => block.Handles))
-                    if (factErrorOf(module.Name, group) is { } error)
-                        Add(error.Module, error.Name, module.Name);
+            var analysis = Analysis(module);
+            (ModuleDecl Module, UnionDecl Union)? UnionNamed(TypeRef type)
+            {
+                var bound = analysis.VisibleTypeHead(type);
+                return bound is not null && analysis.DeclarationOf(bound) is { Declaration: UnionDecl union } declaration
+                    ? (declaration.Module, union) : null;
+            }
+            foreach (var written in CollectReferencedTypeNames(module, scope, UnionNamed))
+                if (Analysis(written.In ?? module).VisibleTypeHead(written.Type) is { } bound) AddBound(bound);
+            foreach (var type in analysis.Typed.ReferencedTypes) AddBound(type);
+            foreach (var function in module.Declarations.OfType<FunctionDecl>().Where(f => f.Rejects is not null))
+                foreach (var channel in RejectionChannels.Of(function, analysis.RejectionDomains).Entries)
+                    if (channel.Group is { } owner)
+                    {
+                        var spelling = channel.Written.Name;
+                        var dot = spelling.LastIndexOf('.');
+                        var head = channel.Member is null ? spelling : dot >= 0 ? spelling[..dot] : owner.Name;
+                        if (analysis.VisibleTypeHead(TypeRef.Simple(head, channel.Written.Location)) is { } bound)
+                            AddBound(owner.IsAliasRejection ? bound : analysis.ResolveBaseType(bound)?.Base ?? bound);
+                    }
+            foreach (var group in TransitionRejections.BlocksOf(module).SelectMany(block => block.Handles))
+                if (TransitionRejections.FactChannelPayload(group, analysis.Typed) is { } payload)
+                {
+                    var bound = TransitionRejections.ReadsAValue(payload, analysis.Typed) ? analysis.Typed.TypeOf(payload)
+                        : RejectionForms.Resolve(payload) is { Owner: { } owner } form
+                            && RejectionForms.WrittenOwner(form, analysis.RejectionScope) is not null
+                            ? analysis.VisibleTypeHead(TypeRef.Simple(owner, payload.Location)) : null;
+                    if (bound is not null && TransitionRejections.FactError(group, analysis) is not null)
+                        AddBound(analysis.ResolveBaseType(bound)?.Base ?? bound);
+                }
+
+            void AddBound(BoundType type)
+            {
+                var identity = type.Identity switch
+                {
+                    BoundTypeIdentity.Declared declared => declared,
+                    BoundTypeIdentity.Case narrowed => new BoundTypeIdentity.Declared(narrowed.ModuleName, narrowed.UnionName),
+                    _ => null,
+                };
+                if (identity is not null && unique.ContainsKey(identity.ModuleName)
+                    && BoundTypeOrigins.IsVisible(type)
+                    && analysis.DeclarationOf(type with { Identity = identity }) is { } declaration
+                    && (identity.ModuleName == module.Name || (VisibilityRules.Of(declaration.Declaration)?.IsImportable() ?? true)))
+                    Add(identity.ModuleName, identity.Name, module.Name);
+                foreach (var argument in type.TypeArguments) AddBound(argument);
+            }
         }
 
         return edges
@@ -117,7 +139,7 @@ internal static class CrossModuleGraph
     /// <summary>A type name a module's declarations reference, with the
     /// module it is written in: null for the referring module itself, or the
     /// module that declares a union whose type case the referrer names.</summary>
-    private readonly record struct Written(string Name, ModuleDecl? In);
+    private readonly record struct Written(TypeRef Type, ModuleDecl? In);
 
     /// <summary>Enumerate every type-name token referenced by a module's
     /// declarations, a function's rejection channels apart, which
@@ -126,7 +148,7 @@ internal static class CrossModuleGraph
     /// <c>Order</c>), so downstream resolution can drop built-ins and generic
     /// containers without extra logic here.</summary>
     private static IEnumerable<Written> CollectReferencedTypeNames(
-        ModuleDecl module, VariantDomains.InjectionScope scope, Func<string, (ModuleDecl Module, UnionDecl Union)?> unionNamed)
+        ModuleDecl module, VariantDomains.InjectionScope scope, Func<TypeRef, (ModuleDecl Module, UnionDecl Union)?> unionNamed)
     {
         foreach (var decl in module.Declarations)
         {
@@ -142,9 +164,9 @@ internal static class CrossModuleGraph
             switch (decl)
             {
                 case TypeAliasDecl t:
-                    foreach (var n in Names(t.BaseType)) yield return n;
+                    foreach (var n in FlattenTypeRef(t.BaseType)) yield return new Written(n, null);
                     foreach (var check in t.Checks)
-                        if (RejectedErrorOwner(check.RejectsExpr) is { } owner) yield return new Written(owner, null);
+                        if (RejectedErrorOwner(check.RejectsExpr) is { } owner) yield return new Written(TypeRef.Simple(owner), null);
                     break;
                 case TraitDecl tr:
                     foreach (var f in tr.Fields)
@@ -201,16 +223,16 @@ internal static class CrossModuleGraph
         IReadOnlyList<TransitionEntry> entries,
         IReadOnlyList<HandlesGroup> handles,
         string? targetField,
-        Func<string, (ModuleDecl Module, UnionDecl Union)?> unionNamed)
+        Func<TypeRef, (ModuleDecl Module, UnionDecl Union)?> unionNamed)
     {
         foreach (var f in fields)
             foreach (var n in Names(f.Type)) yield return n;
         foreach (var t in traitImpls)
             foreach (var n in Names(t)) yield return n;
         foreach (var b in implementBlocks)
-            yield return new Written(b.TraitName, null);
+            yield return new Written(TypeRef.Simple(b.TraitName), null);
         var states = fields.FirstOrDefault(f => f.Name == targetField) is { } target
-            ? unionNamed(target.Type.Name)
+            ? unionNamed(target.Type)
             : null;
         foreach (var n in CollectFromTransitions(entries, handles, states, unionNamed))
             yield return n;
@@ -233,7 +255,7 @@ internal static class CrossModuleGraph
         IReadOnlyList<TransitionEntry> entries,
         IReadOnlyList<HandlesGroup> handles,
         (ModuleDecl Module, UnionDecl Union)? states,
-        Func<string, (ModuleDecl Module, UnionDecl Union)?> unionNamed)
+        Func<TypeRef, (ModuleDecl Module, UnionDecl Union)?> unionNamed)
     {
         foreach (var entry in entries.Where(e => e.LentFrom is null))
         {
@@ -244,7 +266,7 @@ internal static class CrossModuleGraph
         foreach (var group in handles)
         {
             foreach (var n in Names(group.Union)) yield return n;
-            var events = unionNamed(group.Union.Name);
+            var events = unionNamed(group.Union);
             foreach (var fact in group.Facts)
             {
                 if (TypeCaseNamed(events?.Union, fact.Name) is { } typeCase)
@@ -286,9 +308,9 @@ internal static class CrossModuleGraph
     private static IEnumerable<Written> Names(TypeRef type, ModuleDecl? writtenIn = null) =>
         FlattenTypeRef(type).Select(name => new Written(name, writtenIn));
 
-    private static IEnumerable<string> FlattenTypeRef(TypeRef type)
+    private static IEnumerable<TypeRef> FlattenTypeRef(TypeRef type)
     {
-        yield return type.Name;
+        yield return type;
         foreach (var arg in type.TypeArgs)
             foreach (var n in FlattenTypeRef(arg))
                 yield return n;

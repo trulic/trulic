@@ -4,7 +4,9 @@
 
 ## Functions
 
-### `pure Same(n: Integer): Integer`
+<a id="/declarations/function/53616d65"></a>
+
+### `pure Same`(n: `Integer`): `Integer`
 
 **Rule:** `n`
 
@@ -35,7 +37,9 @@
 
 **Mutation:** not measured
 
-### `pure Differs(key: @Secret String, label: String): Boolean`
+<a id="/declarations/function/44696666657273"></a>
+
+### `pure Differs`(key: @Secret `String`, label: `String`): `Boolean`
 
 **Rule:** `[redacted]`
 
