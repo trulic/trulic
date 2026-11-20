@@ -6746,42 +6746,23 @@ public static partial class ExpressionEmitter
     }
 
     /// <summary>
-    /// The C# type of the value the case <paramref name="name"/> of
-    /// <paramref name="union"/> holds, as a pattern over the union reads it
-    /// (#1241, D8): the case's own type for a type case, the record under
-    /// <c>Variants</c> for an inline case. Null where the name is no case.
-    /// </summary>
-    private static string? CaseValueType(
-        string name, Analysis.BoundType union, Analysis.VariantDomain domain, Analysis.ModuleAnalysis analysis)
-    {
-        if (domain.TypeCaseOf(name) is null)
-            return domain.Declares(name)
-                ? $"{CommonEmitter.SpellBoundType(union, BoundTypeNamespace)}.Variants.{name}"
-                : null;
-        return analysis.CaseTypeOf(union, name, analysis.VariantInjectionScope()) is { } caseType
-            ? CommonEmitter.SpellBoundType(caseType, BoundTypeNamespace)
-            : null;
-    }
-
-    /// <summary>
     /// The pattern a value held at any type matches when it is a value of
     /// <paramref name="union"/> holding the case <paramref name="caseName"/>,
-    /// with the case's value bound to <paramref name="binder"/> (#1374): the
-    /// case's value type (<see cref="CaseValueType"/>) inside
-    /// <see cref="TypeUnionValuePattern"/>, as a match arm reads the case,
-    /// with the union's type in front because the value is not known to be the
-    /// union. A row's <c>emits</c> check tests each emitted event with it, so
-    /// every union shape has the arm's spelling. Null where the name is no case.
+    /// with the case's value bound to <paramref name="binder"/> (#1374).
+    /// Uses <see cref="TypeUnionValuePattern"/> so a row's <c>emits</c> check
+    /// and a match arm read every union shape with the same pattern. Null where
+    /// the name is no case.
     /// </summary>
     internal static string? CaseHoldingPattern(Analysis.BoundType union, string caseName, string binder)
     {
         if (_typeAnalysis is not { } analysis
             || analysis.ResolveBaseType(union)?.Base is not { } resolved
             || analysis.VariantDomainOf(resolved, analysis.VariantInjectionScope()) is not { } domain
-            || CaseValueType(domain.CaseName(caseName), resolved, domain, analysis) is not { } caseType
+            || analysis.CaseTypeOf(
+                resolved, domain.CaseName(caseName), analysis.VariantInjectionScope()) is not { } caseType
             || analysis.ResolvedDeclarationOf(resolved)?.Declaration is not UnionDecl declaration)
             return null;
-        var held = $"{caseType} {binder}";
+        var held = $"{CommonEmitter.SpellBoundType(caseType, BoundTypeNamespace)} {binder}";
         return declaration.TypeCases.Count > 0
             ? $"{CommonEmitter.SpellBoundType(resolved, BoundTypeNamespace)} {TypeUnionValuePattern(declaration, held)}"
             : held;
@@ -6790,11 +6771,11 @@ public static partial class ExpressionEmitter
     private static string? TypeUnionCaseValue(
         AstNode pattern, string name, Analysis.BoundType union, Analysis.VariantDomain domain, Analysis.ModuleAnalysis analysis)
     {
+        if (analysis.CaseTypeOf(union, name, analysis.VariantInjectionScope()) is not { } caseType)
+            return null;
+        var spelled = CommonEmitter.SpellBoundType(caseType, BoundTypeNamespace);
         if (domain.TypeCaseOf(name) is not null)
         {
-            if (analysis.CaseTypeOf(union, name, analysis.VariantInjectionScope()) is not { } caseType
-                || CaseValueType(name, union, domain, analysis) is not { } spelled)
-                return null;
             if (pattern is not ConstructExpr construct)
                 return spelled;
             var declared = analysis.ResolvedDeclarationOf(caseType)?.Declaration switch
@@ -6821,19 +6802,17 @@ public static partial class ExpressionEmitter
                 fields = $"{{ Value: {fields} }}";
             return $"{spelled} {{ Value: {fields} }}";
         }
-        if (CaseValueType(name, union, domain, analysis) is not { } record)
-            return null;
         var payload = domain.PayloadOf(name) ?? [];
         return pattern switch
         {
-            ConstructExpr construct => EmitPropertyPattern(record, construct.Assignments.Select(a =>
+            ConstructExpr construct => EmitPropertyPattern(spelled, construct.Assignments.Select(a =>
             {
                 var field = a.Path[a.Path.Count - 1];
                 return (field, payload.FirstOrDefault(f => f.Name == field)?.Type, a.Value);
             })),
             CallExpr call when call.Arguments.Count == payload.Count && payload.Count > 0 =>
-                EmitPropertyPattern(record, payload.Select((f, i) => (f.Name, (TypeRef?)f.Type, call.Arguments[i]))),
-            _ => record,
+                EmitPropertyPattern(spelled, payload.Select((f, i) => (f.Name, (TypeRef?)f.Type, call.Arguments[i]))),
+            _ => spelled,
         };
     }
 
