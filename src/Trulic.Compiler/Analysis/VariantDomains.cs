@@ -1049,9 +1049,13 @@ internal static class VariantDomains
         return resolution.Declaring is not null || resolution.IsContested;
     }
 
-    /// <summary>A recovery declaration, its accessibility, and whether the spelling is contested.
-    /// Recovery supports diagnostics without making inaccessible or contested names visible.</summary>
-    internal readonly record struct TypeOwnership(ModuleDecl? Declaring, bool IsAccessible, bool IsContested);
+    /// <summary>A recovery declaration with its accessibility and ambiguity.
+    /// Ambiguous recovery may contain only inaccessible candidates; <see cref="TypeOwnership.HasVisibleContest"/> identifies an import collision.</summary>
+    internal readonly record struct TypeOwnership(ModuleDecl? Declaring, bool IsAccessible, bool IsContested)
+    {
+        /// <summary>Whether distinct accessible imports contest this name.</summary>
+        internal bool HasVisibleContest { get; init; }
+    }
 
     /// <summary>The declaration used for semantic recovery; accessibility is
     /// reported separately by <see cref="ResolveTypeOwnership"/>.</summary>
@@ -1090,7 +1094,7 @@ internal static class VariantDomains
             }
         }
         if (visible.Count == 1) return new(visible.Single(), true, false);
-        if (visible.Count > 1) return new(recovery, false, true);
+        if (visible.Count > 1) return new(recovery, false, true) { HasVisibleContest = true };
         return inaccessible.Count == 1 ? new(inaccessible.Single(), false, false)
             : new(recovery, false, inaccessible.Count > 1);
     }

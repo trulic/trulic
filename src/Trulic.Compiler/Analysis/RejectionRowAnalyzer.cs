@@ -167,6 +167,10 @@ public static class RejectionRowAnalyzer
                 // no visible error type — and naming only the type half of a
                 // qualified spelling points at a name that may well exist.
                 case RejectionTargetKind.UnknownOwner:
+                    // The import collision already explains why this spelling has no owner.
+                    if (row.TransitionRow && target.Form.OwnerPrefix is null && target.Form.OwnerType is { } owner
+                        && VariantDomains.ResolveTypeOwnership(module, owner, typed.Value.ModuleLookup).HasVisibleContest)
+                        break;
                     yield return new Diagnostic(
                         DiagnosticCodes.UndefinedType,
                         $"Verify row rejects '{target.Form.Spelling}', but "
