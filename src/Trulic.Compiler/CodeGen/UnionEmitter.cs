@@ -309,10 +309,11 @@ public static class UnionEmitter
     internal static readonly IReadOnlyCollection<string> ParserMemberNames = ["Parse", "ParseDraft", "ParseAt"];
 
     /// <summary>
-    /// The members of the struct a union with type cases emits as, by name,
-    /// with the members every C# type inherits from <c>object</c>. An inline
-    /// case emits a factory member of its own name on the struct, so a case
-    /// of one of these names would sit beside the member (TRULIC2169).
+    /// The members the struct a union with type cases emits as declares, by
+    /// name. An inline case emits a factory member of its own name on the
+    /// struct, so a case of one of these names would sit beside the member
+    /// (TRULIC2169), except a case with a payload named like one of
+    /// <see cref="WrapperMethodNames"/>, whose factory overloads it.
     /// <c>Variants</c>, the holder of the inline cases' records, is reserved
     /// for every union (TRULIC2058) and is not repeated here. <c>CompareTo</c>
     /// is implemented explicitly and stays free.
@@ -320,8 +321,12 @@ public static class UnionEmitter
     internal static readonly HashSet<string> WrapperMemberNames = new(StringComparer.Ordinal)
     {
         "Value", "Case", "TryGet", "Equals", "GetHashCode", "ToString",
-        "Parse", "ParseDraft", "ParseAt", "GetType", "MemberwiseClone", "ReferenceEquals",
+        "Parse", "ParseDraft", "ParseAt",
     };
+
+    /// <summary>The struct's methods a case's factory with a payload overloads,
+    /// as a plain union's case overloads its parsers (D68).</summary>
+    internal static readonly IReadOnlyCollection<string> WrapperMethodNames = ["TryGet", .. ParserMemberNames];
 
     /// <summary>
     /// The names a union with type cases cannot take itself (TRULIC2169):

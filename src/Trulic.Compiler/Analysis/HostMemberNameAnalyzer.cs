@@ -140,7 +140,8 @@ internal static class HostMemberNameAnalyzer
             foreach (var @case in cases)
             {
                 if (CaseNameRefusal(@case.Name, @case.Fields.Count > 0, $"the case `{@case.Name}` of {kind} `{name}`",
-                        "case", $"{kind} `{name}`", inRecord: !typeUnion, typeUnion, holderMethods, @case.Location) is { } caseRefusal)
+                        "case", $"{kind} `{name}`", inRecord: !typeUnion, typeUnion, holderMethods, @case.Location,
+                        hidesObjectMembers: true) is { } caseRefusal)
                     yield return caseRefusal;
                 foreach (var field in @case.Fields)
                 {
@@ -193,11 +194,15 @@ internal static class HostMemberNameAnalyzer
     /// reported twice. A case without a payload is a static member of the
     /// holder's record, so it may not take the name of a method the holder
     /// declares (<paramref name="holderMethods"/>); with a payload it is a
-    /// factory method, an overload of it.
+    /// factory method, an overload of it. Where <paramref name="hidesObjectMembers"/>,
+    /// a case may not take a member of <c>object</c> its record or factory
+    /// would hide (<see cref="CommonEmitter.ReservedObjectMembers"/>, CS0108):
+    /// the generated files carry no suppression, so the warning fails a host
+    /// that treats warnings as errors (D68).
     /// </summary>
     private static Diagnostic? CaseNameRefusal(
         string caseName, bool hasFields, string subject, string noun, string holder, bool inRecord, bool typeUnion,
-        IReadOnlyCollection<string> holderMethods, SourceLocation at)
+        IReadOnlyCollection<string> holderMethods, SourceLocation at, bool hidesObjectMembers = false)
     {
         var declares = hasFields ? CommonEmitter.PositionalRecordMembers : CommonEmitter.RecordMembers;
         if (declares.Contains(caseName) && !(typeUnion && UnionEmitter.WrapperMemberNames.Contains(caseName)))
@@ -212,6 +217,13 @@ internal static class HostMemberNameAnalyzer
                 DiagnosticCodes.HostMemberName,
                 $"{subject} is a member of the C# record {holder} emits as, and C# does not allow a member named "
                 + $"`{caseName}` in a record. Rename the {noun}.",
+                DiagnosticSeverity.Error,
+                at);
+        if (hidesObjectMembers && CommonEmitter.ReservedObjectMembers.Contains(caseName))
+            return new Diagnostic(
+                DiagnosticCodes.HostMemberName,
+                $"{subject} emits a member `{caseName}` that hides the member `{caseName}` `object` gives the class "
+                + $"around it (CS0108), and a host that treats warnings as errors fails on it. Rename the {noun}.",
                 DiagnosticSeverity.Error,
                 at);
         if (!hasFields && holderMethods.Contains(caseName))

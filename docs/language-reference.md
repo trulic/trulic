@@ -779,6 +779,10 @@ transition:
   the union's record, so it may not take `Parse`, `ParseDraft` or `ParseAt`,
   the union's boundary parsers. With a payload it is a factory method, which
   those parsers' parameters never match, and the name is free.
+- A case of a union or an error may not take `GetType`, `MemberwiseClone` or
+  `ReferenceEquals`. Its record, and without a payload its factory, would hide
+  the member `object` gives the class around it (CS0108). The generated files
+  carry no suppression, so a host that treats warnings as errors fails.
 
 A union or an error declares each case once: a second case of one name is
 `TRULIC2003` at that case, and its message names the line of the first.
@@ -2855,11 +2859,13 @@ union Loaded<T>(T, Failure)
 ```
 
 An inline case may not take the name of a member of the struct the union
-emits as (below): `Value`, `Case`, `TryGet`, `Equals`, `GetHashCode`,
-`ToString`, `Parse`, `ParseDraft`, `ParseAt`, `GetType`,
-`MemberwiseClone` and `ReferenceEquals`. The case's factory would sit
-beside that member, so the declaration is **`TRULIC2169`** (error,
-non-overridable) at the case. The struct implements `CompareTo` explicitly,
+emits as (below): `Value`, `Case`, `Equals`, `GetHashCode` and `ToString`,
+and, without a payload, `TryGet`, `Parse`, `ParseDraft` or `ParseAt`. The
+case's factory would sit beside that member, so the declaration is
+**`TRULIC2169`** (error, non-overridable) at the case. With a payload the
+factory overloads the struct's `TryGet` and parsers, as a plain union's case
+overloads its parsers, so the case may take those names. As in any union, a
+case may not take `GetType`, `MemberwiseClone` or `ReferenceEquals` (§2.3). The struct implements `CompareTo` explicitly,
 so a case may take that name. The case's own record holds the members every
 record declares, so a case named `PrintMembers` or `EqualityContract`, or
 `Deconstruct` with a payload, is `TRULIC2169` too (§2.3). The union itself may not take the name of a
@@ -3358,7 +3364,7 @@ A whole-record block has no `IsTerminal`: its one state is never final.
 
 The type itself gains `Command` (`DeletionStatus.Command`, `Order.Command`), a nested record union with one record per transition, creation ones included, carrying its parameters as properties (`amount` becomes `Amount`), for a host that queues or stores commands. A union whose block generates it may not have a variant named `Command`, and a shape or entity may not have a field named `Command`: both are `TRULIC2058`. A union that a shape decorates generates no `Command`, `Apply` or `Replay` and keeps its entries internal; the shape's block generates them (see **One graph, decorated by a shape**).
 
-A generic block keeps its entries, the `Can` questions and `IsTerminal`; its type arguments are the host's to name per call, so it has no `Command`, `Apply` or `Replay`. For the same reason a group of facts on a generic owner is `TRULIC2006` at the group: a row of facts names no type argument, so there would be no fold to run. An `init { … }` there without facts stays legal. Neither does a block that declares two transitions under one name, which compile as host overloads. A rejection emits nothing. A transition named after a generated member (`IsTerminal`, `Can` followed by another transition's name, the `{Name}Transitions` class the entries sit in, and `Apply`, `Replay` or `Command` where the block generates them) is `TRULIC2104`; a generic block or one with overloaded transitions may name a transition `Command`, `Apply` or `Replay`. A declaration named `Command` beside a block that generates it is `TRULIC2169` (§2.3).
+A generic block keeps its entries, the `Can` questions and `IsTerminal`; its type arguments are the host's to name per call, so it has no `Command`, `Apply` or `Replay`. For the same reason a group of facts on a generic owner is `TRULIC2006` at the group: a row of facts names no type argument, so there would be no fold to run. An `init { … }` there without facts stays legal. Neither does a block that declares two transitions under one name, which compile as host overloads. A rejection emits nothing. A transition named after a member its block emits beside its entries is `TRULIC2104`: `Can` followed by another transition's name, the `{Name}Transitions` class the entries sit in, `IsTerminal` unless the block is a whole record, `Initial` where it seeds a record, `Apply` and `Replay` where it generates commands or has facts, and `Command` where it generates commands. So a generic block, or one whose transitions overload a name and that has no facts, may name a transition `Command`, `Apply` or `Replay`. A declaration named `Command` beside a block that generates it is `TRULIC2169` (§2.3).
 
 A payload-free union whose states a graph governs, its own or a shape's, is a status column: it also generates `Name`, the state's name as a column stores it, and `Parse(string)`, which reads a stored name back and fails on a name that is not a state. A variant named `Name` or `Parse` in such a union is `TRULIC2058`, and such a union named `Name` or `Parse` is `TRULIC2169` (§2.3). A union with type cases (§3.5.3) is no status column, since a type case holds a value; its block generates the rest of this API, each state read through the value the union holds.
 
