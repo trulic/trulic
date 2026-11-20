@@ -4027,7 +4027,7 @@ frame a live display draws.</p>
 <div class="decl" id="d-Trulic.Cli.OutputPolicy.HeartbeatDue" data-name="heartbeatdue">
 <p><a id="m-Trulic.Cli.OutputPolicy/declarations/function/486561727462656174447565"></a></p>
 <h3><code>pure HeartbeatDue</code>(secondsSinceStart: <code>Integer</code>, tenthsDone: <code>Integer</code>, tenthsAtLastLine: <code>Integer</code>, secondsSinceLastLine: <code>Integer</code>): <code>Boolean</code></h3>
-<p>Whether a log gets a progress line now: at each tenth of the phase, and
+<p>Whether a log gets a progress line now: when the phase passes into a new tenth, and
 after 30 seconds without one, so a slow phase still shows it is alive.
 The first 5 seconds get none, so a fast build prints no progress.</p>
 <p><strong>Rule:</strong> <code>secondsSinceStart &gt;= 5 &amp;&amp; (tenthsDone &gt; tenthsAtLastLine || secondsSinceLastLine &gt;= 30)</code></p>

@@ -36,7 +36,7 @@ frame a live display draws.
 
 ### `pure HeartbeatDue`(secondsSinceStart: `Integer`, tenthsDone: `Integer`, tenthsAtLastLine: `Integer`, secondsSinceLastLine: `Integer`): `Boolean`
 
-Whether a log gets a progress line now: at each tenth of the phase, and
+Whether a log gets a progress line now: when the phase passes into a new tenth, and
 after 30 seconds without one, so a slow phase still shows it is alive.
 The first 5 seconds get none, so a fast build prints no progress.
 

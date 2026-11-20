@@ -97305,7 +97305,7 @@
         },
         {
           "name": "HeartbeatDue",
-          "docs": "Whether a log gets a progress line now: at each tenth of the phase, and\nafter 30 seconds without one, so a slow phase still shows it is alive.\nThe first 5 seconds get none, so a fast build prints no progress.",
+          "docs": "Whether a log gets a progress line now: when the phase passes into a new tenth, and\nafter 30 seconds without one, so a slow phase still shows it is alive.\nThe first 5 seconds get none, so a fast build prints no progress.",
           "kind": "pure",
           "visibility": "public",
           "returns": "Boolean",
