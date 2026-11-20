@@ -1875,7 +1875,7 @@ internal sealed class ModuleAnalysis
     {
         if (_typeParameters.ContainsKey(type)) return null;
         var head = type.TypeArgs.Count == 0 ? type : TypeRef.Simple(type.Name, type.Location);
-        var resolved = head.Name.Contains('.') ? ConstructType(head) : BindType(head, ScopeOf(type));
+        var resolved = head.Name.Contains('.') ? ImportQualifiedType(head) : BindType(head, ScopeOf(type));
         return resolved is { Identity: BoundTypeIdentity.Declared } bound
             && BoundTypeOrigins.IsVisible(bound) ? bound : null;
     }
@@ -1894,6 +1894,12 @@ internal sealed class ModuleAnalysis
             return BindType(written);
         if (LocalConstructVariant(parts) is not null)
             return null;
+        return ImportQualifiedType(written);
+    }
+
+    private BoundType? ImportQualifiedType(TypeRef written)
+    {
+        var parts = written.Name.Split('.');
         var member = parts[^1];
         var prefix = string.Join(".", parts.Take(parts.Length - 1));
         _importBindings ??= ImportBindings.For(_module, _moduleLookup);
