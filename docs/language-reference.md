@@ -8726,7 +8726,7 @@ The build also writes an editor projection to `.trulic/mutation-results.json`. H
 
 ## 7. Domain Events (First-Class Event Emission)
 
-Trulic provides first-class support for **Domain Events** via the `emits` contract. This feature allows functions and state transitions to produce side-outputs (events) without compromising purity, requiring explicit "Emitter" capabilities, or forcing manual tuple return management.
+Trulic provides first-class support for **Domain Events** via the `emits` contract. This feature allows functions to produce side-outputs (events) without compromising purity, requiring explicit "Emitter" capabilities, or forcing manual tuple return management.
 
 This implements the **Writer Monad pattern** directly into the language semantics, treating events as accumulated data outputs rather than side effects.
 
@@ -8767,6 +8767,12 @@ pure AddItem(order: Order, item: LineItem): Order
 - Events are part of the function's contract and must be declared explicitly
 - The `emit` statement appends events to the function's output stream
 - Multiple `emit` statements accumulate events in order
+- An `emit` takes a value of a union, and that union becomes an **event
+  union**. A case may name its union in any spelling: bare
+  (`emit Seen(n)`, the one visible union that declares it, §3.5.1), through
+  the union, through an alias of the union or through an import qualifier
+  (`EmitStatementGridTests`). A value of no union, a type case's value
+  written alone and an error's case are **TRULIC2189** at the value
 
 ### 7.2.1 Event Ordering, Duplication, and Rejection (Normative)
 
@@ -8784,31 +8790,15 @@ The emitted event stream is the **write-side output** of the domain — hosts co
 
 These guarantees are pinned by executing round-trip tests (`EmitsContractTests`): emitted code is compiled, run, and its resulting intent list asserted for exact order, exact multiplicity, emptiness on the `reject` path, and emptiness on the failing-`check` path.
 
-## 7.3 Declarative Transitions with Events
+## 7.3 Transitions and Events
 
-The `transitions` block supports an `emits` clause. This binds specific events to specific state changes, ensuring the event cannot be forgotten if the transition succeeds.
-
-```trulic ignore
-union OrderStatus {
-  Draft
-  Submitted
-
-  transitions {
-    using [Moment] // Capabilities available for payload construction
-
-    Submit(user: User): Draft => Submitted
-      // Event is emitted automatically upon successful transition
-      emits OrderEvent.Submitted(Moment, user)
-  }
-}
-```
-
-**Benefits:**
-
-- Events are structurally tied to state transitions
-- Impossible to forget to emit an event when a transition succeeds
-- Declarative rather than imperative event emission
-- Events can access capabilities (Moment, CauseId, etc.) for payload construction
+A transition does not emit. An arrow takes no `emit` statement and no
+`emits` clause: an `emits` after an arrow is a parse error (TRULIC1001). An
+arrow's `with` update, its `check` and its target payload lower as values
+with no intent list, so a call there to a function that emits is
+**TRULIC2141** at the call (§4.3), whichever spelling the function's `emit`
+uses (`EmitStatementGridTests`). A function emits the events of a change,
+and a read model folds them as facts (§3.6.1).
 
 ## 7.4 Automatic Aggregation & Checked Propagation
 
@@ -8925,14 +8915,16 @@ verify "Order Submission" {
   named like a case outranks it, so `emits [Seen(1)]` calls the function
 - **Type Cases**: a type case holds one value (§3.5.3), so its expectation states the
   value whole through its union, `emits [Ev.Integer(1)]` or
-  `emits [Pay.Card(Card { Number: 1 })]`, compared under the type's equality
-- **Unverified Values**: an event union is a union some function `emit`s. An `emits`
-  value that names no case of an event union (`emits [1]` over a union with no
-  `Integer` case, a record, or a case of a union nothing emits), a call of a function,
-  or a type case's value written alone (`emits [1]` over `union Ev(Integer)`, which
-  takes no union) gives the run nothing to compare: the row is unverified, and its
-  reason says which. An unverified row fails the build under the default
-  `verify.failOn`
+  `emits [Pay.Card(Card { Number: 1 })]`, compared under the type's equality.
+  The value written alone (`emits [1]` over `union Ev(Integer)`) is a value of its
+  type, which takes no union, and is **TRULIC2189**, naming the union to write it
+  through
+- **Events Only**: an event union is a union some function `emit`s. An `emits`
+  value that is no case of an event union is **TRULIC2189** at the value: a literal,
+  a record, a type case's value written alone, an `if`, an error's
+  case, or a case of a union no function emits (`EmitsValueGridTests`). A call of a
+  function gives the run nothing to compare, so its row is unverified with that
+  reason, and an unverified row fails the build under the default `verify.failOn`
 - **Partial Matching**: Omit properties you don't need to verify. An expectation
   states which fields must match, so it owes no field it does not name — the
   rule §3.5.1 states and a `rejects` payload follows too (§6.1.3). Each field it

@@ -2383,10 +2383,10 @@ public static class ManifestEmitter
     /// the event (#1374). The union is the event's type, so an alias
     /// resolves to its union, a bare case takes the union the binder gave it,
     /// and a generic union keeps its instance. An event the run cannot compare
-    /// carries why instead of a case: the table types it as no case, it calls
-    /// a function rather than a case (a function of the name outranks a bare
-    /// case), its union is no event union, whose cases no run emits, or it is a
-    /// bare value of a type case, to which no slot gives a union.
+    /// carries why instead of a case: it calls a function rather than a case
+    /// (a function of the name outranks a bare case), or, in a module analysis
+    /// did not accept, it names no case or a case of a union no function emits
+    /// (<see cref="EventValueAnalyzer"/> refuses both).
     /// </summary>
     [System.ThreadStatic]
     private static Dictionary<SourceLocation, EmittedEvent>? _emittedCases;
@@ -2407,27 +2407,20 @@ public static class ManifestEmitter
     {
         var cases = new Dictionary<SourceLocation, EmittedEvent>();
         var scope = analysis.VariantInjectionScope();
-        var eventUnions = IntentInferrer.InferEventUnionNames(scopeModules);
-        var domains = VariantDomains.BuildIndex(scopeModules).Domains;
+        HashSet<string>? eventUnions = null;
         foreach (var emitted in module.Declarations.OfType<FunctionDecl>()
                      .SelectMany(function => function.VerifyBlocks)
                      .SelectMany(block => block.Assertions)
                      .SelectMany(assertion => assertion.Expected.EmitsValues ?? []))
         {
+            eventUnions ??= IntentInferrer.InferEventUnionNames(scopeModules);
             if (emitted is CallExpr { Target: var called } && analysis.CallCallee(called) is { } function)
             {
                 cases[emitted.Location] = new EmittedEvent(null,
                     $"calls the function '{function.Name}', whose value the run does not compare with an event");
                 continue;
             }
-            var caseName = emitted switch
-            {
-                ConstructExpr construct => construct.Type.Name.Split('.')[^1],
-                CallExpr { Target: var head } => (analysis.Typed.SymbolOf(head) as Analysis.Binding.Symbol.Variant)?.Name,
-                IdentifierExpr head => head.Name,
-                QualifiedIdentifierExpr head => head.Parts[^1],
-                _ => null,
-            };
+            var caseName = EventValueAnalyzer.CaseNameOf(emitted, analysis.Typed);
             var type = analysis.Typed.TypeOf(emitted);
             if (caseName is null
                 || type is null
@@ -2435,28 +2428,7 @@ public static class ManifestEmitter
                 || analysis.VariantDomainOf(union, scope) is not { DeclaringModule: { } owner } domain
                 || domain.PayloadOf(caseName) is not { } fields)
             {
-                // A type case's value written alone takes no union (§3.5.3).
-                // A holder's case is the value's type by identity, not by name,
-                // and a holder from another module is named with its module.
-                var holders = type is null
-                    ? []
-                    : domains
-                        .Where(candidate => candidate.DeclaringModule is { } declaring
-                            && eventUnions.Contains($"{declaring}.{candidate.Name}")
-                            && candidate.TypeCaseOf(Analysis.UnionCases.NameOf(type.Type)) is not null
-                            && analysis.CaseTypeOf(
-                                new BoundType(TypeRef.Simple(candidate.Name),
-                                    new BoundTypeIdentity.Declared(declaring, candidate.Name), []),
-                                Analysis.UnionCases.NameOf(type.Type), scope) is { } held
-                            && ModuleAnalysis.SameType(held, type))
-                        .Select(candidate => string.Equals(candidate.DeclaringModule, module.Name, StringComparison.Ordinal)
-                            ? $"'{candidate.Name}'"
-                            : $"'{candidate.DeclaringModule}.{candidate.Name}'")
-                        .ToList();
-                cases[emitted.Location] = new EmittedEvent(null, holders.Count == 0
-                    ? "names no case"
-                    : $"is a value of a type case of {string.Join(" and ", holders)}, which the run does not "
-                      + "compare: write the case through its union");
+                cases[emitted.Location] = new EmittedEvent(null, "names no case");
                 continue;
             }
             if (!eventUnions.Contains($"{owner}.{domain.Name}"))

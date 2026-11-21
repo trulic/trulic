@@ -11,117 +11,80 @@ namespace Trulic.Compiler.Analysis;
 public static class IntentInferrer
 {
     /// <summary>
-    /// Returns the set of <em>fully-qualified</em> union names
-    /// (<c>"ModuleName.UnionName"</c>) that appear as the target of any
-    /// <c>emit</c> statement anywhere in <paramref name="modules"/>.
-    /// Used by codegen to decide which generated unions implement
-    /// <c>IDomainEvent</c>.
+    /// The <em>fully-qualified</em> names (<c>"ModuleName.UnionName"</c>) of
+    /// the event unions of <paramref name="modules"/>: each union the value
+    /// of an <c>emit</c> statement is, anywhere in them (§7.5). Codegen marks
+    /// these unions <c>IDomainEvent</c>, the manifest compares an expected
+    /// event only with a case of one, and <see cref="EventValueAnalyzer"/>
+    /// refuses an expectation of any other union.
     /// <para>
-    /// Qualifying with the declaring module prevents cross-module false
-    /// positives when two modules declare a union with the same short name
-    /// and only one of them appears in an <c>emit</c> statement.
+    /// The union is the one the typed table gives the value
+    /// (<see cref="EmittedUnion"/>), so a bare case, an alias-qualified or an
+    /// import-qualified case and a value of a union each mark the union the
+    /// case belongs to, under its declaring module (#1374).
     /// </para>
     /// </summary>
-    public static HashSet<string> InferEventUnionNames(IReadOnlyList<ModuleDecl> modules)
+    public static HashSet<string> InferEventUnionNames(IReadOnlyList<ModuleDecl> modules) =>
+        InferEventUnionNames(modules, module => ModuleAnalysis.Build(module, modules));
+
+    /// <summary>
+    /// <see cref="InferEventUnionNames(IReadOnlyList{ModuleDecl})"/> over the
+    /// analysis <paramref name="analysisOf"/> gives each module, which types
+    /// that module's <c>emit</c> values. Only a module with an <c>emit</c> is
+    /// asked for one.
+    /// </summary>
+    internal static HashSet<string> InferEventUnionNames(
+        IReadOnlyList<ModuleDecl> modules, Func<ModuleDecl, ModuleAnalysis> analysisOf)
     {
-        // Build a lookup of which modules declare a union with a given short
-        // name, so we can resolve `emit T.Variant` to its owning module.
-        var unionOwners = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        foreach (var m in modules)
-        {
-            foreach (var u in m.Declarations.OfType<UnionDecl>())
-            {
-                if (!unionOwners.TryGetValue(u.Name, out var owners))
-                {
-                    owners = [];
-                    unionOwners[u.Name] = owners;
-                }
-                owners.Add(m.Name);
-            }
-        }
-
         var result = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var m in modules)
+        foreach (var module in modules)
         {
-            var importedModules = new HashSet<string>(
-                m.Imports.Select(i => i.ModulePath),
-                StringComparer.Ordinal);
-
-            // Import aliases: every import implicitly aliases to the last
-            // segment of its module path (matching SymbolTable.ImportFrom);
-            // `import X as Y` overrides that with an explicit alias. Both
-            // forms must be tracked so `import App.Events` lets the user
-            // write `emit Events.Order.Created(...)` and
-            // `import App.Events as Ev` lets them write
-            // `emit Ev.Order.Created(...)`.
-            var importAliases = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (var imp in m.Imports)
-            {
-                var alias = string.IsNullOrEmpty(imp.Alias)
-                    ? imp.ModulePath.Split('.').Last()
-                    : imp.Alias!;
-                importAliases[alias] = imp.ModulePath;
-            }
-
-            foreach (var f in m.Declarations.OfType<FunctionDecl>())
-            {
-                if (f.Body is null) continue;
-
-                foreach (var (qualifier, shortName) in FindAllDirectEmitRefs(f.Body))
-                {
-                    var qualified = ResolveOwningModule(qualifier, shortName, m.Name, importedModules, importAliases, unionOwners);
-                    result.Add(qualified);
-                }
-            }
+            var emits = EmitStatementsOf(module).ToList();
+            if (emits.Count == 0) continue;
+            var analysis = analysisOf(module);
+            foreach (var emit in emits)
+                if (EmittedUnion(emit.Event, analysis) is { } union)
+                    result.Add(QualifiedName(union));
         }
         return result;
     }
 
+    /// <summary>The name <see cref="InferEventUnionNames(IReadOnlyList{ModuleDecl})"/>
+    /// gives <paramref name="union"/>.</summary>
+    internal static string QualifiedName(VariantDomain union) => $"{union.DeclaringModule}.{union.Name}";
+
     /// <summary>
-    /// Resolve an <c>emit T.Variant</c> reference to <c>"OwningModule.T"</c>.
-    /// When the emit was written with an explicit qualifier
-    /// (<c>emit ModuleOrAlias.T.Variant</c>), the qualifier wins after alias
-    /// resolution. Unqualified emits prefer the emitting module, then a
-    /// visible import that declares <c>T</c>, then fall back to local
-    /// qualification.
+    /// The union <paramref name="value"/> is a value of, read from the typed
+    /// table of <paramref name="analysis"/> through its aliases, or null: the
+    /// value is untyped, of no union, or of an error, which is rejected and
+    /// never emitted.
     /// </summary>
-    private static string ResolveOwningModule(
-        string? qualifier,
-        string shortName,
-        string emittingModule,
-        HashSet<string> importedModules,
-        Dictionary<string, string> importAliases,
-        Dictionary<string, List<string>> unionOwners)
+    internal static VariantDomain? EmittedUnion(AstNode value, ModuleAnalysis analysis) =>
+        analysis.Typed.TypeOf(value) is { } type
+        && analysis.ResolveBaseType(type)?.Base is { } union
+        && analysis.VariantDomainOf(union, analysis.VariantInjectionScope())
+            is { IsError: false, IsAliasRejection: false, DeclaringModule: not null } domain
+        && analysis.ResolvedDeclarationOf(union)?.Declaration is UnionDecl
+            ? domain
+            : null;
+
+    /// <summary>Every <c>emit</c> statement of a function body in
+    /// <paramref name="module"/>.</summary>
+    internal static IEnumerable<EmitStatement> EmitStatementsOf(ModuleDecl module)
     {
-        if (qualifier is not null)
-        {
-            if (importAliases.TryGetValue(qualifier, out var aliased))
-                return aliased + "." + shortName;
-            if (importedModules.Contains(qualifier) || string.Equals(qualifier, emittingModule, StringComparison.Ordinal))
-                return qualifier + "." + shortName;
-        }
+        var found = new List<EmitStatement>();
+        foreach (var function in module.Declarations.OfType<FunctionDecl>())
+            if (function.Body is not null)
+                CollectEmits(function.Body, found);
+        return found;
+    }
 
-        // Unresolvable short name — fall back to local qualification. The
-        // resulting FQN won't match any declared union, so CSharpEmitter
-        // simply doesn't mark anything as IDomainEvent for it. Reaching this
-        // branch implies an unresolved type reference, which is caught
-        // upstream by TRULIC2001 (UndefinedType) during semantic analysis;
-        // the fallback exists for analyzer robustness rather than for any
-        // well-formed program.
-        if (!unionOwners.TryGetValue(shortName, out var owners) || owners.Count == 0)
-            return emittingModule + "." + shortName;
-
-        // Same-module wins (the common case).
-        if (owners.Contains(emittingModule))
-            return emittingModule + "." + shortName;
-
-        // Otherwise the first imported owner.
-        foreach (var owner in owners)
-            if (importedModules.Contains(owner))
-                return owner + "." + shortName;
-
-        // Unresolvable across imports — fall back to local qualification.
-        return emittingModule + "." + shortName;
+    private static void CollectEmits(AstNode node, List<EmitStatement> found)
+    {
+        if (node is EmitStatement emit)
+            found.Add(emit);
+        foreach (var child in AstWalk.EvaluatedChildren(node))
+            CollectEmits(child, found);
     }
 
     /// <summary>
@@ -160,13 +123,21 @@ public static class IntentInferrer
             .OfType<FunctionDecl>()
             .ToList();
 
-        var directCandidates = new List<(FunctionDecl Function, HashSet<string> Types)>();
+        // A function emits when its body holds an `emit`, whatever the event
+        // is spelled as: a bare case or a value of a union emits as much as a
+        // qualified case does (#1374). Which union it marks is
+        // `InferEventUnionNames`' question.
+        var directCandidates = new List<(FunctionDecl Function, List<string> Types)>();
         foreach (var func in allFunctions)
         {
             if (func.Body is null) continue;
-            var emitTypes = FindAllDirectEmitTypes(func.Body);
-            if (emitTypes.Count > 0)
-                directCandidates.Add((func, emitTypes));
+            var emits = new List<EmitStatement>();
+            CollectEmits(func.Body, emits);
+            if (emits.Count > 0)
+                directCandidates.Add((func, emits
+                    .Select(emit => ExtractEmitRef(emit.Event)?.ShortName)
+                    .OfType<string>()
+                    .ToList()));
         }
         // Without a visible direct emit, propagation cannot add an emitting function.
         if (directCandidates.Count == 0)
@@ -229,8 +200,10 @@ public static class IntentInferrer
             // an imported union invisible here while an unfiltered
             // `import Lib` did not. `IsError` keeps the question to unions —
             // an error domain is not an emit target.
+            // An emit that spells no union (a bare case, a value) names none.
             var validType = emitTypes.FirstOrDefault(t => domains.DomainOf(t) is { IsError: false })
-                            ?? emitTypes.First();
+                            ?? emitTypes.FirstOrDefault()
+                            ?? string.Empty;
             directEmits[func.Name] = validType;
         }
 
@@ -277,54 +250,6 @@ public static class IntentInferrer
         }
 
         return result;
-    }
-
-    /// <summary>
-    /// Walks an AST node tree to find all <c>emit</c> statements and yields
-    /// the union reference each one targets as a (qualifier?, shortName)
-    /// pair. The qualifier preserves any explicit module-or-alias path the
-    /// author wrote, so resolution can honour aliased imports.
-    /// </summary>
-    private static List<(string?, string)> FindAllDirectEmitRefs(AstNode node)
-    {
-        var refs = new List<(string?, string)>();
-        CollectEmitRefs(node, refs);
-        return refs;
-    }
-
-    /// <summary>
-    /// Backwards-compatible helper retained for callers that only care
-    /// about union short names. Forwards to the qualifier-aware
-    /// collector and drops the qualifier.
-    /// </summary>
-    private static HashSet<string> FindAllDirectEmitTypes(AstNode node)
-    {
-        var refs = new List<(string?, string)>();
-        CollectEmitRefs(node, refs);
-        var types = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var (_, name) in refs)
-            types.Add(name);
-        return types;
-    }
-
-    /// <summary>
-    /// Every <c>emit</c> under <paramref name="node"/>. The traversal is
-    /// <see cref="AstWalk.EvaluatedChildren"/> — this walk owns only the
-    /// question it answers (is THIS node an emit), never the child shape of a
-    /// node kind, so a construct added to the AST is descended into here
-    /// without an edit.
-    /// </summary>
-    private static void CollectEmitRefs(AstNode node, List<(string?, string)> refs)
-    {
-        if (node is EmitStatement emit)
-        {
-            var emitRef = ExtractEmitRef(emit.Event);
-            if (emitRef is not null)
-                refs.Add(emitRef.Value);
-        }
-
-        foreach (var child in AstWalk.EvaluatedChildren(node))
-            CollectEmitRefs(child, refs);
     }
 
     /// <summary>

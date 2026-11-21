@@ -313,7 +313,8 @@ public class IndexRegistryConvergenceTests
     // from the typed slot, so no map of bare payload names is built.
     [InlineData("RewriteModuleCore", 13)]
     // The empty return and populated result are separate acquisition sites.
-    [InlineData("InferEmits", 7)]
+    // 6: #1374 reads each function's emits as a list, not a set of union names.
+    [InlineData("InferEmits", 6)]
     public void TheIndexAcquisitionCount_MatchesTheRegistry(string method, int registered)
     {
         var pass = Passes.Single(p => string.Equals(p.Method, method, StringComparison.Ordinal));

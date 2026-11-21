@@ -3054,7 +3054,9 @@ public static partial class ExpressionEmitter
                 break;
 
             case EmitStatement emit:
-                sb.AppendLine($"{indent}__intents.Add({Emit(emit.Event)});");
+                // The event union is the base of an alias the value is
+                // typed by (#1374), so the list takes the union's value.
+                sb.AppendLine($"{indent}__intents.Add({EmitResolvedReceiver(emit.Event)});");
                 break;
 
             case IfStatement ifs:

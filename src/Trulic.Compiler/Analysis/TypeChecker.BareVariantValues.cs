@@ -198,10 +198,13 @@ public sealed partial class TypeChecker
     /// <summary>
     /// The heads a bare name may spell without being a variant VALUE: a
     /// rejection form (<c>rejects InvalidQuantity</c>, <c>reject E</c>, a verify
-    /// row's <c>rejects</c>), an emitted event, a transition target, which
-    /// its emitter qualifies from the state field, and a transition row's entry
+    /// row's <c>rejects</c>), a row's expected event, which the manifest reads
+    /// from the typed table, a transition target, which its emitter qualifies
+    /// from the state field, and a transition row's entry
     /// (<see cref="VerifyAssertion.TransitionHead"/>). Their payload values are
-    /// still values.
+    /// still values. An <c>emit</c>'s event is a value: a bare case there takes
+    /// the one visible union that declares it, and the rewrite writes it in
+    /// (#1374).
     /// </summary>
     internal static HashSet<SourceLocation> HeadLocations(ModuleDecl module)
     {
@@ -224,9 +227,6 @@ public sealed partial class TypeChecker
             {
                 case RejectStatement reject:
                     AddHead(reject.Error);
-                    break;
-                case EmitStatement emit:
-                    AddHead(emit.Event);
                     break;
             }
             foreach (var child in AstWalk.Children(node))

@@ -563,10 +563,14 @@ public sealed class SemanticAnalyzer
                 if (ReferenceEquals(modules[i], original)) return rewrittenModules[i];
             return original;
         }
+        // The event unions of the whole program, as codegen and the manifest
+        // read them, from this run's tables (#1374).
+        var eventUnions = IntentInferrer.InferEventUnionNames(rewrittenModules, analyses.For);
         foreach (var module in modules)
         {
             var rewrittenAnalysis = analyses.For(RewrittenOf(module));
             AddModuleDiagnostics(module.Name, VariantConstructionAnalyzer.Analyze(module, rewrittenAnalysis));
+            AddModuleDiagnostics(module.Name, EventValueAnalyzer.Analyze(module, rewrittenAnalysis, modules, eventUnions));
             // The PROJECT set, for the reason `RejectionRowAnalyzer.Analyze`
             // states; probes/989-injected-member-named-in-its-declaring-module
             // holds it.
