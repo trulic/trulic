@@ -2413,8 +2413,13 @@ TRULIC2093 at the branch or element expression. The same rule applies to
 branches, literal elements, inferred bindings, repeated generic evidence and
 fold results. A base result type does not authorize a sibling join. Unwrap
 with `.Value`, or give each source a base-annotated `let`, before the merge.
-An alias with its base, equal types and aliases on one chain keep their widening
-rules. Implicit inference cannot erase a sibling distinction.
+A join of an alias with its base or a raw value widens to the base. A later
+landing of that base value into any alias validates it and runs the target's
+checks. For example, `UserId(if (c) { o } else { 2 })` is legal when
+`o: OrderId` and both aliases have base `Integer`: the branch produces an
+`Integer`, then `UserId` validates it. Only a join of two different sibling
+aliases is refused by the sibling rule. Equal types and aliases on one chain
+keep their widening rules.
 
 Each refused pair has one diagnostic owner. Joins, a row's own comparison and
 direct function arguments report TRULIC2093. Slots and separately typed builder

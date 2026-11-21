@@ -132,6 +132,17 @@ public class AliasExpectationRefusalE2ETests
     }
 
     [Fact]
+    public void ABaseJoin_WidensAndRunsTheLaterAliasCheck()
+    {
+        const string source = "module BaseJoin\ntype UserId: Integer check value > 0 rejects Bad(\"positive\")\ntype OrderId: Integer\n"
+            + "pure F(c: Boolean, o: OrderId): UserId\nverify \"valid\" { (true, 2) == 2\n(false, 0) == 2 }\n"
+            + "verify \"checked\" { (true, 0) == 0 }\n{ return UserId(if (c) { o } else { 2 }); }";
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        Assert.Equal(new[] { ("valid", VerifyOutcome.Pass), ("valid", VerifyOutcome.Pass), ("checked", VerifyOutcome.Unverified) },
+            CompileManifest(source).Select(entry => (entry.Block, Run(entry).Outcome)));
+    }
+
+    [Fact]
     public void AnExplicitlyUnwrappedSibling_CanEnterAnAliasConstructor()
     {
         const string source = "module ExplicitConstructor\ntype UserId: Integer\ntype OrderId: Integer\n"
