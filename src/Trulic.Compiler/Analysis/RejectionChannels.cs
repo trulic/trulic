@@ -555,8 +555,7 @@ internal static class RejectionHeads
     /// variant of that name is visible.</summary>
     public static bool NamesAliasRejection(RejectionForm written, VariantDomainIndex index) =>
         written.Owner is null
-            ? !index.Domains.Any(d => d.Declares(written.Variant))
-              && index.AliasRejections.Any(d => d.Declares(written.Variant))
+            ? index.CaseCandidates(written.Variant) is { Domains.Count: 0, AliasRejections.Count: > 0 }
             : index.AliasRejectionsOf(written.OwnerType!) is { } alias
               && alias.Declares(written.Variant)
               && RejectionForms.DeclaredErrorDomainFor(written.OwnerType!, index) is null;

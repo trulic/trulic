@@ -142,27 +142,35 @@ internal sealed class VariantDomainIndex
         List<VariantDomain>? aliasRejections = null,
         ModuleDecl? module = null,
         IReadOnlyDictionary<string, ModuleDecl>? moduleLookup = null,
-        ISet<VariantDomain>? hidden = null)
+        ISet<VariantDomain>? hidden = null,
+        IEnumerable<string>? nameableTypes = null)
     {
         _module = module;
         _moduleLookup = moduleLookup;
         _domains = domains;
-        _byName = new Dictionary<string, VariantDomain>(domains.Count, StringComparer.Ordinal);
-        foreach (var domain in domains)
-            if (!_byName.TryGetValue(domain.Name, out var held)
-                || hidden is not null && hidden.Contains(held) && !hidden.Contains(domain))
-                _byName[domain.Name] = domain;
-        Visible = hidden is null || hidden.Count == 0
-            ? domains
-            : domains.Where(domain => !hidden.Contains(domain) || hidden.Contains(_byName[domain.Name])).ToList();
         _aliasRejections = aliasRejections ?? [];
         _hidden = hidden;
+        // A type name has one owner across every kind of declaration: an
+        // imported private union, error, checked alias or record yields the
+        // name to any declaration the module can name, of any kind, and keeps
+        // it only alone, so TRULIC2176 can still name it.
+        var nameable = new HashSet<string>(nameableTypes ?? [], StringComparer.Ordinal);
+        bool Yields(VariantDomain domain) => hidden is not null && hidden.Contains(domain) && nameable.Contains(domain.Name);
+        _byName = new Dictionary<string, VariantDomain>(domains.Count, StringComparer.Ordinal);
+        foreach (var domain in domains)
+            if (!Yields(domain) && !_byName.ContainsKey(domain.Name))
+                _byName[domain.Name] = domain;
+        Visible = hidden is null || hidden.Count == 0 ? domains : domains.Where(domain => !Yields(domain)).ToList();
         _aliasRejectionsByName = new Dictionary<string, VariantDomain>(StringComparer.Ordinal);
         foreach (var domain in _aliasRejections)
-            if (!_aliasRejectionsByName.TryGetValue(domain.Name, out var held)
-                || hidden is not null && hidden.Contains(held) && !hidden.Contains(domain))
+            if (!Yields(domain) && !_aliasRejectionsByName.ContainsKey(domain.Name))
                 _aliasRejectionsByName[domain.Name] = domain;
     }
+
+    /// <summary>Whether <paramref name="domain"/> is another module's private
+    /// declaration, which no import can bring in and no help may tell the
+    /// module to write.</summary>
+    internal bool IsForeignPrivate(VariantDomain domain) => _hidden?.Contains(domain) == true;
 
     /// <summary>Every visible alias's, shape's and entity's inline rejections
     /// (#751), in the same scope order as <see cref="Domains"/>. Kept apart
@@ -1383,6 +1391,7 @@ internal static class VariantDomains
         var domains = new List<VariantDomain>();
         var aliasRejections = new List<VariantDomain>();
         var hidden = new HashSet<VariantDomain>(RejectionSites.ReferenceComparer<VariantDomain>.Instance);
+        var nameable = NameableTypes(module, null, owned: true);
         AddDomains(domains, aliasRejections, module, nameFilter: null, scope);
         if (lookup is not null)
         {
@@ -1395,10 +1404,11 @@ internal static class VariantDomains
                     ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
                     : null;
                 AddDomains(domains, aliasRejections, imported, nameFilter, scope, hidden);
+                nameable.AddRange(NameableTypes(imported, nameFilter, owned: false));
             }
         }
         AddBuiltIns(domains, scope);
-        return new VariantDomainIndex(domains, aliasRejections, module, lookup, hidden);
+        return new VariantDomainIndex(domains, aliasRejections, module, lookup, hidden, nameable);
     }
 
     /// <summary>
@@ -1417,11 +1427,27 @@ internal static class VariantDomains
         var domains = new List<VariantDomain>();
         var aliasRejections = new List<VariantDomain>();
         var hidden = new HashSet<VariantDomain>(RejectionSites.ReferenceComparer<VariantDomain>.Instance);
+        var nameable = new List<string>();
         foreach (var m in scopeModules)
-            AddDomains(domains, aliasRejections, m, nameFilter: null, scope, owner is null || ReferenceEquals(m, owner) ? null : hidden);
+        {
+            var owned = owner is null || ReferenceEquals(m, owner);
+            AddDomains(domains, aliasRejections, m, nameFilter: null, scope, owned ? null : hidden);
+            nameable.AddRange(NameableTypes(m, null, owned));
+        }
         AddBuiltIns(domains, scope);
-        return new VariantDomainIndex(domains, aliasRejections, hidden: hidden);
+        return new VariantDomainIndex(domains, aliasRejections, hidden: hidden, nameableTypes: nameable);
     }
+
+    /// <summary>The type names <paramref name="module"/> lends the scope it is in:
+    /// every one it declares when the scope is its own, else those another module
+    /// may import, which <paramref name="nameFilter"/> narrows to an import list.</summary>
+    private static List<string> NameableTypes(ModuleDecl module, HashSet<string>? nameFilter, bool owned) =>
+        module.Declarations
+            .Where(declaration => owned || (VisibilityRules.Of(declaration)?.IsImportable() ?? true))
+            .Select(DeclaredTypeName)
+            .OfType<string>()
+            .Where(name => nameFilter is null || nameFilter.Contains(name))
+            .ToList();
 
     /// <summary>
     /// The built-in domains, after every declared one: <c>ExternFault</c>,

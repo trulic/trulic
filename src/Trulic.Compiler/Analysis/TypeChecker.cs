@@ -1923,7 +1923,7 @@ public sealed partial class TypeChecker
             if (RejectionForms.Resolve(head) is not { Owner: null } bare
                 || analysis is not null && TransitionRejections.ReadsAValue(head, analysis.Typed))
                 continue;
-            var owners = ChannelIndex().CaseCandidates(bare.Variant).Domains.Where(e => e.IsError).Select(e => $"`{e.Name}.{bare.Variant}`").Distinct(StringComparer.Ordinal).ToList();
+            var owners = ChannelIndex().CaseCandidates(bare.Variant).Domains.Where(e => e.IsError && !ChannelIndex().IsForeignPrivate(e)).Select(e => $"`{e.Name}.{bare.Variant}`").Distinct(StringComparer.Ordinal).ToList();
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.ProjectionRejectionWithoutContract,
                 $"{subject} rejects '{bare.Variant}', which names no error type; "
@@ -2031,13 +2031,18 @@ public sealed partial class TypeChecker
     }
 
     /// <summary>The unions and errors of the import closure that declare
-    /// <paramref name="name"/>, which no import makes visible by name.</summary>
-    private List<VariantDomain> HiddenOwners(string name) =>
-        VariantDomains.BuildIndex(ImportClosure(_checkedModule!, [.. _activeAnalysis!.VisibleModules], null), _checkedModule).Domains
-            .Where(domain => domain.DeclaringModule is { } declaring
+    /// <paramref name="name"/>, which no import makes visible by name. Another
+    /// module's private declaration is none of them: no import can bring it
+    /// in.</summary>
+    private List<VariantDomain> HiddenOwners(string name)
+    {
+        var closure = VariantDomains.BuildIndex(ImportClosure(_checkedModule!, [.. _activeAnalysis!.VisibleModules], null), _checkedModule);
+        return closure.Domains
+            .Where(domain => !closure.IsForeignPrivate(domain) && domain.DeclaringModule is { } declaring
                 && !string.Equals(declaring, VariantDomains.BuiltInModule, StringComparison.Ordinal)
                 && domain.Variant(name) is { } variant && UnionCases.TypeOf(variant) is null)
             .ToList();
+    }
 
     /// <summary>The functions the checked module calls by their bare name
     /// (<see cref="ModuleAnalysis.BareFunctionNames"/>).</summary>

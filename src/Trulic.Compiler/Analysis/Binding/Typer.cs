@@ -5140,6 +5140,11 @@ internal sealed partial class Typer
                         ErrorDecl error => error.Name,
                         _ => null,
                     };
+                    // Another module's private union or error answers only the
+                    // cases the module's case candidates keep
+                    // (VariantDomainIndex.CaseCandidates).
+                    var foreignPrivate = !string.Equals(visible.Name, _module.Name, StringComparison.Ordinal)
+                        && !(VisibilityRules.Of(declaration)?.IsImportable() ?? true);
                     if (owner is null || _analysis.BindType(TypeRef.Simple(owner)) is not { } type
                         || !seen.Add(type.Identity)
                         || _analysis.VariantDomainOf(type, InjectionScope) is not { } domain)
@@ -5149,7 +5154,9 @@ internal sealed partial class Typer
                     // enters the case only at a slot of its union, which
                     // VariantOf reads before this index (#1241, D8).
                     foreach (var name in domain.EffectiveVariants
-                                 .Where(v => UnionCases.TypeOf(v) is null).Select(v => v.Name))
+                                 .Where(v => UnionCases.TypeOf(v) is null).Select(v => v.Name)
+                                 .Where(name => !foreignPrivate || _analysis.RejectionDomains.CaseCandidates(name).Domains
+                                     .Any(candidate => candidate.DeclaringModule == visible.Name && candidate.Name == owner)))
                     {
                         if (!_variantOwners.TryGetValue(name, out var owners))
                             _variantOwners[name] = owners = [];
