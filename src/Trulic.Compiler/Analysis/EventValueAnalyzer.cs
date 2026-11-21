@@ -35,9 +35,9 @@ internal static class EventValueAnalyzer
     internal static IEnumerable<Diagnostic> Analyze(
         ModuleDecl module,
         ModuleAnalysis analysis,
-        IReadOnlyList<ModuleDecl> modules,
         HashSet<string> eventUnions,
-        bool eventUnionsKnown)
+        bool eventUnionsKnown,
+        Lazy<VariantDomainIndex> projectDomains)
     {
         foreach (var emit in IntentInferrer.EmitStatementsOf(module))
         {
@@ -50,7 +50,7 @@ internal static class EventValueAnalyzer
                     ? $"`emit` takes an event, and {Spelled(value)} is a case of the error `{error}`: "
                       + "an error is rejected, never emitted"
                     : $"`emit` takes an event, and {Spelled(value)} is a value of `{InferredTypes.Spell(type)}`: "
-                      + (WriteThroughItsUnion(type, analysis, module, modules, union => true)
+                      + (WriteThroughItsUnion(type, analysis, module, projectDomains, union => true)
                          ?? "an event is a case of a union"));
         }
 
@@ -59,7 +59,8 @@ internal static class EventValueAnalyzer
                          .Concat(function.ForallBlocks.SelectMany(block => block.Assertions)))
                      .SelectMany(assertion => assertion.Expected.EmitsValues ?? []))
         {
-            if (ExpectationRefusal(value, analysis, module, modules, eventUnions, eventUnionsKnown) is { } message)
+            if (ExpectationRefusal(
+                    value, analysis, module, eventUnions, eventUnionsKnown, projectDomains) is { } message)
                 yield return Refusal(value, message);
         }
     }
@@ -84,9 +85,9 @@ internal static class EventValueAnalyzer
         AstNode value,
         ModuleAnalysis analysis,
         ModuleDecl module,
-        IReadOnlyList<ModuleDecl> modules,
         HashSet<string> eventUnions,
-        bool eventUnionsKnown)
+        bool eventUnionsKnown,
+        Lazy<VariantDomainIndex> projectDomains)
     {
         if (analysis.Typed.TypeOf(value) is not { } type)
             return null;
@@ -95,7 +96,7 @@ internal static class EventValueAnalyzer
             return $"{spelled} is a case of the error `{error}`, not an event: an error is rejected, never emitted";
         if (IntentInferrer.EmittedUnion(value, analysis) is not { } union)
             return $"{spelled} is a value of `{InferredTypes.Spell(type)}`, not an event: "
-                   + (WriteThroughItsUnion(type, analysis, module, modules,
+                   + (WriteThroughItsUnion(type, analysis, module, projectDomains,
                           holder => eventUnions.Contains(IntentInferrer.QualifiedName(holder)))
                       ?? "an event is a case of a union that a function emits");
         if (!eventUnions.Contains(IntentInferrer.QualifiedName(union)))
@@ -104,7 +105,7 @@ internal static class EventValueAnalyzer
             // union; the fix is the case of the event union that holds it.
             return eventUnionsKnown
                 ? $"{spelled} names a case of `{union.Name}`, which no function emits, so no event can match it"
-                  + (WriteThroughItsUnion(type, analysis, module, modules,
+                  + (WriteThroughItsUnion(type, analysis, module, projectDomains,
                          holder => eventUnions.Contains(IntentInferrer.QualifiedName(holder))) is { } hint
                       ? $": {hint}"
                       : "")
@@ -136,12 +137,12 @@ internal static class EventValueAnalyzer
         BoundType type,
         ModuleAnalysis analysis,
         ModuleDecl module,
-        IReadOnlyList<ModuleDecl> modules,
+        Lazy<VariantDomainIndex> projectDomains,
         Func<VariantDomain, bool> holds)
     {
         var scope = analysis.VariantInjectionScope();
         var caseName = UnionCases.NameOf(type.Type);
-        var holders = VariantDomains.BuildIndex(modules).Domains
+        var holders = projectDomains.Value.Domains
             .Where(candidate => candidate.DeclaringModule is { } declaring
                 && !candidate.IsError
                 && holds(candidate)

@@ -128,7 +128,6 @@ public class IntentInferenceWorkTests
             var scansBefore = IntentInferrer.ExternScans;
             foreach (var module in project)
                 Assert.True(IntentInferrer.InferEmits(module, project, lookup).ContainsKey(module.Name.Replace("Chain.M", "F")));
-            // The modules that declare an extern are found once per lookup.
             Assert.Equal(1, IntentInferrer.ExternScans - scansBefore);
             return IntentInferrer.ComputedAnswers - before;
         }

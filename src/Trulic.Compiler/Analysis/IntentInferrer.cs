@@ -378,7 +378,7 @@ public static class IntentInferrer
             CollectEmits(func.Body, emits);
             if (emits.Count > 0)
                 directCandidates.Add((func, emits
-                    .Select(emit => ExtractEmitRef(emit.Event)?.ShortName)
+                    .Select(emit => ExtractEmitTypeName(emit.Event))
                     .OfType<string>()
                     .ToList()));
         }
@@ -514,55 +514,18 @@ public static class IntentInferrer
         return result;
     }
 
-    /// <summary>
-    /// Extracts the union reference from an <c>emit</c> expression.
-    /// e.g. <c>OrderEvent.OrderSubmitted(...)</c> → <c>(null, "OrderEvent")</c>;
-    /// <c>App.Inventory.OrderEvent.OrderSubmitted(...)</c> → <c>("App.Inventory", "OrderEvent")</c>.
-    /// The optional qualifier preserves any module-or-alias path the
-    /// author wrote so the caller can resolve aliased imports.
-    /// </summary>
-    private static (string? Qualifier, string ShortName)? ExtractEmitRef(AstNode eventExpr)
+    /// <summary>The union name written before the case of an <c>emit</c>, or
+    /// null when the value does not name one.</summary>
+    private static string? ExtractEmitTypeName(AstNode eventExpr) => eventExpr switch
     {
-        switch (eventExpr)
-        {
-            // emit OrderEvent.OrderSubmitted(...) — CallExpr with QualifiedIdentifierExpr target
-            case CallExpr { Target: QualifiedIdentifierExpr qid } when qid.Parts.Count >= 2:
-                return ExtractQualifiedRef(qid.Parts);
-
-            // emit OrderEvent.OrderSubmitted { ... } — ConstructExpr with dotted type name
-            case ConstructExpr ctor when ctor.Type.Name.Contains('.'):
-                {
-                    var parts = ctor.Type.Name.Split('.');
-                    return ExtractQualifiedRef(parts);
-                }
-
-            // emit OrderEvent.OrderSubmitted — bare QualifiedIdentifierExpr (no args)
-            case QualifiedIdentifierExpr qid when qid.Parts.Count >= 2:
-                return ExtractQualifiedRef(qid.Parts);
-
-            default:
-                return null;
-        }
-    }
-
-    /// <summary>
-    /// Given a dotted path of length ≥2 like
-    /// <c>["App", "Inventory", "OrderEvent", "OrderSubmitted"]</c>, return
-    /// <c>(qualifier, unionShortName)</c> where the qualifier is the module
-    /// (or alias) prefix if any. For a two-segment path
-    /// <c>["OrderEvent", "OrderSubmitted"]</c> the qualifier is null and the
-    /// short name is <c>"OrderEvent"</c>.
-    /// </summary>
-    private static (string? Qualifier, string ShortName) ExtractQualifiedRef(IReadOnlyList<string> parts)
-    {
-        // parts[^1] is the variant; parts[^2] is the union short name;
-        // everything before parts[^2] is the module/alias qualifier.
-        var shortName = parts[parts.Count - 2];
-        if (parts.Count == 2)
-            return (null, shortName);
-        var qualifier = string.Join(".", parts.Take(parts.Count - 2));
-        return (qualifier, shortName);
-    }
+        CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: >= 2 } target } =>
+            target.Parts[target.Parts.Count - 2],
+        ConstructExpr construct when construct.Type.Name.Contains('.') =>
+            construct.Type.Name.Split('.')[^2],
+        QualifiedIdentifierExpr { Parts.Count: >= 2 } value =>
+            value.Parts[value.Parts.Count - 2],
+        _ => null,
+    };
 
     /// <summary>
     /// The names bound inside one function: its parameters plus every binder the
