@@ -94,15 +94,15 @@ public abstract record Signal : global::System.IComparable<Signal>
         {
             case "Green":
             {
-                return global::Trulic.Runtime.ParseResult.Success<Signal>(Signal.Green);
+                return global::Trulic.Runtime.ParseResult.Success<Signal>(global::Snapshot.TableUnion.Signal.Green);
             }
             case "Amber":
             {
-                return global::Trulic.Runtime.ParseResult.Success<Signal>(Signal.Amber);
+                return global::Trulic.Runtime.ParseResult.Success<Signal>(global::Snapshot.TableUnion.Signal.Amber);
             }
             case "Red":
             {
-                return global::Trulic.Runtime.ParseResult.Success<Signal>(Signal.Red);
+                return global::Trulic.Runtime.ParseResult.Success<Signal>(global::Snapshot.TableUnion.Signal.Red);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Green, Amber, Red" }));

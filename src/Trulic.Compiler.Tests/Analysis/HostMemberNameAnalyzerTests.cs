@@ -129,13 +129,17 @@ public class HostMemberNameAnalyzerTests
             data.Add(name, false);
         foreach (var name in CommonEmitter.ReservedObjectMembers.Order(StringComparer.Ordinal))
             data.Add(name, true);
+        data.Add(CommonEmitter.RecordForbiddenMember, false);
         return data;
     }
 
     private static string RecordFieldMessage(string subject, string name, string record, string noun, bool reserved) =>
-        reserved
-            ? $"{subject} has the name `{name}`, which is reserved: the {record} inherits `{name}` from `object`, "
-              + $"and a field of that name would hide it from the host's code. Rename the {noun}."
+        name == CommonEmitter.RecordForbiddenMember
+            ? $"{subject} has the name `{name}`, and C# does not allow a member of that name in the {record}. "
+              + $"Rename the {noun}."
+        : reserved
+            ? $"{subject} has the name `{name}`, a member the {record} inherits from `object`, and the field's "
+              + $"positional parameter would bind to that member, which C# refuses. Rename the {noun}."
             : $"{subject} has the name of a member `{name}` the {record} declares, and a type cannot hold both. "
               + $"Rename the {noun}.";
 
@@ -168,6 +172,8 @@ public class HostMemberNameAnalyzerTests
     [InlineData("shape", "ReferenceEquals")]
     [InlineData("entity", "GetType")]
     [InlineData("entity", "ReferenceEquals")]
+    [InlineData("shape", "Clone")]
+    [InlineData("entity", "Clone")]
     public void ARecordFieldNamedAfterAReservedMember_IsRefusedAtTheField(string kind, string field)
     {
         var identity = kind == "entity" ? "  Id: Uuid\n" : "";
@@ -395,5 +401,57 @@ public class HostMemberNameAnalyzerTests
         var source = name is null ? machineOrSource : Machines[machineOrSource](name);
 
         Assert.DoesNotContain(Errors(source), e => e.Code == DiagnosticCodes.HostMemberName);
+    }
+
+    /// <summary>
+    /// A case of a union or an error, and a transition where its block
+    /// generates <c>Command</c>, emits as a C# record of its own name, so it
+    /// may not take a member that record declares; one that sits in another
+    /// record may not take <c>Clone</c>; and a case without a payload may not
+    /// take a boundary parser of its union. Each is refused at the case or
+    /// the transition, and every one in a declaration is reported.
+    /// </summary>
+    [Fact]
+    public void ACaseOrATransitionNamedAfterAMemberOfItsRecord_IsRefusedAtEachOne()
+    {
+        var errors = Errors(
+            "union Mark {\n  Equals(K: Integer)\n  Clone\n  Parse\n  Deconstruct(K: Integer)\n  Fine\n}\n\n"
+            + "shape Door {\n  Q: Integer\n\n  transitions {\n    init { Q: 0 }\n\n    ToString(x: Integer) {\n"
+            + "      _ => with { Q: x }\n    }\n  }\n}\n");
+
+        Assert.All(errors, error => Assert.Equal(DiagnosticCodes.HostMemberName, error.Code));
+        Assert.Equal(
+            [
+                (8, "the case `Equals` of union `Mark` emits as a C# record `Equals`, which declares a member `Equals` of "
+                    + "its own, and a type cannot hold a member of its own name. Rename the case."),
+                (9, "the case `Clone` of union `Mark` is a member of the C# record union `Mark` emits as, and C# does not "
+                    + "allow a member named `Clone` in a record. Rename the case."),
+                (10, "the case `Parse` of union `Mark` has no payload, so it emits as a static member `Parse` of the C# "
+                    + "record union `Mark` emits as, beside the method `Parse` that record declares. Rename the case, or "
+                    + "give it a payload."),
+                (11, "the case `Deconstruct` of union `Mark` emits as a C# record `Deconstruct`, which declares a member "
+                    + "`Deconstruct` of its own, and a type cannot hold a member of its own name. Rename the case."),
+                (21, "the transition `ToString` of shape `Door` emits as a C# record `ToString`, which declares a member "
+                    + "`ToString` of its own, and a type cannot hold a member of its own name. Rename the transition."),
+            ],
+            errors.Select(e => (e.Location.Line, e.Message)));
+    }
+
+    /// <summary>Where no such record or member exists the name is free: a case
+    /// of a union with type cases named <c>Clone</c> (the union is a struct),
+    /// a case without a payload named <c>Deconstruct</c>, a case with one named
+    /// <c>Parse</c>, and a transition named <c>ToString</c> or <c>Command</c>
+    /// in a generic block, which generates no <c>Command</c> union.</summary>
+    [Theory]
+    [InlineData("union Pay(Card) {\n  Clone(K: Integer)\n}\n")]
+    [InlineData("union Mark {\n  Deconstruct\n  Fine\n}\n")]
+    [InlineData("union Mark {\n  Parse(K: Integer)\n  Fine\n}\n")]
+    [InlineData("shape Door<T> {\n  Q: Integer\n  V: T\n\n  transitions {\n    ToString(x: Integer) {\n      _ => with { Q: x }\n    }\n  }\n}\n")]
+    [InlineData("shape Door<T> {\n  Q: Integer\n  V: T\n\n  transitions {\n    Command(x: Integer) {\n      _ => with { Q: x }\n    }\n  }\n}\n")]
+    public void ACaseOrATransitionWhoseRecordHoldsNoSuchMember_IsAccepted(string declaration)
+    {
+        var errors = Errors(declaration);
+
+        Assert.True(errors.Count == 0, string.Join("; ", errors.Select(e => $"{e.Code} {e.Message}")));
     }
 }

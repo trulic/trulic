@@ -101,15 +101,15 @@ public abstract record LiteralRemedy : global::System.IComparable<LiteralRemedy>
         {
             case "LiteralOrComparison":
             {
-                return global::Trulic.Runtime.ParseResult.Success<LiteralRemedy>(LiteralRemedy.LiteralOrComparison);
+                return global::Trulic.Runtime.ParseResult.Success<LiteralRemedy>(global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy.LiteralOrComparison);
             }
             case "LiteralOnly":
             {
-                return global::Trulic.Runtime.ParseResult.Success<LiteralRemedy>(LiteralRemedy.LiteralOnly);
+                return global::Trulic.Runtime.ParseResult.Success<LiteralRemedy>(global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy.LiteralOnly);
             }
             case "NoLiteral":
             {
-                return global::Trulic.Runtime.ParseResult.Success<LiteralRemedy>(LiteralRemedy.NoLiteral);
+                return global::Trulic.Runtime.ParseResult.Success<LiteralRemedy>(global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy.NoLiteral);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "LiteralOrComparison, LiteralOnly, NoLiteral" }));

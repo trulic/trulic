@@ -196,7 +196,7 @@ public abstract record Relation : global::System.IComparable<Relation>
         {
             case "SameType":
             {
-                return global::Trulic.Runtime.ParseResult.Success<Relation>(Relation.SameType);
+                return global::Trulic.Runtime.ParseResult.Success<Relation>(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.SameType);
             }
             case "Scalars":
             {
@@ -217,27 +217,27 @@ public abstract record Relation : global::System.IComparable<Relation>
                     if (__TrulicParseSupport.TryString(__raw_Slot, out string __v_1)) { Slot = __v_1; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Slot"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Slot)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Relation>(Relation.Scalars(Value, Slot)) : global::Trulic.Runtime.ParseResult.Failure<Relation>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Relation>(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Scalars(Value, Slot)) : global::Trulic.Runtime.ParseResult.Failure<Relation>(errors);
             }
             case "AlongAliasChain":
             {
-                return global::Trulic.Runtime.ParseResult.Success<Relation>(Relation.AlongAliasChain);
+                return global::Trulic.Runtime.ParseResult.Success<Relation>(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.AlongAliasChain);
             }
             case "IntoAliasChain":
             {
-                return global::Trulic.Runtime.ParseResult.Success<Relation>(Relation.IntoAliasChain);
+                return global::Trulic.Runtime.ParseResult.Success<Relation>(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.IntoAliasChain);
             }
             case "DeclaredTrait":
             {
-                return global::Trulic.Runtime.ParseResult.Success<Relation>(Relation.DeclaredTrait);
+                return global::Trulic.Runtime.ParseResult.Success<Relation>(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.DeclaredTrait);
             }
             case "CaseOfUnion":
             {
-                return global::Trulic.Runtime.ParseResult.Success<Relation>(Relation.CaseOfUnion);
+                return global::Trulic.Runtime.ParseResult.Success<Relation>(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.CaseOfUnion);
             }
             case "Unrelated":
             {
-                return global::Trulic.Runtime.ParseResult.Success<Relation>(Relation.Unrelated);
+                return global::Trulic.Runtime.ParseResult.Success<Relation>(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Unrelated);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "SameType, Scalars, AlongAliasChain, IntoAliasChain, DeclaredTrait, CaseOfUnion, Unrelated" }));

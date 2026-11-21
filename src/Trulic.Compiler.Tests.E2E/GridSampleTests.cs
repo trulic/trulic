@@ -17,9 +17,11 @@ public class GridSampleTests
             ["ListSlotElementGridTests.ACell_PassesAndItsCounterpartFails"] =
                 (ListSlotElementGridTests.Cells, ListSlotElementGridTests.Axes, 392),
             ["PayloadCaseGridTests.AValidCell_CompilesAndItsRowsRun"] =
-                (PayloadCaseGridTests.RunCells, PayloadCaseGridTests.RunAxes, 185),
+                (PayloadCaseGridTests.RunCells, PayloadCaseGridTests.RunAxes, 197),
             ["OperandTypeGridTests.Cell_MatchesItsExpectedClassification"] =
                 (OperandTypeGridTests.Cells, OperandTypeGridTests.Axes, 2025),
+            ["QualifiedCaseNamesakeGridTests.EveryCell_HasItsOutcome"] =
+                (QualifiedCaseNamesakeGridTests.Cells, QualifiedCaseNamesakeGridTests.Axes, 658),
         };
 
     public static TheoryData<string> SampledGrids() => [.. Grids.Keys];

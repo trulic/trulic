@@ -17,4 +17,16 @@ var app = new CommandApp();
 
 app.Configure(CliApp.Configure);
 
-return await app.RunAsync(CliApp.Arguments(args)).ConfigureAwait(false);
+// The first Ctrl+C cancels the command's token, so a build reports what it
+// finished and exits 130; a second one ends the process at once.
+using var cancellation = new CancellationTokenSource();
+var cancelRequested = 0;
+Console.CancelKeyPress += (_, press) =>
+{
+    if (Interlocked.Exchange(ref cancelRequested, 1) != 0) return;
+    press.Cancel = true;
+    try { cancellation.Cancel(); }
+    catch (ObjectDisposedException) { /* The command already returned. */ }
+};
+
+return await app.RunAsync(CliApp.Arguments(args), cancellation.Token).ConfigureAwait(false);

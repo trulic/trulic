@@ -81,11 +81,11 @@ public abstract record Phase : global::System.IComparable<Phase>
         {
             case "Open":
             {
-                return global::Trulic.Runtime.ParseResult.Success<Phase>(Phase.Open);
+                return global::Trulic.Runtime.ParseResult.Success<Phase>(global::Test.TransitionPatternShadow.Phase.Open);
             }
             case "Closed":
             {
-                return global::Trulic.Runtime.ParseResult.Success<Phase>(Phase.Closed);
+                return global::Trulic.Runtime.ParseResult.Success<Phase>(global::Test.TransitionPatternShadow.Phase.Closed);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Open, Closed" }));
@@ -225,11 +225,11 @@ public abstract record Payload : global::System.IComparable<Payload>
                     if (__TrulicParseSupport.TryLong(__raw_V, out long __v_0)) { V = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "V"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_V)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Payload>(Payload.Wrapped(V)) : global::Trulic.Runtime.ParseResult.Failure<Payload>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Payload>(global::Test.TransitionPatternShadow.Payload.Wrapped(V)) : global::Trulic.Runtime.ParseResult.Failure<Payload>(errors);
             }
             case "Empty":
             {
-                return global::Trulic.Runtime.ParseResult.Success<Payload>(Payload.Empty);
+                return global::Trulic.Runtime.ParseResult.Success<Payload>(global::Test.TransitionPatternShadow.Payload.Empty);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Wrapped, Empty" }));

@@ -39,6 +39,7 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
     {
         if (CommandInput.FindSystem(out var noRoot) is not { } system)
             return noRoot;
+        using var sourceRoot = DiagnosticOutput.WithSourceRoot(system.Directory);
 
         // An invalid formatting value would otherwise rewrite files with the
         // wrong line width or indent style without a word.

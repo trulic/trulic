@@ -113,11 +113,11 @@ public abstract record CounterEvent : global::System.IComparable<CounterEvent>
                     if (__TrulicParseSupport.TryLong(__raw_By, out long __v_0)) { By = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "By"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_By)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<CounterEvent>(CounterEvent.Incremented(By)) : global::Trulic.Runtime.ParseResult.Failure<CounterEvent>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<CounterEvent>(global::Snapshot.ReadModels.CounterEvent.Incremented(By)) : global::Trulic.Runtime.ParseResult.Failure<CounterEvent>(errors);
             }
             case "Reset":
             {
-                return global::Trulic.Runtime.ParseResult.Success<CounterEvent>(CounterEvent.Reset);
+                return global::Trulic.Runtime.ParseResult.Success<CounterEvent>(global::Snapshot.ReadModels.CounterEvent.Reset);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Incremented, Reset" }));

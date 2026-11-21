@@ -229,7 +229,7 @@ public abstract record Method : global::System.IComparable<Method>
         {
             case "Cash":
             {
-                return global::Trulic.Runtime.ParseResult.Success<Method>(Method.Cash);
+                return global::Trulic.Runtime.ParseResult.Success<Method>(global::Snapshot.Parsers.Method.Cash);
             }
             case "Card":
             {
@@ -242,7 +242,7 @@ public abstract record Method : global::System.IComparable<Method>
                     if (__TrulicParseSupport.TryString(__raw_Last4, out string __v_0)) { Last4 = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Last4"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Last4)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Method>(Method.Card(Last4)) : global::Trulic.Runtime.ParseResult.Failure<Method>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Method>(global::Snapshot.Parsers.Method.Card(Last4)) : global::Trulic.Runtime.ParseResult.Failure<Method>(errors);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Cash, Card" }));

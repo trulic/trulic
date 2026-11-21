@@ -823,7 +823,7 @@ public sealed partial class TypeChecker
         // Union-qualified named-record variant construction. The owner comes
         // from the same extractor the pattern twin uses, so both spellings
         // (`Union.Variant`, `Union.Variants.Variant`) resolve identically.
-        var ownerName = ExpressionTypes.PatternUnionOwner(construct);
+        var ownerName = ExpressionTypes.PatternOwnerSpelling(construct);
         var variantName = MatchArmSubsumption.VariantName(construct);
         if (ownerName is null || variantName is null)
             return;
@@ -919,7 +919,7 @@ public sealed partial class TypeChecker
         // root segment is an in-scope binding is a VALUE path (a member call on
         // a local), not a variant reference — decline before attributing an
         // owner.
-        var ownerName = ExpressionTypes.PatternUnionOwner(call);
+        var ownerName = ExpressionTypes.PatternOwnerSpelling(call);
         var variantName = MatchArmSubsumption.VariantName(call);
         if (ownerName is null || variantName is null || RootIsInScope(call.Target, scope))
             return;
@@ -1165,7 +1165,7 @@ public sealed partial class TypeChecker
         var variantName = MatchArmSubsumption.VariantName(value);
         // A bare name has no owner extractable (PatternUnionOwner yields null),
         // so unqualified values decline here — positively determined only.
-        var ownerName = ExpressionTypes.PatternUnionOwner(value);
+        var ownerName = ExpressionTypes.PatternOwnerSpelling(value);
         if (variantName is null || ownerName is null)
             return;
         // A dotted path rooted at an in-scope binding (`d.S`) — or at a name
@@ -1175,8 +1175,17 @@ public sealed partial class TypeChecker
         if (RootDeclines(value, scope, boundNames))
             return;
         var owner = ResolveValueOwner(ownerName);
-        if (owner is null || !owner.Declares(variantName))
+        if (owner is null)
+        {
+            ReportOwnerOfAnotherKind(value, ownerName, variantName, required, position);
             return;
+        }
+        if (!owner.Declares(variantName))
+        {
+            if (!owner.SameAs(required))
+                ReportOwnerOfAnotherKind(value, ownerName, variantName, required, position, owner);
+            return;
+        }
         // NOMINAL IDENTITY IS NOT ENOUGH. Once the
         // target resolves in its DECLARING module, the two sides can name
         // different declarations that share a name — a consumer's own `Status`
@@ -1212,6 +1221,61 @@ public sealed partial class TypeChecker
             ForeignVariantMessage(variantName, owners, required, position),
             DiagnosticSeverity.Error,
             value.Location));
+
+    /// <summary>
+    /// The TRULIC2099 refusal of <c>Status.Full(s)</c> where the required union
+    /// declares <c>Full</c> but the bare owner <c>Status</c> names another
+    /// declaration visible here that has no such case: a shape, entity, trait
+    /// or alias over no union, or a union or enum (<paramref name="union"/>)
+    /// that does not declare it. The value cannot be the required union's.
+    /// Where the required union does not declare the case either, nothing is
+    /// said (#592).
+    /// </summary>
+    private void ReportOwnerOfAnotherKind(
+        AstNode value, string ownerName, string variantName, VariantDomain required, string position,
+        VariantDomain? union = null)
+    {
+        if (ownerName.IndexOf('.') >= 0
+            || !required.Declares(variantName)
+            || ResolveTypeEntry(ownerName) is not { } entry)
+            return;
+        var kind = union is not null
+            ? entry.Declaration is TypeAliasDecl ? "alias" : union.IsEnum ? "enum" : entry.Declaration is ErrorDecl ? "error" : "union"
+            : entry.Declaration switch
+            {
+                ShapeDecl => "shape",
+                EntityDecl => "entity",
+                TraitDecl => "trait",
+                TypeAliasDecl => "alias",
+                _ => null,
+            };
+        // An example of that name is a value of the declaration where it is
+        // read whole; applied, as `Status.Full(s)` or `Status.Full { … }`, it
+        // names no case. A rejection of the declaration's own checks is a name
+        // it does carry.
+        var applied = value is CallExpr or ConstructExpr;
+        if (kind is null
+            || !applied && entry.Declaration is ShapeDecl { Examples: var shapeExamples } && shapeExamples.Any(e => e.Name == variantName)
+            || !applied && entry.Declaration is EntityDecl { Examples: var entityExamples } && entityExamples.Any(e => e.Name == variantName)
+            || _activeAnalysis?.DomainsOfModule(entry.ModuleName)?.AliasRejectionsOf(ownerName)?.Declares(variantName) == true)
+            return;
+        var requiredLabel = required.DeclaringModule is { } module ? $"{module}.{required.Name}" : required.Name;
+        var lacks = union is null ? ""
+            : entry.Declaration is TypeAliasDecl
+                ? $" over the {(union.IsEnum ? "enum" : "union")} '{union.DeclaringModule}.{union.Name}', which declares no '{variantName}'"
+                : $", which declares no '{variantName}'";
+        var remedy = string.Equals(entry.ModuleName, _currentModule?.Name, StringComparison.Ordinal)
+            ? $"or rename the local {kind}"
+            : $"or leave '{ownerName}' out of the import of '{entry.ModuleName}'";
+        _diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.ForeignUnionVariantValue,
+            $"Value '{ownerName}.{variantName}' names '{ownerName}', which here is the {kind} " +
+            $"'{entry.ModuleName}.{ownerName}'{lacks}, not '{requiredLabel}' — the declared union of {position}. " +
+            $"Write the case through an import of '{required.DeclaringModule ?? required.Name}' that reaches " +
+            $"'{required.Name}', {remedy}.",
+            DiagnosticSeverity.Error,
+            value.Location));
+    }
 
     /// <summary>The TRULIC2099 message. Two DIFFERENT unions that share a name
     /// — two owners, or an owner and the required union — are qualified by
@@ -1353,16 +1417,12 @@ public sealed partial class TypeChecker
     /// VALUE'S QUALIFIER — goes through here, so the ambiguity guard cannot be
     /// forgotten by a new caller.
     /// <para>
-    /// The set holds BARE declaration names, and that is all a caller can offer
-    /// on the value side: <see cref="ExpressionTypes.PatternUnionOwner"/> reads
-    /// <c>A.Status.Draft</c> as owner <c>Status</c>, dropping the qualifier. So
-    /// a module-qualified spelling of an ambiguous name declines too. That is a
-    /// deliberate decline, not a gap worth closing here — the guard can only
-    /// engage in a program that already carries <c>TRULIC2003</c> /
-    /// <c>TRULIC2082</c>, so it never costs a legal program anything
-    /// (<c>AmbiguityGuardConvergenceTests</c> asserts both halves). Teaching the
-    /// binder to report a module-qualified owner would be an owner-level change
-    /// with the pattern twin and arm typing riding on it.
+    /// The set holds BARE declaration names. A module-qualified value owner
+    /// (<c>A.Status.Draft</c>) never reaches it: <see cref="ResolveValueOwner(string, out ModuleDecl?)"/>
+    /// resolves the qualifier and the owner as a pair, so only a bare spelling
+    /// of an ambiguous name declines. The guard can only engage in a program
+    /// that already carries <c>TRULIC2003</c> / <c>TRULIC2082</c>, so it never
+    /// costs a legal program anything (<c>AmbiguityGuardConvergenceTests</c>).
     /// </para>
     /// </summary>
     private SymbolEntry? ResolveTypeEntry(string typeName, bool includeErrorTypes = false)
@@ -1670,6 +1730,9 @@ public sealed partial class TypeChecker
     /// <summary>
     /// The union / error domain a value's qualifier denotes. Alias-qualified
     /// variant values use the same declaration-identity walk as target types.
+    /// A module-qualified owner (<c>L.Status</c>, from
+    /// <see cref="ExpressionTypes.PatternOwnerSpelling"/>) resolves its
+    /// qualifier and owner as a pair, so a local namesake never answers.
     /// </summary>
     private VariantDomain? ResolveValueOwner(string ownerName) =>
         ResolveValueOwner(ownerName, out _);
@@ -1693,7 +1756,14 @@ public sealed partial class TypeChecker
     /// though the union itself was reached from a value.</summary>
     private VariantDomain? ResolveValueOwner(string ownerName, out ModuleDecl? declaringModule)
     {
-        var domain = ResolveUnionEntry(ownerName, _currentModule);
+        // A dotted owner whose qualifier and owner resolve to no pair names
+        // nothing: its last segment is never read alone, where a local
+        // namesake would answer (`Q.Status` with an undefined `Q`).
+        var domain = ownerName.IndexOf('.') >= 0 && _activeAnalysis is { } analysis
+            ? analysis.ConstructType(TypeRef.Simple(ownerName)) is { } qualified
+                ? analysis.VariantDomainOf(qualified, analysis.VariantInjectionScope())
+                : null
+            : ResolveUnionEntry(ownerName[(ownerName.LastIndexOf('.') + 1)..], _currentModule);
         declaringModule = domain?.DeclaringModule is { } moduleName
             ? ModuleNamed(moduleName)
             : null;

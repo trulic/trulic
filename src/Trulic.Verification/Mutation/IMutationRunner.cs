@@ -66,6 +66,10 @@ internal sealed record MutationRunOptions
     /// and writes no cache.
     /// </summary>
     public string? CacheRoot { get; init; }
+
+    /// <summary>Where the run reports its plan, phases and results while it
+    /// works. Null (the default) reports nothing.</summary>
+    public IMutationProgress? Progress { get; init; }
 }
 
 /// <summary>

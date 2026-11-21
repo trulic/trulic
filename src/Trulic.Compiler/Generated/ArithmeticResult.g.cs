@@ -114,11 +114,11 @@ public abstract record ArithmeticResult : global::System.IComparable<ArithmeticR
                     if (__TrulicParseSupport.TryString(__raw_TypeName, out string __v_0)) { TypeName = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "TypeName"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_TypeName)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ArithmeticResult>(ArithmeticResult.Denotes(TypeName)) : global::Trulic.Runtime.ParseResult.Failure<ArithmeticResult>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ArithmeticResult>(global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes(TypeName)) : global::Trulic.Runtime.ParseResult.Failure<ArithmeticResult>(errors);
             }
             case "Refused":
             {
-                return global::Trulic.Runtime.ParseResult.Success<ArithmeticResult>(ArithmeticResult.Refused);
+                return global::Trulic.Runtime.ParseResult.Success<ArithmeticResult>(global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Refused);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Denotes, Refused" }));

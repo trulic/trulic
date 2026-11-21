@@ -1155,8 +1155,13 @@ public static class DiagnosticCodes
     /// indexer read, a computed expression), a bare variant name, an
     /// alias-QUALIFIED value (<c>SA.Draft</c> denotes nothing — #629), a
     /// variant the named union does not declare (#592), and a target that
-    /// resolves to no union. The pattern-position twin is TRULIC2098; the
-    /// transition-arrow twin is TRULIC2006.
+    /// resolves to no union. One case refuses an owner that has no such case:
+    /// a bare owner that names a shape, entity, trait or alias over no union,
+    /// or a union or enum that does not declare the case, visible here, beside
+    /// a required union that does declare it (`Status.Full` at an imported
+    /// `Status` slot beside a local `shape Status` or `union Status { A B }`). The
+    /// pattern-position twin is TRULIC2098; the transition-arrow twin is
+    /// TRULIC2006.
     /// </para>
     /// <para>
     /// Hard error, band-2 non-overridable: membership is by numeric range, and
@@ -2240,8 +2245,12 @@ public static class DiagnosticCodes
     /// of the struct the union emits as (<c>Value</c>, <c>Case</c>,
     /// <c>TryGet</c>, <c>Equals</c>, <c>Parse</c> and the rest of
     /// <see cref="CodeGen.UnionEmitter.WrapperMemberNames"/>) is refused at
-    /// the case: its factory would sit beside that member. Rename the
-    /// declaration, the field or the case.
+    /// the case: its factory would sit beside that member. A case of a union
+    /// or an error, or a transition of a block that generates <c>Command</c>,
+    /// emits as a record of its own name, so a name that record declares, and
+    /// <c>Clone</c> in a record (<see cref="CodeGen.CommonEmitter.RecordForbiddenMember"/>),
+    /// is refused at the case or the transition. Rename the declaration, the
+    /// field, the case or the transition.
     /// </summary>
     public const string HostMemberName = "TRULIC2169";
 

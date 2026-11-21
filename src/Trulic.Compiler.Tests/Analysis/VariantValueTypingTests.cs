@@ -90,11 +90,13 @@ public class VariantValueTypingTests
     }
 
     [Fact]
-    public void ExtraSegments_Decline()
+    public void AVariantsHolder_TypesAsItsTwoPartTwin_AndAnUnboundPrefixDeclines()
     {
-        // The rewriter's post-qualification spelling and a module-prefixed
-        // path both carry more than two segments; neither is the value form.
-        Assert.Null(Resolve("Channel.Variants.RowFailure"));
+        // A `Variants` holder after the owner is the same reference as the
+        // spelling without it (#1374); a module prefix no import binds names
+        // nothing.
+        Assert.Equal(Resolve("Channel.RowFailure"), Resolve("Channel.Variants.RowFailure"));
+        Assert.Equal("Channel", Resolve("Channel.Variants.RowFailure"));
         Assert.Null(Resolve("Lib.Channel.RowFailure"));
     }
 

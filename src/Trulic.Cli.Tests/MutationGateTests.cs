@@ -1,6 +1,8 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using Spectre.Console;
 using Spectre.Console.Testing;
 using Trulic.Cli.Build;
@@ -8,7 +10,9 @@ using Trulic.Cli.Commands;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Verification;
+using Trulic.Verification.Mutation;
 using Xunit;
 
 namespace Trulic.Cli.Tests;
@@ -74,6 +78,11 @@ public sealed class MutationGateTests : IDisposable
 
     private (int ExitCode, string Output) Compile(params string[] args) =>
         CliCommandHarness.RunIn<CompileCommand>(_dir, "compile", args);
+
+    /// <summary>The plan line the mutation step prints before it measures,
+    /// or nothing when it measures no variant.</summary>
+    private static string Plan(int variants, int declarations = 1) =>
+        variants == 0 ? "" : $"Mutation: measuring {variants} variant(s) in {declarations} declaration(s).\n";
 
     /// <summary>The lines after the build's summary table. By default, keep
     /// only the mutation step and the verdict.</summary>
@@ -264,13 +273,95 @@ public sealed class MutationGateTests : IDisposable
 
         Assert.Equal(1, exit);
         Assert.Equal(
-            "  ERR TRULIC3017 Fee.trulic(9,7): Indistinguishable mutation variant of "
+            "Mutation: measuring 2 variant(s) in 1 declaration(s). "
+            + "ERR TRULIC3017 Fee.trulic(9,7): Indistinguishable mutation variant of "
             + "'Probe.Fee.ParcelFee': `>` -> `>=` — 2 oracle row(s) ran and passed. An input tells it apart "
             + "(weightKg = 20): add the row `(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first. "
             + "Mutation: 2 variant(s) from 1 changed declaration(s) with variants (use --update-baseline to record a baseline), 1 survivor(s). "
             + "Build failed. ",
             Flat(AfterSummary(output)));
         Assert.False(File.Exists(BaselinePath));
+    }
+
+    /// <summary>Cancels the build at the first variant the step runs, as Ctrl+C
+    /// does, and records each Execute phase it sees.</summary>
+    private sealed class CancelAtFirstRun(CancellationTokenSource? cancellation) : IMutationProgress
+    {
+        public List<(int Items, int Cached)> Executes { get; } = [];
+
+        public int Planned { get; private set; }
+
+        void IMutationProgress.Planned(IReadOnlyList<MutationVariant> variants) => Planned = variants.Count;
+
+        public void PhaseStarted(MutationPhase phase, int items, int cached)
+        {
+            if (phase == MutationPhase.Execute) lock (Executes) Executes.Add((items, cached));
+        }
+
+        public void Advanced(MutationPhase phase)
+        {
+            if (phase == MutationPhase.Execute) cancellation?.Cancel();
+        }
+
+        public void Assessed(MutationVariantResult result, TimeSpan spent) { }
+    }
+
+    [Fact]
+    public void ABuildCancelledWhileItMeasures_KeepsItsResultsAndBaseline_AndTheNextBuildReusesTheFinishedRuns()
+    {
+        const string fee = """
+            module Probe.CancelledFee
+
+            pure Fee(weightKg: Integer, express: Boolean): Integer
+              verify "fees" {
+                (30, false) == 12
+                (10, false) == 5
+                (10, true) == 8
+              }
+            {
+              let base = if (weightKg > 20) { 12 } else { 5 };
+              return if (express) { base + 3 } else { base };
+            }
+            """;
+        Write("Fee.trulic", fee);
+        Compile("--update-baseline");
+        // New logic, so the step measures the declaration again.
+        Write("Fee.trulic", fee.Replace("base + 3", "base + 4", StringComparison.Ordinal).Replace("(10, true) == 8", "(10, true) == 9", StringComparison.Ordinal));
+        var results = Path.Combine(_dir, ".trulic", "mutation-results.json");
+        var resultsBefore = File.ReadAllBytes(results);
+        var baselineBefore = File.ReadAllBytes(BaselinePath);
+
+        using var cancellation = new CancellationTokenSource();
+        var cancelled = new CancelAtFirstRun(cancellation);
+        int exit;
+        string output;
+        using (MutationGate.Observe(cancelled))
+            (exit, output, _) = CliCommandHarness.RunCapturingStreamsIn<CompileCommand>(_dir, "compile", ["--update-baseline"], cancellation.Token);
+        var resultsAfter = File.ReadAllBytes(results);
+        var baselineAfter = File.ReadAllBytes(BaselinePath);
+        var snapshotLeft = File.Exists(Path.Combine(_dir, MutationProgressFile.RelativePath));
+        var next = new CancelAtFirstRun(null);
+        using (MutationGate.Observe(next))
+            Compile("--update-baseline");
+
+        Assert.Equal(CompileCommand.CancelledExitCode, exit);
+        var lines = output.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n');
+        Assert.Equal("Build cancelled.", lines[^1]);
+        Assert.Matches(
+            $@"^Mutation cancelled while (running|assessing) \d+/\d+ variant\(s\); \d+ of {cancelled.Planned} variant\(s\) assessed( \(.*\))?\. "
+            + @"The outcome cache keeps the finished runs it can key for the next build\.$",
+            lines[^2]);
+        Assert.Equal(resultsBefore, resultsAfter);
+        Assert.Equal(baselineBefore, baselineAfter);
+        // The same build, not cancelled, does change both files.
+        Assert.NotEqual(resultsBefore, File.ReadAllBytes(results));
+        Assert.NotEqual(baselineBefore, File.ReadAllBytes(BaselinePath));
+        Assert.False(snapshotLeft);
+        var (items, cached) = Assert.Single(next.Executes);
+        Assert.True(cached >= 1, $"the next build reran every variant: {items} run, {cached} cached");
+        Assert.True(cancelled.Planned > 1, "the fixture needs more than one variant");
+        Assert.Equal(cancelled.Planned, next.Planned);
+        Assert.True(items + cached <= next.Planned);
     }
 
     [Fact]
@@ -282,7 +373,8 @@ public sealed class MutationGateTests : IDisposable
 
         Assert.Equal(0, exit);
         Assert.Equal(
-            "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (use --update-baseline to record a baseline), 0 survivor(s).\n"
+            Plan(1)
+            + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (use --update-baseline to record a baseline), 0 survivor(s).\n"
             + "Build passed.\n",
             AfterSummary(output));
         using var report = System.Text.Json.JsonDocument.Parse(
@@ -315,8 +407,10 @@ public sealed class MutationGateTests : IDisposable
             "Mutation: 1 variant(s) from 1 changed declaration(s) with variants, 1 survivor(s).",
             Assert.Single(emptyLines, IsSummary));
         Assert.Equal(emptyLines.Where(line => !IsSummary(line)), missingLines.Where(line => !IsSummary(line)));
+        Assert.Single(emptyLines, line => line + "\n" == Plan(1));
 
-        static bool IsSummary(string line) => line.StartsWith("Mutation:", StringComparison.Ordinal);
+        static bool IsSummary(string line) => line.StartsWith("Mutation:", StringComparison.Ordinal)
+            && line.Contains(" with variants", StringComparison.Ordinal);
     }
 
     [Fact]
@@ -338,8 +432,10 @@ public sealed class MutationGateTests : IDisposable
 
         Assert.Equal(1, exit);
         Assert.Contains("TRULIC3005", output, StringComparison.Ordinal);
-        var summary = Assert.Single(AfterSummary(output).Split('\n'), line => line.StartsWith("Mutation:", StringComparison.Ordinal));
-        Assert.Equal("Mutation: 2 variant(s) from 1 changed declaration(s) with variants, 2 survivor(s).", summary);
+        var mutation = AfterSummary(output).Split('\n').Where(line => line.StartsWith("Mutation:", StringComparison.Ordinal));
+        Assert.Equal(
+            [Plan(2).TrimEnd('\n'), "Mutation: 2 variant(s) from 1 changed declaration(s) with variants, 2 survivor(s)."],
+            mutation);
     }
 
     [Fact]
@@ -400,6 +496,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Contains("WRN TRULIC3001 ClaimOnly.trulic(3,1)", output, StringComparison.Ordinal);
         Assert.Equal(
             "Cross-check: the run confirmed 1 of 1 Z3 answer(s).\n"
+            + Plan(1)
             + "  ERR TRULIC3017 Weak.trulic(10,14): Indistinguishable mutation variant of "
             + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — 2 oracle row(s) ran and passed. An input tells it apart \n"
             + "(weightKg = 20): add the row `(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.\n"
@@ -420,7 +517,8 @@ public sealed class MutationGateTests : IDisposable
         // The console profile is 200 columns wide (CliCommandHarness), so the
         // diagnostic line wraps; the wrap is part of the pin.
         Assert.Equal(
-            "  ERR TRULIC3017 Weak.trulic(10,14): Indistinguishable mutation variant of "
+            Plan(1)
+            + "  ERR TRULIC3017 Weak.trulic(10,14): Indistinguishable mutation variant of "
             + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — 2 oracle row(s) ran and passed. An input tells it apart \n"
             + "(weightKg = 20): add the row `(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.\n"
             + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants, 1 survivor(s).\n"
@@ -448,7 +546,7 @@ public sealed class MutationGateTests : IDisposable
 
         Assert.Equal(1, exit);
         Assert.Equal(
-            Flat("  ERR TRULIC3017 Percentage.trulic(4,9): Indistinguishable mutation variant of 'Probe.PercentageDrop.Percentage': "
+            Flat(Plan(5) + "  ERR TRULIC3017 Percentage.trulic(4,9): Indistinguishable mutation variant of 'Probe.PercentageDrop.Percentage': "
                 + "drop `&& value <= 1.0` from its check — 3 oracle row(s) ran and passed. An input tells it apart "
                 + "(value = 1.1): add the row `(1.1) rejects InvalidPercentage` to a verify block of `Percentage`. Its expected side is read "
                 + "from the code, so check it against the rule first. If the rule should accept that input, delete the operand instead.\n"
@@ -1302,7 +1400,7 @@ public sealed class MutationGateTests : IDisposable
 
         Assert.Equal(1, exit);
         Assert.Equal(
-            Flat("  ERR TRULIC3017 Weak.trulic(10,14): Indistinguishable mutation variant of "
+            Flat(Plan(1) + "  ERR TRULIC3017 Weak.trulic(10,14): Indistinguishable mutation variant of "
             + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — 2 oracle row(s) ran and passed. An input tells it apart \n"
             + "(weightKg = 20): add the row `(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.\n"
             + $"Mutation baseline written to {BaselinePath}.\n"
@@ -1344,7 +1442,8 @@ public sealed class MutationGateTests : IDisposable
         var (exit, output) = Compile();
         Assert.Equal(0, exit);
         Assert.Equal(
-            "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s).\n"
+            Plan(1)
+            + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s).\n"
             + "Build passed.\n", AfterSummary(output));
         var warm = Compile();
         Assert.Equal(0, warm.ExitCode);
@@ -1361,7 +1460,7 @@ public sealed class MutationGateTests : IDisposable
         var (writeExit, writeOutput) = Compile("--update-baseline");
         Assert.Equal(0, writeExit);
         Assert.Equal(
-            Flat($"Mutation baseline written to {BaselinePath}.\n"
+            Flat(Plan(1) + $"Mutation baseline written to {BaselinePath}.\n"
             + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants, 0 survivor(s).\n"
             + "Build passed.\n"),
             Flat(AfterSummary(writeOutput)));
@@ -1425,7 +1524,7 @@ public sealed class MutationGateTests : IDisposable
             "  WRN TRULIC3005 Untaken.trulic(10,10): Step: else branch of `if (up)` (line 10) is reached by no verify row",
             output, StringComparison.Ordinal);
         Assert.Equal(
-            Flat($"Mutation baseline written to {BaselinePath}.\n"
+            Flat(Plan(2) + $"Mutation baseline written to {BaselinePath}.\n"
             + "Mutation: 2 variant(s) from 1 changed declaration(s) with variants, 0 survivor(s).\n"
             + "Build passed.\n"),
             Flat(AfterSummary(output)));
@@ -1460,7 +1559,7 @@ public sealed class MutationGateTests : IDisposable
 
         Assert.Equal(1, exit);
         Assert.Equal(
-            Flat("  ERR TRULIC3017 Untaken.trulic(11,12): Indistinguishable mutation variant of "
+            Flat(Plan(3) + "  ERR TRULIC3017 Untaken.trulic(11,12): Indistinguishable mutation variant of "
             + "'Examples.MutationUntakenArm.Step': `-` -> `+` — no oracle row reaches the edited site (1 row(s) in its oracle). "
             + "An input tells it apart (n = -9223372036854775808, up = False), but no row could be written at that input. "
             + "Add a verify row that pins the intended outcome.\n"
@@ -1553,7 +1652,8 @@ public sealed class MutationGateTests : IDisposable
 
         Assert.Equal(0, exit);
         Assert.Equal(
-            "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s).\n"
+            Plan(1)
+            + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s).\n"
             + "Build passed.\n",
             AfterSummary(output));
     }
@@ -1568,7 +1668,7 @@ public sealed class MutationGateTests : IDisposable
         Write("mutation-baseline.json", EmptyBaseline);
         var (exit, output) = Compile("--update-baseline");
         Assert.Equal(0, exit);
-        Assert.Equal(Flat($"Mutation baseline written to {BaselinePath}.\n"
+        Assert.Equal(Flat(Plan(3, 2) + $"Mutation baseline written to {BaselinePath}.\n"
             + "Mutation: 3 variant(s) from 2 changed declaration(s) with variants, 0 survivor(s).\nBuild passed.\n"), Flat(AfterSummary(output)));
     }
 
@@ -1591,7 +1691,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(1, exit);
         var variants = failedAlias ? 0 : 2;
         var declarations = failedAlias ? 0 : 1;
-        Assert.Equal(Flat($"Mutation: {variants} variant(s) from {declarations} changed declaration(s) with variants, "
+        Assert.Equal(Flat(Plan(variants, declarations) + $"Mutation: {variants} variant(s) from {declarations} changed declaration(s) with variants, "
             + "0 survivor(s); 1 declaration(s) skipped because their rows failed.\nBuild failed.\n"), Flat(AfterSummary(output)));
         Assert.Equal(EmptyBaseline, File.ReadAllText(BaselinePath));
     }
@@ -1766,7 +1866,8 @@ public sealed class MutationGateTests : IDisposable
 
         Assert.Equal(0, exit);
         Assert.Equal(
-            $"Mutation: {measured} variant(s) from {measured} changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s).\n"
+            Plan(measured)
+            + $"Mutation: {measured} variant(s) from {measured} changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s).\n"
             + "Build passed.\n",
             AfterSummary(output));
     }
@@ -1783,7 +1884,8 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(0, exit);
         Assert.DoesNotContain("TRULIC3017", output, StringComparison.Ordinal);
         Assert.Equal(
-            "Mutation: 1 variant(s) from 1 changed declaration(s) with variants, 1 survivor(s).\n"
+            Plan(1)
+            + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants, 1 survivor(s).\n"
             + "Build passed.\n",
             AfterSummary(output));
     }
@@ -1851,7 +1953,8 @@ public sealed class MutationGateTests : IDisposable
         // the tautology passing itself.
         Assert.Equal(1, exit);
         Assert.Equal(
-            "Mutation analysis assessed nothing: 2 of 2 variant(s) report no independent oracle "
+            Plan(2)
+            + "Mutation analysis assessed nothing: 2 of 2 variant(s) report no independent oracle "
             + "and none entered the denominator.\n"
             + "Mutation: 2 variant(s) from 1 changed declaration(s) with variants, 0 survivor(s).\n"
             + "Build failed.\n",
@@ -1871,7 +1974,8 @@ public sealed class MutationGateTests : IDisposable
 
         Assert.Equal(1, exit);
         Assert.Equal(
-            "  ERR TRULIC3017 Weak.trulic(10,14): Indistinguishable mutation variant of "
+            Plan(1)
+            + "  ERR TRULIC3017 Weak.trulic(10,14): Indistinguishable mutation variant of "
             + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — 2 oracle row(s) ran and passed. An input tells it apart \n"
             + "(weightKg = 20): add the row `(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.\n"
             + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants, 1 survivor(s); "
@@ -1939,7 +2043,7 @@ public sealed class MutationGateTests : IDisposable
         var measured = "changed declaration(s)";
         var verdict = expectedExit == 0 ? "Build passed.\n" : "Build failed.\n";
         var summary = $"Mutation: 2 variant(s) from 1 {measured} with variants, 0 survivor(s).\n";
-        Assert.Equal(diagnostic + $"Mutation baseline written to {Path.Combine("ROOT", "mutation-baseline.json")}.\n" + summary + verdict,
+        Assert.Equal(Plan(2) + diagnostic + $"Mutation baseline written to {Path.Combine("ROOT", "mutation-baseline.json")}.\n" + summary + verdict,
             AfterSummary(result.Output).Replace(_dir, "ROOT", StringComparison.Ordinal));
         if (severity == "error")
         {
@@ -1965,7 +2069,8 @@ public sealed class MutationGateTests : IDisposable
         var result = Compile();
         Assert.Equal(1, result.ExitCode);
         Assert.Equal(
-            "  ERR TRULIC3017 Sample.trulic(7,33): Indistinguishable mutation variant of 'Probe.SampledWitness.Grade': `<` -> `<=` \u2014 2 oracle row(s) ran and passed. Sampling found an input that tells it apart (n =\n"
+            Plan(3)
+            + "  ERR TRULIC3017 Sample.trulic(7,33): Indistinguishable mutation variant of 'Probe.SampledWitness.Grade': `<` -> `<=` \u2014 2 oracle row(s) ran and passed. Sampling found an input that tells it apart (n =\n"
             + "10): add the row `(10.0) == (5.0 / 2.0)` to a verify block of `Grade`. Its expected side is read from the code, so check it against the rule first.\n"
             + "Mutation: 3 variant(s) from 1 changed declaration(s) with variants, 1 survivor(s).\nBuild failed.\n",
             AfterSummary(result.Output));

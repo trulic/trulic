@@ -42,6 +42,16 @@ internal static class HostMemberNameAnalyzer
     {
         foreach (var declaration in module.Declarations)
         {
+            // A function is a static method of the module's functions class;
+            // without an argument it hides `object`'s method of its name.
+            if (declaration is FunctionDecl { IsCheckOwnerProjection: false } function
+                && FunctionEmitter.EmitsParameterlessMethod(function)
+                && CommonEmitter.ParameterlessObjectMethods.Contains(function.Name))
+            {
+                yield return HidesObjectMember(
+                    $"the function `{function.Name}`", function.Name, "function", function.Location, byMethod: true);
+                continue;
+            }
             var (kind, name, form, reserved, fields) = declaration switch
             {
                 ShapeDecl shape => ("shape", shape.Name, "record", ShapeEmitter.ReservedNames, shape.Fields),
@@ -119,8 +129,11 @@ internal static class HostMemberNameAnalyzer
                 else if (RecordFieldRefusal(
                              example.Name, $"the example `{example.Name}` of {kind} `{name}`", "example",
                              generic ? "class that holds its examples" : $"C# {form} it emits as",
-                             beside, example.Location, reserveObjectMembers: false) is { } refusal)
+                             beside, example.Location, reserveObjectMembers: false, inRecord: !generic) is { } refusal)
                     yield return refusal;
+                else if (CommonEmitter.HiddenObjectMembers.Contains(example.Name))
+                    yield return HidesObjectMember(
+                        $"the example `{example.Name}` of {kind} `{name}`", example.Name, "example", example.Location);
             }
             // An inline case emits as a record of its own, whose payload
             // fields are its members.
@@ -130,7 +143,19 @@ internal static class HostMemberNameAnalyzer
                 ErrorDecl error => error.Variants,
                 _ => (IReadOnlyList<UnionVariant>)[],
             };
+            var typeUnion = declaration is UnionDecl { TypeCases.Count: > 0 };
+            // A case without a payload is a static member of the union's own
+            // record, beside its boundary parsers; an error has none.
+            // A status column's `Parse` is TRULIC2058's (ReservedVariantNameAnalyzer).
+            IReadOnlyCollection<string> holderMethods = declaration is UnionDecl && !typeUnion
+                ? [.. UnionEmitter.ParserMemberNames.Where(parser => !byBlock.Contains(parser))]
+                : [];
             foreach (var @case in cases)
+            {
+                if (CaseNameRefusal(@case.Name, @case.Fields.Count > 0, $"the case `{@case.Name}` of {kind} `{name}`",
+                        "case", $"{kind} `{name}`", inRecord: !typeUnion, holderMethods, @case.Location)
+                    is { } caseRefusal)
+                    yield return caseRefusal;
                 foreach (var field in @case.Fields)
                 {
                     if (string.Equals(field.Name, @case.Name, StringComparison.Ordinal))
@@ -141,11 +166,32 @@ internal static class HostMemberNameAnalyzer
                                  field.Location) is { } refusal)
                         yield return refusal;
                 }
-            // A transition's parameter is a field of its `Command` record.
+            }
+            // A transition is a record in its block's `Command` union, and its
+            // parameter is a field of that record.
             var (typeParams, block) = TransitionsOf(declaration);
-            if (block is null || !TransitionOwnership.GeneratesCommands(block, typeParams))
+            if (block is null)
                 continue;
+            if (!TransitionOwnership.GeneratesCommands(block, typeParams))
+            {
+                // Without `Command`, an entry is only a static method of the
+                // transitions class, which hides `object`'s method of its name
+                // where it takes no argument. With `Command`, its record
+                // hides it, below.
+                foreach (var entry in block.Entries.Where(entry =>
+                             TransitionEmitter.EmitsParameterlessMethod(entry, typeParams, block)
+                             && CommonEmitter.ParameterlessObjectMethods.Contains(entry.Name)))
+                    yield return HidesObjectMember(
+                        $"the transition `{entry.Name}` of {kind} `{name}`", entry.Name, "transition", entry.Location,
+                        byMethod: true);
+                continue;
+            }
             foreach (var entry in block.Entries)
+            {
+                if (CaseNameRefusal(entry.Name, entry.Params.Count > 0, $"the transition `{entry.Name}` of {kind} `{name}`",
+                        "transition", $"the `Command` union of {kind} `{name}`", inRecord: true, [], entry.Location)
+                    is { } entryRefusal)
+                    yield return entryRefusal;
                 foreach (var parameter in entry.Params)
                 {
                     var field = TransitionEmitter.CommandField(entry, parameter);
@@ -157,19 +203,76 @@ internal static class HostMemberNameAnalyzer
                         is { } refusal)
                         yield return refusal;
                 }
+            }
         }
+    }
+
+    /// <summary>
+    /// The refusal of a case of a union or an error, or a transition, by its
+    /// name (TRULIC2169). Each emits as a C# record of its own name, which
+    /// declares the members of a record (<see cref="CommonEmitter.RecordMembers"/>)
+    /// and, with fields, <c>Deconstruct</c>: a record may not declare a member
+    /// of its own name. Where the record sits in another record
+    /// (<paramref name="inRecord"/>, so not in a union with type cases, which
+    /// emits as a struct), <c>Clone</c> is not a legal member name either
+    /// (<see cref="CommonEmitter.RecordForbiddenMember"/>). A union with type
+    /// cases refuses the members of its struct itself
+    /// (<see cref="UnionEmitter.WrapperMemberNames"/>), so those are not
+    /// reported twice. A case without a payload is a static member of the
+    /// holder's record, so it may not take the name of a method the holder
+    /// declares (<paramref name="holderMethods"/>); with a payload it is a
+    /// factory method, an overload of it. A case or a transition may not take
+    /// a member of <c>object</c> its record or factory would hide
+    /// (<see cref="CommonEmitter.HiddenObjectMembers"/>).
+    /// </summary>
+    private static Diagnostic? CaseNameRefusal(
+        string caseName, bool hasFields, string subject, string noun, string holder, bool inRecord,
+        IReadOnlyCollection<string> holderMethods, SourceLocation at)
+    {
+        // A member of a type union's struct is TypeUnionAnalyzer's refusal.
+        if (!inRecord && UnionEmitter.WrapperMemberNames.Contains(caseName))
+            return null;
+        var declares = hasFields ? CommonEmitter.PositionalRecordMembers : CommonEmitter.RecordMembers;
+        if (declares.Contains(caseName))
+            return new Diagnostic(
+                DiagnosticCodes.HostMemberName,
+                $"{subject} emits as a C# record `{caseName}`, which declares a member `{caseName}` of its own, and a "
+                + $"type cannot hold a member of its own name. Rename the {noun}.",
+                DiagnosticSeverity.Error,
+                at);
+        if (inRecord && string.Equals(caseName, CommonEmitter.RecordForbiddenMember, StringComparison.Ordinal))
+            return new Diagnostic(
+                DiagnosticCodes.HostMemberName,
+                $"{subject} is a member of the C# record {holder} emits as, and C# does not allow a member named "
+                + $"`{caseName}` in a record. Rename the {noun}.",
+                DiagnosticSeverity.Error,
+                at);
+        if (CommonEmitter.HiddenObjectMembers.Contains(caseName))
+            return HidesObjectMember(subject, caseName, noun, at);
+        if (!hasFields && holderMethods.Contains(caseName))
+            return new Diagnostic(
+                DiagnosticCodes.HostMemberName,
+                $"{subject} has no payload, so it emits as a static member `{caseName}` of the C# record {holder} "
+                + $"emits as, beside the method `{caseName}` that record declares. Rename the {noun}, or give it a payload.",
+                DiagnosticSeverity.Error,
+                at);
+        return null;
     }
 
     /// <summary>
     /// The refusal of a field of a positional record (TRULIC2169): a name the
     /// record declares cannot sit beside it, and a member of <c>object</c>
-    /// (<see cref="CommonEmitter.ReservedObjectMembers"/>) is reserved where
-    /// <paramref name="reserveObjectMembers"/>: an example, a static member,
-    /// hides no member a host calls on a value. Null for any other name.
+    /// (<see cref="CommonEmitter.ReservedObjectMembers"/>) is refused where
+    /// <paramref name="reserveObjectMembers"/>: a positional parameter binds
+    /// to the inherited member (CS8866), while an example, a static member,
+    /// only hides it. <c>Clone</c> is refused where
+    /// the member sits in a C# record (<paramref name="inRecord"/>,
+    /// <see cref="CommonEmitter.RecordForbiddenMember"/>). Null for any other
+    /// name.
     /// </summary>
     private static Diagnostic? RecordFieldRefusal(
         string field, string subject, string noun, string record, IReadOnlyCollection<string> declared,
-        SourceLocation at, bool reserveObjectMembers = true)
+        SourceLocation at, bool reserveObjectMembers = true, bool inRecord = true)
     {
         if (declared.Contains(field))
             return new Diagnostic(
@@ -178,11 +281,18 @@ internal static class HostMemberNameAnalyzer
                 + $"both. Rename the {noun}.",
                 DiagnosticSeverity.Error,
                 at);
+        if (inRecord && string.Equals(field, CommonEmitter.RecordForbiddenMember, StringComparison.Ordinal))
+            return new Diagnostic(
+                DiagnosticCodes.HostMemberName,
+                $"{subject} has the name `{field}`, and C# does not allow a member of that name in the {record}. "
+                + $"Rename the {noun}.",
+                DiagnosticSeverity.Error,
+                at);
         if (reserveObjectMembers && CommonEmitter.ReservedObjectMembers.Contains(field))
             return new Diagnostic(
                 DiagnosticCodes.HostMemberName,
-                $"{subject} has the name `{field}`, which is reserved: the {record} inherits `{field}` from "
-                + $"`object`, and a field of that name would hide it from the host's code. Rename the {noun}.",
+                $"{subject} has the name `{field}`, a member the {record} inherits from `object`, and the field's "
+                + $"positional parameter would bind to that member, which C# refuses. Rename the {noun}.",
                 DiagnosticSeverity.Error,
                 at);
         return null;
@@ -227,6 +337,21 @@ internal static class HostMemberNameAnalyzer
             generated.AddRange(UnionEmitter.ReservedStatusColumnNames);
         return generated;
     }
+
+    /// <summary>The refusal of a name whose member would hide one that
+    /// <c>object</c> gives the class around it (<see cref="CommonEmitter.HiddenObjectMembers"/>,
+    /// TRULIC2169), naming the warning C# gives it
+    /// (<see cref="CommonEmitter.HidingWarning"/>): a method that hides a
+    /// virtual method is CS0114.</summary>
+    private static Diagnostic HidesObjectMember(
+        string subject, string name, string noun, SourceLocation at, bool byMethod = false) =>
+        new(
+            DiagnosticCodes.HostMemberName,
+            $"{subject} emits a member `{name}` that hides the member `{name}` `object` gives the class around it "
+            + $"({CommonEmitter.HidingWarning(name, byMethod)}), so host code that calls `{name}` there would reach "
+            + $"the Trulic member. Rename the {noun}.",
+            DiagnosticSeverity.Error,
+            at);
 
     private static Diagnostic SelfNamedField(FieldDecl field, string owner) =>
         new(

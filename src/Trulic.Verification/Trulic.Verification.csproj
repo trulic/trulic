@@ -65,6 +65,10 @@
          baseline (#922): the hover's counts and the quick fix inserting the
          row Z3 found. It renders them; the build decides them. -->
     <InternalsVisibleTo Include="Trulic.Lsp" />
+    <!-- Their suites write and read the mutation progress snapshot the build
+         keeps for the language server, and feed the build's progress display. -->
+    <InternalsVisibleTo Include="Trulic.Lsp.Tests" />
+    <InternalsVisibleTo Include="Trulic.Cli.Tests" />
     <!-- The codegen parity harness gates its CLI-side emit on the runner's
          own predicate (VerificationPipeline.StopTheRun), so the two paths
          cannot drift apart through a copy of the rule (#1276). -->

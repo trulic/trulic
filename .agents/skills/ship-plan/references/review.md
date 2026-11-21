@@ -149,26 +149,27 @@ when the PR's shape changes, such as a redo or a re-scope; a split PR gets
 its own round-1 panel. A re-run shares the restart's round 1 and adds no
 round.
 
-**Council** replaces the single independent reviewer for the local loop. The
-Codex delegate is the main skill's reviewer model; the other two are the
-latest flagship of two other providers at high effort. Record all three in
-`state.md`. Add `SCORE: n/10` after `VERDICT` in the brief. Each round sends
-the same brief, merged ledger, and delta to all three delegates. The
-coordinator merges their reports, combines duplicates, and assigns the ledger
+**Council** uses the main skill's independent reviewer and two delegates
+from other providers for the local loop. Use high effort and
+[council's model preferences](../../council/SKILL.md#choose-the-models) for the
+two delegates. Record all three in `state.md`. Add `SCORE: n/10` after
+`VERDICT` in the brief. Each round sends the same brief, merged ledger, and
+delta to all three delegates. The coordinator merges their reports, combines
+duplicates, and assigns the ledger
 IDs; delegate IDs are provisional, and later rounds use only the ledger's.
 Three delegates on one revision count as one round, and the loop's round,
 early-stop, and convergence rules do not change. A delegate whose open findings
 are all nits counts as approving. The loop approves when every delegate has
 returned and no `blocker` or `should` is open. A finding one delegate raises
 and another rejects goes to the builder's triage like any other; the other
-delegate's rejection is not a reply under the stuck rule. After the loop approves, the Codex
-delegate alone verifies the correction delta, Copilot fixes, and mechanical
-follow-through; the score table does not change. Put council's score table in
-the PR body above the local-review line, and name `council (<models>)` as that
-line's model. If another provider is unreachable, report it, run the loop
-with the single reviewer, and record the fallback in `state.md`. If the
-reviewer model is unreachable, the main skill's reviewer-model blocker
-applies.
+delegate's rejection is not a reply under the stuck rule. After the loop
+approves, the independent reviewer alone verifies the correction delta, Copilot
+fixes, and mechanical follow-through. Keep the score table for the review
+rounds. Put it in the PR body above the local-review line, and name
+`council (<models>)` as that line's model. If fewer than two other providers
+are reachable, report it, run the loop with the single reviewer, and record
+the fallback in `state.md`. If the reviewer model is unreachable, the main
+skill's reviewer-model blocker applies.
 
 ## Expected review sources
 

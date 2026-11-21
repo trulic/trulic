@@ -183,8 +183,8 @@ public sealed class EnumDeclarationTests
     [Fact]
     public void SelfNamedMember_IsRefused()
     {
-        // `enum Channel { Channel }` would emit a C# member named after its
-        // enclosing type (CS0542); the same rule a union variant answers to.
+        // The same rule a union variant answers to, though the host enum
+        // could carry the name.
         var d = Assert.Single(Errors("""
             module Test.Enums
             enum Channel {

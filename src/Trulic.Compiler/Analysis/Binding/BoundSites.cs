@@ -562,13 +562,15 @@ internal static class BoundSites
                         {
                             var columnOwner = ExpressionTypes.TypeNameOf(
                                 t.InputVars[j], scope, analysis);
+                            var columnUnion = ExpressionTypes.SubjectUnionTheNameMisses(
+                                t.InputVars[j], columnOwner, scope, types, analysis, binders);
                             var columnType = colVars[j] is { } columnVar && types.TryGetValue(columnVar, out var declaredColumn)
                                 ? declaredColumn
                                 : null;
                             typed = ExpressionTypes.ExtendWithArmBindings(
-                                row.Patterns[j], typed, analysis, columnOwner, columnType);
+                                row.Patterns[j], typed, analysis, columnOwner, columnType, columnUnion);
                             typedRefs = ExtendTypes(
-                                typedRefs, row.Patterns[j], columnType, columnOwner, analysis);
+                                typedRefs, row.Patterns[j], columnType, columnOwner, analysis, columnUnion);
                         }
                         // A wrong-arity row has patterns no column types; they
                         // are still bound, so they must not keep an outer type.
@@ -734,6 +736,11 @@ internal static class BoundSites
                 var subjectOwner = RejectionSites.HandlingOf(m) is null
                     ? ExpressionTypes.TypeNameOf(m.Subject, scope, analysis)
                     : null;
+                // The subject's own union where that name misses it, so a bare
+                // arm reads its payload, not a local namesake's.
+                var subjectUnion = RejectionSites.HandlingOf(m) is null
+                    ? ExpressionTypes.SubjectUnionTheNameMisses(m.Subject, subjectOwner, scope, types, analysis, binders)
+                    : null;
                 // The subject's declared TypeRef, where the subject is a bare
                 // identifier the root typed: what a `Some(x)` payload is read
                 // from, since the name-keyed scope holds only `Option`.
@@ -746,10 +753,10 @@ internal static class BoundSites
                 foreach (var arm in m.Arms)
                 {
                     var armScope = ExpressionTypes.ExtendWithArmBindings(
-                        m, arm, scope, analysis, subjectOwner, subjectType);
+                        m, arm, scope, analysis, subjectOwner, subjectType, subjectUnion);
                     var armTypes = ExtendTypes(
                         types, ExpressionTypes.ArmBoundNames(m, arm),
-                        ExpressionTypes.ArmBindingTypeRefs(m, arm, subjectType, subjectOwner, analysis));
+                        ExpressionTypes.ArmBindingTypeRefs(m, arm, subjectType, subjectOwner, analysis, subjectUnion));
                     var narrowed = guards;
                     var armBound = new HashSet<string>(StringComparer.Ordinal);
                     foreach (var bound in ExpressionTypes.ArmBoundNames(m, arm)) armBound.Add(bound);
@@ -971,10 +978,10 @@ internal static class BoundSites
     // returns the original map when the pattern binds nothing.
     private static Dictionary<string, TypeRef> ExtendTypes(
         Dictionary<string, TypeRef> types, AstNode pattern, TypeRef? subjectType,
-        string? subjectOwner, ModuleAnalysis analysis) =>
+        string? subjectOwner, ModuleAnalysis analysis, BoundType? subjectUnion = null) =>
         ExtendTypes(
             types, ExpressionTypes.ArmBoundNames(pattern),
-            ExpressionTypes.ArmBindingTypeRefs(pattern, subjectType, subjectOwner, analysis));
+            ExpressionTypes.ArmBindingTypeRefs(pattern, subjectType, subjectOwner, analysis, subjectUnion));
 
     private static Dictionary<string, TypeRef> ExtendTypes(
         Dictionary<string, TypeRef> types, IEnumerable<string> boundNames,

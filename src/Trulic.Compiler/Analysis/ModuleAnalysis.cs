@@ -3225,11 +3225,15 @@ internal sealed class ModuleAnalysis
     public string? VariantPayloadTypeName(string unionName, string variantName, int index) =>
         VariantPayloadTypeRef(unionName, variantName, index)?.Name;
 
-    public TypeRef? VariantPayloadTypeRef(string unionName, string variantName, int index) =>
-        _ownerPositionalFieldTypes.TryGetValue((unionName, variantName), out var types)
-            && index >= 0 && index < types.Count
+    public TypeRef? VariantPayloadTypeRef(string unionName, string variantName, int index)
+    {
+        if (DeclaredOwnerPayload(unionName, variantName) is { } fields)
+            return index >= 0 && index < fields.Count ? fields[index].Type : null;
+        return _ownerPositionalFieldTypes.TryGetValue((LastSegment(unionName), variantName), out var types)
+               && index >= 0 && index < types.Count
             ? types[index]
             : null;
+    }
 
     /// <summary>The named analog of the owner-qualified positional lookup — the
     /// declared type of field <paramref name="fieldName"/> on variant
@@ -3238,10 +3242,33 @@ internal sealed class ModuleAnalysis
         VariantNamedFieldTypeRef(unionName, variantName, fieldName)?.Name;
 
     public TypeRef? VariantNamedFieldTypeRef(string unionName, string variantName, string fieldName) =>
-        _ownerNamedFieldTypes.TryGetValue((unionName, variantName), out var byField)
-            && byField.TryGetValue(fieldName, out var type)
-            ? type
-            : null;
+        DeclaredOwnerPayload(unionName, variantName) is { } payload
+            ? payload.FirstOrDefault(field => string.Equals(field.Name, fieldName, StringComparison.Ordinal))?.Type
+            : _ownerNamedFieldTypes.TryGetValue((LastSegment(unionName), variantName), out var byField)
+              && byField.TryGetValue(fieldName, out var type)
+                ? type
+                : null;
+
+    private static string LastSegment(string spelling) => spelling[(spelling.LastIndexOf('.') + 1)..];
+
+    /// <summary>
+    /// The payload of <paramref name="variantName"/> in the union an owner
+    /// spelling names by declaration, where the name-keyed index cannot:
+    /// a module-qualified owner (<c>L.Status</c>), whose qualifier and owner
+    /// resolve as a pair (<see cref="ConstructType"/>), and an alias that
+    /// renames a union (<c>LBox</c>). A local namesake of the union never
+    /// answers for either. Null for any other spelling, which the index reads
+    /// by its owner segment.
+    /// </summary>
+    private IReadOnlyList<FieldDecl>? DeclaredOwnerPayload(string ownerSpelling, string variantName)
+    {
+        var owner = ownerSpelling.IndexOf('.') >= 0
+            ? ConstructType(TypeRef.Simple(ownerSpelling))
+            : BindType(TypeRef.Simple(ownerSpelling)) is { } bound && ResolveBaseType(bound) is { AliasHops: > 0 }
+                ? bound
+                : null;
+        return owner is null ? null : VariantDomainOf(owner, VariantInjectionScope())?.PayloadOf(variantName);
+    }
 
     /// <summary>
     /// The EFFECTIVE variants of a visible union or error, in domain order,

@@ -180,11 +180,11 @@ public abstract record Phase : global::System.IComparable<Phase>
         {
             case "Open":
             {
-                return global::Trulic.Runtime.ParseResult.Success<Phase>(Phase.Open);
+                return global::Trulic.Runtime.ParseResult.Success<Phase>(global::Test.UfcsEmitTarget.Phase.Open);
             }
             case "Closed":
             {
-                return global::Trulic.Runtime.ParseResult.Success<Phase>(Phase.Closed);
+                return global::Trulic.Runtime.ParseResult.Success<Phase>(global::Test.UfcsEmitTarget.Phase.Closed);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Open, Closed" }));
@@ -311,7 +311,7 @@ public abstract record Ev : global::System.IComparable<Ev>
                     if (__TrulicParseSupport.TryLong(__raw_G, out long __v_0)) { G = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "G"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_G)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Ev>(Ev.Tick(G)) : global::Trulic.Runtime.ParseResult.Failure<Ev>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Ev>(global::Test.UfcsEmitTarget.Ev.Tick(G)) : global::Trulic.Runtime.ParseResult.Failure<Ev>(errors);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Tick" }));

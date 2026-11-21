@@ -210,6 +210,13 @@ internal static class UfcsRewriter
     [ThreadStatic]
     private static Dictionary<TypeRef, AliasEntry>? _aliasByTypeRef;
 
+    /// <summary>The declared type occurrences that name no alias in the
+    /// module that wrote them, keyed by identity as <see cref="_aliasByTypeRef"/>
+    /// is: a call result typed by another module's union is no alias, though
+    /// this module declares an alias of the same name.</summary>
+    [ThreadStatic]
+    private static HashSet<TypeRef>? _notAliasByTypeRef;
+
     /// <summary>
     /// The AGGREGATE half of the same rule (#602). Keyed by the
     /// declared <see cref="TypeRef"/> occurrence a field was written with, it
@@ -503,6 +510,7 @@ internal static class UfcsRewriter
             _transitionFieldRefs = null;
             _aliasBaseByName = null;
             _aliasByTypeRef = null;
+            _notAliasByTypeRef = null;
             _fieldsByTypeRef = null;
             _caseBinderDomains = null;
             _exampleTypes = null;
@@ -1973,8 +1981,8 @@ internal static class UfcsRewriter
                 var columnTypes = table.InputVars
                     .Select(v => TryResolveExprType(v, scope, functionsByName, typeFieldsByName))
                     .ToList();
-                var columns = columnTypes
-                    .Select(t => ResolveVariantDomain(t, SubjectAliasEntry(t)))
+                var columns = table.InputVars
+                    .Select((v, i) => ColumnDomain(v, columnTypes[i], scope))
                     .ToList();
                 var columnBounds = columnTypes
                     .Select(t => t is null ? null : _moduleAnalysis?.BindType(t))
@@ -3562,6 +3570,25 @@ internal static class UfcsRewriter
         return TerminalDomain(viaAlias.Entry);
     }
 
+    /// <summary>
+    /// The union a table column's bare row patterns are qualified against:
+    /// the column's union by its name, unless the binder types the column as
+    /// another module's union that this name misses (a local <c>Status</c>
+    /// beside a column of an imported one), which is read by its declaration,
+    /// as a match subject is.
+    /// </summary>
+    private static VariantSubjectDomain? ColumnDomain(
+        AstNode input, TypeRef? type, IReadOnlyDictionary<string, TypeRef> scope)
+    {
+        var byName = ResolveVariantDomain(type, SubjectAliasEntry(type));
+        return ResolveOwnedType(input, scope).Type is { } owned
+               && _moduleAnalysis?.ResolveBaseType(owned) is { Base.Identity: BoundTypeIdentity.Declared declared } resolved
+               && !string.Equals(byName?.DeclaringModule, declared.ModuleName, StringComparison.Ordinal)
+               && ResolveVariantDomain(resolved) is { } byDeclaration
+            ? byDeclaration
+            : byName;
+    }
+
     private static VariantSubjectDomain? ResolveVariantDomain(ResolvedBoundType? resolved)
     {
         if (resolved is null || _unionVariants is null)
@@ -4070,6 +4097,7 @@ internal static class UfcsRewriter
         // one the consumer cannot spell: merging it into the visible-names map
         // lets an unrelated consumer alias of the same name poison it.
         var byTypeRef = new Dictionary<TypeRef, AliasEntry>(TypeRefIdentity.Instance);
+        var notAlias = new HashSet<TypeRef>(TypeRefIdentity.Instance);
         var fieldsByTypeRef = new Dictionary<TypeRef, IReadOnlyList<FieldDecl>>(TypeRefIdentity.Instance);
 
         // Aggregates each module can see, by name — the scope a type written IN
@@ -4109,10 +4137,12 @@ internal static class UfcsRewriter
         {
             if (type is null || string.IsNullOrEmpty(type.Name))
                 return;
-            if (!byTypeRef.ContainsKey(type)
-                && ResolveChain(owner, type.Name, ScopeOf, lookup) is { } resolved)
+            if (!byTypeRef.ContainsKey(type) && !notAlias.Contains(type))
             {
-                byTypeRef[type] = resolved;
+                if (ResolveChain(owner, type.Name, ScopeOf, lookup) is { } resolved)
+                    byTypeRef[type] = resolved;
+                else
+                    notAlias.Add(type);
             }
             if (!fieldsByTypeRef.ContainsKey(type))
                 pending.Enqueue((type, owner));
@@ -4228,6 +4258,7 @@ internal static class UfcsRewriter
         }
 
         _aliasByTypeRef = byTypeRef;
+        _notAliasByTypeRef = notAlias;
         _fieldsByTypeRef = fieldsByTypeRef;
         _exampleTypes = exampleTypes;
         foreach (var pair in consumerScope.Visible)
@@ -4587,6 +4618,8 @@ internal static class UfcsRewriter
         {
             return SubjectAlias.ByIdentity(byIdentity);
         }
+        if (subjectType is not null && _notAliasByTypeRef?.Contains(subjectType) == true)
+            return SubjectAlias.None;
 
         return subjectType is not null && _aliasBaseByName is not null
             && _aliasBaseByName.TryGetValue(subjectType.Name, out var entry)

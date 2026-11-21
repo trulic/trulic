@@ -64,7 +64,8 @@ internal static class TypeUnionAnalyzer
             }
             foreach (var variant in union.Variants)
             {
-                if (CodeGen.UnionEmitter.WrapperMemberNames.Contains(variant.Name))
+                if (CodeGen.UnionEmitter.WrapperMemberNames.Contains(variant.Name)
+                    && !(variant.Fields.Count > 0 && CodeGen.UnionEmitter.WrapperMethodNames.Contains(variant.Name)))
                     yield return new Diagnostic(
                         DiagnosticCodes.HostMemberName,
                         $"union `{union.Name}` lists types as its cases, so it emits as a struct with a member "

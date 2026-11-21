@@ -22,10 +22,12 @@ useful output.
 3.  **Parallel persona analysis**: one subagent per selected persona, each
     analyzing from its specific perspective. By default every persona runs
     on the session's model. When the user asks for model diversity, seat
-    the personas on different providers' flagship models, round-robin, so
-    they share fewer blind spots. In T3 Code, resolve the models with
-    `orchestrator_capabilities` and start one read-only `delegate_task` per
-    persona; elsewhere, use the harness's subagent tools on that provider.
+    the personas on strong models from different providers, round-robin, so
+    they share fewer blind spots. Prefer the providers and models in
+    [council's model guidance](../council/SKILL.md#choose-the-models). In T3 Code,
+    resolve the models with `orchestrator_capabilities` and start one read-only
+    `delegate_task` per persona; elsewhere, use the harness's subagent tools on
+    that provider.
     Report an unreachable provider rather than substituting, and
     name each persona's model in the synthesis. The panel still runs once,
     and it still gives no scores. For a review loop that converges across

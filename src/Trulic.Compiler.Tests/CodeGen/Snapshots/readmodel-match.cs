@@ -84,11 +84,11 @@ public abstract record Grade : global::System.IComparable<Grade>
         {
             case "Pass":
             {
-                return global::Trulic.Runtime.ParseResult.Success<Grade>(Grade.Pass);
+                return global::Trulic.Runtime.ParseResult.Success<Grade>(global::Test.ReadModelMatch.Grade.Pass);
             }
             case "Fail":
             {
-                return global::Trulic.Runtime.ParseResult.Success<Grade>(Grade.Fail);
+                return global::Trulic.Runtime.ParseResult.Success<Grade>(global::Test.ReadModelMatch.Grade.Fail);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Pass, Fail" }));
@@ -186,11 +186,11 @@ public abstract record Phase : global::System.IComparable<Phase>
         {
             case "Open":
             {
-                return global::Trulic.Runtime.ParseResult.Success<Phase>(Phase.Open);
+                return global::Trulic.Runtime.ParseResult.Success<Phase>(global::Test.ReadModelMatch.Phase.Open);
             }
             case "Closed":
             {
-                return global::Trulic.Runtime.ParseResult.Success<Phase>(Phase.Closed);
+                return global::Trulic.Runtime.ParseResult.Success<Phase>(global::Test.ReadModelMatch.Phase.Closed);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Open, Closed" }));
@@ -431,7 +431,7 @@ public abstract record ReviewEvent : global::System.IComparable<ReviewEvent>
                     if (__r_0.IsSuccess) { G = __r_0.Value; _ = true; }
                     else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ReviewEvent>(ReviewEvent.Scored(G)) : global::Trulic.Runtime.ParseResult.Failure<ReviewEvent>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ReviewEvent>(global::Test.ReadModelMatch.ReviewEvent.Scored(G)) : global::Trulic.Runtime.ParseResult.Failure<ReviewEvent>(errors);
             }
             case "Weighted":
             {
@@ -453,7 +453,7 @@ public abstract record ReviewEvent : global::System.IComparable<ReviewEvent>
                     if (__TrulicParseSupport.TryLong(__raw_Weight, out long __v_1)) { Weight = __v_1; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Weight"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Weight)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ReviewEvent>(ReviewEvent.Weighted(G, Weight)) : global::Trulic.Runtime.ParseResult.Failure<ReviewEvent>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ReviewEvent>(global::Test.ReadModelMatch.ReviewEvent.Weighted(G, Weight)) : global::Trulic.Runtime.ParseResult.Failure<ReviewEvent>(errors);
             }
             case "Tabled":
             {
@@ -467,7 +467,7 @@ public abstract record ReviewEvent : global::System.IComparable<ReviewEvent>
                     if (__r_0.IsSuccess) { G = __r_0.Value; _ = true; }
                     else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ReviewEvent>(ReviewEvent.Tabled(G)) : global::Trulic.Runtime.ParseResult.Failure<ReviewEvent>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ReviewEvent>(global::Test.ReadModelMatch.ReviewEvent.Tabled(G)) : global::Trulic.Runtime.ParseResult.Failure<ReviewEvent>(errors);
             }
             case "Bound":
             {
@@ -481,11 +481,11 @@ public abstract record ReviewEvent : global::System.IComparable<ReviewEvent>
                     if (__r_0.IsSuccess) { G = __r_0.Value; _ = true; }
                     else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ReviewEvent>(ReviewEvent.Bound(G)) : global::Trulic.Runtime.ParseResult.Failure<ReviewEvent>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ReviewEvent>(global::Test.ReadModelMatch.ReviewEvent.Bound(G)) : global::Trulic.Runtime.ParseResult.Failure<ReviewEvent>(errors);
             }
             case "Closed":
             {
-                return global::Trulic.Runtime.ParseResult.Success<ReviewEvent>(ReviewEvent.Closed);
+                return global::Trulic.Runtime.ParseResult.Success<ReviewEvent>(global::Test.ReadModelMatch.ReviewEvent.Closed);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Scored, Weighted, Tabled, Bound, Closed" }));
