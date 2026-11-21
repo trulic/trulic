@@ -612,7 +612,6 @@ internal static class RejectionChannels
             if (index.AliasRejectionsOf(name) is { } aliasNamed)
                 return new ChannelEntry(written, null, null, ChannelProblem.AliasAsWhole, [aliasNamed]);
             var owners = index.CaseCandidates(name).AliasRejections
-                .Where(d => d.Declares(name))
                 .GroupBy(d => (d.DeclaringModule, d.Name))
                 .Select(g => g.First())
                 .ToList();

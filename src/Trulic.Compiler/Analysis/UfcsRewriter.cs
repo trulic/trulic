@@ -4564,11 +4564,9 @@ internal static class UfcsRewriter
             var filter = import.TypeList.Count > 0
                 ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
                 : null;
-            // An imported module's private declaration is no name here, as in
-            // the symbol table; its own module still sees it above.
             foreach (var decl in imported.Declarations)
                 if ((filter is null || filter.Contains(DeclaredName(decl) ?? string.Empty))
-                    && (VisibilityRules.Of(decl)?.IsImportable() ?? true))
+                    && VisibilityRules.IsImportable(decl))
                     yield return (decl, imported);
         }
     }

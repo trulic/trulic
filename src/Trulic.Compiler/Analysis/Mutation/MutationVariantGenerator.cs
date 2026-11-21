@@ -1187,7 +1187,6 @@ internal static class MutationVariantGenerator
         var (caseDomains, caseRejections) = ctx.Domains.CaseCandidates(variantName);
         foreach (var domain in caseDomains.Concat(caseRejections))
         {
-            if (!domain.Declares(variantName)) continue;
             if (found is not null) return null; // ambiguous — decline
             found = domain;
         }

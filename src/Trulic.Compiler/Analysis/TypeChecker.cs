@@ -1921,12 +1921,17 @@ public sealed partial class TypeChecker
         if (_checkedModule is null)
             return;
         var analysis = _activeAnalysis ?? _analysis;
+        var index = ChannelIndex();
         foreach (var head in forms)
         {
             if (RejectionForms.Resolve(head) is not { Owner: null } bare
                 || analysis is not null && TransitionRejections.ReadsAValue(head, analysis.Typed))
                 continue;
-            var owners = ChannelIndex().CaseCandidates(bare.Variant).Domains.Where(e => e.IsError && !ChannelIndex().IsForeignPrivate(e)).Select(e => $"`{e.Name}.{bare.Variant}`").Distinct(StringComparer.Ordinal).ToList();
+            var owners = index.CaseCandidates(bare.Variant).Domains
+                .Where(e => e.IsError && !index.IsForeignPrivate(e))
+                .Select(e => $"`{e.Name}.{bare.Variant}`")
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.ProjectionRejectionWithoutContract,
                 $"{subject} rejects '{bare.Variant}', which names no error type; "

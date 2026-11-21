@@ -1139,7 +1139,7 @@ internal static class VariantDomains
     {
         if (owner.Declarations.FirstOrDefault(d => DeclaredTypeName(d) == name) is { } local)
             return new(owner, qualifiedFrom is null || ReferenceEquals(owner, qualifiedFrom)
-                || (VisibilityRules.Of(local)?.IsImportable() ?? true), false);
+                || VisibilityRules.IsImportable(local), false);
         ModuleDecl? recovery = null;
         var visible = new HashSet<ModuleDecl>();
         var inaccessible = new HashSet<ModuleDecl>();
@@ -1151,7 +1151,7 @@ internal static class VariantDomains
             foreach (var declaration in imported.Declarations.Where(d => DeclaredTypeName(d) == name))
             {
                 recovery ??= imported;
-                ((VisibilityRules.Of(declaration)?.IsImportable() ?? true) ? visible : inaccessible).Add(imported);
+                (VisibilityRules.IsImportable(declaration) ? visible : inaccessible).Add(imported);
             }
         }
         if (visible.Count == 1) return new(visible.Single(), true, false);
@@ -1443,7 +1443,7 @@ internal static class VariantDomains
     /// may import, which <paramref name="nameFilter"/> narrows to an import list.</summary>
     private static List<string> NameableTypes(ModuleDecl module, HashSet<string>? nameFilter, bool owned) =>
         module.Declarations
-            .Where(declaration => owned || (VisibilityRules.Of(declaration)?.IsImportable() ?? true))
+            .Where(declaration => owned || VisibilityRules.IsImportable(declaration))
             .Select(DeclaredTypeName)
             .OfType<string>()
             .Where(name => nameFilter is null || nameFilter.Contains(name))
@@ -1474,7 +1474,7 @@ internal static class VariantDomains
         void Add(List<VariantDomain> into, VariantDomain domain, AstNode decl)
         {
             into.Add(domain);
-            if (hidden is not null && !(VisibilityRules.Of(decl)?.IsImportable() ?? true))
+            if (hidden is not null && !VisibilityRules.IsImportable(decl))
                 hidden.Add(domain);
         }
 
