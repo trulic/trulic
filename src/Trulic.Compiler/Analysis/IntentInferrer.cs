@@ -130,14 +130,16 @@ public static class IntentInferrer
     {
         var outermost = _answered is null;
         _answered ??= new Dictionary<ModuleDecl, IReadOnlyDictionary<string, string>?>(ByReference.Instance);
+        _partial ??= new HashSet<ModuleDecl>(ByReference.Instance);
         try
         {
             if (_answered.TryGetValue(module, out var known))
             {
-                if (known is not null)
-                    return known;
-                _cycles++;
-                return new Dictionary<string, string>();
+                // A module still being answered, or answered from one, gives
+                // a partial answer, so the reader's answer is partial too.
+                if (known is null || _partial!.Contains(module))
+                    _cycles++;
+                return known ?? new Dictionary<string, string>();
             }
             var inputs = InputsOf(module, allModules, moduleLookup);
             if (inputs is not null && Answers.GetValue(module, static _ => new KeptAnswers()).Find(inputs) is { } kept)
@@ -150,7 +152,9 @@ public static class IntentInferrer
             var answer = InferEmitsCore(module, allModules, moduleLookup);
             _answered[module] = answer;
             // An answer that read a module still being answered is partial.
-            if (inputs is not null && _cycles == cyclesBefore)
+            if (_cycles != cyclesBefore)
+                _partial.Add(module);
+            else if (inputs is not null)
                 Answers.GetValue(module, static _ => new KeptAnswers()).Keep(inputs, answer);
             return answer;
         }
@@ -159,14 +163,20 @@ public static class IntentInferrer
             if (outermost)
             {
                 _answered = null;
+                _partial = null;
                 _cycles = 0;
             }
         }
     }
 
-    /// <summary>How often the outermost call met a module being answered.</summary>
+    /// <summary>How often the outermost call read a partial answer.</summary>
     [ThreadStatic]
     private static int _cycles;
+
+    /// <summary>The modules of the outermost call whose answer read a
+    /// partial answer, which is partial too and is not kept.</summary>
+    [ThreadStatic]
+    private static HashSet<ModuleDecl>? _partial;
 
     /// <summary>The answers kept for each module, with the inputs each read.</summary>
     private static readonly ConditionalWeakTable<ModuleDecl, KeptAnswers> Answers = new();
@@ -176,8 +186,10 @@ public static class IntentInferrer
     /// in name order: the module, every module its imports reach through
     /// <paramref name="moduleLookup"/>, and every module that declares an
     /// extern function, which may add a case to an error the module sees
-    /// (<see cref="ExternContracts.InjectedErrors"/>). Null where no lookup
-    /// names the modules, which keeps nothing.
+    /// (<see cref="ExternContracts.InjectedErrors"/>). Where the lookup holds
+    /// another module under the module's own name (two modules of one name),
+    /// that one is read too, under <see cref="LookupEntry"/>. Null where no
+    /// lookup names the modules, which keeps nothing.
     /// </summary>
     private static KeyValuePair<string, ModuleDecl>[]? InputsOf(
         ModuleDecl module,
@@ -186,22 +198,75 @@ public static class IntentInferrer
     {
         if (moduleLookup is null)
             return allModules is null ? [new KeyValuePair<string, ModuleDecl>(module.Name, module)] : null;
-        var read = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal) { [module.Name] = module };
-        var pending = new Queue<ModuleDecl>();
-        pending.Enqueue(module);
-        while (pending.Count > 0)
-            foreach (var import in pending.Dequeue().Imports)
-                if (!read.ContainsKey(import.ModulePath)
-                    && moduleLookup.TryGetValue(import.ModulePath, out var imported))
-                {
-                    read[import.ModulePath] = imported;
-                    pending.Enqueue(imported);
-                }
-        foreach (var entry in moduleLookup)
-            if (!read.ContainsKey(entry.Key)
-                && entry.Value.Declarations.Any(declaration => declaration is FunctionDecl { Kind: FunctionKind.Extern }))
+        var scope = Scopes.GetValue(moduleLookup, static lookup => new LookupScope(lookup));
+        var read = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
+        foreach (var entry in scope.ClosureOf(module))
+            read[entry.Key] = entry.Value;
+        if (moduleLookup.TryGetValue(module.Name, out var named) && !ReferenceEquals(named, module))
+            read[LookupEntry + module.Name] = named;
+        foreach (var entry in scope.Externs)
+            if (!read.ContainsKey(entry.Key))
                 read[entry.Key] = entry.Value;
         return [.. read.OrderBy(entry => entry.Key, StringComparer.Ordinal)];
+    }
+
+    /// <summary>The prefix of the input naming the module a lookup holds under
+    /// the answered module's own name; no module name starts with it.</summary>
+    private const string LookupEntry = "\0lookup:";
+
+    /// <summary>What every input list over one lookup shares, built once per
+    /// lookup: a lookup is never changed after it is built.</summary>
+    private static readonly ConditionalWeakTable<IReadOnlyDictionary<string, ModuleDecl>, LookupScope> Scopes = new();
+
+    /// <summary>The modules of one lookup that declare an extern function, and
+    /// each module's import closure through it.</summary>
+    private sealed class LookupScope
+    {
+        private readonly IReadOnlyDictionary<string, ModuleDecl> _lookup;
+        private readonly Dictionary<ModuleDecl, KeyValuePair<string, ModuleDecl>[]> _closures = new(ByReference.Instance);
+
+        public LookupScope(IReadOnlyDictionary<string, ModuleDecl> lookup)
+        {
+            _lookup = lookup;
+            ExternScans++;
+            Externs = [.. lookup.Where(entry => entry.Value.Declarations.Any(
+                declaration => declaration is FunctionDecl { Kind: FunctionKind.Extern }))];
+        }
+
+        public KeyValuePair<string, ModuleDecl>[] Externs { get; }
+
+        /// <summary>The module under its own name and every module its imports
+        /// reach, each under the name the import writes. An import whose
+        /// closure is already built adds it whole.</summary>
+        public KeyValuePair<string, ModuleDecl>[] ClosureOf(ModuleDecl module)
+        {
+            lock (_closures)
+            {
+                if (_closures.TryGetValue(module, out var known))
+                    return known;
+                var read = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal) { [module.Name] = module };
+                var pending = new Queue<ModuleDecl>();
+                pending.Enqueue(module);
+                while (pending.Count > 0)
+                    foreach (var import in pending.Dequeue().Imports)
+                    {
+                        if (read.ContainsKey(import.ModulePath)
+                            || !_lookup.TryGetValue(import.ModulePath, out var imported))
+                            continue;
+                        if (_closures.TryGetValue(imported, out var built))
+                        {
+                            foreach (var entry in built)
+                                if (!read.ContainsKey(entry.Key))
+                                    read[entry.Key] = entry.Value;
+                            read[import.ModulePath] = imported;
+                            continue;
+                        }
+                        read[import.ModulePath] = imported;
+                        pending.Enqueue(imported);
+                    }
+                return _closures[module] = [.. read];
+            }
+        }
     }
 
     /// <summary>The last answers of one module, each with the inputs it read,
@@ -209,12 +274,16 @@ public static class IntentInferrer
     private sealed class KeptAnswers
     {
         private const int Kept = 8;
-        private readonly List<(KeyValuePair<string, ModuleDecl>[] Inputs, IReadOnlyDictionary<string, string> Answer)> _entries = [];
+
+        // Weak, so a kept answer holds no module it read alive: a collected
+        // input can never be the same object as a live one, so it misses.
+        private readonly List<((string Name, WeakReference<ModuleDecl> Module)[] Inputs, IReadOnlyDictionary<string, string> Answer)> _entries = [];
 
         public IReadOnlyDictionary<string, string>? Find(KeyValuePair<string, ModuleDecl>[] inputs)
         {
             lock (_entries)
             {
+                _entries.RemoveAll(entry => entry.Inputs.Any(input => !input.Module.TryGetTarget(out _)));
                 var at = _entries.FindIndex(entry => Same(entry.Inputs, inputs));
                 if (at < 0) return null;
                 var hit = _entries[at];
@@ -229,17 +298,18 @@ public static class IntentInferrer
             lock (_entries)
             {
                 if (_entries.Exists(entry => Same(entry.Inputs, inputs))) return;
-                _entries.Insert(0, (inputs, answer));
+                _entries.Insert(0, ([.. inputs.Select(input => (input.Key, new WeakReference<ModuleDecl>(input.Value)))], answer));
                 if (_entries.Count > Kept) _entries.RemoveAt(_entries.Count - 1);
             }
         }
 
-        private static bool Same(KeyValuePair<string, ModuleDecl>[] left, KeyValuePair<string, ModuleDecl>[] right)
+        private static bool Same((string Name, WeakReference<ModuleDecl> Module)[] kept, KeyValuePair<string, ModuleDecl>[] inputs)
         {
-            if (left.Length != right.Length) return false;
-            for (var i = 0; i < left.Length; i++)
-                if (!string.Equals(left[i].Key, right[i].Key, StringComparison.Ordinal)
-                    || !ReferenceEquals(left[i].Value, right[i].Value))
+            if (kept.Length != inputs.Length) return false;
+            for (var i = 0; i < kept.Length; i++)
+                if (!string.Equals(kept[i].Name, inputs[i].Key, StringComparison.Ordinal)
+                    || !kept[i].Module.TryGetTarget(out var module)
+                    || !ReferenceEquals(module, inputs[i].Value))
                     return false;
             return true;
         }
@@ -263,6 +333,11 @@ public static class IntentInferrer
     /// work counter <c>IntentInferenceWorkTests</c> reads.</summary>
     [ThreadStatic]
     internal static int ComputedAnswers;
+
+    /// <summary>How many times this thread scanned a lookup for the modules
+    /// that declare an extern function.</summary>
+    [ThreadStatic]
+    internal static int ExternScans;
 
     private static Dictionary<string, string> InferEmitsCore(
         ModuleDecl module,

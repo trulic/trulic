@@ -125,8 +125,11 @@ public class IntentInferenceWorkTests
         {
             var lookup = UfcsRewriter.BuildModuleLookup(project);
             var before = IntentInferrer.ComputedAnswers;
+            var scansBefore = IntentInferrer.ExternScans;
             foreach (var module in project)
                 Assert.True(IntentInferrer.InferEmits(module, project, lookup).ContainsKey(module.Name.Replace("Chain.M", "F")));
+            // The modules that declare an extern are found once per lookup.
+            Assert.Equal(1, IntentInferrer.ExternScans - scansBefore);
             return IntentInferrer.ComputedAnswers - before;
         }
 
@@ -140,6 +143,134 @@ public class IntentInferenceWorkTests
             pure F{{Depth - 3}}(): Integer { return F{{Depth - 4}}() + 1; }
             """);
         Assert.Equal(3, Pass(edited));
+    }
+
+    /// <summary>
+    /// Under an import cycle (A and B import each other), an answer that
+    /// read a module still being answered is partial, and so is every answer
+    /// that reads it later in the same call: C, outside the cycle, read B's
+    /// partial answer and was kept as emitting nothing. A later call for C
+    /// computes it again and finds that it emits.
+    /// </summary>
+    [Fact]
+    public void AnAnswerThatReadsAPartialAnswer_IsNotKept()
+    {
+        ModuleDecl[] modules =
+        [
+            TrulicParser.Parse("""
+                module Cycle.A
+                import Cycle.B
+                union E { X }
+                pure Ea(): Integer { emit E.X; return 1; }
+                pure Fa(): Integer { return Ea(); }
+                pure Ga(): Integer { return Fb(); }
+                """),
+            TrulicParser.Parse("""
+                module Cycle.B
+                import Cycle.A
+                pure Fb(): Integer { return Fa(); }
+                """),
+            TrulicParser.Parse("""
+                module Cycle.C
+                import Cycle.B
+                pure Fc(): Integer { return Fb(); }
+                """),
+            TrulicParser.Parse("""
+                module Cycle.X
+                import Cycle.A
+                import Cycle.C
+                pure Fx(): Integer { return Fa() + Fc(); }
+                """),
+        ];
+        var lookup = UfcsRewriter.BuildModuleLookup(modules);
+        IntentInferrer.InferEmits(modules[3], modules, lookup);
+
+        var before = IntentInferrer.ComputedAnswers;
+        var c = IntentInferrer.InferEmits(modules[2], modules, lookup);
+
+        Assert.True(IntentInferrer.ComputedAnswers > before, "C's partial answer was kept");
+        Assert.Equal(["Fc"], c.Keys);
+    }
+
+    /// <summary>
+    /// Two modules named `N`: the lookup holds the first, and the second
+    /// reaches it through `X`. The second's answer reads the first, so an
+    /// edit of the first computes the second again. Its inputs recorded the
+    /// name `N` once, for itself, so the edit left them the same and the old
+    /// answer was reused.
+    /// </summary>
+    [Fact]
+    public void ADuplicateModuleName_RecordsTheModuleTheLookupReaches()
+    {
+        IReadOnlyDictionary<string, string> SecondAnswer(string first)
+        {
+            ModuleDecl[] modules =
+            [
+                TrulicParser.Parse(first),
+                Second,
+                Through,
+            ];
+            return IntentInferrer.InferEmits(modules[1], modules, UfcsRewriter.BuildModuleLookup(modules));
+        }
+
+        Assert.Equal(["Fd"], SecondAnswer("""
+            module Dup.N
+            union E { X }
+            pure G(): Integer { emit E.X; return 1; }
+            """).Keys);
+        Assert.Empty(SecondAnswer("""
+            module Dup.N
+            pure G(): Integer { return 1; }
+            """));
+    }
+
+    private static readonly ModuleDecl Second = TrulicParser.Parse("""
+        module Dup.N
+        import Dup.X
+        pure Fd(): Integer { return Fx(); }
+        """);
+
+    private static readonly ModuleDecl Through = TrulicParser.Parse("""
+        module Dup.X
+        import Dup.N
+        pure Fx(): Integer { return G(); }
+        """);
+
+    /// <summary>
+    /// A kept answer does not hold the modules it read alive: an old version
+    /// of an imported module can be collected while the importer, and its
+    /// kept answer, live on. A collected input can never match a new module.
+    /// </summary>
+    [Fact]
+    public void AKeptAnswer_DoesNotHoldAnOldImportAlive()
+    {
+        var importer = TrulicParser.Parse("""
+            module Weak.App
+            import Weak.Lib
+            pure Read(): Integer { return Relay(); }
+            """);
+        var old = KeepAnAnswerReading(importer);
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        Assert.False(old.TryGetTarget(out _), "the kept answer held the old import alive");
+        GC.KeepAlive(importer);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static WeakReference<ModuleDecl> KeepAnAnswerReading(ModuleDecl importer)
+    {
+        var library = TrulicParser.Parse("""
+            module Weak.Lib
+            union State { Ready }
+            pure EmitEvent(): Integer { emit State.Ready; return 1; }
+            pure Relay(): Integer { return EmitEvent(); }
+            """);
+        ModuleDecl[] modules = [importer, library];
+        Assert.Equal(["Read"], IntentInferrer.InferEmits(importer, modules, UfcsRewriter.BuildModuleLookup(modules)).Keys);
+        return new WeakReference<ModuleDecl>(library);
     }
 
     [Theory]

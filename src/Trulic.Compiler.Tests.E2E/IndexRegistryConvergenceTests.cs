@@ -231,6 +231,10 @@ public class IndexRegistryConvergenceTests
             "has this module's answer been computed, or is it being computed (an import cycle)", true,
             "keyed by module reference and cleared when the outermost call returns, so the fixed "
             + "point spans modules without one module's answer being computed twice (#1374)"),
+        ["_partial"] = new(
+            "the modules of one outermost InferEmits call on this thread", "answers that read a partial answer",
+            "is this module's answer partial, so a reader's answer is partial too and is not kept", true,
+            "cleared with _answered when the outermost call returns (#1374)"),
         ["allFunctions"] = new(
             "as directEmits — the same visibility walk", "function declarations",
             "which functions are in scope to be emit-classified", true,
