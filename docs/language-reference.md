@@ -2854,7 +2854,7 @@ type (`union Pair<T>(List<T>, List<Integer>)`, and
 `union Held<T>(Map<T, T>, Map<Integer, String>)`, since a parameter written
 twice stands for one type, while `Map<T, T>` beside `Map<Integer, Integer>` is
 refused; no parameter stands for a type that contains it, so
-`union Knot<T, U>(Pair<T, List<T>>, Pair<List<U>, U>)` is legal), and two cases one of which
+`union Knot<T, U>(Map<T, List<T>>, Map<List<U>, U>)` is legal), and two cases one of which
 is a subtype of the other. The subtypes are a shape or an entity beside a
 trait it declares (`union Pay(Card, Totalled)` with
 `shape Card : Totalled`, in either order, and `Box<Integer>` beside
@@ -2966,6 +2966,19 @@ reads nor writes it, and it is read through `Parse` with a parser for each
 type argument. A case whose type is a trait has no JSON form of its own:
 its parser takes only a host value of the trait, and its writer writes the
 value as the host does.
+
+A case's type follows the rule a field's type follows (§4.6): a generic
+declaration whose type argument is a type parameter or a container has no
+parser for that argument, so `union Loaded<T>(Pair<T>, Card)` over
+`shape Pair<T>`, and a case `Pair<List<Integer>>`, fail the build with
+`TRULIC2052` at the case, as a field `P: Pair<T>` does. A container over
+the parameter, `List<T>`, is a case, and so is a generic declaration at a
+scalar the parser reads, or at a declared shape, entity, union, enum or
+alias whose own arguments follow the same rule: `Pair<Integer>`, an alias
+over it, and `Pair<Pair<Card>>` (`GenericTypeCaseBoundaryGridTests`). The
+message names the innermost argument that has no parser and says why: a
+type parameter, a container, a trait, an error, or a built-in type the
+parser does not read.
 
 ## 3.6 Shapes (Domain Records)
 
@@ -6157,9 +6170,9 @@ imports — use the **accumulating parsers** (`Parse` / `ParseDraft`). `Parse`
 returns `ParseResult<T>`. `ParseDraft` returns `ParseResult<Draft<T>>` and
 defers required-field and cross-field checks as described in the usage guide.
 `Draft<T>.Validate()` invokes the full parser. Both entry points report
-structured `ParseError`s with dot-and-indexer paths and `@PII` subtree redaction. A shape
-or alias whose base type cannot be composed into an element parser fails the
-build with `TRULIC2052`. That `ParseError` / `ParseResult` shape is a versioned
+structured `ParseError`s with dot-and-indexer paths and `@PII` subtree redaction. A field,
+an alias base or a union's type case (§3.5.3) whose type cannot be composed into an
+element parser fails the build with `TRULIC2052`. That `ParseError` / `ParseResult` shape is a versioned
 contract: see `docs/spec/parse-result.schema.json`, `docs/parse-codes.md`, and the
 "Accumulating boundary validation" section of the usage guide.
 

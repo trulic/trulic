@@ -1577,6 +1577,11 @@ internal static class GateProvenanceAudit
                 + "are their product less the one sub-cube the class names, and the class says so "
                 + "beside the grid. Nothing enumerates the qualifiers an import binds or the "
                 + "positions that spell a case"),
+            ["GenericTypeCaseBoundaryGridTests"] = new(
+                StatedUnowned, "TheGrid_HasEveryCell",
+                "the payload, union and module axes are hand-kept, and the class says so beside "
+                + "the grid: they are the spellings BoundaryParserTypeAnalyzer tells apart for a "
+                + "type case, and nothing enumerates them"),
             ["RemainingSlotRegressionTests"] = new(
                 StatedUnowned, "AListLiteralInsideSome_TakesEveryNestedListSlot",
                 "the slot-position axes are hand-kept, and the class states that another route "

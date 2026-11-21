@@ -1,0 +1,15 @@
+module Probe.GenericCaseOverGenericShape
+
+// A type case over a generic shape at the union's own parameter has no
+// element parser for its argument, as a field `P: Pair<T>` has none, so the
+// case is TRULIC2052; the generated parser used to stop the host build with
+// an `#error`.
+shape Pair<T> {
+  V: T
+}
+
+shape Card {
+  N: Integer
+}
+
+union Loaded<T>(Pair<T>, Card)
