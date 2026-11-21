@@ -6,8 +6,9 @@ using Trulic.Compiler.Diagnostics;
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>
-/// Flags field types whose accumulating boundary parser cannot be generated: a
-/// field typed as a generic instantiation of a user shape/entity/union whose
+/// Flags field types, alias base types and a union's type cases whose
+/// accumulating boundary parser cannot be generated: a
+/// type that is a generic instantiation of a user shape/entity/union whose
 /// type argument is not composable as an element parser — a container
 /// (<c>List</c>/<c>Map</c>/<c>Option</c>), a type parameter, or another such
 /// nesting (e.g. <c>Page&lt;List&lt;Order&gt;&gt;</c>). The generated parser
@@ -16,15 +17,10 @@ namespace Trulic.Compiler.Analysis;
 /// and other named parseable types; without this analyzer the emitter falls back
 /// to a raw C# <c>#error</c> that surfaces as an opaque host-compile failure.
 /// Reported here as <c>TRULIC2052</c>, it fails the Trulic build with a precise
-/// field location instead.
+/// location instead.
 /// </summary>
 public static class BoundaryParserTypeAnalyzer
 {
-    private static readonly HashSet<string> Scalars = new(System.StringComparer.Ordinal)
-    {
-        "Integer", "Decimal", "String", "Boolean", "Uuid", "Instant", "LocalDateTime", "Date", "Time", "Bytes",
-    };
-
     public static IReadOnlyList<ModuleDiagnostic> Analyze(IReadOnlyList<ModuleDecl> modules) =>
         Analyze(modules, ModuleAnalysis.Build);
 
@@ -47,6 +43,15 @@ public static class BoundaryParserTypeAnalyzer
                         var tps = Set(u.TypeParams);
                         foreach (var variant in u.Variants)
                             CheckFields(module.Name, variant.Fields, tps, analysis, diagnostics);
+                        foreach (var typeCase in u.TypeCases)
+                            if (FindUnsupported(typeCase, tps, analysis) is { } offendingCase)
+                                diagnostics.Add(new ModuleDiagnostic(module.Name, new Diagnostic(
+                                    DiagnosticCodes.BoundaryParserUnsupportedType,
+                                    $"Case '{Render(typeCase)}' of union '{u.Name}' has a type whose boundary parser cannot be generated: " +
+                                    $"the generic type argument '{Render(offendingCase)}' is a container or type parameter, " +
+                                    "which is not composable as an element parser.",
+                                    DiagnosticSeverity.Error,
+                                    typeCase.Location)));
                         break;
                     case TypeAliasDecl a:
                         var bad = FindUnsupported(a.BaseType, noTypeParams, analysis);
@@ -152,7 +157,7 @@ public static class BoundaryParserTypeAnalyzer
         if (typeParams.Contains(arg.Name)) return false; // no element-parser delegate for a type param
         var bound = analysis.BindType(arg);
         if (bound?.Identity is BoundTypeIdentity.BuiltIn)
-            return Scalars.Contains(arg.Name);
+            return CodeGen.ParserEmitter.HasScalarParser(arg.Name);
         var declaration = bound is null ? null : analysis.DeclarationOf(bound);
         if (declaration?.Declaration is TypeAliasDecl or ShapeDecl or EntityDecl or UnionDecl or EnumDecl)
         {

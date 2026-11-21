@@ -130,4 +130,127 @@ public class BoundaryParserTypeAnalyzerTests
             + "which is not composable as an element parser.",
             only.Message);
     }
+
+    /// <summary>
+    /// A union's type case follows the field rule: a case over a generic
+    /// declaration whose type argument is a type parameter or a container is
+    /// TRULIC2052 at the case, as the field form is, and never reaches the
+    /// emitter's <c>#error</c>. The other cases of each union compose, so each
+    /// module reports the one case.
+    /// </summary>
+    [Theory]
+    [InlineData("union Loaded<T>(Pair<T>, Card)", "Loaded", "Pair<T>", "T")]
+    [InlineData("union Box<T>(Pair<T>) { Nothing }", "Box", "Pair<T>", "T")]
+    [InlineData("union Loaded<T>(Pair<List<T>>, Card)", "Loaded", "Pair<List<T>>", "List<T>")]
+    [InlineData("union Loaded(Pair<List<Integer>>, Card)", "Loaded", "Pair<List<Integer>>", "List<Integer>")]
+    [InlineData("union Loaded<T>(List<Pair<T>>, Card)", "Loaded", "List<Pair<T>>", "T")]
+    [InlineData("union Loaded<T>(Option<Pair<T>>, Card)", "Loaded", "Option<Pair<T>>", "T")]
+    [InlineData("union Loaded<T>(Map<String, Pair<T>>, Card)", "Loaded", "Map<String, Pair<T>>", "T")]
+    [InlineData("union Loaded<T>(Inner<T>, Card)", "Loaded", "Inner<T>", "T")]
+    [InlineData("union Loaded<T>(Card, Pair<T>)", "Loaded", "Pair<T>", "T")]
+    public void ATypeCaseWhoseArgumentDoesNotCompose_IsReportedAtTheCase(
+        string union, string unionName, string caseType, string argument)
+    {
+        string[] lines =
+        [
+            "module Test.Cases",
+            "shape Pair<T> {", "  V: T", "}",
+            "shape Card {", "  N: Integer", "}",
+            "union Inner<T> {", "  Full(V: T)", "  Empty", "}",
+            union,
+        ];
+        var column = union.IndexOf(caseType, StringComparison.Ordinal) + 1;
+
+        var only = Assert.Single(Analyze(string.Join("\n", lines) + "\n"));
+        Assert.Equal(DiagnosticCodes.BoundaryParserUnsupportedType, only.Code);
+        Assert.Equal(DiagnosticSeverity.Error, only.Severity);
+        Assert.Equal(lines.Length, only.Location.Line);
+        Assert.Equal(column, only.Location.Column);
+        Assert.Equal(
+            $"Case '{caseType}' of union '{unionName}' has a type whose boundary parser cannot be generated: "
+            + $"the generic type argument '{argument}' is a container or type parameter, "
+            + "which is not composable as an element parser.",
+            only.Message);
+    }
+
+    /// <summary>
+    /// The silence side: a case over a generic declaration at a concrete
+    /// argument, an alias over one, a container over the union's parameter,
+    /// and a plain shape compose, so nothing is reported.
+    /// </summary>
+    [Fact]
+    public void TypeCasesThatCompose_AreNotReported()
+    {
+        Assert.Empty(Analyze("""
+            module Test.Composing
+            shape Pair<T> {
+              V: T
+            }
+            shape Card {
+              N: Integer
+            }
+            type IntPair: Pair<Integer>
+            union Concrete<T>(Pair<Integer>, List<T>)
+            union Aliased<T>(IntPair, Map<String, T>) {
+              Nothing
+            }
+            union Plain(Card, Pair<Card>)
+            """));
+    }
+
+    /// <summary>
+    /// A type case binds the declaration its import selects, so that
+    /// declaration's arity decides: the library's generic <c>Pair</c>, not an
+    /// unrelated module's <c>Pair</c> alias over a string.
+    /// </summary>
+    [Fact]
+    public void ATypeCase_FollowsTheSelectivelyImportedDeclaration()
+    {
+        var only = Assert.Single(AnalyzeModules(
+            """
+            module Test.CaseOwner
+            shape Pair<T> {
+              V: T
+            }
+            """,
+            """
+            module Test.CaseUse
+            import Test.CaseOwner { Pair }
+            shape Card {
+              N: Integer
+            }
+            union Loaded<T>(Pair<T>, Card)
+            """,
+            """
+            module Test.CaseUnrelated
+            type Pair: String
+            """));
+        Assert.Equal(DiagnosticCodes.BoundaryParserUnsupportedType, only.Code);
+        Assert.Equal(6, only.Location.Line);
+        Assert.Equal(17, only.Location.Column);
+        Assert.StartsWith("Case 'Pair<T>' of union 'Loaded'", only.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A built-in argument composes when the generated parser reads it as a
+    /// scalar, which <c>Duration</c> and <c>Rational</c> are, in a field and in
+    /// a type case alike. The analyzer reads the emitter's scalar list, so a
+    /// scalar the emitter parses is not reported as a container or type
+    /// parameter.
+    /// </summary>
+    [Fact]
+    public void EveryScalarTheParserReads_ComposesInAFieldAndACase()
+    {
+        Assert.Empty(Analyze("""
+            module Test.Scalars
+            shape Pair<T> {
+              V: T
+            }
+            shape Holder {
+              D: Pair<Duration>
+              R: Pair<Rational>
+            }
+            union Lo(Pair<Duration>, Pair<Rational>)
+            """));
+    }
 }

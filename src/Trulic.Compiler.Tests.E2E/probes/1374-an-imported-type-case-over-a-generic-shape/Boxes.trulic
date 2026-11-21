@@ -1,0 +1,11 @@
+module Probe.Boxes
+
+// The library's union lists a generic shape at its own parameter beside an
+// inline case: TRULIC2052 at the case, not a host `#error`.
+shape Wrap<T> {
+  V: T
+}
+
+union Box<T>(Wrap<T>) {
+  Nothing
+}

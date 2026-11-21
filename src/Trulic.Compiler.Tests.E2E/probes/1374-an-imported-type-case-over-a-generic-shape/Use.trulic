@@ -1,0 +1,16 @@
+module Probe.Use
+
+import Probe.Boxes as L { Box }
+
+// The importer builds and matches the case through the qualifier.
+pure Open(b: Box<String>): String
+  verify "opens" {
+    (L.Wrap { V: "a" }) == "a"
+    (Box.Nothing) == ""
+  }
+{
+  return match b {
+    L.Wrap<String> { V: v } => v
+    Nothing => ""
+  };
+}

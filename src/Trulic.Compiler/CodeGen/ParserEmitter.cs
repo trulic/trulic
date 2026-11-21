@@ -1032,6 +1032,10 @@ public static class ParserEmitter
         sb.AppendLine($"{ind}if ({rawExpr} is not {ct} {assignTo}) {{ {onFail(Quote("InvalidFormat"))} }}");
     }
 
+    /// <summary>Whether the built-in <paramref name="trulicType"/> has a scalar
+    /// parser, so it composes as a generic type argument's element parser.</summary>
+    internal static bool HasScalarParser(string trulicType) => TryScalarSupport(trulicType, out _, out _);
+
     private static bool TryScalarSupport(string trulicType, out string tryMethod, out string csType)
     {
         (tryMethod, csType) = trulicType switch
