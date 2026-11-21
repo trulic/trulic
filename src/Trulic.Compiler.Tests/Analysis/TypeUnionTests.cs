@@ -490,7 +490,7 @@ public class TypeUnionTests
     [InlineData("one beside an equal key", "union Held<T>(Map<String, T>, Map<String, Integer>)", 10)]
     [InlineData("one a level down", "union Deep<T>(List<List<T>>, List<List<Integer>>)", 10)]
     [InlineData("one parameter twice, one type twice", "union Same<T>(Map<T, T>, Map<Integer, Integer>)", 10)]
-    [InlineData("two parameters made one", "shape Pair<A, B> {\n  First: A\n  Second: B\n}\n\nunion Swap<T, U>(Pair<T, U>, Pair<U, T>)", 15)]
+    [InlineData("two parameters made one", "union Swap<T, U>(Map<T, U>, Map<U, T>)", 10)]
     [InlineData("an inline case of a type case's name", "union Tender(Card) {\n  Card(Code: String)\n}", 11)]
     public void TwoCasesOneValueCouldFill_AreRefusedAtTheDeclaration(string kind, string union, int line)
     {
@@ -537,23 +537,17 @@ public class TypeUnionTests
     /// A parameter written twice in one case stands for one type (#1241,
     /// D8): no instantiation makes <c>Map&lt;T, T&gt;</c> the type
     /// <c>Map&lt;Integer, String&gt;</c>, and no finite type makes
-    /// <c>Pair&lt;T, List&lt;T&gt;&gt;</c> and <c>Pair&lt;List&lt;U&gt;, U&gt;</c>
+    /// <c>Map&lt;T, List&lt;T&gt;&gt;</c> and <c>Map&lt;List&lt;U&gt;, U&gt;</c>
     /// one (<c>T</c> would have to contain itself), so the cases are told
     /// apart and the union is accepted.
     /// </summary>
     [Theory]
     [InlineData("union Held<T>(Map<T, T>, Map<Integer, String>)")]
     [InlineData("union Nested<T>(List<Map<T, T>>, List<Map<String, List<T>>>)")]
-    [InlineData("union Knot<T, U>(Pair<T, List<T>>, Pair<List<U>, U>)")]
+    [InlineData("union Knot<T, U>(Map<T, List<T>>, Map<List<U>, U>)")]
     public void CasesNoInstantiationMakesOne_AreAccepted(string union)
     {
-        var errors = Errors("""
-            shape Pair<A, B> {
-              First: A
-              Second: B
-            }
-
-            """ + union + "\n");
+        var errors = Errors(union + "\n");
 
         Assert.True(errors.Count == 0, Render(errors));
     }
@@ -784,7 +778,6 @@ public class TypeUnionTests
     [InlineData("union Pay(Totalled, Invoice, Card)", "Card", "`Card` declares the trait `Totalled`")]
     [InlineData("union Pay(Account, Totalled)", "Totalled", "`Account` declares the trait `Totalled`")]
     [InlineData("union Pay(Box<Integer>, Totalled)", "Totalled", "`Box<Integer>` declares the trait `Totalled`")]
-    [InlineData("union Pay<T>(Box<T>, Totalled)", "Totalled", "`Box<T>` declares the trait `Totalled`")]
     [InlineData("union Either(Totalled, Named)", "Named", "`Both` declares both `Totalled` and `Named`")]
     public void ACaseThatIsASubtypeOfAnotherCase_IsRefusedAtTheDeclaration(string union, string second, string reason)
     {
@@ -796,6 +789,30 @@ public class TypeUnionTests
         Assert.Equal(LineOf(source, "union ") + 2, error.Location.Line);
         Assert.Equal(union.LastIndexOf(second, StringComparison.Ordinal) + 1, error.Location.Column);
         Assert.Contains(reason, error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A generic shape over the union's parameter that declares a trait,
+    /// beside that trait, is refused by both rules: the boundary parser has
+    /// no element parser for <c>T</c> (TRULIC2052 at the case, §3.5.3), and a
+    /// value of any instantiation would fill both cases (TRULIC2166 at the
+    /// trait).
+    /// </summary>
+    [Fact]
+    public void AGenericShapeOverTheParameterBesideItsTrait_IsRefusedByBothRules()
+    {
+        const string union = "union Pay<T>(Box<T>, Totalled)";
+        var source = Traits + Both + union + "\n";
+        var line = LineOf(source, "union ") + 2;
+        var errors = Errors(source);
+
+        Assert.Equal(
+            [
+                $"{DiagnosticCodes.BoundaryParserUnsupportedType}@{line}:{union.IndexOf("Box<T>", StringComparison.Ordinal) + 1}",
+                $"{DiagnosticCodes.UnionCaseOverlap}@{line}:{union.LastIndexOf("Totalled", StringComparison.Ordinal) + 1}",
+            ],
+            errors.Select(e => $"{e.Code}@{e.Location.Line}:{e.Location.Column}").Order(StringComparer.Ordinal));
+        Assert.Contains(errors, e => e.Message.Contains("`Box<T>` declares the trait `Totalled`", StringComparison.Ordinal));
     }
 
     /// <summary>

@@ -2854,7 +2854,7 @@ type (`union Pair<T>(List<T>, List<Integer>)`, and
 `union Held<T>(Map<T, T>, Map<Integer, String>)`, since a parameter written
 twice stands for one type, while `Map<T, T>` beside `Map<Integer, Integer>` is
 refused; no parameter stands for a type that contains it, so
-`union Knot<T, U>(Pair<T, List<T>>, Pair<List<U>, U>)` is legal), and two cases one of which
+`union Knot<T, U>(Map<T, List<T>>, Map<List<U>, U>)` is legal), and two cases one of which
 is a subtype of the other. The subtypes are a shape or an entity beside a
 trait it declares (`union Pay(Card, Totalled)` with
 `shape Card : Totalled`, in either order, and `Box<Integer>` beside
