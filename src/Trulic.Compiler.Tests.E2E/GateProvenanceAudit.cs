@@ -939,6 +939,10 @@ internal static class GateProvenanceAudit
                 "the position, held-type, identity and contribution axes are hand-kept, with three "
                 + "named exclusions; the class states that the other forms and heads are named facts, "
                 + "and a new rejection position needs an explicit addition to the axes"),
+            ["PrivateNamesakeOwnerGridTests"] = new(
+                StatedUnowned, "Population_IsComplete",
+                "the namesake-kind, import-shape and site axes are hand-kept with no exclusion; the class "
+                + "states that the fact, refusal and reported-module cases are named theories"),
             ["CustomFactFixture"] = new(
                 NoClaim, "",
                 "the fixture that separates asking xunit from matching a name. Its one fact "

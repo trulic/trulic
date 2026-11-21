@@ -558,7 +558,7 @@ internal sealed class ModuleAnalysis
             var selected = import.TypeList.Count > 0
                 ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
                 : null; // bare import → all of the source's own unions
-            foreach (var u in source.Declarations.Where(IsUnionOrEnum))
+            foreach (var u in source.Declarations.Where(IsUnionOrEnum).Where(Importable))
                 if (selected is null || selected.Contains(VariantDomains.DeclaredTypeName(u)!))
                     yield return u;
         }
@@ -567,6 +567,10 @@ internal sealed class ModuleAnalysis
     // An enum is a payload-less variant domain (#353), so it is indexed
     // beside the unions wherever a union is.
     private static bool IsUnionOrEnum(AstNode declaration) => declaration is UnionDecl or EnumDecl;
+
+    // An imported module's private declaration enters no scope here, as in
+    // the symbol table, so it never poisons a name a public one holds.
+    private static bool Importable(AstNode declaration) => VisibilityRules.Of(declaration)?.IsImportable() ?? true;
 
     /// <summary>
     /// The <see cref="ErrorDecl"/>s visible to <paramref name="module"/> — own +
@@ -587,7 +591,7 @@ internal sealed class ModuleAnalysis
             var selected = import.TypeList.Count > 0
                 ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
                 : null; // bare import → all of the source's own errors
-            foreach (var e in source.Declarations.OfType<ErrorDecl>())
+            foreach (var e in source.Declarations.OfType<ErrorDecl>().Where(Importable))
                 if (selected is null || selected.Contains(e.Name))
                     yield return (import.ModulePath, e);
         }

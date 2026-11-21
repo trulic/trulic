@@ -1169,7 +1169,7 @@ internal static class MutationVariantGenerator
     private static VariantDomain? SingleDomainNamed(Context ctx, string ownerName)
     {
         VariantDomain? found = null;
-        foreach (var domain in ctx.Domains.Domains)
+        foreach (var domain in ctx.Domains.Visible)
         {
             if (!string.Equals(domain.Name, ownerName, StringComparison.Ordinal)) continue;
             if (found is not null) return null; // ambiguous — decline
@@ -1184,7 +1184,7 @@ internal static class MutationVariantGenerator
         VariantDomain? found = null;
         // An alias's own rejections are a domain too (#751): `reject
         // OutOfRange;` swaps within the alias's rejection set.
-        foreach (var domain in ctx.Domains.Domains.Concat(ctx.Domains.AliasRejections))
+        foreach (var domain in ctx.Domains.Visible.Concat(ctx.Domains.AliasRejections))
         {
             if (!domain.Declares(variantName)) continue;
             if (found is not null) return null; // ambiguous — decline

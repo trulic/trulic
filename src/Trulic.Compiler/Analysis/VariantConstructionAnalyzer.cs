@@ -487,7 +487,7 @@ public static class VariantConstructionAnalyzer
         // bare-name ambiguity guard). Domains come from the variant-domain
         // owner (#613), so an error's EFFECTIVE variants (with the extern
         // faults) are validated like declared ones.
-        foreach (var domain in VariantDomains.BuildIndex(scope).Domains)
+        foreach (var domain in VariantDomains.BuildIndex(scope).Visible)
             foreach (var v in domain.EffectiveVariants)
                 Add(domain.Name, v);
         return index;

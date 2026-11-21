@@ -1671,7 +1671,7 @@ public sealed partial class TypeChecker
         if (_checkedModule is null)
             return;
         var index = ChannelIndex();
-        var errors = index.Domains.Where(d => d.IsError).ToList();
+        var errors = index.Visible.Where(d => d.IsError).ToList();
         var reported = new HashSet<string>(StringComparer.Ordinal);
         var lowered = kind.ToLowerInvariant();
         foreach (var check in checks)
