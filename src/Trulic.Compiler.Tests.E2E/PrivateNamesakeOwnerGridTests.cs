@@ -53,6 +53,7 @@ public sealed class PrivateNamesakeOwnerGridTests
         ("sharing union", "private union Fault {\n  Worse(Code: Integer)\n  Lost\n}\n"),
         ("other-named error", "private error Secret {\n  Worse(Code: Integer)\n  Lost\n}\n"),
         ("other-named union", "private union Secret {\n  Worse\n  Lost\n}\n"),
+        ("type-named error", "private error Lost {\n  Other\n}\n"),
     ];
 
     private static readonly string[] Imports =
@@ -60,7 +61,12 @@ public sealed class PrivateNamesakeOwnerGridTests
          "D aliased, L listed", "D whole, L aliased", "D whole, L aliased, qualified"];
 
     private static readonly string[] Sites =
-        ["arrow", "function", "record", "match", "inline", "table", "clause-free", "bare reject", "alias inline"];
+        ["arrow", "function", "record", "match", "inline", "table", "clause-free", "bare reject", "alias inline", "bare case"];
+
+    /// <summary>The order the files reach the compiler: a reader that walks the
+    /// module list in input order meets the private namesake after the public
+    /// owner in the first, and before it in the second.</summary>
+    private static readonly string[] Orders = ["host, public, private", "private, public, host"];
 
     /// <summary>The sites where the public owner is a checked alias,
     /// <c>type Fault: Integer check value > 0 rejects Worse</c>, rather than the
@@ -68,25 +74,26 @@ public sealed class PrivateNamesakeOwnerGridTests
     /// written.</summary>
     private static readonly string[] AliasOwnerSites = ["alias channel", "alias bare channel"];
 
-    public static TheoryData<string, string, string> Cells()
+    public static TheoryData<string, string, string, string> Cells()
     {
-        var data = new TheoryData<string, string, string>();
+        var data = new TheoryData<string, string, string, string>();
         foreach (var (kind, _) in Kinds)
             foreach (var imports in Imports)
                 foreach (var site in Sites.Concat(AliasOwnerSites))
-                    data.Add(kind, imports, site);
+                    foreach (var order in Orders)
+                        data.Add(kind, imports, site, order);
         return data;
     }
 
-    /// <summary>11 kinds × 7 import shapes × (9 sites of the public error + 2 of
-    /// the public checked alias), each clean.</summary>
+    /// <summary>12 kinds × 7 import shapes × (10 sites of the public error + 2 of
+    /// the public checked alias) × 2 file orders, each clean.</summary>
     [Fact]
     public void Population_IsComplete()
     {
-        var cells = Cells().Select(row => new Cell((string)row[0], (string)row[1], (string)row[2])).ToList();
-        Assert.Equal(847, cells.Count);
-        Assert.Equal(847, cells.Distinct().Count());
-        Assert.Equal(847, cells.Select(cell => SourceOf(cell, "P").Rows.Count).Count(rows => rows == 4));
+        var cells = Cells().Select(row => new Cell((string)row[0], (string)row[1], (string)row[2], (string)row[3])).ToList();
+        Assert.Equal(2016, cells.Count);
+        Assert.Equal(2016, cells.Distinct().Count());
+        Assert.Equal(2016, cells.Select(cell => SourceOf(cell, "P").Rows.Count).Count(rows => rows == 4));
     }
 
     /// <summary>
@@ -95,9 +102,9 @@ public sealed class PrivateNamesakeOwnerGridTests
     /// </summary>
     [Theory]
     [MemberData(nameof(Cells))]
-    public void ACell_AnalysesCleanAndMutatesAsWithNoNamesake(string kind, string imports, string site)
+    public void ACell_AnalysesCleanAndMutatesAsWithNoNamesake(string kind, string imports, string site, string order)
     {
-        var cell = new Cell(kind, imports, site);
+        var cell = new Cell(kind, imports, site, order);
         var (errors, variants) = Analyse(SourceOf(cell, "P"));
         Assert.Equal([], errors);
         var (_, plain) = Analyse(SourceOf(cell with { Kind = "none" }, "P"));
@@ -117,7 +124,7 @@ public sealed class PrivateNamesakeOwnerGridTests
     [Fact]
     public void EveryCell_CompilesAndRunsItsRows()
     {
-        var cells = Cells().Select(row => new Cell((string)row[0], (string)row[1], (string)row[2])).ToList();
+        var cells = Cells().Select(row => new Cell((string)row[0], (string)row[1], (string)row[2], (string)row[3])).ToList();
         var sources = cells.Select((cell, index) => SourceOf(cell, $"Pn{index}")).ToList();
         var assembly = Compile(sources.Select(source => (source.Id, source.Files)), "PrivateNamesake_");
         var rows = RowsById(assembly);
@@ -136,12 +143,13 @@ public sealed class PrivateNamesakeOwnerGridTests
         }
     }
 
-    public static TheoryData<string, bool> FactCells()
+    public static TheoryData<string, bool, bool> FactCells()
     {
-        var data = new TheoryData<string, bool>();
+        var data = new TheoryData<string, bool, bool>();
         foreach (var kind in new[] { "none", "union", "error" })
             foreach (var privateFirst in new[] { true, false })
-                data.Add(kind, privateFirst);
+                foreach (var privateFileFirst in new[] { true, false })
+                    data.Add(kind, privateFirst, privateFileFirst);
         return data;
     }
 
@@ -154,7 +162,7 @@ public sealed class PrivateNamesakeOwnerGridTests
     /// </summary>
     [Theory]
     [MemberData(nameof(FactCells))]
-    public void APublicUnion_BuildsBesideAPrivateNamesake(string kind, bool privateFirst)
+    public void APublicUnion_BuildsBesideAPrivateNamesake(string kind, bool privateFirst, bool privateFileFirst)
     {
         var namesake = kind switch
         {
@@ -206,6 +214,18 @@ public sealed class PrivateNamesakeOwnerGridTests
               return Seen(e) * 2;
             }
 
+            pure IsMiss(e: Ev): Integer
+              verify "is miss" {
+                (Ev.Miss) == 1
+                (Ev.Hit { B: "y", A: 3 }) == 0
+              }
+            {
+              if (e == Miss) {
+                return 1;
+              }
+              return 0;
+            }
+
             """;
         const string library = """
             module P.L
@@ -233,6 +253,8 @@ public sealed class PrivateNamesakeOwnerGridTests
             ("Fact.trulic", host), ("Fact.L.trulic", library),
             ("Fact.D.trulic", $"module P.D\n\n{namesake}\nshape Keep {{\n  X: Integer\n}}\n"),
         };
+        if (privateFileFirst)
+            files.Reverse();
         var analysed = SemanticAnalyzer.Analyze(files.Select(f => TrulicParser.Parse(f.Text)).ToList());
         Assert.Equal([], analysed.Diagnostics.Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error).Select(d => $"{d.Code} {d.Message}"));
         var assembly = Compile([("Fact", files)], "PrivateNamesakeFact_");
@@ -242,7 +264,8 @@ public sealed class PrivateNamesakeOwnerGridTests
             .Order(StringComparer.Ordinal);
         Assert.Equal(
             ["Fact.L.trulic:10 Verified", "Fact.L.trulic:11 Verified", "Fact.trulic:19 Verified",
-             "Fact.trulic:29 Verified", "Fact.trulic:37 Verified", "Fact.trulic:38 Verified"],
+             "Fact.trulic:29 Verified", "Fact.trulic:37 Verified", "Fact.trulic:38 Verified",
+             "Fact.trulic:46 Verified", "Fact.trulic:47 Verified"],
             states);
     }
 
@@ -504,9 +527,9 @@ public sealed class PrivateNamesakeOwnerGridTests
         return Assembly.Load(stream.ToArray());
     }
 
-    private sealed record Cell(string Kind, string Imports, string Site)
+    private sealed record Cell(string Kind, string Imports, string Site, string Order)
     {
-        public override string ToString() => $"[{Kind} | {Imports} | {Site}]";
+        public override string ToString() => $"[{Kind} | {Imports} | {Site} | {Order}]";
     }
 
     private sealed record Source(
@@ -632,6 +655,14 @@ public sealed class PrivateNamesakeOwnerGridTests
                 Row("    (1) rejects Worse", Failed);
                 lines.AddRange(["  }", "{", "  let code: Fault = n;", "  return code;", "}"]);
                 break;
+            case "bare case":
+                lines.AddRange(["pure Pick(f: Fault): Integer", "  verify \"pick\" {"]);
+                Row($"    ({f}.Worse) == 1", Verified);
+                Row($"    ({f}.Bad) == 0", Verified);
+                Row("    (Worse) == 1", Verified);
+                Row($"    ({f}.Worse) == 0", Failed);
+                lines.AddRange(["  }", "{", "  if (f == Worse) {", "    return 1;", "  }", "  return 0;", "}"]);
+                break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(cell));
         }
@@ -645,6 +676,8 @@ public sealed class PrivateNamesakeOwnerGridTests
                 : $"module {l}\n\nerror Fault {{\n  Bad\n  Worse\n}}\n"),
             ($"{id}.D.trulic", $"module {d}\n\n{declaration}\nshape Keep {{\n  X: Integer\n}}\n"),
         };
+        if (cell.Order == "private, public, host")
+            files.Reverse();
         return new Source(cell, id, prefix, files, rows);
     }
 }

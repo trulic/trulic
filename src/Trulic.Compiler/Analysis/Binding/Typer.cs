@@ -5145,7 +5145,11 @@ internal sealed partial class Typer
                     // (VariantDomainIndex.CaseCandidates).
                     var foreignPrivate = !string.Equals(visible.Name, _module.Name, StringComparison.Ordinal)
                         && !(VisibilityRules.Of(declaration)?.IsImportable() ?? true);
+                    // A private name that binds to another declaration (#1459)
+                    // is that declaration's, which its own turn indexes.
                     if (owner is null || _analysis.BindType(TypeRef.Simple(owner)) is not { } type
+                        || foreignPrivate && type.Identity is BoundTypeIdentity.Declared { ModuleName: var boundModule }
+                            && !string.Equals(boundModule, visible.Name, StringComparison.Ordinal)
                         || !seen.Add(type.Identity)
                         || _analysis.VariantDomainOf(type, InjectionScope) is not { } domain)
                         continue;

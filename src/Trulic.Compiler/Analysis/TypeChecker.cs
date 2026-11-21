@@ -1733,7 +1733,10 @@ public sealed partial class TypeChecker
                 });
                 continue;
             }
-            var clash = errors.FirstOrDefault(e => string.Equals(e.Name, form.Variant, StringComparison.Ordinal));
+            // A declaration's own names collide only with a type the module can
+            // name: another module's private error is none.
+            var clash = errors.FirstOrDefault(e => string.Equals(e.Name, form.Variant, StringComparison.Ordinal)
+                && !index.IsForeignPrivate(e));
             var member = clash is null
                 ? index.CaseCandidates(form.Variant).Domains.FirstOrDefault(e => e.IsError)
                 : null;
