@@ -179,7 +179,8 @@ public class BoundaryParserTypeAnalyzerTests
     /// alike: <c>T</c> inside <c>Pair&lt;Pair&lt;T&gt;&gt;</c> is a type
     /// parameter, <c>List&lt;Integer&gt;</c> inside
     /// <c>Pair&lt;Pair&lt;List&lt;Integer&gt;&gt;&gt;</c> is a container, and a
-    /// trait or an error has no boundary parser. An alias declares no type
+    /// trait, an error or a built-in type the parser does not read has no
+    /// boundary parser. An alias declares no type
     /// parameter, so the nested <c>T</c> has no alias cell.
     /// </summary>
     [Theory]
@@ -194,6 +195,9 @@ public class BoundaryParserTypeAnalyzerTests
     [InlineData("case", "Pair<Pair<Bad>>", "'Bad' is an error, which has no boundary parser")]
     [InlineData("field", "Pair<Pair<Bad>>", "'Bad' is an error, which has no boundary parser")]
     [InlineData("alias", "Pair<Pair<Bad>>", "'Bad' is an error, which has no boundary parser")]
+    [InlineData("case", "Pair<CalendarDuration>", "'CalendarDuration' is a built-in type, which has no boundary parser")]
+    [InlineData("field", "Pair<CalendarDuration>", "'CalendarDuration' is a built-in type, which has no boundary parser")]
+    [InlineData("alias", "Pair<CalendarDuration>", "'CalendarDuration' is a built-in type, which has no boundary parser")]
     public void TheMessage_NamesTheInnermostArgumentAndItsKind(string position, string type, string reason)
     {
         var (declaration, subject) = position switch
@@ -214,6 +218,41 @@ public class BoundaryParserTypeAnalyzerTests
         Assert.Equal(
             $"{subject} whose boundary parser cannot be generated: the generic type argument {reason}.",
             only.Message);
+    }
+
+    /// <summary>
+    /// An argument that names no type is the binder's TRULIC2001 alone: it
+    /// binds to nothing, so it makes no claim about a parser, as an outer type
+    /// that binds to nothing makes none.
+    /// </summary>
+    [Theory]
+    [InlineData("case", "Pair<Missing>")]
+    [InlineData("field", "Pair<Missing>")]
+    [InlineData("alias", "Pair<Missing>")]
+    [InlineData("case", "Pair<Pair<Missing>>")]
+    [InlineData("field", "List<Pair<Missing>>")]
+    [InlineData("alias", "Map<String, Pair<Missing>>")]
+    public void AnArgumentThatNamesNoType_IsOnlyTheUnresolvedName(string position, string type)
+    {
+        var declaration = position switch
+        {
+            "case" => $"union U({type}, Card)",
+            "field" => $"shape H {{\n  P: {type}\n}}",
+            _ => $"type A: {type}",
+        };
+        var source = "module Test.Missing\n"
+            + "shape Pair<T> {\n  V: T\n}\n"
+            + "shape Card {\n  N: Integer\n}\n"
+            + declaration + "\n";
+        Assert.Empty(Analyze(source));
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)])
+            .Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+
+        var only = Assert.Single(errors);
+        Assert.Equal(DiagnosticCodes.UndefinedType, only.Code);
+        Assert.Contains("'Missing'", only.Message, StringComparison.Ordinal);
     }
 
     /// <summary>

@@ -163,12 +163,15 @@ public static class BoundaryParserTypeAnalyzer
         // so the caller's guard says nothing about it.
         if (string.IsNullOrEmpty(arg.Name)) return new(arg, NoParser);
         if (typeParams.Contains(arg.Name)) return new(arg, "is a type parameter, " + NotComposable);
+        // An argument that binds to nothing is the binder's error; it makes
+        // no claim about a parser.
         var bound = analysis.BindType(arg);
-        if (bound?.Identity is BoundTypeIdentity.BuiltIn)
+        if (bound is null) return null;
+        if (bound.Identity is BoundTypeIdentity.BuiltIn)
             return CodeGen.ParserEmitter.HasScalarParser(arg.Name) ? null
                 : arg.Name is "List" or "Map" or "Option" ? new(arg, "is a container, " + NotComposable)
                 : new(arg, "is a built-in type, which has no boundary parser");
-        var declaration = bound is null ? null : analysis.DeclarationOf(bound);
+        var declaration = analysis.DeclarationOf(bound);
         switch (declaration?.Declaration)
         {
             case TypeAliasDecl or ShapeDecl or EntityDecl or UnionDecl or EnumDecl:

@@ -2977,7 +2977,8 @@ scalar the parser reads, or at a declared shape, entity, union, enum or
 alias whose own arguments follow the same rule: `Pair<Integer>`, an alias
 over it, and `Pair<Pair<Card>>` (`GenericTypeCaseBoundaryGridTests`). The
 message names the innermost argument that has no parser and says why: a
-type parameter, a container, a trait or an error.
+type parameter, a container, a trait, an error, or a built-in type the
+parser does not read.
 
 ## 3.6 Shapes (Domain Records)
 
