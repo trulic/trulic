@@ -129,6 +129,8 @@ public static class BoundaryParserTypeAnalyzer
         if (CodeGen.ParserEmitter.ParserDeclarationOf(bound, analysis.Value) is { } declaration)
         {
             if (declaration.Arity == 0 || type.TypeArgs.Count == 0) return null;
+            // A wrong argument count is TRULIC2019's; no parser claim is made.
+            if (type.TypeArgs.Count != declaration.Arity) return null;
             for (var i = 0; i < type.TypeArgs.Count; i++)
                 if (UnsupportedArg(type.TypeArgs[i], bound.TypeArguments[i], analysis.Value) is { } unsupported)
                     return unsupported;
@@ -157,6 +159,7 @@ public static class BoundaryParserTypeAnalyzer
         if (CodeGen.ParserEmitter.ParserDeclarationOf(bound, analysis) is { } parserDeclaration)
         {
             if (parserDeclaration.Arity == 0 || arg.TypeArgs.Count == 0) return null;
+            if (arg.TypeArgs.Count != parserDeclaration.Arity) return null;
             for (var i = 0; i < arg.TypeArgs.Count; i++)
                 if (UnsupportedArg(arg.TypeArgs[i], bound.TypeArguments[i], analysis) is { } unsupported)
                     return unsupported;

@@ -209,6 +209,35 @@ public class BoundaryParserTypeAnalyzerTests
     }
 
     /// <summary>
+    /// A generic declaration written with the wrong number of type arguments
+    /// is TRULIC2019 alone: the arity error owns it, and the boundary rule
+    /// makes no claim about a parser for a type that does not exist. The
+    /// outer type and a nested argument are both read, at a case and a field.
+    /// </summary>
+    [Theory]
+    [InlineData("case", "Pair<T, T>")]
+    [InlineData("field", "Pair<T, T>")]
+    [InlineData("case", "Pair<Pair<T, T>>")]
+    [InlineData("field", "Pair<Pair<T, T>>")]
+    public void AWrongArgumentCount_IsOnlyTheArityError(string position, string type)
+    {
+        var declaration = position == "case"
+            ? $"union N<T>({type}, Card)"
+            : $"shape H<T> {{\n  P: {type}\n}}";
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(
+            "module Test.Arity\n"
+            + "shape Pair<T> {\n  V: T\n}\n"
+            + "shape Card {\n  N: Integer\n}\n"
+            + declaration + "\n")])
+            .Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+
+        var only = Assert.Single(errors);
+        Assert.Equal(DiagnosticCodes.GenericArityMismatch, only.Code);
+    }
+
+    /// <summary>
     /// An argument that names no type is the binder's TRULIC2001 alone: it
     /// binds to nothing, so it makes no claim about a parser, as an outer type
     /// that binds to nothing makes none.
