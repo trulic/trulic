@@ -42,12 +42,14 @@ internal static class WireFormWriter
 
     /// <summary>
     /// The JSON converters of a shape's or an entity's fields whose type holds
-    /// a map, and the attribute that puts each on its field (#1241). The host
-    /// writes a <c>TrulicMap</c> as an array of <c>{ Key, Value }</c> objects,
-    /// which no parser reads; through its converter such a field is written in
-    /// the form its parser reads, a map as an object keyed by each key's text
-    /// (as the wire form of a union with type cases writes it), and read back
-    /// through that parser.
+    /// a map, an exact number or a time value, and the attribute that puts each
+    /// on its field (#1241). The host writes a <c>TrulicMap</c> as an array of
+    /// <c>{ Key, Value }</c> objects, which no parser reads, and reads a time
+    /// value by its own rule: an <c>Instant</c> without an offset takes the
+    /// machine's, and an ISO 8601 <c>Duration</c> is refused. Through its
+    /// converter such a field is written in the form its parser reads, a map
+    /// as an object keyed by each key's text (as the wire form of a union with
+    /// type cases writes it), and read back through that parser.
     /// </summary>
     /// <remarks>
     /// A generic declaration's converter is generic over the type parameters
@@ -205,6 +207,29 @@ internal static class WireFormWriter
     /// <paramref name="parameter"/>, itself or in a type argument.</summary>
     private static bool Uses(TypeRef type, string parameter) =>
         string.Equals(type.Name, parameter, StringComparison.Ordinal) || type.TypeArgs.Any(t => Uses(t, parameter));
+
+    /// <summary>A scalar written as a JSON string, as its parser reads
+    /// it; null for a scalar that is no string. <c>ExactOptions</c> writes a
+    /// time value of a type parameter in the same text.</summary>
+    internal static string? ScalarText(string scalar, string expr) =>
+        ScalarTexts.TryGetValue(scalar, out var text) ? text(expr) : null;
+
+    /// <summary>Each scalar its parser reads from a JSON string, with the
+    /// text it is written as. A table rather than a <c>switch</c>: a
+    /// string switch compiles to hash and length tests whose
+    /// combinations no input reaches.</summary>
+    private static readonly Dictionary<string, Func<string, string>> ScalarTexts = new(StringComparer.Ordinal)
+    {
+        ["String"] = expr => expr,
+        ["Rational"] = expr => $"{expr}.ToString()",
+        ["Uuid"] = expr => $"{expr}.ToString()",
+        ["Instant"] = expr => $"{expr}.ToUniversalTime().ToString(\"yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'\", {EmittedFrameworkTypeNames.InvariantCulture})",
+        ["LocalDateTime"] = expr => $"{expr}.ToString(\"yyyy-MM-dd'T'HH:mm:ss.FFFFFFF\", {EmittedFrameworkTypeNames.InvariantCulture})",
+        ["Date"] = expr => $"{expr}.ToString(\"yyyy-MM-dd\", {EmittedFrameworkTypeNames.InvariantCulture})",
+        ["Time"] = expr => $"{expr}.ToString(\"HH:mm:ss.FFFFFFF\", {EmittedFrameworkTypeNames.InvariantCulture})",
+        ["Duration"] = expr => $"{expr}.ToString(\"c\", {EmittedFrameworkTypeNames.InvariantCulture})",
+        ["Bytes"] = expr => $"{EmittedFrameworkTypeNames.Convert}.ToBase64String({expr}.ToArray())",
+    };
 
     private static bool NeedsFieldConverter(BoundType type, ModuleAnalysis analysis)
     {
@@ -486,28 +511,6 @@ internal static class WireFormWriter
             // as a host value, as anywhere else).
             return $"{Method(type, key: true)}({expr}, options)";
         }
-
-        /// <summary>A scalar written as a JSON string, as its parser reads
-        /// it; null for a scalar that is no string.</summary>
-        private static string? ScalarText(string scalar, string expr) =>
-            ScalarTexts.TryGetValue(scalar, out var text) ? text(expr) : null;
-
-        /// <summary>Each scalar its parser reads from a JSON string, with the
-        /// text it is written as. A table rather than a <c>switch</c>: a
-        /// string switch compiles to hash and length tests whose
-        /// combinations no input reaches.</summary>
-        private static readonly Dictionary<string, Func<string, string>> ScalarTexts = new(StringComparer.Ordinal)
-        {
-            ["String"] = expr => expr,
-            ["Rational"] = expr => $"{expr}.ToString()",
-            ["Uuid"] = expr => $"{expr}.ToString()",
-            ["Instant"] = expr => $"{expr}.ToUniversalTime().ToString(\"yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'\", {EmittedFrameworkTypeNames.InvariantCulture})",
-            ["LocalDateTime"] = expr => $"{expr}.ToString(\"yyyy-MM-dd'T'HH:mm:ss.FFFFFFF\", {EmittedFrameworkTypeNames.InvariantCulture})",
-            ["Date"] = expr => $"{expr}.ToString(\"yyyy-MM-dd\", {EmittedFrameworkTypeNames.InvariantCulture})",
-            ["Time"] = expr => $"{expr}.ToString(\"HH:mm:ss.FFFFFFF\", {EmittedFrameworkTypeNames.InvariantCulture})",
-            ["Duration"] = expr => $"{expr}.ToString(\"c\", {EmittedFrameworkTypeNames.InvariantCulture})",
-            ["Bytes"] = expr => $"{EmittedFrameworkTypeNames.Convert}.ToBase64String({expr}.ToArray())",
-        };
 
         private void HostForm(StringBuilder sb, string ind, BoundType type) =>
             sb.AppendLine($"{ind}{EmittedFrameworkTypeNames.JsonSerializer}.Serialize<{Render(type)}>(writer, value, {EmittedTypeNames.ParseSupportClass}.ExactOptions(options));");

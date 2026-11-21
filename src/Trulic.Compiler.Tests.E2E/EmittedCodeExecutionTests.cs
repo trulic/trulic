@@ -395,7 +395,12 @@ public class EmittedCodeExecutionTests
         var frozen = (System.Text.Json.JsonSerializerOptions)exactOptions.Invoke(null, [source])!;
         var nested = (System.Text.Json.JsonSerializerOptions)exactOptions.Invoke(null, [frozen])!;
         Assert.Same(frozen, nested);
-        Assert.Equal(4, frozen.Converters.Count);
+        // Four numeric converters, then one per time type the module can name
+        // (no Date or Time here, which netstandard2.0 lacks).
+        Assert.Equal(7, frozen.Converters.Count);
+        Assert.Equal(
+            [typeof(DateTimeOffset), typeof(DateTime), typeof(TimeSpan)],
+            frozen.Converters.Skip(4).Select(converter => converter.Type));
         var numericFactory = Assert.IsAssignableFrom<System.Text.Json.Serialization.JsonConverterFactory>(frozen.Converters[0]);
         var exact = new[] { typeof(sbyte), typeof(byte), typeof(short), typeof(ushort), typeof(int), typeof(uint), typeof(long), typeof(ulong),
             typeof(Int128), typeof(UInt128), typeof(decimal), typeof(System.Numerics.BigInteger), typeof(Rational), typeof(char), typeof(string), typeof(bool) };

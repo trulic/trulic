@@ -1594,6 +1594,11 @@ internal static class GateProvenanceAudit
                 + "are their product less the one sub-cube the class names, and the class says so "
                 + "beside the grid. Nothing enumerates the qualifiers an import binds or the "
                 + "positions that spell a case"),
+            ["TimeTextJsonBoundaryGridTests"] = new(
+                StatedUnowned, "TheGrid_HasEveryCell",
+                "the time-type, position and text axes are hand-kept, and the class names them "
+                + "beside the grid; the expected side is Parse on the same text, and the machine "
+                + "zone is the CI timezone job's axis, not an in-process one"),
             ["GenericTypeCaseBoundaryGridTests"] = new(
                 StatedUnowned, "TheGrid_HasEveryCell",
                 "the payload, union and module axes are hand-kept, and the class says so beside "

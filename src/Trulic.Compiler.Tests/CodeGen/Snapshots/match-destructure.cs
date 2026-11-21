@@ -885,26 +885,6 @@ internal static class __TrulicParseSupport
         value = default; return false;
     }
 
-    private static readonly __ExactDecimal __decimalConverter = new __ExactDecimal();
-    private static readonly __ExactRational __rationalConverter = new __ExactRational();
-    private static readonly __ExactBigInteger __integerConverter = new __ExactBigInteger();
-    private static readonly __UnsupportedNumberFactory __unsupportedNumbers = new __UnsupportedNumberFactory();
-
-    internal static global::System.Text.Json.JsonSerializerOptions ExactOptions(global::System.Text.Json.JsonSerializerOptions options)
-    {
-        if (options.Converters.Count >= 4
-            && global::System.Object.ReferenceEquals(options.Converters[0], __unsupportedNumbers)
-            && global::System.Object.ReferenceEquals(options.Converters[1], __integerConverter)
-            && global::System.Object.ReferenceEquals(options.Converters[2], __rationalConverter)
-            && global::System.Object.ReferenceEquals(options.Converters[3], __decimalConverter)) return options;
-        global::System.Text.Json.JsonSerializerOptions exact = new global::System.Text.Json.JsonSerializerOptions(options);
-        exact.Converters.Insert(0, __decimalConverter);
-        exact.Converters.Insert(0, __rationalConverter);
-        exact.Converters.Insert(0, __integerConverter);
-        exact.Converters.Insert(0, __unsupportedNumbers);
-        return exact;
-    }
-
     private sealed class __ExactDecimal : global::System.Text.Json.Serialization.JsonConverter<decimal>
     {
         private static decimal ParseValue(object? raw)
@@ -1099,6 +1079,58 @@ internal static class __TrulicParseSupport
         "yyyy-MM-dd'T'HH:mm",
         "yyyy-MM-dd HH:mm",
     };
+    private static readonly global::System.Text.Json.Serialization.JsonConverter[] __exactConverters =
+    {
+        new __UnsupportedNumberFactory(),
+        new __ExactBigInteger(),
+        new __ExactRational(),
+        new __ExactDecimal(),
+        new __TimeText<global::System.DateTimeOffset>(static (object? raw, out global::System.DateTimeOffset value) => TryDateTimeOffset(raw, out value, out _),
+            static (global::System.DateTimeOffset value) => value.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'", global::System.Globalization.CultureInfo.InvariantCulture), "not an Instant"),
+        new __TimeText<global::System.DateTime>(static (object? raw, out global::System.DateTime value) => TryDateTime(raw, out value),
+            static (global::System.DateTime value) => value.ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFF", global::System.Globalization.CultureInfo.InvariantCulture), "not a date-time without a zone"),
+        new __TimeText<global::System.TimeSpan>(static (object? raw, out global::System.TimeSpan value) => TryDuration(raw, out value),
+            static (global::System.TimeSpan value) => value.ToString("c", global::System.Globalization.CultureInfo.InvariantCulture), "not a Duration"),
+    };
+
+    internal static global::System.Text.Json.JsonSerializerOptions ExactOptions(global::System.Text.Json.JsonSerializerOptions options)
+    {
+        bool own = options.Converters.Count >= __exactConverters.Length;
+        for (int i = 0; own && i < __exactConverters.Length; i++)
+            own = global::System.Object.ReferenceEquals(options.Converters[i], __exactConverters[i]);
+        if (own) return options;
+        global::System.Text.Json.JsonSerializerOptions exact = new global::System.Text.Json.JsonSerializerOptions(options);
+        for (int i = __exactConverters.Length - 1; i >= 0; i--) exact.Converters.Insert(0, __exactConverters[i]);
+        return exact;
+    }
+
+    private delegate bool __TryText<T>(object? raw, out T value);
+
+    private sealed class __TimeText<T> : global::System.Text.Json.Serialization.JsonConverter<T> where T : struct
+    {
+        private readonly __TryText<T> _read;
+        private readonly global::System.Func<T, string> _text;
+        private readonly string _refusal;
+        internal __TimeText(__TryText<T> read, global::System.Func<T, string> text, string refusal)
+        {
+            _read = read;
+            _text = text;
+            _refusal = refusal;
+        }
+        private T ParseValue(object? raw)
+        {
+            if (_read(raw, out T value)) return value;
+            throw new global::System.Text.Json.JsonException(_refusal);
+        }
+        public override T Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type type, global::System.Text.Json.JsonSerializerOptions options)
+        {
+            using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+            return ParseValue(document.RootElement);
+        }
+        public override void Write(global::System.Text.Json.Utf8JsonWriter writer, T value, global::System.Text.Json.JsonSerializerOptions options) => writer.WriteStringValue(_text(value));
+        public override T ReadAsPropertyName(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type type, global::System.Text.Json.JsonSerializerOptions options) => ParseValue(reader.GetString());
+        public override void WriteAsPropertyName(global::System.Text.Json.Utf8JsonWriter writer, T value, global::System.Text.Json.JsonSerializerOptions options) => writer.WritePropertyName(_text(value));
+    }
     internal static bool TryBytes(object? raw, out global::Trulic.Runtime.TrulicBytes value)
     {
         raw = Unwrap(raw);

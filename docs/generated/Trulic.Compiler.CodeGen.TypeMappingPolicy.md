@@ -130,35 +130,54 @@ Bytes stays orderless although its host wrapper could gain unrelated members.
 
 ### `pure NeedsFieldConverter`(name: `String`, opaque: `Boolean`): `Boolean`
 
-Field types that need Trulic wire handling or exact numeric validation.
+Field types that need Trulic wire handling, exact numeric validation, or
+the boundary text rule of a time type, which the host's own converter
+does not follow (an Instant without an offset, an ISO 8601 Duration).
 
-**Rule:** `opaque || name == "Map" || name == "Rational" || name == "Decimal"`
+**Rule:** cases of `name`
+
+| case | result | shown by |
+|---|---|---|
+| `"Map"` | `true` | ["wire forms", row 1](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/1), ["wire forms", row 12](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/12) |
+| `"Rational"` | `true` | ["wire forms", row 13](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/13), ["wire forms", row 2](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/2) |
+| `"Decimal"` | `true` | ["wire forms", row 14](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/14), ["wire forms", row 3](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/3) |
+| `"Instant"` | `true` | ["wire forms", row 4](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/4) |
+| `"LocalDateTime"` | `true` | ["wire forms", row 5](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/5) |
+| `"Duration"` | `true` | ["wire forms", row 6](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/6) |
+| `"Date"` | `true` | ["wire forms", row 7](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/7) |
+| `"Time"` | `true` | ["wire forms", row 8](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/8) |
+| `_` | `opaque` | ["wire forms", row 10](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/10), ["wire forms", row 11](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/11), ["wire forms", row 15](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/15), ["wire forms", row 16](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/16), ["wire forms", row 17](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/17), ["wire forms", row 9](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/9) |
 
 **Verified behaviors:**
 
 - **wire forms** _[verified]_
-  - `("Map", false)` == true
-  - `("Rational", false)` == true
-  - `("Decimal", false)` == true
-  - `("List", false)` == false
-  - `("String", false)` == false
-  - `("T", false)` == false
-  - `("Map", true)` == true
-  - `("Rational", true)` == true
-  - `("Decimal", true)` == true
-  - `("List", true)` == true
-  - `("String", true)` == true
-  - `("T", true)` == true
+  - <a id="/functions/NeedsFieldConverter/verify/1/row/1"></a>`("Map", false)` == true
+  - <a id="/functions/NeedsFieldConverter/verify/1/row/2"></a>`("Rational", false)` == true
+  - <a id="/functions/NeedsFieldConverter/verify/1/row/3"></a>`("Decimal", false)` == true
+  - <a id="/functions/NeedsFieldConverter/verify/1/row/4"></a>`("Instant", false)` == true
+  - <a id="/functions/NeedsFieldConverter/verify/1/row/5"></a>`("LocalDateTime", false)` == true
+  - <a id="/functions/NeedsFieldConverter/verify/1/row/6"></a>`("Duration", false)` == true
+  - <a id="/functions/NeedsFieldConverter/verify/1/row/7"></a>`("Date", false)` == true
+  - <a id="/functions/NeedsFieldConverter/verify/1/row/8"></a>`("Time", false)` == true
+  - <a id="/functions/NeedsFieldConverter/verify/1/row/9"></a>`("List", false)` == false
+  - <a id="/functions/NeedsFieldConverter/verify/1/row/10"></a>`("String", false)` == false
+  - <a id="/functions/NeedsFieldConverter/verify/1/row/11"></a>`("T", false)` == false
+  - <a id="/functions/NeedsFieldConverter/verify/1/row/12"></a>`("Map", true)` == true
+  - <a id="/functions/NeedsFieldConverter/verify/1/row/13"></a>`("Rational", true)` == true
+  - <a id="/functions/NeedsFieldConverter/verify/1/row/14"></a>`("Decimal", true)` == true
+  - <a id="/functions/NeedsFieldConverter/verify/1/row/15"></a>`("List", true)` == true
+  - <a id="/functions/NeedsFieldConverter/verify/1/row/16"></a>`("String", true)` == true
+  - <a id="/functions/NeedsFieldConverter/verify/1/row/17"></a>`("T", true)` == true
 
-**Evidence:** no decision · CC 1
+**Evidence:** 9 outcomes · 9 by rows · CC 9
 
-**Mutation:** 6 variants · 6 by rows
+**Mutation:** 8 variants · 8 by rows
 
 ## Module evidence
 
-**Evidence:** 30 outcomes · 30 by rows · CC 31
+**Evidence:** 39 outcomes · 39 by rows · CC 39
 
-**Mutation:** 18 variants · 18 by rows
+**Mutation:** 20 variants · 20 by rows
 
 ## Trust
 

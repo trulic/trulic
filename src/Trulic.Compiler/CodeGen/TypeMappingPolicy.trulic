@@ -102,12 +102,19 @@ pure IsOrderable(name: String): Boolean
   };
 }
 
-/// Field types that need Trulic wire handling or exact numeric validation.
+/// Field types that need Trulic wire handling, exact numeric validation, or
+/// the boundary text rule of a time type, which the host's own converter
+/// does not follow (an Instant without an offset, an ISO 8601 Duration).
 pure NeedsFieldConverter(name: String, opaque: Boolean): Boolean
   verify "wire forms" {
     ("Map", false) == true
     ("Rational", false) == true
     ("Decimal", false) == true
+    ("Instant", false) == true
+    ("LocalDateTime", false) == true
+    ("Duration", false) == true
+    ("Date", false) == true
+    ("Time", false) == true
     ("List", false) == false
     ("String", false) == false
     ("T", false) == false
@@ -119,5 +126,15 @@ pure NeedsFieldConverter(name: String, opaque: Boolean): Boolean
     ("T", true) == true
   }
 {
-  return opaque || name == "Map" || name == "Rational" || name == "Decimal";
+  return match name {
+    "Map" => true
+    "Rational" => true
+    "Decimal" => true
+    "Instant" => true
+    "LocalDateTime" => true
+    "Duration" => true
+    "Date" => true
+    "Time" => true
+    _ => opaque
+  };
 }

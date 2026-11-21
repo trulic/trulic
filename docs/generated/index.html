@@ -171,7 +171,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#governance">Tag Governance</a></li>
 </ul>
 <h2>System evidence</h2>
-<p><strong>Evidence:</strong> 813 outcomes · 810 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 815; mutation: 976 variants · 889 by rows · 7 by defect · 52 by analysis · 17 equivalent (Z3) · 11 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 822 outcomes · 819 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 823; mutation: 978 variants · 891 by rows · 7 by defect · 52 by analysis · 17 equivalent (Z3) · 11 equivalent (Sampled)</p>
 </section>
 <section id="m-Examples.AdvancedPatterns" class="page module">
 <h1>Module: Examples.AdvancedPatterns</h1>
@@ -6797,33 +6797,56 @@ Bytes stays orderless although its host wrapper could gain unrelated members.</p
 <div class="decl" id="d-Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter" data-name="needsfieldconverter">
 <p><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/declarations/function/4e656564734669656c64436f6e766572746572"></a></p>
 <h3><code>pure NeedsFieldConverter</code>(name: <code>String</code>, opaque: <code>Boolean</code>): <code>Boolean</code></h3>
-<p>Field types that need Trulic wire handling or exact numeric validation.</p>
-<p><strong>Rule:</strong> <code>opaque || name == "Map" || name == "Rational" || name == "Decimal"</code></p>
+<p>Field types that need Trulic wire handling, exact numeric validation, or
+the boundary text rule of a time type, which the host's own converter
+does not follow (an Instant without an offset, an ISO 8601 Duration).</p>
+<p><strong>Rule:</strong> cases of <code>name</code></p>
+<table>
+<thead>
+<tr><th>case</th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>"Map"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/1">"wire forms", row 1</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/12">"wire forms", row 12</a></td></tr>
+<tr><td><code>"Rational"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/13">"wire forms", row 13</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/2">"wire forms", row 2</a></td></tr>
+<tr><td><code>"Decimal"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/14">"wire forms", row 14</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/3">"wire forms", row 3</a></td></tr>
+<tr><td><code>"Instant"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/4">"wire forms", row 4</a></td></tr>
+<tr><td><code>"LocalDateTime"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/5">"wire forms", row 5</a></td></tr>
+<tr><td><code>"Duration"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/6">"wire forms", row 6</a></td></tr>
+<tr><td><code>"Date"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/7">"wire forms", row 7</a></td></tr>
+<tr><td><code>"Time"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/8">"wire forms", row 8</a></td></tr>
+<tr><td><code>_</code></td><td><code>opaque</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/10">"wire forms", row 10</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/11">"wire forms", row 11</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/15">"wire forms", row 15</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/16">"wire forms", row 16</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/17">"wire forms", row 17</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/9">"wire forms", row 9</a></td></tr>
+</tbody>
+</table>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>wire forms</strong> <em>[verified]</em>
 <ul>
-<li><code>("Map", false)</code> == true</li>
-<li><code>("Rational", false)</code> == true</li>
-<li><code>("Decimal", false)</code> == true</li>
-<li><code>("List", false)</code> == false</li>
-<li><code>("String", false)</code> == false</li>
-<li><code>("T", false)</code> == false</li>
-<li><code>("Map", true)</code> == true</li>
-<li><code>("Rational", true)</code> == true</li>
-<li><code>("Decimal", true)</code> == true</li>
-<li><code>("List", true)</code> == true</li>
-<li><code>("String", true)</code> == true</li>
-<li><code>("T", true)</code> == true</li>
+<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/1"></a><code>("Map", false)</code> == true</li>
+<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/2"></a><code>("Rational", false)</code> == true</li>
+<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/3"></a><code>("Decimal", false)</code> == true</li>
+<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/4"></a><code>("Instant", false)</code> == true</li>
+<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/5"></a><code>("LocalDateTime", false)</code> == true</li>
+<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/6"></a><code>("Duration", false)</code> == true</li>
+<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/7"></a><code>("Date", false)</code> == true</li>
+<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/8"></a><code>("Time", false)</code> == true</li>
+<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/9"></a><code>("List", false)</code> == false</li>
+<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/10"></a><code>("String", false)</code> == false</li>
+<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/11"></a><code>("T", false)</code> == false</li>
+<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/12"></a><code>("Map", true)</code> == true</li>
+<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/13"></a><code>("Rational", true)</code> == true</li>
+<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/14"></a><code>("Decimal", true)</code> == true</li>
+<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/15"></a><code>("List", true)</code> == true</li>
+<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/16"></a><code>("String", true)</code> == true</li>
+<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/17"></a><code>("T", true)</code> == true</li>
 </ul>
 </li>
 </ul>
-<p><strong>Evidence:</strong> no decision · CC 1</p>
-<p><strong>Mutation:</strong> 6 variants · 6 by rows</p>
+<p><strong>Evidence:</strong> 9 outcomes · 9 by rows · CC 9</p>
+<p><strong>Mutation:</strong> 8 variants · 8 by rows</p>
 </div>
 <h2>Module evidence</h2>
-<p><strong>Evidence:</strong> 30 outcomes · 30 by rows · CC 31</p>
-<p><strong>Mutation:</strong> 18 variants · 18 by rows</p>
+<p><strong>Evidence:</strong> 39 outcomes · 39 by rows · CC 39</p>
+<p><strong>Mutation:</strong> 20 variants · 20 by rows</p>
 <h2>Trust</h2>
 <p>No trust entries.</p>
 </section>

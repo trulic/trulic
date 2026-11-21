@@ -892,8 +892,87 @@ public static class ParserEmitter
     /// </summary>
     public static string EmitSupportClass(bool includeDateAndTime) =>
         includeDateAndTime
-            ? SupportClassBody + DateTimeOnlySupport + SupportClassTail
-            : SupportClassBody + SupportClassTail;
+            ? SupportClassBody + ExactOptionsMembers(includeDateAndTime) + DateTimeOnlySupport + SupportClassTail
+            : SupportClassBody + ExactOptionsMembers(includeDateAndTime) + SupportClassTail;
+
+    /// <summary>
+    /// <c>ExactOptions</c>: the host's options with the converters that read
+    /// a value as <c>Parse</c> reads it put first. A number is read exactly,
+    /// and a time value by its boundary text rule (an <c>Instant</c> only with
+    /// an offset, a <c>Duration</c> in ISO 8601 or .NET text), where the host's
+    /// own converter takes the machine's offset or refuses the ISO text. A
+    /// value of a type parameter is read and written through these options.
+    /// </summary>
+    private static string ExactOptionsMembers(bool includeDateAndTime)
+    {
+        var times = new List<(string Scalar, string Host, string Read, string Refusal)>
+        {
+            ("Instant", EmittedFrameworkTypeNames.DateTimeOffset, "TryDateTimeOffset(raw, out value, out _)", "not an Instant"),
+            ("LocalDateTime", EmittedFrameworkTypeNames.DateTime, "TryDateTime(raw, out value)", "not a date-time without a zone"),
+            ("Duration", EmittedFrameworkTypeNames.TimeSpan, "TryDuration(raw, out value)", "not a Duration"),
+        };
+        if (includeDateAndTime)
+        {
+            times.Add(("Date", EmittedFrameworkTypeNames.DateOnly, "TryDateOnly(raw, out value)", "not a Date"));
+            times.Add(("Time", EmittedFrameworkTypeNames.TimeOnly, "TryTimeOnly(raw, out value)", "not a Time"));
+        }
+        var converters = new StringBuilder();
+        foreach (var (scalar, host, read, refusal) in times)
+        {
+            converters.AppendLine($"        new __TimeText<{host}>(static (object? raw, out {host} value) => {read},");
+            converters.AppendLine($"            static ({host} value) => {WireFormWriter.ScalarText(scalar, "value")}, {Quote(refusal)}),");
+        }
+        return $$"""
+                private static readonly global::System.Text.Json.Serialization.JsonConverter[] __exactConverters =
+                {
+                    new __UnsupportedNumberFactory(),
+                    new __ExactBigInteger(),
+                    new __ExactRational(),
+                    new __ExactDecimal(),
+            {{converters.ToString().TrimEnd()}}
+                };
+
+                internal static global::System.Text.Json.JsonSerializerOptions ExactOptions(global::System.Text.Json.JsonSerializerOptions options)
+                {
+                    bool own = options.Converters.Count >= __exactConverters.Length;
+                    for (int i = 0; own && i < __exactConverters.Length; i++)
+                        own = global::System.Object.ReferenceEquals(options.Converters[i], __exactConverters[i]);
+                    if (own) return options;
+                    global::System.Text.Json.JsonSerializerOptions exact = new global::System.Text.Json.JsonSerializerOptions(options);
+                    for (int i = __exactConverters.Length - 1; i >= 0; i--) exact.Converters.Insert(0, __exactConverters[i]);
+                    return exact;
+                }
+
+                private delegate bool __TryText<T>(object? raw, out T value);
+
+                private sealed class __TimeText<T> : global::System.Text.Json.Serialization.JsonConverter<T> where T : struct
+                {
+                    private readonly __TryText<T> _read;
+                    private readonly {{EmittedFrameworkTypeNames.Func}}<T, string> _text;
+                    private readonly string _refusal;
+                    internal __TimeText(__TryText<T> read, {{EmittedFrameworkTypeNames.Func}}<T, string> text, string refusal)
+                    {
+                        _read = read;
+                        _text = text;
+                        _refusal = refusal;
+                    }
+                    private T ParseValue(object? raw)
+                    {
+                        if (_read(raw, out T value)) return value;
+                        throw new global::System.Text.Json.JsonException(_refusal);
+                    }
+                    public override T Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type type, global::System.Text.Json.JsonSerializerOptions options)
+                    {
+                        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+                        return ParseValue(document.RootElement);
+                    }
+                    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, T value, global::System.Text.Json.JsonSerializerOptions options) => writer.WriteStringValue(_text(value));
+                    public override T ReadAsPropertyName(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type type, global::System.Text.Json.JsonSerializerOptions options) => ParseValue(reader.GetString());
+                    public override void WriteAsPropertyName(global::System.Text.Json.Utf8JsonWriter writer, T value, global::System.Text.Json.JsonSerializerOptions options) => writer.WritePropertyName(_text(value));
+                }
+
+            """;
+    }
 
     // -------------------------------------------------------------------------
     // Helpers
@@ -1286,26 +1365,6 @@ public static class ParserEmitter
                     catch (global::System.OverflowException) { }
                 }
                 value = default; return false;
-            }
-
-            private static readonly __ExactDecimal __decimalConverter = new __ExactDecimal();
-            private static readonly __ExactRational __rationalConverter = new __ExactRational();
-            private static readonly __ExactBigInteger __integerConverter = new __ExactBigInteger();
-            private static readonly __UnsupportedNumberFactory __unsupportedNumbers = new __UnsupportedNumberFactory();
-
-            internal static global::System.Text.Json.JsonSerializerOptions ExactOptions(global::System.Text.Json.JsonSerializerOptions options)
-            {
-                if (options.Converters.Count >= 4
-                    && global::System.Object.ReferenceEquals(options.Converters[0], __unsupportedNumbers)
-                    && global::System.Object.ReferenceEquals(options.Converters[1], __integerConverter)
-                    && global::System.Object.ReferenceEquals(options.Converters[2], __rationalConverter)
-                    && global::System.Object.ReferenceEquals(options.Converters[3], __decimalConverter)) return options;
-                global::System.Text.Json.JsonSerializerOptions exact = new global::System.Text.Json.JsonSerializerOptions(options);
-                exact.Converters.Insert(0, __decimalConverter);
-                exact.Converters.Insert(0, __rationalConverter);
-                exact.Converters.Insert(0, __integerConverter);
-                exact.Converters.Insert(0, __unsupportedNumbers);
-                return exact;
             }
 
             private sealed class __ExactDecimal : global::System.Text.Json.Serialization.JsonConverter<decimal>

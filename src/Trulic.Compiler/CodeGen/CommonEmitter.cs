@@ -956,9 +956,13 @@ public static class CommonEmitter
     /// constructor's value, and <c>with { At = … }</c> assigns the accessor
     /// directly. A field <paramref name="hides"/> answers true for is
     /// declared <c>new</c>, as it hides an inherited member of its name.
+    /// The property carries the field's <c>[property: …]</c> attributes
+    /// (<paramref name="attributes"/>), which the positional parameter
+    /// cannot: the compiler drops them there once the property is declared.
     /// </summary>
     public static void EmitInstantNormalization(
-        StringBuilder sb, IReadOnlyList<FieldDecl> fields, string indent = "    ", Func<string, bool>? hides = null)
+        StringBuilder sb, IReadOnlyList<FieldDecl> fields, string indent = "    ", Func<string, bool>? hides = null,
+        Func<FieldDecl, string>? attributes = null)
     {
         if (sb is null) throw new ArgumentNullException(nameof(sb));
         if (fields is null) throw new ArgumentNullException(nameof(fields));
@@ -973,10 +977,23 @@ public static class CommonEmitter
             var fromValue = NormalizeInstantExpr(field.Type, "value")!;
             sb.AppendLine($"{indent}private readonly {csType} {backing} = {fromParameter};");
             sb.AppendLine(
-                $"{indent}public {(hides?.Invoke(field.Name) == true ? "new " : "")}{csType} {field.Name} {{ get => {backing}; "
+                $"{indent}{attributes?.Invoke(field)}public {(hides?.Invoke(field.Name) == true ? "new " : "")}{csType} {field.Name} {{ get => {backing}; "
                 + $"init => {backing} = {fromValue}; }}");
             sb.AppendLine();
         }
+    }
+
+    /// <summary>
+    /// The <c>[property: …]</c> attributes a record's positional parameter
+    /// carries for <paramref name="field"/>: none for a field that carries an
+    /// instant, whose declared property carries them
+    /// (<see cref="EmitInstantNormalization"/>).
+    /// </summary>
+    public static string PositionalPropertyAttributes(FieldDecl field, Func<FieldDecl, string> attributes)
+    {
+        if (field is null) throw new ArgumentNullException(nameof(field));
+        if (attributes is null) throw new ArgumentNullException(nameof(attributes));
+        return NormalizeInstantExpr(field.Type, field.Name) is null ? attributes(field) : "";
     }
 
     /// <summary>

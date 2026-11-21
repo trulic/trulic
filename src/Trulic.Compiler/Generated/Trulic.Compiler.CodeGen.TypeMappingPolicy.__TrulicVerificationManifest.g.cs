@@ -1098,10 +1098,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "NeedsFieldConverter_wire_forms_Case1",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 108,
+            Line: 110,
             Column: 5,
             Block: "wire forms",
-            LogicHash: 5783210687333876581UL,
+            LogicHash: 8119954101269395961UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1128,10 +1128,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "NeedsFieldConverter_wire_forms_Case2",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 109,
+            Line: 111,
             Column: 5,
             Block: "wire forms",
-            LogicHash: 5783210687333876581UL,
+            LogicHash: 8119954101269395961UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1158,10 +1158,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "NeedsFieldConverter_wire_forms_Case3",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 110,
+            Line: 112,
             Column: 5,
             Block: "wire forms",
-            LogicHash: 5783210687333876581UL,
+            LogicHash: 8119954101269395961UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1188,10 +1188,160 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "NeedsFieldConverter_wire_forms_Case4",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 111,
+            Line: 113,
             Column: 5,
             Block: "wire forms",
-            LogicHash: 5783210687333876581UL,
+            LogicHash: 8119954101269395961UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsFieldConverter("Instant", false));
+                    bool __actual = __result;
+                    bool __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "NeedsFieldConverter_wire_forms_Case5",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 114,
+            Column: 5,
+            Block: "wire forms",
+            LogicHash: 8119954101269395961UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsFieldConverter("LocalDateTime", false));
+                    bool __actual = __result;
+                    bool __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "NeedsFieldConverter_wire_forms_Case6",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 115,
+            Column: 5,
+            Block: "wire forms",
+            LogicHash: 8119954101269395961UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsFieldConverter("Duration", false));
+                    bool __actual = __result;
+                    bool __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "NeedsFieldConverter_wire_forms_Case7",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 116,
+            Column: 5,
+            Block: "wire forms",
+            LogicHash: 8119954101269395961UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsFieldConverter("Date", false));
+                    bool __actual = __result;
+                    bool __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "NeedsFieldConverter_wire_forms_Case8",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 117,
+            Column: 5,
+            Block: "wire forms",
+            LogicHash: 8119954101269395961UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsFieldConverter("Time", false));
+                    bool __actual = __result;
+                    bool __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "NeedsFieldConverter_wire_forms_Case9",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 118,
+            Column: 5,
+            Block: "wire forms",
+            LogicHash: 8119954101269395961UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1216,12 +1366,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "NeedsFieldConverter_wire_forms_Case5",
+            Name: "NeedsFieldConverter_wire_forms_Case10",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 112,
+            Line: 119,
             Column: 5,
             Block: "wire forms",
-            LogicHash: 5783210687333876581UL,
+            LogicHash: 8119954101269395961UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1246,12 +1396,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "NeedsFieldConverter_wire_forms_Case6",
+            Name: "NeedsFieldConverter_wire_forms_Case11",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 113,
+            Line: 120,
             Column: 5,
             Block: "wire forms",
-            LogicHash: 5783210687333876581UL,
+            LogicHash: 8119954101269395961UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1276,12 +1426,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "NeedsFieldConverter_wire_forms_Case7",
+            Name: "NeedsFieldConverter_wire_forms_Case12",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 114,
+            Line: 121,
             Column: 5,
             Block: "wire forms",
-            LogicHash: 5783210687333876581UL,
+            LogicHash: 8119954101269395961UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1306,12 +1456,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "NeedsFieldConverter_wire_forms_Case8",
+            Name: "NeedsFieldConverter_wire_forms_Case13",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 115,
+            Line: 122,
             Column: 5,
             Block: "wire forms",
-            LogicHash: 5783210687333876581UL,
+            LogicHash: 8119954101269395961UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1336,12 +1486,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "NeedsFieldConverter_wire_forms_Case9",
+            Name: "NeedsFieldConverter_wire_forms_Case14",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 116,
+            Line: 123,
             Column: 5,
             Block: "wire forms",
-            LogicHash: 5783210687333876581UL,
+            LogicHash: 8119954101269395961UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1366,12 +1516,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "NeedsFieldConverter_wire_forms_Case10",
+            Name: "NeedsFieldConverter_wire_forms_Case15",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 117,
+            Line: 124,
             Column: 5,
             Block: "wire forms",
-            LogicHash: 5783210687333876581UL,
+            LogicHash: 8119954101269395961UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1396,12 +1546,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "NeedsFieldConverter_wire_forms_Case11",
+            Name: "NeedsFieldConverter_wire_forms_Case16",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 118,
+            Line: 125,
             Column: 5,
             Block: "wire forms",
-            LogicHash: 5783210687333876581UL,
+            LogicHash: 8119954101269395961UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1426,12 +1576,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "NeedsFieldConverter_wire_forms_Case12",
+            Name: "NeedsFieldConverter_wire_forms_Case17",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 119,
+            Line: 126,
             Column: 5,
             Block: "wire forms",
-            LogicHash: 5783210687333876581UL,
+            LogicHash: 8119954101269395961UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);

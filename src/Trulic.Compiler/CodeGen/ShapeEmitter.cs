@@ -74,16 +74,14 @@ public static class ShapeEmitter
         string? SubstituteTypeParameter(string source) =>
             GenericParameterEmission.Substitute(genericParameterNames, source);
 
-        // Record parameters; a field whose type holds a map is written and
-        // read in the form its parser reads (#1241).
+        // Record parameters; a field whose type holds a map, a number or a
+        // time value is written and read in the form its parser reads.
         var converters = WireFormWriter.FieldConverters(name, decl.TypeParams, decl.Fields, parserRegistry);
+        string PropertyAttributes(FieldDecl f) => CommonEmitter.EmitFieldTagAttributes(f.Tags, tagDecls)
+            + (converters.Attributes.TryGetValue(f.Name, out var converter) ? converter : "");
         var paramList = string.Join(",\n    ",
             decl.Fields.Select(f =>
-            {
-                var tagAttrs = CommonEmitter.EmitFieldTagAttributes(f.Tags, tagDecls)
-                    + (converters.Attributes.TryGetValue(f.Name, out var converter) ? converter : "");
-                return $"{tagAttrs}{CommonEmitter.ResolveType(f.Type, context, SubstituteTypeParameter)} {f.Name}";
-            }));
+                $"{CommonEmitter.PositionalPropertyAttributes(f, PropertyAttributes)}{CommonEmitter.ResolveType(f.Type, context, SubstituteTypeParameter)} {f.Name}"));
 
         // Base types (traits)
         var baseTypes = decl.TraitImpls.Select(t => CommonEmitter.ResolveType(t, context)).ToList();
@@ -100,7 +98,7 @@ public static class ShapeEmitter
         sb.AppendLine($"    {paramList}){baseClause}");
         sb.AppendLine("{");
 
-        CommonEmitter.EmitInstantNormalization(sb, decl.Fields);
+        CommonEmitter.EmitInstantNormalization(sb, decl.Fields, attributes: PropertyAttributes);
 
         var fieldNames = decl.Fields.Select(f => f.Name).ToList();
         var members = decl.Fields
