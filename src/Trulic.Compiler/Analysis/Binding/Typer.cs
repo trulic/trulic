@@ -4782,10 +4782,24 @@ internal sealed partial class Typer
         {
             IdentifierExpr { Name: "Some" } => new Symbol.BuiltIn("Some"),
             IdentifierExpr id => VariantOf(id.Name, subject) ?? DeclarationNamed(id.Name),
-            QualifiedIdentifierExpr path => Spelled(path, OwnerQualifiedVariant(path.Parts, subject)
-                ?? SlotVariant(path.Parts, subject) ?? ResolvePath(path.Parts, ImmutableDictionary<string, Symbol>.Empty, null)),
+            QualifiedIdentifierExpr path => AtSubjectInstance(Spelled(path, OwnerQualifiedVariant(path.Parts, subject)
+                ?? SlotVariant(path.Parts, subject) ?? ResolvePath(path.Parts, ImmutableDictionary<string, Symbol>.Empty, null)), subject),
             _ => null,
         };
+
+    /// <summary>A pattern's case of the subject's generic union, read at the
+    /// subject's instance, as <see cref="SlotVariant"/> reads a two-part one:
+    /// <c>L.Box.Held(v)</c> over a <c>Box&lt;String&gt;</c> binds <c>v</c> as a
+    /// <c>String</c>, never as the declaration's open <c>T</c>. A case of any
+    /// other union, or one already at an instance, is returned as it is.</summary>
+    private Symbol? AtSubjectInstance(Symbol? symbol, BoundType? subject) =>
+        symbol is Symbol.Variant { Owner.TypeArguments.Count: 0 } variant
+        && subject is not null
+        && _analysis.ResolveBaseType(subject)?.Base is { TypeArguments.Count: > 0 } instance
+        && _analysis.GenericUnionOf(instance) is not null
+        && instance.Identity == (_analysis.ResolveBaseType(variant.Owner)?.Base ?? variant.Owner).Identity
+            ? new Symbol.Variant(instance, variant.Name)
+            : symbol;
 
     /// <summary>The owner-qualified spelling <c>Owner.Variants.Variant</c>
     /// the name rewrite writes: the variant of <c>Owner</c>.</summary>

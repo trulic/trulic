@@ -1756,10 +1756,13 @@ public sealed partial class TypeChecker
     /// though the union itself was reached from a value.</summary>
     private VariantDomain? ResolveValueOwner(string ownerName, out ModuleDecl? declaringModule)
     {
-        var domain = ownerName.IndexOf('.') >= 0
-                     && _activeAnalysis is { } analysis
-                     && analysis.ConstructType(TypeRef.Simple(ownerName)) is { } qualified
-            ? analysis.VariantDomainOf(qualified, analysis.VariantInjectionScope())
+        // A dotted owner whose qualifier and owner resolve to no pair names
+        // nothing: its last segment is never read alone, where a local
+        // namesake would answer (`Q.Status` with an undefined `Q`).
+        var domain = ownerName.IndexOf('.') >= 0 && _activeAnalysis is { } analysis
+            ? analysis.ConstructType(TypeRef.Simple(ownerName)) is { } qualified
+                ? analysis.VariantDomainOf(qualified, analysis.VariantInjectionScope())
+                : null
             : ResolveUnionEntry(ownerName[(ownerName.LastIndexOf('.') + 1)..], _currentModule);
         declaringModule = domain?.DeclaringModule is { } moduleName
             ? ModuleNamed(moduleName)

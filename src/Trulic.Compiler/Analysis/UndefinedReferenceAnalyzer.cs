@@ -1437,11 +1437,18 @@ public static class UndefinedReferenceAnalyzer
         var bound = variant is not null
             ? context.Analysis!.ResolveBaseType(variant.Owner)?.Base.Identity as BoundTypeIdentity.Declared
             : null;
+        var caseName = parts[^1];
+        // With no bound case, the alias is a remedy only where the union it
+        // renames declares the case: `LStatus.Count` names nothing either.
         var renaming = bound is not null
             ? aliases.Where(alias => string.Equals(bound.Name, head, StringComparison.Ordinal)
                                      && string.Equals(alias.Module, bound.ModuleName, StringComparison.Ordinal)).ToList()
-            : aliases.Select(alias => alias.Module).Distinct().Count() == 1 ? aliases : [];
-        var caseName = parts[^1];
+            : aliases.Select(alias => alias.Module).Distinct().Count() == 1
+              && VariantDomains.DomainThroughAliases(
+                  aliases[0].Alias, context.Symbols, context.ModuleLookup, context.Module.Name, out _)
+                  ?.Declares(caseName) == true
+                ? aliases
+                : [];
         var path = string.Join(".", parts);
         context.Diagnostics.Add(new Diagnostic(
             DiagnosticCodes.UndefinedSymbol,

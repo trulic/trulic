@@ -448,6 +448,72 @@ public class QualifiedCaseNamesakeGridTests
         Assert.Equal(errors, Errors(Library, app));
     }
 
+    private const string GenericBox = """
+
+        /// A box.
+        union Box<T> {
+          Held(V: T)
+          Nothing
+        }
+
+        /// Boxes a text.
+        pure MakeBox(s: String): Box<String>
+          verify "boxes" {
+            ("a") == Box.Held("a")
+            ("") == Box.Nothing
+          }
+        {
+          if (s == "") {
+            return Box.Nothing;
+          }
+          return Box.Held(s);
+        }
+        """;
+
+    /// <summary>A module-qualified arm over an instance of a generic library
+    /// union reads its payload at the subject's type arguments, beside a local
+    /// namesake and without one: each program compiles and runs.</summary>
+    [Theory]
+    [InlineData("L.Box.Held(v) => v", true)]
+    [InlineData("L.Box.Held(v) => v", false)]
+    [InlineData("L.Box.Held { V: v } => v", true)]
+    [InlineData("L.Box.Held { V: v } => v", false)]
+    public void AQualifiedArmOverAGenericUnion_ReadsThePayloadAtTheSubjectsArguments(string arm, bool namesake)
+    {
+        var local = namesake ? "/// A local box.\nunion Box {\n  Held(V: Integer)\n  Nothing\n}\n\n" : "";
+        var app = $"module Gq.App\n\nimport Gq.Lib as L {{ MakeBox }}\n\n{local}"
+            + Host($"return match MakeBox(s) {{\n    {arm}\n    L.Box.Nothing => \"-\"\n  }};") + "\n";
+        Assert.Equal("run 12", Outcome(app, Library + GenericBox));
+    }
+
+    /// <summary>The hidden-base remedy names the alias only where the union it
+    /// renames declares the case; else the case is refused with the generic
+    /// text, since the alias names no such case either.</summary>
+    [Fact]
+    public void AHiddenBaseRemedy_NamesNoCaseTheUnionLacks()
+    {
+        var app = "module Gq.App\n\nimport Gq.Lib as L { LStatus, Get }\n\n"
+            + Host("let x = Status.Count;\n  return s;", "\"\"") + "\n";
+        Assert.Equal(
+            ["TRULIC2002@12: Qualified name 'Status.Count' is not defined: 'Status' names no binding, field, type, "
+             + "function, variant, or import visible here"],
+            Errors(Library, app));
+    }
+
+    /// <summary>A case value whose module qualifier resolves to nothing names
+    /// no owner, so a local namesake of its owner segment never answers: only
+    /// the undefined qualifier is reported.</summary>
+    [Fact]
+    public void AnUnresolvedQualifier_LeavesALocalNamesakeOut()
+    {
+        var app = "module Gq.App\n\nimport Gq.Lib as L { Get }\n\n/// A local status.\nunion Status {\n  Full(N: Integer)\n  Empty\n}\n\n"
+            + Host("return Get(Q.Status.Full(1));", "\"\"") + "\n";
+        Assert.Equal(
+            ["TRULIC2002@18: Qualified name 'Q.Status.Full' is not defined: 'Q' names no binding, field, type, "
+             + "function, variant, or import; did you mean 's'?"],
+            Errors(Library, app));
+    }
+
     private static List<string> Errors(params string[] sources) =>
         [.. SemanticAnalyzer.Analyze([.. sources.Select(TrulicParser.Parse)]).Diagnostics
             .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
