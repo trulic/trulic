@@ -92,6 +92,56 @@ public class IntentInferenceWorkTests
         Assert.Equal(["Read"], inferred.Keys);
     }
 
+    /// <summary>
+    /// A project pass answers each module once, however many consumers ask
+    /// and however deep the import chain (#1374). Each `InferEmits` call
+    /// recomputed its whole import closure, so asking every module of a chain
+    /// of N computed N(N+1)/2 answers, and each built an analysis. A second
+    /// pass over the same modules reuses every answer; a pass over an edited
+    /// module recomputes that module and the modules that import it.
+    /// </summary>
+    [Fact]
+    public void AProjectPass_AnswersEachModuleOnce()
+    {
+        const int Depth = 12;
+        var modules = new List<ModuleDecl>
+        {
+            TrulicParser.Parse("""
+                module Chain.M0
+                union State { Ready }
+                pure F0(): Integer { emit State.Ready; return 1; }
+                """),
+        };
+        for (var i = 1; i < Depth; i++)
+        {
+            modules.Add(TrulicParser.Parse($$"""
+                module Chain.M{{i}}
+                import Chain.M{{i - 1}}
+                pure F{{i}}(): Integer { return F{{i - 1}}(); }
+                """));
+        }
+
+        int Pass(IReadOnlyList<ModuleDecl> project)
+        {
+            var lookup = UfcsRewriter.BuildModuleLookup(project);
+            var before = IntentInferrer.ComputedAnswers;
+            foreach (var module in project)
+                Assert.True(IntentInferrer.InferEmits(module, project, lookup).ContainsKey(module.Name.Replace("Chain.M", "F")));
+            return IntentInferrer.ComputedAnswers - before;
+        }
+
+        Assert.Equal(Depth, Pass(modules));
+        Assert.Equal(0, Pass(modules));
+
+        var edited = modules.ToList();
+        edited[Depth - 3] = TrulicParser.Parse($$"""
+            module Chain.M{{Depth - 3}}
+            import Chain.M{{Depth - 4}}
+            pure F{{Depth - 3}}(): Integer { return F{{Depth - 4}}() + 1; }
+            """);
+        Assert.Equal(3, Pass(edited));
+    }
+
     [Theory]
     [InlineData("union State { Ready }", "State")]
     [InlineData("", "Missing")]

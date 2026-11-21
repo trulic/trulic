@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 
@@ -112,10 +113,14 @@ public static class IntentInferrer
     /// <para>
     /// The fixed point spans modules: an imported function emits when its own
     /// module's answer marks it, so a caller of an imported function that
-    /// emits only through its calls emits too (§7.4, #1374). Each module's
-    /// answer is computed once within one outermost call, and a module already
+    /// emits only through its calls emits too (§7.4, #1374). A module already
     /// being answered (an import cycle, itself an error) contributes only its
     /// functions that emit directly.
+    /// </para>
+    /// <para>
+    /// A module's answer is kept with the modules it read (<see cref="InputsOf"/>),
+    /// so every consumer of one project pass reuses it, and a pass whose inputs
+    /// differ (an edit makes a new module) computes it again (#1374).
     /// </para>
     /// </summary>
     public static IReadOnlyDictionary<string, string> InferEmits(
@@ -128,16 +133,115 @@ public static class IntentInferrer
         try
         {
             if (_answered.TryGetValue(module, out var known))
-                return known ?? new Dictionary<string, string>();
+            {
+                if (known is not null)
+                    return known;
+                _cycles++;
+                return new Dictionary<string, string>();
+            }
+            var inputs = InputsOf(module, allModules, moduleLookup);
+            if (inputs is not null && Answers.GetValue(module, static _ => new KeptAnswers()).Find(inputs) is { } kept)
+            {
+                _answered[module] = kept;
+                return kept;
+            }
             _answered[module] = null;
+            var cyclesBefore = _cycles;
             var answer = InferEmitsCore(module, allModules, moduleLookup);
             _answered[module] = answer;
+            // An answer that read a module still being answered is partial.
+            if (inputs is not null && _cycles == cyclesBefore)
+                Answers.GetValue(module, static _ => new KeptAnswers()).Keep(inputs, answer);
             return answer;
         }
         finally
         {
             if (outermost)
+            {
                 _answered = null;
+                _cycles = 0;
+            }
+        }
+    }
+
+    /// <summary>How often the outermost call met a module being answered.</summary>
+    [ThreadStatic]
+    private static int _cycles;
+
+    /// <summary>The answers kept for each module, with the inputs each read.</summary>
+    private static readonly ConditionalWeakTable<ModuleDecl, KeptAnswers> Answers = new();
+
+    /// <summary>
+    /// The modules <paramref name="module"/>'s answer reads, by reference and
+    /// in name order: the module, every module its imports reach through
+    /// <paramref name="moduleLookup"/>, and every module that declares an
+    /// extern function, which may add a case to an error the module sees
+    /// (<see cref="ExternContracts.InjectedErrors"/>). Null where no lookup
+    /// names the modules, which keeps nothing.
+    /// </summary>
+    private static KeyValuePair<string, ModuleDecl>[]? InputsOf(
+        ModuleDecl module,
+        IReadOnlyList<ModuleDecl>? allModules,
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
+    {
+        if (moduleLookup is null)
+            return allModules is null ? [new KeyValuePair<string, ModuleDecl>(module.Name, module)] : null;
+        var read = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal) { [module.Name] = module };
+        var pending = new Queue<ModuleDecl>();
+        pending.Enqueue(module);
+        while (pending.Count > 0)
+            foreach (var import in pending.Dequeue().Imports)
+                if (!read.ContainsKey(import.ModulePath)
+                    && moduleLookup.TryGetValue(import.ModulePath, out var imported))
+                {
+                    read[import.ModulePath] = imported;
+                    pending.Enqueue(imported);
+                }
+        foreach (var entry in moduleLookup)
+            if (!read.ContainsKey(entry.Key)
+                && entry.Value.Declarations.Any(declaration => declaration is FunctionDecl { Kind: FunctionKind.Extern }))
+                read[entry.Key] = entry.Value;
+        return [.. read.OrderBy(entry => entry.Key, StringComparer.Ordinal)];
+    }
+
+    /// <summary>The last answers of one module, each with the inputs it read,
+    /// the most recently used first.</summary>
+    private sealed class KeptAnswers
+    {
+        private const int Kept = 8;
+        private readonly List<(KeyValuePair<string, ModuleDecl>[] Inputs, IReadOnlyDictionary<string, string> Answer)> _entries = [];
+
+        public IReadOnlyDictionary<string, string>? Find(KeyValuePair<string, ModuleDecl>[] inputs)
+        {
+            lock (_entries)
+            {
+                var at = _entries.FindIndex(entry => Same(entry.Inputs, inputs));
+                if (at < 0) return null;
+                var hit = _entries[at];
+                _entries.RemoveAt(at);
+                _entries.Insert(0, hit);
+                return hit.Answer;
+            }
+        }
+
+        public void Keep(KeyValuePair<string, ModuleDecl>[] inputs, IReadOnlyDictionary<string, string> answer)
+        {
+            lock (_entries)
+            {
+                if (_entries.Exists(entry => Same(entry.Inputs, inputs))) return;
+                _entries.Insert(0, (inputs, answer));
+                if (_entries.Count > Kept) _entries.RemoveAt(_entries.Count - 1);
+            }
+        }
+
+        private static bool Same(KeyValuePair<string, ModuleDecl>[] left, KeyValuePair<string, ModuleDecl>[] right)
+        {
+            if (left.Length != right.Length) return false;
+            for (var i = 0; i < left.Length; i++)
+                if (!string.Equals(left[i].Key, right[i].Key, StringComparison.Ordinal)
+                    || !ReferenceEquals(left[i].Value, right[i].Value))
+                    return false;
+            return true;
         }
     }
 
@@ -155,11 +259,17 @@ public static class IntentInferrer
         public int GetHashCode(ModuleDecl obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
     }
 
+    /// <summary>How many times this thread computed a module's answer: the
+    /// work counter <c>IntentInferenceWorkTests</c> reads.</summary>
+    [ThreadStatic]
+    internal static int ComputedAnswers;
+
     private static Dictionary<string, string> InferEmitsCore(
         ModuleDecl module,
         IReadOnlyList<ModuleDecl>? allModules,
         IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
     {
+        ComputedAnswers++;
         var functions = module.Declarations.OfType<FunctionDecl>().ToList();
 
         // The callee index is keyed by SIMPLE NAME, so its scope decides which
