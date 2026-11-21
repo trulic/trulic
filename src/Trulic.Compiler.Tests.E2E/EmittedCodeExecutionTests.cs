@@ -399,7 +399,7 @@ public class EmittedCodeExecutionTests
         // (no Date or Time here, which netstandard2.0 lacks).
         Assert.Equal(7, frozen.Converters.Count);
         Assert.Equal(
-            [typeof(DateTimeOffset), typeof(DateTime), typeof(TimeSpan)],
+            [typeof(DateTimeOffset), typeof(System.DateTime), typeof(TimeSpan)],
             frozen.Converters.Skip(4).Select(converter => converter.Type));
         var numericFactory = Assert.IsAssignableFrom<System.Text.Json.Serialization.JsonConverterFactory>(frozen.Converters[0]);
         var exact = new[] { typeof(sbyte), typeof(byte), typeof(short), typeof(ushort), typeof(int), typeof(uint), typeof(long), typeof(ulong),

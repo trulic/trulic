@@ -35,7 +35,7 @@ public class TimeTextJsonBoundaryGridTests
     internal static readonly (string Name, Type Host)[] Types =
     [
         ("Instant", typeof(DateTimeOffset)),
-        ("LocalDateTime", typeof(DateTime)),
+        ("LocalDateTime", typeof(System.DateTime)),
         ("Duration", typeof(TimeSpan)),
         ("Date", typeof(DateOnly)),
         ("Time", typeof(TimeOnly)),
@@ -290,7 +290,7 @@ public class TimeTextJsonBoundaryGridTests
     private static string? Render(object? value) => value switch
     {
         DateTimeOffset instant => instant.ToString("O", CultureInfo.InvariantCulture),
-        DateTime local => local.Kind == DateTimeKind.Unspecified
+        System.DateTime local => local.Kind == DateTimeKind.Unspecified
             ? local.ToString("O", CultureInfo.InvariantCulture)
             : $"{local.ToString("O", CultureInfo.InvariantCulture)} ({local.Kind})",
         TimeSpan span => span.ToString("c", CultureInfo.InvariantCulture),
