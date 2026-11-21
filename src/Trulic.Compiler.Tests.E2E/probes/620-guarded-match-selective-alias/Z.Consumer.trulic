@@ -25,7 +25,7 @@ import A.Lib { SA }
 
 pure Weigh(s: SA, n: Integer): Integer
   verify "smoke" {
-    (Status.Draft, 1) == 0
+    (SA.Draft, 1) == 0
   }
 {
   return match s {
@@ -33,3 +33,6 @@ pure Weigh(s: SA, n: Integer): Integer
     Active(k) => k
   };
 }
+
+// The row spells the case through the visible alias, `SA.Draft`, because
+// `Status.Draft` names nothing here (TRULIC2002, #1374).

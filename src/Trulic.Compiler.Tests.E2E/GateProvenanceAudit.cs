@@ -1571,6 +1571,12 @@ internal static class GateProvenanceAudit
                 "the import, subject and arm-spelling axes are hand-kept, and the class says so "
                 + "beside the grid. Nothing enumerates the qualifiers an import binds or the "
                 + "spellings a variant arm accepts"),
+            ["QualifiedCaseNamesakeGridTests"] = new(
+                StatedUnowned, "TheGrid_HasEveryCellLessTheTransitiveQualifiedOnes",
+                "the qualifier, namesake, position and import axes are hand-kept and the cells "
+                + "are their product less the one sub-cube the class names, and the class says so "
+                + "beside the grid. Nothing enumerates the qualifiers an import binds or the "
+                + "positions that spell a case"),
             ["RemainingSlotRegressionTests"] = new(
                 StatedUnowned, "AListLiteralInsideSome_TakesEveryNestedListSlot",
                 "the slot-position axes are hand-kept, and the class states that another route "

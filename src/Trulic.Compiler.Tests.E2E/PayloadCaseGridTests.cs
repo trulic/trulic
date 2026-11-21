@@ -20,12 +20,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <see cref="PayloadCaseGrid"/>'s products, the main grid and four
 /// supplemental grids; each admitted cell pins every error of the consumer,
 /// and a valid cell that resolves is compiled and its rows run, comparing the
-/// value with one spelled through the import alias.
-/// <para>
-/// One finding stays counted rather than fixed here. The namesake grid leaves
-/// TRULIC2099 out of its assertion: the slot rule reads the owner by its last
-/// name and refuses a module-qualified case beside a local namesake (F6).
-/// </para>
+/// value with one spelled through the import alias. The namesake grid's
+/// module-qualified cases beside a local namesake are judged and run as the
+/// others are (F6, fixed with `QualifiedCaseNamesakeGridTests`).
 /// </summary>
 public sealed class PayloadCaseGridTests
 {
@@ -34,10 +31,9 @@ public sealed class PayloadCaseGridTests
             .Where(cell => PayloadCaseGrid.Excluded(cell) is null)
             .Select(cell => new object[] { cell.Dim, cell.Spelling, cell.Owners, cell.Order, cell.Slot, cell.Payload, cell.Kind });
 
-    /// <summary>The valid cells whose case resolves, run end to end. The
-    /// namesake grid's valid cells stop at F6.</summary>
+    /// <summary>The valid cells whose case resolves, run end to end.</summary>
     public static IEnumerable<object[]> RunCells() =>
-        Cells().Where(row => Cell(row) is { Payload: "valid", Dim: not "namesake" } cell
+        Cells().Where(row => Cell(row) is { Payload: "valid" } cell
             && PayloadCaseGrid.Expected(cell).Count == 0);
 
     /// <summary>
@@ -96,19 +92,20 @@ public sealed class PayloadCaseGridTests
         Assert.Equal(RunSize, RunCells().Count());
     }
 
-    private const int RunSize = 1588;
+    private const int RunSize = 1616;
 
     /// <summary>Each grid's outcome families, keyed <c>grid:last code</c>
     /// (the main grid's key is empty), with their counts.</summary>
     private static readonly string[] Families =
     [
-        ":TRULIC2001=80", ":TRULIC2010=756", ":TRULIC2070=1512", ":TRULIC2133=32", ":TRULIC2157=224", ":clean=756",
-        "generic:TRULIC2001=40", "generic:TRULIC2010=140", "generic:TRULIC2070=280", "generic:TRULIC2133=16",
-        "generic:TRULIC2157=184", "generic:clean=180",
+        ":TRULIC2001=80", ":TRULIC2002=192", ":TRULIC2010=756", ":TRULIC2070=1512", ":TRULIC2133=32", ":TRULIC2157=32",
+        ":clean=756",
+        "generic:TRULIC2001=40", "generic:TRULIC2002=48", "generic:TRULIC2010=140", "generic:TRULIC2070=280",
+        "generic:TRULIC2133=16", "generic:TRULIC2157=136", "generic:clean=180",
         "namesake:TRULIC2001=32", "namesake:TRULIC2010=48", "namesake:TRULIC2070=96", "namesake:clean=48",
         "owner-listed:TRULIC2010=272", "owner-listed:TRULIC2070=544", "owner-listed:TRULIC2133=32", "owner-listed:clean=272",
-        "positional:TRULIC2001=60", "positional:TRULIC2002=24", "positional:TRULIC2067=380", "positional:TRULIC2096=380",
-        "positional:TRULIC2133=24", "positional:TRULIC2157=12", "positional:clean=380",
+        "positional:TRULIC2001=60", "positional:TRULIC2002=56", "positional:TRULIC2067=380", "positional:TRULIC2096=380",
+        "positional:TRULIC2133=24", "positional:clean=360",
     ];
 
     [Theory]
@@ -123,7 +120,6 @@ public sealed class PayloadCaseGridTests
 
         var errors = SemanticAnalyzer.Analyze(modules).Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error && !d.Code.StartsWith("TRULIC3", StringComparison.Ordinal))
-            .Where(d => dim != "namesake" || d.Code != DiagnosticCodes.ForeignUnionVariantValue)
             .Select(d => $"{d.Code} ({d.Location.Line},{d.Location.Column}) {d.Message}")
             .Order(StringComparer.Ordinal)
             .ToList();
@@ -528,17 +524,22 @@ public sealed class PayloadCaseGridTests
     /// A positional case another module declares, which a second visible
     /// union also declares: the message names the slot's case in prose, and
     /// <c>compile fix</c> leaves the call, whether it is bare or qualified and
-    /// whether the owner is visible or hidden.
+    /// whether the owner is visible or hidden. A hidden owner's name spells no
+    /// case value: that call is also TRULIC2002, naming the alias.
     /// </summary>
     [Theory]
-    [InlineData("import Probe.Left\nimport Probe.Right", "Pair(1, 2)")]
-    [InlineData("import Probe.Left\nimport Probe.Right", "RS.Pair(1, 2)")]
-    [InlineData("import Probe.Left\nimport Probe.Right { SB }", "Pair(1, 2)")]
-    [InlineData("import Probe.Left\nimport Probe.Right as Right { SB }", "RS.Pair(1, 2)")]
-    public void ASharedPositionalCase_IsNamedInProse_AndTheFixerDeclines(string imports, string value)
+    [InlineData("import Probe.Left\nimport Probe.Right", "Pair(1, 2)", false)]
+    [InlineData("import Probe.Left\nimport Probe.Right", "RS.Pair(1, 2)", false)]
+    [InlineData("import Probe.Left\nimport Probe.Right { SB }", "Pair(1, 2)", false)]
+    [InlineData("import Probe.Left\nimport Probe.Right as Right { SB }", "RS.Pair(1, 2)", true)]
+    public void ASharedPositionalCase_IsNamedInProse_AndTheFixerDeclines(string imports, string value, bool hiddenOwner)
     {
         var consumer = SharedConsumer(imports, value);
-        Assert.Equal([Prose(consumer, "return ", "RS.Pair", "X, Y")], AnalysisErrors(SharedLeft, SharedRight, consumer));
+        List<string> expected = [Prose(consumer, "return ", "RS.Pair", "X, Y")];
+        if (hiddenOwner)
+            expected.Insert(0, $"TRULIC2002 {HeadAt(consumer, "return ")} Qualified name 'RS.Pair' is not defined: 'RS' is "
+                + "not visible here; it is the union the imported alias 'SB' renames. Write 'SB.Pair', or import 'RS' from 'Probe.Right'");
+        Assert.Equal(expected, AnalysisErrors(SharedLeft, SharedRight, consumer));
         TheFixerDeclines(consumer, SharedLeft, SharedRight);
     }
 

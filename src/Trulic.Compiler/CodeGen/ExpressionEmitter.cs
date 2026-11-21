@@ -3346,7 +3346,7 @@ public static partial class ExpressionEmitter
     /// are not built-in type names.
     /// </summary>
     private static string EmitQualifiedIdentifier(QualifiedIdentifierExpr qid) =>
-        EmitPath(qid, qid.Parts.Count);
+        HiddenOwnerVariantTarget(qid) ?? EmitPath(qid, qid.Parts.Count);
 
     /// <summary>
     /// The host spelling of the generic union instance a match subject is,
@@ -3566,23 +3566,28 @@ public static partial class ExpressionEmitter
     }
 
     /// <summary>
-    /// The target of an owner-qualified case call (<c>Status.Held(x)</c>) whose
-    /// owner name names no visible declaration here, an import list leaving it
-    /// out: the binder resolved it through the slot's union, so the target is
-    /// that union, spelled by its declaring module (at its instance for a
-    /// generic one). Null for every other target, which <see cref="Emit"/>
-    /// spells as written.
+    /// An owner-qualified case, called or as a value (<c>Status.Held(x)</c>,
+    /// <c>L.Status.Empty</c>), whose owner as written names no visible union
+    /// here, or another one: an import list leaving it out, an alias
+    /// (<c>L.LStatus.Held</c>), or a local namesake of a module-qualified
+    /// union. The binder resolved the union, so the target is that union,
+    /// spelled by its declaring module (at its instance for a generic one).
+    /// Null for every other target, which <see cref="Emit"/> spells as written.
     /// </summary>
     private static string? HiddenOwnerVariantTarget(AstNode target)
     {
-        if (target is not QualifiedIdentifierExpr { Parts.Count: 2 } qualified
+        if (target is not QualifiedIdentifierExpr { Parts.Count: >= 2 } qualified
             || _typeAnalysis is not { } analysis
             || analysis.Typed.SymbolOf(qualified) is not Analysis.Binding.Symbol.Variant variant
             || analysis.ResolveBaseType(variant.Owner)?.Base is not { } owner
             || analysis.DeclarationOf(owner) is null
             || analysis.VariantDomainOf(owner, analysis.VariantInjectionScope()) is not { DeclaringModule: { } module, IsEnum: false } domain
             || _variantOwnerCSharpNames is null
-            || _variantOwnerCSharpNames.TryGetValue(qualified.Parts[0], out var visible)
+            // A written `Variants` holder names the host's nested pattern
+            // type, never a value, so it is always spelled by the union.
+            || qualified.Parts[^2] != "Variants"
+               && _variantOwnerCSharpNames.TryGetValue(
+                   Analysis.Binding.ExpressionTypes.QualifiedOwner(qualified.Parts) ?? qualified.Parts[0], out var visible)
                && string.Equals(visible, CommonEmitter.ResolveEmissionTypeName(module, domain.Name), StringComparison.Ordinal))
             return null;
         var spelled = owner.TypeArguments.Count > 0

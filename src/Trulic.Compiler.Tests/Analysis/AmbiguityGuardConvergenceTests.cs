@@ -702,10 +702,9 @@ public class AmbiguityGuardConvergenceTests
     }
 
     [Fact]
-    public void QualifiedSpelling_UnderAmbiguity_DeclinesToo_BecauseTheOwnerNameIsBare()
+    public void QualifiedSpelling_UnderAmbiguity_Fires_BecauseThePairNamesOneDeclaration()
     {
-        // Measured, not assumed: `A.Status.Draft` DOES fire when the name is
-        // unambiguous, so the spelling itself is supported …
+        // `A.Status.Draft` fires when the name is unambiguous …
         Assert.True(Fires([UnionA, """
             module P.C
             import P.A
@@ -717,14 +716,11 @@ public class AmbiguityGuardConvergenceTests
             }
             """]));
 
-        // … but under ambiguity it declines, because ExpressionTypes
-        // .PatternUnionOwner reads the owner as the bare `Status` and drops the
-        // qualifier, so the guard cannot tell the two spellings apart. Pinned
-        // rather than papered over: the cost is nil (see the test below — the
-        // guard only ever engages in a program already refused), and reporting
-        // a module-qualified owner is an owner-level binder change the pattern
-        // twin and arm typing also ride on.
-        Assert.False(Fires([UnionA, UnionB, """
+        // … and under ambiguity too: the qualifier and the owner resolve as a
+        // pair (ExpressionTypes.PatternOwnerSpelling), so `A.Status` names A's
+        // union whatever else the bare `Status` names. Only the bare spelling
+        // meets the guard.
+        Assert.True(Fires([UnionA, UnionB, """
             module P.C
             import P.A
             import P.B

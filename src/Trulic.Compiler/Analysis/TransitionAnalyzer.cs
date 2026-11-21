@@ -1953,7 +1953,7 @@ public static class TransitionAnalyzer
         {
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.NonExhaustiveVariantMatch,
-                $"Match on '{union.Name}' does not cover variant '{kind}'",
+                $"Match on '{CoveredUnionLabel(union, analysis)}' does not cover variant '{kind}'",
                 DiagnosticSeverity.Error,
                 match.Location)
             {
@@ -2123,7 +2123,7 @@ public static class TransitionAnalyzer
             {
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.NonExhaustiveVariantMatch,
-                    $"Match on '{union.Name}' does not cover variant '{variant.Name}'",
+                    $"Match on '{CoveredUnionLabel(union, analysis)}' does not cover variant '{variant.Name}'",
                     DiagnosticSeverity.Error,
                     match.Location)
                 {
@@ -2323,6 +2323,16 @@ public static class TransitionAnalyzer
                 MatchArmSubsumption.CoverageDomain.OpenScalar(type.Name),
             _ => MatchArmSubsumption.CoverageDomain.Open,
         };
+
+    /// <summary>The union a TRULIC2077 names: its name, or its name by module
+    /// where the bare name binds another declaration here (a local
+    /// <c>Status</c> beside a match on an imported one).</summary>
+    private static string CoveredUnionLabel(VariantDomain union, ModuleAnalysis? analysis) =>
+        union.DeclaringModule is { } declaring
+        && analysis?.DeclaringModuleOfTypeName(union.Name) is { } here
+        && !string.Equals(here, declaring, StringComparison.Ordinal)
+            ? $"{declaring}.{union.Name}"
+            : union.Name;
 
     /// <summary>
     /// TRULIC2077's remedy. The two ways a variant goes uncovered need
