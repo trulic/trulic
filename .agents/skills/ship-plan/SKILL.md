@@ -68,7 +68,7 @@ Record each PR's observable requirements, exclusions, expected subsystems,
 validation commands, review sources, and completion criteria in
 `artifacts/ship-plan-<id>/state.md`. Include the pinned base SHA, existing PR
 branch when adopting one, authorization for push and review requests, the
-decision and builder models with their efforts, and every run mode.
+decision, builder, and reviewer models with their efforts, and every run mode.
 A named umbrella covers all its subtasks and extra acceptance criteria unless
 the user narrows the scope. Map every requirement to a work item or a plan-level
 completion check in `state.md`; a PR milestone does not narrow that scope.
@@ -78,8 +78,7 @@ completion check in `state.md`; a PR milestone does not narrow that scope.
 After reading the named issues and before grouping them, ask two questions in
 one dialog with the host's question tool: which model the decision agent runs,
 and which model the builders run. Skip a question when the invoking request
-already answers it. Offer all four models in each question, whichever
-provider the session runs:
+already answers it. Offer the available models in each question:
 
 | Option | Provider | Tier | Model |
 | --- | --- | --- | --- |
@@ -87,19 +86,21 @@ provider the session runs:
 | **Astra** | Codex | flagship | `gpt-6-astra` |
 | **Opus** | Claude | standard | Opus 5.5 |
 | **Sol** | Codex | standard | `gpt-6.1-sol` |
+| **Neon** | Antigravity | standard | `gemini-4-neon` |
 
-Opus and Sol always run at high effort. Fable and Astra run at medium effort
-unless the follow-up below raises them. A Codex session can choose Fable, and
-a Claude session can choose Astra. The
-session runs in T3 Code when the `orchestrator_capabilities` tool exists; it
-may be deferred, so search for it with the host's tool search before deciding
-that it is absent. Call it before asking, and leave out a model that no route
-runs. Without that tool, offer only the session's own provider.
+Opus, Sol, and Neon run at high effort for intake and builds. Fable and Astra
+run at medium effort unless the follow-up below raises them. In T3 Code, call
+`orchestrator_capabilities` before asking. Search for it with the host's tool
+search if it is deferred. Offer models with a route from the current session.
+Without that tool, offer only the session's own provider. For Neon, use
+provider `antigravity` and set `thought_level` to `high` in `target.options`.
+Use the sole available model directly if there is only one.
 
 When the question tool allows at most three options, as Codex's
-`request_user_input` does, ask each choice as two questions instead: the
-provider (Claude or Codex), then the tier (flagship or standard). Ask in a
-second dialog if the tool limits how many questions one dialog can hold.
+`request_user_input` does, ask which provider the user wants first if more
+than three models are available. Ask which model to use only if that
+provider offers more than one. Ask in a second dialog if the tool limits
+how many questions one dialog can hold.
 
 When an answer picks Fable or Astra and the task is big, ask a follow-up
 before the decision agent starts the intake: medium or high effort, with high
@@ -107,8 +108,9 @@ recommended, one question per role that picked a flagship. A task is big when
 it is an umbrella, reaches several subsystems, or changes a public contract or
 a Trulic soundness guarantee. Otherwise ask nothing more and use medium.
 
-Start an agent with `delegate_task` when its model is another provider's, and
-with a native subagent otherwise; a builder gets its own worktree either way.
+In T3 Code, use `delegate_task` for another provider's model or a separate
+worktree. A builder gets its own worktree. Use native subagents for same-provider
+work when the harness can provide the selected model and effort.
 If a chosen model's route fails later, report it and ask again with the models
 that remain; do not substitute one. Record both choices and their efforts in
 `state.md`; they hold for the plan and survive resumption.
@@ -132,18 +134,19 @@ When the session already runs the chosen model at the chosen effort, the
 coordinator may do this work itself. Reuse the decision agent across the plan when the host can resume
 it; otherwise start a fresh one with `state.md` and the question.
 
-Recommend the flagship (Fable or Astra) when the named issues change a public
+Recommend the flagship tier when the named issues change a public
 contract or a Trulic soundness guarantee, or leave the intended behavior
-unsettled; otherwise recommend the standard tier (Opus or Sol). Recommend the
-session's own provider at that tier. With no question tool or no answer, use
-the session provider's standard tier.
+unsettled. For other work, recommend the standard tier. Prefer the session's
+provider at that tier. With no question tool or no answer, use the session
+provider's standard model if available. Otherwise use the builder's standard
+model recommendation.
 
 **Builder model.** Every builder in the plan runs this model, including a
-builder reused for follow-up work and the correction batch. Recommend Sol,
-or Opus when Sol is not offered. Recommend the same provider's flagship only
-when the named issues need a subsystem redesign or a change to a Trulic
-soundness guarantee. With no question tool or no answer, use the model you
-would recommend at the standard tier.
+builder reused for follow-up work and the correction batch. Recommend Sol when
+available, then Neon, then Opus. Recommend that provider's flagship, if
+offered, only when the named issues need a subsystem redesign or a change to a
+Trulic soundness guarantee. With no question tool or no answer, use the
+standard recommendation.
 
 ### Choose the run modes
 
@@ -356,26 +359,26 @@ Editing agents use separate worktrees. Each worker brief includes:
   Before work, verify the checkout and read the named instructions and current
   state. Report a mismatch before editing or taking an external action.
 
-Use explicit worker models: the [builder model](#choose-the-models) for builds,
-`gpt-6.1-sol` at high effort for every review round, and `gpt-6.1-terra` at low
-effort for bounded extraction. The finding verifier is never the agent that
-raised the finding. Prefer another provider's flagship at high effort when the
-host reaches one, as the council's non-Codex delegates do; otherwise use
-`gpt-6.1-sol` at high effort in a fresh context. The simplifier is a fresh
-agent, never the builder, on `gpt-6.1-sol` at high effort. The
-[decision model](#choose-the-models) answer sets the decision agent.
-On Opus or Sol, when the decision agent's analysis of a stuck loop names no
-cause, run it once more on the same provider's flagship at high effort: Fable for Opus,
-Astra for Sol. In T3 Code, resolve the reviewer with
-`orchestrator_capabilities` and start it with `delegate_task` (`role: "review"`,
-provider `codex`, `reasoningEffort: "high"`). Outside T3, use a native subagent
-that runs that model. If no route runs the reviewer model, report the blocker;
-do not substitute another reviewer model. When the extra review answer
-includes council, start its three delegates instead, as
-[Extra review sources](references/review.md#extra-review-sources) defines;
-the Codex delegate uses this model. Honor user model choices; for other
-roles, use available equivalents and disclose substitutions. Do not change the
-user's session model or create another coordinator to imitate a model switch.
+Use the [builder and decision models](#choose-the-models) from intake. Use
+`gpt-6.1-terra` at low effort for bounded extraction. The finding verifier is
+independent of the agent that raised the finding. Prefer a strong model from
+another provider at high effort. Use Neon when Antigravity is the provider.
+If no other provider is reachable, use `gpt-6.1-sol` at high effort in a fresh
+context. The simplifier is a fresh agent on `gpt-6.1-sol` at high effort.
+
+If the decision agent uses a standard model and finds no cause for a stuck
+loop, run the analysis once more. Use Fable at high effort after Opus, Astra
+at high effort after Sol, or raise Neon's effort to `xhigh`.
+
+Use `gpt-6.1-sol` at high effort for the independent reviewer unless the user
+chooses another model, such as Neon at high effort. In T3 Code, resolve the
+reviewer with `orchestrator_capabilities` and start it with `delegate_task`
+(`role: "review"`). Outside T3, use a native subagent that runs that model.
+If no route runs the reviewer model, report the blocker. When the extra review
+answer includes council, the independent reviewer takes one of its three seats.
+See [Extra review sources](references/review.md#extra-review-sources).
+Honor user model choices. For other roles, use available equivalents and
+disclose substitutions. Keep the coordinator on the user's session model.
 
 Spawn with `fork_turns: "none"` and a brief pointing to the relevant files.
 Reuse the builder on follow-up work. Reuse the reviewer when the host can resume
