@@ -137,7 +137,7 @@ public class LazyAnalysisBuildTests
         Diagnostic[] expected = invalid
             ? [new Diagnostic(DiagnosticCodes.BoundaryParserUnsupportedType,
                 "Field 'Value' has type 'Box<List<String>>', whose boundary parser cannot be generated: "
-                + "the generic type argument 'List<String>' is a container or type parameter, "
+                + "the generic type argument 'List<String>' is a container, "
                 + "which is not composable as an element parser.", DiagnosticSeverity.Error, field.Location)]
             : [];
         var actual = BoundaryParserTypeAnalyzer.Analyze([module]);

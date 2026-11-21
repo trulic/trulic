@@ -148,15 +148,16 @@ public class GenericTypeCaseBoundaryGridTests
             var line = Array.FindIndex(lines, l => l.StartsWith(prefix, StringComparison.Ordinal));
             return $"{line + 1}:{lines[line].IndexOf(text, StringComparison.Ordinal) + 1}";
         }
-        const string Tail = " is a container or type parameter, which is not composable as an element parser.";
+        static string Reason(string argument) =>
+            (argument == "T" ? " is a type parameter" : " is a container") + ", which is not composable as an element parser.";
         return payload switch
         {
             "overT" or "nested" or "nestedConcrete" =>
                 $"refused TRULIC2052@{At("union Lo", caseType)} Case '{caseType}' of union 'Lo' has a type whose boundary parser cannot be generated: "
-                + $"the generic type argument '{caseType[5..^1]}'{Tail}",
+                + $"the generic type argument '{caseType[5..^1]}'{Reason(caseType[5..^1])}",
             "aliasNested" =>
                 $"refused TRULIC2052@{At("type ListPair", "type")} Alias 'ListPair' has base type 'Pair<List<Integer>>', whose boundary parser cannot be generated: "
-                + $"the generic type argument 'List<Integer>'{Tail}",
+                + $"the generic type argument 'List<Integer>'{Reason("List<Integer>")}",
             _ => union == "mixed" ? "run 3" : "run 2",
         };
     }
@@ -266,7 +267,9 @@ public class GenericTypeCaseBoundaryGridTests
     /// <summary>
     /// <c>Duration</c> and <c>Rational</c> have scalar parsers, so a field
     /// <c>Pair&lt;Duration&gt;</c> or <c>Pair&lt;Rational&gt;</c> and a type
-    /// case over either compose: the module analyses clean, compiles, and the
+    /// case over either compose: the module analyses clean and compiles, the
+    /// union reads JSON text of each case through the case's parser (an ISO
+    /// and a .NET duration, a rational) and refuses a calendar span, and the
     /// shape's <c>Parse</c> reads both fields through <c>Pair</c>'s parser.
     /// </summary>
     [Fact]
@@ -295,7 +298,28 @@ public class GenericTypeCaseBoundaryGridTests
             new CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
         using var pe = new MemoryStream();
         RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, "The fixture did not compile");
-        var holder = Assembly.Load(pe.ToArray()).GetType("Gt.Scalars.Holder") ?? throw new InvalidOperationException("Holder not emitted");
+        var assembly = Assembly.Load(pe.ToArray());
+        var holder = assembly.GetType("Gt.Scalars.Holder") ?? throw new InvalidOperationException("Holder not emitted");
+        var lo = assembly.GetType("Gt.Scalars.Lo") ?? throw new InvalidOperationException("Lo not emitted");
+        object Held(object union) => union.GetType().GetProperty("Value")!.GetValue(union)!;
+        object V(object pair) => pair.GetType().GetProperty("V")!.GetValue(pair)!;
+
+        // The case reads JSON text through the case's parser: an ISO and a
+        // .NET duration, and a rational, each written back and read again
+        // to the same value. A calendar span names no fixed length.
+        foreach (var (json, expected) in new (string, object)[]
+        {
+            ("""{"case":"Pair<Duration>","value":{"V":"PT2M"}}""", TimeSpan.FromMinutes(2)),
+            ("""{"case":"Pair<Duration>","value":{"V":"1.02:00:00"}}""", TimeSpan.FromHours(26)),
+            ("""{"case":"Pair<Rational>","value":{"V":"1/3"}}""", "1/3"),
+        })
+        {
+            var read = JsonSerializer.Deserialize(json, lo)!;
+            Assert.Equal(expected, expected is string ? V(Held(read)).ToString() : V(Held(read)));
+            Assert.Equal(read, JsonSerializer.Deserialize(JsonSerializer.Serialize(read, lo), lo));
+        }
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(
+            """{"case":"Pair<Duration>","value":{"V":"P1M"}}""", lo));
 
         var result = holder.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static)!.Invoke(null,
         [

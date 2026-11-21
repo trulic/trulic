@@ -10,8 +10,10 @@ namespace Trulic.Compiler.Analysis;
 /// accumulating boundary parser cannot be generated: a
 /// type that is a generic instantiation of a user shape/entity/union whose
 /// type argument is not composable as an element parser — a container
-/// (<c>List</c>/<c>Map</c>/<c>Option</c>), a type parameter, or another such
-/// nesting (e.g. <c>Page&lt;List&lt;Order&gt;&gt;</c>). The generated parser
+/// (<c>List</c>/<c>Map</c>/<c>Option</c>), a type parameter, a trait, an
+/// error, or a declaration over one of them (e.g.
+/// <c>Page&lt;List&lt;Order&gt;&gt;</c>). The message names the innermost such
+/// argument and its kind. The generated parser
 /// composes one element parser per type argument (see
 /// <c>ParserEmitter.TryBuildElementParsers</c>) and can only do so for scalars
 /// and other named parseable types; without this analyzer the emitter falls back
@@ -48,8 +50,7 @@ public static class BoundaryParserTypeAnalyzer
                                 diagnostics.Add(new ModuleDiagnostic(module.Name, new Diagnostic(
                                     DiagnosticCodes.BoundaryParserUnsupportedType,
                                     $"Case '{Render(typeCase)}' of union '{u.Name}' has a type whose boundary parser cannot be generated: " +
-                                    $"the generic type argument '{Render(offendingCase)}' is a container or type parameter, " +
-                                    "which is not composable as an element parser.",
+                                    offendingCase.Explanation,
                                     DiagnosticSeverity.Error,
                                     typeCase.Location)));
                         break;
@@ -59,8 +60,7 @@ public static class BoundaryParserTypeAnalyzer
                             diagnostics.Add(new ModuleDiagnostic(module.Name, new Diagnostic(
                                 DiagnosticCodes.BoundaryParserUnsupportedType,
                                 $"Alias '{a.Name}' has base type '{Render(a.BaseType)}', whose boundary parser cannot be generated: " +
-                                $"the generic type argument '{Render(bad)}' is a container or type parameter, " +
-                                "which is not composable as an element parser.",
+                                bad.Explanation,
                                 DiagnosticSeverity.Error,
                                 a.Location)));
                         break;
@@ -88,20 +88,26 @@ public static class BoundaryParserTypeAnalyzer
                 diagnostics.Add(new ModuleDiagnostic(moduleName, new Diagnostic(
                     DiagnosticCodes.BoundaryParserUnsupportedType,
                     $"Field '{field.Name}' has type '{Render(field.Type)}', whose boundary parser cannot be generated: " +
-                    $"the generic type argument '{Render(offending)}' is a container or type parameter, " +
-                    "which is not composable as an element parser.",
+                    offending.Explanation,
                     DiagnosticSeverity.Error,
                     field.Location)));
         }
     }
 
+    /// <summary>The innermost generic type argument that has no element
+    /// parser, and the reason for its kind.</summary>
+    private sealed record Unsupported(TypeRef Argument, string Reason)
+    {
+        public string Explanation => $"the generic type argument '{Render(Argument)}' {Reason}.";
+    }
+
     /// <summary>
-    /// Returns the offending generic type argument if <paramref name="type"/>'s
+    /// Returns the innermost offending generic type argument if <paramref name="type"/>'s
     /// boundary parser cannot be generated, else null. Recurses through
     /// container element types (which are parsed structurally) and mirrors
     /// <c>ParserEmitter.TryBuildElementParsers</c> at a generic instantiation.
     /// </summary>
-    private static TypeRef? FindUnsupported(
+    private static Unsupported? FindUnsupported(
         TypeRef type,
         HashSet<string> typeParams,
         System.Lazy<ModuleAnalysis> analysis)
@@ -135,37 +141,54 @@ public static class BoundaryParserTypeAnalyzer
         {
             if (declaration.Arity == 0 || type.TypeArgs.Count == 0) return null;
             foreach (var arg in type.TypeArgs)
-                if (!IsComposableArg(arg, typeParams, analysis.Value))
-                    return arg;
+                if (UnsupportedArg(arg, typeParams, analysis.Value) is { } unsupported)
+                    return unsupported;
         }
         return null;
     }
 
     /// <summary>
-    /// A type argument is composable as an element parser iff it is a scalar or
-    /// a declared (recursively composable) named type — never a container or a
-    /// type parameter.
+    /// A type argument is composable as an element parser iff it is a scalar
+    /// the generated parser reads, or a declared (recursively composable)
+    /// named type — never a container, a type parameter, a trait or an error.
+    /// Returns null when it composes, else the innermost argument that does
+    /// not, with its reason.
     /// </summary>
-    private static bool IsComposableArg(
+    private static Unsupported? UnsupportedArg(
         TypeRef arg,
         HashSet<string> typeParams,
         ModuleAnalysis analysis)
     {
         // Same as above, and separately: a type ARGUMENT carries its own name,
         // so the caller's guard says nothing about it.
-        if (string.IsNullOrEmpty(arg.Name)) return false;
-        if (typeParams.Contains(arg.Name)) return false; // no element-parser delegate for a type param
+        if (string.IsNullOrEmpty(arg.Name)) return new(arg, NoParser);
+        if (typeParams.Contains(arg.Name)) return new(arg, "is a type parameter, " + NotComposable);
         var bound = analysis.BindType(arg);
         if (bound?.Identity is BoundTypeIdentity.BuiltIn)
-            return CodeGen.ParserEmitter.HasScalarParser(arg.Name);
+            return CodeGen.ParserEmitter.HasScalarParser(arg.Name) ? null
+                : arg.Name is "List" or "Map" or "Option" ? new(arg, "is a container, " + NotComposable)
+                : new(arg, "is a built-in type, which has no boundary parser");
         var declaration = bound is null ? null : analysis.DeclarationOf(bound);
-        if (declaration?.Declaration is TypeAliasDecl or ShapeDecl or EntityDecl or UnionDecl or EnumDecl)
+        switch (declaration?.Declaration)
         {
-            if (declaration.Arity == 0 || arg.TypeArgs.Count == 0) return true;
-            return arg.TypeArgs.All(inner => IsComposableArg(inner, typeParams, analysis));
+            case TypeAliasDecl or ShapeDecl or EntityDecl or UnionDecl or EnumDecl:
+                if (declaration.Arity == 0 || arg.TypeArgs.Count == 0) return null;
+                foreach (var inner in arg.TypeArgs)
+                    if (UnsupportedArg(inner, typeParams, analysis) is { } unsupported)
+                        return unsupported;
+                return null;
+            case TraitDecl:
+                return new(arg, "is a trait, which has no boundary parser");
+            case ErrorDecl:
+                return new(arg, "is an error, which has no boundary parser");
+            default:
+                return new(arg, NoParser);
         }
-        return false;
     }
+
+    private const string NotComposable = "which is not composable as an element parser";
+
+    private const string NoParser = "has no boundary parser";
 
     private static string Render(TypeRef type) =>
         type.TypeArgs.Count == 0 ? type.Name : $"{type.Name}<{string.Join(", ", type.TypeArgs.Select(Render))}>";

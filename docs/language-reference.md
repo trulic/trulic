@@ -2972,9 +2972,12 @@ declaration whose type argument is a type parameter or a container has no
 parser for that argument, so `union Loaded<T>(Pair<T>, Card)` over
 `shape Pair<T>`, and a case `Pair<List<Integer>>`, fail the build with
 `TRULIC2052` at the case, as a field `P: Pair<T>` does. A container over
-the parameter, `List<T>`, and a generic declaration at a type that is no
-container, `Pair<Integer>` or an alias over it, are cases
-(`GenericTypeCaseBoundaryGridTests`).
+the parameter, `List<T>`, is a case, and so is a generic declaration at a
+scalar the parser reads, or at a declared shape, entity, union, enum or
+alias whose own arguments follow the same rule: `Pair<Integer>`, an alias
+over it, and `Pair<Pair<Card>>` (`GenericTypeCaseBoundaryGridTests`). The
+message names the innermost argument that has no parser and says why: a
+type parameter, a container, a trait or an error.
 
 ## 3.6 Shapes (Domain Records)
 

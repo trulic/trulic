@@ -126,7 +126,7 @@ public class BoundaryParserTypeAnalyzerTests
         Assert.Equal(13, only.Location.Column);
         Assert.Equal(
             "Field 'Value' has type 'Parcel<List<String>>', whose boundary parser cannot be generated: "
-            + "the generic type argument 'List<String>' is a container or type parameter, "
+            + "the generic type argument 'List<String>' is a container, "
             + "which is not composable as an element parser.",
             only.Message);
     }
@@ -168,8 +168,51 @@ public class BoundaryParserTypeAnalyzerTests
         Assert.Equal(column, only.Location.Column);
         Assert.Equal(
             $"Case '{caseType}' of union '{unionName}' has a type whose boundary parser cannot be generated: "
-            + $"the generic type argument '{argument}' is a container or type parameter, "
+            + $"the generic type argument '{argument}' {(argument == "T" ? "is a type parameter" : "is a container")}, "
             + "which is not composable as an element parser.",
+            only.Message);
+    }
+
+    /// <summary>
+    /// The message names the innermost argument that has no element parser,
+    /// with the reason for its kind, at a case, a field and an alias base
+    /// alike: <c>T</c> inside <c>Pair&lt;Pair&lt;T&gt;&gt;</c> is a type
+    /// parameter, <c>List&lt;Integer&gt;</c> inside
+    /// <c>Pair&lt;Pair&lt;List&lt;Integer&gt;&gt;&gt;</c> is a container, and a
+    /// trait or an error has no boundary parser. An alias declares no type
+    /// parameter, so the nested <c>T</c> has no alias cell.
+    /// </summary>
+    [Theory]
+    [InlineData("case", "Pair<Pair<T>>", "'T' is a type parameter, which is not composable as an element parser")]
+    [InlineData("field", "Pair<Pair<T>>", "'T' is a type parameter, which is not composable as an element parser")]
+    [InlineData("case", "Pair<Pair<List<Integer>>>", "'List<Integer>' is a container, which is not composable as an element parser")]
+    [InlineData("field", "Pair<Pair<List<Integer>>>", "'List<Integer>' is a container, which is not composable as an element parser")]
+    [InlineData("alias", "Pair<Pair<List<Integer>>>", "'List<Integer>' is a container, which is not composable as an element parser")]
+    [InlineData("case", "Pair<Totalled>", "'Totalled' is a trait, which has no boundary parser")]
+    [InlineData("field", "Pair<Totalled>", "'Totalled' is a trait, which has no boundary parser")]
+    [InlineData("alias", "Pair<Totalled>", "'Totalled' is a trait, which has no boundary parser")]
+    [InlineData("case", "Pair<Pair<Bad>>", "'Bad' is an error, which has no boundary parser")]
+    [InlineData("field", "Pair<Pair<Bad>>", "'Bad' is an error, which has no boundary parser")]
+    [InlineData("alias", "Pair<Pair<Bad>>", "'Bad' is an error, which has no boundary parser")]
+    public void TheMessage_NamesTheInnermostArgumentAndItsKind(string position, string type, string reason)
+    {
+        var (declaration, subject) = position switch
+        {
+            "case" => ($"union U<T>({type}, Card)", $"Case '{type}' of union 'U' has a type"),
+            "field" => ($"shape H<T> {{\n  P: {type}\n}}", $"Field 'P' has type '{type}',"),
+            _ => ($"type A: {type}", $"Alias 'A' has base type '{type}',"),
+        };
+        var only = Assert.Single(Analyze(
+            "module Test.Innermost\n"
+            + "shape Pair<T> {\n  V: T\n}\n"
+            + "shape Card {\n  N: Integer\n}\n"
+            + "trait Totalled {\n  N: Integer\n}\n"
+            + "error Bad {\n  Oops\n}\n"
+            + declaration + "\n"));
+
+        Assert.Equal(DiagnosticCodes.BoundaryParserUnsupportedType, only.Code);
+        Assert.Equal(
+            $"{subject} whose boundary parser cannot be generated: the generic type argument {reason}.",
             only.Message);
     }
 
@@ -195,6 +238,7 @@ public class BoundaryParserTypeAnalyzerTests
               Nothing
             }
             union Plain(Card, Pair<Card>)
+            union Nested(Pair<Pair<Card>>, Pair<Pair<Integer>>)
             """));
     }
 
