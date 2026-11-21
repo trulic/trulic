@@ -210,7 +210,8 @@ public class IndexRegistryConvergenceTests
         ["directEmits"] = new(
             "module + direct imports, type list honoured (rounds 23-24) via "
             + "UfcsRewriter.VisibleDeclarations",
-            "functions carrying an emit statement",
+            "functions carrying an emit statement, and imported functions whose own module's "
+            + "answer marks them (#1374)",
             "does this callee emit, directly or transitively", true,
             "ROUND 24 REGISTERED THIS. Added in round 23 without joining the audit, it then "
             + "produced one defect of each column's kind: the scope ignored the import TYPE LIST, "
@@ -224,6 +225,12 @@ public class IndexRegistryConvergenceTests
         // invisible. It is now asked of the `VariantDomainIndex` the pass
         // already holds — not a name-keyed collection, so it adds no
         // acquisition site of its own.
+        ["_answered"] = new(
+            "every module InferEmits answered within one outermost call on this thread",
+            "none",
+            "has this module's answer been computed, or is it being computed (an import cycle)", true,
+            "keyed by module reference and cleared when the outermost call returns, so the fixed "
+            + "point spans modules without one module's answer being computed twice (#1374)"),
         ["allFunctions"] = new(
             "as directEmits — the same visibility walk", "function declarations",
             "which functions are in scope to be emit-classified", true,
@@ -258,7 +265,7 @@ public class IndexRegistryConvergenceTests
     private static readonly (Type Owner, string Method)[] Passes =
     [
         (TypeIn("Trulic.Compiler.Analysis.UfcsRewriter"), "RewriteModuleCore"),
-        (typeof(Compiler.Analysis.IntentInferrer), "InferEmits"),
+        (typeof(Compiler.Analysis.IntentInferrer), "InferEmitsCore"),
     ];
 
     private static Type TypeIn(string fullName) =>
@@ -314,7 +321,9 @@ public class IndexRegistryConvergenceTests
     [InlineData("RewriteModuleCore", 13)]
     // The empty return and populated result are separate acquisition sites.
     // 6: #1374 reads each function's emits as a list, not a set of union names.
-    [InlineData("InferEmits", 6)]
+    // The pass is InferEmitsCore since #1374 put the cross-module answer cache
+    // in front of it; 7, because it reads an imported module's answer.
+    [InlineData("InferEmitsCore", 7)]
     public void TheIndexAcquisitionCount_MatchesTheRegistry(string method, int registered)
     {
         var pass = Passes.Single(p => string.Equals(p.Method, method, StringComparison.Ordinal));

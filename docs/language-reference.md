@@ -8820,7 +8820,8 @@ and a read model folds them as facts (§3.6.1).
 ## 7.4 Automatic Propagation
 
 A call to a function that emits makes its caller emit too, and the caller's
-caller, up the call graph, recursion included. The caller writes no `emit`
+caller, up the call graph and across modules (`ImportedEmitterPropagationTests`).
+The caller writes no `emit`
 and declares nothing: the run merges the callee's events into the caller's
 stream at the call, in execution order (§7.2.1). The host sees it in the
 signature: every function that emits returns `DomainOutcome<T>` (§7.6).
@@ -8858,8 +8859,12 @@ pure AddTwo(count: Integer, first: String, second: String): Integer
 A position that lowers as a value with no output stream cannot carry the
 call's events, so a call there to a function that emits is **TRULIC2141**
 (§4.3): a `check`, a transition's `with` update or target payload, a fact,
-a block's `init`, a `verify` row and an `example` value. Whether a
-function emits is read from its body and its calls, not from its signature.
+a block's `init`, a `verify` row and an `example` value. A call that runs
+only on some paths (an `if` or `match` expression branch, a guard, the right
+operand of `&&` or `||`, a lambda body or a decision-table row) is
+**TRULIC2139** (§4.3): write the statement form of `if` or `match`, or a
+`let` before the expression. Whether a function emits is read from its body
+and its calls, not from its signature.
 
 ## 7.5 Verification Syntax
 

@@ -86,6 +86,11 @@ public static class IntentInferrer
         return found;
     }
 
+    /// <summary>Whether <paramref name="node"/> holds a call, a variant
+    /// construction included.</summary>
+    private static bool HoldsACall(AstNode node) =>
+        node is CallExpr || AstWalk.EvaluatedChildren(node).Any(HoldsACall);
+
     private static void CollectEmits(AstNode node, List<EmitStatement> found)
     {
         if (node is EmitStatement emit)
@@ -104,11 +109,56 @@ public static class IntentInferrer
     /// whole-project build run once per module when the caller loops
     /// (#602).
     /// </para>
+    /// <para>
+    /// The fixed point spans modules: an imported function emits when its own
+    /// module's answer marks it, so a caller of an imported function that
+    /// emits only through its calls emits too (§7.4, #1374). Each module's
+    /// answer is computed once within one outermost call, and a module already
+    /// being answered (an import cycle, itself an error) contributes only its
+    /// functions that emit directly.
+    /// </para>
     /// </summary>
     public static IReadOnlyDictionary<string, string> InferEmits(
         ModuleDecl module,
         IReadOnlyList<ModuleDecl>? allModules = null,
         IReadOnlyDictionary<string, ModuleDecl>? moduleLookup = null)
+    {
+        var outermost = _answered is null;
+        _answered ??= new Dictionary<ModuleDecl, IReadOnlyDictionary<string, string>?>(ByReference.Instance);
+        try
+        {
+            if (_answered.TryGetValue(module, out var known))
+                return known ?? new Dictionary<string, string>();
+            _answered[module] = null;
+            var answer = InferEmitsCore(module, allModules, moduleLookup);
+            _answered[module] = answer;
+            return answer;
+        }
+        finally
+        {
+            if (outermost)
+                _answered = null;
+        }
+    }
+
+    /// <summary>The modules <see cref="InferEmits"/> answered within the
+    /// outermost call on this thread, null while one is being answered.</summary>
+    [ThreadStatic]
+    private static Dictionary<ModuleDecl, IReadOnlyDictionary<string, string>?>? _answered;
+
+    private sealed class ByReference : IEqualityComparer<ModuleDecl>
+    {
+        public static readonly ByReference Instance = new();
+
+        public bool Equals(ModuleDecl? x, ModuleDecl? y) => ReferenceEquals(x, y);
+
+        public int GetHashCode(ModuleDecl obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+    }
+
+    private static Dictionary<string, string> InferEmitsCore(
+        ModuleDecl module,
+        IReadOnlyList<ModuleDecl>? allModules,
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
     {
         var functions = module.Declarations.OfType<FunctionDecl>().ToList();
 
@@ -125,10 +175,11 @@ public static class IntentInferrer
         // honours each import's TYPE LIST. A walk that narrowed to module NAMES
         // would let `import Lib { Status }` admit every function in `Lib`, so a
         // hidden emitting `Ready` overwrites the local one.
-        var allFunctions = UfcsRewriter.VisibleDeclarations(module, allModules, moduleLookup)
-            .Select(v => v.Decl)
-            .OfType<FunctionDecl>()
+        var visibleFunctions = UfcsRewriter.VisibleDeclarations(module, allModules, moduleLookup)
+            .Where(v => v.Decl is FunctionDecl)
+            .Select(v => ((FunctionDecl)v.Decl, v.Owner))
             .ToList();
+        var allFunctions = visibleFunctions.Select(v => v.Item1).ToList();
 
         // A function emits when its body holds an `emit`, whatever the event
         // is spelled as: a bare case or a value of a union emits as much as a
@@ -146,8 +197,24 @@ public static class IntentInferrer
                     .OfType<string>()
                     .ToList()));
         }
-        // Without a visible direct emit, propagation cannot add an emitting function.
-        if (directCandidates.Count == 0)
+
+        // An imported function that emits only through its calls emits as its
+        // own module answers. One with no call in its body emits only directly,
+        // so it is not asked, and a module whose visible functions call nothing
+        // scans nothing more.
+        var importedEmitters = new List<(FunctionDecl Function, string Type)>();
+        foreach (var (func, owner) in visibleFunctions)
+        {
+            if (ReferenceEquals(owner, module) || func.Body is null
+                || directCandidates.Any(candidate => ReferenceEquals(candidate.Function, func))
+                || !HoldsACall(func.Body))
+                continue;
+            if (InferEmits(owner, allModules, moduleLookup).TryGetValue(func.Name, out var type))
+                importedEmitters.Add((func, type));
+        }
+
+        // Without a visible emitter, propagation cannot add an emitting function.
+        if (directCandidates.Count == 0 && importedEmitters.Count == 0)
             return new Dictionary<string, string>();
 
         // A dotted target is a call exactly when its head is not a variant
@@ -213,6 +280,9 @@ public static class IntentInferrer
                             ?? string.Empty;
             directEmits[func.Name] = validType;
         }
+        foreach (var (func, type) in importedEmitters)
+            if (!directEmits.ContainsKey(func.Name))
+                directEmits[func.Name] = type;
 
         // Phase 2: Transitive inference — propagate through call graph
         // Only produce results for functions in the current module

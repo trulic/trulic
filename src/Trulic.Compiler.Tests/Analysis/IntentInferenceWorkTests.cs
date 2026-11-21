@@ -63,6 +63,35 @@ public class IntentInferenceWorkTests
         Assert.True(observed.ProjectScans > 0);
     }
 
+    /// <summary>
+    /// An imported function that emits only through its own call makes its
+    /// caller emit: the fixed point spans modules (#1374). The importer
+    /// marked only callers of an imported function whose body held an
+    /// `emit`.
+    /// </summary>
+    [Fact]
+    public void AnImportedTransitiveEmitter_MakesItsCallerEmit()
+    {
+        var library = TrulicParser.Parse("""
+            module Lib.Events
+            union State { Ready }
+            pure EmitEvent(): Integer { emit State.Ready; return 1; }
+            pure Relay(): Integer { return EmitEvent(); }
+            pure Identity(value: Integer): Integer { return value; }
+            """);
+        var app = TrulicParser.Parse("""
+            module App.Use
+            import Lib.Events
+            pure Read(): Integer { return Relay(); }
+            pure Keep(value: Integer): Integer { return Identity(value); }
+            """);
+        ModuleDecl[] modules = [app, library];
+
+        var inferred = IntentInferrer.InferEmits(app, modules, UfcsRewriter.BuildModuleLookup(modules));
+
+        Assert.Equal(["Read"], inferred.Keys);
+    }
+
     [Theory]
     [InlineData("union State { Ready }", "State")]
     [InlineData("", "Missing")]
