@@ -113,6 +113,9 @@ public class VariantOwnershipRatchetTests
             // not match the signature.
 
             // Raw is right — author-facing validation and rendering (#613 table 1).
+            ["src/Trulic.Compiler/Analysis/BoundaryParserTypeAnalyzer.cs"] =
+                (1, "reads no error's variants: the one `.Variants` read is a union's inline cases, whose "
+                    + "fields it checks, and `ErrorDecl` is only a kind test that words the TRULIC2052 message"),
             ["src/Trulic.Compiler/Analysis/SymbolTable.cs"] =
                 (2, "raw is right: remembers the author-declared cases of a hidden private declaration "
                     + "to report its visibility diagnostic; injected extern faults have no private source declaration"),
