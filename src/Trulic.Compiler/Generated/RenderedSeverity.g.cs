@@ -94,15 +94,15 @@ public abstract record RenderedSeverity : global::System.IComparable<RenderedSev
         {
             case "Error":
             {
-                return global::Trulic.Runtime.ParseResult.Success<RenderedSeverity>(RenderedSeverity.Error);
+                return global::Trulic.Runtime.ParseResult.Success<RenderedSeverity>(global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.Error);
             }
             case "Warning":
             {
-                return global::Trulic.Runtime.ParseResult.Success<RenderedSeverity>(RenderedSeverity.Warning);
+                return global::Trulic.Runtime.ParseResult.Success<RenderedSeverity>(global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.Warning);
             }
             case "Info":
             {
-                return global::Trulic.Runtime.ParseResult.Success<RenderedSeverity>(RenderedSeverity.Info);
+                return global::Trulic.Runtime.ParseResult.Success<RenderedSeverity>(global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.Info);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Error, Warning, Info" }));

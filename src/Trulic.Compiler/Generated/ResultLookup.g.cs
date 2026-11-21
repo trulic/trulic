@@ -111,11 +111,11 @@ public abstract record ResultLookup : global::System.IComparable<ResultLookup>
                     if (__r_0.IsSuccess) { Value = __r_0.Value; _ = true; }
                     else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ResultLookup>(ResultLookup.Found(Value)) : global::Trulic.Runtime.ParseResult.Failure<ResultLookup>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ResultLookup>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Found(Value)) : global::Trulic.Runtime.ParseResult.Failure<ResultLookup>(errors);
             }
             case "Unknown":
             {
-                return global::Trulic.Runtime.ParseResult.Success<ResultLookup>(ResultLookup.Unknown);
+                return global::Trulic.Runtime.ParseResult.Success<ResultLookup>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Unknown);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Found, Unknown" }));

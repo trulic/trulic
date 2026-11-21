@@ -41,9 +41,9 @@ public sealed class GeneratedMemberNameGridTests
         ["type"] = ["Value", "Create", "CompareTo", "Equals", "GetHashCode", "ToString", "PrintMembers", "Deconstruct",
             "Parse", "ParseDraft", "ParseAt", "Checked", "Validate"],
         ["union"] = ["Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract",
-            "Parse", "ParseDraft", "ParseAt", "Variants", "GetType", "MemberwiseClone", "ReferenceEquals", "Finalize"],
+            "Parse", "ParseDraft", "ParseAt", "Variants"],
         ["type union"] = ["Value", "Case", "TryGet", "Equals", "GetHashCode", "ToString",
-            "Parse", "ParseDraft", "ParseAt", "Variants", "GetType", "MemberwiseClone", "ReferenceEquals", "Finalize"],
+            "Parse", "ParseDraft", "ParseAt", "Variants"],
     };
 
     /// <summary>The type kind each use declares under the cell's name.</summary>
@@ -110,9 +110,12 @@ public sealed class GeneratedMemberNameGridTests
             .Where(name => name != ControlName && !Omitted(host, use, name))
             .ToList();
         Assert.NotEmpty(names);
+        if (host is "shape" or "entity" && use == "variant")
+            Assert.Contains("CompareTo", names);
 
         var failures = new List<string>();
         var legal = new List<CellSource>();
+        var refused = new List<CellSource>();
         var kind = KindOf(host, use);
         for (var index = 0; index < names.Count; index++)
         {
@@ -124,6 +127,8 @@ public sealed class GeneratedMemberNameGridTests
                 if (analysis.Errors.Count != 1 || analysis.Errors[0].Code != code
                     || !analysis.Errors[0].Message.Contains(code == "TRULIC2123" ? (use == "member" ? "'Hi'" : "'Bad'") : name, StringComparison.Ordinal))
                     failures.Add($"{name}: expected one {code} naming it, got {string.Join("; ", analysis.Errors)}");
+                else if (use == "variant")
+                    refused.Add(cell);
                 continue;
             }
             if (analysis.Errors.Count > 0)
@@ -151,6 +156,12 @@ public sealed class GeneratedMemberNameGridTests
                 failures.Add($"{cell.Name}: rows {string.Join(", ", rows)}, the control's {controlRows.Count} Verified");
         }
 
+        // An inline rejection is refused only for a name a class that holds
+        // it already declares, so each refused cell fails C# past analysis.
+        var refusedRun = CompileAndRun(refused);
+        foreach (var cell in refused.Where(cell => !refusedRun.Errors.ContainsKey(cell.Id)))
+            failures.Add($"{cell.Name}: refused, but its C# compiles past analysis");
+
         Assert.True(failures.Count == 0,
             $"{host} × {use}: {failures.Count} of {names.Count} cells fail:\n" + string.Join("\n", failures));
         Assert.True(CellCounts.TryGetValue((host, use), out var counts) && counts == (names.Count, legal.Count),
@@ -171,18 +182,18 @@ public sealed class GeneratedMemberNameGridTests
         [("alias", "member")] = (25, 19),
         [("alias", "pattern")] = (25, 19),
         [("alias", "construction")] = (25, 15),
-        [("shape", "rejection")] = (25, 16),
-        [("shape", "member")] = (25, 18),
-        [("shape", "pattern")] = (25, 19),
-        [("shape", "construction")] = (25, 15),
-        [("shape", "type")] = (25, 15),
-        [("entity", "rejection")] = (26, 16),
-        [("entity", "member")] = (26, 18),
-        [("entity", "pattern")] = (26, 20),
-        [("entity", "construction")] = (26, 16),
-        [("entity", "type")] = (26, 16),
-        [("union", "type")] = (16, 7),
-        [("error", "type")] = (13, 7),
+        [("shape", "rejection")] = (27, 18),
+        [("shape", "member")] = (27, 20),
+        [("shape", "pattern")] = (27, 21),
+        [("shape", "construction")] = (27, 17),
+        [("shape", "type")] = (27, 17),
+        [("entity", "rejection")] = (28, 18),
+        [("entity", "member")] = (28, 20),
+        [("entity", "pattern")] = (28, 22),
+        [("entity", "construction")] = (28, 18),
+        [("entity", "type")] = (28, 18),
+        [("union", "type")] = (18, 9),
+        [("error", "type")] = (15, 9),
         // The functions class of `pure F` holds F and what it inherits from
         // `object`, which an enum may not take: each cell is a refusal.
         [("function", "rejection")] = (14, 8),
@@ -191,25 +202,25 @@ public sealed class GeneratedMemberNameGridTests
         [("function", "construction")] = (6, 3),
         [("transitions", "rejection")] = (11, 8),
         [("transitions", "member")] = (11, 5),
-        [("enum", "own")] = (17, 9),
-        [("type union", "own")] = (74, 62),
-        [("type union", "type")] = (74, 68),
-        [("injected error", "type")] = (16, 7),
-        [("imported injected error", "type")] = (16, 10),
-        [("union with a block", "own")] = (23, 5),
-        [("status column", "own")] = (21, 4),
-        [("shape with a block", "rejection")] = (17, 11),
+        [("enum", "own")] = (33, 25),
+        [("type union", "own")] = (75, 66),
+        [("type union", "type")] = (75, 69),
+        [("injected error", "type")] = (18, 12),
+        [("imported injected error", "type")] = (18, 12),
+        [("union with a block", "own")] = (25, 10),
+        [("status column", "own")] = (23, 9),
+        [("shape with a block", "rejection")] = (19, 13),
         [("alias", "own")] = (25, 8),
-        [("shape", "own")] = (25, 8),
-        [("entity", "own")] = (26, 8),
-        [("alias", "variant")] = (24, 6),
-        [("shape", "variant")] = (24, 7),
-        [("entity", "variant")] = (25, 7),
-        [("shape", "field")] = (23, 6),
-        [("entity", "field")] = (23, 6),
-        [("shape", "example")] = (25, 8),
-        [("entity", "example")] = (26, 8),
-        [("shape with a block", "example")] = (17, 5),
+        [("shape", "own")] = (27, 10),
+        [("entity", "own")] = (28, 10),
+        [("alias", "variant")] = (24, 4),
+        [("shape", "variant")] = (26, 7),
+        [("entity", "variant")] = (27, 7),
+        [("shape", "field")] = (25, 8),
+        [("entity", "field")] = (25, 8),
+        [("shape", "example")] = (27, 8),
+        [("entity", "example")] = (28, 8),
+        [("shape with a block", "example")] = (19, 5),
     };
 
     /// <summary>
@@ -255,13 +266,19 @@ public sealed class GeneratedMemberNameGridTests
     private static readonly string[] NestedTypes = ["Rejection", "Variants", "CreateRejection"];
 
     /// <summary>The members each inline rejection's record declares: the
-    /// message it states and the members of a record.</summary>
+    /// message it states and the members of a record. It has no positional
+    /// parameters, so no <c>Deconstruct</c>.</summary>
     private static readonly string[] RejectionRecordMembers =
-        ["Message", "Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract", "Deconstruct"];
+        ["Message", "Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract"];
 
     /// <summary>The members of <c>object</c> a field of a record may not take
-    /// (§2.3). An example of one of these names compiles.</summary>
+    /// (§2.3): its positional parameter binds to the member.</summary>
     private static readonly string[] ObjectReserved = ["GetType", "MemberwiseClone", "ReferenceEquals"];
+
+    /// <summary>The members of <c>object</c> a static member or a nested
+    /// record of the same name hides (CS0108): an example or an inline
+    /// rejection may not take one (§2.3).</summary>
+    private static readonly string[] ObjectHidden = ["Equals", "GetHashCode", "ToString", "GetType", "MemberwiseClone", "ReferenceEquals"];
 
     /// <summary>
     /// The refusal of a member the declaration names after another member of
@@ -279,20 +296,22 @@ public sealed class GeneratedMemberNameGridTests
         // The block puts the nested `Command` union on the record beside its
         // field `Q`; its other members sit on the transitions class.
         if (host == "shape with a block")
-            return OwnNameRefusals["shape"].Append("Q").Append("Command").Contains(name) ? "TRULIC2169" : null;
+            return OwnNameRefusals["shape"].Append("Q").Append("Command").Contains(name)
+                || (use == "example" && ObjectHidden.Contains(name)) ? "TRULIC2169" : null;
         var fields = host == "entity" ? new[] { "Id", "K", "T" } : ["K", "T"];
         return use switch
         {
             "variant" when host == "alias" =>
-                OwnNameRefusals["type"].Concat(NestedTypes).Concat(RejectionRecordMembers).Contains(name) ? "TRULIC2003" : null,
+                OwnNameRefusals["type"].Concat(NestedTypes).Concat(RejectionRecordMembers).Concat(ObjectHidden)
+                    .Contains(name) ? "TRULIC2003" : null,
             "variant" =>
-                OwnNameRefusals[host].Concat(NestedTypes).Concat(RejectionRecordMembers).Concat(fields)
-                    .Append("CompareTo").Append("One").Contains(name) ? "TRULIC2003" : null,
+                OwnNameRefusals[host].Concat(NestedTypes).Concat(RejectionRecordMembers).Concat(fields).Concat(ObjectHidden)
+                    .Append("One").Contains(name) ? "TRULIC2003" : null,
             _ when name == "Low" => "TRULIC2003",
             "field" when name == "One" => "TRULIC2169",
             "field" => OwnNameRefusals[host].Concat(ObjectReserved).Concat(NestedTypes).Contains(name) ? "TRULIC2169" : null,
             _ when name == "One" => "TRULIC2003",
-            _ => OwnNameRefusals[host].Concat(NestedTypes).Concat(fields).Contains(name) ? "TRULIC2169" : null,
+            _ => OwnNameRefusals[host].Concat(NestedTypes).Concat(fields).Concat(ObjectHidden).Contains(name) ? "TRULIC2169" : null,
         };
     }
 
@@ -1743,13 +1762,15 @@ public sealed class GeneratedMemberNameGridTests
     /// <summary>
     /// A generic shape's examples live on its non-generic companion class,
     /// with its rejections, so an example there may take the name of a field
-    /// or of a member the record declares, and not the shape's own name or a
-    /// nested type its checks generate (TRULIC2169).
+    /// or of a member only the generic record declares, and not the shape's
+    /// own name, a nested type its checks generate, or a member of
+    /// <c>object</c> its static member would hide (TRULIC2169).
     /// </summary>
     [Theory]
     [InlineData("K", null)]
     [InlineData("Parse", null)]
-    [InlineData("Equals", null)]
+    [InlineData("Equals", "TRULIC2169")]
+    [InlineData("GetType", "TRULIC2169")]
     [InlineData("Box", "TRULIC2169")]
     [InlineData("Rejection", "TRULIC2169")]
     [InlineData("Variants", "TRULIC2169")]
@@ -1831,8 +1852,9 @@ public sealed class GeneratedMemberNameGridTests
     /// class with its examples and nested types, apart from the generic
     /// record's fields and parser. Each member name of either class names the
     /// rejection: a name the companion or the rejection's own record holds is
-    /// TRULIC2003, and any other analyses clean, compiles and runs, so
-    /// <c>rejects Parse</c> or a rejection named like a field is free there.
+    /// TRULIC2003 and fails C# past analysis, and any other analyses clean,
+    /// compiles and runs, so <c>rejects Parse</c>, <c>rejects Deconstruct</c>
+    /// or a rejection named like a field is free there.
     /// </summary>
     [Theory]
     [MemberData(nameof(GenericRecordKinds))]
@@ -1849,10 +1871,11 @@ public sealed class GeneratedMemberNameGridTests
         var names = MemberNames(controlRun.Assembly!, control.Module, ["Box", "Box`1"])
             .Where(name => name != ControlName && !template.Contains(name) && !name.Contains('`'))
             .ToList();
-        string[] refused = [.. NestedTypes, .. RejectionRecordMembers, "One"];
+        string[] refused = [.. NestedTypes, .. RejectionRecordMembers, .. ObjectHidden, "One"];
 
         var failures = new List<string>();
         var legal = new List<CellSource>();
+        var refusedCells = new List<CellSource>();
         for (var index = 0; index < names.Count; index++)
         {
             var cell = GenericRecordCell(kind, names[index], index + 1);
@@ -1861,6 +1884,8 @@ public sealed class GeneratedMemberNameGridTests
             {
                 if (errors is not [{ Code: "TRULIC2003" } clash] || !clash.Message.Contains($"'{names[index]}'", StringComparison.Ordinal))
                     failures.Add($"{names[index]}: expected one TRULIC2003 naming it, got {string.Join("; ", errors)}");
+                else
+                    refusedCells.Add(cell);
             }
             else if (errors.Count > 0)
                 failures.Add($"{names[index]}: {string.Join("; ", errors)}");
@@ -1875,17 +1900,22 @@ public sealed class GeneratedMemberNameGridTests
             else if (run.Rows.GetValueOrDefault(cell.Id) is not { Count: 4 } rows || rows.Any(r => r != VerificationState.Verified))
                 failures.Add($"{cell.Name}: rows {string.Join(", ", run.Rows.GetValueOrDefault(cell.Id) ?? [])}");
         }
+        var refusedRun = CompileAndRun(refusedCells);
+        foreach (var cell in refusedCells.Where(cell => !refusedRun.Errors.ContainsKey(cell.Id)))
+            failures.Add($"{cell.Name}: refused, but its C# compiles past analysis");
         Assert.True(failures.Count == 0, $"generic {kind}: {failures.Count} of {names.Count} cells fail:\n" + string.Join("\n", failures));
         Assert.Contains("Parse", names);
         Assert.Contains("K", names);
+        Assert.Contains("CompareTo", names);
+        Assert.Contains("Deconstruct", names);
         Assert.Equal(GenericRecordCounts[kind], (names.Count, legal.Count));
     }
 
     /// <summary>The names and legal cells of each generic record kind.</summary>
     private static readonly Dictionary<string, (int Names, int Legal)> GenericRecordCounts = new(StringComparer.Ordinal)
     {
-        ["shape"] = (24, 13),
-        ["entity"] = (25, 14),
+        ["shape"] = (26, 14),
+        ["entity"] = (27, 15),
     };
 
     /// <summary>A generic shape or entity whose check names the inline
@@ -2005,7 +2035,9 @@ public sealed class GeneratedMemberNameGridTests
     };
 
     /// <summary>The names a Trulic type can be spelled with, of every member
-    /// the host's classes and the classes nested in them declare or inherit.</summary>
+    /// the host's classes and the classes nested in them declare or inherit.
+    /// An explicit interface implementation counts by its own name
+    /// (<c>CompareTo</c>), which it leaves free on the class.</summary>
     private static List<string> MemberNames(Assembly assembly, string module, string[] classes)
     {
         const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
@@ -2013,7 +2045,7 @@ public sealed class GeneratedMemberNameGridTests
         void Visit(Type type)
         {
             foreach (var member in type.GetMembers(all))
-                names.Add(member.Name);
+                names.Add(member.Name[(member.Name.LastIndexOf('.') + 1)..]);
             foreach (var nested in type.GetNestedTypes(all))
                 Visit(nested);
         }
@@ -2067,7 +2099,8 @@ public sealed class GeneratedMemberNameGridTests
             "GeneratedMemberName_" + Guid.NewGuid().ToString("N"),
             trees,
             RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+                .WithSpecificDiagnosticOptions([new("CS0108", ReportDiagnostic.Error), new("CS0114", ReportDiagnostic.Error)]));
         using var stream = new MemoryStream();
         var result = compilation.Emit(stream);
         if (!result.Success)

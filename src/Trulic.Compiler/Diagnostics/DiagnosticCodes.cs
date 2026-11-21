@@ -2240,8 +2240,12 @@ public static class DiagnosticCodes
     /// of the struct the union emits as (<c>Value</c>, <c>Case</c>,
     /// <c>TryGet</c>, <c>Equals</c>, <c>Parse</c> and the rest of
     /// <see cref="CodeGen.UnionEmitter.WrapperMemberNames"/>) is refused at
-    /// the case: its factory would sit beside that member. Rename the
-    /// declaration, the field or the case.
+    /// the case: its factory would sit beside that member. A case of a union
+    /// or an error, or a transition of a block that generates <c>Command</c>,
+    /// emits as a record of its own name, so a name that record declares, and
+    /// <c>Clone</c> in a record (<see cref="CodeGen.CommonEmitter.RecordForbiddenMember"/>),
+    /// is refused at the case or the transition. Rename the declaration, the
+    /// field, the case or the transition.
     /// </summary>
     public const string HostMemberName = "TRULIC2169";
 

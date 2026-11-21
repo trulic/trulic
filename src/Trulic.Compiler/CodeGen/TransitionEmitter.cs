@@ -407,30 +407,22 @@ public static class TransitionEmitter
             }
         }
 
-        // A whole record is one state (#744): there is no final one to ask about.
-        if (!trans.WholeRecord)
+        var plan = PlanOf(typeParams, trans);
+        if (plan.IsTerminal)
             EmitIsTerminal(sb, declName, typeParams, declarationTypeParameterNames, fields, trans, stateUnion);
 
-        // The seed `Replay` folds from (#744): the declared `init` state of a
-        // union block, or a shape's `init { … }` record as `Initial`. A field
-        // machine's `init State` is its start node only.
         string? seed = null;
-        if (TransitionOwnership.GeneratesInitial(trans, typeParams) && trans.InitRecord is { } record)
+        if (plan.InitialRecord && trans.InitRecord is { } record)
         {
             seed = "Initial";
             EmitInitial(sb, declName, fields, record);
         }
-        else if (statusField is null && trans.InitState is { } initState)
+        else if (plan.SeedState && trans.InitState is { } initState)
         {
             seed = $"{OwnerSpelling(declName)}.{initState}";
         }
 
-        // `Apply` and `Replay` (#744) close over the declaring type's command
-        // union, so a generic owner keeps only its entries and questions: its
-        // type arguments are the host's to name per call. A block whose
-        // entries overload a name has no one command per entry (probe 839),
-        // so it keeps its entries and questions too.
-        if (TransitionOwnership.GeneratesCommands(trans, typeParams))
+        if (plan.Commands)
         {
             var state = StateOf(declName, fields, statusField);
             var channel = ChannelTypeOf(trans, state.Type);
@@ -439,11 +431,11 @@ public static class TransitionEmitter
             EmitApply(sb, declName, channel, commandType, commands, trans.Capabilities, state);
             if (seed is not null)
                 EmitReplay(sb, declName, channel, commandType, seed, trans.Capabilities);
-            else if (statusField is null && commands.Any(e => e.IsCreation))
+            else if (plan.CommandReplay)
                 EmitReplayFromCreation(sb, declName, channel, commandType, commands, trans.Capabilities);
         }
 
-        if (typeParams.Count == 0)
+        if (plan.Facts)
             foreach (var group in trans.Handles)
             {
                 var target = TransitionOwners.FactTarget((ExpressionEmitter.EmittingModuleName ?? "") + "." + declName, group);
@@ -452,6 +444,121 @@ public static class TransitionEmitter
                 finally { EndOwner(target); }
             }
     }
+
+    /// <summary>
+    /// What a block emits beside its entries and their <c>Can</c> questions
+    /// (#744). <see cref="EmitBlock"/> emits from it, and TRULIC2104 reads
+    /// <see cref="EmittedBlockMembers"/> built from it, so each condition is
+    /// written once.
+    /// </summary>
+    /// <param name="IsTerminal">A whole record is one state, with no final one to ask about.</param>
+    /// <param name="InitialRecord">The block seeds a record, <c>Initial</c>.</param>
+    /// <param name="SeedState">The block's declared <c>init</c> state seeds <c>Replay</c>; a field
+    /// machine's <c>init State</c> is its start node only.</param>
+    /// <param name="Commands">The block generates its <c>Command</c> union, <c>Apply</c> and
+    /// <c>Replay</c>: not for a generic owner, whose type arguments are the host's to name per call,
+    /// nor for entries that overload a name, which have no one command each (probe 839).</param>
+    /// <param name="CommandReplay"><c>Replay(commands)</c>: from a seed, or from a creation entry.</param>
+    /// <param name="Facts">Each group of facts emits <c>Apply(state, fact)</c> and
+    /// <c>Replay(state, facts)</c>, whether or not the block generates commands.</param>
+    internal sealed record BlockPlan(
+        bool IsTerminal, bool InitialRecord, bool SeedState, bool Commands, bool CommandReplay, bool Facts);
+
+    internal static BlockPlan PlanOf(IReadOnlyList<string> typeParams, TransitionsBlock block)
+    {
+        var initialRecord = TransitionOwnership.GeneratesInitial(block, typeParams) && block.InitRecord is not null;
+        var seedState = !initialRecord && block.TargetField is null && block.InitState is not null;
+        var commands = TransitionOwnership.GeneratesCommands(block, typeParams);
+        return new BlockPlan(
+            IsTerminal: !block.WholeRecord,
+            InitialRecord: initialRecord,
+            SeedState: seedState,
+            Commands: commands,
+            CommandReplay: commands
+                && (initialRecord || seedState || (block.TargetField is null && block.Entries.Any(e => e.IsCreation))),
+            Facts: typeParams.Count == 0 && block.Handles.Count > 0);
+    }
+
+    /// <summary>
+    /// The members a block emits beside its entries, each with what it is: the
+    /// class its entries sit in, <c>IsTerminal</c>, <c>Initial</c>, the
+    /// facts' and the commands' <c>Apply</c> and <c>Replay</c>, <c>Command</c>,
+    /// and each entry's <c>Can</c> question (<see cref="PlanOf"/>). A
+    /// transition may not take one of these names (TRULIC2104).
+    /// </summary>
+    internal static IReadOnlyDictionary<string, string> EmittedBlockMembers(
+        string declName, IReadOnlyList<string> typeParams, TransitionsBlock block)
+    {
+        var plan = PlanOf(typeParams, block);
+        var members = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            // A method named as its class is CS0542 (#1241).
+            [declName + "Transitions"] = $"the generated class `{declName}Transitions` its entries sit in",
+        };
+        if (plan.IsTerminal)
+            members["IsTerminal"] = "`IsTerminal(state)`";
+        if (plan.InitialRecord)
+            members["Initial"] = "`Initial`, the record its `init` seeds";
+        if (plan.Facts)
+        {
+            members["Apply"] = "`Apply(state, fact)`";
+            members["Replay"] = "`Replay(state, facts)`";
+        }
+        if (plan.Commands)
+        {
+            members["Apply"] = "`Apply(state, command)`";
+            members[CommandUnion] = "the nested `Command` union";
+        }
+        if (plan.CommandReplay)
+            members["Replay"] = "`Replay(commands)`";
+        foreach (var entry in block.Entries)
+        {
+            var question = CanName(entry.Name);
+            if (!members.ContainsKey(question))
+                members[question] = $"`{question}`, the question of `{entry.Name}`";
+        }
+        return members;
+    }
+
+    /// <summary>What one argument of the static method an entry emits is.</summary>
+    internal enum EntryArgumentKind { State, Parameter, Capability }
+
+    /// <summary>
+    /// The arguments of the static method an entry emits, in order: the state
+    /// it takes unless it creates one, its parameters, then the block's
+    /// capabilities. <see cref="EmitTransitionMethod"/> and <see cref="EmitCan"/>
+    /// build their parameter and argument lists from it, and
+    /// <see cref="EmitsParameterlessMethod"/> reads it, so the list is stated once.
+    /// </summary>
+    internal static IEnumerable<(EntryArgumentKind Kind, int Index)> EntryArguments(
+        TransitionEntry entry, IReadOnlyList<string> capabilities)
+    {
+        if (!entry.IsCreation)
+            yield return (EntryArgumentKind.State, 0);
+        for (var i = 0; i < entry.Params.Count; i++)
+            yield return (EntryArgumentKind.Parameter, i);
+        for (var i = 0; i < capabilities.Count; i++)
+            yield return (EntryArgumentKind.Capability, i);
+    }
+
+    /// <summary>An entry argument as a call passes it on.</summary>
+    private static string EntryArgumentReference(
+        TransitionEntry entry, IReadOnlyList<string> capabilities, (EntryArgumentKind Kind, int Index) argument) =>
+        argument.Kind switch
+        {
+            EntryArgumentKind.State => "self",
+            EntryArgumentKind.Parameter => CommonEmitter.EscapeCSharpIdentifier(entry.Params[argument.Index].Name),
+            _ => CommonEmitter.CapabilityReference(capabilities[argument.Index]),
+        };
+
+    /// <summary>
+    /// Whether the static method an entry emits takes no argument
+    /// (<see cref="EntryArguments"/>) and no type parameter: the method
+    /// carries the declaring type's parameters.
+    /// </summary>
+    internal static bool EmitsParameterlessMethod(
+        TransitionEntry entry, IReadOnlyList<string> typeParams, TransitionsBlock block) =>
+        typeParams.Count == 0 && !EntryArguments(entry, block.Capabilities).Any();
 
     /// <summary><c>Initial</c> (#744): the record a block's <c>init { … }</c> seeds.</summary>
     private static void EmitInitial(
@@ -685,10 +792,7 @@ public static class TransitionEmitter
         StringBuilder sb, TransitionEntry entry, string typeParamList, string paramStr,
         IReadOnlyList<string> capabilities)
     {
-        var args = new List<string>();
-        if (!entry.IsCreation) args.Add("self");
-        args.AddRange(entry.Params.Select(p => CommonEmitter.EscapeCSharpIdentifier(p.Name)));
-        args.AddRange(capabilities.Select(CommonEmitter.CapabilityReference));
+        var args = EntryArguments(entry, capabilities).Select(argument => EntryArgumentReference(entry, capabilities, argument));
         sb.AppendLine($"    public static bool {CanName(entry.Name)}{typeParamList}({paramStr}) => {entry.Name}{typeParamList}({string.Join(", ", args)}).IsOk;");
         sb.AppendLine();
     }
@@ -1188,10 +1292,10 @@ public static class TransitionEmitter
         // no state: it enters its target from nothing.
         var creation = entry.IsCreation;
 
-        // Build parameters: first the current value (closed over the declaring
-        // type's parameters), then transition params, then capabilities
-        var parameters = creation ? new List<string>() : new List<string> { $"{selfType} self" };
-        foreach (var p in entry.Params)
+        // Build parameters from the entry's arguments: the current value (closed
+        // over the declaring type's parameters), transition params, capabilities.
+        var arguments = EntryArguments(entry, capabilities).ToList();
+        string Parameter(ParamDecl p)
         {
             // #417: governance tags on the parameter emit the same attribute(s)
             // as the equivalent field tags, so parameter-level governance is as
@@ -1204,10 +1308,14 @@ public static class TransitionEmitter
             // `IBillable`), exactly as FunctionEmitter does — a raw trait name
             // is not a real C# type and would not compile.
             var paramType = CommonEmitter.ResolveType(p.Type, context, n => Respell(renames, n));
-            parameters.Add($"{tagAttrs}{paramType} {CommonEmitter.EscapeCSharpIdentifier(p.Name)}");
+            return $"{tagAttrs}{paramType} {CommonEmitter.EscapeCSharpIdentifier(p.Name)}";
         }
-        foreach (var cap in capabilities)
-            parameters.Add(CommonEmitter.CapabilityParameter(cap));
+        var parameters = arguments.Select(argument => argument.Kind switch
+        {
+            EntryArgumentKind.State => $"{selfType} self",
+            EntryArgumentKind.Parameter => Parameter(entry.Params[argument.Index]),
+            _ => CommonEmitter.CapabilityParameter(capabilities[argument.Index]),
+        }).ToList();
 
         var paramStr = string.Join(", ", parameters);
         var result = $"{EmittedTypeNames.Result}<{selfType}, {errorType}>";
@@ -1220,10 +1328,7 @@ public static class TransitionEmitter
         {
             // The entry re-checks what a host hands it, then runs the body,
             // which Apply and Replay reach directly (§3.6, Q1 = B).
-            var args = new List<string>();
-            if (!creation) args.Add("self");
-            args.AddRange(entry.Params.Select(p => CommonEmitter.EscapeCSharpIdentifier(p.Name)));
-            args.AddRange(capabilities.Select(CommonEmitter.CapabilityReference));
+            var args = arguments.Select(argument => EntryArgumentReference(entry, capabilities, argument));
             sb.AppendLine($"    {access} static {result} {entry.Name}{typeParamList}({paramStr})");
             sb.AppendLine("    {");
             if (!creation)

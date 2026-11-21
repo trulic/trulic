@@ -958,37 +958,15 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
-    /// A transition named after a member the block generates beside its
-    /// entries (#744): <c>IsTerminal</c>, <c>Apply</c>, <c>Replay</c>, the
-    /// nested <c>Command</c> union, another transition's <c>Can</c>
-    /// question, the generated <c>{Name}Transitions</c> class itself, or
-    /// <c>Initial</c> where the block seeds a record
-    /// (<see cref="TransitionOwnership.GeneratesInitial"/>). The two would
-    /// share one name in the generated class.
+    /// A transition named after a member the block emits beside its entries
+    /// (#744), as the emitter lists them
+    /// (<see cref="Trulic.Compiler.CodeGen.TransitionEmitter.EmittedBlockMembers"/>):
+    /// the two would share one name in the generated class.
     /// </summary>
     private static IEnumerable<Diagnostic> GeneratedMemberNames(
         string declKind, string declName, IReadOnlyList<string> typeParams, TransitionsBlock transitions)
     {
-        var generated = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["IsTerminal"] = "`IsTerminal(state)`",
-            ["Apply"] = "`Apply(state, command)`",
-            ["Replay"] = "`Replay(commands)`",
-            [TransitionOwnership.CommandUnion] = "the nested `Command` union",
-            // The class the entries are methods of (#1241): a method named
-            // as its class is CS0542.
-            [declName + "Transitions"] = $"the generated class `{declName}Transitions` its entries sit in",
-        };
-        // `Initial`, the record an `init { … }` seeds, where the block
-        // generates it (Codex 4404134736): an entry of its name is CS0102.
-        if (TransitionOwnership.GeneratesInitial(transitions, typeParams))
-            generated["Initial"] = "`Initial`, the record its `init` seeds";
-        foreach (var entry in transitions.Entries)
-        {
-            var question = TransitionOwnership.CanName(entry.Name);
-            if (!generated.ContainsKey(question))
-                generated[question] = $"`{question}`, the question of `{entry.Name}`";
-        }
+        var generated = Trulic.Compiler.CodeGen.TransitionEmitter.EmittedBlockMembers(declName, typeParams, transitions);
         foreach (var entry in transitions.Entries)
         {
             if (!generated.TryGetValue(entry.Name, out var member)) continue;

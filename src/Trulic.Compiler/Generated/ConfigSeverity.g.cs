@@ -107,19 +107,19 @@ public abstract record ConfigSeverity : global::System.IComparable<ConfigSeverit
         {
             case "Error":
             {
-                return global::Trulic.Runtime.ParseResult.Success<ConfigSeverity>(ConfigSeverity.Error);
+                return global::Trulic.Runtime.ParseResult.Success<ConfigSeverity>(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Error);
             }
             case "Warning":
             {
-                return global::Trulic.Runtime.ParseResult.Success<ConfigSeverity>(ConfigSeverity.Warning);
+                return global::Trulic.Runtime.ParseResult.Success<ConfigSeverity>(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Warning);
             }
             case "Info":
             {
-                return global::Trulic.Runtime.ParseResult.Success<ConfigSeverity>(ConfigSeverity.Info);
+                return global::Trulic.Runtime.ParseResult.Success<ConfigSeverity>(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Info);
             }
             case "Suppressed":
             {
-                return global::Trulic.Runtime.ParseResult.Success<ConfigSeverity>(ConfigSeverity.Suppressed);
+                return global::Trulic.Runtime.ParseResult.Success<ConfigSeverity>(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Suppressed);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Error, Warning, Info, Suppressed" }));

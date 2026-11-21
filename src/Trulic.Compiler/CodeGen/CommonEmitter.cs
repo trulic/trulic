@@ -707,26 +707,84 @@ public static class CommonEmitter
         $"{RuntimeOrdering}.ComparerOf<{type}>()";
 
     /// <summary>
+    /// The members every record the emitter writes declares itself. A record
+    /// with positional parameters adds <c>Deconstruct</c>
+    /// (<see cref="PositionalRecordMembers"/>).
+    /// </summary>
+    internal static readonly IReadOnlyCollection<string> RecordMembers = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract",
+    };
+
+    /// <summary>
     /// The members every positional record the emitter writes declares itself
     /// (TRULIC2169). A field of one of these names cannot sit beside it: a
     /// second member of that name is CS0102, and a positional parameter binds
     /// to the member it meets (CS8866).
     /// </summary>
-    internal static readonly IReadOnlyCollection<string> PositionalRecordMembers = new HashSet<string>(StringComparer.Ordinal)
-    {
-        "Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract", "Deconstruct",
-    };
+    internal static readonly IReadOnlyCollection<string> PositionalRecordMembers =
+        new HashSet<string>(RecordMembers.Append("Deconstruct"), StringComparer.Ordinal);
+
+    /// <summary>
+    /// The name C# disallows for any member of a record, a <c>record struct</c>
+    /// among them (CS8859), where it would meet the record's copy method. A
+    /// field, a static member or a nested type of that name in a record fails
+    /// the host.
+    /// </summary>
+    internal const string RecordForbiddenMember = "Clone";
 
     /// <summary>
     /// The members of <c>object</c> that a record field is not allowed to take
-    /// (TRULIC2169). C# would let a field's property hide them, but hiding
-    /// <c>GetType</c> breaks <c>x.GetType()</c> in the host's code and the
-    /// runtime's reading of a value's type, so the names are reserved.
+    /// (TRULIC2169): the record's positional parameter of that name binds to
+    /// the inherited member, which C# refuses (CS8866).
     /// </summary>
     internal static readonly IReadOnlyCollection<string> ReservedObjectMembers = new HashSet<string>(StringComparer.Ordinal)
     {
         "GetType", "MemberwiseClone", "ReferenceEquals",
     };
+
+    /// <summary>
+    /// The members of <c>object</c> that a member of the same name hides
+    /// (CS0108). A nested record, a static member or a static method of one
+    /// of these names changes what <c>x.GetType()</c> or <c>x.ToString()</c>
+    /// binds to in host code that uses the generated type, so a Trulic name
+    /// that becomes such a member is refused. A name the position's
+    /// class already declares is that position's collision instead.
+    /// </summary>
+    internal static readonly IReadOnlyCollection<string> HiddenObjectMembers = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "Equals", "GetHashCode", "ToString", "GetType", "MemberwiseClone", "ReferenceEquals",
+    };
+
+    /// <summary>
+    /// The <see cref="HiddenObjectMembers"/> that <c>object</c> declares as a
+    /// method without parameters (<c>GetType</c>, <c>MemberwiseClone</c>,
+    /// <c>ToString</c>, <c>GetHashCode</c>): a static method of one of these
+    /// names that takes no argument hides it (CS0108, CS0114 for a virtual
+    /// one), while one that takes an argument overloads it. Read from
+    /// <c>object</c> itself.
+    /// </summary>
+    internal static readonly IReadOnlyCollection<string> ParameterlessObjectMethods = new HashSet<string>(
+        HiddenObjectMembers.Where(name => ParameterlessObjectMethod(name) is not null),
+        StringComparer.Ordinal);
+
+    /// <summary>
+    /// The warning C# gives a member named <paramref name="name"/> that hides
+    /// <c>object</c>'s: CS0114 where a method hides a virtual method
+    /// (<c>ToString</c>, <c>GetHashCode</c>), CS0108 otherwise. Read from
+    /// <c>object</c> itself.
+    /// </summary>
+    internal static string HidingWarning(string name, bool byMethod) =>
+        byMethod && ParameterlessObjectMethod(name) is { IsVirtual: true } ? "CS0114" : "CS0108";
+
+    private static System.Reflection.MethodInfo? ParameterlessObjectMethod(string name) =>
+        typeof(object).GetMethod(
+            name,
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static
+                | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic,
+            binder: null,
+            Type.EmptyTypes,
+            modifiers: null);
 
     /// <summary>
     /// Emits <c>Equals</c> and <c>GetHashCode</c> comparing <paramref name="members"/>

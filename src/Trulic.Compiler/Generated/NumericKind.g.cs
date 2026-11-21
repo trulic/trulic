@@ -82,11 +82,11 @@ public abstract record NumericKind : global::System.IComparable<NumericKind>
         {
             case "Integer":
             {
-                return global::Trulic.Runtime.ParseResult.Success<NumericKind>(NumericKind.Integer);
+                return global::Trulic.Runtime.ParseResult.Success<NumericKind>(global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Integer);
             }
             case "Decimal":
             {
-                return global::Trulic.Runtime.ParseResult.Success<NumericKind>(NumericKind.Decimal);
+                return global::Trulic.Runtime.ParseResult.Success<NumericKind>(global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Decimal);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Integer, Decimal" }));

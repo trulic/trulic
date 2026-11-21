@@ -287,7 +287,7 @@ public abstract record Shape : global::System.IComparable<Shape>
                     if (__TrulicParseSupport.TryLong(__raw_Radius, out long __v_0)) { Radius = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Radius"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Radius)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Shape>(Shape.Circle(Radius)) : global::Trulic.Runtime.ParseResult.Failure<Shape>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Shape>(global::Test.MatchArmShadow.Shape.Circle(Radius)) : global::Trulic.Runtime.ParseResult.Failure<Shape>(errors);
             }
             case "Rect":
             {
@@ -308,11 +308,11 @@ public abstract record Shape : global::System.IComparable<Shape>
                     if (__TrulicParseSupport.TryLong(__raw_Height, out long __v_1)) { Height = __v_1; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Height"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Height)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Shape>(Shape.Rect(Width, Height)) : global::Trulic.Runtime.ParseResult.Failure<Shape>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Shape>(global::Test.MatchArmShadow.Shape.Rect(Width, Height)) : global::Trulic.Runtime.ParseResult.Failure<Shape>(errors);
             }
             case "Point":
             {
-                return global::Trulic.Runtime.ParseResult.Success<Shape>(Shape.Point);
+                return global::Trulic.Runtime.ParseResult.Success<Shape>(global::Test.MatchArmShadow.Shape.Point);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Circle, Rect, Point" }));
@@ -458,11 +458,11 @@ public abstract record Pairing : global::System.IComparable<Pairing>
                     if (__TrulicParseSupport.TryLong(__raw_Right, out long __v_1)) { Right = __v_1; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Right"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Right)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Pairing>(Pairing.Both(Left, Right)) : global::Trulic.Runtime.ParseResult.Failure<Pairing>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Pairing>(global::Test.MatchArmShadow.Pairing.Both(Left, Right)) : global::Trulic.Runtime.ParseResult.Failure<Pairing>(errors);
             }
             case "Neither":
             {
-                return global::Trulic.Runtime.ParseResult.Success<Pairing>(Pairing.Neither);
+                return global::Trulic.Runtime.ParseResult.Success<Pairing>(global::Test.MatchArmShadow.Pairing.Neither);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Both, Neither" }));
@@ -595,11 +595,11 @@ public abstract record Cell : global::System.IComparable<Cell>
                     if (__TrulicParseSupport.TryLong(__raw_Value, out long __v_0)) { Value = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Value"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Value)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Cell>(Cell.One(Value)) : global::Trulic.Runtime.ParseResult.Failure<Cell>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Cell>(global::Test.MatchArmShadow.Cell.One(Value)) : global::Trulic.Runtime.ParseResult.Failure<Cell>(errors);
             }
             case "Empty":
             {
-                return global::Trulic.Runtime.ParseResult.Success<Cell>(Cell.Empty);
+                return global::Trulic.Runtime.ParseResult.Success<Cell>(global::Test.MatchArmShadow.Cell.Empty);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "One, Empty" }));
@@ -733,11 +733,11 @@ public abstract record Wrapper : global::System.IComparable<Wrapper>
                     if (__r_0.IsSuccess) { Slot = __r_0.Value; _ = true; }
                     else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Wrapper>(Wrapper.Holds(Slot)) : global::Trulic.Runtime.ParseResult.Failure<Wrapper>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Wrapper>(global::Test.MatchArmShadow.Wrapper.Holds(Slot)) : global::Trulic.Runtime.ParseResult.Failure<Wrapper>(errors);
             }
             case "Nothing":
             {
-                return global::Trulic.Runtime.ParseResult.Success<Wrapper>(Wrapper.Nothing);
+                return global::Trulic.Runtime.ParseResult.Success<Wrapper>(global::Test.MatchArmShadow.Wrapper.Nothing);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Holds, Nothing" }));

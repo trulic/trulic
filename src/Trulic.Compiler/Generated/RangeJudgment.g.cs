@@ -91,15 +91,15 @@ public abstract record RangeJudgment : global::System.IComparable<RangeJudgment>
         {
             case "Accepted":
             {
-                return global::Trulic.Runtime.ParseResult.Success<RangeJudgment>(RangeJudgment.Accepted);
+                return global::Trulic.Runtime.ParseResult.Success<RangeJudgment>(global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.Accepted);
             }
             case "Unrepresentable":
             {
-                return global::Trulic.Runtime.ParseResult.Success<RangeJudgment>(RangeJudgment.Unrepresentable);
+                return global::Trulic.Runtime.ParseResult.Success<RangeJudgment>(global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.Unrepresentable);
             }
             case "DeadBoundary":
             {
-                return global::Trulic.Runtime.ParseResult.Success<RangeJudgment>(RangeJudgment.DeadBoundary);
+                return global::Trulic.Runtime.ParseResult.Success<RangeJudgment>(global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.DeadBoundary);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Accepted, Unrepresentable, DeadBoundary" }));

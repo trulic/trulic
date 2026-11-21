@@ -272,7 +272,7 @@ public abstract record OrderEvent : global::Trulic.Runtime.IDomainEvent, global:
                     if (__TrulicParseSupport.TryLong(__raw_Total, out long __v_1)) { Total = __v_1; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Total"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Total)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<OrderEvent>(OrderEvent.Submitted(OrderId, Total)) : global::Trulic.Runtime.ParseResult.Failure<OrderEvent>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<OrderEvent>(global::Snapshot.EmitOutcomes.OrderEvent.Submitted(OrderId, Total)) : global::Trulic.Runtime.ParseResult.Failure<OrderEvent>(errors);
             }
             case "Reserved":
             {
@@ -285,7 +285,7 @@ public abstract record OrderEvent : global::Trulic.Runtime.IDomainEvent, global:
                     if (__TrulicParseSupport.TryString(__raw_OrderId, out string __v_0)) { OrderId = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "OrderId"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_OrderId)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<OrderEvent>(OrderEvent.Reserved(OrderId)) : global::Trulic.Runtime.ParseResult.Failure<OrderEvent>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<OrderEvent>(global::Snapshot.EmitOutcomes.OrderEvent.Reserved(OrderId)) : global::Trulic.Runtime.ParseResult.Failure<OrderEvent>(errors);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Submitted, Reserved" }));

@@ -225,11 +225,11 @@ public abstract record Slot : global::System.IComparable<Slot>, global::Trulic.R
                     if (__r_0.IsSuccess) { Item = __r_0.Value; _ = true; }
                     else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Slot>(Slot.Held(Item)) : global::Trulic.Runtime.ParseResult.Failure<Slot>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Slot>(global::Snapshot.EntryCheck.Slot.Held(Item)) : global::Trulic.Runtime.ParseResult.Failure<Slot>(errors);
             }
             case "Vacant":
             {
-                return global::Trulic.Runtime.ParseResult.Success<Slot>(Slot.Vacant);
+                return global::Trulic.Runtime.ParseResult.Success<Slot>(global::Snapshot.EntryCheck.Slot.Vacant);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Held, Vacant" }));

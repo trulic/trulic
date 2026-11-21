@@ -127,15 +127,15 @@ public abstract record HostSpellingLookup : global::System.IComparable<HostSpell
                     if (__TrulicParseSupport.TryString(__raw_Member, out string __v_0)) { Member = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Member"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Member)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<HostSpellingLookup>(HostSpellingLookup.Found(Member)) : global::Trulic.Runtime.ParseResult.Failure<HostSpellingLookup>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<HostSpellingLookup>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found(Member)) : global::Trulic.Runtime.ParseResult.Failure<HostSpellingLookup>(errors);
             }
             case "NoTrulicMember":
             {
-                return global::Trulic.Runtime.ParseResult.Success<HostSpellingLookup>(HostSpellingLookup.NoTrulicMember);
+                return global::Trulic.Runtime.ParseResult.Success<HostSpellingLookup>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.NoTrulicMember);
             }
             case "Unknown":
             {
-                return global::Trulic.Runtime.ParseResult.Success<HostSpellingLookup>(HostSpellingLookup.Unknown);
+                return global::Trulic.Runtime.ParseResult.Success<HostSpellingLookup>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Unknown);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Found, NoTrulicMember, Unknown" }));

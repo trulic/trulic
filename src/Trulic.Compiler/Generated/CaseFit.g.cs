@@ -120,19 +120,19 @@ public abstract record CaseFit : global::System.IComparable<CaseFit>
         {
             case "OwnType":
             {
-                return global::Trulic.Runtime.ParseResult.Success<CaseFit>(CaseFit.OwnType);
+                return global::Trulic.Runtime.ParseResult.Success<CaseFit>(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.OwnType);
             }
             case "Converted":
             {
-                return global::Trulic.Runtime.ParseResult.Success<CaseFit>(CaseFit.Converted);
+                return global::Trulic.Runtime.ParseResult.Success<CaseFit>(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Converted);
             }
             case "Ambiguous":
             {
-                return global::Trulic.Runtime.ParseResult.Success<CaseFit>(CaseFit.Ambiguous);
+                return global::Trulic.Runtime.ParseResult.Success<CaseFit>(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Ambiguous);
             }
             case "NoCase":
             {
-                return global::Trulic.Runtime.ParseResult.Success<CaseFit>(CaseFit.NoCase);
+                return global::Trulic.Runtime.ParseResult.Success<CaseFit>(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.NoCase);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "OwnType, Converted, Ambiguous, NoCase" }));

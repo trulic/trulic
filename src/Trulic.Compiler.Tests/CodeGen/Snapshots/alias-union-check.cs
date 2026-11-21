@@ -221,15 +221,15 @@ public abstract record Grade : global::System.IComparable<Grade>
         {
             case "Pass":
             {
-                return global::Trulic.Runtime.ParseResult.Success<Grade>(Grade.Pass);
+                return global::Trulic.Runtime.ParseResult.Success<Grade>(global::Test.AliasUnionCheck.Grade.Pass);
             }
             case "Merit":
             {
-                return global::Trulic.Runtime.ParseResult.Success<Grade>(Grade.Merit);
+                return global::Trulic.Runtime.ParseResult.Success<Grade>(global::Test.AliasUnionCheck.Grade.Merit);
             }
             case "Fail":
             {
-                return global::Trulic.Runtime.ParseResult.Success<Grade>(Grade.Fail);
+                return global::Trulic.Runtime.ParseResult.Success<Grade>(global::Test.AliasUnionCheck.Grade.Fail);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Pass, Merit, Fail" }));
