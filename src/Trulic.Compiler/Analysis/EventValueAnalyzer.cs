@@ -25,6 +25,9 @@ namespace Trulic.Compiler.Analysis;
 /// <para>
 /// Both read the typed table of the rewritten module by place, and stay
 /// quiet where it records no type, since another rule reports that value.
+/// An expectation is refused as a case of a union no function emits only
+/// when every <c>emit</c> of the program has a union: an <c>emit</c> analysis
+/// refuses may have meant that union, and its own error is the one to fix.
 /// </para>
 /// </summary>
 internal static class EventValueAnalyzer
@@ -33,7 +36,8 @@ internal static class EventValueAnalyzer
         ModuleDecl module,
         ModuleAnalysis analysis,
         IReadOnlyList<ModuleDecl> modules,
-        HashSet<string> eventUnions)
+        HashSet<string> eventUnions,
+        bool eventUnionsKnown)
     {
         foreach (var emit in IntentInferrer.EmitStatementsOf(module))
         {
@@ -55,7 +59,7 @@ internal static class EventValueAnalyzer
                          .Concat(function.ForallBlocks.SelectMany(block => block.Assertions)))
                      .SelectMany(assertion => assertion.Expected.EmitsValues ?? []))
         {
-            if (ExpectationRefusal(value, analysis, module, modules, eventUnions) is { } message)
+            if (ExpectationRefusal(value, analysis, module, modules, eventUnions, eventUnionsKnown) is { } message)
                 yield return Refusal(value, message);
         }
     }
@@ -81,7 +85,8 @@ internal static class EventValueAnalyzer
         ModuleAnalysis analysis,
         ModuleDecl module,
         IReadOnlyList<ModuleDecl> modules,
-        HashSet<string> eventUnions)
+        HashSet<string> eventUnions,
+        bool eventUnionsKnown)
     {
         if (analysis.Typed.TypeOf(value) is not { } type)
             return null;
@@ -94,7 +99,17 @@ internal static class EventValueAnalyzer
                           holder => eventUnions.Contains(IntentInferrer.QualifiedName(holder)))
                       ?? "an event is a case of a union that a function emits");
         if (!eventUnions.Contains(IntentInferrer.QualifiedName(union)))
-            return $"{spelled} names a case of `{union.Name}`, which no function emits, so no event can match it";
+        {
+            // A type case whose type is a union reads as a case of that
+            // union; the fix is the case of the event union that holds it.
+            return eventUnionsKnown
+                ? $"{spelled} names a case of `{union.Name}`, which no function emits, so no event can match it"
+                  + (WriteThroughItsUnion(type, analysis, module, modules,
+                         holder => eventUnions.Contains(IntentInferrer.QualifiedName(holder))) is { } hint
+                      ? $": {hint}"
+                      : "")
+                : null;
+        }
         if (value is CallExpr { Target: var called } && analysis.CallCallee(called) is not null)
             return null;
         return CaseNameOf(value, analysis.Typed) is { } caseName && union.PayloadOf(caseName) is not null

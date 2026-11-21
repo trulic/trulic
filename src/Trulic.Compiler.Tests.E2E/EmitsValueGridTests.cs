@@ -24,10 +24,10 @@ namespace Trulic.Compiler.Tests.E2E;
 public class EmitsValueGridTests
 {
     [AxisWithNoOwner(
-        "the kinds of value an `emits` list can hold: a literal, a record, an `if`, a case of a "
+        "the kinds of value an `emits` list can hold: a literal, a record, an `if`, a `match`, a case of a "
         + "union no function emits, a case of an event union, a type case's value written alone, "
         + "a case of an error, and a call of a function")]
-    public enum ValueKind { Literal, Record, If, NonEventCase, EventCase, TypeCaseValue, ErrorCase, Call }
+    public enum ValueKind { Literal, Record, If, Match, NonEventCase, EventCase, TypeCaseValue, ErrorCase, Call }
 
     [AxisWithNoOwner(
         "the declarations whose verify rows could carry an `emits` list: a function's row, a "
@@ -45,7 +45,7 @@ public class EmitsValueGridTests
 
     [Fact]
     public void TheGrid_HasEveryCell() =>
-        Assert.Equal(8 * 4, Cells().Count);
+        Assert.Equal(9 * 4, Cells().Count);
 
     [Theory]
     [MemberData(nameof(Cells))]
@@ -97,7 +97,9 @@ public class EmitsValueGridTests
     /// A type case's value written alone is a value of its type, not of the
     /// union, so it is refused in the other module's words: the union that
     /// holds it is named with its module. A value of no type case's type
-    /// names no union.
+    /// names no union. A type case whose type is itself a union names a case
+    /// of a union no function emits, and is told the union to write it
+    /// through too.
     /// </summary>
     [Theory]
     [InlineData("L.Card { Number: 1 }", "emit L.Ev.Card(L.Card { Number: n });",
@@ -106,6 +108,9 @@ public class EmitsValueGridTests
     [InlineData("Card { Number: 1 }", "emit Local.Seen(n);",
         "`Card { Number: 1 }` in an `emits` list is a value of `Card`, not an event: an event is a case of "
         + "a union that a function emits")]
+    [InlineData("L.St.On", "emit L.Ev.St(L.St.On);",
+        "`L.St.On` in an `emits` list names a case of `St`, which no function emits, so no event can match "
+        + "it: write the case through its union, as `Grid.Lib.Ev.St(…)`")]
     public void ATypeCaseValue_NamesTheUnionThatHoldsIt(string expectation, string emit, string message)
     {
         const string Library = """
@@ -116,8 +121,14 @@ public class EmitsValueGridTests
               Number: Integer
             }
 
-            /// An event with a type case.
-            union Ev(Card) {
+            /// A switch.
+            union St {
+              On
+              Off
+            }
+
+            /// An event with two type cases.
+            union Ev(Card, St) {
               Seen(N: Integer)
             }
 
@@ -154,6 +165,78 @@ public class EmitsValueGridTests
         var error = Assert.Single(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal(DiagnosticCodes.NotAnEvent, error.Code);
         Assert.Equal(message, error.Message);
+    }
+
+    /// <summary>
+    /// When an `emit` of the program has no union, because analysis refused
+    /// it, the set of event unions is not known, so a row naming the union
+    /// that `emit` meant draws no second refusal: the `emit`'s own error is
+    /// the one to fix. Each row drew TRULIC2189 "which no function emits" too.
+    /// </summary>
+    [Theory]
+    [InlineData(false, DiagnosticCodes.BareVariantValueWithoutUnion)]
+    [InlineData(true, DiagnosticCodes.UndefinedSymbol)]
+    public void AnEmitAnalysisRefuses_DrawsNoSecondRefusalAtItsRows(bool hiddenByAnImport, string code)
+    {
+        string[] sources = hiddenByAnImport
+            ?
+            [
+                """
+                module Grid.Lib
+
+                /// An event.
+                union Ev {
+                  Seen(N: Integer)
+                }
+
+                /// A count.
+                type Count: Integer
+                """,
+                """
+                module Grid.Main
+
+                import Grid.Lib { Count }
+
+                /// Emits one event.
+                pure Emit(n: Integer): Integer
+                  verify "cell" {
+                    (1) == 0 emits [Grid.Lib.Ev.Seen(1)]
+                  }
+                {
+                  emit Ev.Seen(n);
+                  return 0;
+                }
+                """,
+            ]
+            :
+            [
+                """
+                module Grid.Main
+
+                /// An event.
+                union Ev {
+                  Seen(N: Integer)
+                }
+
+                /// Another event that declares the case.
+                union Ev2 {
+                  Seen(N: Integer)
+                }
+
+                /// Emits one event.
+                pure Emit(n: Integer): Integer
+                  verify "cell" {
+                    (1) == 0 emits [Ev.Seen(1)]
+                  }
+                {
+                  emit Seen(n);
+                  return 0;
+                }
+                """,
+            ];
+        var analysis = SemanticAnalyzer.Analyze([.. sources.Select(TrulicParser.Parse)]);
+        var error = Assert.Single(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(code, error.Code);
     }
 
     /// <summary>
@@ -208,6 +291,7 @@ public class EmitsValueGridTests
         ValueKind.Literal => "1",
         ValueKind.Record => "S { N: 1 }",
         ValueKind.If => "if (true) { Ev.Seen(1) } else { Ev.Seen(2) }",
+        ValueKind.Match => "match true {\n      true => Ev.Seen(1)\n      false => Ev.Seen(2)\n    }",
         ValueKind.NonEventCase => "Audit.Logged(1)",
         ValueKind.EventCase => "Ev.Seen(1)",
         ValueKind.TypeCaseValue => "Card { Number: 1 }",
@@ -225,6 +309,8 @@ public class EmitsValueGridTests
             + "that a function emits",
         ValueKind.If =>
             "an `if` in an `emits` list names no case: write the event as a case through its union",
+        ValueKind.Match =>
+            "a `match` in an `emits` list names no case: write the event as a case through its union",
         ValueKind.NonEventCase =>
             "`Audit.Logged(1)` in an `emits` list names a case of `Audit`, which no function emits, so no "
             + "event can match it",

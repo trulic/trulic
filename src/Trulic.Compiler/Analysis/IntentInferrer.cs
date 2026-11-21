@@ -14,9 +14,9 @@ public static class IntentInferrer
     /// The <em>fully-qualified</em> names (<c>"ModuleName.UnionName"</c>) of
     /// the event unions of <paramref name="modules"/>: each union the value
     /// of an <c>emit</c> statement is, anywhere in them (§7.5). Codegen marks
-    /// these unions <c>IDomainEvent</c>, the manifest compares an expected
-    /// event only with a case of one, and <see cref="EventValueAnalyzer"/>
-    /// refuses an expectation of any other union.
+    /// these unions <c>IDomainEvent</c>, and <see cref="EventValueAnalyzer"/>
+    /// refuses an expectation of any other union, so the manifest compares an
+    /// expected event only with a case of one.
     /// <para>
     /// The union is the one the typed table gives the value
     /// (<see cref="EmittedUnion"/>), so a bare case, an alias-qualified or an
@@ -25,17 +25,20 @@ public static class IntentInferrer
     /// </para>
     /// </summary>
     public static HashSet<string> InferEventUnionNames(IReadOnlyList<ModuleDecl> modules) =>
-        InferEventUnionNames(modules, module => ModuleAnalysis.Build(module, modules));
+        InferEventUnionNames(modules, module => ModuleAnalysis.Build(module, modules), out _);
 
     /// <summary>
     /// <see cref="InferEventUnionNames(IReadOnlyList{ModuleDecl})"/> over the
     /// analysis <paramref name="analysisOf"/> gives each module, which types
     /// that module's <c>emit</c> values. Only a module with an <c>emit</c> is
-    /// asked for one.
+    /// asked for one. <paramref name="complete"/> is false when an <c>emit</c>
+    /// has no union (analysis refuses it), so the set may lack the union that
+    /// <c>emit</c> meant.
     /// </summary>
     internal static HashSet<string> InferEventUnionNames(
-        IReadOnlyList<ModuleDecl> modules, Func<ModuleDecl, ModuleAnalysis> analysisOf)
+        IReadOnlyList<ModuleDecl> modules, Func<ModuleDecl, ModuleAnalysis> analysisOf, out bool complete)
     {
+        complete = true;
         var result = new HashSet<string>(StringComparer.Ordinal);
         foreach (var module in modules)
         {
@@ -43,8 +46,12 @@ public static class IntentInferrer
             if (emits.Count == 0) continue;
             var analysis = analysisOf(module);
             foreach (var emit in emits)
+            {
                 if (EmittedUnion(emit.Event, analysis) is { } union)
                     result.Add(QualifiedName(union));
+                else
+                    complete = false;
+            }
         }
         return result;
     }

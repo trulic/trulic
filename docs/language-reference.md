@@ -8726,7 +8726,7 @@ The build also writes an editor projection to `.trulic/mutation-results.json`. H
 
 ## 7. Domain Events (First-Class Event Emission)
 
-Trulic provides first-class support for **Domain Events** via the `emits` contract. This feature allows functions to produce side-outputs (events) without compromising purity, requiring explicit "Emitter" capabilities, or forcing manual tuple return management.
+Trulic provides first-class support for **Domain Events** through the `emit` statement. A function produces side-outputs (events) without compromising purity, requiring explicit "Emitter" capabilities, or forcing manual tuple return management.
 
 This implements the **Writer Monad pattern** directly into the language semantics, treating events as accumulated data outputs rather than side effects.
 
@@ -8736,36 +8736,53 @@ Domain events capture significant business occurrences as first-class outputs.
 
 Trulic treats events as **mandatory output data** that is automatically aggregated by the tooling/runtime, maintaining the "Correct by Construction" philosophy while keeping signatures clean.
 
-## 7.2 The `emits` Contract
+## 7.2 Emitting Events
 
-Functions can declare an output stream of events using the `emits` keyword. Inside the body, the `emit` statement appends to this stream.
+A function emits an event with the `emit` statement, which appends the event
+to the function's output stream. Emission is inferred, not declared: a
+function emits when its body holds an `emit`, or when it calls a function
+that emits (§7.4). A signature names no events, and the grammar has no
+`emits` clause on a function: `emits OrderEvent` after a signature is
+TRULIC1001. In a `verify` row, `emits [...]` states the events a call
+emits (§7.5).
 
-```trulic ignore
+```trulic emit
+module Docs.Events
+
+/// What happened to an order.
 union OrderEvent {
-  ItemAdded(Sku: Sku)
+  ItemAdded(Sku: String)
   LimitExceeded
 }
 
-// Pure function, but produces events
-pure AddItem(order: Order, item: LineItem): Order
+/// Why an order refuses an item.
+error OrderError {
+  TooManyItems
+}
+
+/// Adds an item to an order of `count` items, and records what happened.
+pure AddItem(count: Integer, sku: String): Integer
   rejects OrderError
-  emits OrderEvent  // <--- Contract
+  verify "add" {
+    (1, "A-1") == 2 emits [OrderEvent.ItemAdded("A-1")]
+    (10, "A-1") rejects OrderError.TooManyItems
+  }
 {
-  if (order.Items.Length > 10) {
-    emit OrderEvent.LimitExceeded; // <--- Imperative emission
+  if (count >= 10) {
+    emit OrderEvent.LimitExceeded;
     reject OrderError.TooManyItems;
   }
-
-  emit OrderEvent.ItemAdded(item.Sku);
-  return order with { Items: order.Items.add(item) };
+  emit OrderEvent.ItemAdded(sku);
+  return count + 1;
 }
 ```
 
+The rejection discards `LimitExceeded`, so the second row states no event
+(§7.2.1).
+
 **Key Points:**
 
-- Functions remain **pure** - events are treated as mandatory output data, not side effects
-- Events are part of the function's contract and must be declared explicitly
-- The `emit` statement appends events to the function's output stream
+- Functions remain **pure**: an event is output data, not a side effect
 - Multiple `emit` statements accumulate events in order
 - An `emit` takes a value of a union, and that union becomes an **event
   union**. A case may name its union in any spelling: bare
@@ -8800,60 +8817,49 @@ with no intent list, so a call there to a function that emits is
 uses (`EmitStatementGridTests`). A function emits the events of a change,
 and a read model folds them as facts (§3.6.1).
 
-## 7.4 Automatic Aggregation & Checked Propagation
+## 7.4 Automatic Propagation
 
-Trulic handles the "plumbing" of moving events up the stack while enforcing **Explicit Contracts** to prevent hidden side effects.
+A call to a function that emits makes its caller emit too, and the caller's
+caller, up the call graph, recursion included. The caller writes no `emit`
+and declares nothing: the run merges the callee's events into the caller's
+stream at the call, in execution order (§7.2.1). The host sees it in the
+signature: every function that emits returns `DomainOutcome<T>` (§7.6).
 
-**Runtime Behavior (The "Writer" Monad):**
+```trulic emit
+module Docs.Propagation
 
-When a function is invoked, the tooling/runtime automatically captures any emitted events and merges them into the caller's event list.
-
-**Compile-Time Rule (Checked Propagation):**
-
-If `ParentFunction` calls `ChildFunction`, and `ChildFunction` has an `emits ChildEvent` contract, then `ParentFunction` MUST also declare `emits` in its signature (either `ChildEvent` or a Union containing it).
-
-This check requires whole-program call-graph analysis with transitive event propagation. Recursive and mutually-recursive functions are validated by fixed-point analysis over strongly connected call components.
-
-The ergonomics are similar to checked exceptions: event unions can widen at each call level unless explicitly curated.
-
-**Prototyping shorthand:** Tooling MAY support `emits *` to mean "propagate all events from callees" during early iteration. This is a temporary convenience for fast modeling and SHOULD be replaced with explicit event unions as the model stabilizes.
-
-- **Error:** Calling an emitter from a function that claims to emit nothing.
-- **Fix:** Add `emits` to the parent signature.
-
-This guarantees that a developer can trust the signature of any function. If it doesn't say `emits`, it is guaranteed to be side-effect free, all the way down the call stack.
-
-```trulic ignore
-// ✅ Valid: Parent declares it emits the union of events
-pure Parent(order: Order): Order
-  emits OrderEvent
-{
-  // Tooling automatically merges Child's events into Parent's stream
-  return Child(order);
+/// What happened to an order.
+union OrderEvent {
+  ItemAdded(Sku: String)
 }
 
-// ❌ Compile Error: Child emits events, but Parent signature hides them
-pure SilentParent(order: Order): Order {
-  return Child(order); // Error: Unhandled event emission from Child
+/// Adds one item to an order of `count` items.
+pure AddItem(count: Integer, sku: String): Integer
+  verify "one" {
+    (0, "A") == 1 emits [OrderEvent.ItemAdded("A")]
+  }
+{
+  emit OrderEvent.ItemAdded(sku);
+  return count + 1;
+}
+
+/// Adds two items. It writes no `emit`, and emits through its calls.
+pure AddTwo(count: Integer, first: String, second: String): Integer
+  verify "two" {
+    (count: 0, first: "A", second: "B") == 2
+      emits [OrderEvent.ItemAdded("A"), OrderEvent.ItemAdded("B")]
+  }
+{
+  let once = AddItem(count, first);
+  return AddItem(once, second);
 }
 ```
 
-**Example: Automatic Event Merging**
-
-```trulic ignore
-/// Processes multiple items, demonstrating automatic event aggregation
-pure AddMultipleItems(
-  order: Order,
-  items: List<LineItem>
-): Order
-  rejects OrderError
-  emits OrderEvent  // MUST declare emits because AddItem emits events
-{
-  // Fold over items, accumulating the updated order
-  // The tooling automatically merges events from each AddItem call
-  return items.fold(order, (acc, item) => AddItem(acc, item));
-}
-```
+A position that lowers as a value with no output stream cannot carry the
+call's events, so a call there to a function that emits is **TRULIC2141**
+(§4.3): a `check`, a transition's `with` update or target payload, a fact,
+a block's `init`, a `verify` row and an `example` value. Whether a
+function emits is read from its body and its calls, not from its signature.
 
 ## 7.5 Verification Syntax
 
@@ -8921,7 +8927,7 @@ verify "Order Submission" {
   through
 - **Events Only**: an event union is a union some function `emit`s. An `emits`
   value that is no case of an event union is **TRULIC2189** at the value: a literal,
-  a record, a type case's value written alone, an `if`, an error's
+  a record, a type case's value written alone, an `if` or a `match`, an error's
   case, or a case of a union no function emits (`EmitsValueGridTests`). A call of a
   function gives the run nothing to compare, so its row is unverified with that
   reason, and an unverified row fails the build under the default `verify.failOn`
@@ -8940,14 +8946,18 @@ verify "Order Submission" {
 
 ## 7.6 Tooling Strategy (Proposed)
 
-Tooling performs **Operator Lifting** to transform `emits` functions into host methods returning a `DomainOutcome<T>` — a flat bag of `IDomainIntent` side-outputs paired with the function's result. Events implement `IDomainEvent : IDomainIntent` so hosts can filter via `outcome.Events` or `Intents.OfType<IDomainEvent>()`. Functions that also reject nest as `Result<DomainOutcome<T>, E>`; the reject path carries no intents.
+Tooling performs **Operator Lifting** to transform each function that emits (§7.4) into a host method returning a `DomainOutcome<T>` — a flat bag of `IDomainIntent` side-outputs paired with the function's result. Events implement `IDomainEvent : IDomainIntent` so hosts can filter via `outcome.Events` or `Intents.OfType<IDomainEvent>()`. Functions that also reject nest as `Result<DomainOutcome<T>, E>`; the reject path carries no intents.
 
 **Trulic Source:**
 
 ```trulic ignore
 pure DoWork(): Data
   rejects Error
-  emits Event
+{
+  // ... logic ...
+  emit Event.Something;
+  return data;
+}
 ```
 
 **Illustrative Host Output (C# Example):**
@@ -8971,9 +8981,9 @@ The flat `Intents` bag is forward-compatible: new intent kinds (request, schedul
 
 1. **Clean Signatures**: No infrastructure concerns (`Emitter<T>`, per-kind lists) pollute function signatures
 2. **Automatic Aggregation**: Tooling merges events from nested function calls automatically
-3. **Type Safety**: Events are part of the contract and checked at compile time
+3. **Type Safety**: An emitted value is a case of a union, checked at compile time (TRULIC2189)
 4. **Maintained Purity**: Functions remain pure — events are data outputs, not side effects
-5. **Explicit Propagation**: Checked propagation prevents hidden event emission
+5. **Automatic Propagation**: A caller emits its callees' events without restating them
 6. **Verification Integration**: Events can be verified alongside business logic
 7. **Forward Compatibility**: `DomainOutcome<T>` lets new intent kinds land without changing the host-facing signature
 
