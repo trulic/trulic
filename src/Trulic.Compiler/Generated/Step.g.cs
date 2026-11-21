@@ -147,31 +147,31 @@ public abstract record Step : global::System.IComparable<Step>
         {
             case "Identity":
             {
-                return global::Trulic.Runtime.ParseResult.Success<Step>(Step.Identity);
+                return global::Trulic.Runtime.ParseResult.Success<Step>(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Identity);
             }
             case "Widen":
             {
-                return global::Trulic.Runtime.ParseResult.Success<Step>(Step.Widen);
+                return global::Trulic.Runtime.ParseResult.Success<Step>(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Widen);
             }
             case "ToBase":
             {
-                return global::Trulic.Runtime.ParseResult.Success<Step>(Step.ToBase);
+                return global::Trulic.Runtime.ParseResult.Success<Step>(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.ToBase);
             }
             case "ToAlias":
             {
-                return global::Trulic.Runtime.ParseResult.Success<Step>(Step.ToAlias);
+                return global::Trulic.Runtime.ParseResult.Success<Step>(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.ToAlias);
             }
             case "ToTrait":
             {
-                return global::Trulic.Runtime.ParseResult.Success<Step>(Step.ToTrait);
+                return global::Trulic.Runtime.ParseResult.Success<Step>(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.ToTrait);
             }
             case "ToCase":
             {
-                return global::Trulic.Runtime.ParseResult.Success<Step>(Step.ToCase);
+                return global::Trulic.Runtime.ParseResult.Success<Step>(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.ToCase);
             }
             case "Refused":
             {
-                return global::Trulic.Runtime.ParseResult.Success<Step>(Step.Refused);
+                return global::Trulic.Runtime.ParseResult.Success<Step>(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Refused);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Identity, Widen, ToBase, ToAlias, ToTrait, ToCase, Refused" }));

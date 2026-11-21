@@ -98,13 +98,13 @@ public static class ReservedVariantNameAnalyzer
                 // the static factory member both re-use the name (CS0509/CS0542).
                 if (string.Equals(variant.Name, owner, System.StringComparison.Ordinal))
                 {
-                    // For an enum the member itself is the colliding C# member
-                    // (CS0542): `enum Channel { Channel }` does not compile.
+                    // A C# enum may carry a member of its own name, so an
+                    // enum's refusal states the rule, not a host failure.
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.SelfNamedVariant,
                         kind == "enum"
                         ? $"enum '{owner}' declares a member named '{variant.Name}', the same name as the " +
-                          "enum itself; a C# enum member cannot carry the enclosing type's name — rename the member or the enum"
+                          "enum itself — rename the member or the enum"
                         : $"{kind} '{owner}' declares a variant named '{variant.Name}', the same name as the " +
                         $"{kind} itself; the generated backing record and factory member would collide with " +
                         "the enclosing type — rename the variant or the " + kind,

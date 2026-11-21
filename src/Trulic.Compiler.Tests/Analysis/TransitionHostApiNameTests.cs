@@ -34,7 +34,6 @@ public class TransitionHostApiNameTests
 
     [Theory]
     [InlineData("Apply", "`Apply(state, command)`")]
-    [InlineData("Replay", "`Replay(commands)`")]
     [InlineData("IsTerminal", "`IsTerminal(state)`")]
     [InlineData("Command", "the nested `Command` union")]
     [InlineData("CanGo", "`CanGo`, the question of `Go`")]
@@ -48,6 +47,28 @@ public class TransitionHostApiNameTests
             $"Transition 'Light.{name}' in union 'Light' takes the name of {member}, which the block generates beside its entries; rename the transition",
             error.Message);
         Assert.Equal(new SourceLocation(9, 5), error.Location);
+    }
+
+    /// <summary>
+    /// <c>Replay(commands)</c> folds from a seed or a creation entry, so a
+    /// union block with an <c>init</c> state emits it and a transition may not
+    /// take its name; a block with neither emits no <c>Replay</c>
+    /// (<see cref="Trulic.Compiler.CodeGen.TransitionEmitter.PlanOf"/>), and
+    /// there the name is free.
+    /// </summary>
+    [Fact]
+    public void ATransitionNamedReplay_IsTRULIC2104_OnlyWhereTheBlockReplays()
+    {
+        var seeded = Machine("Replay").Replace("    Go: Red => Green", "    init Red\n    Go: Red => Green", StringComparison.Ordinal)
+            .ReplaceLineEndings("\n");
+        var error = Assert.Single(Errors(seeded));
+        Assert.Equal(DiagnosticCodes.TransitionNameCapturesEmittedType, error.Code);
+        Assert.Equal(
+            "Transition 'Light.Replay' in union 'Light' takes the name of `Replay(commands)`, which the block generates beside its entries; rename the transition",
+            error.Message);
+        Assert.Equal(new SourceLocation(10, 5), error.Location);
+
+        Assert.Empty(Errors(Machine("Replay")));
     }
 
     /// <summary>

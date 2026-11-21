@@ -136,7 +136,7 @@ public abstract record LedgerEvent : global::System.IComparable<LedgerEvent>
                     if (__TrulicParseSupport.TryLong(__raw_Amount, out long __v_0)) { Amount = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Amount"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Amount)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<LedgerEvent>(LedgerEvent.Deposited(Amount)) : global::Trulic.Runtime.ParseResult.Failure<LedgerEvent>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<LedgerEvent>(global::Snapshot.RejectingReadModels.LedgerEvent.Deposited(Amount)) : global::Trulic.Runtime.ParseResult.Failure<LedgerEvent>(errors);
             }
             case "Withdrawn":
             {
@@ -149,7 +149,7 @@ public abstract record LedgerEvent : global::System.IComparable<LedgerEvent>
                     if (__TrulicParseSupport.TryLong(__raw_Amount, out long __v_0)) { Amount = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Amount"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Amount)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<LedgerEvent>(LedgerEvent.Withdrawn(Amount)) : global::Trulic.Runtime.ParseResult.Failure<LedgerEvent>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<LedgerEvent>(global::Snapshot.RejectingReadModels.LedgerEvent.Withdrawn(Amount)) : global::Trulic.Runtime.ParseResult.Failure<LedgerEvent>(errors);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Deposited, Withdrawn" }));

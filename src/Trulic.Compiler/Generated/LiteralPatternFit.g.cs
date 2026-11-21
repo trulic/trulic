@@ -94,15 +94,15 @@ public abstract record LiteralPatternFit : global::System.IComparable<LiteralPat
         {
             case "Compatible":
             {
-                return global::Trulic.Runtime.ParseResult.Success<LiteralPatternFit>(LiteralPatternFit.Compatible);
+                return global::Trulic.Runtime.ParseResult.Success<LiteralPatternFit>(global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Compatible);
             }
             case "Incompatible":
             {
-                return global::Trulic.Runtime.ParseResult.Success<LiteralPatternFit>(LiteralPatternFit.Incompatible);
+                return global::Trulic.Runtime.ParseResult.Success<LiteralPatternFit>(global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible);
             }
             case "Undetermined":
             {
-                return global::Trulic.Runtime.ParseResult.Success<LiteralPatternFit>(LiteralPatternFit.Undetermined);
+                return global::Trulic.Runtime.ParseResult.Success<LiteralPatternFit>(global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Undetermined);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Compatible, Incompatible, Undetermined" }));

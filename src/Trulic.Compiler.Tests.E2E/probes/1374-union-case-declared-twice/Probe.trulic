@@ -1,0 +1,8 @@
+module Probe.CaseTwice
+
+// A second case of one name declared its record and its member twice
+// (CS0102); it is refused at the second case.
+union Pick {
+  A(X: Integer)
+  A
+}

@@ -23,7 +23,7 @@ public static class UnionEmitter
         // declares by name, which a case's record inherits.
         var declared = new List<string> { "Variants" };
         if (parserRegistry is not null)
-            declared.AddRange(["Parse", "ParseDraft", "ParseAt"]);
+            declared.AddRange(ParserMemberNames);
         if (decl.Transitions is { } block && Analysis.TransitionOwnership.GeneratesCommands(block, decl.TypeParams))
             declared.AddRange(TransitionEmitter.ReservedCommandNames);
         // The walk an entry point re-checks a host's value with (Q1 = B).
@@ -301,32 +301,46 @@ public static class UnionEmitter
     }
 
     /// <summary>
-    /// The members of the struct a union with type cases emits as, by name,
-    /// with the members every C# type inherits from <c>object</c>. An inline
-    /// case emits a factory member of its own name on the struct, so a case
-    /// of one of these names would sit beside the member (TRULIC2169).
+    /// The boundary parsers the record of a union of inline cases declares.
+    /// A case without a payload is a static member of that record, so it may
+    /// not take one of these names (TRULIC2169); a case with a payload is a
+    /// factory method, which the parsers' parameters never match.
+    /// </summary>
+    internal static readonly IReadOnlyCollection<string> ParserMemberNames = ["Parse", "ParseDraft", "ParseAt"];
+
+    /// <summary>
+    /// The members the struct a union with type cases emits as declares, by
+    /// name. An inline case emits a factory member of its own name on the
+    /// struct, so a case of one of these names would sit beside the member
+    /// (TRULIC2169), except a case with a payload named like one of
+    /// <see cref="WrapperMethodNames"/>, whose factory overloads it.
     /// <c>Variants</c>, the holder of the inline cases' records, is reserved
-    /// for every union (TRULIC2058) and is not repeated here.
+    /// for every union (TRULIC2058) and is not repeated here. <c>CompareTo</c>
+    /// is implemented explicitly and stays free.
     /// </summary>
     internal static readonly HashSet<string> WrapperMemberNames = new(StringComparer.Ordinal)
     {
-        "Value", "Case", "TryGet", "Equals", "GetHashCode", "ToString", "CompareTo",
-        "Parse", "ParseDraft", "ParseAt", "GetType", "MemberwiseClone", "ReferenceEquals",
+        "Value", "Case", "TryGet", "Equals", "GetHashCode", "ToString",
+        "Parse", "ParseDraft", "ParseAt",
     };
+
+    /// <summary>The struct's methods a case's factory with a payload overloads,
+    /// as a plain union's case overloads its parsers.</summary>
+    internal static readonly IReadOnlyCollection<string> WrapperMethodNames = ["TryGet", .. ParserMemberNames];
 
     /// <summary>
     /// The names a union with type cases cannot take itself (TRULIC2169):
-    /// inside the struct it emits as, a member of that name hides the type,
-    /// so a member the struct declares is CS0542 and one it inherits from
-    /// <c>object</c> is CS0119 where the generated code names the type.
-    /// <c>Variants</c> is the class its inline cases' records sit in.
+    /// inside the struct it emits as, a member the struct declares would share
+    /// the type's name (CS0542). <c>Variants</c> is the class its inline
+    /// cases' records sit in. A member it inherits from <c>object</c> is free:
+    /// the generated code names the union from <c>global::</c> where a member
+    /// could hide it.
     /// <c>CompareTo</c> is implemented explicitly and stays free.
     /// </summary>
     internal static readonly IReadOnlyCollection<string> ReservedTypeUnionNames = new HashSet<string>(StringComparer.Ordinal)
     {
         "Value", "Case", "TryGet", "Equals", "GetHashCode", "ToString",
         "Parse", "ParseDraft", "ParseAt", "Variants",
-        "GetType", "MemberwiseClone", "ReferenceEquals", "Finalize",
     };
 
     /// <summary>
@@ -335,15 +349,14 @@ public static class UnionEmitter
     /// type's own name (CS0542): <c>Equals</c>, <c>GetHashCode</c>,
     /// <c>ToString</c>, <c>PrintMembers</c>, <c>EqualityContract</c>, the
     /// boundary parsers and <c>Variants</c>, the class its cases' records sit
-    /// in; and the members it inherits from <c>object</c>, which hide the type
-    /// where the generated code names it (CS0119). <c>HostMemberNameTests</c>
-    /// compiles each against the emitted record.
+    /// in. A member it inherits from <c>object</c> is free: the generated code
+    /// names the union from <c>global::</c> where a member could hide it.
+    /// <c>HostMemberNameTests</c> compiles each against the emitted record.
     /// </summary>
     internal static readonly IReadOnlyCollection<string> ReservedUnionNames = new HashSet<string>(StringComparer.Ordinal)
     {
         "Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract",
         "Parse", "ParseDraft", "ParseAt", "Variants",
-        "GetType", "MemberwiseClone", "ReferenceEquals", "Finalize",
     };
 
     /// <summary>

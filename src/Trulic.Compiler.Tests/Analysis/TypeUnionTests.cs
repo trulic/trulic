@@ -286,25 +286,30 @@ public class TypeUnionTests
     /// <summary>
     /// An inline case of a union with type cases may not take the name of a
     /// member of the struct the union emits as (#1241, review N4): its
-    /// factory would sit beside the member of that name. The declaration is
+    /// factory would sit beside the member of that name. A case without a
+    /// payload is a static member, so the struct's methods are refused too;
+    /// with a payload it overloads them. Nor may a case take a member
+    /// of <c>object</c> its record would hide (CS0108). The declaration is
     /// refused at the case, naming the member.
     /// </summary>
     [Theory]
-    [InlineData("Value")]
-    [InlineData("Case")]
-    [InlineData("TryGet")]
-    [InlineData("Equals")]
-    [InlineData("GetHashCode")]
-    [InlineData("ToString")]
-    [InlineData("CompareTo")]
-    [InlineData("Parse")]
-    [InlineData("ParseDraft")]
-    [InlineData("ParseAt")]
-    public void AnInlineCaseNamedAfterAWrapperMember_IsRefused(string name)
+    [InlineData("Value", true)]
+    [InlineData("Case", true)]
+    [InlineData("Equals", true)]
+    [InlineData("GetHashCode", true)]
+    [InlineData("ToString", true)]
+    [InlineData("TryGet", false)]
+    [InlineData("Parse", false)]
+    [InlineData("ParseDraft", false)]
+    [InlineData("ParseAt", false)]
+    [InlineData("GetType", true)]
+    [InlineData("MemberwiseClone", false)]
+    [InlineData("ReferenceEquals", true)]
+    public void AnInlineCaseNamedAfterAWrapperMember_IsRefused(string name, bool payload)
     {
         var errors = Errors($$"""
             union Boxed(Integer) {
-              {{name}}(N: Integer)
+              {{name}}{{(payload ? "(N: Integer)" : "")}}
             }
             """);
 
@@ -314,12 +319,33 @@ public class TypeUnionTests
         Assert.Contains($"`{name}`", error.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>The struct implements <c>IComparable&lt;T&gt;.CompareTo</c>
+    /// explicitly, so an inline case <c>CompareTo</c> sits beside no member of
+    /// that name. A case with a payload overloads the struct's methods.</summary>
+    [Theory]
+    [InlineData("CompareTo")]
+    [InlineData("TryGet")]
+    [InlineData("Parse")]
+    [InlineData("ParseDraft")]
+    [InlineData("ParseAt")]
+    public void AnInlineCaseThatMeetsNoStructMember_IsAccepted(string name)
+    {
+        var errors = Errors($$"""
+            union Boxed(Integer) {
+              {{name}}(N: Integer)
+            }
+            """);
+
+        Assert.True(errors.Count == 0, string.Join("; ", errors.Select(e => $"{e.Code}: {e.Message}")));
+    }
+
     /// <summary>
     /// A union with type cases may not take the name of a member its struct
-    /// declares or inherits from <c>object</c>, nor <c>Variants</c>, the
-    /// class its inline cases' records sit in: inside the struct that member
-    /// hides the type (CS0542, CS0119 in the generated C#), so the
-    /// declaration is refused at the union, naming the member.
+    /// declares, nor <c>Variants</c>, the class its inline cases' records sit
+    /// in: inside the struct that member would share the type's name (CS0542),
+    /// so the declaration is refused at the union, naming the member. A member
+    /// the struct inherits from <c>object</c> is free
+    /// (<c>RecordMemberNameGridTests.AUnionNamedLikeAMemberOfObject_CompilesAndRunsItsRows</c>).
     /// </summary>
     [Theory]
     [InlineData("Value")]
@@ -332,10 +358,6 @@ public class TypeUnionTests
     [InlineData("ParseDraft")]
     [InlineData("ParseAt")]
     [InlineData("Variants")]
-    [InlineData("GetType")]
-    [InlineData("MemberwiseClone")]
-    [InlineData("ReferenceEquals")]
-    [InlineData("Finalize")]
     public void AUnionNamedAfterAMemberOfItsStruct_IsRefused(string name)
     {
         var errors = Errors($$"""

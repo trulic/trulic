@@ -16,15 +16,18 @@ internal static class RejectionUnionEmitter
     /// type of the owner's values.</summary>
     internal readonly record struct Group(string Variant, string Type);
 
-    /// <summary>The members each variant record declares: its value, the
-    /// <c>Kind</c> it wraps and the members of a positional record.</summary>
-    private static readonly string[] RecordMemberNames = ["Value", "Kind", .. CommonEmitter.PositionalRecordMembers];
+    /// <summary>The names a variant record may not take: the members it
+    /// declares (its value, the <c>Kind</c> it wraps and the members of a
+    /// positional record), and the members <c>object</c> gives the
+    /// <c>Variants</c> class it sits in, which it would hide (CS0108).</summary>
+    private static readonly string[] RecordMemberNames =
+        ["Value", "Kind", .. CommonEmitter.PositionalRecordMembers, .. CommonEmitter.HiddenObjectMembers];
 
     /// <summary>
     /// The groups with each variant record named apart from the members it
-    /// declares (CS0542): an owner named <c>Value</c> gets the record
-    /// <c>Value_</c>, with an underscore more while another variant holds
-    /// the name. Nothing the compiler generates outside this union names its
+    /// declares (CS0542) or would hide (CS0108): an owner named <c>Value</c>
+    /// or <c>GetType</c> gets the record <c>Value_</c> or <c>GetType_</c>,
+    /// with an underscore more while another variant holds the name. Nothing the compiler generates outside this union names its
     /// records (language reference §4.2).
     /// </summary>
     private static List<Group> WithRecordNames(IReadOnlyList<Group> groups)

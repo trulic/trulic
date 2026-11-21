@@ -158,6 +158,26 @@ public class RecordRejectionNameTests
         Assert.Equal(message, diagnostic.Message);
     }
 
+    /// <summary>
+    /// A name no class that holds the rejection declares is free. The record
+    /// implements <c>IComparable&lt;T&gt;.CompareTo</c> explicitly, so
+    /// <c>rejects CompareTo</c> sits beside no member <c>CompareTo</c>; the
+    /// rejection's own record has no positional parameters, so it declares no
+    /// <c>Deconstruct</c>, and a generic record's <c>Deconstruct</c> is not on
+    /// the companion that holds its rejections.
+    /// </summary>
+    [Theory]
+    [InlineData("shape Box {\n  K: Integer\n  check K > 0 rejects CompareTo\n}\n")]
+    [InlineData("entity Box {\n  Id: Integer\n  K: Integer\n  check K > 0 rejects CompareTo\n}\n")]
+    [InlineData("shape Box<T> {\n  K: Integer\n  V: T\n  check K > 0 rejects Deconstruct\n}\n")]
+    [InlineData("entity Box<T> {\n  Id: Integer\n  K: Integer\n  V: T\n  check K > 0 rejects Deconstruct\n}\n")]
+    public void AnInlineRejectionNamedLikeAMemberNoHoldingClassDeclares_IsClean(string declaration)
+    {
+        var errors = Errors(Analyze(declaration));
+
+        Assert.True(errors.Count == 0, string.Join("\n", errors.Select(e => $"{e.Code}: {e.Message}")));
+    }
+
     [Fact]
     public void ARecordWithoutAnInlineRejection_KeepsAFieldNamedVariants()
     {

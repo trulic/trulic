@@ -96,15 +96,15 @@ public abstract record NumericWidth : global::System.IComparable<NumericWidth>
         {
             case "Whole":
             {
-                return global::Trulic.Runtime.ParseResult.Success<NumericWidth>(NumericWidth.Whole);
+                return global::Trulic.Runtime.ParseResult.Success<NumericWidth>(global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Whole);
             }
             case "Real":
             {
-                return global::Trulic.Runtime.ParseResult.Success<NumericWidth>(NumericWidth.Real);
+                return global::Trulic.Runtime.ParseResult.Success<NumericWidth>(global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Real);
             }
             case "NotNumeric":
             {
-                return global::Trulic.Runtime.ParseResult.Success<NumericWidth>(NumericWidth.NotNumeric);
+                return global::Trulic.Runtime.ParseResult.Success<NumericWidth>(global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.NotNumeric);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Whole, Real, NotNumeric" }));

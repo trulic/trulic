@@ -129,7 +129,9 @@ public class HostMemberNameTests
             .Where(type => type.Name == "Sample" && type.DeclaringType is null)
             .SelectMany(type => type.GetMembers(
                 BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
-            .Select(member => member.Name);
+            // An explicit interface implementation counts by its own name
+            // (`CompareTo`), which it leaves free on the type.
+            .Select(member => member.Name[(member.Name.LastIndexOf('.') + 1)..]);
         var inherited = typeof(object).GetMembers(
                 BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static)
             .Select(member => member.Name);

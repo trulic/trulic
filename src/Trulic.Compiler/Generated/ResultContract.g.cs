@@ -149,23 +149,23 @@ public abstract record ResultContract : global::System.IComparable<ResultContrac
                     if (__TrulicParseSupport.TryString(__raw_TypeName, out string __v_0)) { TypeName = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "TypeName"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_TypeName)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ResultContract>(ResultContract.Exact(TypeName)) : global::Trulic.Runtime.ParseResult.Failure<ResultContract>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ResultContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Exact(TypeName)) : global::Trulic.Runtime.ParseResult.Failure<ResultContract>(errors);
             }
             case "ReceiverResult":
             {
-                return global::Trulic.Runtime.ParseResult.Success<ResultContract>(ResultContract.ReceiverResult);
+                return global::Trulic.Runtime.ParseResult.Success<ResultContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.ReceiverResult);
             }
             case "OptionOfElement":
             {
-                return global::Trulic.Runtime.ParseResult.Success<ResultContract>(ResultContract.OptionOfElement);
+                return global::Trulic.Runtime.ParseResult.Success<ResultContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.OptionOfElement);
             }
             case "OptionOfMapValue":
             {
-                return global::Trulic.Runtime.ParseResult.Success<ResultContract>(ResultContract.OptionOfMapValue);
+                return global::Trulic.Runtime.ParseResult.Success<ResultContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.OptionOfMapValue);
             }
             case "ListOfNestedElement":
             {
-                return global::Trulic.Runtime.ParseResult.Success<ResultContract>(ResultContract.ListOfNestedElement);
+                return global::Trulic.Runtime.ParseResult.Success<ResultContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.ListOfNestedElement);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Exact, ReceiverResult, OptionOfElement, OptionOfMapValue, ListOfNestedElement" }));

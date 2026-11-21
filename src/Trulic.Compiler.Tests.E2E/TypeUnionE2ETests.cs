@@ -95,6 +95,39 @@ public class TypeUnionE2ETests
     }
 
     /// <summary>
+    /// The struct implements <c>IComparable&lt;T&gt;.CompareTo</c> explicitly,
+    /// so an inline case may take that name: the case is built, matched and
+    /// compiled beside the struct's comparison.
+    /// </summary>
+    [Fact]
+    public void AnInlineCaseNamedCompareTo_CompilesAndRuns()
+    {
+        var rows = RunClean("""
+            module Test.Compared
+
+            shape Card {
+              Number: Integer
+            }
+
+            union Pay(Card) {
+              CompareTo(Amount: Integer)
+            }
+
+            pure Amount(p: Pay): Integer
+              verify "a card" { (Card { Number: 3 }) == 3 }
+              verify "compared" { (CompareTo(5)) == 5 }
+            {
+              return match p {
+                Card c => c.Number
+                CompareTo(amount) => amount
+              };
+            }
+            """);
+
+        Assert.Equal(["card: Pass", "compared: Pass"], rows);
+    }
+
+    /// <summary>
     /// A branching value at a slot of a union with type cases lands each
     /// result at its own case (#1241, D8): an <c>if</c> and a <c>match</c>
     /// whose results are a card and an invoice, a number that converts to a

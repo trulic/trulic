@@ -244,7 +244,7 @@ public abstract record Status : global::System.IComparable<Status>
         {
             case "Draft":
             {
-                return global::Trulic.Runtime.ParseResult.Success<Status>(Status.Draft);
+                return global::Trulic.Runtime.ParseResult.Success<Status>(global::Snapshot.AliasChainLocal.Status.Draft);
             }
             case "Active":
             {
@@ -257,7 +257,7 @@ public abstract record Status : global::System.IComparable<Status>
                     if (__TrulicParseSupport.TryLong(__raw_Level, out long __v_0)) { Level = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Level"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Level)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Status>(Status.Active(Level)) : global::Trulic.Runtime.ParseResult.Failure<Status>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Status>(global::Snapshot.AliasChainLocal.Status.Active(Level)) : global::Trulic.Runtime.ParseResult.Failure<Status>(errors);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Draft, Active" }));

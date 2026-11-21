@@ -135,27 +135,27 @@ public abstract record CollectionReceiverContract : global::System.IComparable<C
         {
             case "ListReceiver":
             {
-                return global::Trulic.Runtime.ParseResult.Success<CollectionReceiverContract>(CollectionReceiverContract.ListReceiver);
+                return global::Trulic.Runtime.ParseResult.Success<CollectionReceiverContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ListReceiver);
             }
             case "MapReceiver":
             {
-                return global::Trulic.Runtime.ParseResult.Success<CollectionReceiverContract>(CollectionReceiverContract.MapReceiver);
+                return global::Trulic.Runtime.ParseResult.Success<CollectionReceiverContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.MapReceiver);
             }
             case "StringReceiver":
             {
-                return global::Trulic.Runtime.ParseResult.Success<CollectionReceiverContract>(CollectionReceiverContract.StringReceiver);
+                return global::Trulic.Runtime.ParseResult.Success<CollectionReceiverContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.StringReceiver);
             }
             case "ListOrMapReceiver":
             {
-                return global::Trulic.Runtime.ParseResult.Success<CollectionReceiverContract>(CollectionReceiverContract.ListOrMapReceiver);
+                return global::Trulic.Runtime.ParseResult.Success<CollectionReceiverContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ListOrMapReceiver);
             }
             case "ListOrStringReceiver":
             {
-                return global::Trulic.Runtime.ParseResult.Success<CollectionReceiverContract>(CollectionReceiverContract.ListOrStringReceiver);
+                return global::Trulic.Runtime.ParseResult.Success<CollectionReceiverContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ListOrStringReceiver);
             }
             case "SequenceReceiver":
             {
-                return global::Trulic.Runtime.ParseResult.Success<CollectionReceiverContract>(CollectionReceiverContract.SequenceReceiver);
+                return global::Trulic.Runtime.ParseResult.Success<CollectionReceiverContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.SequenceReceiver);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "ListReceiver, MapReceiver, StringReceiver, ListOrMapReceiver, ListOrStringReceiver, SequenceReceiver" }));

@@ -105,7 +105,7 @@ public abstract record OverrideEffect : global::System.IComparable<OverrideEffec
         {
             case "Dropped":
             {
-                return global::Trulic.Runtime.ParseResult.Success<OverrideEffect>(OverrideEffect.Dropped);
+                return global::Trulic.Runtime.ParseResult.Success<OverrideEffect>(global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Dropped);
             }
             case "Adjusted":
             {
@@ -119,7 +119,7 @@ public abstract record OverrideEffect : global::System.IComparable<OverrideEffec
                     if (__r_0.IsSuccess) { Severity = __r_0.Value; _ = true; }
                     else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<OverrideEffect>(OverrideEffect.Adjusted(Severity)) : global::Trulic.Runtime.ParseResult.Failure<OverrideEffect>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<OverrideEffect>(global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Adjusted(Severity)) : global::Trulic.Runtime.ParseResult.Failure<OverrideEffect>(errors);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Dropped, Adjusted" }));
