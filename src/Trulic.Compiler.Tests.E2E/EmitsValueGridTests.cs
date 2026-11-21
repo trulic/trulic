@@ -168,6 +168,77 @@ public class EmitsValueGridTests
     }
 
     /// <summary>
+    /// A union only another module can see names no fix here: `H.Other`
+    /// holds `Card` as a type case, but `H.Main` imports only `H.Lib`, so
+    /// writing `H.Other.Wrap.Card(…)` there is TRULIC2157. The refusal of the
+    /// value says what an event is instead, in an `emits` row and in an
+    /// `emit`. Both named the unreachable union before.
+    /// </summary>
+    [Theory]
+    [InlineData(true,
+        "`Card { Number: 1 }` in an `emits` list is a value of `Card`, not an event: an event is a case of a "
+        + "union that a function emits")]
+    [InlineData(false,
+        "`emit` takes an event, and `Card { Number: n }` is a value of `Card`: an event is a case of a union")]
+    public void AUnionTheModuleCannotSee_IsNotOfferedAsTheFix(bool inARow, string message)
+    {
+        var main = $$"""
+            module H.Main
+
+            import H.Lib
+
+            /// A local event.
+            union Local {
+              Seen(N: Integer)
+            }
+
+            /// Emits one event.
+            pure Emit(n: Integer): Integer
+              verify "cell" {
+                (1) == 0{{(inARow ? " emits [Card { Number: 1 }]" : "")}}
+              }
+            {
+              {{(inARow ? "emit Local.Seen(n);" : "emit Card { Number: n };")}}
+              return 0;
+            }
+            """;
+        var analysis = SemanticAnalyzer.Analyze([
+            TrulicParser.Parse("""
+                module H.Lib
+
+                /// A card.
+                shape Card {
+                  Number: Integer
+                }
+                """),
+            TrulicParser.Parse("""
+                module H.Other
+
+                import H.Lib
+
+                /// An event that holds a card.
+                union Wrap(Card) {
+                  Empty
+                }
+
+                /// Emits a card.
+                pure EmitCard(n: Integer): Integer
+                  verify "card" {
+                    (1) == 0 emits [Wrap.Card(Card { Number: 1 })]
+                  }
+                {
+                  emit Wrap.Card(Card { Number: n });
+                  return 0;
+                }
+                """),
+            TrulicParser.Parse(main),
+        ]);
+        var error = Assert.Single(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.NotAnEvent, error.Code);
+        Assert.Equal(message, error.Message);
+    }
+
+    /// <summary>
     /// When an `emit` of the program has no union, because analysis refused
     /// it, the set of event unions is not known, so a row naming the union
     /// that `emit` meant draws no second refusal: the `emit`'s own error is

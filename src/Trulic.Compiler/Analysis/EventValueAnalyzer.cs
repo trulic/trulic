@@ -36,8 +36,7 @@ internal static class EventValueAnalyzer
         ModuleDecl module,
         ModuleAnalysis analysis,
         HashSet<string> eventUnions,
-        bool eventUnionsKnown,
-        Lazy<VariantDomainIndex> projectDomains)
+        bool eventUnionsKnown)
     {
         foreach (var emit in IntentInferrer.EmitStatementsOf(module))
         {
@@ -50,7 +49,7 @@ internal static class EventValueAnalyzer
                     ? $"`emit` takes an event, and {Spelled(value)} is a case of the error `{error}`: "
                       + "an error is rejected, never emitted"
                     : $"`emit` takes an event, and {Spelled(value)} is a value of `{InferredTypes.Spell(type)}`: "
-                      + (WriteThroughItsUnion(type, analysis, module, projectDomains, union => true)
+                      + (WriteThroughItsUnion(type, analysis, module, union => true)
                          ?? "an event is a case of a union"));
         }
 
@@ -60,7 +59,7 @@ internal static class EventValueAnalyzer
                      .SelectMany(assertion => assertion.Expected.EmitsValues ?? []))
         {
             if (ExpectationRefusal(
-                    value, analysis, module, eventUnions, eventUnionsKnown, projectDomains) is { } message)
+                    value, analysis, module, eventUnions, eventUnionsKnown) is { } message)
                 yield return Refusal(value, message);
         }
     }
@@ -86,8 +85,7 @@ internal static class EventValueAnalyzer
         ModuleAnalysis analysis,
         ModuleDecl module,
         HashSet<string> eventUnions,
-        bool eventUnionsKnown,
-        Lazy<VariantDomainIndex> projectDomains)
+        bool eventUnionsKnown)
     {
         if (analysis.Typed.TypeOf(value) is not { } type)
             return null;
@@ -96,7 +94,7 @@ internal static class EventValueAnalyzer
             return $"{spelled} is a case of the error `{error}`, not an event: an error is rejected, never emitted";
         if (IntentInferrer.EmittedUnion(value, analysis) is not { } union)
             return $"{spelled} is a value of `{InferredTypes.Spell(type)}`, not an event: "
-                   + (WriteThroughItsUnion(type, analysis, module, projectDomains,
+                   + (WriteThroughItsUnion(type, analysis, module,
                           holder => eventUnions.Contains(IntentInferrer.QualifiedName(holder)))
                       ?? "an event is a case of a union that a function emits");
         if (!eventUnions.Contains(IntentInferrer.QualifiedName(union)))
@@ -105,7 +103,7 @@ internal static class EventValueAnalyzer
             // union; the fix is the case of the event union that holds it.
             return eventUnionsKnown
                 ? $"{spelled} names a case of `{union.Name}`, which no function emits, so no event can match it"
-                  + (WriteThroughItsUnion(type, analysis, module, projectDomains,
+                  + (WriteThroughItsUnion(type, analysis, module,
                          holder => eventUnions.Contains(IntentInferrer.QualifiedName(holder))) is { } hint
                       ? $": {hint}"
                       : "")
@@ -130,19 +128,21 @@ internal static class EventValueAnalyzer
     /// The fix for a value of a type a union holds as a type case: write the
     /// case through the union, naming each union <paramref name="holds"/>
     /// admits whose type case is <paramref name="type"/> by identity, with
-    /// its module where another module declares it. Null where no union holds
-    /// the type.
+    /// its module where another module declares it. Only a union the module
+    /// can see is a fix: its own and those its imports bring, as their lists
+    /// allow. Null where no such union holds the type.
     /// </summary>
     private static string? WriteThroughItsUnion(
         BoundType type,
         ModuleAnalysis analysis,
         ModuleDecl module,
-        Lazy<VariantDomainIndex> projectDomains,
         Func<VariantDomain, bool> holds)
     {
+        if (analysis.DomainsOfModule(module.Name) is not { } visible)
+            return null;
         var scope = analysis.VariantInjectionScope();
         var caseName = UnionCases.NameOf(type.Type);
-        var holders = projectDomains.Value.Domains
+        var holders = visible.Domains
             .Where(candidate => candidate.DeclaringModule is { } declaring
                 && !candidate.IsError
                 && holds(candidate)
