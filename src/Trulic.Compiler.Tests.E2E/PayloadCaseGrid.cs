@@ -312,6 +312,18 @@ internal static class PayloadCaseGrid
     {
         if (Unresolved(cell) is { } refusal)
             return [refusal];
+        // A case value names a visible owner. In the same-name mode the owner
+        // is visible only as the union the slot's alias renames (#1374).
+        IReadOnlyList<(string, int, string)> hidden = cell.Hidden && cell.Spelling == "owner" && cell.Positional
+            ? [("TRULIC2002", 0, $"Qualified name '{cell.Owner}.{cell.Case}' is not defined: '{cell.Owner}' is not "
+                + $"visible here; it is the union the imported alias '{cell.SlotType}' renames. Write "
+                + $"'{cell.SlotType}.{cell.Case}', or import '{cell.Owner}' from 'Probe.Right'")]
+            : [];
+        return [.. hidden, .. PayloadErrors(cell)];
+    }
+
+    private static IReadOnlyList<(string Code, int Offset, string Message)> PayloadErrors(Cell cell)
+    {
         var label = $"Variant '{cell.Owner}.{cell.Case}'";
         var head = Head(cell);
         var field = head.Length + 3;
@@ -492,12 +504,14 @@ internal static class PayloadCaseGrid
         // A bare call with no slot names a visible case or nothing.
         if (cell.Positional && cell.Hidden && bare && unslotted)
             return ("TRULIC2002", 0, $"Function '{cell.Case}' is not defined");
-        // A call names a case of the slot's union by its owner's name, which a
-        // brace with a hidden owner does not (finding F8).
+        // A case through a hidden owner names nothing: a brace anywhere, and a
+        // call no slot types. A call at a slot is bound to the slot's union, and
+        // Expected adds its TRULIC2002 beside the payload's errors.
+        if (cell.Hidden && cell.Spelling == "owner" && (!cell.Positional || unslotted))
+            return ("TRULIC2002", 0, $"Qualified name '{cell.Owner}.{cell.Case}' is not defined: '{cell.Owner}' names "
+                + "no binding, field, type, function, variant, or import visible here");
         if (cell.Hidden && cell.Spelling == "owner")
-            return !cell.Positional
-                ? ("TRULIC2157", 0, $"the type of `{Quoted(cell)}` cannot be inferred here")
-                : unslotted ? ("TRULIC2157", 0, $"`{Head(cell)}` names nothing callable here") : null;
+            return null;
         if (cell.Hidden && bare && unslotted)
             return ("TRULIC2157", 0, $"the type of `{Quoted(cell)}` cannot be inferred here");
         if (bare && cell.Different && cell.Spelling == "bare shared" && (unslotted || cell.Slot == "check unclosed"))

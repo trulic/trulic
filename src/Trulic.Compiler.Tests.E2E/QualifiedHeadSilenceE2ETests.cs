@@ -235,8 +235,10 @@ public class QualifiedHeadSilenceE2ETests
     /// but not `Mid`, so a head collection that takes one hop off each visible
     /// alias never reaches the terminal `Status` — that name must come from
     /// the alias owner's walk, which continues in the declaring module's scope
-    /// (#620). `Status.Draft` here is the same reference the clean
-    /// `620-selective-alias-hidden-base` probe pins for the one-hop shape.
+    /// (#620). A case VALUE is spelled through the visible alias,
+    /// `Public.Draft`: `Status` is not visible here, so `Status.Draft` names
+    /// nothing (TRULIC2002), as the `620-selective-alias-hidden-base`
+    /// probe now spells it for the one-hop shape.
     /// </summary>
     private const string HiddenChainLib = """
         module Probe.Chain.Lib
@@ -258,12 +260,12 @@ public class QualifiedHeadSilenceE2ETests
 
         pure Bare(s: Public): Integer
           verify "terminal union head through a hidden chain" {
-            (Status.Draft) == 0
-            (Status.Active(3)) == 9
+            (Public.Draft) == 0
+            (Public.Active(3)) == 9
           }
         {
           return match s {
-            Draft => 0
+            Status.Draft => 0
             _ => 9
           };
         }

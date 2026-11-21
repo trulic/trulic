@@ -4782,10 +4782,24 @@ internal sealed partial class Typer
         {
             IdentifierExpr { Name: "Some" } => new Symbol.BuiltIn("Some"),
             IdentifierExpr id => VariantOf(id.Name, subject) ?? DeclarationNamed(id.Name),
-            QualifiedIdentifierExpr path => Spelled(path, OwnerQualifiedVariant(path.Parts, subject)
-                ?? SlotVariant(path.Parts, subject) ?? ResolvePath(path.Parts, ImmutableDictionary<string, Symbol>.Empty, null)),
+            QualifiedIdentifierExpr path => AtSubjectInstance(Spelled(path, OwnerQualifiedVariant(path.Parts, subject)
+                ?? SlotVariant(path.Parts, subject) ?? ResolvePath(path.Parts, ImmutableDictionary<string, Symbol>.Empty, null)), subject),
             _ => null,
         };
+
+    /// <summary>A pattern's case of the subject's generic union, read at the
+    /// subject's instance, as <see cref="SlotVariant"/> reads a two-part one:
+    /// <c>L.Box.Held(v)</c> over a <c>Box&lt;String&gt;</c> binds <c>v</c> as a
+    /// <c>String</c>, never as the declaration's open <c>T</c>. A case of any
+    /// other union, or one already at an instance, is returned as it is.</summary>
+    private Symbol? AtSubjectInstance(Symbol? symbol, BoundType? subject) =>
+        symbol is Symbol.Variant { Owner.TypeArguments.Count: 0 } variant
+        && subject is not null
+        && _analysis.ResolveBaseType(subject)?.Base is { TypeArguments.Count: > 0 } instance
+        && _analysis.GenericUnionOf(instance) is not null
+        && instance.Identity == (_analysis.ResolveBaseType(variant.Owner)?.Base ?? variant.Owner).Identity
+            ? new Symbol.Variant(instance, variant.Name)
+            : symbol;
 
     /// <summary>The owner-qualified spelling <c>Owner.Variants.Variant</c>
     /// the name rewrite writes: the variant of <c>Owner</c>.</summary>
@@ -4800,12 +4814,16 @@ internal sealed partial class Typer
 
     /// <summary><c>Owner.Variant</c> where the slot's type is the owner, or
     /// an alias along its chain names it: the slot's union, read in the
-    /// module that declares it, whatever this module imports.</summary>
+    /// module that declares it, whatever this module imports. An owner name
+    /// that binds another declaration here (a local <c>Status</c> beside the
+    /// slot's imported one) names that declaration, not the slot's.</summary>
     private Symbol.Variant? SlotVariant(IReadOnlyList<string> parts, BoundType? slot)
     {
+        var here = parts.Count == 2 ? _analysis.BindType(TypeRef.Simple(parts[0])) : null;
         if (parts.Count != 2 || slot is null
             || _analysis.ResolveBaseType(slot) is not { } resolved
-            || !resolved.AliasPath.Append(resolved.Base).Any(step => string.Equals(step.Type.Name, parts[0], StringComparison.Ordinal))
+            || !resolved.AliasPath.Append(resolved.Base).Any(step => string.Equals(step.Type.Name, parts[0], StringComparison.Ordinal)
+                && (here is null || here.Identity == step.Identity))
             || _analysis.VariantDomainOf(slot, InjectionScope) is not { } domain
             || !domain.Declares(parts[1]))
             return null;

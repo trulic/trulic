@@ -1155,8 +1155,13 @@ public static class DiagnosticCodes
     /// indexer read, a computed expression), a bare variant name, an
     /// alias-QUALIFIED value (<c>SA.Draft</c> denotes nothing — #629), a
     /// variant the named union does not declare (#592), and a target that
-    /// resolves to no union. The pattern-position twin is TRULIC2098; the
-    /// transition-arrow twin is TRULIC2006.
+    /// resolves to no union. One case refuses an owner that has no such case:
+    /// a bare owner that names a shape, entity, trait or alias over no union,
+    /// or a union or enum that does not declare the case, visible here, beside
+    /// a required union that does declare it (`Status.Full` at an imported
+    /// `Status` slot beside a local `shape Status` or `union Status { A B }`). The
+    /// pattern-position twin is TRULIC2098; the transition-arrow twin is
+    /// TRULIC2006.
     /// </para>
     /// <para>
     /// Hard error, band-2 non-overridable: membership is by numeric range, and

@@ -59,6 +59,11 @@ public class IndexRegistryConvergenceTests
             "keyed by declared TypeRef occurrence", "none",
             "what does this occurrence unfold to", true,
             "occurrence keying exists precisely so no visibility filter applies (round 13)"),
+        ["_notAliasByTypeRef"] = new(
+            "keyed by declared TypeRef occurrence", "occurrences that name no alias in the module that wrote them",
+            "is this occurrence no alias, whatever alias of its name the consumer declares", true,
+            "the complement of _aliasByTypeRef over the same seeded occurrences, filled at the same site, so "
+            + "a consumer alias never answers for another module's union"),
         ["_fieldsByTypeRef"] = new(
             "keyed by declared TypeRef occurrence", "none",
             "what fields does this occurrence's type have", true,
