@@ -1961,7 +1961,7 @@ internal sealed class ModuleAnalysis
     {
         if (parts.Length != 2)
             return null;
-        return VariantDomains.BuildIndex([_module])
+        return VariantDomains.BuildIndex([_module], _module)
             .DomainOf(parts[0])?
             .Variant(parts[1]);
     }
@@ -3592,7 +3592,7 @@ internal sealed class ModuleAnalysis
                         break;
                 }
         var byName = modules.ToDictionary(module => module.Name, StringComparer.Ordinal);
-        foreach (var domain in VariantDomains.BuildIndex(modules).Domains)
+        foreach (var domain in VariantDomains.BuildIndex(modules, owner: null).Domains)
             if (domain.DeclaringModule is { } owner && byName.TryGetValue(owner, out var scope))
             {
                 foreach (var variant in domain.EffectiveVariants)

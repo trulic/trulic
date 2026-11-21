@@ -13,7 +13,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// A private declaration of an imported module never takes a name a public
 /// one answers (language reference §2, "Visibility"; the rule
 /// <see cref="VariantDomains.ResolveTypeOwnership"/> applies to type names).
-/// Module <c>D</c> declares a private <c>Fault</c> of each kind, module
+/// Module <c>D</c> declares a private <c>Fault</c> of each kind (or a private
+/// <c>Secret</c> that shares its cases), module
 /// <c>L</c> a public <c>error Fault { Bad Worse }</c>, and module <c>M</c>
 /// imports both and names <c>L</c>'s error. The grid crosses the kind of the
 /// private namesake with the shape of the two imports and the place the name
@@ -26,11 +27,15 @@ namespace Trulic.Compiler.Tests.E2E;
 /// drew a false TRULIC3004 or TRULIC2176. A private union or error that shares
 /// a case name also drew a false TRULIC2003 on a record's inline rejection, and
 /// a public union's named construction a false TRULIC2157 (the fact theory).
+/// A private declaration of any type name also counted where a case name is
+/// read: a clause-free check (TRULIC2133), an inline rejection (TRULIC2003), a
+/// public alias's bare channel (TRULIC2170), a bare <c>reject</c>'s mutation
+/// swap, and a <c>table</c> over the public error, which failed in the host.
 /// </para>
 /// </summary>
 public sealed class PrivateNamesakeOwnerGridTests
 {
-    /// <summary>The private namesake <c>D</c> declares, by kind. The last two
+    /// <summary>The private namesake <c>D</c> declares, by kind. The last three
     /// share the public error's case <c>Worse</c>, with another payload, and
     /// declare <c>Lost</c>, which the public error lacks.</summary>
     private static readonly (string Kind, string Declaration)[] Kinds =
@@ -44,13 +49,15 @@ public sealed class PrivateNamesakeOwnerGridTests
         ("checked alias", "private type Fault: Integer\n  check value > 0 rejects Worse\n"),
         ("sharing error", "private error Fault {\n  Worse(Code: Integer)\n  Lost\n}\n"),
         ("sharing union", "private union Fault {\n  Worse(Code: Integer)\n  Lost\n}\n"),
+        ("other-named error", "private error Secret {\n  Worse(Code: Integer)\n  Lost\n}\n"),
     ];
 
     private static readonly string[] Imports =
         ["D whole, L listed", "L listed, D whole", "both whole, D first", "both whole, L first",
          "D aliased, L listed", "D whole, L aliased", "D whole, L aliased, qualified"];
 
-    private static readonly string[] Sites = ["arrow", "function", "record", "match", "inline"];
+    private static readonly string[] Sites =
+        ["arrow", "function", "record", "match", "inline", "table", "clause-free", "bare reject", "alias inline"];
 
     public static TheoryData<string, string, string> Cells()
     {
@@ -62,14 +69,14 @@ public sealed class PrivateNamesakeOwnerGridTests
         return data;
     }
 
-    /// <summary>9 kinds × 7 import shapes × 5 sites, each clean.</summary>
+    /// <summary>10 kinds × 7 import shapes × 9 sites, each clean.</summary>
     [Fact]
     public void Population_IsComplete()
     {
         var cells = Cells().Select(row => new Cell((string)row[0], (string)row[1], (string)row[2])).ToList();
-        Assert.Equal(315, cells.Count);
-        Assert.Equal(315, cells.Distinct().Count());
-        Assert.Equal(315, cells.Select(cell => SourceOf(cell, "P").Rows.Count).Count(rows => rows == 4));
+        Assert.Equal(630, cells.Count);
+        Assert.Equal(630, cells.Distinct().Count());
+        Assert.Equal(630, cells.Select(cell => SourceOf(cell, "P").Rows.Count).Count(rows => rows == 4));
     }
 
     /// <summary>
@@ -84,9 +91,9 @@ public sealed class PrivateNamesakeOwnerGridTests
         var (errors, variants) = Analyse(SourceOf(cell, "P"));
         Assert.Equal([], errors);
         var (_, plain) = Analyse(SourceOf(cell with { Kind = "none" }, "P"));
-        // A match over the error has no operator to apply, so its cells compare
-        // two empty lists; every other site has variants to lose.
-        if (site != "match")
+        // A match or a table over the error has no operator to apply, so its
+        // cells compare two empty lists; every other site has variants to lose.
+        if (site is not ("match" or "table"))
             Assert.NotEmpty(plain);
         Assert.Equal(plain, variants);
     }
@@ -228,32 +235,106 @@ public sealed class PrivateNamesakeOwnerGridTests
             states);
     }
 
-    /// <summary>
-    /// What a private namesake must not change: a record's bare check
-    /// <c>rejects Worse</c> beside a visible error that declares <c>Worse</c>
-    /// is TRULIC2003 with no namesake, and draws the same refusal beside one.
-    /// A private <c>Fault</c> that the module names itself stays TRULIC2176,
-    /// through an import list and through its module's qualifier.
-    /// </summary>
-    [Theory]
-    [InlineData("none", "D whole, L listed")]
-    [InlineData("sharing error", "D whole, L listed")]
-    [InlineData("sharing union", "D whole, L listed")]
-    [InlineData("sharing error", "L listed, D whole")]
-    [InlineData("sharing union", "L listed, D whole")]
-    public void ABareRecordCheck_IsRefusedAsWithNoNamesake(string kind, string imports)
+    public static TheoryData<string, string> RefusalCells()
     {
-        var source = SourceOf(new Cell(kind, imports, "record"), "P");
-        var files = source.Files.Select<(string File, string Text), (string File, string Text)>(f => f.File == "P.trulic"
-            ? (f.File, f.Text.Replace("check N != 7 rejects Fault.Worse", "check N != 7 rejects Worse", StringComparison.Ordinal))
-            : f).ToList();
-        var analysed = SemanticAnalyzer.Analyze(files.Select(f => TrulicParser.Parse(f.Text)).ToList());
-        Assert.Equal(
-            ["TRULIC2003 8:24 Shape 'Rec' names the rejection 'Worse', which is also a member of error 'Fault'."],
-            analysed.Diagnostics.Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
-                .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
+        var data = new TheoryData<string, string>();
+        foreach (var form in new[] { "bare record check", "bare transition head", "message as payload" })
+            foreach (var kind in new[] { "union", "sharing error", "sharing union", "other-named error", "checked alias" })
+                data.Add(form, kind);
+        return data;
     }
 
+    /// <summary>
+    /// What a private namesake must not change: a refusal beside it is the
+    /// refusal with no namesake, its help included. A record's bare check
+    /// <c>rejects Worse</c> beside a visible error that declares <c>Worse</c> is
+    /// TRULIC2003. A transition's bare head <c>rejects Worse</c> is TRULIC2095,
+    /// whose help names the visible error only. A row that writes an alias
+    /// rejection's message as a payload (<c>rejects Lost("not positive")</c>) is
+    /// TRULIC2172 however many private declarations also have a case <c>Lost</c>.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(RefusalCells))]
+    public void ARefusal_IsTheSameBesideANamesake(string form, string kind)
+    {
+        List<string> Refusals(string k)
+        {
+            var files = RefusalSource(form, k);
+            return SemanticAnalyzer.Analyze(files.Select(f => TrulicParser.Parse(f.Text)).ToList()).Diagnostics
+                .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+                .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message} | {d.Help}")
+                .ToList();
+        }
+        var plain = Refusals("none");
+        var code = form switch
+        {
+            "bare record check" => "TRULIC2003",
+            "bare transition head" => "TRULIC2095",
+            _ => Diagnostics.DiagnosticCodes.RejectionMessageAsPayload,
+        };
+        Assert.Contains(plain, refusal => refusal.StartsWith(code + " ", StringComparison.Ordinal));
+        Assert.Equal(plain, Refusals(kind));
+    }
+
+    private static List<(string File, string Text)> RefusalSource(string form, string kind)
+    {
+        var host = form switch
+        {
+            "bare record check" => string.Join("\n", "module P.M", "", "import P.D", "import P.L { Fault }", "",
+                "shape Rec {", "  N: Integer", "  check N != 7 rejects Worse", "}", ""),
+            "bare transition head" => string.Join("\n", "module P.M", "", "import P.D", "import P.L { Fault }", "",
+                "shape Box {", "  N: Integer", "", "  transitions {", "    init { N: 0 }", "",
+                "    Go(n: Integer): _ => with { N: n }", "      check n != 7 rejects Worse", "  }", "}", ""),
+            _ => string.Join("\n", "module P.M", "", "import P.D", "import P.L { Fault }", "",
+                "type Code: Integer", "  check value > 0 rejects Lost(\"not positive\")", "",
+                "pure Make(n: Integer, f: Fault): Code", "  rejects Code.Lost", "  verify \"make\" {",
+                "    (1, Fault.Bad) == 1", "    (0, Fault.Bad) rejects Code.Lost", "    (0, Fault.Bad) rejects Lost(\"not positive\")",
+                "  }", "{", "  let code: Code = n;", "  return code;", "}", ""),
+        };
+        return
+        [
+            ("P.trulic", host),
+            ("P.L.trulic", "module P.L\n\nerror Fault {\n  Bad\n  Worse\n}\n"),
+            ("P.D.trulic", $"module P.D\n\n{Kinds.Single(k => k.Kind == kind).Declaration}\nshape Keep {{\n  X: Integer\n}}\n"),
+        ];
+    }
+
+    public static TheoryData<string> AliasChannelKinds() =>
+        new("none", "checked alias", "checked shape", "sharing error", "other-named error");
+
+    /// <summary>
+    /// A function's bare <c>rejects Worse</c> names a public alias's rejection
+    /// (<c>type Code: Integer check value > 0 rejects Worse</c>) beside a private
+    /// namesake that also declares <c>Worse</c>: the channel is the alias's, the
+    /// module analyses clean, and its rows run.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(AliasChannelKinds))]
+    public void APublicAliasRejection_IsTheBareChannelBesideAPrivateNamesake(string kind)
+    {
+        var files = new List<(string File, string Text)>
+        {
+            ("Alias.trulic", string.Join("\n", "module P.M", "", "import P.D", "import P.L { Code }", "",
+                "pure F(n: Integer): Integer", "  rejects Worse", "  verify \"f\" {", "    (1) == 1", "    (0) rejects Worse",
+                "  }", "{", "  if (n < 1) {", "    reject Worse;", "  }", "  return n;", "}", "")),
+            ("Alias.L.trulic", "module P.L\n\ntype Code: Integer\n  check value > 0 rejects Worse\n"),
+            ("Alias.D.trulic", $"module P.D\n\n{Kinds.Single(k => k.Kind == kind).Declaration}\nshape Keep {{\n  X: Integer\n}}\n"),
+        };
+        var analysed = SemanticAnalyzer.Analyze(files.Select(f => TrulicParser.Parse(f.Text)).ToList());
+        Assert.Equal([], analysed.Diagnostics.Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message} | {d.Help}"));
+        var assembly = Compile([("Alias", files)], "PrivateNamesakeAlias_");
+        Assert.Equal(
+            ["Alias.trulic:10 Verified", "Alias.trulic:9 Verified"],
+            VerificationExecutor.Run(EmittedManifest.EntriesIn(assembly))
+                .Where(r => r.Claim == ModuleVcClaim.None)
+                .Select(r => $"{Path.GetFileName(r.SourceFile)}:{r.Line} {r.State}")
+                .Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>A private <c>Fault</c> that the module names itself stays
+    /// TRULIC2176, through an import list and through its module's
+    /// qualifier.</summary>
     [Theory]
     [InlineData("import P.D { Fault }", "Fault", "TRULIC2176 3:1 'Fault' is private to module 'P.D': another module cannot import it | TRULIC2176 6:11 'Fault' is private to module 'P.D': another module cannot use it | TRULIC2176 9:17 'Fault' is private to module 'P.D': another module cannot use it | TRULIC2176 13:12 'Fault' is private to module 'P.D': another module cannot use it")]
     [InlineData("import P.D as X\nimport P.L { Fault }", "X.Fault", "TRULIC2176 7:11 'Fault' is private to module 'P.D': another module cannot use it | TRULIC2176 14:12 'Fault' is private to module 'P.D': another module cannot use it")]
@@ -463,6 +544,39 @@ public sealed class PrivateNamesakeOwnerGridTests
                 Row("    (7) rejects Lost", Verified);
                 Row("    (1) rejects Lost", Failed);
                 lines.AddRange(["  }", "{", $"  return Rec {{ N: n, F: {f}.Bad }};", "}"]);
+                break;
+            case "table":
+                lines.AddRange(["pure Score(f: Fault): Integer", "  verify \"score\" {"]);
+                Row($"    ({f}.Bad) == 1", Verified);
+                Row($"    ({f}.Worse) == 2", Verified);
+                Row("    (Worse) == 2", Verified);
+                Row($"    ({f}.Worse) == 1", Failed);
+                lines.AddRange(["  }", "{", "  return table (f) {", "    (Bad) => 1", "    (Worse) => 2", "  };", "}"]);
+                break;
+            case "clause-free":
+                lines.AddRange(["pure Pick(n: Integer): Integer", "  check n != 7 rejects Worse", "  verify \"pick\" {"]);
+                Row("    (1) == 1", Verified);
+                Row("    (2) == 2", Verified);
+                Row("    (3) == 3", Verified);
+                Row("    (1) == 2", Failed);
+                lines.AddRange(["  }", "{", "  return n;", "}"]);
+                break;
+            case "bare reject":
+                lines.AddRange(["pure Pick(n: Integer): Integer", $"  rejects {f}", "  verify \"pick\" {"]);
+                Row("    (1) == 1", Verified);
+                Row($"    (7) rejects {f}.Worse", Verified);
+                Row("    (7) rejects Worse", Verified);
+                Row($"    (7) rejects {f}.Bad", Failed);
+                lines.AddRange(["  }", "{", "  if (n == 7) {", "    reject Worse;", "  }", "  return n;", "}"]);
+                break;
+            case "alias inline":
+                lines.AddRange(["type Code: Integer", "  check value > 0 rejects Lost(\"not positive\")", "",
+                    "pure Make(n: Integer, f: Fault): Code", "  rejects Code.Lost", "  verify \"make\" {"]);
+                Row($"    (1, {f}.Bad) == 1", Verified);
+                Row($"    (0, {f}.Bad) rejects Code.Lost", Verified);
+                Row($"    (0, {f}.Bad) rejects Lost", Verified);
+                Row($"    (1, {f}.Bad) rejects Lost", Failed);
+                lines.AddRange(["  }", "{", "  let code: Code = n;", "  return code;", "}"]);
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(cell));

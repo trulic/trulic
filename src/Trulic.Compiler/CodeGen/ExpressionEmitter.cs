@@ -1532,7 +1532,7 @@ public static partial class ExpressionEmitter
             }
         }
         SetVariantFactories(factories);
-        _variantCalls = Analysis.VariantConstructionAnalyzer.BuildCallResolver(callScope);
+        _variantCalls = Analysis.VariantConstructionAnalyzer.BuildCallResolver(index.Module, callScope);
         return index;
     }
 

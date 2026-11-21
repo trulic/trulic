@@ -1568,8 +1568,7 @@ public sealed partial class TypeChecker
                 variant = path.Parts[^1];
                 break;
             case IdentifierExpr id
-                when !index.Domains.Any(d => d.Declares(id.Name))
-                     && index.AliasRejections.FirstOrDefault(d => d.Declares(id.Name)) is { } bare:
+                when index.CaseCandidates(id.Name) is { Domains.Count: 0, AliasRejections: [var bare, ..] }:
                 owner = bare;
                 variant = id.Name;
                 break;
@@ -1736,7 +1735,7 @@ public sealed partial class TypeChecker
             }
             var clash = errors.FirstOrDefault(e => string.Equals(e.Name, form.Variant, StringComparison.Ordinal));
             var member = clash is null
-                ? errors.FirstOrDefault(e => e.Declares(form.Variant))
+                ? index.CaseCandidates(form.Variant).Domains.FirstOrDefault(e => e.IsError)
                 : null;
             if (clash is null && member is null)
                 continue;
@@ -1918,15 +1917,13 @@ public sealed partial class TypeChecker
     {
         if (_checkedModule is null)
             return;
-        List<VariantDomain>? errors = null;
         var analysis = _activeAnalysis ?? _analysis;
         foreach (var head in forms)
         {
             if (RejectionForms.Resolve(head) is not { Owner: null } bare
                 || analysis is not null && TransitionRejections.ReadsAValue(head, analysis.Typed))
                 continue;
-            errors ??= ChannelIndex().Domains.Where(d => d.IsError).ToList();
-            var owners = errors.Where(e => e.Declares(bare.Variant)).Select(e => $"`{e.Name}.{bare.Variant}`").ToList();
+            var owners = ChannelIndex().CaseCandidates(bare.Variant).Domains.Where(e => e.IsError).Select(e => $"`{e.Name}.{bare.Variant}`").Distinct(StringComparer.Ordinal).ToList();
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.ProjectionRejectionWithoutContract,
                 $"{subject} rejects '{bare.Variant}', which names no error type; "
@@ -2036,7 +2033,7 @@ public sealed partial class TypeChecker
     /// <summary>The unions and errors of the import closure that declare
     /// <paramref name="name"/>, which no import makes visible by name.</summary>
     private List<VariantDomain> HiddenOwners(string name) =>
-        VariantDomains.BuildIndex(ImportClosure(_checkedModule!, [.. _activeAnalysis!.VisibleModules], null)).Domains
+        VariantDomains.BuildIndex(ImportClosure(_checkedModule!, [.. _activeAnalysis!.VisibleModules], null), _checkedModule).Domains
             .Where(domain => domain.DeclaringModule is { } declaring
                 && !string.Equals(declaring, VariantDomains.BuiltInModule, StringComparison.Ordinal)
                 && domain.Variant(name) is { } variant && UnionCases.TypeOf(variant) is null)

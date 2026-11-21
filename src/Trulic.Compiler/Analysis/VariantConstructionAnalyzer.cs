@@ -393,7 +393,7 @@ public static class VariantConstructionAnalyzer
         // function and every type the module declares (Resolve declines them).
         var shadowing = BuildShadowingNames(module, null);
         var generic = new HashSet<string>(
-            VariantDomains.BuildIndex([module]).Domains
+            VariantDomains.BuildIndex([module], module).Domains
                 .Where(domain => domain.TypeParameters.Count > 0)
                 .Select(domain => domain.Name),
             StringComparer.Ordinal);
@@ -454,11 +454,11 @@ public static class VariantConstructionAnalyzer
             target is not null && Resolve(target, _index, _shadowing) is not null;
     }
 
-    /// <summary>The call resolver for one module's emission scope —
-    /// <paramref name="scope"/> is the module itself followed by the modules it
-    /// imports, the same list the variant-domain index is built from.</summary>
-    public static VariantCallResolver BuildCallResolver(IReadOnlyList<ModuleDecl> scope) =>
-        new(BuildVariantIndex(scope), BuildShadowingNames(scope));
+    /// <summary>The call resolver for <paramref name="owner"/>'s emission scope —
+    /// <paramref name="scope"/> is the module itself and the modules it imports,
+    /// the same list the variant-domain index is built from.</summary>
+    public static VariantCallResolver BuildCallResolver(ModuleDecl? owner, IReadOnlyList<ModuleDecl> scope) =>
+        new(BuildVariantIndex(scope, owner), BuildShadowingNames(scope));
 
     private static VariantIndex BuildVariantIndex(
         ModuleDecl module, IReadOnlyList<ModuleDecl>? importedModules)
@@ -466,10 +466,10 @@ public static class VariantConstructionAnalyzer
         var scope = new List<ModuleDecl>(1 + (importedModules?.Count ?? 0)) { module };
         if (importedModules is not null)
             scope.AddRange(importedModules);
-        return BuildVariantIndex(scope);
+        return BuildVariantIndex(scope, module);
     }
 
-    private static VariantIndex BuildVariantIndex(IReadOnlyList<ModuleDecl> scope)
+    private static VariantIndex BuildVariantIndex(IReadOnlyList<ModuleDecl> scope, ModuleDecl? owner)
     {
         var index = new VariantIndex();
         void Add(string owner, UnionVariant v)
@@ -487,7 +487,7 @@ public static class VariantConstructionAnalyzer
         // bare-name ambiguity guard). Domains come from the variant-domain
         // owner (#613), so an error's EFFECTIVE variants (with the extern
         // faults) are validated like declared ones.
-        foreach (var domain in VariantDomains.BuildIndex(scope).Visible)
+        foreach (var domain in VariantDomains.BuildIndex(scope, owner).Visible)
             foreach (var v in domain.EffectiveVariants)
                 Add(domain.Name, v);
         return index;

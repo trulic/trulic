@@ -806,12 +806,15 @@ internal static class UfcsRewriter
             // EFFECTIVE error variants (with the extern
             // faults), so a match on an error-typed subject qualifies
             // its arms exactly like a union subject's.
+            // Each name's cases come from the domain that owns the name here,
+            // the owner ResolveVariantDomain pairs them with: an imported
+            // private namesake never lends its cases to a public type.
             var unionVariants = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
             foreach (var domain in variantDomains.Domains)
             {
-                if (!unionVariants.ContainsKey(domain.Name))
+                if (!unionVariants.ContainsKey(domain.Name) && variantDomains.DomainOf(domain.Name) is { } owner)
                     unionVariants[domain.Name] = new HashSet<string>(
-                        domain.EffectiveVariants.Select(v => v.Name), StringComparer.Ordinal);
+                        owner.EffectiveVariants.Select(v => v.Name), StringComparer.Ordinal);
             }
             _unionVariants = unionVariants;
         }
@@ -4561,8 +4564,11 @@ internal static class UfcsRewriter
             var filter = import.TypeList.Count > 0
                 ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
                 : null;
+            // An imported module's private declaration is no name here, as in
+            // the symbol table; its own module still sees it above.
             foreach (var decl in imported.Declarations)
-                if (filter is null || filter.Contains(DeclaredName(decl) ?? string.Empty))
+                if ((filter is null || filter.Contains(DeclaredName(decl) ?? string.Empty))
+                    && (VisibilityRules.Of(decl)?.IsImportable() ?? true))
                     yield return (decl, imported);
         }
     }

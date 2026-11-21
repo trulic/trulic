@@ -83,7 +83,7 @@ public sealed partial class TypeChecker
         // union the import closure declares, as the binder reads a slot.
         var variantNames = new HashSet<string>(StringComparer.Ordinal);
         foreach (var domain in VariantDomains.BuildIndex(module, scope, lookup).Domains
-                     .Concat(VariantDomains.BuildIndex(ImportClosure(module, scope, lookup)).Domains))
+                     .Concat(VariantDomains.BuildIndex(ImportClosure(module, scope, lookup), module).Domains))
             foreach (var variant in domain.EffectiveVariants)
                 variantNames.Add(variant.Name);
         if (variantNames.Count == 0)

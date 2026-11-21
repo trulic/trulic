@@ -356,7 +356,7 @@ public static class ManifestEmitter
         // extern faults) resolve like declared ones.
         var variantIndex = ExpressionEmitter.SetVariantScope(
             VariantDomains.BuildIndex(module, rewriteScope ?? [module], importLookup),
-            VariantDomains.BuildIndex(rewriteScope ?? [module]),
+            VariantDomains.BuildIndex(rewriteScope ?? [module], owner: null),
             [module, .. emissionImports]);
         ExpressionEmitter.SetVariantOwnerCSharpNames(
             ExpressionEmitter.BuildVariantOwnerCSharpNames(variantIndex));

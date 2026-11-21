@@ -263,7 +263,7 @@ public static class CSharpEmitter
         var variantModules = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
         var variantIndex = ExpressionEmitter.SetVariantScope(
             Analysis.VariantDomains.BuildIndex(module, variantModules, lookupForNamespaces),
-            Analysis.VariantDomains.BuildIndex(variantModules),
+            Analysis.VariantDomains.BuildIndex(variantModules, owner: null),
             variantScopeModules);
         ExpressionEmitter.SetVariantOwnerCSharpNames(
             ExpressionEmitter.BuildVariantOwnerCSharpNames(variantIndex));

@@ -124,8 +124,8 @@ internal sealed record VariantDomain(
 /// built-in. <see cref="Domains"/> preserves that scope order — including
 /// same-named domains from different modules. A consumer with its own
 /// collision policy (first-wins, ambiguity tracking) applies it over
-/// <see cref="Visible"/>; <see cref="DomainOf(string)"/> is the shared
-/// first-wins lookup.
+/// <see cref="Visible"/> for a type name and over <see cref="CaseCandidates"/> for a
+/// case name; <see cref="DomainOf(string)"/> is the shared first-wins lookup.
 /// </summary>
 internal sealed class VariantDomainIndex
 {
@@ -156,6 +156,7 @@ internal sealed class VariantDomainIndex
             ? domains
             : domains.Where(domain => !hidden.Contains(domain) || hidden.Contains(_byName[domain.Name])).ToList();
         _aliasRejections = aliasRejections ?? [];
+        _hidden = hidden;
         _aliasRejectionsByName = new Dictionary<string, VariantDomain>(StringComparer.Ordinal);
         foreach (var domain in _aliasRejections)
             if (!_aliasRejectionsByName.TryGetValue(domain.Name, out var held)
@@ -185,6 +186,33 @@ internal sealed class VariantDomainIndex
     /// answers with. A consumer that resolves a name over this scope by its own
     /// policy reads this list, so it agrees with <see cref="DomainOf(string)"/>.</summary>
     public IReadOnlyList<VariantDomain> Visible { get; }
+
+    private readonly ISet<VariantDomain>? _hidden;
+
+    /// <summary>
+    /// The unions and errors (<c>Domains</c>) and the alias and record rejections
+    /// (<c>AliasRejections</c>) that declare <paramref name="caseName"/>, as a lookup
+    /// by CASE name reads them. An imported private declaration of any type name
+    /// yields the case to one the module can name, as <see cref="DomainOf(string)"/>
+    /// yields a type name, and answers only where nothing else declares the case,
+    /// so TRULIC2176 still names it there.
+    /// </summary>
+    public (IReadOnlyList<VariantDomain> Domains, IReadOnlyList<VariantDomain> AliasRejections) CaseCandidates(string caseName)
+    {
+        var domains = _domains.Where(domain => domain.Declares(caseName)).ToList();
+        var aliasRejections = _aliasRejections.Where(domain => domain.Declares(caseName)).ToList();
+        if (_hidden is { Count: > 0 } hidden
+            && domains.Concat(aliasRejections).Any(domain => !hidden.Contains(domain)))
+        {
+            domains.RemoveAll(hidden.Contains);
+            aliasRejections.RemoveAll(hidden.Contains);
+        }
+        return (domains, aliasRejections);
+    }
+
+    /// <summary>The module whose scope the index holds, or null for an index built
+    /// over a flat module list.</summary>
+    internal ModuleDecl? Module => _module;
 
     /// <summary>The first visible domain named <paramref name="ownerName"/>
     /// (the module's own declaration shadows a same-named import), or null.
@@ -1378,19 +1406,19 @@ internal static class VariantDomains
     /// module first, then its imports), for callers that receive the scope as
     /// a flat list (the manifest emitter, the variant-construction analyzer)
     /// rather than resolving imports themselves. Injection facts are judged
-    /// across the same scope. A private domain of a module other than
-    /// <paramref name="owner"/> (the first module when none is given) yields its
-    /// name as an import's does.
+    /// across the same scope. <paramref name="owner"/> is the module whose scope
+    /// the list is: a private domain of any other module in it yields its name as
+    /// an import's does. Null states a project-wide list, where no module's private
+    /// domain is hidden.
     /// </summary>
-    internal static VariantDomainIndex BuildIndex(IReadOnlyList<ModuleDecl> scopeModules, ModuleDecl? owner = null)
+    internal static VariantDomainIndex BuildIndex(IReadOnlyList<ModuleDecl> scopeModules, ModuleDecl? owner)
     {
         var scope = InjectionScope.Build(scopeModules);
         var domains = new List<VariantDomain>();
         var aliasRejections = new List<VariantDomain>();
         var hidden = new HashSet<VariantDomain>(RejectionSites.ReferenceComparer<VariantDomain>.Instance);
-        owner ??= scopeModules.Count > 0 ? scopeModules[0] : null;
         foreach (var m in scopeModules)
-            AddDomains(domains, aliasRejections, m, nameFilter: null, scope, ReferenceEquals(m, owner) ? null : hidden);
+            AddDomains(domains, aliasRejections, m, nameFilter: null, scope, owner is null || ReferenceEquals(m, owner) ? null : hidden);
         AddBuiltIns(domains, scope);
         return new VariantDomainIndex(domains, aliasRejections, hidden: hidden);
     }
