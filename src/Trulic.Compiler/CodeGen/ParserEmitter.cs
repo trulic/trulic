@@ -83,10 +83,8 @@ public static class ParserEmitter
         internal bool TryParser(TypeRef type, out ParserType parser)
         {
             var bound = Bind(type);
-            var declaration = bound is null ? null : _analysis.DeclarationOf(bound);
-            if (bound is null
-                || declaration is null
-                || declaration.Declaration is not (TypeAliasDecl or ShapeDecl or EntityDecl or UnionDecl or EnumDecl))
+            var declaration = ParserDeclarationOf(bound, _analysis);
+            if (bound is null || declaration is null)
             {
                 parser = default!;
                 return false;
@@ -112,6 +110,14 @@ public static class ParserEmitter
                 ? resolved
                 : null,
             substituteTypeParameter);
+    }
+
+    internal static BoundTypeDeclaration? ParserDeclarationOf(BoundType? type, ModuleAnalysis analysis)
+    {
+        var declaration = type is null ? null : analysis.DeclarationOf(type);
+        return declaration?.Declaration is TypeAliasDecl or ShapeDecl or EntityDecl or UnionDecl or EnumDecl
+            ? declaration
+            : null;
     }
 
     internal sealed record ParserType(int Arity, string CSharpType);
@@ -579,16 +585,13 @@ public static class ParserEmitter
         TypeRef arg, Registry registry, Func<TypeRef, string> render, out string expr)
     {
         var cs = render(arg);
-        if (registry.TryParser(arg, out var parser)
-            && (parser.Arity == 0 || arg.TypeArgs.Count == 0))
+        if (registry.TryParser(arg, out var parser))
         {
-            expr = $"{parser.CSharpType}.ParseAt";
-            return true;
-        }
-        if (registry.TryParser(arg, out parser)
-            && parser.Arity > 0
-            && arg.TypeArgs.Count > 0)
-        {
+            if (parser.Arity == 0 || arg.TypeArgs.Count == 0)
+            {
+                expr = $"{parser.CSharpType}.ParseAt";
+                return true;
+            }
             if (!TryBuildElementParsers(arg, registry, render, out var nested))
             {
                 expr = "";

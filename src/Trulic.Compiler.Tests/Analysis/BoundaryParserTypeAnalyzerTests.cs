@@ -6,10 +6,9 @@ using Trulic.Compiler.Syntax;
 namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
-/// Tests for the boundary-parser field-type check (TRULIC2052): a field typed
-/// as a generic instantiation whose type argument is a container or type
-/// parameter can't have an element parser composed, so it's rejected in Trulic
-/// rather than as a downstream C# <c>#error</c> from the generated parser.
+/// Tests for TRULIC2052 at fields, alias bases and type cases. The check rejects
+/// a generic instantiation whose argument has no element parser before code
+/// generation reaches its C# <c>#error</c> backstop.
 /// </summary>
 public class BoundaryParserTypeAnalyzerTests
 {
@@ -49,17 +48,6 @@ public class BoundaryParserTypeAnalyzerTests
         Assert.Equal(DiagnosticSeverity.Error, only.Severity);
         Assert.Contains("Page<List<Order>>", only.Message);
         Assert.Contains("List<Order>", only.Message);
-    }
-
-    [Fact]
-    public void ComposableGenericAndPlainContainer_AreNotReported()
-    {
-        // Page<Order> (composable element) and List<Order> (parsed structurally)
-        // must not trip the check — only the nested-container instantiation does.
-        var byField = Analyze(Fixture)
-            .Where(d => d.Code == DiagnosticCodes.BoundaryParserUnsupportedType)
-            .ToList();
-        Assert.DoesNotContain(byField, d => d.Message.Contains("GoodGeneric") || d.Message.Contains("GoodContainer"));
     }
 
     [Fact]

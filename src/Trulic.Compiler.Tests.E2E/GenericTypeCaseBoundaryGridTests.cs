@@ -73,7 +73,7 @@ public class GenericTypeCaseBoundaryGridTests
     /// that uses it where that is another one.</summary>
     private static string[] Sources(string payload, string union, string module)
     {
-        var (caseType, atInteger, value, read, _) = Payload(payload);
+        var (caseType, atInteger, value, read, result) = Payload(payload);
         var mixed = union == "mixed";
         var types = $$"""
             shape Pair<T> {
@@ -116,7 +116,7 @@ public class GenericTypeCaseBoundaryGridTests
 
             pure OfPayload(n: Integer): Integer
               verify "payload" {
-                (3) == {{Payload(payload).Result}}
+                (3) == {{result}}
               }
             {
               let x: {{atInteger}} = {{value}};
@@ -304,9 +304,6 @@ public class GenericTypeCaseBoundaryGridTests
         object Held(object union) => union.GetType().GetProperty("Value")!.GetValue(union)!;
         object V(object pair) => pair.GetType().GetProperty("V")!.GetValue(pair)!;
 
-        // The case reads JSON text through the case's parser: an ISO and a
-        // .NET duration, and a rational, each written back and read again
-        // to the same value. A calendar span names no fixed length.
         foreach (var (json, expected) in new (string, object)[]
         {
             ("""{"case":"Pair<Duration>","value":{"V":"PT2M"}}""", TimeSpan.FromMinutes(2)),
