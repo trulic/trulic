@@ -2393,6 +2393,20 @@ public static class DiagnosticCodes
     /// </summary>
     public const string SelfComparison = "TRULIC2188";
 
+    /// <summary>
+    /// A value that is not an event where Trulic takes one (§7.5, #1374):
+    /// an <c>emit</c> whose value is not of a union (a number, a record, a
+    /// type case's value written alone, or an error's case), and an
+    /// <c>emits</c> expectation of a function's row that is no case of an
+    /// event union written through its union. An <c>emit</c> marks the union
+    /// of its value as an event union, so any value of a union is an event
+    /// there. A call of a function in an expectation stays legal, and its row
+    /// is unverified. Hard error, band-2 non-overridable: the host refuses a
+    /// value of no event union in the intent list, and the run has nothing
+    /// to compare an expectation with.
+    /// </summary>
+    public const string NotAnEvent = "TRULIC2189";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

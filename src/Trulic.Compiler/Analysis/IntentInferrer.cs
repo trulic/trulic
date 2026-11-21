@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 
@@ -11,117 +12,92 @@ namespace Trulic.Compiler.Analysis;
 public static class IntentInferrer
 {
     /// <summary>
-    /// Returns the set of <em>fully-qualified</em> union names
-    /// (<c>"ModuleName.UnionName"</c>) that appear as the target of any
-    /// <c>emit</c> statement anywhere in <paramref name="modules"/>.
-    /// Used by codegen to decide which generated unions implement
-    /// <c>IDomainEvent</c>.
+    /// The <em>fully-qualified</em> names (<c>"ModuleName.UnionName"</c>) of
+    /// the event unions of <paramref name="modules"/>: each union the value
+    /// of an <c>emit</c> statement is, anywhere in them (§7.5). Codegen marks
+    /// these unions <c>IDomainEvent</c>, and <see cref="EventValueAnalyzer"/>
+    /// refuses an expectation of any other union, so the manifest compares an
+    /// expected event only with a case of one.
     /// <para>
-    /// Qualifying with the declaring module prevents cross-module false
-    /// positives when two modules declare a union with the same short name
-    /// and only one of them appears in an <c>emit</c> statement.
+    /// The union is the one the typed table gives the value
+    /// (<see cref="EmittedUnion"/>), so a bare case, an alias-qualified or an
+    /// import-qualified case and a value of a union each mark the union the
+    /// case belongs to, under its declaring module (#1374).
     /// </para>
     /// </summary>
-    public static HashSet<string> InferEventUnionNames(IReadOnlyList<ModuleDecl> modules)
+    public static HashSet<string> InferEventUnionNames(IReadOnlyList<ModuleDecl> modules) =>
+        InferEventUnionNames(modules, module => ModuleAnalysis.Build(module, modules), out _);
+
+    /// <summary>
+    /// <see cref="InferEventUnionNames(IReadOnlyList{ModuleDecl})"/> over the
+    /// analysis <paramref name="analysisOf"/> gives each module, which types
+    /// that module's <c>emit</c> values. Only a module with an <c>emit</c> is
+    /// asked for one. <paramref name="complete"/> is false when an <c>emit</c>
+    /// has no union (analysis refuses it), so the set may lack the union that
+    /// <c>emit</c> meant.
+    /// </summary>
+    internal static HashSet<string> InferEventUnionNames(
+        IReadOnlyList<ModuleDecl> modules, Func<ModuleDecl, ModuleAnalysis> analysisOf, out bool complete)
     {
-        // Build a lookup of which modules declare a union with a given short
-        // name, so we can resolve `emit T.Variant` to its owning module.
-        var unionOwners = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        foreach (var m in modules)
-        {
-            foreach (var u in m.Declarations.OfType<UnionDecl>())
-            {
-                if (!unionOwners.TryGetValue(u.Name, out var owners))
-                {
-                    owners = [];
-                    unionOwners[u.Name] = owners;
-                }
-                owners.Add(m.Name);
-            }
-        }
-
+        complete = true;
         var result = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var m in modules)
+        foreach (var module in modules)
         {
-            var importedModules = new HashSet<string>(
-                m.Imports.Select(i => i.ModulePath),
-                StringComparer.Ordinal);
-
-            // Import aliases: every import implicitly aliases to the last
-            // segment of its module path (matching SymbolTable.ImportFrom);
-            // `import X as Y` overrides that with an explicit alias. Both
-            // forms must be tracked so `import App.Events` lets the user
-            // write `emit Events.Order.Created(...)` and
-            // `import App.Events as Ev` lets them write
-            // `emit Ev.Order.Created(...)`.
-            var importAliases = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (var imp in m.Imports)
+            var emits = EmitStatementsOf(module).ToList();
+            if (emits.Count == 0) continue;
+            var analysis = analysisOf(module);
+            foreach (var emit in emits)
             {
-                var alias = string.IsNullOrEmpty(imp.Alias)
-                    ? imp.ModulePath.Split('.').Last()
-                    : imp.Alias!;
-                importAliases[alias] = imp.ModulePath;
-            }
-
-            foreach (var f in m.Declarations.OfType<FunctionDecl>())
-            {
-                if (f.Body is null) continue;
-
-                foreach (var (qualifier, shortName) in FindAllDirectEmitRefs(f.Body))
-                {
-                    var qualified = ResolveOwningModule(qualifier, shortName, m.Name, importedModules, importAliases, unionOwners);
-                    result.Add(qualified);
-                }
+                if (EmittedUnion(emit.Event, analysis) is { } union)
+                    result.Add(QualifiedName(union));
+                else
+                    complete = false;
             }
         }
         return result;
     }
 
+    /// <summary>The name <see cref="InferEventUnionNames(IReadOnlyList{ModuleDecl})"/>
+    /// gives <paramref name="union"/>.</summary>
+    internal static string QualifiedName(VariantDomain union) => $"{union.DeclaringModule}.{union.Name}";
+
     /// <summary>
-    /// Resolve an <c>emit T.Variant</c> reference to <c>"OwningModule.T"</c>.
-    /// When the emit was written with an explicit qualifier
-    /// (<c>emit ModuleOrAlias.T.Variant</c>), the qualifier wins after alias
-    /// resolution. Unqualified emits prefer the emitting module, then a
-    /// visible import that declares <c>T</c>, then fall back to local
-    /// qualification.
+    /// The union <paramref name="value"/> is a value of, read from the typed
+    /// table of <paramref name="analysis"/> through its aliases, or null: the
+    /// value is untyped, of no union, or of an error, which is rejected and
+    /// never emitted.
     /// </summary>
-    private static string ResolveOwningModule(
-        string? qualifier,
-        string shortName,
-        string emittingModule,
-        HashSet<string> importedModules,
-        Dictionary<string, string> importAliases,
-        Dictionary<string, List<string>> unionOwners)
+    internal static VariantDomain? EmittedUnion(AstNode value, ModuleAnalysis analysis) =>
+        analysis.Typed.TypeOf(value) is { } type
+        && analysis.ResolveBaseType(type)?.Base is { } union
+        && analysis.VariantDomainOf(union, analysis.VariantInjectionScope())
+            is { IsError: false, IsAliasRejection: false, DeclaringModule: not null } domain
+        && analysis.ResolvedDeclarationOf(union)?.Declaration is UnionDecl
+            ? domain
+            : null;
+
+    /// <summary>Every <c>emit</c> statement of a function body in
+    /// <paramref name="module"/>.</summary>
+    internal static IEnumerable<EmitStatement> EmitStatementsOf(ModuleDecl module)
     {
-        if (qualifier is not null)
-        {
-            if (importAliases.TryGetValue(qualifier, out var aliased))
-                return aliased + "." + shortName;
-            if (importedModules.Contains(qualifier) || string.Equals(qualifier, emittingModule, StringComparison.Ordinal))
-                return qualifier + "." + shortName;
-        }
+        var found = new List<EmitStatement>();
+        foreach (var function in module.Declarations.OfType<FunctionDecl>())
+            if (function.Body is not null)
+                CollectEmits(function.Body, found);
+        return found;
+    }
 
-        // Unresolvable short name — fall back to local qualification. The
-        // resulting FQN won't match any declared union, so CSharpEmitter
-        // simply doesn't mark anything as IDomainEvent for it. Reaching this
-        // branch implies an unresolved type reference, which is caught
-        // upstream by TRULIC2001 (UndefinedType) during semantic analysis;
-        // the fallback exists for analyzer robustness rather than for any
-        // well-formed program.
-        if (!unionOwners.TryGetValue(shortName, out var owners) || owners.Count == 0)
-            return emittingModule + "." + shortName;
+    /// <summary>Whether <paramref name="node"/> holds a call, a variant
+    /// construction included.</summary>
+    private static bool HoldsACall(AstNode node) =>
+        node is CallExpr || AstWalk.EvaluatedChildren(node).Any(HoldsACall);
 
-        // Same-module wins (the common case).
-        if (owners.Contains(emittingModule))
-            return emittingModule + "." + shortName;
-
-        // Otherwise the first imported owner.
-        foreach (var owner in owners)
-            if (importedModules.Contains(owner))
-                return owner + "." + shortName;
-
-        // Unresolvable across imports — fall back to local qualification.
-        return emittingModule + "." + shortName;
+    private static void CollectEmits(AstNode node, List<EmitStatement> found)
+    {
+        if (node is EmitStatement emit)
+            found.Add(emit);
+        foreach (var child in AstWalk.EvaluatedChildren(node))
+            CollectEmits(child, found);
     }
 
     /// <summary>
@@ -134,12 +110,241 @@ public static class IntentInferrer
     /// whole-project build run once per module when the caller loops
     /// (#602).
     /// </para>
+    /// <para>
+    /// The fixed point spans modules: an imported function emits when its own
+    /// module's answer marks it, so a caller of an imported function that
+    /// emits only through its calls emits too (§7.4, #1374). A module already
+    /// being answered (an import cycle, itself an error) contributes only its
+    /// functions that emit directly.
+    /// </para>
+    /// <para>
+    /// A module's answer is kept with the modules it read (<see cref="InputsOf"/>),
+    /// so every consumer of one project pass reuses it, and a pass whose inputs
+    /// differ (an edit makes a new module) computes it again (#1374).
+    /// </para>
     /// </summary>
     public static IReadOnlyDictionary<string, string> InferEmits(
         ModuleDecl module,
         IReadOnlyList<ModuleDecl>? allModules = null,
         IReadOnlyDictionary<string, ModuleDecl>? moduleLookup = null)
     {
+        var outermost = _answered is null;
+        _answered ??= new Dictionary<ModuleDecl, IReadOnlyDictionary<string, string>?>(ByReference.Instance);
+        _partial ??= new HashSet<ModuleDecl>(ByReference.Instance);
+        try
+        {
+            if (_answered.TryGetValue(module, out var known))
+            {
+                // A module still being answered, or answered from one, gives
+                // a partial answer, so the reader's answer is partial too.
+                if (known is null || _partial!.Contains(module))
+                    _cycles++;
+                return known ?? new Dictionary<string, string>();
+            }
+            var inputs = InputsOf(module, allModules, moduleLookup);
+            if (inputs is not null && Answers.GetValue(module, static _ => new KeptAnswers()).Find(inputs) is { } kept)
+            {
+                _answered[module] = kept;
+                return kept;
+            }
+            _answered[module] = null;
+            var cyclesBefore = _cycles;
+            var answer = InferEmitsCore(module, allModules, moduleLookup);
+            _answered[module] = answer;
+            // An answer that read a module still being answered is partial.
+            if (_cycles != cyclesBefore)
+                _partial.Add(module);
+            else if (inputs is not null)
+                Answers.GetValue(module, static _ => new KeptAnswers()).Keep(inputs, answer);
+            return answer;
+        }
+        finally
+        {
+            if (outermost)
+            {
+                _answered = null;
+                _partial = null;
+                _cycles = 0;
+            }
+        }
+    }
+
+    /// <summary>How often the outermost call read a partial answer.</summary>
+    [ThreadStatic]
+    private static int _cycles;
+
+    /// <summary>The modules of the outermost call whose answer read a
+    /// partial answer, which is partial too and is not kept.</summary>
+    [ThreadStatic]
+    private static HashSet<ModuleDecl>? _partial;
+
+    /// <summary>The answers kept for each module, with the inputs each read.</summary>
+    private static readonly ConditionalWeakTable<ModuleDecl, KeptAnswers> Answers = new();
+
+    /// <summary>
+    /// The modules <paramref name="module"/>'s answer reads, by reference and
+    /// in name order: the module, every module its imports reach through
+    /// <paramref name="moduleLookup"/>, and every module that declares an
+    /// extern function, which may add a case to an error the module sees
+    /// (<see cref="ExternContracts.InjectedErrors"/>). Where the lookup holds
+    /// another module under the module's own name (two modules of one name),
+    /// that one is read too, under <see cref="LookupEntry"/>. Null where no
+    /// lookup names the modules, which keeps nothing.
+    /// </summary>
+    private static KeyValuePair<string, ModuleDecl>[]? InputsOf(
+        ModuleDecl module,
+        IReadOnlyList<ModuleDecl>? allModules,
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
+    {
+        if (moduleLookup is null)
+            return allModules is null ? [new KeyValuePair<string, ModuleDecl>(module.Name, module)] : null;
+        var scope = Scopes.GetValue(moduleLookup, static lookup => new LookupScope(lookup));
+        var read = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
+        foreach (var entry in scope.ClosureOf(module))
+            read[entry.Key] = entry.Value;
+        if (moduleLookup.TryGetValue(module.Name, out var named) && !ReferenceEquals(named, module))
+            read[LookupEntry + module.Name] = named;
+        foreach (var entry in scope.Externs)
+            if (!read.ContainsKey(entry.Key))
+                read[entry.Key] = entry.Value;
+        return [.. read.OrderBy(entry => entry.Key, StringComparer.Ordinal)];
+    }
+
+    /// <summary>The prefix of the input naming the module a lookup holds under
+    /// the answered module's own name; no module name starts with it.</summary>
+    private const string LookupEntry = "\0lookup:";
+
+    /// <summary>What every input list over one lookup shares, built once per
+    /// lookup: a lookup is never changed after it is built.</summary>
+    private static readonly ConditionalWeakTable<IReadOnlyDictionary<string, ModuleDecl>, LookupScope> Scopes = new();
+
+    /// <summary>The modules of one lookup that declare an extern function, and
+    /// each module's import closure through it.</summary>
+    private sealed class LookupScope
+    {
+        private readonly IReadOnlyDictionary<string, ModuleDecl> _lookup;
+        private readonly Dictionary<ModuleDecl, KeyValuePair<string, ModuleDecl>[]> _closures = new(ByReference.Instance);
+
+        public LookupScope(IReadOnlyDictionary<string, ModuleDecl> lookup)
+        {
+            _lookup = lookup;
+            ExternScans++;
+            Externs = [.. lookup.Where(entry => entry.Value.Declarations.Any(
+                declaration => declaration is FunctionDecl { Kind: FunctionKind.Extern }))];
+        }
+
+        public KeyValuePair<string, ModuleDecl>[] Externs { get; }
+
+        /// <summary>The module under its own name and every module its imports
+        /// reach, each under the name the import writes. An import whose
+        /// closure is already built adds it whole.</summary>
+        public KeyValuePair<string, ModuleDecl>[] ClosureOf(ModuleDecl module)
+        {
+            lock (_closures)
+            {
+                if (_closures.TryGetValue(module, out var known))
+                    return known;
+                var read = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal) { [module.Name] = module };
+                var pending = new Queue<ModuleDecl>();
+                pending.Enqueue(module);
+                while (pending.Count > 0)
+                    foreach (var import in pending.Dequeue().Imports)
+                    {
+                        if (read.ContainsKey(import.ModulePath)
+                            || !_lookup.TryGetValue(import.ModulePath, out var imported))
+                            continue;
+                        if (_closures.TryGetValue(imported, out var built))
+                        {
+                            foreach (var entry in built)
+                                if (!read.ContainsKey(entry.Key))
+                                    read[entry.Key] = entry.Value;
+                            read[import.ModulePath] = imported;
+                            continue;
+                        }
+                        read[import.ModulePath] = imported;
+                        pending.Enqueue(imported);
+                    }
+                return _closures[module] = [.. read];
+            }
+        }
+    }
+
+    /// <summary>The last answers of one module, each with the inputs it read,
+    /// the most recently used first.</summary>
+    private sealed class KeptAnswers
+    {
+        private const int Kept = 8;
+
+        // Weak, so a kept answer holds no module it read alive: a collected
+        // input can never be the same object as a live one, so it misses.
+        private readonly List<((string Name, WeakReference<ModuleDecl> Module)[] Inputs, IReadOnlyDictionary<string, string> Answer)> _entries = [];
+
+        public IReadOnlyDictionary<string, string>? Find(KeyValuePair<string, ModuleDecl>[] inputs)
+        {
+            lock (_entries)
+            {
+                _entries.RemoveAll(entry => entry.Inputs.Any(input => !input.Module.TryGetTarget(out _)));
+                var at = _entries.FindIndex(entry => Same(entry.Inputs, inputs));
+                if (at < 0) return null;
+                var hit = _entries[at];
+                _entries.RemoveAt(at);
+                _entries.Insert(0, hit);
+                return hit.Answer;
+            }
+        }
+
+        public void Keep(KeyValuePair<string, ModuleDecl>[] inputs, IReadOnlyDictionary<string, string> answer)
+        {
+            lock (_entries)
+            {
+                if (_entries.Exists(entry => Same(entry.Inputs, inputs))) return;
+                _entries.Insert(0, ([.. inputs.Select(input => (input.Key, new WeakReference<ModuleDecl>(input.Value)))], answer));
+                if (_entries.Count > Kept) _entries.RemoveAt(_entries.Count - 1);
+            }
+        }
+
+        private static bool Same((string Name, WeakReference<ModuleDecl> Module)[] kept, KeyValuePair<string, ModuleDecl>[] inputs)
+        {
+            if (kept.Length != inputs.Length) return false;
+            for (var i = 0; i < kept.Length; i++)
+                if (!string.Equals(kept[i].Name, inputs[i].Key, StringComparison.Ordinal)
+                    || !kept[i].Module.TryGetTarget(out var module)
+                    || !ReferenceEquals(module, inputs[i].Value))
+                    return false;
+            return true;
+        }
+    }
+
+    /// <summary>The modules <see cref="InferEmits"/> answered within the
+    /// outermost call on this thread, null while one is being answered.</summary>
+    [ThreadStatic]
+    private static Dictionary<ModuleDecl, IReadOnlyDictionary<string, string>?>? _answered;
+
+    private sealed class ByReference : IEqualityComparer<ModuleDecl>
+    {
+        public static readonly ByReference Instance = new();
+
+        public bool Equals(ModuleDecl? x, ModuleDecl? y) => ReferenceEquals(x, y);
+
+        public int GetHashCode(ModuleDecl obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+    }
+
+    /// <summary>How many times this thread computed a module's answer: the
+    /// work counter <c>IntentInferenceWorkTests</c> reads.</summary>
+    [ThreadStatic]
+    internal static int ComputedAnswers;
+
+    /// <summary>How many times this thread scanned a lookup for the modules
+    /// that declare an extern function.</summary>
+    [ThreadStatic]
+    internal static int ExternScans;
+
+    private static Dictionary<string, string> InferEmitsCore(
+        ModuleDecl module,
+        IReadOnlyList<ModuleDecl>? allModules,
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
+    {
+        ComputedAnswers++;
         var functions = module.Declarations.OfType<FunctionDecl>().ToList();
 
         // The callee index is keyed by SIMPLE NAME, so its scope decides which
@@ -155,21 +360,46 @@ public static class IntentInferrer
         // honours each import's TYPE LIST. A walk that narrowed to module NAMES
         // would let `import Lib { Status }` admit every function in `Lib`, so a
         // hidden emitting `Ready` overwrites the local one.
-        var allFunctions = UfcsRewriter.VisibleDeclarations(module, allModules, moduleLookup)
-            .Select(v => v.Decl)
-            .OfType<FunctionDecl>()
+        var visibleFunctions = UfcsRewriter.VisibleDeclarations(module, allModules, moduleLookup)
+            .Where(v => v.Decl is FunctionDecl)
+            .Select(v => ((FunctionDecl)v.Decl, v.Owner))
             .ToList();
+        var allFunctions = visibleFunctions.Select(v => v.Item1).ToList();
 
-        var directCandidates = new List<(FunctionDecl Function, HashSet<string> Types)>();
+        // A function emits when its body holds an `emit`, whatever the event
+        // is spelled as: a bare case or a value of a union emits as much as a
+        // qualified case does (#1374). Which union it marks is
+        // `InferEventUnionNames`' question.
+        var directCandidates = new List<(FunctionDecl Function, List<string> Types)>();
         foreach (var func in allFunctions)
         {
             if (func.Body is null) continue;
-            var emitTypes = FindAllDirectEmitTypes(func.Body);
-            if (emitTypes.Count > 0)
-                directCandidates.Add((func, emitTypes));
+            var emits = new List<EmitStatement>();
+            CollectEmits(func.Body, emits);
+            if (emits.Count > 0)
+                directCandidates.Add((func, emits
+                    .Select(emit => ExtractEmitTypeName(emit.Event))
+                    .OfType<string>()
+                    .ToList()));
         }
-        // Without a visible direct emit, propagation cannot add an emitting function.
-        if (directCandidates.Count == 0)
+
+        // An imported function that emits only through its calls emits as its
+        // own module answers. One with no call in its body emits only directly,
+        // so it is not asked, and a module whose visible functions call nothing
+        // scans nothing more.
+        var importedEmitters = new List<(FunctionDecl Function, string Type)>();
+        foreach (var (func, owner) in visibleFunctions)
+        {
+            if (ReferenceEquals(owner, module) || func.Body is null
+                || directCandidates.Any(candidate => ReferenceEquals(candidate.Function, func))
+                || !HoldsACall(func.Body))
+                continue;
+            if (InferEmits(owner, allModules, moduleLookup).TryGetValue(func.Name, out var type))
+                importedEmitters.Add((func, type));
+        }
+
+        // Without a visible emitter, propagation cannot add an emitting function.
+        if (directCandidates.Count == 0 && importedEmitters.Count == 0)
             return new Dictionary<string, string>();
 
         // A dotted target is a call exactly when its head is not a variant
@@ -229,10 +459,15 @@ public static class IntentInferrer
             // an imported union invisible here while an unfiltered
             // `import Lib` did not. `IsError` keeps the question to unions —
             // an error domain is not an emit target.
+            // An emit that spells no union (a bare case, a value) names none.
             var validType = emitTypes.FirstOrDefault(t => domains.DomainOf(t) is { IsError: false })
-                            ?? emitTypes.First();
+                            ?? emitTypes.FirstOrDefault()
+                            ?? string.Empty;
             directEmits[func.Name] = validType;
         }
+        foreach (var (func, type) in importedEmitters)
+            if (!directEmits.ContainsKey(func.Name))
+                directEmits[func.Name] = type;
 
         // Phase 2: Transitive inference — propagate through call graph
         // Only produce results for functions in the current module
@@ -279,103 +514,18 @@ public static class IntentInferrer
         return result;
     }
 
-    /// <summary>
-    /// Walks an AST node tree to find all <c>emit</c> statements and yields
-    /// the union reference each one targets as a (qualifier?, shortName)
-    /// pair. The qualifier preserves any explicit module-or-alias path the
-    /// author wrote, so resolution can honour aliased imports.
-    /// </summary>
-    private static List<(string?, string)> FindAllDirectEmitRefs(AstNode node)
+    /// <summary>The union name written before the case of an <c>emit</c>, or
+    /// null when the value does not name one.</summary>
+    private static string? ExtractEmitTypeName(AstNode eventExpr) => eventExpr switch
     {
-        var refs = new List<(string?, string)>();
-        CollectEmitRefs(node, refs);
-        return refs;
-    }
-
-    /// <summary>
-    /// Backwards-compatible helper retained for callers that only care
-    /// about union short names. Forwards to the qualifier-aware
-    /// collector and drops the qualifier.
-    /// </summary>
-    private static HashSet<string> FindAllDirectEmitTypes(AstNode node)
-    {
-        var refs = new List<(string?, string)>();
-        CollectEmitRefs(node, refs);
-        var types = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var (_, name) in refs)
-            types.Add(name);
-        return types;
-    }
-
-    /// <summary>
-    /// Every <c>emit</c> under <paramref name="node"/>. The traversal is
-    /// <see cref="AstWalk.EvaluatedChildren"/> — this walk owns only the
-    /// question it answers (is THIS node an emit), never the child shape of a
-    /// node kind, so a construct added to the AST is descended into here
-    /// without an edit.
-    /// </summary>
-    private static void CollectEmitRefs(AstNode node, List<(string?, string)> refs)
-    {
-        if (node is EmitStatement emit)
-        {
-            var emitRef = ExtractEmitRef(emit.Event);
-            if (emitRef is not null)
-                refs.Add(emitRef.Value);
-        }
-
-        foreach (var child in AstWalk.EvaluatedChildren(node))
-            CollectEmitRefs(child, refs);
-    }
-
-    /// <summary>
-    /// Extracts the union reference from an <c>emit</c> expression.
-    /// e.g. <c>OrderEvent.OrderSubmitted(...)</c> → <c>(null, "OrderEvent")</c>;
-    /// <c>App.Inventory.OrderEvent.OrderSubmitted(...)</c> → <c>("App.Inventory", "OrderEvent")</c>.
-    /// The optional qualifier preserves any module-or-alias path the
-    /// author wrote so the caller can resolve aliased imports.
-    /// </summary>
-    private static (string? Qualifier, string ShortName)? ExtractEmitRef(AstNode eventExpr)
-    {
-        switch (eventExpr)
-        {
-            // emit OrderEvent.OrderSubmitted(...) — CallExpr with QualifiedIdentifierExpr target
-            case CallExpr { Target: QualifiedIdentifierExpr qid } when qid.Parts.Count >= 2:
-                return ExtractQualifiedRef(qid.Parts);
-
-            // emit OrderEvent.OrderSubmitted { ... } — ConstructExpr with dotted type name
-            case ConstructExpr ctor when ctor.Type.Name.Contains('.'):
-                {
-                    var parts = ctor.Type.Name.Split('.');
-                    return ExtractQualifiedRef(parts);
-                }
-
-            // emit OrderEvent.OrderSubmitted — bare QualifiedIdentifierExpr (no args)
-            case QualifiedIdentifierExpr qid when qid.Parts.Count >= 2:
-                return ExtractQualifiedRef(qid.Parts);
-
-            default:
-                return null;
-        }
-    }
-
-    /// <summary>
-    /// Given a dotted path of length ≥2 like
-    /// <c>["App", "Inventory", "OrderEvent", "OrderSubmitted"]</c>, return
-    /// <c>(qualifier, unionShortName)</c> where the qualifier is the module
-    /// (or alias) prefix if any. For a two-segment path
-    /// <c>["OrderEvent", "OrderSubmitted"]</c> the qualifier is null and the
-    /// short name is <c>"OrderEvent"</c>.
-    /// </summary>
-    private static (string? Qualifier, string ShortName) ExtractQualifiedRef(IReadOnlyList<string> parts)
-    {
-        // parts[^1] is the variant; parts[^2] is the union short name;
-        // everything before parts[^2] is the module/alias qualifier.
-        var shortName = parts[parts.Count - 2];
-        if (parts.Count == 2)
-            return (null, shortName);
-        var qualifier = string.Join(".", parts.Take(parts.Count - 2));
-        return (qualifier, shortName);
-    }
+        CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: >= 2 } target } =>
+            target.Parts[target.Parts.Count - 2],
+        ConstructExpr construct when construct.Type.Name.Contains('.') =>
+            construct.Type.Name.Split('.')[^2],
+        QualifiedIdentifierExpr { Parts.Count: >= 2 } value =>
+            value.Parts[value.Parts.Count - 2],
+        _ => null,
+    };
 
     /// <summary>
     /// The names bound inside one function: its parameters plus every binder the

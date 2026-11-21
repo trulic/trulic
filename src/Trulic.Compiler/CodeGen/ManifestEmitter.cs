@@ -189,7 +189,7 @@ public static class ManifestEmitter
         // of the lowering is `SubjectApplicationLowerer`; nothing downstream
         // lowers `it` a second time.
         _authoredPredicates = AuthoredPredicates(module);
-        _emittedCases = EmittedCases(module, sourceAnalysis, rewriteScope ?? [module]);
+        _emittedCases = EmittedCases(module, sourceAnalysis);
         module = UfcsRewriter.RewriteModule(
             SubjectApplicationLowerer.LowerModuleForEmission(module, functionsClass),
             allModules: rewriteScope,
@@ -2383,10 +2383,11 @@ public static class ManifestEmitter
     /// the event (#1374). The union is the event's type, so an alias
     /// resolves to its union, a bare case takes the union the binder gave it,
     /// and a generic union keeps its instance. An event the run cannot compare
-    /// carries why instead of a case: the table types it as no case, it calls
-    /// a function rather than a case (a function of the name outranks a bare
-    /// case), its union is no event union, whose cases no run emits, or it is a
-    /// bare value of a type case, to which no slot gives a union.
+    /// carries why instead of a case: it calls a function rather than a case
+    /// (a function of the name outranks a bare case), or, in a module analysis
+    /// did not accept, it names no case. Whether the union is an event union
+    /// is not asked here: <see cref="EventValueAnalyzer"/> refuses a case of
+    /// any other union, so no accepted row reaches the run with one.
     /// </summary>
     [System.ThreadStatic]
     private static Dictionary<SourceLocation, EmittedEvent>? _emittedCases;
@@ -2402,13 +2403,10 @@ public static class ManifestEmitter
     /// compare it.</summary>
     private sealed record EmittedEvent(EmittedCase? Case, string? Declined);
 
-    private static Dictionary<SourceLocation, EmittedEvent> EmittedCases(
-        ModuleDecl module, ModuleAnalysis analysis, IReadOnlyList<ModuleDecl> scopeModules)
+    private static Dictionary<SourceLocation, EmittedEvent> EmittedCases(ModuleDecl module, ModuleAnalysis analysis)
     {
         var cases = new Dictionary<SourceLocation, EmittedEvent>();
         var scope = analysis.VariantInjectionScope();
-        var eventUnions = IntentInferrer.InferEventUnionNames(scopeModules);
-        var domains = VariantDomains.BuildIndex(scopeModules).Domains;
         foreach (var emitted in module.Declarations.OfType<FunctionDecl>()
                      .SelectMany(function => function.VerifyBlocks)
                      .SelectMany(block => block.Assertions)
@@ -2420,49 +2418,15 @@ public static class ManifestEmitter
                     $"calls the function '{function.Name}', whose value the run does not compare with an event");
                 continue;
             }
-            var caseName = emitted switch
-            {
-                ConstructExpr construct => construct.Type.Name.Split('.')[^1],
-                CallExpr { Target: var head } => (analysis.Typed.SymbolOf(head) as Analysis.Binding.Symbol.Variant)?.Name,
-                IdentifierExpr head => head.Name,
-                QualifiedIdentifierExpr head => head.Parts[^1],
-                _ => null,
-            };
+            var caseName = EventValueAnalyzer.CaseNameOf(emitted, analysis.Typed);
             var type = analysis.Typed.TypeOf(emitted);
             if (caseName is null
                 || type is null
                 || analysis.ResolveBaseType(type)?.Base is not { } union
-                || analysis.VariantDomainOf(union, scope) is not { DeclaringModule: { } owner } domain
+                || analysis.VariantDomainOf(union, scope) is not { DeclaringModule: not null } domain
                 || domain.PayloadOf(caseName) is not { } fields)
             {
-                // A type case's value written alone takes no union (§3.5.3).
-                // A holder's case is the value's type by identity, not by name,
-                // and a holder from another module is named with its module.
-                var holders = type is null
-                    ? []
-                    : domains
-                        .Where(candidate => candidate.DeclaringModule is { } declaring
-                            && eventUnions.Contains($"{declaring}.{candidate.Name}")
-                            && candidate.TypeCaseOf(Analysis.UnionCases.NameOf(type.Type)) is not null
-                            && analysis.CaseTypeOf(
-                                new BoundType(TypeRef.Simple(candidate.Name),
-                                    new BoundTypeIdentity.Declared(declaring, candidate.Name), []),
-                                Analysis.UnionCases.NameOf(type.Type), scope) is { } held
-                            && ModuleAnalysis.SameType(held, type))
-                        .Select(candidate => string.Equals(candidate.DeclaringModule, module.Name, StringComparison.Ordinal)
-                            ? $"'{candidate.Name}'"
-                            : $"'{candidate.DeclaringModule}.{candidate.Name}'")
-                        .ToList();
-                cases[emitted.Location] = new EmittedEvent(null, holders.Count == 0
-                    ? "names no case"
-                    : $"is a value of a type case of {string.Join(" and ", holders)}, which the run does not "
-                      + "compare: write the case through its union");
-                continue;
-            }
-            if (!eventUnions.Contains($"{owner}.{domain.Name}"))
-            {
-                cases[emitted.Location] = new EmittedEvent(null,
-                    $"names a case of '{domain.Name}', which no function emits");
+                cases[emitted.Location] = new EmittedEvent(null, "names no case");
                 continue;
             }
             // As `ExpressionEmitter.FieldTypeAt` reads a generic union's payload.
