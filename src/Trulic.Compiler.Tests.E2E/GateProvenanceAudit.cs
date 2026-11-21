@@ -872,6 +872,19 @@ internal static class GateProvenanceAudit
                 "the case-spelling, payload-form and row-kind axes are hand-kept enums, and the "
                 + "class states that a spelling the language adds is not crossed until an axis "
                 + "names it"),
+            ["EmitStatementGridTests"] = new(
+                StatedUnowned, "TheGrid_HasEveryCell",
+                "the emit-spelling, payload-form, union-shape and emitter axes are hand-kept enums, "
+                + "and the class states that a spelling the language adds is not crossed until an "
+                + "axis names it"),
+            ["EmitsValueGridTests"] = new(
+                StatedUnowned, "TheGrid_HasEveryCell",
+                "the value-kind and row-kind axes are hand-kept enums, and the class states that a "
+                + "kind the language adds is not crossed until an axis names it"),
+            ["ImportedEmitterPropagationTests"] = new(
+                NoClaim, "",
+                "five programs across a module boundary, run through their rows: three import "
+                + "spellings, three levels across two modules, and a non-emitting control"),
             ["UnionTransitionsExecutionTests"] = new(
                 NoClaim, "",
                 "one union machine, run through its entries and its verify rows, with one wrong "

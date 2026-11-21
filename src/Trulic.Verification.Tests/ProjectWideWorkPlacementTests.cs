@@ -300,6 +300,9 @@ public class ProjectWideWorkPlacementTests
                 // rewrite and types it, as BareConstructions does.
                 "GuardedPaths.Resolve",
                 "IntentInferrer.InferEmits",
+                // The pass behind InferEmits' per-call answer cache (#1374): it
+                // hands the lookup to each imported module's answer.
+                "IntentInferrer.InferEmitsCore",
                 "ManifestEmitter.Emit",
                 "ManifestEmitter.EmitCore",
                 // The bare-variant candidate gate (#1116) reads the

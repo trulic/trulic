@@ -121,6 +121,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.ContextualVerification",
         "docs/language-reference.md#Docs.DecimalDivision",
         "docs/language-reference.md#Docs.DecoratedMachine",
+        "docs/language-reference.md#Docs.Events",
         "docs/language-reference.md#Docs.ExactSettlement",
         "docs/language-reference.md#Docs.Facts",
         "docs/language-reference.md#Docs.GenericExample",
@@ -136,6 +137,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.OptionGuard",
         "docs/language-reference.md#Docs.OptionOrder",
         "docs/language-reference.md#Docs.OptionPayload",
+        "docs/language-reference.md#Docs.Propagation",
         "docs/language-reference.md#Docs.ReadModel",
         "docs/language-reference.md#Docs.RejectsRows",
         "docs/language-reference.md#Docs.Rounding",
@@ -363,6 +365,8 @@ public class DocsSnippetsCompilationTests
         // rows a run produces rather than as prose nothing re-takes.
         ("docs/language-reference.md#Docs.DecimalDivision", 2),
         ("docs/language-reference.md#Docs.DecoratedMachine", 5),
+        // §7.2 (#1374): an emitted event, and a rejection that discards one.
+        ("docs/language-reference.md#Docs.Events", 2),
         ("docs/language-reference.md#Docs.ExactSettlement", 3),
         ("docs/language-reference.md#Docs.Facts", 4),
         ("docs/language-reference.md#Docs.GenericExample", 1),
@@ -382,6 +386,8 @@ public class DocsSnippetsCompilationTests
         ("docs/language-reference.md#Docs.OptionGuard", 2),
         ("docs/language-reference.md#Docs.OptionOrder", 3),
         ("docs/language-reference.md#Docs.OptionPayload", 1),
+        // §7.4 (#1374): a caller emits its callee's events in order.
+        ("docs/language-reference.md#Docs.Propagation", 2),
         ("docs/language-reference.md#Docs.ReadModel", 2),
         ("docs/language-reference.md#Docs.RejectsRows", 7),
         ("docs/language-reference.md#Docs.Rounding", 5),
@@ -580,8 +586,10 @@ public class DocsSnippetsCompilationTests
         // asks whether that landing fails on every path. It does not.
         // 14 -> 16 with §3.6.1's type cases (#744 with #1241, D8). 18 -> 19
         // with §6.8's alias example: `WeightKg` adds `vc.check.WeightKg`.
-        Assert.Equal(18, claims.Count(x => x.Result.State == VerificationState.Verified));
-        Assert.Equal(19, claims.Count);
+        // 19 -> 20 with §7.2's example (#1374): `AddItem`'s rejection adds
+        // `vc.reject.AddItem.TooManyItems`.
+        Assert.Equal(19, claims.Count(x => x.Result.State == VerificationState.Verified));
+        Assert.Equal(20, claims.Count);
     }
 
     [Fact]
