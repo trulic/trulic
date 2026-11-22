@@ -918,26 +918,34 @@ public static class ParserEmitter
     /// the API exists (<c>NET8_0_OR_GREATER</c>); the code uses nothing newer
     /// than System.Text.Json 7 otherwise.
     /// </summary>
+    private static readonly (string Scalar, string Host, string Read, string Refusal)[] CoreTimeConverters =
+    [
+        ("Instant", EmittedFrameworkTypeNames.DateTimeOffset, "TryDateTimeOffset(raw, out value, out _)", "not an Instant"),
+        ("LocalDateTime", EmittedFrameworkTypeNames.DateTime, "TryDateTime(raw, out value)", "not a date-time without a zone"),
+        ("Duration", EmittedFrameworkTypeNames.TimeSpan, "TryDuration(raw, out value)", "not a Duration"),
+    ];
+
+    private static readonly (string Scalar, string Host, string Read, string Refusal)[] DateAndTimeConverters =
+    [
+        ("Date", EmittedFrameworkTypeNames.DateOnly, "TryDateOnly(raw, out value)", "not a Date"),
+        ("Time", EmittedFrameworkTypeNames.TimeOnly, "TryTimeOnly(raw, out value)", "not a Time"),
+    ];
+
     private static string ExactOptionsMembers(bool includeDateAndTime)
     {
-        var times = new List<(string Scalar, string Host, string Read, string Refusal, bool DateOrTime)>
-        {
-            ("Instant", EmittedFrameworkTypeNames.DateTimeOffset, "TryDateTimeOffset(raw, out value, out _)", "not an Instant", false),
-            ("LocalDateTime", EmittedFrameworkTypeNames.DateTime, "TryDateTime(raw, out value)", "not a date-time without a zone", false),
-            ("Duration", EmittedFrameworkTypeNames.TimeSpan, "TryDuration(raw, out value)", "not a Duration", false),
-            ("Date", EmittedFrameworkTypeNames.DateOnly, "TryDateOnly(raw, out value)", "not a Date", true),
-            ("Time", EmittedFrameworkTypeNames.TimeOnly, "TryTimeOnly(raw, out value)", "not a Time", true),
-        };
         var converters = new StringBuilder();
-        foreach (var (scalar, host, read, refusal, dateOrTime) in times)
+        void Append((string Scalar, string Host, string Read, string Refusal)[] entries)
         {
-            if (dateOrTime && !includeDateAndTime && scalar == "Date")
-                converters.AppendLine($"#if {DateAndTimeSymbol}");
-            converters.AppendLine($"        new __TimeText<{host}>(static (object? raw, out {host} value) => {read},");
-            converters.AppendLine($"            static ({host} value) => {WireFormWriter.ScalarText(scalar, "value")}, {Quote(refusal)}),");
-            if (dateOrTime && !includeDateAndTime && scalar == "Time")
-                converters.AppendLine("#endif");
+            foreach (var (scalar, host, read, refusal) in entries)
+            {
+                converters.AppendLine($"        new __TimeText<{host}>(static (object? raw, out {host} value) => {read},");
+                converters.AppendLine($"            static ({host} value) => {WireFormWriter.ScalarText(scalar, "value")}, {Quote(refusal)}),");
+            }
         }
+        Append(CoreTimeConverters);
+        if (!includeDateAndTime) converters.AppendLine($"#if {DateAndTimeSymbol}");
+        Append(DateAndTimeConverters);
+        if (!includeDateAndTime) converters.AppendLine("#endif");
         return $$"""
                 private static readonly global::System.Text.Json.Serialization.JsonConverter[] __exactConverters =
                 {

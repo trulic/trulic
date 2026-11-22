@@ -40,7 +40,8 @@ public static class UnionEmitter
         // A transitions block's command union (#744) nests in the union.
         if (!string.IsNullOrEmpty(nestedMembers))
             parsers = (parsers is null ? "" : parsers + "\n") + nestedMembers;
-        var converters = VariantConverters(decl.Name, decl.TypeParams, variants, parserRegistry);
+        var converters = WireFormWriter.RecordConverters(
+            decl.Name, decl.Name, decl.TypeParams, variants.Select(variant => (variant.Name, variant.Fields)), parserRegistry);
         if (decl.TypeCases.Count > 0)
         {
             var write = parserRegistry is not null && decl.TypeParams.Count == 0
@@ -52,30 +53,6 @@ public static class UnionEmitter
         return EmitAbstractUnion(decl.Name, decl.TypeParams, variants, decl.Doc, isDomainEvent, parsers, docCrefs,
             declared, rechecked: ExpressionEmitter.DeclarationVerifies(decl), visibility: decl.Visibility, declaredVariants: true,
             fieldAttributes: converters.Attributes) + converters.Classes;
-    }
-
-    /// <summary>
-    /// The JSON converters of the inline cases' fields (#1374): a case's
-    /// record is a host type too (an event payload, an error), so a field
-    /// that holds a time value is read and written by its parser's text rule,
-    /// as a shape's field is (<see cref="WireFormWriter.FieldConverters"/>).
-    /// Every other field keeps the host's form.
-    /// </summary>
-    private static (Func<UnionVariant, FieldDecl, string> Attributes, string Classes) VariantConverters(
-        string name, IReadOnlyList<string> typeParams, IReadOnlyList<UnionVariant> variants, ParserEmitter.Registry? registry)
-    {
-        var attributes = new Dictionary<(string Variant, string Field), string>();
-        var classes = new StringBuilder();
-        foreach (var variant in variants)
-        {
-            var (fieldAttributes, fieldClasses) = WireFormWriter.FieldConverters(
-                $"{name}_{variant.Name}", typeParams, variant.Fields, registry, $"{name}.{variant.Name}", timeOnly: true);
-            foreach (var pair in fieldAttributes)
-                attributes[(variant.Name, pair.Key)] = pair.Value;
-            classes.Append(fieldClasses);
-        }
-        return ((variant, field) => attributes.TryGetValue((variant.Name, field.Name), out var attribute) ? attribute : "",
-            classes.ToString());
     }
 
     /// <summary>
@@ -123,7 +100,7 @@ public static class UnionEmitter
         string? write,
         IReadOnlyDictionary<string, string>? docCrefs,
         Func<TypeRef, bool> isTrait,
-        Func<UnionVariant, FieldDecl, string> fieldAttributes)
+        Func<string, string, string> fieldAttributes)
     {
         var name = decl.Name;
         var typeParams = decl.TypeParams.Count > 0 ? $"<{string.Join(", ", decl.TypeParams)}>" : "";
@@ -225,7 +202,7 @@ public static class UnionEmitter
             foreach (var variant in decl.Variants)
             {
                 sb.Append(CommonEmitter.EmitDocComment(variant.Doc, "        ", docCrefs));
-                string Attributes(FieldDecl field) => fieldAttributes(variant, field);
+                string Attributes(FieldDecl field) => fieldAttributes(variant.Name, field.Name);
                 var fields = string.Join(", ", variant.Fields.Select(f =>
                     $"{CommonEmitter.PositionalPropertyAttributes(f, Attributes)}{CommonEmitter.ResolveType(f.Type)} {f.Name}"));
                 if (variant.Fields.Count == 0)
@@ -449,7 +426,8 @@ public static class UnionEmitter
     {
         // Errors are never IDomainEvent — they are only ever returned via Result.Error,
         // never carried in DomainOutcome.Intents.
-        var converters = VariantConverters(decl.Name, [], decl.Variants, parserRegistry);
+        var converters = WireFormWriter.RecordConverters(
+            decl.Name, decl.Name, [], decl.Variants.Select(variant => (variant.Name, variant.Fields)), parserRegistry);
         return EmitAbstractUnion(
             decl.Name, [], decl.Variants, decl.Doc, isDomainEvent: false, extraMembers: null, docCrefs,
             ["Variants"], visibility: decl.Visibility, declaredVariants: true, fieldAttributes: converters.Attributes)
@@ -468,7 +446,7 @@ public static class UnionEmitter
         bool rechecked = false,
         Visibility visibility = Visibility.Public,
         bool declaredVariants = false,
-        Func<UnionVariant, FieldDecl, string>? fieldAttributes = null)
+        Func<string, string, string>? fieldAttributes = null)
     {
         var sb = new StringBuilder();
         var typeParamStr = typeParams.Count > 0
@@ -520,7 +498,7 @@ public static class UnionEmitter
                 // declares its property carries its attributes there.
                 bool Hides(string field) =>
                     declared.Contains(field) || variants.Any(other => !ReferenceEquals(other, variant) && other.Name == field);
-                string Attributes(FieldDecl field) => fieldAttributes?.Invoke(variant, field) ?? "";
+                string Attributes(FieldDecl field) => fieldAttributes?.Invoke(variant.Name, field.Name) ?? "";
                 var fields = string.Join(", ", variant.Fields.Select(f =>
                     $"{(Hides(f.Name) ? "" : CommonEmitter.PositionalPropertyAttributes(f, Attributes))}{CommonEmitter.ResolveType(f.Type)} {f.Name}"));
                 sb.AppendLine($"        public sealed record {variant.Name}({fields}) : {name}{typeParamStr}{marker}");

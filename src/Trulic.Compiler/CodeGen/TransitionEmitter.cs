@@ -768,23 +768,11 @@ public static class TransitionEmitter
     }
 
     /// <summary>
-    /// The nested <c>Command</c> union of a block (#744), as members of the
-    /// type the block governs (<c>DeletionStatus.Command</c>,
-    /// <c>Order.Command</c>): one record per transition, creation transitions
-    /// included, with its parameters. Empty when the block generates none
-    /// (<see cref="TransitionOwnership.GeneratesCommands"/>).
-    /// </summary>
-    public static string EmitCommandMembers(
-        IReadOnlyList<string> typeParams, TransitionsBlock? transitions, EmitContext? context = null) =>
-        EmitCommands(typeParams, transitions, context, owner: "", registry: null).Members;
-
-    /// <summary>
-    /// The nested <c>Command</c> union (<see cref="EmitCommandMembers"/>) and
-    /// the JSON converters of its records' fields, which the file holds
-    /// beside the type: a command is stored and read back by the host, so a
-    /// parameter that holds a time value is read and written by its parser's
-    /// text rule (<see cref="WireFormWriter.FieldConverters"/>). Every other
-    /// parameter keeps the host's form.
+    /// The nested <c>Command</c> union of a block (#744) — one record per
+    /// transition, with its parameters — and the JSON converters of its
+    /// records' time fields, which the file holds beside the type
+    /// (<see cref="WireFormWriter.RecordConverters"/>). Empty when the block
+    /// generates none (<see cref="TransitionOwnership.GeneratesCommands"/>).
     /// </summary>
     public static (string Members, string Classes) EmitCommands(
         IReadOnlyList<string> typeParams, TransitionsBlock? transitions, EmitContext? context,
@@ -792,23 +780,17 @@ public static class TransitionEmitter
     {
         if (transitions is null || !TransitionOwnership.GeneratesCommands(transitions, typeParams))
             return ("", "");
-        var classes = new StringBuilder();
-        var attributes = new Dictionary<(string Entry, string Field), string>();
-        foreach (var entry in transitions.Entries)
-        {
-            var fields = entry.Params
-                .Select(p => new FieldDecl(CommandField(entry, p), p.Type, p.Tags, null, null, p.Location))
-                .ToList();
-            var (fieldAttributes, fieldClasses) = WireFormWriter.FieldConverters(
-                $"{owner}_{CommandUnion}_{entry.Name}", typeParams, fields, registry, $"{owner}.{CommandUnion}.{entry.Name}", timeOnly: true);
-            foreach (var pair in fieldAttributes)
-                attributes[(entry.Name, pair.Key)] = pair.Value;
-            classes.Append(fieldClasses);
-        }
+        var (attributes, classes) = WireFormWriter.RecordConverters(
+            $"{owner}_{CommandUnion}", $"{owner}.{CommandUnion}", typeParams,
+            transitions.Entries.Select(entry => (
+                entry.Name,
+                (IReadOnlyList<FieldDecl>)entry.Params
+                    .Select(p => new FieldDecl(CommandField(entry, p), p.Type, p.Tags, null, null, p.Location))
+                    .ToList())),
+            registry);
         var sb = new StringBuilder();
-        EmitCommandUnion(sb, transitions.Entries, context,
-            (entry, field) => attributes.TryGetValue((entry.Name, field), out var attribute) ? attribute : "");
-        return (sb.ToString().TrimEnd() + "\n", classes.ToString());
+        EmitCommandUnion(sb, transitions.Entries, context, (entry, field) => attributes(entry.Name, field));
+        return (sb.ToString().TrimEnd() + "\n", classes);
     }
 
     /// <summary>

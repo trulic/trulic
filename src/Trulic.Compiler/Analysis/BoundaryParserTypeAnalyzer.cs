@@ -93,7 +93,7 @@ public static class BoundaryParserTypeAnalyzer
     /// <paramref name="type"/>, the question this analyzer asks of a field.
     /// A converter that reads through the parser asks it too.</summary>
     internal static bool HasBoundaryParser(TypeRef type, ModuleAnalysis analysis) =>
-        FindUnsupported(type, new System.Lazy<ModuleAnalysis>(() => analysis, false)) is null;
+        FindUnsupported(type, analysis) is null;
 
     /// <summary>The innermost generic type argument that has no element
     /// parser, and the reason for its kind.</summary>
@@ -101,6 +101,9 @@ public static class BoundaryParserTypeAnalyzer
     {
         public string Explanation => $"the generic type argument '{Render(Argument)}' {Reason}.";
     }
+
+    private static Unsupported? FindUnsupported(TypeRef type, System.Lazy<ModuleAnalysis> analysis) =>
+        string.IsNullOrEmpty(type.Name) ? null : FindUnsupported(type, analysis.Value);
 
     /// <summary>
     /// Returns the innermost offending generic type argument if <paramref name="type"/>'s
@@ -110,12 +113,12 @@ public static class BoundaryParserTypeAnalyzer
     /// </summary>
     private static Unsupported? FindUnsupported(
         TypeRef type,
-        System.Lazy<ModuleAnalysis> analysis)
+        ModuleAnalysis analysis)
     {
         // Recovered syntax can carry an empty type name, which cannot identify
         // an unsupported type.
         if (string.IsNullOrEmpty(type.Name)) return null;
-        var bound = analysis.Value.BindType(type);
+        var bound = analysis.BindType(type);
         if (bound is null) return null;
         if (bound.Identity is BoundTypeIdentity.TypeParameter) return null;
         if (bound.Identity is BoundTypeIdentity.BuiltIn)
@@ -132,13 +135,13 @@ public static class BoundaryParserTypeAnalyzer
             return null;
         }
 
-        if (CodeGen.ParserEmitter.ParserDeclarationOf(bound, analysis.Value) is { } declaration)
+        if (CodeGen.ParserEmitter.ParserDeclarationOf(bound, analysis) is { } declaration)
         {
             if (declaration.Arity == 0 || type.TypeArgs.Count == 0) return null;
             // A wrong argument count is TRULIC2019's; no parser claim is made.
             if (type.TypeArgs.Count != declaration.Arity) return null;
             for (var i = 0; i < type.TypeArgs.Count; i++)
-                if (UnsupportedArg(type.TypeArgs[i], bound.TypeArguments[i], analysis.Value) is { } unsupported)
+                if (UnsupportedArg(type.TypeArgs[i], bound.TypeArguments[i], analysis) is { } unsupported)
                     return unsupported;
         }
         return null;
