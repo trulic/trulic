@@ -125,11 +125,8 @@ public class MatchEmissionLoweringGridTests
 
         var emitted = CodeGenPipeline.EmitProject(
             analysis.Modules, ["LetShadowingScopes.trulic"], config: null).ToList();
-        var compilation = CSharpCompilation.Create(
-            "LetShadowingScopes_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)));
         using var pe = new MemoryStream();
         RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, "Let shadowing scopes failed to compile");
         var entries = EmittedManifest.EntriesIn(Assembly.Load(pe.ToArray()));
@@ -218,11 +215,8 @@ public class MatchEmissionLoweringGridTests
             """;
         var module = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Modules.Single();
         var emitted = CodeGenPipeline.EmitProject([module], ["GenericAggregateEmission.trulic"], config: null).ToList();
-        var compilation = CSharpCompilation.Create(
-            "GenericAggregateEmission_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)));
 
         using var pe = new MemoryStream();
         RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, "Generic aggregate patterns failed to compile");
@@ -290,11 +284,8 @@ public class MatchEmissionLoweringGridTests
                 Environment.NewLine, errors.Select(d => $"{d.Code}: {d.Message}")));
 
         var emitted = CodeGenPipeline.EmitProject([module], ["Grid.trulic"], config: null).ToList();
-        var compilation = CSharpCompilation.Create(
-            "MatchEmissionGrid_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)));
 
         using var pe = new MemoryStream();
         var result = compilation.Emit(pe);

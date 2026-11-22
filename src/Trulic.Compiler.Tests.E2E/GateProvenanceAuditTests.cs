@@ -244,9 +244,11 @@ public class GateProvenanceAuditTests
                 continue;
             }
 
-            var carriesAFact = type
-                .GetMethods(BindingFlags.Public | BindingFlags.NonPublic
-                    | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            var carriesAFact = type.GetNestedTypes(BindingFlags.Public)
+                .Where(nested => nested.IsDefined(typeof(GridPartAttribute), inherit: false))
+                .Prepend(type)
+                .SelectMany(ownerType => ownerType.GetMethods(BindingFlags.Public | BindingFlags.NonPublic
+                    | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly))
                 .Where(candidate => string.Equals(candidate.Name, method, StringComparison.Ordinal))
                 .Any(candidate =>
                     candidate.GetCustomAttributes(typeof(FactAttribute), inherit: true).Length > 0);

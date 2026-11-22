@@ -1030,8 +1030,7 @@ internal static class InvariantClassifier
         var trees = emitted
             .Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName))
             .ToList();
-        var compilation = CSharpCompilation.Create(
-            "ProbeAssembly", trees, RoslynReferences.Shared, RoslynReferences.NrtStrictOptions);
+        var compilation = RoslynReferences.CreateCompilation(trees, nrtStrict: true);
         var roslynErrors = compilation.GetDiagnostics()
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .ToList();

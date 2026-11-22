@@ -13,8 +13,24 @@ namespace Trulic.Compiler.Analysis;
 /// </summary>
 internal static class BareConstructions
 {
-    private static readonly IReadOnlyDictionary<SourceLocation, string> None =
+    internal static readonly IReadOnlyDictionary<SourceLocation, string> None =
         new Dictionary<SourceLocation, string>();
+
+    internal static bool HasCandidates(ModuleDecl module) =>
+        Roots(module).Any(root => Bare(root).Any());
+
+    internal static IReadOnlyDictionary<SourceLocation, string> Read(
+        ModuleDecl rewritten, ModuleDecl original, ModuleAnalysis analysis)
+    {
+        var resolved = new Dictionary<SourceLocation, string>();
+        foreach (var root in Roots(rewritten))
+        {
+            foreach (var construct in Bare(root))
+                if (TypeOf(construct, original, analysis) is { } spelled)
+                    resolved[construct.Location] = spelled;
+        }
+        return resolved;
+    }
 
     internal static IReadOnlyDictionary<SourceLocation, string> Resolve(
         ModuleDecl module,
@@ -23,7 +39,7 @@ internal static class BareConstructions
         IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits,
         IReadOnlyDictionary<SourceLocation, BareVariantValue>? bareVariantValues)
     {
-        if (!Roots(module).Any(root => Bare(root).Any()))
+        if (!HasCandidates(module))
             return None;
 
         var lookup = moduleLookup
@@ -57,14 +73,7 @@ internal static class BareConstructions
         var analysis = ModuleAnalysis.Build(
             rewritten, scope.Select(m => ReferenceEquals(m, module) ? rewritten : m).ToList());
 
-        var resolved = new Dictionary<SourceLocation, string>();
-        foreach (var root in Roots(rewritten))
-        {
-            foreach (var construct in Bare(root))
-                if (TypeOf(construct, module, analysis) is { } spelled)
-                    resolved[construct.Location] = spelled;
-        }
-        return resolved;
+        return Read(rewritten, module, analysis);
     }
 
     /// <summary>The shape or entity a bare construction builds, as

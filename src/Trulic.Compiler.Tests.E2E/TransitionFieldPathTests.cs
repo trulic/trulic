@@ -300,11 +300,8 @@ public class TransitionFieldPathTests
             + string.Join(Environment.NewLine, analysisErrors) + "\n" + source);
 
         var emitted = CodeGenPipeline.EmitProject(analysis.Modules, ["App.trulic"], config: null).ToList();
-        var compilation = CSharpCompilation.Create(
-            "TransitionFieldPath_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         using var pe = new MemoryStream();
         var result = compilation.Emit(pe);
         var errors = result.Diagnostics
@@ -515,11 +512,8 @@ public class TransitionFieldPathTests
 
         var emitted = CodeGenPipeline.EmitProject(
             analysis.Modules, ["Cell.trulic"], config: null).ToList();
-        var compilation = CSharpCompilation.Create(
-            "NestedTransitionDate_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         using var pe = new MemoryStream();
         var result = compilation.Emit(pe);
         var errors = result.Diagnostics

@@ -1014,11 +1014,8 @@ public class VerifyPredicateEmitGridTests
             .EmitProject(analysis.Modules, ["Probe.trulic"], config: null)
             .ToList();
 
-        var compilation = CSharpCompilation.Create(
-            "VerifyPredicateGrid_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
 
         using var peStream = new MemoryStream();
         var result = compilation.Emit(peStream);
@@ -1030,16 +1027,19 @@ public class VerifyPredicateEmitGridTests
             + string.Join(Environment.NewLine,
                 roslynErrors.Select(d => $"  {d.Id} {d.Location}: {d.GetMessage()}")));
 
-        var entries = EmittedManifest.EntriesIn(Assembly.Load(peStream.ToArray()));
-        Assert.True(entries.Count > 0,
-            "The emitted manifest carries no verify row, so no predicate was lowered.");
-
-        return entries.Select(entry =>
+        return RoslynReferences.RunInCollectible(peStream, assembly =>
         {
-            var ctx = new RecordingRunContext();
-            entry.Run(ctx);
-            return new RowResult(entry.Name, ctx.Outcome, ctx);
-        }).ToList();
+            var entries = EmittedManifest.EntriesIn(assembly);
+            Assert.True(entries.Count > 0,
+                "The emitted manifest carries no verify row, so no predicate was lowered.");
+
+            return entries.Select(entry =>
+            {
+                var ctx = new RecordingRunContext();
+                entry.Run(ctx);
+                return new RowResult(entry.Name, ctx.Outcome, ctx);
+            }).ToList();
+        });
     }
 
     internal static void AssertCleanAndEveryRowPasses(string source)

@@ -784,11 +784,8 @@ public sealed class ListSlotElementGridTests
         var emitted = CodeGenPipeline
             .EmitProject(analysis.Modules, [.. analysis.Modules.Select(m => m.Name + ".trulic")], config: null)
             .ToList();
-        var compilation = CSharpCompilation.Create(
-            "ListSlotGrid_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         return [.. compilation.GetDiagnostics()
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
             .Select(d => $"{d.Id}: {d.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}")
@@ -808,29 +805,27 @@ public sealed class ListSlotElementGridTests
         var emitted = CodeGenPipeline
             .EmitProject(analysis.Modules, [.. analysis.Modules.Select(m => m.Name + ".trulic")], config: null)
             .ToList();
-        var compilation = CSharpCompilation.Create(
-            "ListSlotGrid_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         using var peStream = new MemoryStream();
         RoslynCompilationAssert.EmitOrFail(compilation, peStream, emitted, "The cell did not compile");
 
-        return EmittedManifest.EntriesIn(Assembly.Load(peStream.ToArray()))
-            .Select(entry =>
-            {
-                var context = new RecordingRunContext();
-                entry.Run(context);
-                var row = fullNames ? entry.Name : entry.Name.Split('_')[^1];
-                return context.Outcome switch
+        return RoslynReferences.RunInCollectible(peStream, assembly =>
+            EmittedManifest.EntriesIn(assembly)
+                .Select(entry =>
                 {
-                    VerifyOutcome.Pass => $"{row}: Pass",
-                    VerifyOutcome.Fail when withActual => $"{row}: Fail {context.Actual}",
-                    VerifyOutcome.Fail => $"{row}: Fail",
-                    _ => $"{row}: {context.Outcome} {context.Message}",
-                };
-            })
-            .ToList();
+                    var context = new RecordingRunContext();
+                    entry.Run(context);
+                    var row = fullNames ? entry.Name : entry.Name.Split('_')[^1];
+                    return context.Outcome switch
+                    {
+                        VerifyOutcome.Pass => $"{row}: Pass",
+                        VerifyOutcome.Fail when withActual => $"{row}: Fail {context.Actual}",
+                        VerifyOutcome.Fail => $"{row}: Fail",
+                        _ => $"{row}: {context.Outcome} {context.Message}",
+                    };
+                })
+                .ToList());
     }
 
     [GridPart]

@@ -341,8 +341,8 @@ internal sealed class EquivalenceChecker(
         if (ExternTaintAnalyzer.Analyze(originalScope).ReachesExtern(variant.TargetFqn)
             || ExternTaintAnalyzer.Analyze(candidateScope).ReachesExtern(variant.TargetFqn)) return (null, true);
         var name = variant.TargetFqn[(variant.TargetFqn.LastIndexOf('.') + 1)..];
-        originalScope = originalScope.Select(module => Lower(module, originalScope)).ToArray();
-        candidateScope = candidateScope.Select(module => Lower(module, candidateScope)).ToArray();
+        originalScope = LowerClosure(originalModule, originalScope);
+        candidateScope = LowerClosure(variant.Module, candidateScope);
         var original = originalScope.Single(module => module.Name == originalModule.Name);
         var candidate = candidateScope.Single(module => module.Name == variant.Module.Name);
         if (variant.SubjectKind == MutationSubjectKind.TypeAlias)
@@ -392,9 +392,35 @@ internal sealed class EquivalenceChecker(
     private sealed record Pair(FunctionDecl Original, FunctionDecl Candidate, ModuleAnalysis OriginalAnalysis,
         ModuleAnalysis CandidateAnalysis, IReadOnlyList<LiteralExpr> Literals, string? AliasOwner);
 
-    private static ModuleDecl Lower(ModuleDecl module, IReadOnlyList<ModuleDecl> scope) =>
-        UfcsRewriter.RewriteModule(module, allModules: scope, moduleLookup: UfcsRewriter.BuildModuleLookup(scope),
-            calleeEmits: UfcsRewriter.BuildCalleeEmits(scope));
+    private static ModuleDecl[] LowerClosure(ModuleDecl root, ModuleDecl[] scope)
+    {
+        var moduleLookup = UfcsRewriter.BuildModuleLookup(scope);
+        var closureNames = new HashSet<string>(StringComparer.Ordinal) { root.Name };
+        var queue = new Queue<ModuleDecl>();
+        queue.Enqueue(root);
+        while (queue.Count > 0)
+        {
+            var current = queue.Dequeue();
+            foreach (var import in current.Imports)
+            {
+                if (closureNames.Add(import.ModulePath)
+                    && moduleLookup.TryGetValue(import.ModulePath, out var target))
+                {
+                    queue.Enqueue(target);
+                }
+            }
+        }
+        var closureModules = scope.Where(m => closureNames.Contains(m.Name)).ToList();
+        var calleeEmits = UfcsRewriter.BuildCalleeEmits(closureModules);
+        var lowered = new ModuleDecl[scope.Length];
+        for (var i = 0; i < scope.Length; i++)
+        {
+            lowered[i] = closureNames.Contains(scope[i].Name)
+                ? UfcsRewriter.RewriteModule(scope[i], allModules: scope, moduleLookup: moduleLookup, calleeEmits: calleeEmits)
+                : scope[i];
+        }
+        return lowered;
+    }
 
     private static IEnumerable<LiteralExpr> Literals(IReadOnlyList<ModuleDecl> modules, string target)
     {

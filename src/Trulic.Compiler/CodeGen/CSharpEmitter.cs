@@ -49,7 +49,37 @@ public static class CSharpEmitter
             allModules is null ? Analysis.TransitionDecoration.Expand([module])[0] : module,
             allModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits));
 
-    private static IEnumerable<(string HintName, string SourceText)> EmitCore(
+    internal sealed class PreparedModule
+    {
+        internal required ModuleDecl Module { get; init; }
+        internal required IReadOnlyList<ModuleDecl>? AllModules { get; init; }
+        internal required IReadOnlyDictionary<string, ModuleDecl>? LookupForNamespaces { get; init; }
+        internal required HashSet<string>? EventUnionNames { get; init; }
+        internal required TrulicProjectConfig? Config { get; init; }
+        internal required string? SourceFile { get; init; }
+        internal required Dictionary<string, string> BoundTypeNamespaces { get; init; }
+        internal required IReadOnlyDictionary<string, string> DocCrefs { get; init; }
+        internal required ModuleAnalysis SourceAnalysis { get; init; }
+        internal required IReadOnlyDictionary<IntrinsicOperations.Site, IntrinsicOperations.Found> SourceIntrinsicOperations { get; init; }
+        internal required IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType> SourceNumericListTargets { get; init; }
+        internal required IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType> SourceExpressionTypes { get; init; }
+        internal required IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundAliasCall> SourceAliasCalls { get; init; }
+        internal required IReadOnlyDictionary<LetStatement, string> SourceBindingNames { get; init; }
+        internal required ModuleAnalysis EmissionAnalysis { get; init; }
+        internal required IReadOnlyCollection<Analysis.Binding.ValueHeadedQualifiedNames.Site> ValueHeadedQualifiedNames { get; init; }
+        internal required IReadOnlyCollection<Analysis.Binding.ValueHeadedQualifiedNames.Site> BuiltInHeadedQualifiedNames { get; init; }
+        internal required Dictionary<string, IReadOnlyList<FieldDecl>> ConstructFieldTypes { get; init; }
+        internal required IReadOnlyDictionary<SourceLocation, string> Spellings { get; init; }
+        internal required IReadOnlyDictionary<SourceLocation, string> Operands { get; init; }
+        internal required IReadOnlyDictionary<TemporalMembers.Site, string> TimeComponents { get; init; }
+        internal required IReadOnlyDictionary<TemporalMembers.Site, string> TimeRejections { get; init; }
+        internal required IReadOnlyDictionary<BytesMembers.Site, string> BytesMembers { get; init; }
+        internal required IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType> EmissionExpressionTypes { get; init; }
+        internal required IReadOnlyCollection<string> OwnedInCSharp { get; init; }
+        internal required IReadOnlyCollection<string> MemberNames { get; init; }
+    }
+
+    internal static PreparedModule Prepare(
         ModuleDecl module,
         IReadOnlyList<ModuleDecl>? allModules,
         IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
@@ -58,9 +88,6 @@ public static class CSharpEmitter
         string? sourceFile,
         IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits)
     {
-        // Deterministic per-emit temp naming (`__seqN`) — reset so golden output
-        // does not depend on how many emits ran earlier on this thread.
-        ExpressionEmitter.ResetSeqCounter();
         var lookupForNamespaces = moduleLookup
             ?? (allModules is not null ? BuildModuleLookup(allModules) : null);
         var (importedFunctionClasses, aliasQualifiedFunctionClasses) =
@@ -81,42 +108,23 @@ public static class CSharpEmitter
             aliasQualifiedFunctionClasses: aliasQualifiedFunctionClasses,
             declaringNamespaces: boundTypeNamespaces,
             csharpEmission: true,
-            // Precomputed by the whole-project orchestrator: the fallback runs
-            // BuildCalleeEmits over the module set — an InferEmits per module —
-            // which is project-wide work in a per-module method
-            // (ProjectWideWorkPlacementTests). Single-module callers (tests,
-            // snapshot harnesses) pass no set, so their fallback stays cheap.
             calleeEmits: calleeEmits);
         var sourceAnalysis = Analysis.ModuleAnalysis.Build(source, allModules ?? [source]);
-        // The source module is typed, and the rewrite marks each handling
-        // form, so the table reads the forms by place (#1241).
         sourceAnalysis.HandlingForms = Analysis.RejectionSites.HandlingFormsByLocation(module);
         var sourceIntrinsicOperations = Analysis.IntrinsicOperations.Collect(source, sourceAnalysis);
         var sourceNumericListTargets = Analysis.Binding.ExpressionTypes.NumericListElementTargets(
             source, sourceAnalysis);
         var sourceExpressionTypes = Analysis.Binding.ExpressionTypes.ForEmission(source, sourceAnalysis);
         var sourceAliasCalls = Analysis.Binding.ExpressionTypes.AliasCallsForEmission(source, sourceAnalysis);
-        // #596: a match-arm / table-row payload binding may legally shadow an
-        // enclosing binding in Trulic, but a C# pattern variable cannot shadow
-        // an enclosing local (CS0136) — rename the colliding binders for this
-        // emission only. Applied here (never on the analysis / verification /
-        // docs ASTs) so only the emitted C# sees the decorated names.
         var bindingRewrite = Analysis.Binding.MatchBindingShadowRenamer.RewriteModuleWithProvenance(module);
         module = bindingRewrite.Module;
-        ExpressionEmitter.SetSourceBindingNames(bindingRewrite.SourceBindingNames);
         var emissionScope = (allModules ?? [module])
             .Where(candidate => !string.Equals(candidate.Name, module.Name, StringComparison.Ordinal))
             .Prepend(module)
             .ToList();
         var emissionAnalysis = Analysis.ModuleAnalysis.Build(module, emissionScope);
-        ExpressionEmitter.SetValueHeadedQualifiedNames(
-            Analysis.Binding.ValueHeadedQualifiedNames.Collect(module, emissionAnalysis));
-        ExpressionEmitter.SetBuiltInHeadedQualifiedNames(
-            Analysis.Binding.BuiltInHeadedQualifiedNames.Collect(module, emissionAnalysis));
-        // #502: register every visible shape/entity's fields so construct
-        // expressions coerce field values to their declared types (first
-        // declaration wins on a cross-module name collision, matching the tag
-        // lookup below).
+        var valueHeaded = Analysis.Binding.ValueHeadedQualifiedNames.Collect(module, emissionAnalysis);
+        var builtInHeaded = Analysis.Binding.BuiltInHeadedQualifiedNames.Collect(module, emissionAnalysis);
         var constructFieldTypes = new Dictionary<string, IReadOnlyList<FieldDecl>>(StringComparer.Ordinal);
         foreach (var m in allModules ?? (IReadOnlyList<ModuleDecl>)[module])
         {
@@ -132,37 +140,90 @@ public static class CSharpEmitter
                     constructFieldTypes[fieldOwner] = ownedFields;
             }
         }
-        ExpressionEmitter.SetConstructFieldTypes(constructFieldTypes);
-        // ADR-0029 and #794: the literal spellings, and the string literals a
-        // comparison target-types against its other operand. Read off the
-        // REWRITTEN module, which is the tree lowered below. So the locations
-        // the maps hold are the ones the emitter sees. Both are built where
-        // names RESOLVE, because a module may declare a callable named
-        // `LocalDateTime` and own that call.
         var (spellings, operands, timeComponents, timeRejections, bytesMembers, _) =
-            Analysis.ScalarLiteralOperands.EmitMaps(module, allModules ?? [module]);
-        ExpressionEmitter.SetScalarLiteralSpellings(spellings);
-        ExpressionEmitter.SetScalarLiteralOperandTypes(operands);
-        ExpressionEmitter.SetTemporalMemberShapes(timeComponents);
-        ExpressionEmitter.SetTemporalMemberRejections(timeRejections);
-        ExpressionEmitter.SetBytesMemberShapes(bytesMembers);
-        ExpressionEmitter.SetIntrinsicOperations(sourceIntrinsicOperations);
-        ExpressionEmitter.SetNumericListElementTargets(sourceNumericListTargets);
-        ExpressionEmitter.SetExpressionTypes(sourceAnalysis, sourceExpressionTypes,
-            Analysis.Binding.ExpressionTypes.ForEmission(module, emissionAnalysis));
-        ExpressionEmitter.SetAliasCalls(sourceAliasCalls);
+            Analysis.ScalarLiteralOperands.EmitMaps(module, emissionAnalysis);
+        var emissionExpressionTypes = Analysis.Binding.ExpressionTypes.ForEmission(module, emissionAnalysis);
+        var ownedInCSharp = Analysis.VariantDomains.BuiltInNamesOwnedInCSharp(
+            module, lookupForNamespaces ?? Analysis.UfcsRewriter.BuildModuleLookup([module]));
+        var memberNames = EmittedMemberNames(module, allModules);
+        return new PreparedModule
+        {
+            Module = module,
+            AllModules = allModules,
+            LookupForNamespaces = lookupForNamespaces,
+            EventUnionNames = eventUnionNames,
+            Config = config,
+            SourceFile = sourceFile,
+            BoundTypeNamespaces = boundTypeNamespaces,
+            DocCrefs = docCrefs,
+            SourceAnalysis = sourceAnalysis,
+            SourceIntrinsicOperations = sourceIntrinsicOperations,
+            SourceNumericListTargets = sourceNumericListTargets,
+            SourceExpressionTypes = sourceExpressionTypes,
+            SourceAliasCalls = sourceAliasCalls,
+            SourceBindingNames = bindingRewrite.SourceBindingNames,
+            EmissionAnalysis = emissionAnalysis,
+            ValueHeadedQualifiedNames = valueHeaded,
+            BuiltInHeadedQualifiedNames = builtInHeaded,
+            ConstructFieldTypes = constructFieldTypes,
+            Spellings = spellings,
+            Operands = operands,
+            TimeComponents = timeComponents,
+            TimeRejections = timeRejections,
+            BytesMembers = bytesMembers,
+            EmissionExpressionTypes = emissionExpressionTypes,
+            OwnedInCSharp = ownedInCSharp,
+            MemberNames = memberNames,
+        };
+    }
+
+    internal static IEnumerable<(string HintName, string SourceText)> EmitPrepared(PreparedModule prepared) =>
+        CommonEmitter.EnumerateWithOwnedContext(EmitPreparedCore(prepared));
+
+    private static IEnumerable<(string HintName, string SourceText)> EmitCore(
+        ModuleDecl module,
+        IReadOnlyList<ModuleDecl>? allModules,
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
+        HashSet<string>? eventUnionNames,
+        TrulicProjectConfig? config,
+        string? sourceFile,
+        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits) =>
+        EmitPreparedCore(Prepare(module, allModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits));
+
+    private static IEnumerable<(string HintName, string SourceText)> EmitPreparedCore(PreparedModule prepared)
+    {
+        // Deterministic per-emit temp naming (`__seqN`) — reset so golden output
+        // does not depend on how many emits ran earlier on this thread.
+        ExpressionEmitter.ResetSeqCounter();
+        var module = prepared.Module;
+        var allModules = prepared.AllModules;
+        var lookupForNamespaces = prepared.LookupForNamespaces;
+        var eventUnionNames = prepared.EventUnionNames;
+        var config = prepared.Config;
+        var sourceFile = prepared.SourceFile;
+        var boundTypeNamespaces = prepared.BoundTypeNamespaces;
+        var docCrefs = prepared.DocCrefs;
+        var emissionAnalysis = prepared.EmissionAnalysis;
+        ExpressionEmitter.SetSourceBindingNames(prepared.SourceBindingNames);
+        ExpressionEmitter.SetValueHeadedQualifiedNames(prepared.ValueHeadedQualifiedNames);
+        ExpressionEmitter.SetBuiltInHeadedQualifiedNames(prepared.BuiltInHeadedQualifiedNames);
+        ExpressionEmitter.SetConstructFieldTypes(prepared.ConstructFieldTypes);
+        ExpressionEmitter.SetScalarLiteralSpellings(prepared.Spellings);
+        ExpressionEmitter.SetScalarLiteralOperandTypes(prepared.Operands);
+        ExpressionEmitter.SetTemporalMemberShapes(prepared.TimeComponents);
+        ExpressionEmitter.SetTemporalMemberRejections(prepared.TimeRejections);
+        ExpressionEmitter.SetBytesMemberShapes(prepared.BytesMembers);
+        ExpressionEmitter.SetIntrinsicOperations(prepared.SourceIntrinsicOperations);
+        ExpressionEmitter.SetNumericListElementTargets(prepared.SourceNumericListTargets);
+        ExpressionEmitter.SetExpressionTypes(
+            prepared.SourceAnalysis, prepared.SourceExpressionTypes, prepared.EmissionExpressionTypes);
+        ExpressionEmitter.SetAliasCalls(prepared.SourceAliasCalls);
         ExpressionEmitter.SetBoundTypeNamespaces(boundTypeNamespaces);
-        // The question here is what the EMITTED C# resolves, so it asks who
-        // owns the C# name. A `trait DayOfWeek` lands as `IDayOfWeek` and a
-        // `tag DayOfWeek` as `DayOfWeekAttribute`, so neither owns it (#795).
-        var ownedInCSharp =
-            Analysis.VariantDomains.BuiltInNamesOwnedInCSharp(
-                module, Analysis.UfcsRewriter.BuildModuleLookup(allModules ?? [module]));
-        ExpressionEmitter.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
-        CommonEmitter.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
+        ExpressionEmitter.SetBuiltInNamesOwnedInCSharp(prepared.OwnedInCSharp);
+        CommonEmitter.SetBuiltInNamesOwnedInCSharp(prepared.OwnedInCSharp);
         CommonEmitter.SetTypeAnalysis(
             emissionAnalysis, boundTypeNamespaces,
-            memberNames: EmittedMemberNames(module, allModules));
+            memberNames: prepared.MemberNames);
         var visibleDeclaredTypes = UfcsRewriter.VisibleDeclarations(
                 module, allModules, lookupForNamespaces)
             .Where(entry => entry.Decl is TypeAliasDecl or ShapeDecl or EntityDecl)

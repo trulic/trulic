@@ -868,11 +868,8 @@ public sealed class ForeignRejectionOwnerGridTests
         var emitted = CodeGenPipeline
             .EmitProject(analysis.Modules, [.. analysis.Modules.Select(m => m.Name + ".trulic")], config: null)
             .ToList();
-        var compilation = CSharpCompilation.Create(
-            "ForeignRejectionOwner_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         using var stream = new MemoryStream();
         RoslynCompilationAssert.EmitOrFail(compilation, stream, emitted, "The cell did not compile");
         var assembly = Assembly.Load(stream.ToArray());

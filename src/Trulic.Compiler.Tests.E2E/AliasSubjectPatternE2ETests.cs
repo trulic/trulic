@@ -202,11 +202,8 @@ public class AliasSubjectPatternE2ETests
             [module], ["AliasSubject.trulic"], config: null).ToList();
         Assert.NotEmpty(emitted);
 
-        var compilation = CSharpCompilation.Create(
-            "AliasSubject_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
 
         using var peStream = new MemoryStream();
         var result = compilation.Emit(peStream);
@@ -363,11 +360,8 @@ public class AliasSubjectPatternE2ETests
         // WHOLE emitted set (domain and manifest) now compiles with zero
         // errors, asserted as the whole id set so a regression that trades one
         // failure for another cannot hide here.
-        var whole = CSharpCompilation.Create(
-            "AliasChainWhole_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var whole = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         var wholeErrors = whole.GetDiagnostics()
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
             .ToList();
@@ -380,13 +374,10 @@ public class AliasSubjectPatternE2ETests
         // many does not compile either, and a chain resolved to the WRONG union
         // would compile and answer wrongly — which the per-variant assertions
         // below catch.
-        var domain = CSharpCompilation.Create(
-            "AliasChainDomain_" + Guid.NewGuid().ToString("N"),
+        var domain = RoslynReferences.CreateCompilation(
             emitted
                 .Where(e => !e.HintName.Contains("Manifest", StringComparison.Ordinal))
-                .Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+                .Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         using var peStream = new MemoryStream();
         var result = domain.Emit(peStream);
         Assert.True(result.Success, string.Join(
@@ -454,11 +445,8 @@ public class AliasSubjectPatternE2ETests
 
         var emitted = CodeGenPipeline.EmitProject(
             [module], ["PlainSubject.trulic"], config: null).ToList();
-        var compilation = CSharpCompilation.Create(
-            "PlainSubject_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         using var peStream = new MemoryStream();
         var result = compilation.Emit(peStream);
         Assert.True(result.Success, string.Join(
@@ -512,11 +500,8 @@ public class AliasSubjectPatternE2ETests
 
         var emitted = CodeGenPipeline.EmitProject(
             [module], ["PrimitiveAlias.trulic"], config: null).ToList();
-        var compilation = CSharpCompilation.Create(
-            "PrimitiveAlias_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         using var peStream = new MemoryStream();
         var result = compilation.Emit(peStream);
         Assert.True(result.Success, string.Join(
@@ -600,11 +585,8 @@ public class AliasSubjectPatternE2ETests
 
         var emitted = CodeGenPipeline.EmitProject(
             modules, [.. modules.Select(m => m.Name + ".trulic")], config: null).ToList();
-        var compilation = CSharpCompilation.Create(
-            "TypeCaseTable_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         using var peStream = new MemoryStream();
         var result = compilation.Emit(peStream);
         Assert.True(result.Success, string.Join(

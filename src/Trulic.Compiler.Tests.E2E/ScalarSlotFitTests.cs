@@ -168,12 +168,8 @@ public class ScalarSlotFitTests
     private static bool HostRefuses(Ast.ModuleDecl module)
     {
         var emitted = CSharpEmitter.Emit(module).ToList();
-        var compilation = Microsoft.CodeAnalysis.CSharp.CSharpCompilation.Create(
-            "CountSlot_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(
-                Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         using var stream = new System.IO.MemoryStream();
         return !compilation.Emit(stream).Success;
     }

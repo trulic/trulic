@@ -56,7 +56,6 @@ internal sealed class MutationRunner : IMutationRunner
     // The clock a variant's time is read from (Stopwatch ticks); a test's clock in tests.
     private readonly Func<long> _timestamp;
     private readonly object _gate = new();
-    private readonly object _smtGate = new();
     private readonly CancellationTokenSource _lifetime = new();
     private int _active;
     private bool _disposed;
@@ -151,11 +150,8 @@ internal sealed class MutationRunner : IMutationRunner
             {
                 if (!chosen.Contains(variant)) continue;
                 linked.Token.ThrowIfCancellationRequested();
-                lock (_smtGate)
-                {
-                    results.Add((variant, _equivalenceProver.Check(
-                        baseline.Modules[moduleIndex], baseline.Modules, variant, linked.Token)));
-                }
+                results.Add((variant, _equivalenceProver.Check(
+                    baseline.Modules[moduleIndex], baseline.Modules, variant, linked.Token)));
             }
             return results;
         }
@@ -217,9 +213,29 @@ internal sealed class MutationRunner : IMutationRunner
         var scopes = ordered.Select(o => o.ModuleIndex).Distinct()
             .ToDictionary(m => m, m => MutationScope.Of(baseline, m, hostNames));
         // Prepare every variant first, so one batch per scope can serve the ones that reach execution.
+        // When parallel, dispatch scopes with checked types or larger module closures first so
+        // Z3-backed landing/equivalence checks start immediately rather than forming a tail.
         var prepared = new object[ordered.Count];
-        Parallel.For(0, ordered.Count, parallelOptions, index =>
+        var prepareOrder = new int[ordered.Count];
+        for (var k = 0; k < ordered.Count; k++) prepareOrder[k] = k;
+        if (parallelOptions.MaxDegreeOfParallelism > 1 && ordered.Count > 1)
         {
+            var scopePriority = scopes.ToDictionary(
+                kv => kv.Key,
+                kv => (HasChecked: HasAnyCheckedType(kv.Value.Modules) ? 1 : 0, Count: kv.Value.Modules.Count));
+            Array.Sort(prepareOrder, (a, b) =>
+            {
+                var pa = scopePriority[ordered[a].ModuleIndex];
+                var pb = scopePriority[ordered[b].ModuleIndex];
+                var cmp = pb.HasChecked.CompareTo(pa.HasChecked);
+                if (cmp != 0) return cmp;
+                cmp = pb.Count.CompareTo(pa.Count);
+                return cmp != 0 ? cmp : a.CompareTo(b);
+            });
+        }
+        Parallel.For(0, prepareOrder.Length, parallelOptions, k =>
+        {
+            var index = prepareOrder[k];
             var started = _timestamp();
             var (moduleIndex, variant) = ordered[index];
             prepared[index] = Prepare(
@@ -244,26 +260,41 @@ internal sealed class MutationRunner : IMutationRunner
         var hostCode = scopes.Values.DistinctBy(scope => scope.Key)
             .ToDictionary(scope => scope.Key, scope => ExternImplSources(scope).Count > 0, StringComparer.Ordinal);
         var keys = new string?[ordered.Count];
-        var toRun = new List<int>();
+        var toRunFlags = new bool[pending.Count];
         progress?.PhaseStarted(MutationPhase.Lookup, pending.Count, cached: 0);
-        foreach (var i in pending)
+        var hasCacheablePending = cache is not null
+            && pending.Any(i => !hostCode[((Pending)prepared[i]).Scope.Key]);
+        var baselineHashState = hasCacheablePending
+            ? LogicHasher.CreateBaselineHashState(baseline.Modules)
+            : null;
+        Parallel.For(0, pending.Count, parallelOptions, pIndex =>
         {
-            // Hashing each module set takes long on a large system, so Ctrl+C is honored here.
             cancellationToken.ThrowIfCancellationRequested();
             var started = _timestamp();
+            var i = pending[pIndex];
             var p = (Pending)prepared[i];
-            keys[i] = hostCode[p.Scope.Key] ? null : cache?.Key(p.Substituted, p.Variant.TargetFqn, p.Selected);
+            keys[i] = hostCode[p.Scope.Key] || baselineHashState is null
+                ? null
+                : cache!.Key(baselineHashState, p.ModuleIndex, p.Variant.Module, p.Variant.TargetFqn, p.Selected);
             if (keys[i] is { } key && cache!.TryGet(key, p.Selected) is { } stored) fragments[i] = stored;
-            else toRun.Add(i);
+            else toRunFlags[pIndex] = true;
             spent[i] += _timestamp() - started;
             progress?.Advanced(MutationPhase.Lookup);
-        }
+        });
+        var toRun = new List<int>(pending.Count);
+        for (var pIndex = 0; pIndex < pending.Count; pIndex++)
+            if (toRunFlags[pIndex]) toRun.Add(pending[pIndex]);
+        cancellationToken.ThrowIfCancellationRequested();
 
         // One batch per scope. Batch ids are the slot index plus one: 0 selects the baseline.
         using var batches = new ScopeBatches();
         if (_stage is IVariantBatchStage batchStage)
         {
-            var groups = toRun.GroupBy(i => ((Pending)prepared[i]).Scope.Key, StringComparer.Ordinal).ToList();
+            // Schedule largest scopes first (LPT) so heavy batches start immediately
+            // rather than creating a straggler tail at the end of Compile.
+            var groups = toRun.GroupBy(i => ((Pending)prepared[i]).Scope.Key, StringComparer.Ordinal)
+                .OrderByDescending(g => g.Count())
+                .ToList();
             var loaded = new IVariantBatch[groups.Count];
             progress?.PhaseStarted(MutationPhase.Compile, groups.Count, cached: 0);
             try
@@ -285,6 +316,13 @@ internal sealed class MutationRunner : IMutationRunner
                         batches.Add(batch, groups[g].Select(i => i + 1));
             }
         }
+        ExecutionStage.IncrementalVariantRunner? incrementalRunner = null;
+        if (_stage is ExecutionStageAdapter
+            && toRun.Any(i => batches.For(i + 1) is null && ((Pending)prepared[i]).RunModules.Count == baseline.Modules.Count))
+        {
+            incrementalRunner = new ExecutionStage.IncrementalVariantRunner(
+                baseline.Modules, baseline.ModulePaths, variantConfig, references, cancellationToken);
+        }
         progress?.PhaseStarted(MutationPhase.Execute, toRun.Count, cached: pending.Count - toRun.Count);
         ForEachVariant(toRun, parallelOptions, _variantScheduler, async i =>
         {
@@ -293,7 +331,9 @@ internal sealed class MutationRunner : IMutationRunner
             fragments[i] = await Bounded(
                 batches.For(i + 1) is { } batch
                     ? BatchCall(batch, i + 1, cancellationToken)
-                    : VariantCall(p, variantConfig, references, cancellationToken),
+                    : incrementalRunner is not null && p.RunModules.Count == baseline.Modules.Count
+                        ? IncrementalVariantCall(incrementalRunner, p, cancellationToken)
+                        : VariantCall(p, variantConfig, references, cancellationToken),
                 options, cancellationToken).ConfigureAwait(false);
             if (keys[i] is { } key && fragments[i] is { } fragment) cache!.Put(key, p.Selected, fragment);
             spent[i] += _timestamp() - started;
@@ -548,6 +588,15 @@ internal sealed class MutationRunner : IMutationRunner
         IVariantBatch batch, int id, CancellationToken cancellationToken) =>
         () => batch.Run(id, cancellationToken);
 
+    private static Func<ExecutionStage.RunFragment> IncrementalVariantCall(
+        ExecutionStage.IncrementalVariantRunner runner,
+        Pending p,
+        CancellationToken cancellationToken) =>
+        () => runner.Run(
+            p.RunModules, p.Scope.RunModulePaths,
+            e => p.Selected.Contains((e.TargetFunction, e.Name)),
+            cancellationToken);
+
     private Func<ExecutionStage.RunFragment> VariantCall(
         Pending p,
         Trulic.Compiler.Config.TrulicProjectConfig? config,
@@ -669,12 +718,8 @@ internal sealed class MutationRunner : IMutationRunner
             return null;
         }
 
-        EquivalenceAssessment assessment;
-        lock (_smtGate)
-        {
-            assessment = _equivalenceProver.Check(
-                baseline.Modules[moduleIndex], baseline.Modules, variant, cancellationToken);
-        }
+        var assessment = _equivalenceProver.Check(
+            baseline.Modules[moduleIndex], baseline.Modules, variant, cancellationToken);
         outcome = MutationOutcomePolicy.ApplyEquivalence(outcome, assessment.Verdict);
         return assessment;
     }
@@ -693,7 +738,7 @@ internal sealed class MutationRunner : IMutationRunner
     /// judged on the same cases, and a Failed rerun carries the
     /// counterexample that separates it.
     /// </summary>
-    private bool ProofTierDistinguishes(
+    private static bool ProofTierDistinguishes(
         MutationBaseline baseline,
         List<ModuleDecl> substituted,
         int moduleIndex,
@@ -713,11 +758,7 @@ internal sealed class MutationRunner : IMutationRunner
             .ToList();
         if (baselineProofs.Count == 0) return false;
 
-        ProofConjectureDispatcher.Output output;
-        lock (_smtGate)
-        {
-            output = RerunForallClaims(baseline, substituted, moduleIndex, targetName, cancellationToken);
-        }
+        var output = RerunForallClaims(baseline, substituted, moduleIndex, targetName, cancellationToken);
 
         var byEntry = output.Results.ToDictionary(r => r.EntryName, r => r, StringComparer.Ordinal);
         foreach (var baselineProof in baselineProofs)
@@ -858,10 +899,35 @@ internal sealed class MutationRunner : IMutationRunner
     /// its transition arrows' proofs (S6b): an arrow whose update no longer
     /// keeps the record's checks does not build.
     /// </summary>
+    private static readonly HashSet<ModuleVcClaim> LandingClaimsOnly = [ModuleVcClaim.AliasLanding];
+    private static readonly HashSet<ModuleVcClaim> LandingAndInvariantClaims =
+        [ModuleVcClaim.AliasLanding, ModuleVcClaim.InvariantPreservation];
+
+    private static bool HasAnyCheckedType(IReadOnlyList<ModuleDecl> modules)
+    {
+        for (var i = 0; i < modules.Count; i++)
+        {
+            var decls = modules[i].Declarations;
+            for (var d = 0; d < decls.Count; d++)
+            {
+                switch (decls[d])
+                {
+                    case TypeAliasDecl { Checks.Count: > 0 }:
+                    case ShapeDecl { Checks.Count: > 0 }:
+                    case EntityDecl { Checks.Count: > 0 }:
+                        return true;
+                }
+            }
+        }
+        return false;
+    }
+
     private static bool TargetLandingsProve(
         List<ModuleDecl> modules, IReadOnlyList<string> modulePaths, MutationVariant variant,
         CancellationToken cancellationToken)
     {
+        if (!HasAnyCheckedType(modules))
+            return true;
         var target = variant.TargetFqn;
         bool Named(string name) => string.Equals($"{variant.Module.Name}.{name}", target, StringComparison.Ordinal);
         var typeTarget = variant.Module.Declarations.Any(declaration => declaration switch
@@ -874,16 +940,48 @@ internal sealed class MutationRunner : IMutationRunner
             ImportersOf(modules, judged);
         var subjects = ModuleVcGenerator.CollectSubjects(
                 modules, modulePaths, judged,
+                landingCache: null,
+                claimFilter: typeTarget ? LandingAndInvariantClaims : LandingClaimsOnly,
                 cancellationToken: cancellationToken)
             .Where(subject => subject.Claim == ModuleVcClaim.AliasLanding
                     && (typeTarget || string.Equals(subject.TargetFunction, target, StringComparison.Ordinal))
                 || subject.Claim == ModuleVcClaim.InvariantPreservation
                     && subject.TargetFunction.StartsWith(target + ".", StringComparison.Ordinal))
+            // Check subjects in the mutated module before transitive importers so
+            // local landing failures short-circuit without discharging importers.
+            .OrderBy(subject => subject.TargetFunction.StartsWith(variant.Module.Name + ".", StringComparison.Ordinal) ? 0 : 1)
             .ToList();
         if (subjects.Count == 0)
             return true;
-        var output = ModuleVcGenerator.Discharge(subjects, cancellationToken: cancellationToken);
-        return output.Results.All(result => result.State == VerificationState.Verified);
+        if (subjects.Count == 1)
+        {
+            var output = ModuleVcGenerator.Discharge(subjects, maxParallelSmt: 1, cancellationToken: cancellationToken);
+            return output.Results[0].State == VerificationState.Verified;
+        }
+        // Discharge subjects in parallel while failing fast as soon as any
+        // landing fails so passing type targets fan out across idle cores and
+        // failing ones cancel remaining importer proofs immediately.
+        using var failFast = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var allVerified = 1;
+        var degree = Math.Min(subjects.Count, Environment.ProcessorCount);
+        try
+        {
+            SmtWorkScheduler.For(subjects.Count, degree, i =>
+            {
+                if (Volatile.Read(ref allVerified) == 0) return;
+                var output = ModuleVcGenerator.Discharge([subjects[i]], maxParallelSmt: 1, cancellationToken: failFast.Token);
+                if (output.Results[0].State != VerificationState.Verified
+                    && Interlocked.Exchange(ref allVerified, 0) == 1)
+                {
+                    failFast.Cancel();
+                }
+            }, failFast.Token);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && Volatile.Read(ref allVerified) == 0)
+        {
+            return false;
+        }
+        return Volatile.Read(ref allVerified) == 1;
     }
 
     /// <summary>Adds to <paramref name="names"/> every module that imports

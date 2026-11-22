@@ -961,11 +961,8 @@ public sealed class BareVariantValueTests : IDisposable
     private static List<string> HostRefusals(Ast.ModuleDecl module)
     {
         var emitted = CodeGenPipeline.EmitProject([module], ["M.trulic"], config: null).ToList();
-        var compilation = CSharpCompilation.Create(
-            "BareVariant_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         using var stream = new MemoryStream();
         return compilation.Emit(stream).Diagnostics
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
