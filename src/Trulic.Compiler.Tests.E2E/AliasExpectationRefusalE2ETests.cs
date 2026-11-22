@@ -250,6 +250,31 @@ public class AliasExpectationRefusalE2ETests
             CompileManifest(source).Select(entry => (entry.Block, Run(entry).Outcome)));
     }
 
+    /// <summary>
+    /// A generic construction's field declared at a fixed type is a slot written at the merge,
+    /// also when the construction takes its instance from a reader (<c>V: []</c> decides
+    /// nothing). Each branch result lands in its own case of <c>Id</c>; <c>K</c> numbers them.
+    /// </summary>
+    [Theory]
+    [InlineData("shape")]
+    [InlineData("positional-variant")]
+    public void AFixedFieldOfAReaderTypedConstruction_KeepsEachCase(string form)
+    {
+        var (declaration, value, slot, read) = form switch
+        {
+            "shape" => ("shape Tagged<T> { V: T, Tag: Id }\n", "Tagged { V: [], Tag: if (c) { u } else { o } }",
+                "Tagged<List<Integer>>", "return K(n.Tag);"),
+            _ => ("union R<T> {\n Val(V: T)\n Code(Tag: Id)\n}\n", "R.Code(if (c) { u } else { o })",
+                "R<Integer>", "return match n { Code(g) => K(g)\n Val(v) => 0 };"),
+        };
+        var source = "module FixedField\ntype UserId: Integer\ntype OrderId: Integer\nunion Id(UserId, OrderId)\n" + declaration
+            + "private pure K(x: Id): Integer { return match x { UserId a => 1\n OrderId b => 2 }; }\n"
+            + "pure F(c: Boolean, u: UserId, o: OrderId): Integer\nverify \"cases\" { (true, 1, 2) == 1\n(false, 1, 2) == 2 }\n"
+            + $"{{ let t = {value}; let n: {slot} = t; {read} }}";
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        Assert.Equal(new[] { VerifyOutcome.Pass, VerifyOutcome.Pass }, CompileManifest(source).Select(entry => Run(entry).Outcome));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

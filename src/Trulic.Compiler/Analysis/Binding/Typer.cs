@@ -1339,10 +1339,20 @@ internal sealed partial class Typer
                 IfExpr or MatchExpr or TableExpr or Block or ExprStatement => ResultFlow.Leaves(node).Where(leaf => !ReferenceEquals(leaf, node)),
                 ListExpr list => list.Elements,
                 ConstructExpr map when OpenMap(map) => map.Assignments.SelectMany(entry => new[] { entry.Key!, entry.Value }),
-                ConstructExpr open when OpenGeneric(open) is not null => open.Assignments.Select(assignment => assignment.Value),
-                ConstructExpr brace when GenericBraceVariant(brace, null) is not null => brace.Assignments.Select(assignment => assignment.Value),
+                ConstructExpr open when OpenGeneric(open) is not null =>
+                    ParameterisedFields(open.Assignments, _analysis.ConstructFields(open.Type)),
+                ConstructExpr brace when GenericBraceVariant(brace, null) is { } variant =>
+                    ParameterisedFields(brace.Assignments, GenericPayloadOf(variant)),
                 SomeExpr some => [some.Value],
-                CallExpr call when GenericVariant(call) is not null => call.Arguments,
+                CallExpr call when GenericVariant(call) is { } positional =>
+                    call.Arguments.Where((argument, i) => GenericPayloadOf(positional) is { } payload && i < payload.Count
+                        && _analysis.BindType(payload[i].Type) is { } declared && MentionsTypeParameter(declared)),
+                // An open builder (`[]`, `Map {}`) takes its element from the pin,
+                // so an `add`/`set` item on it does too; so does a repeated item.
+                CallExpr { Target: MemberAccessExpr { Object: var receiver } } builder
+                    when CalledMember(builder.Target) is "add" or "set" && OpenBuilder(receiver) =>
+                    builder.Arguments.Prepend(receiver),
+                CallExpr { Target: QualifiedIdentifierExpr { Parts: ["List", "Repeat"] }, Arguments: [var repeated, _] } => [repeated],
                 CallExpr { Arguments: [var seed, LambdaExpr { Body: LambdaExpr step }] } fold
                     when CalledMember(fold.Target) == "fold" => [seed, step.Body],
                 CallExpr { Arguments: [LambdaExpr callback] } mapped when CalledMember(mapped.Target) == "map" => [callback.Body],
@@ -1350,6 +1360,31 @@ internal sealed partial class Typer
             };
             foreach (var part in parts) Inherit(part);
         }
+
+        /// <summary>The field values whose declared type mentions a type
+        /// parameter: only those take their slot from the instance. A field
+        /// declared at a fixed type (<c>Tag: Id</c>) is a slot written at the
+        /// merge (§3.3.1).</summary>
+        private IEnumerable<AstNode> ParameterisedFields(IEnumerable<FieldAssignment> assignments, IReadOnlyList<FieldDecl>? fields) =>
+            assignments.Where(assignment => assignment.Path.Count == 1
+                && fields?.FirstOrDefault(field => field.Name == assignment.Path[0]) is { } field
+                && _analysis.BindType(field.Type) is { } declared && MentionsTypeParameter(declared))
+                .Select(assignment => assignment.Value);
+
+        private IReadOnlyList<FieldDecl>? GenericPayloadOf(Symbol.Variant variant) =>
+            _analysis.VariantDomainOf(_analysis.ResolveBaseType(variant.Owner)?.Base ?? variant.Owner, typer.InjectionScope)
+                ?.PayloadOf(variant.Name);
+
+        /// <summary>A builder whose element no value states: <c>[]</c>,
+        /// <c>Map {}</c>, or an <c>add</c>/<c>set</c> on one.</summary>
+        private static bool OpenBuilder(AstNode receiver) => receiver switch
+        {
+            ListExpr { Elements.Count: 0 } => true,
+            ConstructExpr map when OpenMap(map) && map.Assignments.Count == 0 => true,
+            CallExpr { Target: MemberAccessExpr { Object: var inner } } call
+                when CalledMember(call.Target) is "add" or "set" => OpenBuilder(inner),
+            _ => false,
+        };
 
         /// <summary>
         /// Pins each unfinished <c>let</c> at the one type its uses give: a
@@ -3192,6 +3227,15 @@ internal sealed partial class Typer
                     var seedIndex = intrinsic is { Name: "fold" } && call.Arguments.Count == 2 ? 0 : -1;
                     for (var i = 0; i < call.Arguments.Count; i++)
                     {
+                        // A seed refused for its sibling evidence leaves the
+                        // accumulator unknown; the pair has its one diagnostic.
+                        if (i == seedIndex + 1 && seedIndex >= 0 && call.Arguments[i] is LambdaExpr seeded
+                            && _typed.TypeOf(call.Arguments[seedIndex]) is null
+                            && _typed.HasSiblingRefusalBelow(call.Arguments[seedIndex], _analysis))
+                        {
+                            _followers.Add(seeded);
+                            if (seeded.Body is LambdaExpr inner) _followers.Add(inner);
+                        }
                         if (i == seedIndex + 1 && seedIndex >= 0 && call.Arguments[i] is LambdaExpr step
                             && FoldAccumulator(call, call.Arguments[seedIndex], expected, intrinsic?.Receiver) is { } accumulator)
                         {

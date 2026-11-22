@@ -40,6 +40,13 @@ public class ReaderTypedLetJoinTests
         // A positional variant takes one payload field (ADR-0013), so its repeated evidence sits in a nested construction.
         "positional-variant" => new(Generics, Pairs, "Wrap.One(Pair { A: u, B: o })", "B: o", "UserId", "OrderId", "Wrap<Pair<Integer>>", "Wrap<Pair<Id>>"),
         "nested-construct" => new(Generics, Pairs, "[Pair { A: u, B: o }]", "B: o", "UserId", "OrderId", "List<Pair<Integer>>", "List<Pair<Id>>"),
+        // An open builder takes its element from the pin, so its item does too.
+        "add-construct" => new(Generics, Pairs, "[].add(Pair { A: u, B: o })", "B: o", "UserId", "OrderId", "List<Pair<Integer>>", "List<Pair<Id>>"),
+        "add-variant" => new(Generics, Pairs, "[].add(Two.Both { X: u, Y: o })", "Y: o", "UserId", "OrderId", "List<Two<Integer>>", "List<Two<Id>>"),
+        "set-construct" => new(Generics, Pairs, "Map {}.set(\"a\", Pair { A: u, B: o })", "B: o", "UserId", "OrderId", "Map<String, Pair<Integer>>", "Map<String, Pair<Id>>"),
+        "fold-construct-seed" => new(Generics, Pairs, "[1].fold(Pair { A: u, B: o }, acc => x => acc)", "B: o", "UserId", "OrderId", "Pair<Integer>", "Pair<Id>"),
+        "repeat-late" => new(Scalars, "os: List<OrderId>", "List.Repeat(if (c) { us } else { os }, 1)", "else { o", "UserId", "OrderId",
+            "List<List<Integer>>", "List<List<Id>>", "let us = [];", "let n: List<UserId> = us;"),
         "late-list" => new(Scalars, "os: List<OrderId>", "if (c) { us } else { os }", "else { o", "UserId", "OrderId",
             "List<Integer>", "List<Id>", "let us = [];", "let n: List<UserId> = us;"),
         "late-none" => new(Scalars, "o: OrderId", "if (c) { su } else { Some(o) }", "else { S", "UserId", "OrderId",
@@ -51,10 +58,14 @@ public class ReaderTypedLetJoinTests
 
     private static readonly string[] Joins = ["scalar-if", "scalar-match", "shape-if", "list", "fold", "some-join", "repeat-join",
         "generic-construct", "brace-variant", "positional-variant", "nested-construct",
+        "add-construct", "add-variant", "set-construct", "fold-construct-seed", "repeat-late",
         "late-list", "late-none", "late-chain"];
     // A fold's accumulator is fixed by its seed, and a target written beside a late-typed
     // operand types that operand twice (TRULIC2157), so neither has a written-target control.
-    private static readonly string[] Written = Joins.Where(join => join != "fold" && !join.StartsWith("late-", StringComparison.Ordinal)).ToArray();
+    private static readonly string[] Written = Joins.Where(join => join is not ("fold" or "fold-construct-seed" or "repeat-late")
+        && !join.StartsWith("late-", StringComparison.Ordinal)).ToArray();
+    // Unread, an open builder's element is unknown, so `[]`/`Map {}` adds its own TRULIC2157.
+    private static readonly string[] Unread = Joins.Where(join => join is not ("add-construct" or "add-variant" or "set-construct")).ToArray();
     private static readonly string[] Readers = ["return", "argument", "some", "list-element", "annotated-let"];
 
     public static IEnumerable<object[]> ReaderCells() =>
@@ -64,7 +75,7 @@ public class ReaderTypedLetJoinTests
         select new object[] { kind, reader, union };
 
     [Fact]
-    public void Population() => Assert.Equal(14 * 5 * 2, ReaderCells().Count());
+    public void Population() => Assert.Equal(19 * 5 * 2, ReaderCells().Count());
 
     /// <summary>A function whose body joins at <paramref name="let"/> and reads the result
     /// as <paramref name="reader"/> does, at <paramref name="slot"/>.</summary>
@@ -103,7 +114,7 @@ public class ReaderTypedLetJoinTests
         Assert.Equal([Refusal(j, source)], SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
     }
 
-    public static IEnumerable<object[]> JoinCells() => Joins.Select(join => new object[] { join });
+    public static IEnumerable<object[]> JoinCells() => Unread.Select(join => new object[] { join });
 
     [Theory]
     [MemberData(nameof(JoinCells))]
@@ -146,6 +157,50 @@ public class ReaderTypedLetJoinTests
         var j = JoinOf(join);
         var source = Source(j, "", site, union ? j.Union : j.Base).Replace("(x)", $"({j.Value})")
             .Replace("[x]", $"[{j.Value}]").Replace("return x;", $"return {j.Value};");
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+    }
+
+    public static IEnumerable<object[]> FixedFieldCells() =>
+        // A generic brace variant's fixed field is not here: round 1 types it before the instance
+        // is known, so a reader-typed `TW.Hold { V: [], Tag: if … }` keeps main's refusal.
+        from form in new[] { "shape-id", "shape-integer", "positional-variant-id" }
+        from reader in new[] { "return", "argument", "annotated-let" }
+        select new object[] { form, reader };
+
+    /// <summary>
+    /// A generic construction's field declared at a fixed type (<c>Tag: Id</c>, <c>N: Integer</c>)
+    /// is a slot written at the merge, so a join there lands in it even when the construction
+    /// takes its instance from a reader (its other field, <c>V: []</c>, decides nothing).
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(FixedFieldCells))]
+    public void AFixedFieldOfAReaderTypedConstruction_IsAWrittenTarget(string form, string reader)
+    {
+        const string branch = "if (c) { u } else { o }";
+        var (declaration, value, slot) = form switch
+        {
+            "shape-id" => ("shape Tagged<T> { V: T, Tag: Id }\n", $"Tagged {{ V: [], Tag: {branch} }}", "Tagged<List<Integer>>"),
+            "shape-integer" => ("shape T2<T> { V: T, N: Integer }\n", $"T2 {{ V: [], N: {branch} }}", "T2<List<Integer>>"),
+            _ => ("union R<T> {\n Val(V: T)\n Code(Tag: Id)\n}\n", $"R.Code({branch})", "R<Integer>"),
+        };
+        var (returns, read) = reader switch
+        {
+            "return" => (slot, "return x;"),
+            "argument" => ("Integer", "return Take(x);"),
+            _ => ("Integer", $"let y: {slot} = x; return Take(y);"),
+        };
+        var source = "module Probe\n" + Scalars + declaration
+            + $"private pure Take(v: {slot}): Integer {{ return 1; }}\n"
+            + $"private pure F(c: Boolean, {Pairs}): {returns}\n{{ let x = {value}; {read} }}";
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+    }
+
+    /// <summary>The #1241 path: evidence that decides nothing takes the reader's instance.</summary>
+    [Fact]
+    public void OpenEvidence_TakesTheReadersInstance()
+    {
+        var source = "module Probe\n" + Generics
+            + "private pure F(): Pair<List<Integer>>\n{ let p = Pair { A: [], B: [] }; return p; }";
         Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
     }
 }
