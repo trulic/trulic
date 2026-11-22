@@ -478,8 +478,8 @@ public class TimeTextJsonBoundaryGridTests
         }
     }
 
-    /// <summary>The host's behaviour at each position, matching the pre-change
-    /// host form except the last row, which pins the limit as it is.</summary>
+    /// <summary>The host's behaviour at each position: its own converter-free
+    /// form, except the last row, which pins the limit as it is.</summary>
     private static readonly string[] OptionAliasOutcomes =
     [
         """MaybeAt: {"Value":{"IsSome":true,"IsNone":false,"Value":"2026-01-01T08:00:00+00:00"}} reads as another value | write throws InvalidOperationException""",

@@ -127,8 +127,9 @@ internal static class WireFormWriter
     }
 
     /// <summary>
-    /// The time-field JSON converters for a family of nested records (inline
-    /// union cases, error cases, or transition commands), returning a
+    /// The JSON converters for a family of nested records (inline union cases,
+    /// error cases, or transition commands), on each field that holds a time
+    /// value its parser reads and on each bare type-parameter field, returning a
     /// <c>(recordName, fieldName) -&gt; attribute</c> lookup and the converter
     /// classes to append beside the enclosing type.
     /// </summary>
@@ -307,8 +308,7 @@ internal static class WireFormWriter
             }
             case BoundTypeIdentity.BuiltIn { Name: var name }:
             {
-                var needsBase = !TypeMappingPolicy.TypeMappingPolicyFunctions.IsTimeScalar(name)
-                    && TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsFieldConverter(name, opaque: false);
+                var needsBase = TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsFieldConverter(name, opaque: false);
                 return ArgumentsOf(type, analysis, activeAliases, needsBase, reads: name is "Option" or "List" or "Map");
             }
         }
