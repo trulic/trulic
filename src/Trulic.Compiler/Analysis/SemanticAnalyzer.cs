@@ -295,18 +295,36 @@ public sealed class SemanticAnalyzer
         // bare variant exactly as its qualified spelling.
         // A `{ Field: … }` takes its shape from its slot the same way (#1241,
         // D14).
-        var rewrittenModules = modules
-            .Select(m =>
+        var rewrittenArray = new ModuleDecl[modules.Count];
+        if (modules.Count >= 4)
+        {
+            System.Threading.Tasks.Parallel.For(0, modules.Count, i =>
             {
-                var bareVariants = BareVariants.Resolve(m, modules, moduleLookup, calleeEmits);
-                return UfcsRewriter.RewriteModule(
+                var m = modules[i];
+                var pre = PreRewriteCache.Resolve(m, modules, moduleLookup, calleeEmits);
+                rewrittenArray[i] = UfcsRewriter.RewriteModule(
                     m, tables[m.Name], allModules: modules, moduleLookup: moduleLookup,
                     calleeEmits: calleeEmits,
-                    bareVariantValues: bareVariants,
-                    bareConstructions: BareConstructions.Resolve(m, modules, moduleLookup, calleeEmits, bareVariants),
-                    guardedPaths: GuardedPaths.Resolve(m, modules, moduleLookup, calleeEmits));
-            })
-            .ToList();
+                    bareVariantValues: pre.BareVariants,
+                    bareConstructions: pre.BareConstructions,
+                    guardedPaths: pre.GuardedPaths);
+            });
+        }
+        else
+        {
+            for (var i = 0; i < modules.Count; i++)
+            {
+                var m = modules[i];
+                var pre = PreRewriteCache.Resolve(m, modules, moduleLookup, calleeEmits);
+                rewrittenArray[i] = UfcsRewriter.RewriteModule(
+                    m, tables[m.Name], allModules: modules, moduleLookup: moduleLookup,
+                    calleeEmits: calleeEmits,
+                    bareVariantValues: pre.BareVariants,
+                    bareConstructions: pre.BareConstructions,
+                    guardedPaths: pre.GuardedPaths);
+            }
+        }
+        var rewrittenModules = new List<ModuleDecl>(rewrittenArray);
         // One full analysis owner for this run. Every post-rewrite phase reads
         // the same instance for a module. The original-root temporal pass uses
         // the corresponding rewritten instance; the constructor and undefined-
@@ -318,10 +336,26 @@ public sealed class SemanticAnalyzer
         // targeted `fold` accumulates at, and the binder gives every later
         // analyzer that accumulator (#1217). Its diagnostics are reported at
         // Phase 18.
-        var slotOwnerDiagnostics = rewrittenModules
-            .Select(module => NumericNarrowingAnalyzer.Analyze(
-                module, tables[module.Name], rewrittenModules, analyses.For(module)))
-            .ToList();
+        var slotOwnerArray = new IReadOnlyList<Diagnostic>[rewrittenModules.Count];
+        if (rewrittenModules.Count >= 4)
+        {
+            System.Threading.Tasks.Parallel.For(0, rewrittenModules.Count, i =>
+            {
+                var module = rewrittenModules[i];
+                slotOwnerArray[i] = NumericNarrowingAnalyzer.Analyze(
+                    module, tables[module.Name], rewrittenModules, analyses.For(module));
+            });
+        }
+        else
+        {
+            for (var i = 0; i < rewrittenModules.Count; i++)
+            {
+                var module = rewrittenModules[i];
+                slotOwnerArray[i] = NumericNarrowingAnalyzer.Analyze(
+                    module, tables[module.Name], rewrittenModules, analyses.For(module));
+            }
+        }
+        var slotOwnerDiagnostics = new List<IReadOnlyList<Diagnostic>>(slotOwnerArray);
 
         // Phase 2.9: an alias chain must end (#968, TRULIC2127). The emitters
         // and later phases assume it does.
@@ -336,11 +370,27 @@ public sealed class SemanticAnalyzer
                 RecursiveValueLayoutAnalyzer.Analyze(module, analyses.For(module)));
 
         // Phase 3: type checking
-        foreach (var module in rewrittenModules)
+        if (rewrittenModules.Count >= 4)
         {
-            var checker = new TypeChecker(
-                tables[module.Name], rewrittenModules, tables, analyses.For(module));
-            AddModuleDiagnostics(module.Name, checker.Check(module));
+            var typeCheckResults = new IReadOnlyList<Diagnostic>[rewrittenModules.Count];
+            System.Threading.Tasks.Parallel.For(0, rewrittenModules.Count, i =>
+            {
+                var module = rewrittenModules[i];
+                var checker = new TypeChecker(
+                    tables[module.Name], rewrittenModules, tables, analyses.For(module));
+                typeCheckResults[i] = checker.Check(module);
+            });
+            for (var i = 0; i < rewrittenModules.Count; i++)
+                AddModuleDiagnostics(rewrittenModules[i].Name, typeCheckResults[i]);
+        }
+        else
+        {
+            foreach (var module in rewrittenModules)
+            {
+                var checker = new TypeChecker(
+                    tables[module.Name], rewrittenModules, tables, analyses.For(module));
+                AddModuleDiagnostics(module.Name, checker.Check(module));
+            }
         }
 
         // Phase 3.1: an example of a generic shape or entity spells its type

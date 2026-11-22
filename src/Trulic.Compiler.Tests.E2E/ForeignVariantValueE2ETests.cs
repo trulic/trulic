@@ -1338,11 +1338,8 @@ public class ForeignVariantValueE2ETests
     {
         var emitted = CodeGenPipeline.EmitProject(
             modules, modules.Select(m => m.Name + ".trulic").ToList(), config: null).ToList();
-        var compilation = CSharpCompilation.Create(
-            "ForeignValueProject_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
 
         using var peStream = new MemoryStream();
         return compilation.Emit(peStream);
@@ -1368,11 +1365,8 @@ public class ForeignVariantValueE2ETests
         // ever started accepting this shape, the premise of the rule would
         // need revisiting.
         var emitted = CSharpEmitter.Emit(module).ToList();
-        var compilation = CSharpCompilation.Create(
-            "ForeignValueBad_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
 
         using var peStream = new MemoryStream();
         var result = compilation.Emit(peStream);
@@ -1470,11 +1464,8 @@ public class ForeignVariantValueE2ETests
         var emitted = CSharpEmitter.Emit(module)
             .Concat(ManifestEmitter.Emit(module))
             .ToList();
-        var compilation = CSharpCompilation.Create(
-            "ForeignValueLeak_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
 
         using var peStream = new MemoryStream();
         var result = compilation.Emit(peStream);
@@ -1503,11 +1494,8 @@ public class ForeignVariantValueE2ETests
         var emitted = CSharpEmitter.Emit(module).ToList();
         Assert.NotEmpty(emitted);
 
-        var compilation = CSharpCompilation.Create(
-            "ForeignValueOk_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
 
         using var peStream = new MemoryStream();
         var result = compilation.Emit(peStream);

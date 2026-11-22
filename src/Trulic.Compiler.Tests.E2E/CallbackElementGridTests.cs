@@ -290,9 +290,7 @@ public sealed class CallbackElementGridTests
     /// member is clean and runs to the oracle's value, and an illegal one is
     /// the code that type gives it, on the value and on the path.
     /// </summary>
-    [Theory]
-    [MemberData(nameof(Cells))]
-    public void AMemberOnTheElement_IsJudgedAndRuns(
+    internal static void AMemberOnTheElement_IsJudgedAndRuns(
         string kind, string member, string probeName, string spelling, string entry)
     {
         var (localEntry, importedEntry) = EntryDeclarations[entry];
@@ -349,17 +347,20 @@ public sealed class CallbackElementGridTests
             + $"and the element's type gives [{string.Join(", ", expected)}].\n{source}");
         if (probe.Codes.Length > 0) return;
 
-        var assembly = Compile(modules, $"`{body}` over a `{declared}` (own Entry: {entry}) does not compile");
-        var function = assembly.GetType("Probe.CallbackElement.CallbackElementFunctions")!
-            .GetMethod("F", BindingFlags.Public | BindingFlags.Static)!;
-        object input = kind switch
+        var actual = CompileAndRun(modules, $"`{body}` over a `{declared}` (own Entry: {entry}) does not compile", assembly =>
         {
-            "String" => StringInput,
-            "Map" => TrulicMap.Of(("b", 1L), ("cc", 2L), ("a", 3L)),
-            "TextMap" => TrulicMap.Of(("b", "x"), ("cc", "yy"), ("a", "zzz")),
-            _ => StatusMapInput(assembly),
-        };
-        Assert.Equal(Roles[member].Oracle(elements, probe), (long)function.Invoke(null, [input])!);
+            var function = assembly.GetType("Probe.CallbackElement.CallbackElementFunctions")!
+                .GetMethod("F", BindingFlags.Public | BindingFlags.Static)!;
+            object input = kind switch
+            {
+                "String" => StringInput,
+                "Map" => TrulicMap.Of(("b", 1L), ("cc", 2L), ("a", 3L)),
+                "TextMap" => TrulicMap.Of(("b", "x"), ("cc", "yy"), ("a", "zzz")),
+                _ => StatusMapInput(assembly),
+            };
+            return (long)function.Invoke(null, [input])!;
+        });
+        Assert.Equal(Roles[member].Oracle(elements, probe), actual);
     }
 
     /// <summary>The <c>StatusMap</c> input, built from the emitted union.</summary>
@@ -379,20 +380,15 @@ public sealed class CallbackElementGridTests
             .Invoke(null, [entries])!;
     }
 
-    private static Assembly Compile(Trulic.Compiler.Ast.ModuleDecl module, string because) =>
-        Compile([module], because);
-
-    private static Assembly Compile(IReadOnlyList<Trulic.Compiler.Ast.ModuleDecl> modules, string because)
+    private static T CompileAndRun<T>(
+        IReadOnlyList<Trulic.Compiler.Ast.ModuleDecl> modules, string because, Func<Assembly, T> run)
     {
         var emitted = modules.SelectMany(module => CSharpEmitter.Emit(module, modules)).ToList();
-        var compilation = CSharpCompilation.Create(
-            "CallbackElement_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         using var pe = new MemoryStream();
         RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, because);
-        return Assembly.Load(pe.ToArray());
+        return RoslynReferences.RunInCollectible(pe, run);
     }
 
     private static List<string> ErrorCodes(Trulic.Compiler.Ast.ModuleDecl module) =>
@@ -418,9 +414,10 @@ public sealed class CallbackElementGridTests
             }
             """);
         Assert.Empty(ErrorCodes(module));
-        return Compile(module, body).GetType("Probe.Entry.EntryFunctions")!
-            .GetMethod("F", BindingFlags.Public | BindingFlags.Static)!
-            .Invoke(null, [argument])!;
+        return CompileAndRun([module], body, assembly =>
+            assembly.GetType("Probe.Entry.EntryFunctions")!
+                .GetMethod("F", BindingFlags.Public | BindingFlags.Static)!
+                .Invoke(null, [argument])!);
     }
 
     private static List<string> CodesOf(string body, string parameter, string result) =>
@@ -474,4 +471,44 @@ public sealed class CallbackElementGridTests
                 None => 0
               };
             """, "Integer", 1L, "Integer"));
+
+    [GridPart]
+    public sealed class AMemberOnTheElement_IsJudgedAndRuns_Part0
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(CallbackElementGridTests.Cells(), 0);
+        [Theory, MemberData(nameof(Cells))]
+        public void AMemberOnTheElement_IsJudgedAndRuns(
+            string kind, string member, string probeName, string spelling, string entry) =>
+            CallbackElementGridTests.AMemberOnTheElement_IsJudgedAndRuns(kind, member, probeName, spelling, entry);
+    }
+
+    [GridPart]
+    public sealed class AMemberOnTheElement_IsJudgedAndRuns_Part1
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(CallbackElementGridTests.Cells(), 1);
+        [Theory, MemberData(nameof(Cells))]
+        public void AMemberOnTheElement_IsJudgedAndRuns(
+            string kind, string member, string probeName, string spelling, string entry) =>
+            CallbackElementGridTests.AMemberOnTheElement_IsJudgedAndRuns(kind, member, probeName, spelling, entry);
+    }
+
+    [GridPart]
+    public sealed class AMemberOnTheElement_IsJudgedAndRuns_Part2
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(CallbackElementGridTests.Cells(), 2);
+        [Theory, MemberData(nameof(Cells))]
+        public void AMemberOnTheElement_IsJudgedAndRuns(
+            string kind, string member, string probeName, string spelling, string entry) =>
+            CallbackElementGridTests.AMemberOnTheElement_IsJudgedAndRuns(kind, member, probeName, spelling, entry);
+    }
+
+    [GridPart]
+    public sealed class AMemberOnTheElement_IsJudgedAndRuns_Part3
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(CallbackElementGridTests.Cells(), 3);
+        [Theory, MemberData(nameof(Cells))]
+        public void AMemberOnTheElement_IsJudgedAndRuns(
+            string kind, string member, string probeName, string spelling, string entry) =>
+            CallbackElementGridTests.AMemberOnTheElement_IsJudgedAndRuns(kind, member, probeName, spelling, entry);
+    }
 }

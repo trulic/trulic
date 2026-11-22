@@ -248,11 +248,8 @@ public class TableRowEmissionGridTests
             Assert.True(live == sites && live == outcomes,
                 $"{cell.Method}: {live} live rows, {sites} branch sites, {outcomes} emitted outcomes");
         }
-        var compilation = CSharpCompilation.Create(
-            "TableRowEmissionGrid_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)));
         using var pe = new MemoryStream();
         var result = compilation.Emit(pe);
         var diagnostics = result.Diagnostics

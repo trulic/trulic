@@ -254,9 +254,7 @@ public sealed class AliasElementMixingGridTests
                 + $"`{source}`'s validation, so the comparison crosses the alias's nominal boundary"];
     }
 
-    [Theory]
-    [MemberData(nameof(Cells))]
-    public void ContainerComparisons_JudgeElementsAndOuterAliases(string relation, string left, string right)
+    internal static void ContainerComparisons_JudgeElementsAndOuterAliases(string relation, string left, string right)
     {
         var body = string.Format(Forms[left].Spelling, "x") + " == " + string.Format(Forms[right].Spelling, "y");
         var oracle = Errors(TrulicParser.Parse(Source("Oracle", relation, "xe == ye")))
@@ -457,11 +455,8 @@ public sealed class AliasElementMixingGridTests
     private static (List<string> Failures, Func<string, bool>? Run) Compile(Trulic.Compiler.Ast.ModuleDecl module)
     {
         var emitted = CSharpEmitter.Emit(module, [module]).ToList();
-        var compilation = CSharpCompilation.Create(
-            "AliasElement_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         using var pe = new MemoryStream();
         var result = compilation.Emit(pe);
         if (!result.Success)
@@ -471,5 +466,41 @@ public sealed class AliasElementMixingGridTests
         return ([], method => (bool)assembly.GetType("Probe.AliasElement.AliasElementFunctions")!
             .GetMethod(method, BindingFlags.Public | BindingFlags.Static)!
             .Invoke(null, [])!);
+    }
+
+    [GridPart]
+    public sealed class ContainerComparisons_JudgeElementsAndOuterAliases_Part0
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(AliasElementMixingGridTests.Cells(), 0);
+        [Theory, MemberData(nameof(Cells))]
+        public void ContainerComparisons_JudgeElementsAndOuterAliases(string relation, string left, string right) =>
+            AliasElementMixingGridTests.ContainerComparisons_JudgeElementsAndOuterAliases(relation, left, right);
+    }
+
+    [GridPart]
+    public sealed class ContainerComparisons_JudgeElementsAndOuterAliases_Part1
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(AliasElementMixingGridTests.Cells(), 1);
+        [Theory, MemberData(nameof(Cells))]
+        public void ContainerComparisons_JudgeElementsAndOuterAliases(string relation, string left, string right) =>
+            AliasElementMixingGridTests.ContainerComparisons_JudgeElementsAndOuterAliases(relation, left, right);
+    }
+
+    [GridPart]
+    public sealed class ContainerComparisons_JudgeElementsAndOuterAliases_Part2
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(AliasElementMixingGridTests.Cells(), 2);
+        [Theory, MemberData(nameof(Cells))]
+        public void ContainerComparisons_JudgeElementsAndOuterAliases(string relation, string left, string right) =>
+            AliasElementMixingGridTests.ContainerComparisons_JudgeElementsAndOuterAliases(relation, left, right);
+    }
+
+    [GridPart]
+    public sealed class ContainerComparisons_JudgeElementsAndOuterAliases_Part3
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(AliasElementMixingGridTests.Cells(), 3);
+        [Theory, MemberData(nameof(Cells))]
+        public void ContainerComparisons_JudgeElementsAndOuterAliases(string relation, string left, string right) =>
+            AliasElementMixingGridTests.ContainerComparisons_JudgeElementsAndOuterAliases(relation, left, right);
     }
 }

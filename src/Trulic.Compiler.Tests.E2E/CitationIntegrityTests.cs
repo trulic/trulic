@@ -1423,47 +1423,23 @@ public class CitationIntegrityTests
         path.Replace('\\', '/').Contains(
             "/src/Trulic.Compiler.Tests.E2E/probes/", StringComparison.Ordinal);
 
-    /// <summary>
-    /// Every type name a compiled file declares, read from the syntax tree
-    /// rather than from raw text. A regex over file text counts a name inside a
-    /// comment or a string literal, so a citation could satisfy itself.
-    /// </summary>
-    private static HashSet<string> CitableTypeNames()
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<
+        (string Path, long Ticks, long Length), (string[] Types, (int Line, string Text)[] Comments)>
+        ParsedCSharpCache = new();
+
+    private static (string[] Types, (int Line, string Text)[] Comments) ParseCSharpFile(string path)
     {
-        var declared = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var path in CompiledFiles())
+        var info = new FileInfo(path);
+        var key = (info.FullName, info.LastWriteTimeUtc.Ticks, info.Length);
+        return ParsedCSharpCache.GetOrAdd(key, static k =>
         {
-            var root = CSharpSyntaxTree.ParseText(File.ReadAllText(path)).GetRoot();
-            foreach (var node in root.DescendantNodes().OfType<BaseTypeDeclarationSyntax>())
-            {
-                declared.Add(node.Identifier.ValueText);
-            }
-        }
-
-        return declared;
-    }
-
-    private static IEnumerable<(string Path, int Line, string Text)> CommentsInSource()
-    {
-        foreach (var path in CommentBearingFiles())
-        {
-            var text = File.ReadAllText(path);
-            if (Path.GetExtension(path) is not ".cs")
-            {
-                // A .trulic module and a project file both carry citations, and
-                // neither parses as C#. Every line is a candidate, and the
-                // citation regex selects, exactly as it does for Markdown.
-                var lines = text.Replace("\r\n", "\n").Split('\n');
-                for (var i = 0; i < lines.Length; i++)
-                {
-                    yield return (path, i + 1, lines[i]);
-                }
-
-                continue;
-            }
-
-            var root = CSharpSyntaxTree.ParseText(text).GetRoot();
-
+            var root = CSharpSyntaxTree.ParseText(File.ReadAllText(k.Path)).GetRoot();
+            var types = root.DescendantNodes()
+                .OfType<BaseTypeDeclarationSyntax>()
+                .Select(node => node.Identifier.ValueText)
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+            var comments = new List<(int Line, string Text)>();
             foreach (var trivia in root.DescendantTrivia())
             {
                 if (!trivia.IsKind(SyntaxKind.SingleLineCommentTrivia)
@@ -1478,9 +1454,57 @@ public class CitationIntegrityTests
                 var lines = trivia.ToFullString().Replace("\r\n", "\n").Split('\n');
                 for (var offset = 0; offset < lines.Length; offset++)
                 {
-                    yield return (path, first + offset + 1, lines[offset]);
+                    comments.Add((first + offset + 1, lines[offset]));
                 }
             }
+            return (types, comments.ToArray());
+        });
+    }
+
+    /// <summary>
+    /// Every type name a compiled file declares, read from the syntax tree
+    /// rather than from raw text. A regex over file text counts a name inside a
+    /// comment or a string literal, so a citation could satisfy itself.
+    /// </summary>
+    private static HashSet<string> CitableTypeNames()
+    {
+        var files = CompiledFiles().ToArray();
+        var perFile = new string[files.Length][];
+        Parallel.For(0, files.Length, i => perFile[i] = ParseCSharpFile(files[i]).Types);
+        var declared = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var types in perFile)
+            foreach (var name in types)
+                declared.Add(name);
+        return declared;
+    }
+
+    private static IEnumerable<(string Path, int Line, string Text)> CommentsInSource()
+    {
+        var files = CommentBearingFiles().ToArray();
+        var perFile = new (int Line, string Text)[files.Length][];
+        Parallel.For(0, files.Length, i =>
+        {
+            var path = files[i];
+            if (Path.GetExtension(path) is not ".cs")
+            {
+                // A .trulic module and a project file both carry citations, and
+                // neither parses as C#. Every line is a candidate, and the
+                // citation regex selects, exactly as it does for Markdown.
+                var lines = File.ReadAllText(path).Replace("\r\n", "\n").Split('\n');
+                var numbered = new (int Line, string Text)[lines.Length];
+                for (var j = 0; j < lines.Length; j++)
+                    numbered[j] = (j + 1, lines[j]);
+                perFile[i] = numbered;
+                return;
+            }
+            perFile[i] = ParseCSharpFile(path).Comments;
+        });
+
+        for (var i = 0; i < files.Length; i++)
+        {
+            var path = files[i];
+            foreach (var (line, text) in perFile[i])
+                yield return (path, line, text);
         }
     }
 }

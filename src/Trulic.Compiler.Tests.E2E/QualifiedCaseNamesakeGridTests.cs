@@ -150,12 +150,46 @@ public class QualifiedCaseNamesakeGridTests
             - Qualifiers.Length * Namesakes.Length * (Positions.Length - BarePositions.Length),
             Cells().Count());
 
-    [Theory]
-    [MemberData(nameof(SampledCells))]
-    public void EveryCell_HasItsOutcome(string qualifier, string namesake, string position, string import)
+    internal static void EveryCell_HasItsOutcome(string qualifier, string namesake, string position, string import)
     {
         var app = App(qualifier, namesake, position, import);
         Assert.Equal(Expected(app, namesake, position, import), Outcome(app));
+    }
+
+    [GridPart]
+    public sealed class EveryCell_HasItsOutcome_Part0
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(QualifiedCaseNamesakeGridTests.SampledCells(), 0);
+        [Theory, MemberData(nameof(Cells))]
+        public void EveryCell_HasItsOutcome(string qualifier, string namesake, string position, string import) =>
+            QualifiedCaseNamesakeGridTests.EveryCell_HasItsOutcome(qualifier, namesake, position, import);
+    }
+
+    [GridPart]
+    public sealed class EveryCell_HasItsOutcome_Part1
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(QualifiedCaseNamesakeGridTests.SampledCells(), 1);
+        [Theory, MemberData(nameof(Cells))]
+        public void EveryCell_HasItsOutcome(string qualifier, string namesake, string position, string import) =>
+            QualifiedCaseNamesakeGridTests.EveryCell_HasItsOutcome(qualifier, namesake, position, import);
+    }
+
+    [GridPart]
+    public sealed class EveryCell_HasItsOutcome_Part2
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(QualifiedCaseNamesakeGridTests.SampledCells(), 2);
+        [Theory, MemberData(nameof(Cells))]
+        public void EveryCell_HasItsOutcome(string qualifier, string namesake, string position, string import) =>
+            QualifiedCaseNamesakeGridTests.EveryCell_HasItsOutcome(qualifier, namesake, position, import);
+    }
+
+    [GridPart]
+    public sealed class EveryCell_HasItsOutcome_Part3
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(QualifiedCaseNamesakeGridTests.SampledCells(), 3);
+        [Theory, MemberData(nameof(Cells))]
+        public void EveryCell_HasItsOutcome(string qualifier, string namesake, string position, string import) =>
+            QualifiedCaseNamesakeGridTests.EveryCell_HasItsOutcome(qualifier, namesake, position, import);
     }
 
     /// <summary>
@@ -536,11 +570,8 @@ public class QualifiedCaseNamesakeGridTests
         if (errors.Count > 0)
             return "refused " + string.Join(" ", errors);
         var emitted = CodeGenPipeline.EmitProject(analysis.Modules, ["Lib.trulic", "Mid.trulic", "App.trulic"], config: null).ToList();
-        var compilation = CSharpCompilation.Create(
-            "QualifiedCaseNamesake_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         var host = compilation.GetDiagnostics()
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
             .Select(d => d.Id)

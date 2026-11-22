@@ -26,6 +26,7 @@ namespace Trulic.Verification;
 /// </summary>
 public static class DeadOutcomeRule
 {
+    private static readonly IReadOnlySet<OutcomeKey> EmptyOutcomes = new HashSet<OutcomeKey>(0);
     /// <summary>One reported dead outcome.</summary>
     /// <param name="ModuleIndex">Index of the module in the run's module list.</param>
     /// <param name="Function">The function, as written (pre-normalization), so its locations are the source's.</param>
@@ -90,7 +91,7 @@ public static class DeadOutcomeRule
         var externTaint = ExternTaintAnalyzer.Analyze(modules);
         var calleeEmits = UfcsRewriter.BuildCalleeEmits(modules);
         var moduleLookup = UfcsRewriter.BuildModuleLookup(modules);
-        var work = new List<(int Module, FunctionDecl Written, FunctionDecl Normalized, ModuleDecl NormalizedModule, ModuleAnalysis Analysis, object Gate, TransitionOutcomeFunctions.Projection? Transition)>();
+        var work = new List<(int Module, FunctionDecl Written, FunctionDecl Normalized, ModuleDecl NormalizedModule, ModuleAnalysis Analysis, TransitionOutcomeFunctions.Projection? Transition)>();
         for (var i = 0; i < modules.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -109,7 +110,6 @@ public static class DeadOutcomeRule
                 normalized = UfcsRewriter.RewriteModule(normalized, allModules: scope, moduleLookup: lookup, calleeEmits: calleeEmits);
             }
             var analysis = ModuleAnalysis.Build(normalized, modules);
-            var gate = new object();
             // A finding names its function by name, so a name the module
             // declares twice (a module mid-edit) names neither, and both are
             // left out.
@@ -119,41 +119,40 @@ public static class DeadOutcomeRule
                 .ToDictionary(g => g.Key, g => g.Single(), StringComparer.Ordinal);
             foreach (var fn in CheckOwners.Functions(normalized))
                 if (fn.Body is not null && written.TryGetValue(CheckOwners.Target(normalized, fn), out var original))
-                    work.Add((i, original, fn, normalized, analysis, gate, null));
+                    work.Add((i, original, fn, normalized, analysis, null));
             var transitionSources = TransitionOutcomeFunctions.Build(modules[i], ModuleAnalysis.Build(modules[i], modules), moduleLookup)
                 .GroupBy(p => p.Owner.Target, StringComparer.Ordinal).Where(g => g.Count() == 1)
                 .ToDictionary(g => g.Key, g => g.Single(), StringComparer.Ordinal);
             foreach (var projection in projections)
                 if (AskedOwner(projection.Owner) && transitionSources.TryGetValue(projection.Owner.Target, out var original))
-                    work.Add((i, original.Function, normalized.Declarations.OfType<FunctionDecl>().Single(f => f.Name == projection.Function.Name), normalized, analysis, gate, original));
+                    work.Add((i, original.Function, normalized.Declarations.OfType<FunctionDecl>().Single(f => f.Name == projection.Function.Name), normalized, analysis, original));
         }
 
         var answers = new IReadOnlyList<OutcomeReachability.DeadOutcome>[work.Count];
         var losses = new string?[work.Count];
         SmtWorkScheduler.For(work.Count, maxParallelSmt, w =>
         {
-            var (module, _, fn, normalized, analysis, gate, transition) = work[w];
+            var (module, _, fn, normalized, analysis, transition) = work[w];
             var target = CheckOwners.Target(modules[module], fn);
             var known = reachable?.GetValueOrDefault(target) ?? new HashSet<OutcomeKey>();
-            lock (gate)
+            IReadOnlyList<OutcomeReachability.DeadOutcome> answer;
+            try
             {
-                IReadOnlyList<OutcomeReachability.DeadOutcome> answer;
-                try
-                {
-                    answer = OutcomeReachability.DeadIn(fn, normalized, analysis, externTaint,
-                        transition is null ? known : new HashSet<OutcomeKey>());
-                }
-                catch (EncoderResourceException exception)
-                {
-                    answers[w] = [];
-                    losses[w] = exception.Message;
-                    return;
-                }
-                answers[w] = transition is null ? answer : answer
-                    .Where(d => transition.Map(d.Key) is { } key && !known.Contains(key))
-                    .Select(d => d with { Key = transition.Map(d.Key)!.Value,
-                        Parent = d.Parent is { } parent ? transition.Map(parent) : null }).ToList();
+                answer = transition is null
+                    ? OutcomeReachability.DeadIn(fn, normalized, analysis, externTaint, known)
+                    : OutcomeReachability.DeadIn(fn, normalized, analysis, externTaint, EmptyOutcomes,
+                        key => transition.Map(key) is not { } mapped || known.Contains(mapped));
             }
+            catch (EncoderResourceException exception)
+            {
+                answers[w] = [];
+                losses[w] = exception.Message;
+                return;
+            }
+            answers[w] = transition is null ? answer : answer
+                .Where(d => transition.Map(d.Key) is { } key && !known.Contains(key))
+                .Select(d => d with { Key = transition.Map(d.Key)!.Value,
+                    Parent = d.Parent is { } parent ? transition.Map(parent) : null }).ToList();
         }, cancellationToken);
 
         var dead = new Dictionary<string, IReadOnlySet<OutcomeKey>>(StringComparer.Ordinal);
@@ -161,7 +160,7 @@ public static class DeadOutcomeRule
         for (var w = 0; w < work.Count; w++)
         {
             if (answers[w].Count == 0) continue;
-            var (module, written, normalized, _, analysis, _, transition) = work[w];
+            var (module, written, normalized, _, analysis, transition) = work[w];
             var keys = answers[w].Select(d => d.Key).ToHashSet();
             dead[CheckOwners.Target(modules[module], written)] = keys;
             var sites = DecisionSites.Of(written);

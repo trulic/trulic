@@ -223,12 +223,8 @@ public sealed class BytesReceiverGridTests
             analysis.Diagnostics, d => d.Code == DiagnosticCodes.BytesMemberReceiver);
 
         var emitted = CSharpEmitter.Emit(module).ToList();
-        var compilation = CSharpCompilation.Create(
-            "BytesSilence_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(
-                Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         using var peStream = new MemoryStream();
         RoslynCompilationAssert.EmitOrFail(compilation, peStream, emitted,
             $"A `{receiver}` receiver's `{member}` emitted C# that does not compile");
@@ -1453,12 +1449,8 @@ public sealed class BytesReceiverGridTests
     private static List<string> HostFailures(Trulic.Compiler.Ast.ModuleDecl module)
     {
         var emitted = CSharpEmitter.Emit(module).ToList();
-        var compilation = CSharpCompilation.Create(
-            "BytesGrid_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(
-                Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         using var peStream = new MemoryStream();
         return compilation.Emit(peStream).Diagnostics
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
@@ -1471,12 +1463,8 @@ public sealed class BytesReceiverGridTests
     private static bool Compiles(Trulic.Compiler.Ast.ModuleDecl module)
     {
         var emitted = CSharpEmitter.Emit(module).ToList();
-        var compilation = CSharpCompilation.Create(
-            "BytesGrid_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(
-                Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         using var peStream = new MemoryStream();
         return compilation.Emit(peStream).Success;
     }
@@ -1484,12 +1472,8 @@ public sealed class BytesReceiverGridTests
     private static void CompileOrFail(Trulic.Compiler.Ast.ModuleDecl module, string because)
     {
         var emitted = CSharpEmitter.Emit(module).ToList();
-        var compilation = CSharpCompilation.Create(
-            "BytesGrid_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(
-                Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         using var peStream = new MemoryStream();
         RoslynCompilationAssert.EmitOrFail(compilation, peStream, emitted, because);
     }

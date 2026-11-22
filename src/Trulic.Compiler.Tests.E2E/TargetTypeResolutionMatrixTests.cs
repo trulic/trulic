@@ -789,18 +789,24 @@ public class TargetTypeResolutionMatrixTests
     [Fact]
     public void EveryCell_MatchesItsRecordedVerdict()
     {
-        var report = new StringBuilder();
-        foreach (var cell in Matrix().Where(c => c.Verdict != Verdict.NotApplicable))
+        var cells = Matrix().Where(c => c.Verdict != Verdict.NotApplicable).ToArray();
+        var lines = new string?[cells.Length];
+        Parallel.For(0, cells.Length, i =>
         {
+            var cell = cells[i];
             var fired = Fires(cell.Foreign!);
             var expected = cell.Verdict is Verdict.Resolves or Verdict.ResolvesButLegalTwinIsBroken;
             if (fired != expected)
             {
-                report.AppendLine(
+                lines[i] =
                     $"{cell.Position} × {cell.TypeShape} × {cell.Visibility}: recorded {cell.Verdict} " +
-                    $"({cell.Reason}) but TRULIC2099 {(fired ? "FIRED" : "did not fire")}.");
+                    $"({cell.Reason}) but TRULIC2099 {(fired ? "FIRED" : "did not fire")}.";
             }
-        }
+        });
+
+        var report = new StringBuilder();
+        foreach (var line in lines)
+            if (line is not null) report.AppendLine(line);
 
         Assert.True(report.Length == 0,
             "Target-type resolution drifted from its recorded verdicts:\n" + report +
@@ -814,40 +820,52 @@ public class TargetTypeResolutionMatrixTests
         // The over-fire half: a resolving cell must not fire on the legal
         // spelling, and its emitted C# must build — otherwise the refusal is
         // not replacing a host error but adding noise to a broken construct.
-        var report = new StringBuilder();
-        foreach (var cell in Matrix().Where(c => c.Verdict == Verdict.ResolvesButLegalTwinIsBroken))
+        var all = Matrix().ToList();
+        var broken = all.Where(c => c.Verdict == Verdict.ResolvesButLegalTwinIsBroken).ToArray();
+        var brokenLines = new string?[broken.Length];
+        Parallel.For(0, broken.Length, i =>
         {
+            var cell = broken[i];
             // Turnstile: a baselined cell must STILL be broken. When its issue
             // is fixed this fails, and the cell is promoted to Resolves.
             var (nowOk, _) = Compiles(cell.Legal!);
             if (nowOk)
             {
-                report.AppendLine(
+                brokenLines[i] =
                     $"{cell.Position} × {cell.TypeShape} × {cell.Visibility}: baselined as broken " +
                     $"({cell.Reason}) but its legal twin now COMPILES — promote the cell to Resolves " +
-                    "and close the linked issue.");
+                    "and close the linked issue.";
             }
-        }
+        });
 
-        foreach (var cell in Matrix().Where(c => c.Verdict is Verdict.Resolves or Verdict.Declines))
+        var live = all.Where(c => c.Verdict is Verdict.Resolves or Verdict.Declines).ToArray();
+        var liveLines = new string?[live.Length];
+        Parallel.For(0, live.Length, i =>
         {
+            var cell = live[i];
             if (Fires(cell.Legal!))
             {
-                report.AppendLine(
+                liveLines[i] =
                     $"{cell.Position} × {cell.TypeShape} × {cell.Visibility}: OVER-FIRE — " +
-                    "TRULIC2099 fired on the legal same-union spelling.");
-                continue;
+                    "TRULIC2099 fired on the legal same-union spelling.";
+                return;
             }
 
             var (ok, detail) = Compiles(cell.Legal!);
             if (!ok)
             {
-                report.AppendLine(
+                liveLines[i] =
                     $"{cell.Position} × {cell.TypeShape} × {cell.Visibility}: the legal twin does not " +
                     $"compile ({detail}) — baseline it against a filed issue rather than treating this " +
-                    "cell as covered.");
+                    "cell as covered.";
             }
-        }
+        });
+
+        var report = new StringBuilder();
+        foreach (var line in brokenLines)
+            if (line is not null) report.AppendLine(line);
+        foreach (var line in liveLines)
+            if (line is not null) report.AppendLine(line);
 
         Assert.True(report.Length == 0, report.ToString());
     }
@@ -921,11 +939,8 @@ public class TargetTypeResolutionMatrixTests
 
         var emitted = CodeGenPipeline.EmitProject(
             modules, sources.Select(s => s.Name).ToList(), config: null).ToList();
-        var compilation = CSharpCompilation.Create(
-            "TargetMatrix_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         var errors = compilation.GetDiagnostics()
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
             .Select(d => d.Id)

@@ -622,16 +622,14 @@ public sealed class EntryFieldRuleGridTests
     private static bool RunOf(IReadOnlyList<Trulic.Compiler.Ast.ModuleDecl> modules, string name)
     {
         var emitted = modules.SelectMany(module => CSharpEmitter.Emit(module, modules)).ToList();
-        var compilation = CSharpCompilation.Create(
-            "EntryField_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         using var pe = new MemoryStream();
         RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, $"Probe.{name} does not compile");
-        return (bool)Assembly.Load(pe.ToArray())
-            .GetType($"Probe.{name}.{name}Functions")!
-            .GetMethod("Run", BindingFlags.Public | BindingFlags.Static)!
-            .Invoke(null, [])!;
+        return RoslynReferences.RunInCollectible(pe, assembly =>
+            (bool)assembly
+                .GetType($"Probe.{name}.{name}Functions")!
+                .GetMethod("Run", BindingFlags.Public | BindingFlags.Static)!
+                .Invoke(null, [])!);
     }
 }

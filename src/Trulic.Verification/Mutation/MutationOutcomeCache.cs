@@ -105,6 +105,28 @@ internal sealed class MutationOutcomeCache
         IEnumerable<(string TargetFunction, string EntryName)> selected)
     {
         var (hashes, specified) = LogicHasher.ComputeTargetAndSpecifiedHashes(substituted);
+        return FormatKey(hashes, specified, targetFqn, selected);
+    }
+
+    /// <summary>As <see cref="Key(IReadOnlyList{ModuleDecl}, string, IEnumerable{ValueTuple{string, string}})"/>,
+    /// reusing precomputed baseline hashes for unchanged modules.</summary>
+    public string? Key(
+        LogicHasher.BaselineHashState baseline,
+        int moduleIndex,
+        ModuleDecl replacement,
+        string targetFqn,
+        IEnumerable<(string TargetFunction, string EntryName)> selected)
+    {
+        var (hashes, specified) = baseline.ComputeForSubstituted(moduleIndex, replacement);
+        return FormatKey(hashes, specified, targetFqn, selected);
+    }
+
+    private string? FormatKey(
+        IReadOnlyDictionary<string, ulong> hashes,
+        IReadOnlyDictionary<string, ulong> specified,
+        string targetFqn,
+        IEnumerable<(string TargetFunction, string EntryName)> selected)
+    {
         if (!hashes.TryGetValue(targetFqn, out var target)) return null;
         var key = new StringBuilder(_environment);
         key.Append(targetFqn).Append('=').Append(target).Append('\0');

@@ -238,7 +238,7 @@ public sealed class MutationRunnerProgressTests : IDisposable
         var clock = new LookupClock();
         using var runner = new MutationRunner(timestamp: clock.Read);
 
-        var report = runner.Run(baseline, new MutationRunOptions { CacheRoot = _tempDir, Progress = clock });
+        var report = runner.Run(baseline, new MutationRunOptions { CacheRoot = _tempDir, MaxDegreeOfParallelism = 1, Progress = clock });
 
         // Every variant assessed after the lookup read the clock twice there,
         // one step apart; a variant decided while preparing never reached it.

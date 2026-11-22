@@ -698,11 +698,7 @@ public class CodeGenExecutionTests
             csharpSources.Select((source, index) =>
                 CSharpSyntaxTree.ParseText(source, path: $"Impl{index}.cs")));
 
-        var compilation = CSharpCompilation.Create(
-            "TrulicExecTest_" + Guid.NewGuid().ToString("N"),
-            syntaxTrees,
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(syntaxTrees);
 
         using var peStream = new MemoryStream();
         RoslynCompilationAssert.EmitOrFail(compilation, peStream, emitted, "Emit failed");
@@ -1358,11 +1354,7 @@ public class CodeGenExecutionTests
             .Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName))
             .ToList();
 
-        var compilation = CSharpCompilation.Create(
-            "TrulicExecTest_" + Guid.NewGuid().ToString("N"),
-            syntaxTrees,
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(syntaxTrees);
 
         using var peStream = new MemoryStream();
         RoslynCompilationAssert.EmitOrFail(compilation, peStream, emitted, "Emit failed");

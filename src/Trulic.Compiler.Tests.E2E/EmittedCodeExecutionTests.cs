@@ -698,11 +698,8 @@ public class EmittedCodeExecutionTests
         var emitted = CSharpEmitter.Emit(module).ToList();
         Assert.NotEmpty(emitted);
 
-        var compilation = CSharpCompilation.Create(
-            "ExecAssembly_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
 
         using var peStream = new MemoryStream();
         var emitResult = compilation.Emit(peStream);
@@ -2022,11 +2019,8 @@ public class EmittedCodeExecutionTests
 
     private static Assembly CompileEmitted(IReadOnlyList<(string HintName, string SourceText)> emitted)
     {
-        var compilation = CSharpCompilation.Create(
-            "ExecAssembly_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
 
         using var peStream = new MemoryStream();
         var emitResult = compilation.Emit(peStream);

@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Analysis.Binding;
 
@@ -204,8 +206,7 @@ internal sealed class ModuleAnalysis
     private void AdoptBoundTypes(IReadOnlyCollection<BoundType> boundTypes)
     {
         foreach (var bound in boundTypes)
-            if (!_boundTypes.ContainsKey(bound.Type))
-                _boundTypes[bound.Type] = bound;
+            _boundTypes.TryAdd(bound.Type, bound);
     }
 
     /// <summary>The modules this analysis was built over, in order.</summary>
@@ -248,7 +249,13 @@ internal sealed class ModuleAnalysis
     /// typer's rejection slot and the type checker's name clashes
     /// (TRULIC2003).</summary>
     internal HashSet<string> BareFunctionNames =>
-        _bareFunctionNames ??= InlineRejectionClash.BareFunctionNames(_module, VisibleModules.ToList());
+        Volatile.Read(ref _bareFunctionNames) ?? InitializeBareFunctionNames();
+
+    private HashSet<string> InitializeBareFunctionNames()
+    {
+        var built = InlineRejectionClash.BareFunctionNames(_module, VisibleModules.ToList());
+        return Interlocked.CompareExchange(ref _bareFunctionNames, built, null) ?? built;
+    }
 
     private VariantDomainIndex? _rejectionDomains;
 
@@ -256,7 +263,13 @@ internal sealed class ModuleAnalysis
     /// alias's inline rejections included: the scope a <c>rejects</c> clause
     /// resolves in (#751).</summary>
     internal VariantDomainIndex RejectionDomains =>
-        _rejectionDomains ??= VariantDomains.BuildIndex(_module, _moduleLookup.Values.ToList(), _moduleLookup);
+        Volatile.Read(ref _rejectionDomains) ?? InitializeRejectionDomains();
+
+    private VariantDomainIndex InitializeRejectionDomains()
+    {
+        var built = VariantDomains.BuildIndex(_module, _moduleLookup.Values.ToList(), _moduleLookup);
+        return Interlocked.CompareExchange(ref _rejectionDomains, built, null) ?? built;
+    }
 
     /// <summary>Every module this analysis sees, by name.</summary>
     internal IReadOnlyDictionary<string, ModuleDecl> ModuleLookup => _moduleLookup;
@@ -289,16 +302,25 @@ internal sealed class ModuleAnalysis
     private readonly IReadOnlyDictionary<string, ModuleDecl> _moduleLookup;
     private ImportBindings? _importBindings;
 
-    private RejectionScope? _rejectionScope;
-
     /// <summary>The scope this module resolves a written rejection owner in:
     /// its domains and the module prefixes it binds, as a pair
     /// (<see cref="RejectionHeads"/>).</summary>
-    internal RejectionScope RejectionScope =>
-        _rejectionScope ??= new RejectionScope(RejectionDomains, _importBindings ??= ImportBindings.For(_module, _moduleLookup));
+    internal RejectionScope RejectionScope
+    {
+        get
+        {
+            var bindings = Volatile.Read(ref _importBindings);
+            if (bindings is null)
+            {
+                var builtBindings = ImportBindings.For(_module, _moduleLookup);
+                bindings = Interlocked.CompareExchange(ref _importBindings, builtBindings, null) ?? builtBindings;
+            }
+            return new RejectionScope(RejectionDomains, bindings);
+        }
+    }
     private readonly IReadOnlyDictionary<TypeRef, ModuleDecl> _typeScopes;
     private readonly IReadOnlyDictionary<TypeRef, BoundTypeIdentity.TypeParameter> _typeParameters;
-    private readonly Dictionary<TypeRef, BoundType> _boundTypes =
+    private readonly ConcurrentDictionary<TypeRef, BoundType> _boundTypes =
         new(TypeRefReferenceComparer.Instance);
     public IReadOnlyDictionary<string, FunctionDecl> FunctionsByName { get; }
     public IReadOnlyDictionary<string, TypeAliasDecl> AliasesByName { get; }
@@ -1940,7 +1962,7 @@ internal sealed class ModuleAnalysis
             .Variant(parts[1]);
     }
 
-    private readonly Dictionary<AstNode, BoundType> _foldSlots = new(RejectionSites.ReferenceComparer<AstNode>.Instance);
+    private readonly ConcurrentDictionary<AstNode, BoundType> _foldSlots = new(RejectionSites.ReferenceComparer<AstNode>.Instance);
 
     /// <summary>
     /// Records the slot a <c>fold</c> accumulates at because the slot owner
@@ -1955,18 +1977,18 @@ internal sealed class ModuleAnalysis
     /// the fold accumulates at its seed's own type.</summary>
     internal BoundType? FoldSlotOf(AstNode fold) => _foldSlots.TryGetValue(fold, out var slot) ? slot : null;
 
-    private readonly HashSet<AstNode> _foldStepItems = new(RejectionSites.ReferenceComparer<AstNode>.Instance);
+    private readonly ConcurrentDictionary<AstNode, byte> _foldStepItems = new(RejectionSites.ReferenceComparer<AstNode>.Instance);
 
     /// <summary>
     /// Records an item a fold's step adds to its accumulator where the slot
     /// owner judges it at the slot's element (<c>NumericNarrowingAnalyzer</c>),
     /// so the call owner does not judge it again (#1241).
     /// </summary>
-    internal void PublishFoldStepItem(AstNode item) => _foldStepItems.Add(item);
+    internal void PublishFoldStepItem(AstNode item) => _foldStepItems[item] = 0;
 
     /// <summary>Whether <see cref="PublishFoldStepItem"/> recorded
     /// <paramref name="item"/>.</summary>
-    internal bool IsFoldStepItem(AstNode item) => _foldStepItems.Contains(item);
+    internal bool IsFoldStepItem(AstNode item) => _foldStepItems.ContainsKey(item);
 
     /// <summary>
     /// The type parameters of the generic union that <paramref name="union"/>
@@ -2152,7 +2174,8 @@ internal sealed class ModuleAnalysis
     /// </summary>
     internal ModuleDecl? ForeignCheckOwner(AstNode node)
     {
-        if (_foreignCheckNodes is null)
+        var map = Volatile.Read(ref _foreignCheckNodes);
+        if (map is null)
         {
             var nodes = new Dictionary<AstNode, ModuleDecl>(NodeIdentity.Instance);
             void Collect(AstNode at, ModuleDecl owner)
@@ -2180,9 +2203,9 @@ internal sealed class ModuleAnalysis
                         Collect(check.Condition, module);
                 }
             }
-            _foreignCheckNodes = nodes;
+            map = Interlocked.CompareExchange(ref _foreignCheckNodes, nodes, null) ?? nodes;
         }
-        return _foreignCheckNodes.TryGetValue(node, out var found) ? found : null;
+        return map.TryGetValue(node, out var found) ? found : null;
     }
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<ModuleDecl, ModuleAnalysis> _foreignAnalyses =
@@ -2283,8 +2306,12 @@ internal sealed class ModuleAnalysis
     internal (VariantDomain Owner, string Kind)? RerootedKind(RejectionHandling handling, AstNode pattern) =>
         RejectionSites.RerootedKind(handling, pattern, _moduleLookup);
 
-    internal VariantDomains.InjectionScope VariantInjectionScope() =>
-        _variantInjectionScope ??= VariantDomains.InjectionScope.Build([.. _moduleLookup.Values]);
+    internal VariantDomains.InjectionScope VariantInjectionScope()
+    {
+        if (Volatile.Read(ref _variantInjectionScope) is { } cached) return cached;
+        var built = VariantDomains.InjectionScope.Build([.. _moduleLookup.Values]);
+        return Interlocked.CompareExchange(ref _variantInjectionScope, built, null) ?? built;
+    }
 
     private VariantDomains.InjectionScope? _variantInjectionScope;
 
@@ -2733,29 +2760,27 @@ internal sealed class ModuleAnalysis
     /// </summary>
     private Dictionary<(string Type, string Field), TypeRef> FieldTypesByIdentity()
     {
+        if (Volatile.Read(ref _fieldTypesByIdentity) is { } built)
+            return built;
+        var index = new Dictionary<(string Type, string Field), TypeRef>();
+        foreach (var module in VisibleModules.Concat(BuiltOver))
         {
-            if (_fieldTypesByIdentity is { } built)
-                return built;
-            var index = new Dictionary<(string Type, string Field), TypeRef>();
-            foreach (var module in VisibleModules.Concat(BuiltOver))
+            foreach (var declaration in module.Declarations)
             {
-                foreach (var declaration in module.Declarations)
+                var (name, fields) = declaration switch
                 {
-                    var (name, fields) = declaration switch
-                    {
-                        ShapeDecl shape => (shape.Name, shape.Fields),
-                        EntityDecl entity => (entity.Name, entity.Fields),
-                        _ => ((string?)null, (IReadOnlyList<FieldDecl>?)null),
-                    };
-                    if (name is null || fields is null)
-                        continue;
-                    foreach (var member in fields)
-                        if (!index.ContainsKey((QualifiedTypeName(module.Name, name), member.Name)))
-                            index[(QualifiedTypeName(module.Name, name), member.Name)] = member.Type;
-                }
+                    ShapeDecl shape => (shape.Name, shape.Fields),
+                    EntityDecl entity => (entity.Name, entity.Fields),
+                    _ => ((string?)null, (IReadOnlyList<FieldDecl>?)null),
+                };
+                if (name is null || fields is null)
+                    continue;
+                foreach (var member in fields)
+                    if (!index.ContainsKey((QualifiedTypeName(module.Name, name), member.Name)))
+                        index[(QualifiedTypeName(module.Name, name), member.Name)] = member.Type;
             }
-            return _fieldTypesByIdentity = index;
         }
+        return Interlocked.CompareExchange(ref _fieldTypesByIdentity, index, null) ?? index;
     }
 
     private string? FieldOwnerKey(string name)
@@ -2767,7 +2792,7 @@ internal sealed class ModuleAnalysis
     }
 
     private Dictionary<(string Type, string Field), TypeRef>? _fieldTypesByIdentity;
-    private readonly Dictionary<(TypeRef Type, bool ThroughAliases), string?> _typeNamesHere = new();
+    private readonly ConcurrentDictionary<(TypeRef Type, bool ThroughAliases), string?> _typeNamesHere = new();
 
     private static string QualifiedTypeName(string module, string name) => $"{module}.{name}";
 
@@ -3665,7 +3690,7 @@ internal sealed class ModuleAnalysis
         return false;
     }
 
-    private readonly Dictionary<string, BoundType?> _typesByName = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, BoundType?> _typesByName = new(StringComparer.Ordinal);
 
     /// <summary>
     /// The type a name read here binds to (Codex round 3 on #1286): the type

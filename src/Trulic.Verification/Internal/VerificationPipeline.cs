@@ -303,7 +303,8 @@ internal static class VerificationPipeline
             IReadOnlyList<(string HintName, string SourceText)> sources,
             MetadataReference[] references,
             CancellationToken cancellationToken,
-            IReadOnlySet<string>? purityScopeHintNames = null)
+            IReadOnlySet<string>? purityScopeHintNames = null,
+            bool concurrentBuild = true)
     {
         if (sources.Count == 0)
             return (null, null, Array.Empty<CompilerDiagnostic>());
@@ -314,7 +315,18 @@ internal static class VerificationPipeline
             .ToArray();
 
         var compilation = CreateCompilation(syntaxTrees, references);
+        if (!concurrentBuild || syntaxTrees.Length < 16)
+            compilation = compilation.WithOptions(compilation.Options.WithConcurrentBuild(false));
+        return EmitAndLoad(compilation, syntaxTrees, cancellationToken, purityScopeHintNames);
+    }
 
+    internal static (Assembly? Assembly, AssemblyLoadContext? LoadContext, IReadOnlyList<CompilerDiagnostic> Diagnostics)
+        EmitAndLoad(
+            CSharpCompilation compilation,
+            IEnumerable<SyntaxTree> syntaxTrees,
+            CancellationToken cancellationToken,
+            IReadOnlySet<string>? purityScopeHintNames = null)
+    {
         var diagnostics = new List<CompilerDiagnostic>();
 
         // ADR-0005 purity gate — runs over the host-authored extern impl trees

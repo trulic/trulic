@@ -376,9 +376,7 @@ public sealed partial class PatternPositionGridTests : IDisposable
         Assert.Equal(73 + 8, ForeignBareCells().Count);
     }
 
-    [Theory]
-    [MemberData(nameof(RefusedCells))]
-    public void AQualifiedNameThatIsNoVariant_IsRefused(string positionName, string kindName, string spelling)
+    internal static void AQualifiedNameThatIsNoVariant_IsRefused(string positionName, string kindName, string spelling)
     {
         var (position, kind) = Cell(positionName, kindName);
         var (source, subject) = Program(position, kind, spelling, verify: null);
@@ -401,9 +399,7 @@ public sealed partial class PatternPositionGridTests : IDisposable
     /// position holds. Both read the <c>Some(…)</c> payload of an
     /// <c>Option</c> subject through its type argument.
     /// </summary>
-    [Theory]
-    [MemberData(nameof(RefusedVariantDomainCells))]
-    public void AForeignVariantOrAValueOverAVariantDomain_IsRefused(
+    internal static void AForeignVariantOrAValueOverAVariantDomain_IsRefused(
         string positionName, string kindName, string spelling)
     {
         var (position, kind) = Cell(positionName, kindName);
@@ -447,9 +443,8 @@ public sealed partial class PatternPositionGridTests : IDisposable
         Assert.NotEmpty(HostRefusals(modules));
     }
 
-    [Theory]
-    [MemberData(nameof(CleanCells))]
-    public void APatternOfThePositionsOwnType_CompilesAndRuns(string positionName, string kindName, string spelling)
+    internal static void APatternOfThePositionsOwnType_CompilesAndRuns(
+        string root, string positionName, string kindName, string spelling)
     {
         var (position, kind) = Cell(positionName, kindName);
         var (matching, other) = kind.Takes == Takes.Literal
@@ -460,10 +455,10 @@ public sealed partial class PatternPositionGridTests : IDisposable
             + $"({InputOf(position, kind, other)}) == 0";
         var (source, _) = Program(position, kind, spelling, verify);
 
-        File.WriteAllText(Path.Combine(_root, "Lib.trulic"), Lib.ReplaceLineEndings("\n"));
-        File.WriteAllText(Path.Combine(_root, "App.trulic"), source.ReplaceLineEndings("\n"));
+        File.WriteAllText(Path.Combine(root, "Lib.trulic"), Lib.ReplaceLineEndings("\n"));
+        File.WriteAllText(Path.Combine(root, "App.trulic"), source.ReplaceLineEndings("\n"));
         using var telemetry = CompilationTelemetry.Begin("PatternPosition.verify");
-        var run = VerifyRunner.Run(_root);
+        var run = VerifyRunner.Run(root);
 
         Assert.True(run.Diagnostics.Count == 0,
             string.Join("\n", run.Diagnostics.Select(d => $"{d.Code} {d.Message}")));
@@ -495,9 +490,8 @@ public sealed partial class PatternPositionGridTests : IDisposable
     /// A lowercase name at a payload position binds (#1241, D16), so the arm
     /// matches both values; a third row takes the fallback.
     /// </summary>
-    [Theory]
-    [MemberData(nameof(BindingCells))]
-    public void ABareNameThePositionDoesNotDeclare_Binds(string positionName, string kindName, string spelling)
+    internal static void ABareNameThePositionDoesNotDeclare_Binds(
+        string root, string positionName, string kindName, string spelling)
     {
         var (position, kind) = Cell(positionName, kindName);
         var (matching, other) = kind.Takes == Takes.Literal
@@ -513,10 +507,10 @@ public sealed partial class PatternPositionGridTests : IDisposable
             verify += $"\n    ({(kind.Intrinsic && OverAnOption(position) ? "[]" : fallback)}) == 0";
         var (source, _) = Program(position, kind, spelling, verify);
 
-        File.WriteAllText(Path.Combine(_root, "Lib.trulic"), Lib.ReplaceLineEndings("\n"));
-        File.WriteAllText(Path.Combine(_root, "App.trulic"), source.ReplaceLineEndings("\n"));
+        File.WriteAllText(Path.Combine(root, "Lib.trulic"), Lib.ReplaceLineEndings("\n"));
+        File.WriteAllText(Path.Combine(root, "App.trulic"), source.ReplaceLineEndings("\n"));
         using var telemetry = CompilationTelemetry.Begin("PatternPosition.verify");
-        var run = VerifyRunner.Run(_root);
+        var run = VerifyRunner.Run(root);
 
         Assert.True(run.Diagnostics.Count == 0,
             string.Join("\n", run.Diagnostics.Select(d => $"{d.Code} {d.Message}")));
@@ -623,16 +617,173 @@ public sealed partial class PatternPositionGridTests : IDisposable
     {
         using var telemetry = CompilationTelemetry.Begin("PatternPosition.HostRefusals");
         var emitted = modules.SelectMany(m => CSharpEmitter.Emit(m, modules)).ToList();
-        var compilation = CSharpCompilation.Create(
-            "PatternPosition_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         using var stream = new MemoryStream();
         return compilation.Emit(stream).Diagnostics
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
             .Select(d => d.Id)
             .Distinct(StringComparer.Ordinal)
             .ToList();
+    }
+
+    public abstract class VerifyPartBase : IDisposable
+    {
+        protected string Root { get; } =
+            Path.Combine(Path.GetTempPath(), "trulic-pattern-position-" + Guid.NewGuid().ToString("N"));
+
+        protected VerifyPartBase() => Directory.CreateDirectory(Root);
+
+        public void Dispose()
+        {
+            GC.SuppressFinalize(this);
+            try { Directory.Delete(Root, recursive: true); }
+            catch (IOException) { /* best-effort */ }
+            catch (UnauthorizedAccessException) { /* best-effort */ }
+        }
+    }
+
+    [GridPart]
+    public sealed class AQualifiedNameThatIsNoVariant_IsRefused_Part0
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(PatternPositionGridTests.RefusedCells(), 0);
+        [Theory, MemberData(nameof(Cells))]
+        public void AQualifiedNameThatIsNoVariant_IsRefused(string positionName, string kindName, string spelling) =>
+            PatternPositionGridTests.AQualifiedNameThatIsNoVariant_IsRefused(positionName, kindName, spelling);
+    }
+
+    [GridPart]
+    public sealed class AQualifiedNameThatIsNoVariant_IsRefused_Part1
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(PatternPositionGridTests.RefusedCells(), 1);
+        [Theory, MemberData(nameof(Cells))]
+        public void AQualifiedNameThatIsNoVariant_IsRefused(string positionName, string kindName, string spelling) =>
+            PatternPositionGridTests.AQualifiedNameThatIsNoVariant_IsRefused(positionName, kindName, spelling);
+    }
+
+    [GridPart]
+    public sealed class AQualifiedNameThatIsNoVariant_IsRefused_Part2
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(PatternPositionGridTests.RefusedCells(), 2);
+        [Theory, MemberData(nameof(Cells))]
+        public void AQualifiedNameThatIsNoVariant_IsRefused(string positionName, string kindName, string spelling) =>
+            PatternPositionGridTests.AQualifiedNameThatIsNoVariant_IsRefused(positionName, kindName, spelling);
+    }
+
+    [GridPart]
+    public sealed class AQualifiedNameThatIsNoVariant_IsRefused_Part3
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(PatternPositionGridTests.RefusedCells(), 3);
+        [Theory, MemberData(nameof(Cells))]
+        public void AQualifiedNameThatIsNoVariant_IsRefused(string positionName, string kindName, string spelling) =>
+            PatternPositionGridTests.AQualifiedNameThatIsNoVariant_IsRefused(positionName, kindName, spelling);
+    }
+
+    [GridPart]
+    public sealed class AForeignVariantOrAValueOverAVariantDomain_IsRefused_Part0
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(PatternPositionGridTests.RefusedVariantDomainCells(), 0);
+        [Theory, MemberData(nameof(Cells))]
+        public void AForeignVariantOrAValueOverAVariantDomain_IsRefused(string positionName, string kindName, string spelling) =>
+            PatternPositionGridTests.AForeignVariantOrAValueOverAVariantDomain_IsRefused(positionName, kindName, spelling);
+    }
+
+    [GridPart]
+    public sealed class AForeignVariantOrAValueOverAVariantDomain_IsRefused_Part1
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(PatternPositionGridTests.RefusedVariantDomainCells(), 1);
+        [Theory, MemberData(nameof(Cells))]
+        public void AForeignVariantOrAValueOverAVariantDomain_IsRefused(string positionName, string kindName, string spelling) =>
+            PatternPositionGridTests.AForeignVariantOrAValueOverAVariantDomain_IsRefused(positionName, kindName, spelling);
+    }
+
+    [GridPart]
+    public sealed class AForeignVariantOrAValueOverAVariantDomain_IsRefused_Part2
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(PatternPositionGridTests.RefusedVariantDomainCells(), 2);
+        [Theory, MemberData(nameof(Cells))]
+        public void AForeignVariantOrAValueOverAVariantDomain_IsRefused(string positionName, string kindName, string spelling) =>
+            PatternPositionGridTests.AForeignVariantOrAValueOverAVariantDomain_IsRefused(positionName, kindName, spelling);
+    }
+
+    [GridPart]
+    public sealed class AForeignVariantOrAValueOverAVariantDomain_IsRefused_Part3
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(PatternPositionGridTests.RefusedVariantDomainCells(), 3);
+        [Theory, MemberData(nameof(Cells))]
+        public void AForeignVariantOrAValueOverAVariantDomain_IsRefused(string positionName, string kindName, string spelling) =>
+            PatternPositionGridTests.AForeignVariantOrAValueOverAVariantDomain_IsRefused(positionName, kindName, spelling);
+    }
+
+    [GridPart]
+    public sealed class APatternOfThePositionsOwnType_CompilesAndRuns_Part0 : VerifyPartBase
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(PatternPositionGridTests.CleanCells(), 0);
+        [Theory, MemberData(nameof(Cells))]
+        public void APatternOfThePositionsOwnType_CompilesAndRuns(string positionName, string kindName, string spelling) =>
+            PatternPositionGridTests.APatternOfThePositionsOwnType_CompilesAndRuns(Root, positionName, kindName, spelling);
+    }
+
+    [GridPart]
+    public sealed class APatternOfThePositionsOwnType_CompilesAndRuns_Part1 : VerifyPartBase
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(PatternPositionGridTests.CleanCells(), 1);
+        [Theory, MemberData(nameof(Cells))]
+        public void APatternOfThePositionsOwnType_CompilesAndRuns(string positionName, string kindName, string spelling) =>
+            PatternPositionGridTests.APatternOfThePositionsOwnType_CompilesAndRuns(Root, positionName, kindName, spelling);
+    }
+
+    [GridPart]
+    public sealed class APatternOfThePositionsOwnType_CompilesAndRuns_Part2 : VerifyPartBase
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(PatternPositionGridTests.CleanCells(), 2);
+        [Theory, MemberData(nameof(Cells))]
+        public void APatternOfThePositionsOwnType_CompilesAndRuns(string positionName, string kindName, string spelling) =>
+            PatternPositionGridTests.APatternOfThePositionsOwnType_CompilesAndRuns(Root, positionName, kindName, spelling);
+    }
+
+    [GridPart]
+    public sealed class APatternOfThePositionsOwnType_CompilesAndRuns_Part3 : VerifyPartBase
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(PatternPositionGridTests.CleanCells(), 3);
+        [Theory, MemberData(nameof(Cells))]
+        public void APatternOfThePositionsOwnType_CompilesAndRuns(string positionName, string kindName, string spelling) =>
+            PatternPositionGridTests.APatternOfThePositionsOwnType_CompilesAndRuns(Root, positionName, kindName, spelling);
+    }
+
+    [GridPart]
+    public sealed class ABareNameThePositionDoesNotDeclare_Binds_Part0 : VerifyPartBase
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(PatternPositionGridTests.BindingCells(), 0);
+        [Theory, MemberData(nameof(Cells))]
+        public void ABareNameThePositionDoesNotDeclare_Binds(string positionName, string kindName, string spelling) =>
+            PatternPositionGridTests.ABareNameThePositionDoesNotDeclare_Binds(Root, positionName, kindName, spelling);
+    }
+
+    [GridPart]
+    public sealed class ABareNameThePositionDoesNotDeclare_Binds_Part1 : VerifyPartBase
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(PatternPositionGridTests.BindingCells(), 1);
+        [Theory, MemberData(nameof(Cells))]
+        public void ABareNameThePositionDoesNotDeclare_Binds(string positionName, string kindName, string spelling) =>
+            PatternPositionGridTests.ABareNameThePositionDoesNotDeclare_Binds(Root, positionName, kindName, spelling);
+    }
+
+    [GridPart]
+    public sealed class ABareNameThePositionDoesNotDeclare_Binds_Part2 : VerifyPartBase
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(PatternPositionGridTests.BindingCells(), 2);
+        [Theory, MemberData(nameof(Cells))]
+        public void ABareNameThePositionDoesNotDeclare_Binds(string positionName, string kindName, string spelling) =>
+            PatternPositionGridTests.ABareNameThePositionDoesNotDeclare_Binds(Root, positionName, kindName, spelling);
+    }
+
+    [GridPart]
+    public sealed class ABareNameThePositionDoesNotDeclare_Binds_Part3 : VerifyPartBase
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(PatternPositionGridTests.BindingCells(), 3);
+        [Theory, MemberData(nameof(Cells))]
+        public void ABareNameThePositionDoesNotDeclare_Binds(string positionName, string kindName, string spelling) =>
+            PatternPositionGridTests.ABareNameThePositionDoesNotDeclare_Binds(Root, positionName, kindName, spelling);
     }
 }

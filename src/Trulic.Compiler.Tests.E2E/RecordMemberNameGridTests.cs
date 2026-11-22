@@ -106,9 +106,7 @@ public sealed class RecordMemberNameGridTests
 
     public static TheoryData<string> PositionIds() => new(Positions.Select(p => p.Id));
 
-    [Theory]
-    [MemberData(nameof(PositionIds))]
-    public void ANameIsRefusedExactlyWhenTheHostFailsOnIt(string id)
+    internal static void ANameIsRefusedExactlyWhenTheHostFailsOnIt(string id)
     {
         var position = Positions.Single(p => p.Id == id);
         var control = Source(position, "Zed", 0);
@@ -581,10 +579,7 @@ public sealed class RecordMemberNameGridTests
                 failed[index] = $"the emitter throws {e.GetType().Name}";
             }
         }
-        var compilation = CSharpCompilation.Create(
-            "RecordMemberName_" + Guid.NewGuid().ToString("N"), trees, RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
-                .WithSpecificDiagnosticOptions([new("CS0108", ReportDiagnostic.Error), new("CS0114", ReportDiagnostic.Error)]));
+        var compilation = RoslynReferences.CreateCompilationWithHiddenMemberErrors(trees);
         using var stream = new MemoryStream();
         var result = compilation.Emit(stream);
         foreach (var error in result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error))
@@ -594,5 +589,41 @@ public sealed class RecordMemberNameGridTests
                 failed.TryAdd(index, $"{error.Id} {error.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}");
         }
         return new Run(result.Success ? Assembly.Load(stream.ToArray()) : null, failed);
+    }
+
+    [GridPart]
+    public sealed class ANameIsRefusedExactlyWhenTheHostFailsOnIt_Part0
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(RecordMemberNameGridTests.PositionIds(), 0);
+        [Theory, MemberData(nameof(Cells))]
+        public void ANameIsRefusedExactlyWhenTheHostFailsOnIt(string id) =>
+            RecordMemberNameGridTests.ANameIsRefusedExactlyWhenTheHostFailsOnIt(id);
+    }
+
+    [GridPart]
+    public sealed class ANameIsRefusedExactlyWhenTheHostFailsOnIt_Part1
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(RecordMemberNameGridTests.PositionIds(), 1);
+        [Theory, MemberData(nameof(Cells))]
+        public void ANameIsRefusedExactlyWhenTheHostFailsOnIt(string id) =>
+            RecordMemberNameGridTests.ANameIsRefusedExactlyWhenTheHostFailsOnIt(id);
+    }
+
+    [GridPart]
+    public sealed class ANameIsRefusedExactlyWhenTheHostFailsOnIt_Part2
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(RecordMemberNameGridTests.PositionIds(), 2);
+        [Theory, MemberData(nameof(Cells))]
+        public void ANameIsRefusedExactlyWhenTheHostFailsOnIt(string id) =>
+            RecordMemberNameGridTests.ANameIsRefusedExactlyWhenTheHostFailsOnIt(id);
+    }
+
+    [GridPart]
+    public sealed class ANameIsRefusedExactlyWhenTheHostFailsOnIt_Part3
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(RecordMemberNameGridTests.PositionIds(), 3);
+        [Theory, MemberData(nameof(Cells))]
+        public void ANameIsRefusedExactlyWhenTheHostFailsOnIt(string id) =>
+            RecordMemberNameGridTests.ANameIsRefusedExactlyWhenTheHostFailsOnIt(id);
     }
 }

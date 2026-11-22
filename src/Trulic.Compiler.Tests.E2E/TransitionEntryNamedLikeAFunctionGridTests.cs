@@ -207,13 +207,11 @@ public sealed class TransitionEntryNamedLikeAFunctionGridTests : IDisposable
             + "\n";
     }
 
-    [Theory]
-    [MemberData(nameof(Cells))]
-    public void Cell_RunsItsRowsAsTheModuleWithAnotherEntryName(string import, string owner)
+    internal static void Cell_RunsItsRowsAsTheModuleWithAnotherEntryName(string root, string import, string owner)
     {
         var folder = $"{import}-{owner}".Replace(' ', '-');
-        var paired = Run(folder, Module(import, owner, "Take"));
-        var control = Run(folder + "-control", Module(import, owner, "Z"));
+        var paired = RunIn(root, folder, Module(import, owner, "Take"));
+        var control = RunIn(root, folder + "-control", Module(import, owner, "Z"));
 
         AssertRowsVerified(paired, Module(import, owner, "Take"), owner);
         AssertRowsVerified(control, Module(import, owner, "Z"), owner);
@@ -260,9 +258,11 @@ public sealed class TransitionEntryNamedLikeAFunctionGridTests : IDisposable
                 .Order(StringComparer.Ordinal));
     }
 
-    private VerifyRun Run(string folder, string use)
+    private VerifyRun Run(string folder, string use) => RunIn(_root, folder, use);
+
+    private static VerifyRun RunIn(string root, string folder, string use)
     {
-        var directory = Path.Combine(_root, folder);
+        var directory = Path.Combine(root, folder);
         Directory.CreateDirectory(directory);
         File.WriteAllText(Path.Combine(directory, "Lib.trulic"), Library.ReplaceLineEndings("\n"));
         File.WriteAllText(Path.Combine(directory, "Use.trulic"), use.ReplaceLineEndings("\n"));
@@ -305,4 +305,56 @@ public sealed class TransitionEntryNamedLikeAFunctionGridTests : IDisposable
 
     private static int Rows(TransitionsBlock block) =>
         block.VerifyBlocks.Sum(b => b.Assertions.Count) + block.ForallBlocks.Sum(b => b.Assertions.Count);
+
+    public abstract class PartBase : IDisposable
+    {
+        protected string Root { get; } =
+            Path.Combine(Path.GetTempPath(), "trulic-entry-named-" + Guid.NewGuid().ToString("N"));
+
+        protected PartBase() => Directory.CreateDirectory(Root);
+
+        public void Dispose()
+        {
+            GC.SuppressFinalize(this);
+            try { Directory.Delete(Root, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    [GridPart]
+    public sealed class Cell_RunsItsRowsAsTheModuleWithAnotherEntryName_Part0 : PartBase
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(TransitionEntryNamedLikeAFunctionGridTests.Cells(), 0);
+        [Theory, MemberData(nameof(Cells))]
+        public void Cell_RunsItsRowsAsTheModuleWithAnotherEntryName(string import, string owner) =>
+            TransitionEntryNamedLikeAFunctionGridTests.Cell_RunsItsRowsAsTheModuleWithAnotherEntryName(Root, import, owner);
+    }
+
+    [GridPart]
+    public sealed class Cell_RunsItsRowsAsTheModuleWithAnotherEntryName_Part1 : PartBase
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(TransitionEntryNamedLikeAFunctionGridTests.Cells(), 1);
+        [Theory, MemberData(nameof(Cells))]
+        public void Cell_RunsItsRowsAsTheModuleWithAnotherEntryName(string import, string owner) =>
+            TransitionEntryNamedLikeAFunctionGridTests.Cell_RunsItsRowsAsTheModuleWithAnotherEntryName(Root, import, owner);
+    }
+
+    [GridPart]
+    public sealed class Cell_RunsItsRowsAsTheModuleWithAnotherEntryName_Part2 : PartBase
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(TransitionEntryNamedLikeAFunctionGridTests.Cells(), 2);
+        [Theory, MemberData(nameof(Cells))]
+        public void Cell_RunsItsRowsAsTheModuleWithAnotherEntryName(string import, string owner) =>
+            TransitionEntryNamedLikeAFunctionGridTests.Cell_RunsItsRowsAsTheModuleWithAnotherEntryName(Root, import, owner);
+    }
+
+    [GridPart]
+    public sealed class Cell_RunsItsRowsAsTheModuleWithAnotherEntryName_Part3 : PartBase
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(TransitionEntryNamedLikeAFunctionGridTests.Cells(), 3);
+        [Theory, MemberData(nameof(Cells))]
+        public void Cell_RunsItsRowsAsTheModuleWithAnotherEntryName(string import, string owner) =>
+            TransitionEntryNamedLikeAFunctionGridTests.Cell_RunsItsRowsAsTheModuleWithAnotherEntryName(Root, import, owner);
+    }
 }

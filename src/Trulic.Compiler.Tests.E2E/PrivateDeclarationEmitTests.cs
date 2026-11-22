@@ -29,9 +29,8 @@ public class PrivateDeclarationEmitTests
         }.Select(TrulicParser.Parse).ToList();
         Assert.Empty(SemanticAnalyzer.Analyze(modules).Diagnostics);
         var emitted = CodeGenPipeline.EmitProject(modules, modules.Select(m => m.Name + ".trulic").ToList(), config: null).ToList();
-        var compilation = CSharpCompilation.Create("PublicImport_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)), RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         using var stream = new MemoryStream();
         RoslynCompilationAssert.EmitOrFail(compilation, stream, emitted, "private and public imports");
         var assembly = Assembly.Load(stream.ToArray());
@@ -127,11 +126,8 @@ public class PrivateDeclarationEmitTests
         Assert.Empty(analysis.Diagnostics.Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
 
         var emitted = CodeGenPipeline.EmitProject([module], ["Probe.Emit.trulic"], config: null).ToList();
-        var compilation = CSharpCompilation.Create(
-            "PrivateEmit_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         using var peStream = new MemoryStream();
         RoslynCompilationAssert.EmitOrFail(compilation, peStream, emitted, "private declarations");
         return Assembly.Load(peStream.ToArray());
@@ -404,9 +400,8 @@ public class PrivateDeclarationEmitTests
             "Expected:\n" + string.Join('\n', expected) + "\nActual:\n" + string.Join('\n', actual));
         if (expected.Length != 0) return;
         var emitted = CodeGenPipeline.EmitProject([module], ["Surface.trulic"], config: null).ToList();
-        var compilation = CSharpCompilation.Create("Surface_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)), RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         using var peStream = new MemoryStream();
         RoslynCompilationAssert.EmitOrFail(compilation, peStream, emitted, source);
     }

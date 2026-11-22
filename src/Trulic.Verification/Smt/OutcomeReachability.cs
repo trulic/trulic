@@ -75,14 +75,18 @@ internal static class OutcomeReachability
         ModuleDecl module,
         ModuleAnalysis analysis,
         ExternTaintAnalyzer? externTaint,
-        IReadOnlySet<OutcomeKey> reachable)
+        IReadOnlySet<OutcomeKey> reachable,
+        Func<OutcomeKey, bool>? skipCandidate = null)
     {
         ArgumentNullException.ThrowIfNull(fn);
         if (fn.Body is null || DecisionSites.Of(fn).Ordered.Count == 0) return [];
         if (ProofRefusalPredicate.Check(null, [], fn, module, analysis, externTaint) is not null) return [];
         using var encoder = new SmtEncoder(fn, module, analysis);
         if (encoder.EncodeOutcomes(null, boundaryParser: true) is not { } encoding) return [];
-        var candidates = Keys(encoding).Where(k => !reachable.Contains(k)).ToList();
+        var candidates = Keys(encoding)
+            .Where(k => !reachable.Contains(k) && (skipCandidate is null || !skipCandidate(k)))
+            .ToList();
+        if (candidates.Count == 0) return [];
         if (!BodyReached(encoder, encoding))
             candidates = candidates.Where(key => encoding.Outcomes.Any(outcome => outcome.Key == key && outcome.Checks is not null)).ToList();
         if (candidates.Count == 0) return [];

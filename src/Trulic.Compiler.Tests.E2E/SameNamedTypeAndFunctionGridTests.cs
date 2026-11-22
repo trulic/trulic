@@ -534,9 +534,7 @@ public sealed class SameNamedTypeAndFunctionGridTests : IDisposable
         return (string.Join("\n\n", parts) + "\n").ReplaceLineEndings("\n");
     }
 
-    [Theory]
-    [MemberData(nameof(Cells))]
-    public void Cell_BesideASameNamedMember_HasItsTrulicOutcome(string beside, string kind, string use)
+    internal static void Cell_BesideASameNamedMember_HasItsTrulicOutcome(string root, string beside, string kind, string use)
     {
         var source = Module(beside, kind, use, paired: true);
         var with = Diagnostics(source);
@@ -564,13 +562,13 @@ public sealed class SameNamedTypeAndFunctionGridTests : IDisposable
         }
 
         Assert.Empty(errors);
-        var paired = Run("paired", ("Cell.trulic", source));
+        var paired = RunIn(root, "paired", ("Cell.trulic", source));
         AssertRowsVerified(paired, ("Cell.trulic", source));
 
         // The generated claims are the control's, claim for claim: the same
         // ones refused for the same reason, every other one Verified. The
         // entry's claims carry its name, Z in the control.
-        var control = Run("control", ("Cell.trulic", Module(beside, kind, use, paired: false)));
+        var control = RunIn(root, "control", ("Cell.trulic", Module(beside, kind, use, paired: false)));
         var expected = Claims(control)
             .Select(c => c with { Entry = Renamed(c.Entry) })
             .Select(c => MovedClaims.TryGetValue((beside, kind, use, c.Entry), out var moved) ? c with { Entry = moved } : c)
@@ -959,9 +957,12 @@ public sealed class SameNamedTypeAndFunctionGridTests : IDisposable
         Assert.All(Claims(run), c => Assert.True(c.State == VerificationState.Verified, $"{c.Entry}: {c.State} {c.Reason}"));
     }
 
-    private VerifyRun Run(string folder, params (string File, string Source)[] modules)
+    private VerifyRun Run(string folder, params (string File, string Source)[] modules) =>
+        RunIn(_root, folder, modules);
+
+    private static VerifyRun RunIn(string root, string folder, params (string File, string Source)[] modules)
     {
-        var directory = Path.Combine(_root, folder);
+        var directory = Path.Combine(root, folder);
         Directory.CreateDirectory(directory);
         foreach (var (file, source) in modules)
             File.WriteAllText(Path.Combine(directory, file), source.ReplaceLineEndings("\n"));
@@ -1015,4 +1016,56 @@ public sealed class SameNamedTypeAndFunctionGridTests : IDisposable
             EntityDecl { Transitions: { } t } => t.VerifyBlocks.Sum(b => b.Assertions.Count),
             _ => 0,
         });
+
+    public abstract class PartBase : IDisposable
+    {
+        protected string Root { get; } =
+            Path.Combine(Path.GetTempPath(), "trulic-same-named-" + Guid.NewGuid().ToString("N"));
+
+        protected PartBase() => Directory.CreateDirectory(Root);
+
+        public void Dispose()
+        {
+            GC.SuppressFinalize(this);
+            try { Directory.Delete(Root, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    [GridPart]
+    public sealed class Cell_BesideASameNamedMember_HasItsTrulicOutcome_Part0 : PartBase
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(SameNamedTypeAndFunctionGridTests.Cells(), 0);
+        [Theory, MemberData(nameof(Cells))]
+        public void Cell_BesideASameNamedMember_HasItsTrulicOutcome(string beside, string kind, string use) =>
+            SameNamedTypeAndFunctionGridTests.Cell_BesideASameNamedMember_HasItsTrulicOutcome(Root, beside, kind, use);
+    }
+
+    [GridPart]
+    public sealed class Cell_BesideASameNamedMember_HasItsTrulicOutcome_Part1 : PartBase
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(SameNamedTypeAndFunctionGridTests.Cells(), 1);
+        [Theory, MemberData(nameof(Cells))]
+        public void Cell_BesideASameNamedMember_HasItsTrulicOutcome(string beside, string kind, string use) =>
+            SameNamedTypeAndFunctionGridTests.Cell_BesideASameNamedMember_HasItsTrulicOutcome(Root, beside, kind, use);
+    }
+
+    [GridPart]
+    public sealed class Cell_BesideASameNamedMember_HasItsTrulicOutcome_Part2 : PartBase
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(SameNamedTypeAndFunctionGridTests.Cells(), 2);
+        [Theory, MemberData(nameof(Cells))]
+        public void Cell_BesideASameNamedMember_HasItsTrulicOutcome(string beside, string kind, string use) =>
+            SameNamedTypeAndFunctionGridTests.Cell_BesideASameNamedMember_HasItsTrulicOutcome(Root, beside, kind, use);
+    }
+
+    [GridPart]
+    public sealed class Cell_BesideASameNamedMember_HasItsTrulicOutcome_Part3 : PartBase
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(SameNamedTypeAndFunctionGridTests.Cells(), 3);
+        [Theory, MemberData(nameof(Cells))]
+        public void Cell_BesideASameNamedMember_HasItsTrulicOutcome(string beside, string kind, string use) =>
+            SameNamedTypeAndFunctionGridTests.Cell_BesideASameNamedMember_HasItsTrulicOutcome(Root, beside, kind, use);
+    }
 }

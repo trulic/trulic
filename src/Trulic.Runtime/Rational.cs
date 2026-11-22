@@ -10,12 +10,22 @@ public readonly struct Rational : IComparable<Rational>, IEquatable<Rational>
     public BigInteger Numerator { get; }
     public BigInteger Denominator => BigIntegerAllocation.Add(_denominatorMinusOne, BigInteger.One);
 
-    public Rational(BigInteger numerator) : this(numerator, BigInteger.One) { }
+    public Rational(BigInteger numerator)
+    {
+        Numerator = numerator;
+        _denominatorMinusOne = BigInteger.Zero;
+    }
 
     public Rational(BigInteger numerator, BigInteger denominator)
     {
         if (denominator.IsZero) throw new DivideByZeroException();
         if (denominator.Sign < 0) (numerator, denominator) = (-numerator, -denominator);
+        if (denominator.IsOne)
+        {
+            Numerator = numerator;
+            _denominatorMinusOne = BigInteger.Zero;
+            return;
+        }
         var gcd = BigInteger.GreatestCommonDivisor(BigInteger.Abs(numerator), denominator);
         Numerator = numerator / gcd;
         _denominatorMinusOne = denominator / gcd - BigInteger.One;
@@ -39,15 +49,36 @@ public readonly struct Rational : IComparable<Rational>, IEquatable<Rational>
             if (text.LastIndexOf('/') != slash) throw new FormatException("Expected one fraction separator.");
             return ParseExact(text.Substring(0, slash)) / ParseExact(text.Substring(slash + 1));
         }
-        var digits = text.StartsWith("-", StringComparison.Ordinal) ? text.Substring(1) : text;
+        var negative = text.StartsWith("-", StringComparison.Ordinal);
+        var digits = negative ? text.Substring(1) : text;
         var point = digits.IndexOf('.');
         var coefficient = point < 0 ? digits : digits.Remove(point, 1);
-        if (coefficient.Length == 0 || coefficient.Any(c => c is < '0' or > '9')
+        if (coefficient.Length == 0 || !AllAsciiDigits(coefficient)
             || point == 0 || point == digits.Length - 1)
             throw new FormatException("Expected decimal digits with an optional fractional part.");
+        if (point < 0 && coefficient.Length <= 18)
+        {
+            long value = 0;
+            for (var i = 0; i < coefficient.Length; i++)
+                value = value * 10 + (coefficient[i] - '0');
+            return new(negative ? -value : value);
+        }
         var numerator = BigIntegerAllocation.ParseInteger(coefficient);
-        if (text.StartsWith("-", StringComparison.Ordinal)) numerator = -numerator;
-        return new(numerator, BigIntegerAllocation.Power(10, point < 0 ? 0 : digits.Length - point - 1));
+        if (negative) numerator = -numerator;
+        return point < 0
+            ? new(numerator)
+            : new(numerator, BigIntegerAllocation.Power(10, digits.Length - point - 1));
+    }
+
+    private static bool AllAsciiDigits(string text)
+    {
+        for (var i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+            if (c is < '0' or > '9')
+                return false;
+        }
+        return true;
     }
 
     public decimal ToDecimalExact()

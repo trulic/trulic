@@ -58,14 +58,15 @@ internal static class MutationSchema
     public sealed class Baseline
     {
         private readonly ConcurrentDictionary<int, (SyntaxNode Root, Dictionary<string, MethodDeclarationSyntax> Methods)> _parsed = new();
+        private readonly SyntaxNode[] _roots;
         private readonly string[] _comparable;
 
         public Baseline(IReadOnlyList<(string HintName, string SourceText)> sources)
         {
             Sources = sources;
             _comparable = sources.Select(s => Comparable(s.SourceText)).ToArray();
-            StaticallyReached = NamesReachedFromStaticState(
-                sources.Select(s => CSharpSyntaxTree.ParseText(s.SourceText).GetRoot()).ToList());
+            _roots = sources.Select(s => CSharpSyntaxTree.ParseText(s.SourceText).GetRoot()).ToArray();
+            StaticallyReached = NamesReachedFromStaticState(_roots);
             UsesCopyNames = sources.Any(s => s.SourceText.Contains(CopyMarker, StringComparison.Ordinal));
         }
 
@@ -82,10 +83,12 @@ internal static class MutationSchema
 
         public string ComparableText(int index) => _comparable[index];
 
+        public SyntaxNode Root(int index) => _roots[index];
+
         public (SyntaxNode Root, Dictionary<string, MethodDeclarationSyntax> Methods) Parsed(int index) =>
             _parsed.GetOrAdd(index, i =>
             {
-                var root = CSharpSyntaxTree.ParseText(Sources[i].SourceText).GetRoot();
+                var root = _roots[i];
                 return (root, Methods(root));
             });
     }
@@ -114,8 +117,8 @@ internal static class MutationSchema
             return null;
         }
         var changed = Enumerable.Range(0, baseline.Count)
-            .Where(i => !string.Equals(
-                baselineFiles.ComparableText(i), Comparable(variant[i].SourceText), StringComparison.Ordinal))
+            .Where(i => !string.Equals(baseline[i].SourceText, variant[i].SourceText, StringComparison.Ordinal)
+                && !string.Equals(baselineFiles.ComparableText(i), Comparable(variant[i].SourceText), StringComparison.Ordinal))
             .ToList();
         if (changed.Count == 0)
         {
@@ -171,6 +174,17 @@ internal static class MutationSchema
     /// </summary>
     public static List<(string HintName, string SourceText)> Build(
         IReadOnlyList<(string HintName, string SourceText)> baseline,
+        IReadOnlyList<(int Id, Splice Splice)> splices) =>
+        BuildCore(baseline, baselineFiles: null, splices);
+
+    public static List<(string HintName, string SourceText)> Build(
+        Baseline baselineFiles,
+        IReadOnlyList<(int Id, Splice Splice)> splices) =>
+        BuildCore(baselineFiles.Sources, baselineFiles, splices);
+
+    private static List<(string HintName, string SourceText)> BuildCore(
+        IReadOnlyList<(string HintName, string SourceText)> baseline,
+        Baseline? baselineFiles,
         IReadOnlyList<(int Id, Splice Splice)> splices)
     {
         if (splices.Any(s => s.Id <= 0))
@@ -179,30 +193,81 @@ internal static class MutationSchema
             .GroupBy(s => s.Edit.HintName, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
         var result = new List<(string HintName, string SourceText)>(baseline.Count + 1);
-        foreach (var (hint, text) in baseline)
+        for (var i = 0; i < baseline.Count; i++)
         {
+            var (hint, text) = baseline[i];
             if (!byFile.TryGetValue(hint, out var fileEdits))
             {
                 result.Add((hint, text));
                 continue;
             }
-            var root = CSharpSyntaxTree.ParseText(text).GetRoot();
-            var methods = Methods(root);
+            var (root, methods) = baselineFiles is not null
+                ? baselineFiles.Parsed(i)
+                : ParseAndIndex(text);
             var replacements = fileEdits
                 .GroupBy(s => s.Edit.MethodKey, StringComparer.Ordinal)
                 .ToDictionary(
-                    g => (SyntaxNode)methods[g.Key],
-                    g => (IEnumerable<SyntaxNode>)[
+                    g => methods[g.Key],
+                    g => (MemberDeclarationSyntax[])[
                         Dispatcher(methods[g.Key], g.Select(s => s.Id).ToList()),
                         .. g.Select(s => Copy(s.Edit.VariantMethod, s.Id)),
                     ]);
-            var rewritten = root;
-            foreach (var (original, nodes) in replacements)
-                rewritten = rewritten.ReplaceNode(Methods(rewritten)[Key((MethodDeclarationSyntax)original)], nodes);
+            var rewritten = new MethodSpliceRewriter(replacements).Visit(root)!;
             result.Add((hint, rewritten.ToFullString()));
         }
         result.Add((SwitchHintName, SwitchSource));
         return result;
+    }
+
+    private static (SyntaxNode Root, Dictionary<string, MethodDeclarationSyntax> Methods) ParseAndIndex(string text)
+    {
+        var root = CSharpSyntaxTree.ParseText(text).GetRoot();
+        return (root, Methods(root));
+    }
+
+    private sealed class MethodSpliceRewriter(Dictionary<MethodDeclarationSyntax, MemberDeclarationSyntax[]> replacements)
+        : CSharpSyntaxRewriter
+    {
+        public override SyntaxNode? VisitClassDeclaration(ClassDeclarationSyntax node)
+        {
+            var visited = (ClassDeclarationSyntax)base.VisitClassDeclaration(node)!;
+            return visited.WithMembers(ReplaceMembers(visited.Members));
+        }
+
+        public override SyntaxNode? VisitStructDeclaration(StructDeclarationSyntax node)
+        {
+            var visited = (StructDeclarationSyntax)base.VisitStructDeclaration(node)!;
+            return visited.WithMembers(ReplaceMembers(visited.Members));
+        }
+
+        public override SyntaxNode? VisitRecordDeclaration(RecordDeclarationSyntax node)
+        {
+            var visited = (RecordDeclarationSyntax)base.VisitRecordDeclaration(node)!;
+            return visited.WithMembers(ReplaceMembers(visited.Members));
+        }
+
+        private SyntaxList<MemberDeclarationSyntax> ReplaceMembers(SyntaxList<MemberDeclarationSyntax> members)
+        {
+            List<MemberDeclarationSyntax>? updated = null;
+            for (var i = 0; i < members.Count; i++)
+            {
+                var member = members[i];
+                if (member is MethodDeclarationSyntax method && replacements.TryGetValue(method, out var expanded))
+                {
+                    if (updated is null)
+                    {
+                        updated = new List<MemberDeclarationSyntax>(members.Count + expanded.Length);
+                        for (var j = 0; j < i; j++) updated.Add(members[j]);
+                    }
+                    updated.AddRange(expanded);
+                }
+                else
+                {
+                    updated?.Add(member);
+                }
+            }
+            return updated is null ? members : SyntaxFactory.List(updated);
+        }
     }
 
     private static bool CanDispatch(MethodDeclarationSyntax method) =>

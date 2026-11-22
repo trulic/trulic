@@ -750,11 +750,8 @@ public class PatternSubjectFitGridTests
     {
         var names = modules.Length == 1 ? new[] { "Paths.trulic" } : ["Lib.trulic", "App.trulic"];
         var emitted = CodeGenPipeline.EmitProject(modules, names, config: null).ToList();
-        var compilation = CSharpCompilation.Create(
-            "PatternSubjectFit_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         var roslyn = compilation.GetDiagnostics()
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
             .ToList();
