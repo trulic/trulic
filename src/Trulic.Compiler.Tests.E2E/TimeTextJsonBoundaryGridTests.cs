@@ -389,7 +389,10 @@ public class TimeTextJsonBoundaryGridTests
     /// had before #1374, for a map or an exact number, stays on it even where
     /// the field reaches such an alias (<c>Order.D: MaybeAmount</c>,
     /// <c>Tags.M: Map&lt;String, MaybeAt&gt;</c>, <c>Pair&lt;MaybeAmount&gt;</c>),
-    /// so those positions behave as before too.
+    /// so those positions behave as before too. The last row pins a limit
+    /// (plan item CA): a field holding a generic record at a time type, where
+    /// the record holds such an alias (<c>Wrapped.W: WithMaybe&lt;Instant&gt;</c>),
+    /// gets a converter that writes the alias and cannot read it back.
     /// </summary>
     [Fact]
     public void AnOptionAliasAndWhatHoldsIt_KeepTheHostsForm()
@@ -436,6 +439,9 @@ public class TimeTextJsonBoundaryGridTests
             ("Order", Named("Order"), some => Activator.CreateInstance(Named("Order"), Amount(some))!),
             ("Tags", Named("Tags"), Tags),
             ("Pair<MaybeAmount>", Named("Pair`1").MakeGenericType(amount), some => Activator.CreateInstance(Named("Pair`1").MakeGenericType(amount), Amount(some))!),
+            ("Wrapped", Named("Wrapped"), some => Activator.CreateInstance(Named("Wrapped"),
+                Activator.CreateInstance(Named("WithMaybe`1").MakeGenericType(typeof(DateTimeOffset)),
+                    new DateTimeOffset(2026, 1, 1, 8, 0, 0, TimeSpan.Zero), Maybe(some)))!),
         };
         var outcomes = positions.Select(p => $"{p.Name}: {HostOutcome(p.Type, p.Build(true))} | {HostOutcome(p.Type, p.Build(false))}").ToList();
         Assert.Equal(OptionAliasOutcomes, outcomes);
@@ -473,7 +479,8 @@ public class TimeTextJsonBoundaryGridTests
     }
 
     /// <summary>The host's behaviour at each position, the same before and
-    /// after #1374 (<c>BX-R4</c> ran this test against base c7cb3901a).</summary>
+    /// after #1374 (<c>BX-R4</c> and <c>BX-R5</c> ran this test against base
+    /// c7cb3901a), except the last row, which pins the limit as it is.</summary>
     private static readonly string[] OptionAliasOutcomes =
     [
         """MaybeAt: {"Value":{"IsSome":true,"IsNone":false,"Value":"2026-01-01T08:00:00+00:00"}} reads as another value | write throws InvalidOperationException""",
@@ -489,6 +496,7 @@ public class TimeTextJsonBoundaryGridTests
         """Order: {"D":1.5} read throws JsonException | {"D":null} read throws JsonException""",
         """Tags: {"M":{"k":"2026-01-01T08:00:00Z"}} read throws JsonException | {"M":{}} reads back""",
         """Pair<MaybeAmount>: {"V":{"Value":{"IsSome":true,"IsNone":false,"Value":1.5}}} reads as another value | write throws InvalidOperationException""",
+        """Wrapped: {"W":{"V":"2026-01-01T08:00:00Z","M":"2026-01-01T08:00:00Z"}} read throws JsonException | {"W":{"V":"2026-01-01T08:00:00Z","M":null}} read throws JsonException""",
     ];
 
     /// <summary>
@@ -553,6 +561,15 @@ public class TimeTextJsonBoundaryGridTests
 
         shape Tags {
           M: Map<String, MaybeAt>
+        }
+
+        shape WithMaybe<T> {
+          V: T
+          M: MaybeAt
+        }
+
+        shape Wrapped {
+          W: WithMaybe<Instant>
         }
 
         shape Holder {
