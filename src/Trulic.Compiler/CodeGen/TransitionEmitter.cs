@@ -775,13 +775,39 @@ public static class TransitionEmitter
     /// (<see cref="TransitionOwnership.GeneratesCommands"/>).
     /// </summary>
     public static string EmitCommandMembers(
-        IReadOnlyList<string> typeParams, TransitionsBlock? transitions, EmitContext? context = null)
+        IReadOnlyList<string> typeParams, TransitionsBlock? transitions, EmitContext? context = null) =>
+        EmitCommands(typeParams, transitions, context, owner: "", registry: null).Members;
+
+    /// <summary>
+    /// The nested <c>Command</c> union (<see cref="EmitCommandMembers"/>) and
+    /// the JSON converters of its records' fields, which the file holds
+    /// beside the type: a command is stored and read back by the host, so a
+    /// parameter that holds a time value or a map is read and written in the
+    /// form its parser reads (<see cref="WireFormWriter.FieldConverters"/>).
+    /// </summary>
+    public static (string Members, string Classes) EmitCommands(
+        IReadOnlyList<string> typeParams, TransitionsBlock? transitions, EmitContext? context,
+        string owner, ParserEmitter.Registry? registry)
     {
         if (transitions is null || !TransitionOwnership.GeneratesCommands(transitions, typeParams))
-            return "";
+            return ("", "");
+        var classes = new StringBuilder();
+        var attributes = new Dictionary<(string Entry, string Field), string>();
+        foreach (var entry in transitions.Entries)
+        {
+            var fields = entry.Params
+                .Select(p => new FieldDecl(CommandField(entry, p), p.Type, p.Tags, null, null, p.Location))
+                .ToList();
+            var (fieldAttributes, fieldClasses) = WireFormWriter.FieldConverters(
+                $"{owner}_{CommandUnion}_{entry.Name}", typeParams, fields, registry, $"{owner}.{CommandUnion}.{entry.Name}");
+            foreach (var pair in fieldAttributes)
+                attributes[(entry.Name, pair.Key)] = pair.Value;
+            classes.Append(fieldClasses);
+        }
         var sb = new StringBuilder();
-        EmitCommandUnion(sb, transitions.Entries, context);
-        return sb.ToString().TrimEnd() + "\n";
+        EmitCommandUnion(sb, transitions.Entries, context,
+            (entry, field) => attributes.TryGetValue((entry.Name, field), out var attribute) ? attribute : "");
+        return (sb.ToString().TrimEnd() + "\n", classes.ToString());
     }
 
     /// <summary>
@@ -865,7 +891,9 @@ public static class TransitionEmitter
     /// carrying the transition's parameters, for a host that queues or
     /// stores commands and applies them later.
     /// </summary>
-    private static void EmitCommandUnion(StringBuilder sb, IReadOnlyList<TransitionEntry> commands, EmitContext? context)
+    private static void EmitCommandUnion(
+        StringBuilder sb, IReadOnlyList<TransitionEntry> commands, EmitContext? context,
+        Func<TransitionEntry, string, string> attributes)
     {
         if (commands.Count == 0) return;
         sb.AppendLine("    /// <summary>A command of this type's transitions block: one record per transition, with its parameters.</summary>");
@@ -874,16 +902,17 @@ public static class TransitionEmitter
         sb.AppendLine($"        private {CommandUnion}() {{ }}");
         foreach (var entry in commands)
         {
-            var fields = string.Join(", ", entry.Params.Select(p =>
-                $"{CommonEmitter.ResolveType(p.Type, context)} {CommandField(entry, p)}"));
-            sb.AppendLine();
-            sb.AppendLine($"        /// <summary>The <c>{entry.Name}</c> transition.</summary>");
             // A field named after another transition's record would bind the
             // positional parameter to that inherited type (CS8866), so the
-            // field declares its property and hides the type.
+            // field declares its property and hides the type; that property
+            // carries the field's attributes.
             var hiding = entry.Params
                 .Where(p => commands.Any(other => !ReferenceEquals(other, entry) && other.Name == CommandField(entry, p)))
                 .ToList();
+            var fields = string.Join(", ", entry.Params.Select(p =>
+                $"{(hiding.Contains(p) ? "" : attributes(entry, CommandField(entry, p)))}{CommonEmitter.ResolveType(p.Type, context)} {CommandField(entry, p)}"));
+            sb.AppendLine();
+            sb.AppendLine($"        /// <summary>The <c>{entry.Name}</c> transition.</summary>");
             if (hiding.Count == 0)
             {
                 sb.AppendLine($"        public sealed record {entry.Name}({fields}) : {CommandUnion};");
@@ -894,7 +923,7 @@ public static class TransitionEmitter
             foreach (var parameter in hiding)
             {
                 var field = CommandField(entry, parameter);
-                sb.AppendLine($"            public new {CommonEmitter.ResolveType(parameter.Type, context)} {field} {{ get; init; }} = {field};");
+                sb.AppendLine($"            {attributes(entry, field)}public new {CommonEmitter.ResolveType(parameter.Type, context)} {field} {{ get; init; }} = {field};");
             }
             sb.AppendLine("        }");
         }

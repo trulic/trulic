@@ -2,9 +2,9 @@
   "version": "0.42",
   "numericModel": "exact-rational-v1",
   "evidence": {
-    "cc": 823,
+    "cc": 824,
     "coverage": {
-      "byExample": 819,
+      "byExample": 820,
       "byProofOnly": 1,
       "sampledOnly": 0,
       "unverifiedOnly": 0,
@@ -12,8 +12,8 @@
       "none": 2
     },
     "mutation": {
-      "variants": 978,
-      "byRow": 891,
+      "variants": 980,
+      "byRow": 893,
       "byDefect": 7,
       "byAnalysis": 52,
       "byProof": 0,
@@ -12763,7 +12763,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-          "line": 129,
+          "line": 128,
           "column": 10,
           "kind": "Match",
           "ordinal": 0
@@ -12786,7 +12786,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-          "line": 129,
+          "line": 128,
           "column": 10,
           "kind": "Match",
           "ordinal": 1
@@ -12809,7 +12809,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-          "line": 129,
+          "line": 128,
           "column": 10,
           "kind": "Match",
           "ordinal": 2
@@ -12832,100 +12832,10 @@
       {
         "id": {
           "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-          "line": 129,
+          "line": 128,
           "column": 10,
           "kind": "Match",
           "ordinal": 3
-        },
-        "evidence": "ByExample",
-        "requiresEvidence": true,
-        "references": [
-          {
-            "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-            "entry": "NeedsFieldConverter_wire_forms_Case4",
-            "kind": "row"
-          }
-        ]
-      },
-      {
-        "id": {
-          "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-          "line": 129,
-          "column": 10,
-          "kind": "Match",
-          "ordinal": 4
-        },
-        "evidence": "ByExample",
-        "requiresEvidence": true,
-        "references": [
-          {
-            "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-            "entry": "NeedsFieldConverter_wire_forms_Case5",
-            "kind": "row"
-          }
-        ]
-      },
-      {
-        "id": {
-          "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-          "line": 129,
-          "column": 10,
-          "kind": "Match",
-          "ordinal": 5
-        },
-        "evidence": "ByExample",
-        "requiresEvidence": true,
-        "references": [
-          {
-            "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-            "entry": "NeedsFieldConverter_wire_forms_Case6",
-            "kind": "row"
-          }
-        ]
-      },
-      {
-        "id": {
-          "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-          "line": 129,
-          "column": 10,
-          "kind": "Match",
-          "ordinal": 6
-        },
-        "evidence": "ByExample",
-        "requiresEvidence": true,
-        "references": [
-          {
-            "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-            "entry": "NeedsFieldConverter_wire_forms_Case7",
-            "kind": "row"
-          }
-        ]
-      },
-      {
-        "id": {
-          "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-          "line": 129,
-          "column": 10,
-          "kind": "Match",
-          "ordinal": 7
-        },
-        "evidence": "ByExample",
-        "requiresEvidence": true,
-        "references": [
-          {
-            "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-            "entry": "NeedsFieldConverter_wire_forms_Case8",
-            "kind": "row"
-          }
-        ]
-      },
-      {
-        "id": {
-          "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-          "line": 129,
-          "column": 10,
-          "kind": "Match",
-          "ordinal": 8
         },
         "evidence": "ByExample",
         "requiresEvidence": true,
@@ -12953,6 +12863,189 @@
           {
             "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
             "entry": "NeedsFieldConverter_wire_forms_Case17",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+            "entry": "NeedsFieldConverter_wire_forms_Case4",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+            "entry": "NeedsFieldConverter_wire_forms_Case5",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+            "entry": "NeedsFieldConverter_wire_forms_Case6",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+            "entry": "NeedsFieldConverter_wire_forms_Case7",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+            "entry": "NeedsFieldConverter_wire_forms_Case8",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+            "entry": "NeedsFieldConverter_wire_forms_Case9",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
+          "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+          "line": 151,
+          "column": 10,
+          "kind": "Match",
+          "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+            "entry": "IsTimeScalar_time_scalars_Case1",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+            "entry": "NeedsFieldConverter_wire_forms_Case4",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
+          "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+          "line": 151,
+          "column": 10,
+          "kind": "Match",
+          "ordinal": 1
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+            "entry": "IsTimeScalar_time_scalars_Case2",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+            "entry": "NeedsFieldConverter_wire_forms_Case5",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
+          "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+          "line": 151,
+          "column": 10,
+          "kind": "Match",
+          "ordinal": 2
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+            "entry": "IsTimeScalar_time_scalars_Case3",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+            "entry": "NeedsFieldConverter_wire_forms_Case6",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
+          "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+          "line": 151,
+          "column": 10,
+          "kind": "Match",
+          "ordinal": 3
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+            "entry": "IsTimeScalar_time_scalars_Case4",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+            "entry": "NeedsFieldConverter_wire_forms_Case7",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
+          "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+          "line": 151,
+          "column": 10,
+          "kind": "Match",
+          "ordinal": 4
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+            "entry": "IsTimeScalar_time_scalars_Case5",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+            "entry": "NeedsFieldConverter_wire_forms_Case8",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
+          "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+          "line": 151,
+          "column": 10,
+          "kind": "Match",
+          "ordinal": 5
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+            "entry": "IsTimeScalar_time_scalars_Case6",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+            "entry": "IsTimeScalar_time_scalars_Case7",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+            "entry": "IsTimeScalar_time_scalars_Case8",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+            "entry": "NeedsFieldConverter_wire_forms_Case10",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+            "entry": "NeedsFieldConverter_wire_forms_Case11",
             "kind": "row"
           },
           {
@@ -34510,6 +34603,132 @@
         "inDenominator": true
       },
       {
+        "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+        "owners": [
+          "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar"
+        ],
+        "op": "MatchArmResultStep",
+        "edit": "true -> false",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 25,
+        "disqualifiedRows": 0,
+        "executedRows": 2,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+        "owners": [
+          "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar"
+        ],
+        "op": "MatchArmResultStep",
+        "edit": "true -> false",
+        "occurrence": 2,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 25,
+        "disqualifiedRows": 0,
+        "executedRows": 2,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+        "owners": [
+          "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar"
+        ],
+        "op": "MatchArmResultStep",
+        "edit": "true -> false",
+        "occurrence": 3,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 25,
+        "disqualifiedRows": 0,
+        "executedRows": 2,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+        "owners": [
+          "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar"
+        ],
+        "op": "MatchArmResultStep",
+        "edit": "true -> false",
+        "occurrence": 4,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 25,
+        "disqualifiedRows": 0,
+        "executedRows": 2,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+        "owners": [
+          "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar"
+        ],
+        "op": "MatchArmResultStep",
+        "edit": "true -> false",
+        "occurrence": 5,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 25,
+        "disqualifiedRows": 0,
+        "executedRows": 2,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+        "owners": [
+          "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar"
+        ],
+        "op": "MatchArmResultStep",
+        "edit": "false -> true",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 25,
+        "disqualifiedRows": 0,
+        "executedRows": 6,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
         "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
         "owners": [
           "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"
@@ -34577,9 +34796,9 @@
         "owners": [
           "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"
         ],
-        "op": "MatchArmResultStep",
-        "edit": "true -> false",
-        "occurrence": 4,
+        "op": "BooleanConnectiveSwap",
+        "edit": "|| -> &&",
+        "occurrence": 1,
         "verdict": "DistinguishedByRowFailure",
         "equivalence": null,
         "diagnosticCode": null,
@@ -34589,91 +34808,7 @@
         "sampling": null,
         "oracleRows": 17,
         "disqualifiedRows": 0,
-        "executedRows": 1,
-        "siteReached": true,
-        "inDenominator": true
-      },
-      {
-        "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-        "owners": [
-          "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"
-        ],
-        "op": "MatchArmResultStep",
-        "edit": "true -> false",
-        "occurrence": 5,
-        "verdict": "DistinguishedByRowFailure",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 17,
-        "disqualifiedRows": 0,
-        "executedRows": 1,
-        "siteReached": true,
-        "inDenominator": true
-      },
-      {
-        "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-        "owners": [
-          "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"
-        ],
-        "op": "MatchArmResultStep",
-        "edit": "true -> false",
-        "occurrence": 6,
-        "verdict": "DistinguishedByRowFailure",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 17,
-        "disqualifiedRows": 0,
-        "executedRows": 1,
-        "siteReached": true,
-        "inDenominator": true
-      },
-      {
-        "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-        "owners": [
-          "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"
-        ],
-        "op": "MatchArmResultStep",
-        "edit": "true -> false",
-        "occurrence": 7,
-        "verdict": "DistinguishedByRowFailure",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 17,
-        "disqualifiedRows": 0,
-        "executedRows": 1,
-        "siteReached": true,
-        "inDenominator": true
-      },
-      {
-        "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-        "owners": [
-          "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"
-        ],
-        "op": "MatchArmResultStep",
-        "edit": "true -> false",
-        "occurrence": 8,
-        "verdict": "DistinguishedByRowFailure",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 17,
-        "disqualifiedRows": 0,
-        "executedRows": 1,
+        "executedRows": 11,
         "siteReached": true,
         "inDenominator": true
       },
@@ -160822,9 +160957,9 @@
       "name": "Trulic.Compiler.CodeGen.TypeMappingPolicy",
       "isExtern": false,
       "evidence": {
-        "cc": 39,
+        "cc": 40,
         "coverage": {
-          "byExample": 39,
+          "byExample": 40,
           "byProofOnly": 0,
           "sampledOnly": 0,
           "unverifiedOnly": 0,
@@ -160832,8 +160967,8 @@
           "none": 0
         },
         "mutation": {
-          "variants": 20,
-          "byRow": 20,
+          "variants": 22,
+          "byRow": 22,
           "byDefect": 0,
           "byAnalysis": 0,
           "byProof": 0,
@@ -161417,7 +161552,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-              "line": 129,
+              "line": 128,
               "column": 10,
               "kind": "Match",
               "ordinal": 0
@@ -161440,7 +161575,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-              "line": 129,
+              "line": 128,
               "column": 10,
               "kind": "Match",
               "ordinal": 1
@@ -161463,7 +161598,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-              "line": 129,
+              "line": 128,
               "column": 10,
               "kind": "Match",
               "ordinal": 2
@@ -161486,100 +161621,10 @@
           {
             "id": {
               "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-              "line": 129,
+              "line": 128,
               "column": 10,
               "kind": "Match",
               "ordinal": 3
-            },
-            "evidence": "ByExample",
-            "requiresEvidence": true,
-            "references": [
-              {
-                "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                "entry": "NeedsFieldConverter_wire_forms_Case4",
-                "kind": "row"
-              }
-            ]
-          },
-          {
-            "id": {
-              "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-              "line": 129,
-              "column": 10,
-              "kind": "Match",
-              "ordinal": 4
-            },
-            "evidence": "ByExample",
-            "requiresEvidence": true,
-            "references": [
-              {
-                "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                "entry": "NeedsFieldConverter_wire_forms_Case5",
-                "kind": "row"
-              }
-            ]
-          },
-          {
-            "id": {
-              "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-              "line": 129,
-              "column": 10,
-              "kind": "Match",
-              "ordinal": 5
-            },
-            "evidence": "ByExample",
-            "requiresEvidence": true,
-            "references": [
-              {
-                "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                "entry": "NeedsFieldConverter_wire_forms_Case6",
-                "kind": "row"
-              }
-            ]
-          },
-          {
-            "id": {
-              "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-              "line": 129,
-              "column": 10,
-              "kind": "Match",
-              "ordinal": 6
-            },
-            "evidence": "ByExample",
-            "requiresEvidence": true,
-            "references": [
-              {
-                "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                "entry": "NeedsFieldConverter_wire_forms_Case7",
-                "kind": "row"
-              }
-            ]
-          },
-          {
-            "id": {
-              "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-              "line": 129,
-              "column": 10,
-              "kind": "Match",
-              "ordinal": 7
-            },
-            "evidence": "ByExample",
-            "requiresEvidence": true,
-            "references": [
-              {
-                "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                "entry": "NeedsFieldConverter_wire_forms_Case8",
-                "kind": "row"
-              }
-            ]
-          },
-          {
-            "id": {
-              "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-              "line": 129,
-              "column": 10,
-              "kind": "Match",
-              "ordinal": 8
             },
             "evidence": "ByExample",
             "requiresEvidence": true,
@@ -161607,6 +161652,189 @@
               {
                 "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
                 "entry": "NeedsFieldConverter_wire_forms_Case17",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+                "entry": "NeedsFieldConverter_wire_forms_Case4",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+                "entry": "NeedsFieldConverter_wire_forms_Case5",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+                "entry": "NeedsFieldConverter_wire_forms_Case6",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+                "entry": "NeedsFieldConverter_wire_forms_Case7",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+                "entry": "NeedsFieldConverter_wire_forms_Case8",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+                "entry": "NeedsFieldConverter_wire_forms_Case9",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+              "line": 151,
+              "column": 10,
+              "kind": "Match",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                "entry": "IsTimeScalar_time_scalars_Case1",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+                "entry": "NeedsFieldConverter_wire_forms_Case4",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+              "line": 151,
+              "column": 10,
+              "kind": "Match",
+              "ordinal": 1
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                "entry": "IsTimeScalar_time_scalars_Case2",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+                "entry": "NeedsFieldConverter_wire_forms_Case5",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+              "line": 151,
+              "column": 10,
+              "kind": "Match",
+              "ordinal": 2
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                "entry": "IsTimeScalar_time_scalars_Case3",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+                "entry": "NeedsFieldConverter_wire_forms_Case6",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+              "line": 151,
+              "column": 10,
+              "kind": "Match",
+              "ordinal": 3
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                "entry": "IsTimeScalar_time_scalars_Case4",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+                "entry": "NeedsFieldConverter_wire_forms_Case7",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+              "line": 151,
+              "column": 10,
+              "kind": "Match",
+              "ordinal": 4
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                "entry": "IsTimeScalar_time_scalars_Case5",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+                "entry": "NeedsFieldConverter_wire_forms_Case8",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+              "line": 151,
+              "column": 10,
+              "kind": "Match",
+              "ordinal": 5
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                "entry": "IsTimeScalar_time_scalars_Case6",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                "entry": "IsTimeScalar_time_scalars_Case7",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                "entry": "IsTimeScalar_time_scalars_Case8",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+                "entry": "NeedsFieldConverter_wire_forms_Case10",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+                "entry": "NeedsFieldConverter_wire_forms_Case11",
                 "kind": "row"
               },
               {
@@ -161871,6 +162099,132 @@
             "inDenominator": true
           },
           {
+            "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+            "owners": [
+              "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar"
+            ],
+            "op": "MatchArmResultStep",
+            "edit": "true -> false",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 25,
+            "disqualifiedRows": 0,
+            "executedRows": 2,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+            "owners": [
+              "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar"
+            ],
+            "op": "MatchArmResultStep",
+            "edit": "true -> false",
+            "occurrence": 2,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 25,
+            "disqualifiedRows": 0,
+            "executedRows": 2,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+            "owners": [
+              "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar"
+            ],
+            "op": "MatchArmResultStep",
+            "edit": "true -> false",
+            "occurrence": 3,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 25,
+            "disqualifiedRows": 0,
+            "executedRows": 2,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+            "owners": [
+              "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar"
+            ],
+            "op": "MatchArmResultStep",
+            "edit": "true -> false",
+            "occurrence": 4,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 25,
+            "disqualifiedRows": 0,
+            "executedRows": 2,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+            "owners": [
+              "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar"
+            ],
+            "op": "MatchArmResultStep",
+            "edit": "true -> false",
+            "occurrence": 5,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 25,
+            "disqualifiedRows": 0,
+            "executedRows": 2,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+            "owners": [
+              "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar"
+            ],
+            "op": "MatchArmResultStep",
+            "edit": "false -> true",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 25,
+            "disqualifiedRows": 0,
+            "executedRows": 6,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
             "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
             "owners": [
               "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"
@@ -161938,9 +162292,9 @@
             "owners": [
               "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"
             ],
-            "op": "MatchArmResultStep",
-            "edit": "true -> false",
-            "occurrence": 4,
+            "op": "BooleanConnectiveSwap",
+            "edit": "|| -> &&",
+            "occurrence": 1,
             "verdict": "DistinguishedByRowFailure",
             "equivalence": null,
             "diagnosticCode": null,
@@ -161950,91 +162304,7 @@
             "sampling": null,
             "oracleRows": 17,
             "disqualifiedRows": 0,
-            "executedRows": 1,
-            "siteReached": true,
-            "inDenominator": true
-          },
-          {
-            "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-            "owners": [
-              "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"
-            ],
-            "op": "MatchArmResultStep",
-            "edit": "true -> false",
-            "occurrence": 5,
-            "verdict": "DistinguishedByRowFailure",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 17,
-            "disqualifiedRows": 0,
-            "executedRows": 1,
-            "siteReached": true,
-            "inDenominator": true
-          },
-          {
-            "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-            "owners": [
-              "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"
-            ],
-            "op": "MatchArmResultStep",
-            "edit": "true -> false",
-            "occurrence": 6,
-            "verdict": "DistinguishedByRowFailure",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 17,
-            "disqualifiedRows": 0,
-            "executedRows": 1,
-            "siteReached": true,
-            "inDenominator": true
-          },
-          {
-            "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-            "owners": [
-              "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"
-            ],
-            "op": "MatchArmResultStep",
-            "edit": "true -> false",
-            "occurrence": 7,
-            "verdict": "DistinguishedByRowFailure",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 17,
-            "disqualifiedRows": 0,
-            "executedRows": 1,
-            "siteReached": true,
-            "inDenominator": true
-          },
-          {
-            "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-            "owners": [
-              "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"
-            ],
-            "op": "MatchArmResultStep",
-            "edit": "true -> false",
-            "occurrence": 8,
-            "verdict": "DistinguishedByRowFailure",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 17,
-            "disqualifiedRows": 0,
-            "executedRows": 1,
+            "executedRows": 11,
             "siteReached": true,
             "inDenominator": true
           }
@@ -162936,11 +163206,11 @@
           "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
           "kind": "function",
           "declaration": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-          "cc": 9,
+          "cc": 4,
           "evidence": {
-            "cc": 9,
+            "cc": 4,
             "coverage": {
-              "byExample": 9,
+              "byExample": 4,
               "byProofOnly": 0,
               "sampledOnly": 0,
               "unverifiedOnly": 0,
@@ -162948,8 +163218,8 @@
               "none": 0
             },
             "mutation": {
-              "variants": 8,
-              "byRow": 8,
+              "variants": 4,
+              "byRow": 4,
               "byDefect": 0,
               "byAnalysis": 0,
               "byProof": 0,
@@ -162963,7 +163233,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                  "line": 129,
+                  "line": 128,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 0
@@ -162986,7 +163256,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                  "line": 129,
+                  "line": 128,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 1
@@ -163009,7 +163279,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                  "line": 129,
+                  "line": 128,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 2
@@ -163032,100 +163302,10 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                  "line": 129,
+                  "line": 128,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 3
-                },
-                "evidence": "ByExample",
-                "requiresEvidence": true,
-                "references": [
-                  {
-                    "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                    "entry": "NeedsFieldConverter_wire_forms_Case4",
-                    "kind": "row"
-                  }
-                ]
-              },
-              {
-                "id": {
-                  "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                  "line": 129,
-                  "column": 10,
-                  "kind": "Match",
-                  "ordinal": 4
-                },
-                "evidence": "ByExample",
-                "requiresEvidence": true,
-                "references": [
-                  {
-                    "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                    "entry": "NeedsFieldConverter_wire_forms_Case5",
-                    "kind": "row"
-                  }
-                ]
-              },
-              {
-                "id": {
-                  "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                  "line": 129,
-                  "column": 10,
-                  "kind": "Match",
-                  "ordinal": 5
-                },
-                "evidence": "ByExample",
-                "requiresEvidence": true,
-                "references": [
-                  {
-                    "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                    "entry": "NeedsFieldConverter_wire_forms_Case6",
-                    "kind": "row"
-                  }
-                ]
-              },
-              {
-                "id": {
-                  "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                  "line": 129,
-                  "column": 10,
-                  "kind": "Match",
-                  "ordinal": 6
-                },
-                "evidence": "ByExample",
-                "requiresEvidence": true,
-                "references": [
-                  {
-                    "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                    "entry": "NeedsFieldConverter_wire_forms_Case7",
-                    "kind": "row"
-                  }
-                ]
-              },
-              {
-                "id": {
-                  "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                  "line": 129,
-                  "column": 10,
-                  "kind": "Match",
-                  "ordinal": 7
-                },
-                "evidence": "ByExample",
-                "requiresEvidence": true,
-                "references": [
-                  {
-                    "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                    "entry": "NeedsFieldConverter_wire_forms_Case8",
-                    "kind": "row"
-                  }
-                ]
-              },
-              {
-                "id": {
-                  "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                  "line": 129,
-                  "column": 10,
-                  "kind": "Match",
-                  "ordinal": 8
                 },
                 "evidence": "ByExample",
                 "requiresEvidence": true,
@@ -163153,6 +163333,31 @@
                   {
                     "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
                     "entry": "NeedsFieldConverter_wire_forms_Case17",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+                    "entry": "NeedsFieldConverter_wire_forms_Case4",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+                    "entry": "NeedsFieldConverter_wire_forms_Case5",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+                    "entry": "NeedsFieldConverter_wire_forms_Case6",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+                    "entry": "NeedsFieldConverter_wire_forms_Case7",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+                    "entry": "NeedsFieldConverter_wire_forms_Case8",
                     "kind": "row"
                   },
                   {
@@ -163232,6 +163437,283 @@
                 "owners": [
                   "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"
                 ],
+                "op": "BooleanConnectiveSwap",
+                "edit": "|| -> &&",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 17,
+                "disqualifiedRows": 0,
+                "executedRows": 11,
+                "siteReached": true,
+                "inDenominator": true
+              }
+            ]
+          },
+          "lines": 5,
+          "outcomes": 4
+        },
+        {
+          "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+          "kind": "function",
+          "declaration": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+          "cc": 6,
+          "evidence": {
+            "cc": 6,
+            "coverage": {
+              "byExample": 6,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 6,
+              "byRow": 6,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentSampled": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [
+              {
+                "id": {
+                  "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                  "line": 151,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                    "entry": "IsTimeScalar_time_scalars_Case1",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+                    "entry": "NeedsFieldConverter_wire_forms_Case4",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                  "line": 151,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 1
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                    "entry": "IsTimeScalar_time_scalars_Case2",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+                    "entry": "NeedsFieldConverter_wire_forms_Case5",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                  "line": 151,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 2
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                    "entry": "IsTimeScalar_time_scalars_Case3",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+                    "entry": "NeedsFieldConverter_wire_forms_Case6",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                  "line": 151,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 3
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                    "entry": "IsTimeScalar_time_scalars_Case4",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+                    "entry": "NeedsFieldConverter_wire_forms_Case7",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                  "line": 151,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 4
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                    "entry": "IsTimeScalar_time_scalars_Case5",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+                    "entry": "NeedsFieldConverter_wire_forms_Case8",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                  "line": 151,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 5
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                    "entry": "IsTimeScalar_time_scalars_Case6",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                    "entry": "IsTimeScalar_time_scalars_Case7",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                    "entry": "IsTimeScalar_time_scalars_Case8",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+                    "entry": "NeedsFieldConverter_wire_forms_Case10",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+                    "entry": "NeedsFieldConverter_wire_forms_Case11",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+                    "entry": "NeedsFieldConverter_wire_forms_Case9",
+                    "kind": "row"
+                  }
+                ]
+              }
+            ],
+            "variants": [
+              {
+                "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                "owners": [
+                  "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar"
+                ],
+                "op": "MatchArmResultStep",
+                "edit": "true -> false",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 25,
+                "disqualifiedRows": 0,
+                "executedRows": 2,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                "owners": [
+                  "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar"
+                ],
+                "op": "MatchArmResultStep",
+                "edit": "true -> false",
+                "occurrence": 2,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 25,
+                "disqualifiedRows": 0,
+                "executedRows": 2,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                "owners": [
+                  "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar"
+                ],
+                "op": "MatchArmResultStep",
+                "edit": "true -> false",
+                "occurrence": 3,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 25,
+                "disqualifiedRows": 0,
+                "executedRows": 2,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                "owners": [
+                  "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar"
+                ],
                 "op": "MatchArmResultStep",
                 "edit": "true -> false",
                 "occurrence": 4,
@@ -163242,16 +163724,16 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 17,
+                "oracleRows": 25,
                 "disqualifiedRows": 0,
-                "executedRows": 1,
+                "executedRows": 2,
                 "siteReached": true,
                 "inDenominator": true
               },
               {
-                "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+                "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
                 "owners": [
-                  "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"
+                  "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar"
                 ],
                 "op": "MatchArmResultStep",
                 "edit": "true -> false",
@@ -163263,20 +163745,20 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 17,
+                "oracleRows": 25,
                 "disqualifiedRows": 0,
-                "executedRows": 1,
+                "executedRows": 2,
                 "siteReached": true,
                 "inDenominator": true
               },
               {
-                "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+                "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
                 "owners": [
-                  "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"
+                  "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar"
                 ],
                 "op": "MatchArmResultStep",
-                "edit": "true -> false",
-                "occurrence": 6,
+                "edit": "false -> true",
+                "occurrence": 1,
                 "verdict": "DistinguishedByRowFailure",
                 "equivalence": null,
                 "diagnosticCode": null,
@@ -163284,58 +163766,16 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 17,
+                "oracleRows": 25,
                 "disqualifiedRows": 0,
-                "executedRows": 1,
-                "siteReached": true,
-                "inDenominator": true
-              },
-              {
-                "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                "owners": [
-                  "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"
-                ],
-                "op": "MatchArmResultStep",
-                "edit": "true -> false",
-                "occurrence": 7,
-                "verdict": "DistinguishedByRowFailure",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 17,
-                "disqualifiedRows": 0,
-                "executedRows": 1,
-                "siteReached": true,
-                "inDenominator": true
-              },
-              {
-                "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                "owners": [
-                  "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"
-                ],
-                "op": "MatchArmResultStep",
-                "edit": "true -> false",
-                "occurrence": 8,
-                "verdict": "DistinguishedByRowFailure",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 17,
-                "disqualifiedRows": 0,
-                "executedRows": 1,
+                "executedRows": 6,
                 "siteReached": true,
                 "inDenominator": true
               }
             ]
           },
-          "lines": 10,
-          "outcomes": 9
+          "lines": 7,
+          "outcomes": 6
         }
       ],
       "rationale": "The ABI contract for scalar types: which C# type each Trulic scalar\nemits as. DayOfWeek and Zone state their namespace: System carries a\ntype named DayOfWeek, and every emitted file uses both namespaces.\nInteger is the only whole number and emits as long at every slot\n(ADR-0038); Instant carries an offset by design (DateTimeOffset), and\nLocalDateTime carries none (System.DateTime with Kind.Unspecified);\nDuration is a fixed number of ticks (TimeSpan), so it names a window\nand never a calendar span, and CalendarDuration is the other half of\nthat pair; an unmapped name passes through unchanged —\nit names a user-declared shape, entity, union, or alias. Generic\ncomposition (Option, Result, List, Map) and trait-interface renaming\nstay in the emitter; this table decides only the scalar vocabulary.\nCompiled into Trulic.Compiler through the checked-in bootstrap\nsnapshot (ADR-0018).",
@@ -165091,7 +165531,7 @@
         },
         {
           "name": "NeedsFieldConverter",
-          "docs": "Field types that need Trulic wire handling, exact numeric validation, or\nthe boundary text rule of a time type, which the host's own converter\ndoes not follow (an Instant without an offset, an ISO 8601 Duration).",
+          "docs": "Field types that need Trulic wire handling, exact numeric validation, or\nthe boundary text rule of a time scalar (IsTimeScalar).",
           "kind": "pure",
           "visibility": "public",
           "returns": "Boolean",
@@ -165130,7 +165570,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                  "line": 129,
+                  "line": 128,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 0
@@ -165147,7 +165587,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                  "line": 129,
+                  "line": 128,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 1
@@ -165164,95 +165604,10 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                  "line": 129,
+                  "line": 128,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 2
-                }
-              },
-              {
-                "pattern": {
-                  "kind": "shown",
-                  "text": "\"Instant\""
-                },
-                "result": {
-                  "kind": "shown",
-                  "text": "true"
-                },
-                "outcome": {
-                  "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                  "line": 129,
-                  "column": 10,
-                  "kind": "Match",
-                  "ordinal": 3
-                }
-              },
-              {
-                "pattern": {
-                  "kind": "shown",
-                  "text": "\"LocalDateTime\""
-                },
-                "result": {
-                  "kind": "shown",
-                  "text": "true"
-                },
-                "outcome": {
-                  "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                  "line": 129,
-                  "column": 10,
-                  "kind": "Match",
-                  "ordinal": 4
-                }
-              },
-              {
-                "pattern": {
-                  "kind": "shown",
-                  "text": "\"Duration\""
-                },
-                "result": {
-                  "kind": "shown",
-                  "text": "true"
-                },
-                "outcome": {
-                  "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                  "line": 129,
-                  "column": 10,
-                  "kind": "Match",
-                  "ordinal": 5
-                }
-              },
-              {
-                "pattern": {
-                  "kind": "shown",
-                  "text": "\"Date\""
-                },
-                "result": {
-                  "kind": "shown",
-                  "text": "true"
-                },
-                "outcome": {
-                  "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                  "line": 129,
-                  "column": 10,
-                  "kind": "Match",
-                  "ordinal": 6
-                }
-              },
-              {
-                "pattern": {
-                  "kind": "shown",
-                  "text": "\"Time\""
-                },
-                "result": {
-                  "kind": "shown",
-                  "text": "true"
-                },
-                "outcome": {
-                  "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                  "line": 129,
-                  "column": 10,
-                  "kind": "Match",
-                  "ordinal": 7
                 }
               },
               {
@@ -165262,14 +165617,14 @@
                 },
                 "result": {
                   "kind": "shown",
-                  "text": "opaque"
+                  "text": "opaque || IsTimeScalar(name)"
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                  "line": 129,
+                  "line": 128,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 8
+                  "ordinal": 3
                 }
               }
             ]
@@ -165314,7 +165669,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                      "line": 129,
+                      "line": 128,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 0
@@ -165354,7 +165709,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                      "line": 129,
+                      "line": 128,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 1
@@ -165394,7 +165749,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                      "line": 129,
+                      "line": 128,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 2
@@ -165433,8 +165788,15 @@
                   },
                   "taken": [
                     {
+                      "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                      "line": 151,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 0
+                    },
+                    {
                       "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                      "line": 129,
+                      "line": 128,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 3
@@ -165473,11 +165835,18 @@
                   },
                   "taken": [
                     {
-                      "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                      "line": 129,
+                      "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                      "line": 151,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 4
+                      "ordinal": 1
+                    },
+                    {
+                      "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+                      "line": 128,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 3
                     }
                   ]
                 },
@@ -165513,11 +165882,18 @@
                   },
                   "taken": [
                     {
-                      "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                      "line": 129,
+                      "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                      "line": 151,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 5
+                      "ordinal": 2
+                    },
+                    {
+                      "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+                      "line": 128,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 3
                     }
                   ]
                 },
@@ -165553,11 +165929,18 @@
                   },
                   "taken": [
                     {
-                      "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                      "line": 129,
+                      "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                      "line": 151,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 6
+                      "ordinal": 3
+                    },
+                    {
+                      "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+                      "line": 128,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 3
                     }
                   ]
                 },
@@ -165593,11 +165976,18 @@
                   },
                   "taken": [
                     {
-                      "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                      "line": 129,
+                      "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                      "line": 151,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 7
+                      "ordinal": 4
+                    },
+                    {
+                      "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+                      "line": 128,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 3
                     }
                   ]
                 },
@@ -165633,11 +166023,18 @@
                   },
                   "taken": [
                     {
-                      "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                      "line": 129,
+                      "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                      "line": 151,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 8
+                      "ordinal": 5
+                    },
+                    {
+                      "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+                      "line": 128,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 3
                     }
                   ]
                 },
@@ -165673,11 +166070,18 @@
                   },
                   "taken": [
                     {
-                      "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                      "line": 129,
+                      "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                      "line": 151,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 8
+                      "ordinal": 5
+                    },
+                    {
+                      "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+                      "line": 128,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 3
                     }
                   ]
                 },
@@ -165713,11 +166117,18 @@
                   },
                   "taken": [
                     {
-                      "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                      "line": 129,
+                      "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                      "line": 151,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 8
+                      "ordinal": 5
+                    },
+                    {
+                      "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+                      "line": 128,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 3
                     }
                   ]
                 },
@@ -165754,7 +166165,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                      "line": 129,
+                      "line": 128,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 0
@@ -165794,7 +166205,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                      "line": 129,
+                      "line": 128,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 1
@@ -165834,7 +166245,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                      "line": 129,
+                      "line": 128,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 2
@@ -165874,10 +166285,10 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                      "line": 129,
+                      "line": 128,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 8
+                      "ordinal": 3
                     }
                   ]
                 },
@@ -165914,10 +166325,10 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                      "line": 129,
+                      "line": 128,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 8
+                      "ordinal": 3
                     }
                   ]
                 },
@@ -165954,10 +166365,407 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-                      "line": 129,
+                      "line": 128,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 8
+                      "ordinal": 3
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "IsTimeScalar",
+          "docs": "The time scalars, whose boundary text rule (an Instant only with an\noffset, a LocalDateTime only without one, an ISO 8601 Duration) the\nhost's own JSON converter does not follow.",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "Boolean",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "name",
+              "type": "String"
+            }
+          ],
+          "rule": {
+            "kind": "cases",
+            "subject": {
+              "kind": "shown",
+              "text": "name"
+            },
+            "arms": [
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "\"Instant\""
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "true"
+                },
+                "outcome": {
+                  "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                  "line": 151,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 0
+                }
+              },
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "\"LocalDateTime\""
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "true"
+                },
+                "outcome": {
+                  "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                  "line": 151,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 1
+                }
+              },
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "\"Duration\""
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "true"
+                },
+                "outcome": {
+                  "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                  "line": 151,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 2
+                }
+              },
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "\"Date\""
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "true"
+                },
+                "outcome": {
+                  "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                  "line": 151,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 3
+                }
+              },
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "\"Time\""
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "true"
+                },
+                "outcome": {
+                  "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                  "line": 151,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 4
+                }
+              },
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "_"
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "false"
+                },
+                "outcome": {
+                  "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                  "line": 151,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 5
+                }
+              }
+            ]
+          },
+          "verifications": [
+            {
+              "name": "time scalars",
+              "result": {
+                "kind": "verified"
+              },
+              "assertions": [
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"Instant\"",
+                        "type": "String"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                      "line": 151,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 0
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"LocalDateTime\"",
+                        "type": "String"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                      "line": 151,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 1
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"Duration\"",
+                        "type": "String"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                      "line": 151,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 2
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"Date\"",
+                        "type": "String"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                      "line": 151,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 3
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"Time\"",
+                        "type": "String"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                      "line": 151,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 4
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"CalendarDuration\"",
+                        "type": "String"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                      "line": 151,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 5
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"Zone\"",
+                        "type": "String"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                      "line": 151,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 5
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"String\"",
+                        "type": "String"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
+                      "line": 151,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 5
                     }
                   ]
                 }
@@ -166024,11 +166832,54 @@
           "target": {
             "module": "Trulic.Compiler.CodeGen.TypeMappingPolicy",
             "kind": "function",
+            "name": "IsTimeScalar",
+            "anchor": "/declarations/function/497354696d655363616c6172"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [
+            {
+              "module": "Trulic.Compiler.CodeGen.TypeMappingPolicy",
+              "kind": "function",
+              "name": "NeedsFieldConverter",
+              "anchor": "/declarations/function/4e656564734669656c64436f6e766572746572"
+            }
+          ],
+          "types": [
+            {
+              "text": "Boolean",
+              "parts": [
+                {
+                  "text": "Boolean"
+                }
+              ]
+            },
+            {
+              "text": "String",
+              "parts": [
+                {
+                  "text": "String"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Trulic.Compiler.CodeGen.TypeMappingPolicy",
+            "kind": "function",
             "name": "NeedsFieldConverter",
             "anchor": "/declarations/function/4e656564734669656c64436f6e766572746572"
           },
           "usedBy": [],
-          "calls": [],
+          "calls": [
+            {
+              "module": "Trulic.Compiler.CodeGen.TypeMappingPolicy",
+              "kind": "function",
+              "name": "IsTimeScalar",
+              "anchor": "/declarations/function/497354696d655363616c6172"
+            }
+          ],
           "calledBy": [],
           "types": [
             {

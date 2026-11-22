@@ -380,14 +380,20 @@ public class EmittedCodeExecutionTests
         var assembly = LoadAssembly("module Test.Options\nshape Box<T> { Amount: T }");
         var support = assembly.GetType("Test.Options.__TrulicParseSupport")!;
         var exactOptions = support.GetMethod("ExactOptions", BindingFlags.NonPublic | BindingFlags.Static)!;
+        // Options the host can no longer change are derived once and kept, so
+        // their metadata is built once, whatever else the process holds.
         var resolver = new CountingResolver();
-        var source = new System.Text.Json.JsonSerializerOptions { TypeInfoResolver = resolver };
+        var host = new System.Text.Json.JsonSerializerOptions { TypeInfoResolver = resolver };
+        host.MakeReadOnly();
+        var kept = (System.Text.Json.JsonSerializerOptions)exactOptions.Invoke(null, [host])!;
         for (var i = 0; i < 3; i++)
         {
-            var options = (System.Text.Json.JsonSerializerOptions)exactOptions.Invoke(null, [source])!;
+            var options = (System.Text.Json.JsonSerializerOptions)exactOptions.Invoke(null, [host])!;
+            Assert.Same(kept, options);
             Assert.Equal("{\"Name\":\"test\"}", System.Text.Json.JsonSerializer.Serialize(new MetadataValue("test"), options));
         }
         Assert.Equal(1, resolver.Counts[typeof(MetadataValue)]);
+        var source = new System.Text.Json.JsonSerializerOptions { TypeInfoResolver = new CountingResolver() };
         source.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase;
         var changed = (System.Text.Json.JsonSerializerOptions)exactOptions.Invoke(null, [source])!;
         Assert.Equal("{\"name\":\"test\"}", System.Text.Json.JsonSerializer.Serialize(new MetadataValue("test"), changed));
@@ -395,12 +401,7 @@ public class EmittedCodeExecutionTests
         var frozen = (System.Text.Json.JsonSerializerOptions)exactOptions.Invoke(null, [source])!;
         var nested = (System.Text.Json.JsonSerializerOptions)exactOptions.Invoke(null, [frozen])!;
         Assert.Same(frozen, nested);
-        // Four numeric converters, then one per time type the module can name
-        // (no Date or Time here, which netstandard2.0 lacks).
-        Assert.Equal(7, frozen.Converters.Count);
-        Assert.Equal(
-            [typeof(DateTimeOffset), typeof(System.DateTime), typeof(TimeSpan)],
-            frozen.Converters.Skip(4).Select(converter => converter.Type));
+        Assert.Equal(4, frozen.Converters.Count);
         var numericFactory = Assert.IsAssignableFrom<System.Text.Json.Serialization.JsonConverterFactory>(frozen.Converters[0]);
         var exact = new[] { typeof(sbyte), typeof(byte), typeof(short), typeof(ushort), typeof(int), typeof(uint), typeof(long), typeof(ulong),
             typeof(Int128), typeof(UInt128), typeof(decimal), typeof(System.Numerics.BigInteger), typeof(Rational), typeof(char), typeof(string), typeof(bool) };

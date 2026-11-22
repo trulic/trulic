@@ -599,23 +599,92 @@ internal static class __TrulicParseSupport
         new __ExactBigInteger(),
         new __ExactRational(),
         new __ExactDecimal(),
+    };
+
+    private static readonly global::System.Text.Json.Serialization.JsonConverter[] __timeConverters = __Join(__exactConverters, new global::System.Text.Json.Serialization.JsonConverter[]
+    {
         new __TimeText<global::System.DateTimeOffset>(static (object? raw, out global::System.DateTimeOffset value) => TryDateTimeOffset(raw, out value, out _),
             static (global::System.DateTimeOffset value) => value.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'", global::System.Globalization.CultureInfo.InvariantCulture), "not an Instant"),
         new __TimeText<global::System.DateTime>(static (object? raw, out global::System.DateTime value) => TryDateTime(raw, out value),
             static (global::System.DateTime value) => value.ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFF", global::System.Globalization.CultureInfo.InvariantCulture), "not a date-time without a zone"),
         new __TimeText<global::System.TimeSpan>(static (object? raw, out global::System.TimeSpan value) => TryDuration(raw, out value),
             static (global::System.TimeSpan value) => value.ToString("c", global::System.Globalization.CultureInfo.InvariantCulture), "not a Duration"),
-    };
+#if NET6_0_OR_GREATER
+        new __TimeText<global::System.DateOnly>(static (object? raw, out global::System.DateOnly value) => TryDateOnly(raw, out value),
+            static (global::System.DateOnly value) => value.ToString("yyyy-MM-dd", global::System.Globalization.CultureInfo.InvariantCulture), "not a Date"),
+        new __TimeText<global::System.TimeOnly>(static (object? raw, out global::System.TimeOnly value) => TryTimeOnly(raw, out value),
+            static (global::System.TimeOnly value) => value.ToString("HH:mm:ss.FFFFFFF", global::System.Globalization.CultureInfo.InvariantCulture), "not a Time"),
+#endif
+    });
 
-    internal static global::System.Text.Json.JsonSerializerOptions ExactOptions(global::System.Text.Json.JsonSerializerOptions options)
+    private static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<global::System.Text.Json.JsonSerializerOptions, global::System.Text.Json.JsonSerializerOptions> __exactCache =
+        new global::System.Runtime.CompilerServices.ConditionalWeakTable<global::System.Text.Json.JsonSerializerOptions, global::System.Text.Json.JsonSerializerOptions>();
+
+    private static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<global::System.Text.Json.JsonSerializerOptions, global::System.Text.Json.JsonSerializerOptions> __timeCache =
+        new global::System.Runtime.CompilerServices.ConditionalWeakTable<global::System.Text.Json.JsonSerializerOptions, global::System.Text.Json.JsonSerializerOptions>();
+
+    internal static global::System.Text.Json.JsonSerializerOptions ExactOptions(global::System.Text.Json.JsonSerializerOptions options) =>
+        __Owns(options, __exactConverters) ? options
+        : options.IsReadOnly ? __exactCache.GetValue(options, static (global::System.Text.Json.JsonSerializerOptions source) => __Derive(source, __exactConverters))
+        : __Derive(options, __exactConverters);
+
+    internal static global::System.Text.Json.JsonSerializerOptions OptionsFor(global::System.Text.Json.JsonSerializerOptions options, global::System.Type type) =>
+        !IsTimeValue(type) ? ExactOptions(options)
+        : __Owns(options, __timeConverters) ? options
+        : options.IsReadOnly ? __timeCache.GetValue(options, static (global::System.Text.Json.JsonSerializerOptions source) => __Derive(source, __timeConverters))
+        : __Derive(options, __timeConverters);
+
+    internal static bool IsTimeValue(global::System.Type type)
     {
-        bool own = options.Converters.Count >= __exactConverters.Length;
-        for (int i = 0; own && i < __exactConverters.Length; i++)
-            own = global::System.Object.ReferenceEquals(options.Converters[i], __exactConverters[i]);
-        if (own) return options;
-        global::System.Text.Json.JsonSerializerOptions exact = new global::System.Text.Json.JsonSerializerOptions(options);
-        for (int i = __exactConverters.Length - 1; i >= 0; i--) exact.Converters.Insert(0, __exactConverters[i]);
-        return exact;
+        global::System.Type? inner = global::System.Nullable.GetUnderlyingType(type);
+        if (inner != null) type = inner;
+        if (type == typeof(global::System.DateTimeOffset) || type == typeof(global::System.DateTime) || type == typeof(global::System.TimeSpan)
+            || type.FullName is "System.DateOnly" or "System.TimeOnly") return true;
+        if (!type.IsGenericType || type.Namespace != "Trulic.Runtime"
+            || type.GetGenericTypeDefinition().Name is not ("Option`1" or "TrulicList`1" or "TrulicMap`2")) return false;
+        bool holds = false;
+        foreach (global::System.Type argument in type.GetGenericArguments())
+        {
+            if (IsTimeValue(argument)) holds = true;
+            else if (!__IsPlainScalar(argument)) return false;
+        }
+        return holds;
+    }
+
+    private static bool __IsPlainScalar(global::System.Type type) =>
+        type.IsPrimitive || type == typeof(string) || type == typeof(decimal) || type == typeof(global::System.Guid)
+        || type == typeof(global::System.Numerics.BigInteger) || type == typeof(global::Trulic.Runtime.Rational) || type == typeof(global::Trulic.Runtime.TrulicBytes);
+
+    private static bool __Owns(global::System.Text.Json.JsonSerializerOptions options, global::System.Text.Json.Serialization.JsonConverter[] wanted)
+    {
+        if (options.Converters.Count < wanted.Length) return false;
+        for (int i = 0; i < wanted.Length; i++)
+            if (!global::System.Object.ReferenceEquals(options.Converters[i], wanted[i])) return false;
+        return options.Converters.Count == wanted.Length || !__IsOwn(options.Converters[wanted.Length]);
+    }
+
+    private static bool __IsOwn(global::System.Text.Json.Serialization.JsonConverter converter)
+    {
+        foreach (global::System.Text.Json.Serialization.JsonConverter own in __timeConverters)
+            if (global::System.Object.ReferenceEquals(own, converter)) return true;
+        return false;
+    }
+
+    private static global::System.Text.Json.JsonSerializerOptions __Derive(global::System.Text.Json.JsonSerializerOptions source, global::System.Text.Json.Serialization.JsonConverter[] wanted)
+    {
+        global::System.Text.Json.JsonSerializerOptions derived = new global::System.Text.Json.JsonSerializerOptions(source);
+        for (int i = derived.Converters.Count - 1; i >= 0; i--)
+            if (__IsOwn(derived.Converters[i])) derived.Converters.RemoveAt(i);
+        for (int i = wanted.Length - 1; i >= 0; i--) derived.Converters.Insert(0, wanted[i]);
+        return derived;
+    }
+
+    private static global::System.Text.Json.Serialization.JsonConverter[] __Join(global::System.Text.Json.Serialization.JsonConverter[] first, global::System.Text.Json.Serialization.JsonConverter[] second)
+    {
+        global::System.Text.Json.Serialization.JsonConverter[] joined = new global::System.Text.Json.Serialization.JsonConverter[first.Length + second.Length];
+        first.CopyTo(joined, 0);
+        second.CopyTo(joined, first.Length);
+        return joined;
     }
 
     private delegate bool __TryText<T>(object? raw, out T value);
@@ -645,6 +714,27 @@ internal static class __TrulicParseSupport
         public override T ReadAsPropertyName(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type type, global::System.Text.Json.JsonSerializerOptions options) => ParseValue(reader.GetString());
         public override void WriteAsPropertyName(global::System.Text.Json.Utf8JsonWriter writer, T value, global::System.Text.Json.JsonSerializerOptions options) => writer.WritePropertyName(_text(value));
     }
+#if NET6_0_OR_GREATER
+    internal static bool TryDateOnly(object? raw, out global::System.DateOnly value)
+    {
+        raw = Unwrap(raw);
+        if (raw is global::System.DateOnly d) { value = d; return true; }
+        if (raw is global::System.DateTime dt) { value = global::System.DateOnly.FromDateTime(dt); return true; }
+        if (raw is global::System.DateTimeOffset dto) { value = global::System.DateOnly.FromDateTime(dto.UtcDateTime); return true; }
+        if (raw is string s && global::System.DateOnly.TryParse(s, global::System.Globalization.CultureInfo.InvariantCulture, global::System.Globalization.DateTimeStyles.None, out global::System.DateOnly p)) { value = p; return true; }
+        value = default; return false;
+    }
+
+    internal static bool TryTimeOnly(object? raw, out global::System.TimeOnly value)
+    {
+        raw = Unwrap(raw);
+        if (raw is global::System.TimeOnly t) { value = t; return true; }
+        if (raw is global::System.DateTime dt) { value = global::System.TimeOnly.FromDateTime(dt); return true; }
+        if (raw is global::System.DateTimeOffset dto) { value = global::System.TimeOnly.FromDateTime(dto.UtcDateTime); return true; }
+        if (raw is string s && global::System.TimeOnly.TryParse(s, global::System.Globalization.CultureInfo.InvariantCulture, global::System.Globalization.DateTimeStyles.None, out global::System.TimeOnly p)) { value = p; return true; }
+        value = default; return false;
+    }
+#endif
     internal static bool TryBytes(object? raw, out global::Trulic.Runtime.TrulicBytes value)
     {
         raw = Unwrap(raw);

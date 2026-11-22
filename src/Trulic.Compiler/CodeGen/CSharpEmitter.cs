@@ -410,13 +410,14 @@ public static class CSharpEmitter
         {
             var qualified = module.Name + "." + decl.Name;
             var statusColumn = TransitionOwnership.IsStatusColumn(decl, governors.ContainsKey(qualified));
+            var commands = TransitionEmitter.EmitCommands(decl.TypeParams, decl.Transitions, emitContext, decl.Name, parserRegistry);
             var body = UnionEmitter.EmitUnion(
                 decl, isDomainEvent: eventNames.Contains(qualified), parserRegistry, docCrefs,
                 isTrait: type => (allModules ?? (IReadOnlyList<ModuleDecl>)[module])
                     .Any(visible => visible.Declarations.OfType<TraitDecl>()
                         .Any(trait => string.Equals(trait.Name, type.Name.Split('.')[^1], StringComparison.Ordinal))),
                 statusColumn: statusColumn,
-                nestedMembers: TransitionEmitter.EmitCommandMembers(decl.TypeParams, decl.Transitions, emitContext));
+                nestedMembers: commands.Members) + commands.Classes;
             if (decl.Transitions is not null)
             {
                 var sb = new StringBuilder(body);
@@ -440,10 +441,14 @@ public static class CSharpEmitter
         // module whose Result<_, ThisError> resolves to this declaration
         // injects `Unexpected` here, as the analyzers judge it.
         var injected = ExternContracts.InjectedErrors(allModules ?? (IReadOnlyList<ModuleDecl>)[module]);
+        // The fields of the errors' cases, whose JSON converters call the
+        // shared helpers (#1374).
+        var errorFields = new List<FieldDecl>();
         foreach (var decl in errors)
         {
-            var body = UnionEmitter.EmitError(
-                BuildEffectiveErrorDecl(injected, module.Name, decl), docCrefs);
+            var effective = BuildEffectiveErrorDecl(injected, module.Name, decl);
+            errorFields.AddRange(effective.Variants.SelectMany(variant => variant.Fields));
+            var body = UnionEmitter.EmitError(effective, docCrefs, parserRegistry);
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
@@ -456,11 +461,13 @@ public static class CSharpEmitter
         foreach (var decl in shapes)
         {
             var genericParameterNames = GenericParameterEmission.For(decl, parserRegistry is not null);
+            var commands = TransitionEmitter.EmitCommands(decl.TypeParams, decl.Transitions, emitContext, decl.Name, parserRegistry);
             var sb = new StringBuilder();
             sb.Append(ShapeEmitter.Emit(decl, traits, tagLookup, parserRegistry,
                 docCrefs, emitContext, genericParameterNames,
-                TransitionEmitter.EmitCommandMembers(decl.TypeParams, decl.Transitions, emitContext),
+                commands.Members,
                 rejection => AliasRejectionKinds.CheckIdentity(rejection, module.Name, decl.Name, rejectionScope)));
+            sb.Append(commands.Classes);
 
             // Append transition methods if present
             if (decl.Transitions is not null)
@@ -485,12 +492,14 @@ public static class CSharpEmitter
             // Resolve identity fields via the shared analyzer helper (single source of truth)
             var identityFields = EntityIdentityAnalyzer.ResolveForCodeGen(decl);
 
+            var commands = TransitionEmitter.EmitCommands(decl.TypeParams, decl.Transitions, emitContext, decl.Name, parserRegistry);
             var sb = new StringBuilder();
             sb.Append(EntityEmitter.Emit(
                 decl, identityFields, traits, tagLookup, parserRegistry,
                 docCrefs, emitContext, genericParameterNames,
-                TransitionEmitter.EmitCommandMembers(decl.TypeParams, decl.Transitions, emitContext),
+                commands.Members,
                 rejection => AliasRejectionKinds.CheckIdentity(rejection, module.Name, decl.Name, rejectionScope)));
+            sb.Append(commands.Classes);
 
             // Append transition methods if present
             if (decl.Transitions is not null)
@@ -583,7 +592,8 @@ public static class CSharpEmitter
         // input coercion helpers are emitted once per module that has any
         // parseable type; the DateOnly/TimeOnly helpers ride along only when a
         // parseable type actually uses `Date`/`Time` (netstandard2.0 hosts).
-        var hasParseable = types.Count > 0 || unions.Count > 0 || enums.Count > 0 || shapes.Count > 0 || entities.Count > 0;
+        var hasParseable = types.Count > 0 || unions.Count > 0 || enums.Count > 0 || shapes.Count > 0 || entities.Count > 0
+            || WireFormWriter.HasFieldConverters(errorFields, parserRegistry);
         if (hasParseable)
         {
             var usesDateOrTime =
@@ -592,7 +602,11 @@ public static class CSharpEmitter
                 || entities.SelectMany(e => e.Fields).Any(f => TypeRefUsesDateOrTime(f.Type))
                 || unions.SelectMany(u => u.Variants).SelectMany(v => v.Fields).Any(f => TypeRefUsesDateOrTime(f.Type))
                 // A union's type case is parsed as its type is (#1241, D8).
-                || unions.SelectMany(u => u.TypeCases).Any(TypeRefUsesDateOrTime);
+                || unions.SelectMany(u => u.TypeCases).Any(TypeRefUsesDateOrTime)
+                // An error's case and a transition's command read their fields (#1374).
+                || errorFields.Any(f => TypeRefUsesDateOrTime(f.Type))
+                || shapes.Select(s => s.Transitions).Concat(entities.Select(e => e.Transitions)).Concat(unions.Select(u => u.Transitions))
+                    .SelectMany(block => block?.Entries ?? []).SelectMany(entry => entry.Params).Any(p => TypeRefUsesDateOrTime(p.Type));
             yield return ($"{EmittedTypeNames.ParseSupportClass}.g.cs", Wrap(ParserEmitter.EmitSupportClass(usesDateOrTime)));
         }
     }

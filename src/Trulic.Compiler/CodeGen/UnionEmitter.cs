@@ -40,15 +40,41 @@ public static class UnionEmitter
         // A transitions block's command union (#744) nests in the union.
         if (!string.IsNullOrEmpty(nestedMembers))
             parsers = (parsers is null ? "" : parsers + "\n") + nestedMembers;
+        var converters = VariantConverters(decl.Name, decl.TypeParams, variants, parserRegistry);
         if (decl.TypeCases.Count > 0)
         {
             var write = parserRegistry is not null && decl.TypeParams.Count == 0
                 ? WireFormWriter.EmitWrite(decl, parserRegistry)
                 : null;
-            return EmitTypeUnion(decl, isDomainEvent, parsers, write, docCrefs, isTrait ?? (_ => false));
+            return EmitTypeUnion(decl, isDomainEvent, parsers, write, docCrefs, isTrait ?? (_ => false), converters.Attributes)
+                + converters.Classes;
         }
         return EmitAbstractUnion(decl.Name, decl.TypeParams, variants, decl.Doc, isDomainEvent, parsers, docCrefs,
-            declared, rechecked: ExpressionEmitter.DeclarationVerifies(decl), visibility: decl.Visibility, declaredVariants: true);
+            declared, rechecked: ExpressionEmitter.DeclarationVerifies(decl), visibility: decl.Visibility, declaredVariants: true,
+            fieldAttributes: converters.Attributes) + converters.Classes;
+    }
+
+    /// <summary>
+    /// The JSON converters of the inline cases' fields (#1374): a case's
+    /// record is a host type too (an event payload, an error), so a field
+    /// that holds a time value or a map is read and written in the form its
+    /// parser reads, as a shape's field is (<see cref="WireFormWriter.FieldConverters"/>).
+    /// </summary>
+    private static (Func<UnionVariant, FieldDecl, string> Attributes, string Classes) VariantConverters(
+        string name, IReadOnlyList<string> typeParams, IReadOnlyList<UnionVariant> variants, ParserEmitter.Registry? registry)
+    {
+        var attributes = new Dictionary<(string Variant, string Field), string>();
+        var classes = new StringBuilder();
+        foreach (var variant in variants)
+        {
+            var (fieldAttributes, fieldClasses) = WireFormWriter.FieldConverters(
+                $"{name}_{variant.Name}", typeParams, variant.Fields, registry, $"{name}.{variant.Name}");
+            foreach (var pair in fieldAttributes)
+                attributes[(variant.Name, pair.Key)] = pair.Value;
+            classes.Append(fieldClasses);
+        }
+        return ((variant, field) => attributes.TryGetValue((variant.Name, field.Name), out var attribute) ? attribute : "",
+            classes.ToString());
     }
 
     /// <summary>
@@ -95,7 +121,8 @@ public static class UnionEmitter
         string? parsers,
         string? write,
         IReadOnlyDictionary<string, string>? docCrefs,
-        Func<TypeRef, bool> isTrait)
+        Func<TypeRef, bool> isTrait,
+        Func<UnionVariant, FieldDecl, string> fieldAttributes)
     {
         var name = decl.Name;
         var typeParams = decl.TypeParams.Count > 0 ? $"<{string.Join(", ", decl.TypeParams)}>" : "";
@@ -197,7 +224,9 @@ public static class UnionEmitter
             foreach (var variant in decl.Variants)
             {
                 sb.Append(CommonEmitter.EmitDocComment(variant.Doc, "        ", docCrefs));
-                var fields = string.Join(", ", variant.Fields.Select(f => $"{CommonEmitter.ResolveType(f.Type)} {f.Name}"));
+                string Attributes(FieldDecl field) => fieldAttributes(variant, field);
+                var fields = string.Join(", ", variant.Fields.Select(f =>
+                    $"{CommonEmitter.PositionalPropertyAttributes(f, Attributes)}{CommonEmitter.ResolveType(f.Type)} {f.Name}"));
                 if (variant.Fields.Count == 0)
                 {
                     sb.AppendLine($"        public sealed record {variant.Name}() : {EmittedTypeNames.IDeclaredVariant}");
@@ -208,7 +237,7 @@ public static class UnionEmitter
                 }
                 sb.AppendLine($"        public sealed record {variant.Name}({fields}) : {EmittedTypeNames.IDeclaredVariant}");
                 sb.AppendLine("        {");
-                CommonEmitter.EmitInstantNormalization(sb, variant.Fields, indent: "            ");
+                CommonEmitter.EmitInstantNormalization(sb, variant.Fields, indent: "            ", attributes: Attributes);
                 CommonEmitter.EmitValueEquality(
                     sb, variant.Name, variant.Fields.Select(f => (f.Name, CommonEmitter.ResolveType(f.Type))).ToList(),
                     derived: false, indent: "            ");
@@ -293,7 +322,7 @@ public static class UnionEmitter
         sb.AppendLine("        writer.WriteStartObject();");
         sb.AppendLine("        writer.WriteString(\"case\", value.Case);");
         sb.AppendLine("        writer.WritePropertyName(\"value\");");
-        sb.AppendLine($"        {EmittedFrameworkTypeNames.JsonSerializer}.Serialize(writer, value.Value, value.Value?.GetType() ?? typeof(object), {EmittedTypeNames.ParseSupportClass}.ExactOptions(options));");
+        sb.AppendLine($"        {EmittedFrameworkTypeNames.JsonSerializer}.Serialize(writer, value.Value, value.Value?.GetType() ?? typeof(object), {EmittedTypeNames.ParseSupportClass}.OptionsFor(options, value.Value?.GetType() ?? typeof(object)));");
         sb.AppendLine("        writer.WriteEndObject();");
         sb.AppendLine("    }");
         sb.AppendLine("}");
@@ -414,13 +443,16 @@ public static class UnionEmitter
     private static string XmlEscape(string value) =>
         value.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
 
-    public static string EmitError(ErrorDecl decl, IReadOnlyDictionary<string, string>? docCrefs = null)
+    public static string EmitError(
+        ErrorDecl decl, IReadOnlyDictionary<string, string>? docCrefs = null, ParserEmitter.Registry? parserRegistry = null)
     {
         // Errors are never IDomainEvent — they are only ever returned via Result.Error,
         // never carried in DomainOutcome.Intents.
+        var converters = VariantConverters(decl.Name, [], decl.Variants, parserRegistry);
         return EmitAbstractUnion(
             decl.Name, [], decl.Variants, decl.Doc, isDomainEvent: false, extraMembers: null, docCrefs,
-            ["Variants"], visibility: decl.Visibility, declaredVariants: true);
+            ["Variants"], visibility: decl.Visibility, declaredVariants: true, fieldAttributes: converters.Attributes)
+            + converters.Classes;
     }
 
     private static string EmitAbstractUnion(
@@ -434,7 +466,8 @@ public static class UnionEmitter
         IReadOnlyCollection<string> declared,
         bool rechecked = false,
         Visibility visibility = Visibility.Public,
-        bool declaredVariants = false)
+        bool declaredVariants = false,
+        Func<UnionVariant, FieldDecl, string>? fieldAttributes = null)
     {
         var sb = new StringBuilder();
         var typeParamStr = typeParams.Count > 0
@@ -479,20 +512,22 @@ public static class UnionEmitter
             var marker = declaredVariants ? $", {EmittedTypeNames.IDeclaredVariant}" : "";
             if (variant.Fields.Count > 0)
             {
-                var fields = string.Join(", ", variant.Fields.Select(f =>
-                    $"{CommonEmitter.ResolveType(f.Type)} {f.Name}"));
-                sb.AppendLine($"        public sealed record {variant.Name}({fields}) : {name}{typeParamStr}{marker}");
-                sb.AppendLine("        {");
                 // A field named after a member the union's record declares (a
                 // sibling case's factory, `Variants`, a parser) would bind the
                 // positional parameter to that member (CS8866), so the field
-                // declares its property and hides the member.
+                // declares its property and hides the member. A field that
+                // declares its property carries its attributes there.
                 bool Hides(string field) =>
                     declared.Contains(field) || variants.Any(other => !ReferenceEquals(other, variant) && other.Name == field);
-                CommonEmitter.EmitInstantNormalization(sb, variant.Fields, indent: "            ", hides: Hides);
+                string Attributes(FieldDecl field) => fieldAttributes?.Invoke(variant, field) ?? "";
+                var fields = string.Join(", ", variant.Fields.Select(f =>
+                    $"{(Hides(f.Name) ? "" : CommonEmitter.PositionalPropertyAttributes(f, Attributes))}{CommonEmitter.ResolveType(f.Type)} {f.Name}"));
+                sb.AppendLine($"        public sealed record {variant.Name}({fields}) : {name}{typeParamStr}{marker}");
+                sb.AppendLine("        {");
+                CommonEmitter.EmitInstantNormalization(sb, variant.Fields, indent: "            ", hides: Hides, attributes: Attributes);
                 foreach (var field in variant.Fields.Where(f => Hides(f.Name)
                              && CommonEmitter.NormalizeInstantExpr(f.Type, f.Name) is null))
-                    sb.AppendLine($"            public new {CommonEmitter.ResolveType(field.Type)} {field.Name} {{ get; init; }} = {field.Name};");
+                    sb.AppendLine($"            {Attributes(field)}public new {CommonEmitter.ResolveType(field.Type)} {field.Name} {{ get; init; }} = {field.Name};");
                 var variantFields = variant.Fields.Select(f => f.Name).ToList();
                 var members = variant.Fields.Select(f => (f.Name, CommonEmitter.ResolveType(f.Type))).ToList();
                 CommonEmitter.EmitValueEquality(

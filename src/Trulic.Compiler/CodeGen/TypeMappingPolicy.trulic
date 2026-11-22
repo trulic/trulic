@@ -103,8 +103,7 @@ pure IsOrderable(name: String): Boolean
 }
 
 /// Field types that need Trulic wire handling, exact numeric validation, or
-/// the boundary text rule of a time type, which the host's own converter
-/// does not follow (an Instant without an offset, an ISO 8601 Duration).
+/// the boundary text rule of a time scalar (IsTimeScalar).
 pure NeedsFieldConverter(name: String, opaque: Boolean): Boolean
   verify "wire forms" {
     ("Map", false) == true
@@ -130,11 +129,31 @@ pure NeedsFieldConverter(name: String, opaque: Boolean): Boolean
     "Map" => true
     "Rational" => true
     "Decimal" => true
+    _ => opaque || IsTimeScalar(name)
+  };
+}
+
+/// The time scalars, whose boundary text rule (an Instant only with an
+/// offset, a LocalDateTime only without one, an ISO 8601 Duration) the
+/// host's own JSON converter does not follow.
+pure IsTimeScalar(name: String): Boolean
+  verify "time scalars" {
+    ("Instant") == true
+    ("LocalDateTime") == true
+    ("Duration") == true
+    ("Date") == true
+    ("Time") == true
+    ("CalendarDuration") == false
+    ("Zone") == false
+    ("String") == false
+  }
+{
+  return match name {
     "Instant" => true
     "LocalDateTime" => true
     "Duration" => true
     "Date" => true
     "Time" => true
-    _ => opaque
+    _ => false
   };
 }

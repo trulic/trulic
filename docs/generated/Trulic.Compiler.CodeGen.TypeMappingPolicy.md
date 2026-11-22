@@ -131,8 +131,7 @@ Bytes stays orderless although its host wrapper could gain unrelated members.
 ### `pure NeedsFieldConverter`(name: `String`, opaque: `Boolean`): `Boolean`
 
 Field types that need Trulic wire handling, exact numeric validation, or
-the boundary text rule of a time type, which the host's own converter
-does not follow (an Instant without an offset, an ISO 8601 Duration).
+the boundary text rule of a time scalar (IsTimeScalar).
 
 **Rule:** cases of `name`
 
@@ -141,12 +140,9 @@ does not follow (an Instant without an offset, an ISO 8601 Duration).
 | `"Map"` | `true` | ["wire forms", row 1](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/1), ["wire forms", row 12](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/12) |
 | `"Rational"` | `true` | ["wire forms", row 13](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/13), ["wire forms", row 2](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/2) |
 | `"Decimal"` | `true` | ["wire forms", row 14](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/14), ["wire forms", row 3](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/3) |
-| `"Instant"` | `true` | ["wire forms", row 4](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/4) |
-| `"LocalDateTime"` | `true` | ["wire forms", row 5](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/5) |
-| `"Duration"` | `true` | ["wire forms", row 6](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/6) |
-| `"Date"` | `true` | ["wire forms", row 7](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/7) |
-| `"Time"` | `true` | ["wire forms", row 8](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/8) |
-| `_` | `opaque` | ["wire forms", row 10](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/10), ["wire forms", row 11](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/11), ["wire forms", row 15](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/15), ["wire forms", row 16](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/16), ["wire forms", row 17](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/17), ["wire forms", row 9](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/9) |
+| `_` | `opaque \|\| IsTimeScalar(name)` | ["wire forms", row 10](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/10), ["wire forms", row 11](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/11), ["wire forms", row 15](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/15), ["wire forms", row 16](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/16), ["wire forms", row 17](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/17), ["wire forms", row 4](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/4), ["wire forms", row 5](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/5), ["wire forms", row 6](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/6), ["wire forms", row 7](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/7), ["wire forms", row 8](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/8), ["wire forms", row 9](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/9) |
+
+**Calls:** [Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/declarations/function/497354696d655363616c6172)
 
 **Verified behaviors:**
 
@@ -169,15 +165,52 @@ does not follow (an Instant without an offset, an ISO 8601 Duration).
   - <a id="/functions/NeedsFieldConverter/verify/1/row/16"></a>`("String", true)` == true
   - <a id="/functions/NeedsFieldConverter/verify/1/row/17"></a>`("T", true)` == true
 
-**Evidence:** 9 outcomes · 9 by rows · CC 9
+**Evidence:** 4 outcomes · 4 by rows · CC 4
 
-**Mutation:** 8 variants · 8 by rows
+**Mutation:** 4 variants · 4 by rows
+
+<a id="/declarations/function/497354696d655363616c6172"></a>
+
+### `pure IsTimeScalar`(name: `String`): `Boolean`
+
+The time scalars, whose boundary text rule (an Instant only with an
+offset, a LocalDateTime only without one, an ISO 8601 Duration) the
+host's own JSON converter does not follow.
+
+**Rule:** cases of `name`
+
+| case | result | shown by |
+|---|---|---|
+| `"Instant"` | `true` | ["time scalars", row 1](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/IsTimeScalar/verify/1/row/1), ["wire forms", row 4](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/4) |
+| `"LocalDateTime"` | `true` | ["time scalars", row 2](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/IsTimeScalar/verify/1/row/2), ["wire forms", row 5](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/5) |
+| `"Duration"` | `true` | ["time scalars", row 3](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/IsTimeScalar/verify/1/row/3), ["wire forms", row 6](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/6) |
+| `"Date"` | `true` | ["time scalars", row 4](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/IsTimeScalar/verify/1/row/4), ["wire forms", row 7](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/7) |
+| `"Time"` | `true` | ["time scalars", row 5](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/IsTimeScalar/verify/1/row/5), ["wire forms", row 8](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/8) |
+| `_` | `false` | ["time scalars", row 6](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/IsTimeScalar/verify/1/row/6), ["time scalars", row 7](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/IsTimeScalar/verify/1/row/7), ["time scalars", row 8](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/IsTimeScalar/verify/1/row/8), ["wire forms", row 10](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/10), ["wire forms", row 11](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/11), ["wire forms", row 9](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/9) |
+
+**Called by Trulic functions:** [Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/declarations/function/4e656564734669656c64436f6e766572746572)
+
+**Verified behaviors:**
+
+- **time scalars** _[verified]_
+  - <a id="/functions/IsTimeScalar/verify/1/row/1"></a>`"Instant"` == true
+  - <a id="/functions/IsTimeScalar/verify/1/row/2"></a>`"LocalDateTime"` == true
+  - <a id="/functions/IsTimeScalar/verify/1/row/3"></a>`"Duration"` == true
+  - <a id="/functions/IsTimeScalar/verify/1/row/4"></a>`"Date"` == true
+  - <a id="/functions/IsTimeScalar/verify/1/row/5"></a>`"Time"` == true
+  - <a id="/functions/IsTimeScalar/verify/1/row/6"></a>`"CalendarDuration"` == false
+  - <a id="/functions/IsTimeScalar/verify/1/row/7"></a>`"Zone"` == false
+  - <a id="/functions/IsTimeScalar/verify/1/row/8"></a>`"String"` == false
+
+**Evidence:** 6 outcomes · 6 by rows · CC 6
+
+**Mutation:** 6 variants · 6 by rows
 
 ## Module evidence
 
-**Evidence:** 39 outcomes · 39 by rows · CC 39
+**Evidence:** 40 outcomes · 40 by rows · CC 40
 
-**Mutation:** 20 variants · 20 by rows
+**Mutation:** 22 variants · 22 by rows
 
 ## Trust
 

@@ -891,36 +891,49 @@ public static class ParserEmitter
     /// bootstrapped compiler is such a host, ADR-0018).
     /// </summary>
     public static string EmitSupportClass(bool includeDateAndTime) =>
-        includeDateAndTime
-            ? SupportClassBody + ExactOptionsMembers(includeDateAndTime) + DateTimeOnlySupport + SupportClassTail
-            : SupportClassBody + ExactOptionsMembers(includeDateAndTime) + SupportClassTail;
+        SupportClassBody + ExactOptionsMembers(includeDateAndTime)
+        + (includeDateAndTime ? DateTimeOnlySupport : $"#if {DateAndTimeSymbol}{Environment.NewLine}{DateTimeOnlySupport}#endif{Environment.NewLine}")
+        + SupportClassTail;
 
     /// <summary>
-    /// <c>ExactOptions</c>: the host's options with the converters that read
-    /// a value as <c>Parse</c> reads it put first. A number is read exactly,
-    /// and a time value by its boundary text rule (an <c>Instant</c> only with
-    /// an offset, a <c>Duration</c> in ISO 8601 or .NET text), where the host's
-    /// own converter takes the machine's offset or refuses the ISO text. A
-    /// value of a type parameter is read and written through these options.
+    /// The symbol a target that has <c>DateOnly</c> and <c>TimeOnly</c>
+    /// defines. A module that names no <c>Date</c> or <c>Time</c> still emits
+    /// their readers under it, since a host can give either as the type
+    /// argument of a generic declaration (<c>Pair&lt;DateOnly&gt;</c>).
+    /// </summary>
+    internal const string DateAndTimeSymbol = "NET6_0_OR_GREATER";
+
+    /// <summary>
+    /// The options a value is read and written with where the host's
+    /// <c>JsonSerializer</c> reads it. <c>ExactOptions</c> reads a number
+    /// exactly. <c>OptionsFor</c> also reads a time value by its boundary text
+    /// rule (an <c>Instant</c> only with an offset, a <c>Duration</c> in ISO
+    /// 8601 or .NET text), but only for a type that is a time value or a
+    /// runtime container of time values and plain scalars: an options
+    /// converter governs every value of its type in the graph, so a host type
+    /// keeps the host's own rule for the times it holds. Options the host
+    /// cannot change any more are derived once and kept, so the serializer's
+    /// metadata is built once for each.
     /// </summary>
     private static string ExactOptionsMembers(bool includeDateAndTime)
     {
-        var times = new List<(string Scalar, string Host, string Read, string Refusal)>
+        var times = new List<(string Scalar, string Host, string Read, string Refusal, bool DateOrTime)>
         {
-            ("Instant", EmittedFrameworkTypeNames.DateTimeOffset, "TryDateTimeOffset(raw, out value, out _)", "not an Instant"),
-            ("LocalDateTime", EmittedFrameworkTypeNames.DateTime, "TryDateTime(raw, out value)", "not a date-time without a zone"),
-            ("Duration", EmittedFrameworkTypeNames.TimeSpan, "TryDuration(raw, out value)", "not a Duration"),
+            ("Instant", EmittedFrameworkTypeNames.DateTimeOffset, "TryDateTimeOffset(raw, out value, out _)", "not an Instant", false),
+            ("LocalDateTime", EmittedFrameworkTypeNames.DateTime, "TryDateTime(raw, out value)", "not a date-time without a zone", false),
+            ("Duration", EmittedFrameworkTypeNames.TimeSpan, "TryDuration(raw, out value)", "not a Duration", false),
+            ("Date", EmittedFrameworkTypeNames.DateOnly, "TryDateOnly(raw, out value)", "not a Date", true),
+            ("Time", EmittedFrameworkTypeNames.TimeOnly, "TryTimeOnly(raw, out value)", "not a Time", true),
         };
-        if (includeDateAndTime)
-        {
-            times.Add(("Date", EmittedFrameworkTypeNames.DateOnly, "TryDateOnly(raw, out value)", "not a Date"));
-            times.Add(("Time", EmittedFrameworkTypeNames.TimeOnly, "TryTimeOnly(raw, out value)", "not a Time"));
-        }
         var converters = new StringBuilder();
-        foreach (var (scalar, host, read, refusal) in times)
+        foreach (var (scalar, host, read, refusal, dateOrTime) in times)
         {
+            if (dateOrTime && !includeDateAndTime && scalar == "Date")
+                converters.AppendLine($"#if {DateAndTimeSymbol}");
             converters.AppendLine($"        new __TimeText<{host}>(static (object? raw, out {host} value) => {read},");
             converters.AppendLine($"            static ({host} value) => {WireFormWriter.ScalarText(scalar, "value")}, {Quote(refusal)}),");
+            if (dateOrTime && !includeDateAndTime && scalar == "Time")
+                converters.AppendLine("#endif");
         }
         return $$"""
                 private static readonly global::System.Text.Json.Serialization.JsonConverter[] __exactConverters =
@@ -929,18 +942,81 @@ public static class ParserEmitter
                     new __ExactBigInteger(),
                     new __ExactRational(),
                     new __ExactDecimal(),
-            {{converters.ToString().TrimEnd()}}
                 };
 
-                internal static global::System.Text.Json.JsonSerializerOptions ExactOptions(global::System.Text.Json.JsonSerializerOptions options)
+                private static readonly global::System.Text.Json.Serialization.JsonConverter[] __timeConverters = __Join(__exactConverters, new global::System.Text.Json.Serialization.JsonConverter[]
                 {
-                    bool own = options.Converters.Count >= __exactConverters.Length;
-                    for (int i = 0; own && i < __exactConverters.Length; i++)
-                        own = global::System.Object.ReferenceEquals(options.Converters[i], __exactConverters[i]);
-                    if (own) return options;
-                    global::System.Text.Json.JsonSerializerOptions exact = new global::System.Text.Json.JsonSerializerOptions(options);
-                    for (int i = __exactConverters.Length - 1; i >= 0; i--) exact.Converters.Insert(0, __exactConverters[i]);
-                    return exact;
+            {{converters.ToString().TrimEnd()}}
+                });
+
+                private static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<global::System.Text.Json.JsonSerializerOptions, global::System.Text.Json.JsonSerializerOptions> __exactCache =
+                    new global::System.Runtime.CompilerServices.ConditionalWeakTable<global::System.Text.Json.JsonSerializerOptions, global::System.Text.Json.JsonSerializerOptions>();
+
+                private static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<global::System.Text.Json.JsonSerializerOptions, global::System.Text.Json.JsonSerializerOptions> __timeCache =
+                    new global::System.Runtime.CompilerServices.ConditionalWeakTable<global::System.Text.Json.JsonSerializerOptions, global::System.Text.Json.JsonSerializerOptions>();
+
+                internal static global::System.Text.Json.JsonSerializerOptions ExactOptions(global::System.Text.Json.JsonSerializerOptions options) =>
+                    __Owns(options, __exactConverters) ? options
+                    : options.IsReadOnly ? __exactCache.GetValue(options, static (global::System.Text.Json.JsonSerializerOptions source) => __Derive(source, __exactConverters))
+                    : __Derive(options, __exactConverters);
+
+                internal static global::System.Text.Json.JsonSerializerOptions OptionsFor(global::System.Text.Json.JsonSerializerOptions options, global::System.Type type) =>
+                    !IsTimeValue(type) ? ExactOptions(options)
+                    : __Owns(options, __timeConverters) ? options
+                    : options.IsReadOnly ? __timeCache.GetValue(options, static (global::System.Text.Json.JsonSerializerOptions source) => __Derive(source, __timeConverters))
+                    : __Derive(options, __timeConverters);
+
+                internal static bool IsTimeValue(global::System.Type type)
+                {
+                    global::System.Type? inner = global::System.Nullable.GetUnderlyingType(type);
+                    if (inner != null) type = inner;
+                    if (type == typeof({{EmittedFrameworkTypeNames.DateTimeOffset}}) || type == typeof({{EmittedFrameworkTypeNames.DateTime}}) || type == typeof({{EmittedFrameworkTypeNames.TimeSpan}})
+                        || type.FullName is "{{EmittedFrameworkTypeNames.DateOnly.Substring("global::".Length)}}" or "{{EmittedFrameworkTypeNames.TimeOnly.Substring("global::".Length)}}") return true;
+                    if (!type.IsGenericType || type.Namespace != "Trulic.Runtime"
+                        || type.GetGenericTypeDefinition().Name is not ("Option`1" or "TrulicList`1" or "TrulicMap`2")) return false;
+                    bool holds = false;
+                    foreach (global::System.Type argument in type.GetGenericArguments())
+                    {
+                        if (IsTimeValue(argument)) holds = true;
+                        else if (!__IsPlainScalar(argument)) return false;
+                    }
+                    return holds;
+                }
+
+                private static bool __IsPlainScalar(global::System.Type type) =>
+                    type.IsPrimitive || type == typeof(string) || type == typeof(decimal) || type == typeof({{EmittedFrameworkTypeNames.Guid}})
+                    || type == typeof({{EmittedFrameworkTypeNames.BigInteger}}) || type == typeof(global::Trulic.Runtime.Rational) || type == typeof({{EmittedTypeNames.TrulicBytes}});
+
+                private static bool __Owns(global::System.Text.Json.JsonSerializerOptions options, global::System.Text.Json.Serialization.JsonConverter[] wanted)
+                {
+                    if (options.Converters.Count < wanted.Length) return false;
+                    for (int i = 0; i < wanted.Length; i++)
+                        if (!global::System.Object.ReferenceEquals(options.Converters[i], wanted[i])) return false;
+                    return options.Converters.Count == wanted.Length || !__IsOwn(options.Converters[wanted.Length]);
+                }
+
+                private static bool __IsOwn(global::System.Text.Json.Serialization.JsonConverter converter)
+                {
+                    foreach (global::System.Text.Json.Serialization.JsonConverter own in __timeConverters)
+                        if (global::System.Object.ReferenceEquals(own, converter)) return true;
+                    return false;
+                }
+
+                private static global::System.Text.Json.JsonSerializerOptions __Derive(global::System.Text.Json.JsonSerializerOptions source, global::System.Text.Json.Serialization.JsonConverter[] wanted)
+                {
+                    global::System.Text.Json.JsonSerializerOptions derived = new global::System.Text.Json.JsonSerializerOptions(source);
+                    for (int i = derived.Converters.Count - 1; i >= 0; i--)
+                        if (__IsOwn(derived.Converters[i])) derived.Converters.RemoveAt(i);
+                    for (int i = wanted.Length - 1; i >= 0; i--) derived.Converters.Insert(0, wanted[i]);
+                    return derived;
+                }
+
+                private static global::System.Text.Json.Serialization.JsonConverter[] __Join(global::System.Text.Json.Serialization.JsonConverter[] first, global::System.Text.Json.Serialization.JsonConverter[] second)
+                {
+                    global::System.Text.Json.Serialization.JsonConverter[] joined = new global::System.Text.Json.Serialization.JsonConverter[first.Length + second.Length];
+                    first.CopyTo(joined, 0);
+                    second.CopyTo(joined, first.Length);
+                    return joined;
                 }
 
                 private delegate bool __TryText<T>(object? raw, out T value);

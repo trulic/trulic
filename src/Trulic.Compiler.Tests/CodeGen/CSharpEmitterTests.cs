@@ -105,8 +105,23 @@ public class CSharpEmitterTests
             }
             """);
 
-        Assert.Single(results);
+        // A Decimal field reads exactly through a JSON converter, which calls
+        // the module's shared parse helpers, so they are emitted beside it.
+        Assert.Equal(["PaymentError.g.cs", "__TrulicParseSupport.g.cs"], results.Select(r => r.HintName));
         Assert.Contains("PaymentError", results[0].SourceText);
+    }
+
+    [Fact]
+    public void ModuleWithAnErrorWhoseFieldsNeedNoConverter_EmitsTheErrorFileAlone()
+    {
+        var results = EmitAll("""
+            module Test.Errors
+            error PaymentError {
+              CardDeclined(Reason: String)
+            }
+            """);
+
+        Assert.Equal(["PaymentError.g.cs"], results.Select(r => r.HintName));
     }
 
     [Fact]
