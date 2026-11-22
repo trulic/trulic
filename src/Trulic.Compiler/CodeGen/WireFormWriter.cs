@@ -159,7 +159,8 @@ internal static class WireFormWriter
     /// the field it serves: each part prefixed with its length, so two lists
     /// of parts never give one name, though a Trulic name may hold <c>_</c>
     /// (<c>Ev</c>'s case <c>Seen</c> beside a shape <c>Ev_Seen</c>). A name
-    /// starts with a letter, so the length's digits end where the name begins.
+    /// starts with a letter or <c>_</c>, never a digit, so the length's digits
+    /// end where the name begins.
     /// </summary>
     private static string ConverterName(IReadOnlyList<string> parts, string suffix) =>
         "__Trulic" + string.Concat(parts.Select(part => part.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) + part)) + suffix;
