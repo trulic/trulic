@@ -834,11 +834,8 @@ public class ErrorMemberPatternGridTests
     private static MethodInfo Load(IReadOnlyList<Trulic.Compiler.Ast.ModuleDecl> modules, string what)
     {
         var emitted = CodeGenPipeline.EmitProject(modules, ["Lib.trulic", "App.trulic"], config: null).ToList();
-        var compilation = CSharpCompilation.Create(
-            "ErrorMemberPattern_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         var roslyn = compilation.GetDiagnostics()
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
             .ToList();

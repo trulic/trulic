@@ -1313,18 +1313,15 @@ public sealed class IntrinsicReceiverGridTests
     {
         using var telemetry = CompilationTelemetry.Begin("IntrinsicReceiver.compile");
         var emitted = modules.SelectMany(module => CSharpEmitter.Emit(module, modules)).ToList();
-        var compilation = CSharpCompilation.Create(
-            "IntrinsicGrid_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(
-                Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         using var peStream = new MemoryStream();
         RoslynCompilationAssert.EmitOrFail(compilation, peStream, emitted, "the program does not compile");
-        return (long)System.Reflection.Assembly.Load(peStream.ToArray())
-            .GetType("Probe.PathRoot.PathRootFunctions")!
-            .GetMethod("Run", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)!
-            .Invoke(null, [])!;
+        return RoslynReferences.RunInCollectible(peStream, assembly =>
+            (long)assembly
+                .GetType("Probe.PathRoot.PathRootFunctions")!
+                .GetMethod("Run", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)!
+                .Invoke(null, [])!);
     }
 
     /// <summary>The program of <see cref="PathProgram"/> with the holder in
@@ -1367,12 +1364,8 @@ public sealed class IntrinsicReceiverGridTests
     {
         using var telemetry = CompilationTelemetry.Begin("IntrinsicReceiver.compile");
         var emitted = modules.SelectMany(module => CSharpEmitter.Emit(module, modules)).ToList();
-        var compilation = CSharpCompilation.Create(
-            "IntrinsicGrid_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(
-                Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         using var peStream = new MemoryStream();
         return compilation.Emit(peStream).Diagnostics
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
@@ -2155,11 +2148,8 @@ public sealed class IntrinsicReceiverGridTests
                 ? modules.SelectMany(item => ManifestEmitter.Emit(item, modules))
                 : [])
             .ToList();
-        var compilation = CSharpCompilation.Create(
-            "AliasLowering_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)));
         using var stream = new MemoryStream();
         RoslynCompilationAssert.EmitOrFail(
             compilation, stream, emitted, $"{kind}.{member}/{depth}/{root}/{route}/{emissionContext}");
@@ -2252,12 +2242,8 @@ public sealed class IntrinsicReceiverGridTests
     {
         using var telemetry = CompilationTelemetry.Begin("IntrinsicReceiver.compile");
         var emitted = CSharpEmitter.Emit(module).ToList();
-        var compilation = CSharpCompilation.Create(
-            "IntrinsicGrid_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(
-                Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         using var peStream = new MemoryStream();
         return compilation.Emit(peStream).Diagnostics
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
@@ -2274,12 +2260,8 @@ public sealed class IntrinsicReceiverGridTests
         // is a compiler crash, and it propagates.
         using var telemetry = CompilationTelemetry.Begin("IntrinsicReceiver.compile");
         var emitted = CSharpEmitter.Emit(module).ToList();
-        var compilation = CSharpCompilation.Create(
-            "IntrinsicGrid_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(
-                Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         using var peStream = new MemoryStream();
         return compilation.Emit(peStream).Success;
     }
@@ -2309,12 +2291,8 @@ public sealed class IntrinsicReceiverGridTests
     {
         using var telemetry = CompilationTelemetry.Begin("IntrinsicReceiver.compile");
         var emitted = CSharpEmitter.Emit(module).ToList();
-        var compilation = CSharpCompilation.Create(
-            "IntrinsicGrid_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(
-                Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         using var peStream = new MemoryStream();
         RoslynCompilationAssert.EmitOrFail(compilation, peStream, emitted, because);
     }

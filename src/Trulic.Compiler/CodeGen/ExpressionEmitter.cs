@@ -65,6 +65,10 @@ public static partial class ExpressionEmitter
     /// <summary>Ends the project-wide branch-id session.</summary>
     public static void EndBranchIdSession() => _branchIdSessionActive = false;
 
+    internal static int GetBranchIdCounter() => _branchIdCounter;
+
+    internal static void SetBranchIdCounter(int value) => _branchIdCounter = value;
+
     /// <summary>Enables / disables branch-tracking emission.</summary>
     public static void SetBranchTrackingEnabled(bool enabled) => _emitBranchTracking = enabled;
 

@@ -32,6 +32,22 @@ public static class ProofConjectureDispatcher
     /// we hash the module + function + block name with FNV-1a, which gives
     /// us reproducibility per source location.
     /// </summary>
+    private static bool HasForallBlocks(ModuleDecl module)
+    {
+        foreach (var decl in module.Declarations)
+        {
+            switch (decl)
+            {
+                case FunctionDecl { ForallBlocks.Count: > 0 }:
+                case UnionDecl { Transitions.ForallBlocks.Count: > 0 }:
+                case ShapeDecl { Transitions.ForallBlocks.Count: > 0 }:
+                case EntityDecl { Transitions.ForallBlocks.Count: > 0 }:
+                    return true;
+            }
+        }
+        return false;
+    }
+
     internal static ulong SeedFor(string moduleName, string functionName, string blockName)
     {
         unchecked
@@ -149,6 +165,29 @@ public static class ProofConjectureDispatcher
         CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(maxParallelSmt, 1);
+        var anyForall = false;
+        for (int i = 0; i < modules.Count; i++)
+        {
+            if ((limitToModules is null || limitToModules.Contains(modules[i].Name)) && HasForallBlocks(modules[i]))
+            {
+                anyForall = true;
+                break;
+            }
+        }
+        if (!anyForall)
+        {
+            if (cache is not null)
+            {
+                var empty = new HashSet<ulong>(0);
+                for (int i = 0; i < modules.Count; i++)
+                {
+                    if (limitToModules is null || limitToModules.Contains(modules[i].Name))
+                        cache.ReconcileModule(modules[i].Name, empty);
+                }
+            }
+            return new Output([], []);
+        }
+
         var skipped = new List<SkippedClaim>();
         using var executionCancellation = SolverBounds.UseExecutionCancellation(cancellationToken);
 
@@ -193,6 +232,11 @@ public static class ProofConjectureDispatcher
             // the emitted claims/diagnostics are narrowed to the requested set.
             if (limitToModules is not null && !limitToModules.Contains(modules[i].Name))
                 continue;
+            if (!HasForallBlocks(modules[i]))
+            {
+                moduleKeys.Add((modules[i].Name, new HashSet<ulong>(0)));
+                continue;
+            }
             // Lower UFCS calls before walking. The encoder / interpreter
             // only handle direct call targets (`IdentifierExpr` /
             // `QualifiedIdentifierExpr`); any `x.Foo(y)` form in a proof
@@ -220,7 +264,6 @@ public static class ProofConjectureDispatcher
             // shapes/entities are typed correctly (#364, cross-module);
             // field types are rewrite-invariant, so the original modules serve.
             var analysis = ModuleAnalysis.Build(module, modules);
-            var analysisGate = new object();
 
             // Every claim key computed for this module, so the cache can be
             // reconciled against the live set once the module is walked (#427):
@@ -307,7 +350,7 @@ public static class ProofConjectureDispatcher
                                 Reason: VerificationFailureReason.RefusedOperator),
                             capturedSource.Name, VerifiedProofQuery: null, WasMiss: true)
                         : () => DischargeForall(
-                            capturedBlock, capturedFn, capturedModule, analysis, analysisGate, externTaint,
+                            capturedBlock, capturedFn, capturedModule, analysis, externTaint,
                             collectProofEvidence, verifiedProofQuerySink is not null, seed,
                             entryName, sourceFile, targetFunction);
                     work.Add(new ClaimWork(
@@ -453,7 +496,6 @@ public static class ProofConjectureDispatcher
         FunctionDecl fn,
         ModuleDecl module,
         ModuleAnalysis analysis,
-        object analysisGate,
         ExternTaintAnalyzer externTaint,
         bool collectProofEvidence,
         bool captureQuery,
@@ -463,19 +505,15 @@ public static class ProofConjectureDispatcher
         string targetFunction)
     {
         string? verifiedProofQuery = null;
-        ProofDischargeEngine.Result dischargeResult;
-        lock (analysisGate)
-        {
-            dischargeResult = ProofDischargeEngine.Discharge(
-                block, fn, module, analysis, externTaint, collectProofEvidence,
-                captureQuery ? query => verifiedProofQuery = query : null);
-        }
+        var dischargeResult = ProofDischargeEngine.Discharge(
+            block, fn, module, analysis, externTaint, collectProofEvidence,
+            captureQuery ? query => verifiedProofQuery = query : null);
 
         if (dischargeResult.Outcome == ProofDischargeEngine.Outcome.Refused)
         {
             // A sampled claim that holds credits the outcomes its samples ran
             // (#1276); one that fails or does not answer credits nothing.
-            var (sampled, taken) = SampleAfterRefusal(block, fn, module, analysis, analysisGate, seed, dischargeResult,
+            var (sampled, taken) = SampleAfterRefusal(block, fn, module, analysis, seed, dischargeResult,
                 entryName, sourceFile, targetFunction);
             return new ClaimSlot(
                 sampled, block.Name, VerifiedProofQuery: null, WasMiss: true,
@@ -501,32 +539,28 @@ public static class ProofConjectureDispatcher
         VerificationFailureReason? crossCheckLoss = null;
         if (dischargeResult.Outcome == ProofDischargeEngine.Outcome.Failed)
         {
-            lock (analysisGate)
-                if (crossCheck is null)
-                    (crossCheck, crossCheckLoss) = ClaimCrossCheck.ReplayCounterexample(block, fn, analysis, witness);
+            if (crossCheck is null)
+                (crossCheck, crossCheckLoss) = ClaimCrossCheck.ReplayCounterexample(block, fn, analysis, witness);
         }
         else if (dischargeResult.Outcome == ProofDischargeEngine.Outcome.Verified)
         {
-            lock (analysisGate)
+            var (check, sample) = ClaimCrossCheck.SampleProof(block, fn, module, analysis, seed);
+            // No sample ran in the domain, because none reached it or
+            // the sampler cannot draw a binding: Z3 supplies an input to
+            // run, or finds none, and the claim holds vacuously (D5).
+            if (sample.Reason == VerificationFailureReason.OperationalResourceFailure)
             {
-                var (check, sample) = ClaimCrossCheck.SampleProof(block, fn, module, analysis, seed);
-                // No sample ran in the domain, because none reached it or
-                // the sampler cannot draw a binding: Z3 supplies an input to
-                // run, or finds none, and the claim holds vacuously (D5).
-                if (sample.Reason == VerificationFailureReason.OperationalResourceFailure)
-                {
-                    crossCheckLoss = sample.Reason;
-                    crossCheck = check;
-                }
-                else if (sample.Declined is ConjectureSampler.Decline.NoSampleReached or ConjectureSampler.Decline.BindingDomain)
-                {
-                    var domain = ProofDischargeEngine.FindDomainInput(block, fn, module, analysis);
-                    (crossCheck, crossCheckLoss) = ClaimCrossCheck.CheckDomain(block, fn, analysis, domain, sample.Detail);
-                }
-                else
-                {
-                    crossCheck = check;
-                }
+                crossCheckLoss = sample.Reason;
+                crossCheck = check;
+            }
+            else if (sample.Declined is ConjectureSampler.Decline.NoSampleReached or ConjectureSampler.Decline.BindingDomain)
+            {
+                var domain = ProofDischargeEngine.FindDomainInput(block, fn, module, analysis);
+                (crossCheck, crossCheckLoss) = ClaimCrossCheck.CheckDomain(block, fn, analysis, domain, sample.Detail);
+            }
+            else
+            {
+                crossCheck = check;
             }
         }
         if (crossCheckLoss is not null)
@@ -568,18 +602,17 @@ public static class ProofConjectureDispatcher
         IReadOnlyList<OutcomeKey>? reached = null;
         if (state == VerificationState.Verified)
         {
-            lock (analysisGate)
-                try { reached = OutcomeReachability.ReachedByClaim(block, fn, module, analysis); }
-                catch (EncoderResourceException exception)
+            try { reached = OutcomeReachability.ReachedByClaim(block, fn, module, analysis); }
+            catch (EncoderResourceException exception)
+            {
+                reached = null;
+                cacheable = false;
+                result = result with
                 {
-                    reached = null;
-                    cacheable = false;
-                    result = result with
-                    {
-                        Reason = VerificationFailureReason.OperationalResourceFailure,
-                        Message = $"the proof holds, and the outcome query stopped, so the claim credits no outcome: {exception.Message}",
-                    };
-                }
+                    Reason = VerificationFailureReason.OperationalResourceFailure,
+                    Message = $"the proof holds, and the outcome query stopped, so the claim credits no outcome: {exception.Message}",
+                };
+            }
         }
         return new ClaimSlot(result, block.Name, verifiedProofQuery, WasMiss: true, reached, cacheable);
     }
@@ -598,18 +631,13 @@ public static class ProofConjectureDispatcher
         FunctionDecl fn,
         ModuleDecl module,
         ModuleAnalysis analysis,
-        object analysisGate,
         ulong seed,
         ProofDischargeEngine.Result refusal,
         string entryName,
         string sourceFile,
         string targetFunction)
     {
-        ConjectureSampler.Result sampleResult;
-        lock (analysisGate)
-        {
-            sampleResult = ConjectureSampler.Sample(block, fn, module, analysis, seed);
-        }
+        var sampleResult = ConjectureSampler.Sample(block, fn, module, analysis, seed);
         var sampled = MapConjectureOutcome(sampleResult.Outcome);
         var state = VerificationStatePolicy.FromPolicy(sampled.ToPolicy().SampledForallState()
             .StateAfterResourceLoss(sampleResult.Reason == VerificationFailureReason.OperationalResourceFailure));

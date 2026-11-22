@@ -38,8 +38,8 @@ public class CodeGenCompilationTests
         var analysis = Analysis.SemanticAnalyzer.Analyze(modules);
         Assert.Empty(analysis.Diagnostics);
         var emitted = modules.SelectMany(m => CSharpEmitter.Emit(m, modules)).ToList();
-        var compilation = CSharpCompilation.Create("ForeignDisclosure", emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText)),
-            RoslynReferences.Shared, RoslynReferences.NrtStrictOptions);
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText)), nrtStrict: true);
         RoslynCompilationAssert.NoErrors(compilation, emitted, "Foreign parameter fixture must compile");
         var system = Docs.DocSystemBuilder.Build(modules, analysis).System;
         var function = system.Modules[1].Functions.Single();
@@ -89,11 +89,7 @@ public class CodeGenCompilationTests
                 $"Emitted file '{hintName}' is missing `#nullable enable` — the null-free " +
                 "guarantee is not enforced at the host boundary.");
 
-        var compilation = CSharpCompilation.Create(
-            "TestAssembly",
-            syntaxTrees,
-            RoslynReferences.Shared,
-            RoslynReferences.NrtStrictOptions);
+        var compilation = RoslynReferences.CreateCompilation(syntaxTrees, nrtStrict: true);
 
         RoslynCompilationAssert.NoErrors(compilation, emitted, "Emitted code has compilation errors");
     }
@@ -570,11 +566,7 @@ public class CodeGenCompilationTests
         var syntaxTrees = emitted
             .Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName))
             .ToList();
-        var compilation = CSharpCompilation.Create(
-            "TestAssembly",
-            syntaxTrees,
-            RoslynReferences.Shared,
-            RoslynReferences.NrtStrictOptions);
+        var compilation = RoslynReferences.CreateCompilation(syntaxTrees, nrtStrict: true);
         RoslynCompilationAssert.NoErrors(compilation, emitted, "Emitted #line-mapped code has compilation errors");
     }
 
@@ -1224,11 +1216,7 @@ public class CodeGenCompilationTests
         foreach (var impl in impls)
             trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(impl), path: Path.GetFileName(impl)));
 
-        var compilation = CSharpCompilation.Create(
-            "TestAssembly",
-            trees,
-            RoslynReferences.Shared,
-            RoslynReferences.NrtStrictOptions);
+        var compilation = RoslynReferences.CreateCompilation(trees, nrtStrict: true);
 
         RoslynCompilationAssert.NoErrors(compilation, emitted, "Stdlib + impls has compilation errors");
     }
@@ -1650,11 +1638,7 @@ public class CodeGenCompilationTests
             .Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName))
             .ToList();
 
-        var compilation = CSharpCompilation.Create(
-            "TestAssembly",
-            syntaxTrees,
-            RoslynReferences.Shared,
-            RoslynReferences.NrtStrictOptions);
+        var compilation = RoslynReferences.CreateCompilation(syntaxTrees, nrtStrict: true);
 
         RoslynCompilationAssert.NoErrors(compilation, emitted, "Emitted multi-module code has compilation errors");
     }
@@ -1685,11 +1669,7 @@ public class CodeGenCompilationTests
             .Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName))
             .ToList();
 
-        var compilation = CSharpCompilation.Create(
-            "TestAssembly",
-            syntaxTrees,
-            RoslynReferences.Shared,
-            RoslynReferences.NrtStrictOptions);
+        var compilation = RoslynReferences.CreateCompilation(syntaxTrees, nrtStrict: true);
 
         var diagnostics = compilation.GetDiagnostics()
             .Where(d => d.Severity == DiagnosticSeverity.Error)
@@ -1916,11 +1896,7 @@ public class CodeGenCompilationTests
             }
             """, path: "Ext.impl.cs"));
 
-        var compilation = CSharpCompilation.Create(
-            "TestAssembly",
-            trees,
-            RoslynReferences.Shared,
-            RoslynReferences.NrtStrictOptions);
+        var compilation = RoslynReferences.CreateCompilation(trees, nrtStrict: true);
 
         var diagnostics = compilation.GetDiagnostics()
             .Where(d => d.Severity == DiagnosticSeverity.Error)
@@ -2018,11 +1994,7 @@ public class CodeGenCompilationTests
             .Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName))
             .ToList();
 
-        var compilation = CSharpCompilation.Create(
-            "TestAssembly",
-            syntaxTrees,
-            RoslynReferences.Shared,
-            RoslynReferences.NrtStrictOptions);
+        var compilation = RoslynReferences.CreateCompilation(syntaxTrees, nrtStrict: true);
 
         var diagnostics = compilation.GetDiagnostics()
             .Where(d => d.Severity == DiagnosticSeverity.Error)

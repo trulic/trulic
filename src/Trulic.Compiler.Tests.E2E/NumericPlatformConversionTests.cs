@@ -41,8 +41,7 @@ public class NumericPlatformConversionTests
 
     private static CSharpCompilation Compile(string source)
     {
-        var compilation = CSharpCompilation.Create("PlatformConversions", [CSharpSyntaxTree.ParseText(source)],
-            RoslynReferences.Shared, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation([CSharpSyntaxTree.ParseText(source)]);
         Assert.Empty(compilation.GetDiagnostics().Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
         return compilation;
     }

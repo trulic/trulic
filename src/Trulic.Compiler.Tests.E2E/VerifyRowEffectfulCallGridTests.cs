@@ -528,22 +528,22 @@ public class VerifyRowEffectfulCallGridTests
             [TrulicParser.Parse(lib), TrulicParser.Parse(App("(6) == match Lib.One(3) { v => v\n_ => 0 }"))]);
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var emitted = CodeGenPipeline.EmitProject(analysis.Modules, ["Lib.trulic", "Use.trulic"], config: null).ToList();
-        var compilation = Microsoft.CodeAnalysis.CSharp.CSharpCompilation.Create(
-            "RowImportedCall_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         using var pe = new System.IO.MemoryStream();
         var result = compilation.Emit(pe);
         Assert.True(result.Success, string.Join(Environment.NewLine, result.Diagnostics));
-        var entries = EmittedManifest.EntriesIn(System.Reflection.Assembly.Load(pe.ToArray()));
-        Assert.NotEmpty(entries);
-        foreach (var entry in entries)
+        RoslynReferences.RunInCollectible(pe, assembly =>
         {
-            var context = new RecordingRunContext();
-            entry.Run(context);
-            Assert.True(context.Outcome == VerifyOutcome.Pass, $"{entry.Name}: {context.Outcome}");
-        }
+            var entries = EmittedManifest.EntriesIn(assembly);
+            Assert.NotEmpty(entries);
+            foreach (var entry in entries)
+            {
+                var context = new RecordingRunContext();
+                entry.Run(context);
+                Assert.True(context.Outcome == VerifyOutcome.Pass, $"{entry.Name}: {context.Outcome}");
+            }
+        });
     }
 
     /// <summary>

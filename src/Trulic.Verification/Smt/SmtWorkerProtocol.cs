@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Reflection;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Z3;
 
@@ -77,6 +78,9 @@ internal static class SmtWorkerProtocol
         return true;
     }
 
+    private const string InlinePrefix = "JSON\t";
+    private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+
     internal static SmtWorkerResponse Run(
         string query,
         uint rlimit,
@@ -93,62 +97,123 @@ internal static class SmtWorkerProtocol
             assertions, trackedAssertions,
             evaluations, objectives ?? Array.Empty<SmtObjectiveRequest>(), experiment,
             SolverBounds.WorkerDelayForTests, coreFallback);
-        var directory = Path.Combine(Path.GetTempPath(), $"trulic-smt-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(directory);
-        var requestPath = Path.Combine(directory, "request.json");
-        var responsePath = Path.Combine(directory, "response.json");
-        File.WriteAllText(requestPath, JsonSerializer.Serialize(request, JsonOptions));
+        var requestJson = JsonSerializer.Serialize(request, JsonOptions);
 
+        string? tempDirectory = null;
         try
         {
             using var lease = WorkerPool.Rent(cancellationToken);
             SolverBounds.WorkerStartObserverForTests?.Invoke();
             var timeout = SolverBounds.WatchdogTimeout;
-            try
+            SmtWorkerResponse response;
+            if (lease.Worker is ProcessSmtWorker processWorker)
             {
-                lease.Worker.Send(requestPath, responsePath);
-                var completion = lease.Worker.ReadCompletionAsync()
-                    .WaitAsync(timeout, cancellationToken).GetAwaiter().GetResult();
-                if (completion is null)
-                    throw new InvalidOperationException("The SMT worker exited without completion.");
+                string? completion;
+                try
+                {
+                    processWorker.SendInline(requestJson);
+                    completion = processWorker.ReadCompletionAsync()
+                        .WaitAsync(timeout, cancellationToken).GetAwaiter().GetResult();
+                    if (completion is null)
+                        throw new InvalidOperationException("The SMT worker exited without completion.");
+                }
+                catch (TimeoutException)
+                {
+                    lease.Invalidate();
+                    return TimedOut();
+                }
+                catch
+                {
+                    lease.Invalidate();
+                    throw;
+                }
+                if (!completion.StartsWith(InlinePrefix, StringComparison.Ordinal))
+                    throw new InvalidDataException("The SMT worker returned an unexpected response.");
+                response = JsonSerializer.Deserialize<SmtWorkerResponse>(
+                    completion.AsSpan(InlinePrefix.Length), JsonOptions)
+                    ?? throw new InvalidDataException("The SMT worker response is empty.");
             }
-            catch (TimeoutException)
+            else
             {
-                lease.Invalidate();
-                return TimedOut();
-            }
-            catch
-            {
-                lease.Invalidate();
-                throw;
-            }
-            if (!File.Exists(responsePath))
-                throw new InvalidOperationException("The SMT worker exited without a response.");
+                tempDirectory = Path.Combine(Path.GetTempPath(), $"trulic-smt-{Guid.NewGuid():N}");
+                Directory.CreateDirectory(tempDirectory);
+                var requestPath = Path.Combine(tempDirectory, "request.json");
+                var responsePath = Path.Combine(tempDirectory, "response.json");
+                File.WriteAllText(requestPath, requestJson);
+                try
+                {
+                    lease.Worker.Send(requestPath, responsePath);
+                    var completion = lease.Worker.ReadCompletionAsync()
+                        .WaitAsync(timeout, cancellationToken).GetAwaiter().GetResult();
+                    if (completion is null)
+                        throw new InvalidOperationException("The SMT worker exited without completion.");
+                }
+                catch (TimeoutException)
+                {
+                    lease.Invalidate();
+                    return TimedOut();
+                }
+                catch
+                {
+                    lease.Invalidate();
+                    throw;
+                }
+                if (!File.Exists(responsePath))
+                    throw new InvalidOperationException("The SMT worker exited without a response.");
 
-            var response = JsonSerializer.Deserialize<SmtWorkerResponse>(
-                File.ReadAllText(responsePath), JsonOptions)
-                ?? throw new InvalidDataException("The SMT worker response is empty.");
+                response = JsonSerializer.Deserialize<SmtWorkerResponse>(
+                    File.ReadAllText(responsePath), JsonOptions)
+                    ?? throw new InvalidDataException("The SMT worker response is empty.");
+            }
             if (response.Error is not null)
                 throw new InvalidOperationException($"The SMT worker failed: {response.Error}");
             return response;
         }
         finally
         {
-            Directory.Delete(directory, recursive: true);
+            if (tempDirectory is not null)
+                Directory.Delete(tempDirectory, recursive: true);
         }
     }
 
     private static void RunLoop()
     {
+        using var input = new StreamReader(Console.OpenStandardInput(), Encoding.UTF8);
+        using var output = new StreamWriter(Console.OpenStandardOutput(), Utf8NoBom);
         string? line;
-        while ((line = Console.ReadLine()) is not null)
+        while ((line = input.ReadLine()) is not null)
         {
+            if (line.StartsWith(InlinePrefix, StringComparison.Ordinal))
+            {
+                SmtWorkerResponse response;
+                try
+                {
+                    var request = JsonSerializer.Deserialize<SmtWorkerRequest>(
+                        line.AsSpan(InlinePrefix.Length), JsonOptions)
+                        ?? throw new InvalidDataException("The SMT worker request is empty.");
+                    response = Execute(request);
+                }
+                catch (Exception ex)
+                {
+                    response = new SmtWorkerResponse(
+                        Status.UNKNOWN, null,
+                        new Dictionary<string, string>(),
+                        Array.Empty<SmtModelBinding>(),
+                        Array.Empty<string>(),
+                        Array.Empty<string>(),
+                        ex.ToString());
+                }
+                output.Write(InlinePrefix);
+                output.WriteLine(JsonSerializer.Serialize(response, JsonOptions));
+                output.Flush();
+                continue;
+            }
             var separator = line.IndexOf('\t');
             if (separator <= 0 || separator == line.Length - 1)
                 return;
             Handle(line[..separator], line[(separator + 1)..]);
-            Console.WriteLine("completed");
-            Console.Out.Flush();
+            output.WriteLine("completed");
+            output.Flush();
         }
     }
 
@@ -190,8 +255,10 @@ internal static class SmtWorkerProtocol
         using var declarationSolver = context.MkSolver();
         declarationSolver.FromString(request.Query);
         if (!NumericEvidencePolicy.NumericEvidencePolicyFunctions.AdmitsModel(false, HasRealQuantifier(declarationSolver.Assertions), true)) return NumericEvidenceUnknown("real quantifiers require a Rational-domain rule");
-        var declarations = Declarations(declarationSolver.Assertions);
-        using var solver = NewSolver(context, request, declarations);
+        var (names, values) = DeclarationTable(context, Declarations(declarationSolver.Assertions));
+        var parsedAssertions = ParseBoolBatch(context, request.Assertions, names, values);
+        var parsedTracked = ParseTrackedBatch(context, request.TrackedAssertions, names, values);
+        using var solver = NewSolver(context, request, names, values);
         // A check the default strategy spent the whole limit on is asked
         // once more of the SMT core, where the caller asked for it: the
         // solver starts over, and a scope opened before its assertions puts
@@ -207,7 +274,7 @@ internal static class SmtWorkerProtocol
                 solver.Reset();
                 solver.Push();
             }
-            AssertRequest(context, solver, request, declarations);
+            AssertParsed(solver, parsedAssertions, parsedTracked);
             status = solver.Check();
             if (core || status != Status.UNKNOWN || !request.CoreFallback || !SpentItsLimit(solver, request.Rlimit))
                 break;
@@ -218,14 +285,16 @@ internal static class SmtWorkerProtocol
         if (status == Status.SATISFIABLE
             && declarationSolver.Assertions.Any(assertion => !solver.Model.Evaluate(assertion, true).IsTrue))
             return NumericEvidenceUnknown("the full input, refinement, path and outcome query did not validate in the model");
-        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        var evalValues = new Dictionary<string, string>(StringComparer.Ordinal);
         var bindings = new List<SmtModelBinding>();
         if (status == Status.SATISFIABLE)
         {
-            foreach (var evaluation in request.Evaluations)
+            if (request.Evaluations.Count > 0)
             {
-                var expression = ParseExpression(context, evaluation.Expression, declarations);
-                values[evaluation.Key] = solver.Model.Eval(expression, true).ToString();
+                var parsedEvals = ParseExpressionBatch(
+                    context, request.Evaluations.Select(e => e.Expression), names, values);
+                for (var i = 0; i < request.Evaluations.Count; i++)
+                    evalValues[request.Evaluations[i].Key] = solver.Model.Eval(parsedEvals[i], true).ToString();
             }
 
             foreach (var declaration in solver.Model.ConstDecls)
@@ -247,7 +316,7 @@ internal static class SmtWorkerProtocol
             status,
             status == Status.UNKNOWN
                 ? (primaryUnknown is null ? solver.ReasonUnknown : primaryUnknown + "; SMT core: " + solver.ReasonUnknown) : null,
-            values,
+            evalValues,
             bindings,
             solver.UnsatCore.Select(expression => expression.ToString()).ToArray(),
             Array.Empty<string>());
@@ -268,21 +337,19 @@ internal static class SmtWorkerProtocol
             && spent.UIntValue >= rlimit;
     }
 
-    private static void AssertRequest(
-        Context context, Solver solver, SmtWorkerRequest request, List<FuncDecl> declarations)
+    private static void AssertParsed(Solver solver, BoolExpr[] assertions, BoolExpr[] trackedPairs)
     {
-        foreach (var assertion in request.Assertions)
-            solver.Assert((BoolExpr)ParseExpression(context, assertion, declarations));
-        foreach (var tracked in request.TrackedAssertions)
-            solver.AssertAndTrack(
-                (BoolExpr)ParseExpression(context, tracked.Constraint, declarations),
-                (BoolExpr)ParseExpression(context, tracked.Literal, declarations));
+        if (assertions.Length > 0)
+            solver.Assert(assertions);
+        for (var i = 0; i < trackedPairs.Length; i += 2)
+            solver.AssertAndTrack(trackedPairs[i], trackedPairs[i + 1]);
     }
 
     private static Solver NewSolver(
         Context context,
         SmtWorkerRequest request,
-        List<FuncDecl> declarations)
+        Symbol[] names,
+        FuncDecl[] values)
     {
         var solver = SolverBounds.NewNativeWorkerSolver(
             context, request.Rlimit, request.TimeoutMs);
@@ -297,11 +364,12 @@ internal static class SmtWorkerProtocol
         }
         if (request.Experiment is { InitialValues.Count: > 0 })
         {
-            foreach (var initialValue in request.Experiment.InitialValues)
+            var variables = ParseExpressionBatch(
+                context, request.Experiment.InitialValues.Select(v => v.Expression), names, values);
+            for (var i = 0; i < request.Experiment.InitialValues.Count; i++)
             {
-                var variable = ParseExpression(context, initialValue.Expression, declarations);
-                using var value = ParseValue(context, initialValue.Value, variable.Sort);
-                solver.SetInitialValue(variable, value);
+                using var value = ParseValue(context, request.Experiment.InitialValues[i].Value, variables[i].Sort);
+                solver.SetInitialValue(variables[i], value);
             }
         }
         return solver;
@@ -314,14 +382,15 @@ internal static class SmtWorkerProtocol
         optimize.Assert(assertions);
         if (!NumericEvidencePolicy.NumericEvidencePolicyFunctions.AdmitsModel(false, HasRealQuantifier(assertions), true))
             return NumericEvidenceUnknown("real quantifiers require a Rational-domain rule");
-        var declarations = Declarations(assertions);
+        var (names, values) = DeclarationTable(context, Declarations(assertions));
+        var parsedObjectives = ParseExpressionBatch(
+            context, request.Objectives.Select(o => o.Expression), names, values);
         var handles = new List<Optimize.Handle>(request.Objectives.Count);
-        foreach (var objective in request.Objectives)
+        for (var i = 0; i < request.Objectives.Count; i++)
         {
-            var expression = ParseExpression(context, objective.Expression, declarations);
-            handles.Add(objective.Maximize
-                ? optimize.MkMaximize((ArithExpr)expression)
-                : optimize.MkMinimize((ArithExpr)expression));
+            handles.Add(request.Objectives[i].Maximize
+                ? optimize.MkMaximize((ArithExpr)parsedObjectives[i])
+                : optimize.MkMinimize((ArithExpr)parsedObjectives[i]));
         }
         var status = optimize.Check();
         if (status == Status.SATISFIABLE && !NumericEvidencePolicy.NumericEvidencePolicyFunctions.AdmitsModel(HasAlgebraic(optimize.Model), false, true))
@@ -412,15 +481,57 @@ internal static class SmtWorkerProtocol
         return declarations;
     }
 
-    private static Expr ParseExpression(
-        Context context, string expression, List<FuncDecl> declarations)
+    private static (Symbol[] Names, FuncDecl[] Values) DeclarationTable(Context context, List<FuncDecl> declarations)
     {
-        var names = declarations.Select(declaration => context.MkSymbol(declaration.Name.ToString())).ToArray();
-        var values = declarations.ToArray();
-        var parsed = context.ParseSMTLIB2String(
-            $"(assert (= {expression} {expression}))",
-            null, null, names, values);
-        return parsed[0].Args[0];
+        var names = new Symbol[declarations.Count];
+        var values = new FuncDecl[declarations.Count];
+        for (var i = 0; i < declarations.Count; i++)
+        {
+            names[i] = context.MkSymbol(declarations[i].Name.ToString());
+            values[i] = declarations[i];
+        }
+        return (names, values);
+    }
+
+    private static BoolExpr[] ParseBoolBatch(
+        Context context, IReadOnlyList<string> expressions, Symbol[] names, FuncDecl[] values)
+    {
+        if (expressions.Count == 0) return Array.Empty<BoolExpr>();
+        var sb = new StringBuilder(expressions.Count * 48);
+        for (var i = 0; i < expressions.Count; i++)
+            sb.Append("(assert ").Append(expressions[i]).Append(")\n");
+        return context.ParseSMTLIB2String(sb.ToString(), null, null, names, values);
+    }
+
+    private static BoolExpr[] ParseTrackedBatch(
+        Context context, IReadOnlyList<SmtTrackedAssertion> tracked, Symbol[] names, FuncDecl[] values)
+    {
+        if (tracked.Count == 0) return Array.Empty<BoolExpr>();
+        var sb = new StringBuilder(tracked.Count * 80);
+        for (var i = 0; i < tracked.Count; i++)
+        {
+            sb.Append("(assert ").Append(tracked[i].Constraint).Append(")\n");
+            sb.Append("(assert ").Append(tracked[i].Literal).Append(")\n");
+        }
+        return context.ParseSMTLIB2String(sb.ToString(), null, null, names, values);
+    }
+
+    private static Expr[] ParseExpressionBatch(
+        Context context, IEnumerable<string> expressions, Symbol[] names, FuncDecl[] values)
+    {
+        var sb = new StringBuilder(256);
+        var count = 0;
+        foreach (var expression in expressions)
+        {
+            sb.Append("(assert (= ").Append(expression).Append(' ').Append(expression).Append("))\n");
+            count++;
+        }
+        if (count == 0) return Array.Empty<Expr>();
+        var parsed = context.ParseSMTLIB2String(sb.ToString(), null, null, names, values);
+        var result = new Expr[parsed.Length];
+        for (var i = 0; i < parsed.Length; i++)
+            result[i] = parsed[i].Args[0];
+        return result;
     }
 
     private static Expr ParseValue(Context context, string value, Sort sort)
@@ -466,6 +577,8 @@ internal static class SmtWorkerProtocol
             RedirectStandardError = true,
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
+            StandardInputEncoding = Utf8NoBom,
+            StandardOutputEncoding = Encoding.UTF8,
             UseShellExecute = false
         };
         startInfo.ArgumentList.Add(assemblyPath);
@@ -495,6 +608,13 @@ internal static class SmtWorkerProtocol
             _standardInput.Write(requestPath);
             _standardInput.Write('\t');
             _standardInput.WriteLine(responsePath);
+            _standardInput.Flush();
+        }
+
+        public void SendInline(string json)
+        {
+            _standardInput.Write(InlinePrefix);
+            _standardInput.WriteLine(json);
             _standardInput.Flush();
         }
 

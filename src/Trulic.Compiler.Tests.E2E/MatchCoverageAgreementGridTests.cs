@@ -178,11 +178,8 @@ public class MatchCoverageAgreementGridTests
         }
 
         var emitted = CSharpEmitter.Emit(module).ToList();
-        var compilation = CSharpCompilation.Create(
-            "ScalarMemberCoverage_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)));
         Assert.DoesNotContain(compilation.GetDiagnostics(), diagnostic =>
             diagnostic.Severity is Microsoft.CodeAnalysis.DiagnosticSeverity.Warning
                 or Microsoft.CodeAnalysis.DiagnosticSeverity.Error);
@@ -263,11 +260,8 @@ public class MatchCoverageAgreementGridTests
             DiagnosticCodes.DeclaredTypeMismatch or DiagnosticCodes.GuardedArmCannotCloseMatch
                 or DiagnosticCodes.NonExhaustiveValueMatch or DiagnosticCodes.NonExhaustiveVariantMatch);
         var emitted = CSharpEmitter.Emit(matchingAnalysis.Modules.Single()).ToList();
-        var compilation = CSharpCompilation.Create(
-            "ScalarHeadAgreement_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)));
         Assert.DoesNotContain(compilation.GetDiagnostics(), diagnostic =>
             diagnostic.Severity is Microsoft.CodeAnalysis.DiagnosticSeverity.Warning
                 or Microsoft.CodeAnalysis.DiagnosticSeverity.Error);
@@ -338,11 +332,8 @@ public class MatchCoverageAgreementGridTests
             DiagnosticCodes.DeclaredTypeMismatch or DiagnosticCodes.GuardedArmCannotCloseMatch
                 or DiagnosticCodes.NonExhaustiveValueMatch or DiagnosticCodes.NonExhaustiveVariantMatch);
         var emitted = CSharpEmitter.Emit(analysis.Modules.Single()).ToList();
-        var compilation = CSharpCompilation.Create(
-            "AliasGenericNestedPatterns_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)));
         Assert.DoesNotContain(compilation.GetDiagnostics(), diagnostic =>
             diagnostic.Severity is Microsoft.CodeAnalysis.DiagnosticSeverity.Warning
                 or Microsoft.CodeAnalysis.DiagnosticSeverity.Error);
@@ -520,11 +511,8 @@ public class MatchCoverageAgreementGridTests
 
         var emitted = CodeGenPipeline.EmitProject(
             analysis.Modules, ["AggregateProductHeads.trulic"], config: null).ToList();
-        var compilation = CSharpCompilation.Create(
-            "AggregateProductHeads_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)));
         using var pe = new MemoryStream();
         RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, "Aggregate product head grid failed to compile");
         var functions = Assembly.Load(pe.ToArray())
@@ -1745,11 +1733,8 @@ public class MatchCoverageAgreementGridTests
                 "Analysis refused: " + string.Join(", ", reported.Select(d => d.Code)));
 
         var emitted = CSharpEmitter.Emit(module).ToList();
-        var compilation = CSharpCompilation.Create(
-            "CoverageGrid_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
 
         using var peStream = new MemoryStream();
         var result = compilation.Emit(peStream);
@@ -1764,13 +1749,14 @@ public class MatchCoverageAgreementGridTests
                 "Roslyn refused: " + string.Join(" ", ids));
         }
 
-        var assembly = Assembly.Load(peStream.ToArray());
-        var functions = assembly.GetType(typeName)
-            ?? throw new InvalidOperationException($"{typeName} was not emitted.");
-        var method = functions.GetMethod(methodName, BindingFlags.Public | BindingFlags.Static)
-            ?? throw new InvalidOperationException($"{methodName} was not emitted.");
-
-        var driven = drive(method);
+        var driven = RoslynReferences.RunInCollectible(peStream, assembly =>
+        {
+            var functions = assembly.GetType(typeName)
+                ?? throw new InvalidOperationException($"{typeName} was not emitted.");
+            var method = functions.GetMethod(methodName, BindingFlags.Public | BindingFlags.Static)
+                ?? throw new InvalidOperationException($"{methodName} was not emitted.");
+            return drive(method);
+        });
 
         // A wrong answer outranks the agreement reading: check and run time can
         // agree that nothing throws while the program computes the wrong thing.

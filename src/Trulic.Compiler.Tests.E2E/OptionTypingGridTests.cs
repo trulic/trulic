@@ -944,27 +944,25 @@ public sealed class OptionTypingGridTests
             .ToList();
         if (emittedFragment is not null)
             Assert.Contains(emitted, source => source.SourceText.Contains(emittedFragment, StringComparison.Ordinal));
-        var compilation = CSharpCompilation.Create(
-            "OptionTypingGrid_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         using var peStream = new MemoryStream();
         RoslynCompilationAssert.EmitOrFail(compilation, peStream, emitted, "The cell did not compile");
 
-        return EmittedManifest.EntriesIn(Assembly.Load(peStream.ToArray()))
-            .Select(entry =>
-            {
-                var context = new RecordingRunContext();
-                entry.Run(context);
-                var row = entry.Name.Split('_')[^1];
-                return context.Outcome switch
+        return RoslynReferences.RunInCollectible(peStream, assembly =>
+            EmittedManifest.EntriesIn(assembly)
+                .Select(entry =>
                 {
-                    VerifyOutcome.Pass => $"{row}: Pass",
-                    VerifyOutcome.Fail => $"{row}: Fail",
-                    _ => $"{row}: {context.Outcome} {context.Message}",
-                };
-            })
-            .ToList();
+                    var context = new RecordingRunContext();
+                    entry.Run(context);
+                    var row = entry.Name.Split('_')[^1];
+                    return context.Outcome switch
+                    {
+                        VerifyOutcome.Pass => $"{row}: Pass",
+                        VerifyOutcome.Fail => $"{row}: Fail",
+                        _ => $"{row}: {context.Outcome} {context.Message}",
+                    };
+                })
+                .ToList());
     }
 }

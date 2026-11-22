@@ -710,9 +710,8 @@ public sealed class FactCheckRejectionHeadGridTests
 
     private static Assembly Compile(IEnumerable<SyntaxTree> trees, string name)
     {
-        var compilation = CSharpCompilation.Create(
-            name + Guid.NewGuid().ToString("N"), trees, RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        _ = name;
+        var compilation = RoslynReferences.CreateCompilation(trees);
         using var stream = new MemoryStream();
         var emitted = compilation.Emit(stream);
         Assert.True(emitted.Success, string.Join("\n", emitted.Diagnostics

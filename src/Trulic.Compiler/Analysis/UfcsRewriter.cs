@@ -473,17 +473,73 @@ internal static class UfcsRewriter
         IReadOnlyDictionary<SourceLocation, string>? bareConstructions = null,
         IReadOnlyDictionary<SourceLocation, GuardedPaths.Expansion>? guardedPaths = null)
     {
+        var canCacheDefault = symbols is null
+            && !csharpEmission
+            && importedFunctionClasses is null
+            && aliasQualifiedFunctionClasses is null
+            && declaringNamespaces is null
+            && bareVariantValues is null
+            && bareConstructions is null
+            && guardedPaths is null
+            && (allModules is not null || moduleLookup is null);
+        if (canCacheDefault)
+        {
+            return PreRewriteCache.GetOrAddDefaultRewrite(module, allModules, moduleLookup, () =>
+            {
+                var pre = PreRewriteCache.Resolve(module, allModules, moduleLookup, calleeEmits);
+                return ExecuteRewrite(
+                    module, symbols: null, allModules, moduleLookup,
+                    importedFunctionClasses: null, aliasQualifiedFunctionClasses: null,
+                    declaringNamespaces: null, csharpEmission: false, calleeEmits,
+                    pre.BareVariants, pre.BareConstructions, pre.GuardedPaths);
+            });
+        }
+
         // Resolved before this rewrite's thread state is set: the resolution
         // runs the analysis rewrite itself. The analysis path passes its own.
-        var bareVariants = bareVariantValues ?? (symbols is null
-            ? BareVariants.Resolve(module, allModules, moduleLookup, calleeEmits)
-            : null);
-        var bareConstructs = bareConstructions ?? (symbols is null
-            ? BareConstructions.Resolve(module, allModules, moduleLookup, calleeEmits, bareVariants)
-            : null);
-        var guarded = guardedPaths ?? (symbols is null
-            ? GuardedPaths.Resolve(module, allModules, moduleLookup, calleeEmits)
-            : null);
+        IReadOnlyDictionary<SourceLocation, BareVariantValue>? bareVariants;
+        IReadOnlyDictionary<SourceLocation, string>? bareConstructs;
+        IReadOnlyDictionary<SourceLocation, GuardedPaths.Expansion>? guarded;
+        if (symbols is null && bareVariantValues is null && bareConstructions is null && guardedPaths is null)
+        {
+            var pre = PreRewriteCache.Resolve(module, allModules, moduleLookup, calleeEmits);
+            bareVariants = pre.BareVariants;
+            bareConstructs = pre.BareConstructions;
+            guarded = pre.GuardedPaths;
+        }
+        else
+        {
+            bareVariants = bareVariantValues ?? (symbols is null
+                ? BareVariants.Resolve(module, allModules, moduleLookup, calleeEmits)
+                : null);
+            bareConstructs = bareConstructions ?? (symbols is null
+                ? BareConstructions.Resolve(module, allModules, moduleLookup, calleeEmits, bareVariants)
+                : null);
+            guarded = guardedPaths ?? (symbols is null
+                ? GuardedPaths.Resolve(module, allModules, moduleLookup, calleeEmits)
+                : null);
+        }
+        return ExecuteRewrite(
+            module, symbols, allModules, moduleLookup,
+            importedFunctionClasses, aliasQualifiedFunctionClasses,
+            declaringNamespaces, csharpEmission, calleeEmits,
+            bareVariants, bareConstructs, guarded);
+    }
+
+    private static ModuleDecl ExecuteRewrite(
+        ModuleDecl module,
+        SymbolTable? symbols,
+        IReadOnlyList<ModuleDecl>? allModules,
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
+        IReadOnlyDictionary<string, string>? importedFunctionClasses,
+        IReadOnlyDictionary<(string Alias, string Function), string>? aliasQualifiedFunctionClasses,
+        IReadOnlyDictionary<string, string>? declaringNamespaces,
+        bool csharpEmission,
+        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits,
+        IReadOnlyDictionary<SourceLocation, BareVariantValue>? bareVariants,
+        IReadOnlyDictionary<SourceLocation, string>? bareConstructs,
+        IReadOnlyDictionary<SourceLocation, GuardedPaths.Expansion>? guarded)
+    {
         _bareVariantValues = bareVariants;
         _bareConstructions = bareConstructs;
         _guardedPaths = guarded;

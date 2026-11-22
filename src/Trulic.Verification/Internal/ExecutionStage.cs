@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using System.Threading;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Runtime.Verification;
@@ -121,7 +122,8 @@ internal sealed class ExecutionStage : IDisposable
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<string> modulePaths,
         MetadataReference[] references,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool concurrentBuild = true)
     {
         var diagnostics = new List<CompilerDiagnostic>();
         var implSources = VerificationPipeline.CollectExternImplSources(
@@ -132,7 +134,7 @@ internal sealed class ExecutionStage : IDisposable
             return new LoadResult(null, diagnostics, branchTables, implHintNames);
 
         var (assembly, loadContext, compileDiagnostics) = VerificationPipeline.CompileInMemory(
-            sources, references, cancellationToken, implHintNames);
+            sources, references, cancellationToken, implHintNames, concurrentBuild);
         diagnostics.AddRange(compileDiagnostics);
         if (assembly is null || loadContext is null || VerificationPipeline.HasErrors(diagnostics))
         {
@@ -247,5 +249,118 @@ internal sealed class ExecutionStage : IDisposable
         _loadContext?.Unload();
         _loadContext = null;
         _assembly = null;
+    }
+
+    /// <summary>
+    /// Precomputed baseline emission and Roslyn compilation over the baseline
+    /// module set so unspliced full-system mutation variants re-emit only
+    /// changed modules and reuse unchanged syntax trees via
+    /// <see cref="CSharpCompilation.ReplaceSyntaxTree"/>.
+    /// </summary>
+    internal sealed class IncrementalVariantRunner
+    {
+        private readonly CodeGenPipeline.BaselineEmitState _emitState;
+        private readonly Dictionary<string, (string SourceText, SyntaxTree Tree)> _baselineByHint;
+        private readonly IReadOnlyList<SyntaxTree> _implTrees;
+        private readonly IReadOnlyList<CompilerDiagnostic> _implDiagnostics;
+        private readonly IReadOnlySet<string> _implHintNames;
+        private readonly CSharpCompilation _baseCompilation;
+
+        public IncrementalVariantRunner(
+            IReadOnlyList<ModuleDecl> baselineModules,
+            IReadOnlyList<string> baselinePaths,
+            Trulic.Compiler.Config.TrulicProjectConfig? config,
+            MetadataReference[] references,
+            CancellationToken cancellationToken)
+        {
+            _emitState = CodeGenPipeline.CreateBaselineEmitState(
+                baselineModules, baselinePaths, config, computeLogicHashes: false);
+            var implSources = VerificationPipeline.CollectExternImplSources(
+                baselineModules, baselinePaths, out _implDiagnostics, out _implHintNames);
+
+            _baselineByHint = new Dictionary<string, (string, SyntaxTree)>(
+                _emitState.BaselineSources.Count, StringComparer.Ordinal);
+            var allTrees = new List<SyntaxTree>(_emitState.BaselineSources.Count + implSources.Count);
+            foreach (var (hint, text) in _emitState.BaselineSources)
+            {
+                var tree = CSharpSyntaxTree.ParseText(text, path: hint, cancellationToken: cancellationToken);
+                _baselineByHint[hint] = (text, tree);
+                allTrees.Add(tree);
+            }
+            var implTrees = new List<SyntaxTree>(implSources.Count);
+            foreach (var (hint, text) in implSources)
+            {
+                var tree = CSharpSyntaxTree.ParseText(text, path: hint, cancellationToken: cancellationToken);
+                implTrees.Add(tree);
+                allTrees.Add(tree);
+            }
+            _implTrees = implTrees;
+
+            // Variant runs execute in parallel across cores; disabling Roslyn's
+            // internal build concurrency avoids N×N thread-pool oversubscription.
+            var baseCompilation = VerificationPipeline.CreateCompilation(allTrees, references);
+            _baseCompilation = baseCompilation.WithOptions(baseCompilation.Options.WithConcurrentBuild(false));
+        }
+
+        public RunFragment Run(
+            IReadOnlyList<ModuleDecl> modules,
+            IReadOnlyList<string> modulePaths,
+            Func<VerifyEntry, bool>? entryFilter,
+            CancellationToken cancellationToken)
+        {
+            if (VerificationPipeline.HasErrors(_implDiagnostics))
+            {
+                return new RunFragment(
+                    _implDiagnostics, Array.Empty<VerificationResult>(), _emitState.BaselineBranchTables, Executed: false);
+            }
+
+            var sources = _emitState.EmitVariant(modules, modulePaths);
+            var compilation = _baseCompilation;
+            var seenHints = new HashSet<string>(sources.Count, StringComparer.Ordinal);
+            var toAdd = new List<SyntaxTree>();
+            foreach (var (hint, text) in sources)
+            {
+                seenHints.Add(hint);
+                if (_baselineByHint.TryGetValue(hint, out var prior))
+                {
+                    if (!string.Equals(prior.SourceText, text, StringComparison.Ordinal))
+                    {
+                        var updated = CSharpSyntaxTree.ParseText(text, path: hint, cancellationToken: cancellationToken);
+                        compilation = compilation.ReplaceSyntaxTree(prior.Tree, updated);
+                    }
+                }
+                else
+                {
+                    toAdd.Add(CSharpSyntaxTree.ParseText(text, path: hint, cancellationToken: cancellationToken));
+                }
+            }
+            if (seenHints.Count < _baselineByHint.Count)
+            {
+                var toRemove = new List<SyntaxTree>();
+                foreach (var kv in _baselineByHint)
+                    if (!seenHints.Contains(kv.Key))
+                        toRemove.Add(kv.Value.Tree);
+                if (toRemove.Count > 0)
+                    compilation = compilation.RemoveSyntaxTrees(toRemove);
+            }
+            if (toAdd.Count > 0)
+                compilation = compilation.AddSyntaxTrees(toAdd);
+
+            var (assembly, loadContext, compileDiagnostics) = VerificationPipeline.EmitAndLoad(
+                compilation, _implTrees, cancellationToken, _implHintNames);
+            var diagnostics = new List<CompilerDiagnostic>(_implDiagnostics.Count + compileDiagnostics.Count);
+            diagnostics.AddRange(_implDiagnostics);
+            diagnostics.AddRange(compileDiagnostics);
+            if (assembly is null || loadContext is null || VerificationPipeline.HasErrors(diagnostics))
+            {
+                loadContext?.Unload();
+                return new RunFragment(
+                    diagnostics, Array.Empty<VerificationResult>(), _emitState.BaselineBranchTables, Executed: false);
+            }
+
+            using var stage = new ExecutionStage(assembly, loadContext);
+            var results = stage.ExecuteSelected(entryFilter, cancellationToken, recordCalls: false);
+            return new RunFragment(diagnostics, results, _emitState.BaselineBranchTables, Executed: true);
+        }
     }
 }

@@ -68,7 +68,7 @@ internal static class GuardedPaths
         if (!scope.Any(m => ReferenceEquals(m, module)))
             scope = [module, .. scope.Where(m => !string.Equals(m.Name, module.Name, StringComparison.Ordinal))];
 
-        var candidates = Candidates(module, scope);
+        var candidates = FindCandidates(module, scope);
         if (candidates.Count == 0) return None;
 
         var table = new SymbolTable(module.Name);
@@ -95,7 +95,7 @@ internal static class GuardedPaths
     /// <summary>Each path with a segment after a prefix that a guard proves
     /// holds a value, keyed by its location: the part count and the indices
     /// of those segments, as written.</summary>
-    private static Dictionary<SourceLocation, (int PartCount, List<int> Segments)> Candidates(
+    internal static Dictionary<SourceLocation, (int PartCount, List<int> Segments)> FindCandidates(
         ModuleDecl module, IReadOnlyList<ModuleDecl> modules)
     {
         var found = new Dictionary<SourceLocation, (int, List<int>)>();
@@ -138,7 +138,7 @@ internal static class GuardedPaths
 
     /// <summary>The candidates the analysis confirms: the prefix is an
     /// <c>Option</c> itself and its payload answers the segment.</summary>
-    private static Dictionary<SourceLocation, Expansion> Typed(
+    internal static Dictionary<SourceLocation, Expansion> Typed(
         ModuleDecl module, ModuleAnalysis analysis,
         Dictionary<SourceLocation, (int PartCount, List<int> Segments)> candidates)
     {

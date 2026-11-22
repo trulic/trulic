@@ -183,7 +183,16 @@ internal sealed class VariantDomainIndex
     /// against one scope (<see cref="RejectionScope"/>). Null for an index
     /// built over a flat module list, which no module's imports shape.</summary>
     public ImportBindings? Bindings =>
-        _module is null ? null : _bindings ??= ImportBindings.For(_module, _moduleLookup);
+        _module is null
+            ? null
+            : System.Threading.Volatile.Read(ref _bindings)
+                ?? InitializeBindings();
+
+    private ImportBindings InitializeBindings()
+    {
+        var built = ImportBindings.For(_module!, _moduleLookup);
+        return System.Threading.Interlocked.CompareExchange(ref _bindings, built, null) ?? built;
+    }
 }
 
 /// <summary>

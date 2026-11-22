@@ -293,9 +293,7 @@ public sealed class RejectionHeadFamilyGridTests : IDisposable
         static Outcome Refused(params (string, string, int)[] refusals) => new("refused", Refusals: refusals);
     }
 
-    [Theory]
-    [MemberData(nameof(Cells))]
-    public void AHead_HasTheOutcomeItsSubjectsChannelsGiveIt(string subjectName, string position, string form, string syntax)
+    internal static void AHead_HasTheOutcomeItsSubjectsChannelsGiveIt(string root, string subjectName, string position, string form, string syntax)
     {
         var subject = Subjects.Single(s => s.Name == subjectName);
         var expected = Expected(subject, position, form, syntax);
@@ -320,7 +318,7 @@ public sealed class RejectionHeadFamilyGridTests : IDisposable
         }
 
         Assert.Empty(errors);
-        var dir = Path.Combine(_root, Guid.NewGuid().ToString("N"));
+        var dir = Path.Combine(root, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         File.WriteAllText(Path.Combine(dir, "Grid.trulic"), source);
         if (impl is not null)
@@ -728,5 +726,57 @@ public sealed class RejectionHeadFamilyGridTests : IDisposable
         var falseRows = Owners.Count(o => o.Reach == "foreign") * UnclosedPositions.Count(p => p == "transition row");
         var runs = UnclosedOwnerCells().Count - unknown - foreignRefused - falseRows;
         Assert.Equal((18, 1, 1, 16), (unknown, foreignRefused, falseRows, runs));
+    }
+
+    public abstract class PartBase : IDisposable
+    {
+        protected string Root { get; } =
+            Path.Combine(Path.GetTempPath(), "trulic-head-family-" + Guid.NewGuid().ToString("N"));
+
+        protected PartBase() => Directory.CreateDirectory(Root);
+
+        public void Dispose()
+        {
+            GC.SuppressFinalize(this);
+            try { Directory.Delete(Root, recursive: true); }
+            catch (IOException) { /* best-effort */ }
+            catch (UnauthorizedAccessException) { /* best-effort */ }
+        }
+    }
+
+    [GridPart]
+    public sealed class AHead_HasTheOutcomeItsSubjectsChannelsGiveIt_Part0 : PartBase
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(RejectionHeadFamilyGridTests.Cells(), 0);
+        [Theory, MemberData(nameof(Cells))]
+        public void AHead_HasTheOutcomeItsSubjectsChannelsGiveIt(string subjectName, string position, string form, string syntax) =>
+            RejectionHeadFamilyGridTests.AHead_HasTheOutcomeItsSubjectsChannelsGiveIt(Root, subjectName, position, form, syntax);
+    }
+
+    [GridPart]
+    public sealed class AHead_HasTheOutcomeItsSubjectsChannelsGiveIt_Part1 : PartBase
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(RejectionHeadFamilyGridTests.Cells(), 1);
+        [Theory, MemberData(nameof(Cells))]
+        public void AHead_HasTheOutcomeItsSubjectsChannelsGiveIt(string subjectName, string position, string form, string syntax) =>
+            RejectionHeadFamilyGridTests.AHead_HasTheOutcomeItsSubjectsChannelsGiveIt(Root, subjectName, position, form, syntax);
+    }
+
+    [GridPart]
+    public sealed class AHead_HasTheOutcomeItsSubjectsChannelsGiveIt_Part2 : PartBase
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(RejectionHeadFamilyGridTests.Cells(), 2);
+        [Theory, MemberData(nameof(Cells))]
+        public void AHead_HasTheOutcomeItsSubjectsChannelsGiveIt(string subjectName, string position, string form, string syntax) =>
+            RejectionHeadFamilyGridTests.AHead_HasTheOutcomeItsSubjectsChannelsGiveIt(Root, subjectName, position, form, syntax);
+    }
+
+    [GridPart]
+    public sealed class AHead_HasTheOutcomeItsSubjectsChannelsGiveIt_Part3 : PartBase
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(RejectionHeadFamilyGridTests.Cells(), 3);
+        [Theory, MemberData(nameof(Cells))]
+        public void AHead_HasTheOutcomeItsSubjectsChannelsGiveIt(string subjectName, string position, string form, string syntax) =>
+            RejectionHeadFamilyGridTests.AHead_HasTheOutcomeItsSubjectsChannelsGiveIt(Root, subjectName, position, form, syntax);
     }
 }

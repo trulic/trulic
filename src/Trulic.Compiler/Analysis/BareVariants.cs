@@ -22,7 +22,7 @@ internal sealed record BareVariantValue(string Variant, VariantDomain Union, boo
 /// </summary>
 internal static class BareVariants
 {
-    private static readonly IReadOnlyDictionary<SourceLocation, BareVariantValue> None =
+    internal static readonly IReadOnlyDictionary<SourceLocation, BareVariantValue> None =
         new Dictionary<SourceLocation, BareVariantValue>();
 
     internal static IReadOnlyDictionary<SourceLocation, BareVariantValue> Resolve(

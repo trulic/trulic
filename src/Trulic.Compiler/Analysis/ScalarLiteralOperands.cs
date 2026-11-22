@@ -102,7 +102,20 @@ public static class ScalarLiteralOperands
         if (module is null) throw new System.ArgumentNullException(nameof(module));
         if (allModules is null) throw new System.ArgumentNullException(nameof(allModules));
 
-        var analysis = ModuleAnalysis.Build(module, allModules);
+        return EmitMaps(module, ModuleAnalysis.Build(module, allModules));
+    }
+
+    internal static (IReadOnlyDictionary<SourceLocation, string> Spellings,
+                   IReadOnlyDictionary<SourceLocation, string> Operands,
+                   IReadOnlyDictionary<TemporalMembers.Site, string> TimeComponents,
+                   IReadOnlyDictionary<TemporalMembers.Site, string> TimeRejections,
+                   IReadOnlyDictionary<BytesMembers.Site, string> BytesMemberShapes,
+                   IReadOnlyDictionary<IntrinsicOperations.Site, IntrinsicOperations.Found> IntrinsicOperations) EmitMaps(
+        ModuleDecl module, ModuleAnalysis analysis)
+    {
+        if (module is null) throw new System.ArgumentNullException(nameof(module));
+        if (analysis is null) throw new System.ArgumentNullException(nameof(analysis));
+
         var spellings = new Dictionary<SourceLocation, string>();
         foreach (var hit in ScalarLiteralConstructors.Collect(module, analysis))
             spellings[hit.Call.Location] = hit.TypeName;

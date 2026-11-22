@@ -35,8 +35,38 @@ namespace Trulic.Compiler.Tests.E2E;
 /// hides a failure behind <c>continue-on-error</c> — and the grid holds what
 /// the script does with the result once it has it.</para>
 /// </summary>
-public class WorkflowMutationHonestyTests
+public class WorkflowMutationHonestyTests : IClassFixture<WorkflowMutationHonestyTests.ShardLayoutFixture>
 {
+    private readonly ShardLayoutFixture _layouts;
+
+    public WorkflowMutationHonestyTests(ShardLayoutFixture layouts) => _layouts = layouts;
+
+    public sealed class ShardLayoutFixture : IDisposable
+    {
+        private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("trulic-mutation-aggregate-layouts");
+        private readonly Dictionary<(ShardReports Reports, MutationScore Score), string> _dirs = new();
+        private readonly object _gate = new();
+
+        internal string GetDirectory(ShardReports reports, MutationScore score, List<string> shards)
+        {
+            lock (_gate)
+            {
+                if (_dirs.TryGetValue((reports, score), out var existing)) return existing;
+                var dir = Path.Combine(_root.FullName, $"{reports}_{score}");
+                Directory.CreateDirectory(dir);
+                PopulateShardLayout(dir, reports, shards, score);
+                _dirs[(reports, score)] = dir;
+                return dir;
+            }
+        }
+
+        public void Dispose()
+        {
+            try { _root.Delete(recursive: true); }
+            catch (IOException) { /* best-effort */ }
+            catch (UnauthorizedAccessException) { /* best-effort */ }
+        }
+    }
     private const string WorkflowPath = ".github/workflows/mutation.yml";
     private const string ShardJob = "mutation-baseline";
     private const string AggregateJob = "mutation-aggregate";
@@ -185,7 +215,7 @@ public class WorkflowMutationHonestyTests
         foreach (var row in data.RootElement.EnumerateArray()) AssertTuple(row);
     }
 
-    private static void AssertTuple(JsonElement row)
+    private void AssertTuple(JsonElement row)
     {
         static string Platform(string text) => text.Replace("\r\n", Environment.NewLine, StringComparison.Ordinal);
         var expected = row.GetProperty("oracle");
@@ -942,9 +972,8 @@ public class WorkflowMutationHonestyTests
     /// but rewrote the README first would still push the partial badge, because
     /// the commit step reads the working tree rather than the exit code.
     /// </remarks>
-    [Theory]
-    [MemberData(nameof(EveryRun))]
-    public void ARun_PublishesOnlyWhenItLostNothing(
+    internal static void ARun_PublishesOnlyWhenItLostNothing(
+        ShardLayoutFixture layouts,
         string matrixResult, ShardReports reports, ReadmeMarkers markers, MutationScore score)
     {
         var publishes = matrixResult == "success"
@@ -958,7 +987,7 @@ public class WorkflowMutationHonestyTests
                 + "matrix has more than three shards.");
 
         var fixture = ReadmeWith(markers);
-        var run = RunAggregate(matrixResult, reports, shards, fixture, score);
+        var run = RunAggregate(layouts, matrixResult, reports, shards, fixture, score);
 
         Assert.True(
             publishes == (run.ExitCode == 0),
@@ -1079,65 +1108,68 @@ public class WorkflowMutationHonestyTests
 
     private sealed record AggregateRun(int ExitCode, string Output, string Readme, string Summary);
 
-    /// <summary>Run the production adapter against fresh report and publication files.</summary>
+    /// <summary>Run the production adapter against fresh README/summary files and a cached read-only shard layout.</summary>
+    private AggregateRun RunAggregate(
+        string matrixResult, ShardReports reports, List<string> shards, string fixture, MutationScore score) =>
+        RunAggregate(_layouts, matrixResult, reports, shards, fixture, score);
+
     private static AggregateRun RunAggregate(
+        ShardLayoutFixture layouts,
         string matrixResult, ShardReports reports, List<string> shards, string fixture, MutationScore score)
     {
-        var work = Directory.CreateTempSubdirectory("trulic-mutation-aggregate");
-        try
-        {
-            var readme = Path.Combine(work.FullName, "README.md");
-            var summary = Path.Combine(work.FullName, "summary.md");
-            File.WriteAllText(readme, fixture);
-            foreach (var (shard, scored) in Uploads(reports, shards))
-            {
-                WriteShardReport(work.FullName, shard, scored, score);
-            }
-            if (reports is ShardReports.ReplacedByUnexpected or ShardReports.ReplacedByWrongCase or ShardReports.ReplacedByMissingPrefix)
-            {
-                var replacement = reports switch
-                {
-                    ShardReports.ReplacedByUnexpected => "mutation-report-extra",
-                    ShardReports.ReplacedByWrongCase => "mutation-report-SYNTAX",
-                    _ => "syntax",
-                };
-                Directory.Move(Path.Combine(work.FullName, "shards", "mutation-report-syntax"), Path.Combine(work.FullName, "replacement"));
-                Directory.Move(Path.Combine(work.FullName, "replacement"), Path.Combine(work.FullName, "shards", replacement));
-            }
-            if (reports is ShardReports.OneShardPending or ShardReports.OneShardUnfamiliar or ShardReports.OneShardMalformed)
-            {
-                var path = Directory.GetFiles(Path.Combine(work.FullName, "shards", "mutation-report-" + shards[0]), "mutation-report.json", SearchOption.AllDirectories).Single();
-                var content = File.ReadAllText(path);
-                content = reports == ShardReports.OneShardMalformed ? "[]" : content.Replace("[{", "[{\"status\":\"" + (reports == ShardReports.OneShardPending ? "Pending" : "Future") + "\"},{", StringComparison.Ordinal);
-                File.WriteAllText(path, content);
-            }
-            var extra = reports switch
-            {
-                ShardReports.ExtraMalformedReport or ShardReports.DuplicateMalformedReport => "[]",
-                ShardReports.ExtraMalformedJson => "{",
-                ShardReports.ExtraPendingReport => "{\"files\":{\"Extra.cs\":{\"mutants\":[{\"status\":\"Killed\"},{\"status\":\"Pending\"}]}}}",
-                ShardReports.ExtraUnfamiliarReport => "{\"files\":{\"Extra.cs\":{\"mutants\":[{\"status\":\"Killed\"},{\"status\":\"Future\"}]}}}",
-                ShardReports.ExtraUnscoredReport => "{\"files\":{\"Extra.cs\":{\"mutants\":[{\"status\":\"CompileError\"}]}}}",
-                ShardReports.ExtraCompleteReport or ShardReports.DuplicateCompleteReport => "{\"files\":{\"Extra.cs\":{\"mutants\":[{\"status\":\"Killed\"}]}}}",
-                _ => null,
-            };
-            if (extra is not null)
-            {
-                var artifact = reports is ShardReports.DuplicateCompleteReport or ShardReports.DuplicateMalformedReport ? shards[0] : "extra";
-                var folder = Path.Combine(work.FullName, "shards", "mutation-report-" + artifact, "additional", "reports");
-                Directory.CreateDirectory(folder);
-                File.WriteAllText(Path.Combine(folder, "mutation-report.json"), extra);
-            }
-            File.Copy(TestingDocuments.PathOf("stryker-config.json"), Path.Combine(work.FullName, "stryker-config.json"));
+        var workDir = layouts.GetDirectory(reports, score, shards);
+        var readme = Path.Combine(workDir, "README.md");
+        var summary = Path.Combine(workDir, "summary.md");
+        File.WriteAllText(readme, fixture);
+        if (File.Exists(summary)) File.Delete(summary);
 
-            using var writer = new StringWriter(System.Globalization.CultureInfo.InvariantCulture);
-            var code = Trulic.BuildTools.MutationReportAdapter.Run(work.FullName, matrixResult, "trulic/trulic", summary, writer);
-            return new AggregateRun(code, writer.ToString(), File.ReadAllText(readme), File.ReadAllText(summary));
-        }
-        finally
+        using var writer = new StringWriter(System.Globalization.CultureInfo.InvariantCulture);
+        var code = Trulic.BuildTools.MutationReportAdapter.Run(workDir, matrixResult, "trulic/trulic", summary, writer);
+        return new AggregateRun(code, writer.ToString(), File.ReadAllText(readme), File.ReadAllText(summary));
+    }
+
+    private static void PopulateShardLayout(string workDir, ShardReports reports, List<string> shards, MutationScore score)
+    {
+        foreach (var (shard, scored) in Uploads(reports, shards))
         {
-            work.Delete(recursive: true);
+            WriteShardReport(workDir, shard, scored, score);
         }
+        if (reports is ShardReports.ReplacedByUnexpected or ShardReports.ReplacedByWrongCase or ShardReports.ReplacedByMissingPrefix)
+        {
+            var replacement = reports switch
+            {
+                ShardReports.ReplacedByUnexpected => "mutation-report-extra",
+                ShardReports.ReplacedByWrongCase => "mutation-report-SYNTAX",
+                _ => "syntax",
+            };
+            Directory.Move(Path.Combine(workDir, "shards", "mutation-report-syntax"), Path.Combine(workDir, "replacement"));
+            Directory.Move(Path.Combine(workDir, "replacement"), Path.Combine(workDir, "shards", replacement));
+        }
+        if (reports is ShardReports.OneShardPending or ShardReports.OneShardUnfamiliar or ShardReports.OneShardMalformed)
+        {
+            var path = Directory.GetFiles(Path.Combine(workDir, "shards", "mutation-report-" + shards[0]), "mutation-report.json", SearchOption.AllDirectories).Single();
+            var content = File.ReadAllText(path);
+            content = reports == ShardReports.OneShardMalformed ? "[]" : content.Replace("[{", "[{\"status\":\"" + (reports == ShardReports.OneShardPending ? "Pending" : "Future") + "\"},{", StringComparison.Ordinal);
+            File.WriteAllText(path, content);
+        }
+        var extra = reports switch
+        {
+            ShardReports.ExtraMalformedReport or ShardReports.DuplicateMalformedReport => "[]",
+            ShardReports.ExtraMalformedJson => "{",
+            ShardReports.ExtraPendingReport => "{\"files\":{\"Extra.cs\":{\"mutants\":[{\"status\":\"Killed\"},{\"status\":\"Pending\"}]}}}",
+            ShardReports.ExtraUnfamiliarReport => "{\"files\":{\"Extra.cs\":{\"mutants\":[{\"status\":\"Killed\"},{\"status\":\"Future\"}]}}}",
+            ShardReports.ExtraUnscoredReport => "{\"files\":{\"Extra.cs\":{\"mutants\":[{\"status\":\"CompileError\"}]}}}",
+            ShardReports.ExtraCompleteReport or ShardReports.DuplicateCompleteReport => "{\"files\":{\"Extra.cs\":{\"mutants\":[{\"status\":\"Killed\"}]}}}",
+            _ => null,
+        };
+        if (extra is not null)
+        {
+            var artifact = reports is ShardReports.DuplicateCompleteReport or ShardReports.DuplicateMalformedReport ? shards[0] : "extra";
+            var folder = Path.Combine(workDir, "shards", "mutation-report-" + artifact, "additional", "reports");
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "mutation-report.json"), extra);
+        }
+        File.Copy(TestingDocuments.PathOf("stryker-config.json"), Path.Combine(workDir, "stryker-config.json"));
     }
 
     /// <summary>
@@ -1313,8 +1345,12 @@ public class WorkflowMutationHonestyTests
             Steps(Job(AggregateJob)),
             step => Scalar(step, "name") == "Commit refreshed badge and table to main");
 
+    private static readonly Lazy<List<string>> CachedShardNames = new(ReadShardNames);
+
     /// <summary>The shard names the baseline matrix declares, in order.</summary>
-    private static List<string> ShardNames()
+    private static List<string> ShardNames() => CachedShardNames.Value;
+
+    private static List<string> ReadShardNames()
     {
         var matrix = Child(Child(Job(ShardJob), "strategy"), "matrix");
         var rows = Child(matrix, "shard") as YamlSequenceNode;
@@ -1380,4 +1416,60 @@ public class WorkflowMutationHonestyTests
 
     private static string? Scalar(YamlNode? node, string key) =>
         Child(node, key) is YamlScalarNode scalar ? scalar.Value : null;
+
+    [GridPart]
+    public sealed class ARun_PublishesOnlyWhenItLostNothing_Part0(ShardLayoutFixture layouts) : IClassFixture<ShardLayoutFixture>
+    {
+        [Fact]
+        public void ThisGate_IsSelectedByTheJobThatRunsOnADraft() =>
+            DraftProofJob.AssertSelects(typeof(ARun_PublishesOnlyWhenItLostNothing_Part0));
+
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(WorkflowMutationHonestyTests.EveryRun(), 0);
+        [Theory, MemberData(nameof(Cells))]
+        public void ARun_PublishesOnlyWhenItLostNothing(
+            string matrixResult, ShardReports reports, ReadmeMarkers markers, MutationScore score) =>
+            WorkflowMutationHonestyTests.ARun_PublishesOnlyWhenItLostNothing(layouts, matrixResult, reports, markers, score);
+    }
+
+    [GridPart]
+    public sealed class ARun_PublishesOnlyWhenItLostNothing_Part1(ShardLayoutFixture layouts) : IClassFixture<ShardLayoutFixture>
+    {
+        [Fact]
+        public void ThisGate_IsSelectedByTheJobThatRunsOnADraft() =>
+            DraftProofJob.AssertSelects(typeof(ARun_PublishesOnlyWhenItLostNothing_Part1));
+
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(WorkflowMutationHonestyTests.EveryRun(), 1);
+        [Theory, MemberData(nameof(Cells))]
+        public void ARun_PublishesOnlyWhenItLostNothing(
+            string matrixResult, ShardReports reports, ReadmeMarkers markers, MutationScore score) =>
+            WorkflowMutationHonestyTests.ARun_PublishesOnlyWhenItLostNothing(layouts, matrixResult, reports, markers, score);
+    }
+
+    [GridPart]
+    public sealed class ARun_PublishesOnlyWhenItLostNothing_Part2(ShardLayoutFixture layouts) : IClassFixture<ShardLayoutFixture>
+    {
+        [Fact]
+        public void ThisGate_IsSelectedByTheJobThatRunsOnADraft() =>
+            DraftProofJob.AssertSelects(typeof(ARun_PublishesOnlyWhenItLostNothing_Part2));
+
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(WorkflowMutationHonestyTests.EveryRun(), 2);
+        [Theory, MemberData(nameof(Cells))]
+        public void ARun_PublishesOnlyWhenItLostNothing(
+            string matrixResult, ShardReports reports, ReadmeMarkers markers, MutationScore score) =>
+            WorkflowMutationHonestyTests.ARun_PublishesOnlyWhenItLostNothing(layouts, matrixResult, reports, markers, score);
+    }
+
+    [GridPart]
+    public sealed class ARun_PublishesOnlyWhenItLostNothing_Part3(ShardLayoutFixture layouts) : IClassFixture<ShardLayoutFixture>
+    {
+        [Fact]
+        public void ThisGate_IsSelectedByTheJobThatRunsOnADraft() =>
+            DraftProofJob.AssertSelects(typeof(ARun_PublishesOnlyWhenItLostNothing_Part3));
+
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(WorkflowMutationHonestyTests.EveryRun(), 3);
+        [Theory, MemberData(nameof(Cells))]
+        public void ARun_PublishesOnlyWhenItLostNothing(
+            string matrixResult, ShardReports reports, ReadmeMarkers markers, MutationScore score) =>
+            WorkflowMutationHonestyTests.ARun_PublishesOnlyWhenItLostNothing(layouts, matrixResult, reports, markers, score);
+    }
 }

@@ -375,18 +375,23 @@ public sealed class TransitionFieldValueGridTests
     /// file name of the module each row stands in.</summary>
     private static Dictionary<string, Dictionary<int, VerificationState>> CompileAndRun(List<SyntaxTree> trees, string name)
     {
-        var assembly = Compile(trees, name);
-        return VerificationExecutor.Run(EmittedManifest.EntriesIn(assembly))
-            .Where(r => r.Claim == ModuleVcClaim.None)
-            .GroupBy(r => Path.GetFileNameWithoutExtension(r.SourceFile))
-            .ToDictionary(g => g.Key, g => g.ToDictionary(r => r.Line, r => r.State));
+        var compilation = RoslynReferences.CreateCompilation(trees);
+        using var stream = new MemoryStream();
+        var emitted = compilation.Emit(stream);
+        Assert.True(emitted.Success, string.Join("\n", emitted.Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error).Take(20)
+            .Select(d => $"{d.Location.SourceTree?.FilePath}{d.Location.GetLineSpan().StartLinePosition}: {d.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}")));
+        return RoslynReferences.RunInCollectible(stream, assembly =>
+            VerificationExecutor.Run(EmittedManifest.EntriesIn(assembly))
+                .Where(r => r.Claim == ModuleVcClaim.None)
+                .GroupBy(r => Path.GetFileNameWithoutExtension(r.SourceFile))
+                .ToDictionary(g => g.Key, g => g.ToDictionary(r => r.Line, r => r.State)));
     }
 
     private static Assembly Compile(IEnumerable<SyntaxTree> trees, string name)
     {
-        var compilation = CSharpCompilation.Create(
-            name + Guid.NewGuid().ToString("N"), trees, RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        _ = name;
+        var compilation = RoslynReferences.CreateCompilation(trees);
         using var stream = new MemoryStream();
         var emitted = compilation.Emit(stream);
         Assert.True(emitted.Success, string.Join("\n", emitted.Diagnostics

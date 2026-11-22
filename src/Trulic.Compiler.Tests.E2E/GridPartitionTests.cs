@@ -13,13 +13,26 @@ public class GridPartitionTests
     /// sampled as the run samples it.</summary>
     private static readonly Dictionary<string, Func<IEnumerable<object[]>>> Providers = new(StringComparer.Ordinal)
     {
+        ["AliasElementMixingGridTests.ContainerComparisons_JudgeElementsAndOuterAliases"] = AliasElementMixingGridTests.Cells,
+        ["CallbackElementGridTests.AMemberOnTheElement_IsJudgedAndRuns"] = CallbackElementGridTests.Cells,
+        ["GeneratedMemberNameGridTests.EachMemberName_OfAGeneratedClass_NamesATypeOfTheModule"] = GeneratedMemberNameGridTests.HostUses,
         ["IntrinsicReceiverGridTests.AnAliasIntrinsic_RunsLikeItsBase"] = () =>
             GridSample.Of(IntrinsicReceiverGridTests.AliasLoweringCells(), IntrinsicReceiverGridTests.AliasLoweringAxes),
         ["IntrinsicReceiverGridTests.APathFromADeclaration_ReadsLikeAValue"] = IntrinsicReceiverGridTests.PathSpellingCells,
         ["ListSlotElementGridTests.ACell_PassesAndItsCounterpartFails"] = () =>
             GridSample.Of(ListSlotElementGridTests.Cells(), ListSlotElementGridTests.Axes),
+        ["PatternPositionGridTests.ABareNameThePositionDoesNotDeclare_Binds"] = PatternPositionGridTests.BindingCells,
+        ["PatternPositionGridTests.AForeignVariantOrAValueOverAVariantDomain_IsRefused"] = PatternPositionGridTests.RefusedVariantDomainCells,
+        ["PatternPositionGridTests.APatternOfThePositionsOwnType_CompilesAndRuns"] = PatternPositionGridTests.CleanCells,
+        ["PatternPositionGridTests.AQualifiedNameThatIsNoVariant_IsRefused"] = PatternPositionGridTests.RefusedCells,
         ["PayloadCaseGridTests.AValidCell_CompilesAndItsRowsRun"] = () =>
             GridSample.Of(PayloadCaseGridTests.RunCells(), PayloadCaseGridTests.RunAxes),
+        ["QualifiedCaseNamesakeGridTests.EveryCell_HasItsOutcome"] = QualifiedCaseNamesakeGridTests.SampledCells,
+        ["RecordMemberNameGridTests.ANameIsRefusedExactlyWhenTheHostFailsOnIt"] = RecordMemberNameGridTests.PositionIds,
+        ["RejectionHeadFamilyGridTests.AHead_HasTheOutcomeItsSubjectsChannelsGiveIt"] = RejectionHeadFamilyGridTests.Cells,
+        ["SameNamedTypeAndFunctionGridTests.Cell_BesideASameNamedMember_HasItsTrulicOutcome"] = SameNamedTypeAndFunctionGridTests.Cells,
+        ["TransitionEntryNamedLikeAFunctionGridTests.Cell_RunsItsRowsAsTheModuleWithAnotherEntryName"] = TransitionEntryNamedLikeAFunctionGridTests.Cells,
+        ["WorkflowMutationHonestyTests.ARun_PublishesOnlyWhenItLostNothing"] = WorkflowMutationHonestyTests.EveryRun,
     };
 
     public static TheoryData<string> SplitTheories() => [.. Providers.Keys];
