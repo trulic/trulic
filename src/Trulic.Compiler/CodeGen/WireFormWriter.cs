@@ -73,7 +73,7 @@ internal static class WireFormWriter
         foreach (var field in fields)
         {
             if (registry.Bind(field.Type) is not { } type
-                || !(timeOnly ? ReadsTimeByParser(field, type, registry.Analysis) : NeedsFieldConverter(type, registry.Analysis)))
+                || !(timeOnly ? TakesRecordConverter(field, type, registry.Analysis) : NeedsFieldConverter(type, registry.Analysis)))
                 continue;
             // The converter is generic over the parameters its field's type
             // uses, in declaration order, and over none when it uses none:
@@ -131,22 +131,25 @@ internal static class WireFormWriter
     internal static bool HasFieldConverters(IEnumerable<FieldDecl> fields, ParserEmitter.Registry? registry, bool timeOnly = false) =>
         registry is not null
         && fields.Any(field => registry.Bind(field.Type) is { } type
-            && (timeOnly ? ReadsTimeByParser(field, type, registry.Analysis) : NeedsFieldConverter(type, registry.Analysis)));
+            && (timeOnly ? TakesRecordConverter(field, type, registry.Analysis) : NeedsFieldConverter(type, registry.Analysis)));
 
     /// <summary>
     /// Whether a field of a case's record, an error case's or a command's gets
-    /// a converter (#1374): only one that holds a time value, which the host
-    /// reads by its own rule, and whose parser can be built
-    /// (<see cref="BoundaryParserTypeAnalyzer.HasBoundaryParser"/>). Every other
-    /// field keeps the host's form, as it had before.
+    /// a converter (#1374): one that holds a time value its parser reads
+    /// (<see cref="ReadingOf"/>), where that parser can be built
+    /// (<see cref="BoundaryParserTypeAnalyzer.HasBoundaryParser"/>), and a
+    /// field whose type is a bare type parameter, whose converter reads a time
+    /// argument by the parser's rule and any other argument by the host's
+    /// (<c>OptionsFor</c>). Every other field keeps the host's form.
     /// </summary>
-    private static bool ReadsTimeByParser(FieldDecl field, BoundType type, ModuleAnalysis analysis) =>
-        HoldsTime(type, analysis) && BoundaryParserTypeAnalyzer.HasBoundaryParser(field.Type, analysis);
+    private static bool TakesRecordConverter(FieldDecl field, BoundType type, ModuleAnalysis analysis) =>
+        type.Identity is BoundTypeIdentity.TypeParameter
+        || (ReadingOf(type, analysis).ReadsTime && BoundaryParserTypeAnalyzer.HasBoundaryParser(field.Type, analysis));
 
     /// <summary>
-    /// The JSON converter of an alias whose base holds a time value and is
-    /// read by the alias's parser (<see cref="ParserEmitter.ReadsAliasBase"/>),
-    /// and the attribute that puts it on the alias's struct; null for any other
+    /// The JSON converter of an alias whose base holds a time value its parser
+    /// reads (<see cref="ReadingOf"/>), and the attribute that puts it on the
+    /// alias's struct; null for any other
     /// alias, which keeps the host's form. The host reads the struct as <c>{ "Value": … }</c> by its own
     /// time rule; through the converter the alias is read in the form its
     /// parser reads, its base value (§3.5.3), by the parser's rule, and
@@ -154,14 +157,15 @@ internal static class WireFormWriter
     /// </summary>
     internal static (string Attribute, string Class)? AliasConverter(TypeAliasDecl decl, ParserEmitter.Registry? registry)
     {
-        if (registry is null || registry.Bind(decl.BaseType) is not { } baseType || !HoldsTime(baseType, registry.Analysis)
-            || !ParserEmitter.ReadsAliasBase(decl.BaseType, registry)
-            || registry.Bind(new TypeRef(decl.Name, [], decl.Location))?.Identity is not BoundTypeIdentity.Declared alias)
+        if (registry is null || registry.Bind(decl.BaseType) is not { } baseType
+            || !ReadingOf(baseType, registry.Analysis).ReadsTime
+            || registry.Bind(new TypeRef(decl.Name, [], decl.Location)) is not { Identity: BoundTypeIdentity.Declared } alias)
             return null;
         var name = $"__Trulic{decl.Name}_WireForm";
         // The converter's members (`Read`, `Type`, …) hide an alias of that
-        // name, so the alias is spelled from `global::`.
-        var self = CommonEmitter.ResolveDeclaredTypeName(alias.ModuleName, decl.Name);
+        // name, so the alias is spelled as the registry spells a type, from
+        // `global::`.
+        var self = registry.Render(alias);
         var writers = new Writers(registry);
         var classes = new StringBuilder();
         classes.AppendLine();
@@ -176,6 +180,13 @@ internal static class WireFormWriter
         classes.AppendLine($"        throw new {EmittedFrameworkTypeNames.JsonException}(\"not a {decl.Name}\");");
         classes.AppendLine("    }");
         classes.AppendLine();
+        // An alias over an Option is written as null for None, which its
+        // parser reads back as None.
+        if (registry.Analysis.ResolveBaseType(baseType)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" } })
+        {
+            classes.AppendLine("    public override bool HandleNull => true;");
+            classes.AppendLine();
+        }
         classes.AppendLine($"    public override void Write({EmittedFrameworkTypeNames.Utf8JsonWriter} writer, {self} value, {EmittedFrameworkTypeNames.JsonSerializerOptions} options)");
         classes.AppendLine("    {");
         classes.AppendLine($"        {writers.Write(baseType, "value.Value")}");
@@ -185,18 +196,67 @@ internal static class WireFormWriter
         return ($"[{EmittedFrameworkTypeNames.JsonConverterAttribute}(typeof({name}))]", classes.ToString());
     }
 
-    /// <summary>Whether <paramref name="type"/>, through its aliases and type
-    /// arguments, holds a time scalar. A declaration met again (an alias that
-    /// holds itself) adds nothing.</summary>
-    private static bool HoldsTime(BoundType type, ModuleAnalysis analysis, HashSet<BoundTypeIdentity>? seen = null)
+    /// <summary>What the boundary parser makes of a value of a type: whether
+    /// it holds a time scalar, and whether the parser reads it from boundary
+    /// input rather than taking only a host value of it.</summary>
+    private readonly record struct TimeReading(bool HoldsTime, bool ParserReads)
     {
-        seen ??= [];
-        if (type.Identity is BoundTypeIdentity.Declared && !seen.Add(type.Identity))
-            return false;
-        return analysis.ResolveBaseType(type)?.Base is { } resolved
-            && ((resolved.Identity is BoundTypeIdentity.BuiltIn
-                    && TypeMappingPolicy.TypeMappingPolicyFunctions.IsTimeScalar(resolved.Type.Name))
-                || resolved.TypeArguments.Any(argument => HoldsTime(argument, analysis, seen)));
+        /// <summary>A time value the parser reads, which a converter can
+        /// read by the parser's text rule.</summary>
+        public bool ReadsTime => HoldsTime && ParserReads;
+    }
+
+    /// <summary>
+    /// The one walk over a type that answers both questions of
+    /// <see cref="TimeReading"/>, through aliases, containers and type
+    /// arguments. A scalar is a time scalar or not, and is read when it has a
+    /// scalar parser; an <c>Option</c>, a <c>List</c> and a <c>Map</c> are
+    /// read when their arguments are; an alias is what its base is, since its
+    /// parser reads its base; another declaration with a parser is read, and
+    /// holds a time only through its type arguments (its own fields carry
+    /// their own converters). Only an alias can reach itself, through its
+    /// base, so only the aliases on the current path are tracked, and a cycle
+    /// adds nothing.
+    /// </summary>
+    private static TimeReading ReadingOf(BoundType type, ModuleAnalysis analysis, HashSet<BoundTypeIdentity>? activeAliases = null)
+    {
+        activeAliases ??= [];
+        switch (type.Identity)
+        {
+            case BoundTypeIdentity.TypeParameter:
+                return new(HoldsTime: false, ParserReads: true);
+            case BoundTypeIdentity.BuiltIn { Name: var name } when type.TypeArguments.Count == 0:
+                return new(TypeMappingPolicy.TypeMappingPolicyFunctions.IsTimeScalar(name), ParserEmitter.HasScalarParser(name));
+            case BoundTypeIdentity.BuiltIn { Name: var name }:
+                return ArgumentsOf(type, analysis, activeAliases, reads: name is "Option" or "List" or "Map");
+        }
+        var declaration = analysis.DeclarationOf(type);
+        if (declaration?.Declaration is not TypeAliasDecl alias)
+            return ArgumentsOf(type, analysis, activeAliases, reads: ParserEmitter.ParserDeclarationOf(type, analysis) is not null);
+        if (!activeAliases.Add(type.Identity))
+            return new(HoldsTime: false, ParserReads: true);
+        try
+        {
+            return analysis.BindTypeIn(alias.BaseType, declaration.Module.Name) is { } aliasBase
+                ? ReadingOf(aliasBase, analysis, activeAliases)
+                : new(HoldsTime: false, ParserReads: false);
+        }
+        finally
+        {
+            activeAliases.Remove(type.Identity);
+        }
+    }
+
+    private static TimeReading ArgumentsOf(BoundType type, ModuleAnalysis analysis, HashSet<BoundTypeIdentity> activeAliases, bool reads)
+    {
+        var holds = false;
+        foreach (var argument in type.TypeArguments)
+        {
+            var reading = ReadingOf(argument, analysis, activeAliases);
+            holds |= reading.HoldsTime;
+            reads &= reading.ParserReads;
+        }
+        return new(holds, reads);
     }
 
     /// <summary>

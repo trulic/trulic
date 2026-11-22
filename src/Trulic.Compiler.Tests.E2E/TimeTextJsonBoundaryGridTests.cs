@@ -376,17 +376,202 @@ public class TimeTextJsonBoundaryGridTests
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize("\"2026-01-01T10:00:00\"", alias));
     }
 
-    /// <summary>An alias gets a converter only where its parser reads the
-    /// base: over a <c>List</c> of instants it reads and writes the list, and
-    /// over an <c>Option</c>, which its parser takes only as a host value, it
-    /// gets none and keeps the host's form.</summary>
-    [Fact]
-    public void AnAliasGetsAConverter_OnlyWhereItsParserReadsTheBase()
+    /// <summary>
+    /// An alias over an <c>Option</c> of a time reads null as <c>None</c> and
+    /// any other value as the time, through its parser, so it round-trips
+    /// wherever it stands: alone, under another alias, in a <c>List</c>, and as
+    /// a field of a shape, an entity, an inline case, an error case and a
+    /// command. The text rule holds at each.
+    /// </summary>
+    public static TheoryData<string, string> OptionAliasPositions() => new()
     {
-        var assembly = Compile("module Test.Bases\n\ntype MaybeAt: Option<Instant>\n\ntype Stamps: List<Instant>\n");
-        var maybe = assembly.GetType("Test.Bases.MaybeAt", throwOnError: true)!;
-        var stamps = assembly.GetType("Test.Bases.Stamps", throwOnError: true)!;
-        Assert.Null(maybe.GetCustomAttribute<System.Text.Json.Serialization.JsonConverterAttribute>());
+        { "MaybeAt", "{0}" },
+        { "OuterMaybe", "{0}" },
+        { "ListOfMaybe", "[{0}]" },
+        { "Holder", """{{"V":{0}}}""" },
+        { "Kept", """{{"Id":"0f8fad5b-d9cb-469f-a165-70867728950e","V":{0}}}""" },
+        { "Ev+Variants+Seen", """{{"V":{0}}}""" },
+        { "Fault+Variants+Bad", """{{"V":{0}}}""" },
+        { "Door+Command+Set", """{{"V":{0}}}""" },
+    };
+
+    [Theory]
+    [MemberData(nameof(OptionAliasPositions))]
+    public void AnOptionAlias_RoundTripsAtEveryPosition(string name, string form)
+    {
+        var type = OptionAliases.Value.GetType($"Test.Maybe.{name}", throwOnError: true)!;
+        string Json(string value) => string.Format(CultureInfo.InvariantCulture, form, value);
+        foreach (var value in new[] { "\"2026-01-01T10:00:00+02:00\"", "null" })
+        {
+            var read = JsonSerializer.Deserialize(Json(value), type)!;
+            var written = JsonSerializer.Serialize(read, type);
+            Assert.Equal(read, JsonSerializer.Deserialize(written, type));
+        }
+        Assert.Equal(Json("\"2026-01-01T08:00:00Z\""),
+            JsonSerializer.Serialize(JsonSerializer.Deserialize(Json("\"2026-01-01T10:00:00+02:00\""), type), type));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(Json("\"2026-01-01T10:00:00\""), type));
+    }
+
+    private static readonly Lazy<Assembly> OptionAliases = new(() => Compile("""
+        module Test.Maybe
+
+        type MaybeAt: Option<Instant>
+
+        type OuterMaybe: MaybeAt
+
+        type ListOfMaybe: List<MaybeAt>
+
+        shape Holder {
+          V: MaybeAt
+        }
+
+        entity Kept {
+          Id: Uuid
+          V: MaybeAt
+        }
+
+        union Ev {
+          Seen(V: MaybeAt)
+          Other
+        }
+
+        error Fault {
+          Bad(V: MaybeAt)
+        }
+
+        shape Door {
+          Q: Integer
+
+          transitions {
+            init { Q: 0 }
+
+            Set(v: MaybeAt) {
+              _ => with { Q: 1 }
+            }
+          }
+        }
+        """));
+
+    /// <summary>
+    /// A type that uses one generic declaration twice (<c>Box&lt;Box&lt;Instant&gt;&gt;</c>,
+    /// <c>Box&lt;String&gt;</c> beside <c>Box&lt;Instant&gt;</c>) holds a time:
+    /// such an alias reads its base value and refuses an instant without an
+    /// offset, and such a field of an inline case, an error case and a command
+    /// gets its converter, as a map field's reads its map form.
+    /// </summary>
+    public static TheoryData<string, string> RepeatedGenericPositions() => new()
+    {
+        { "Deep", """{{"V":{{"V":{0}}}}}""" },
+        { "SiblingMap", """{{"{{\"V\":\"k\"}}":{{"V":{0}}}}}""" },
+        { "SiblingTwo", """{{"L":{{"V":"k"}},"R":{{"V":{0}}}}}""" },
+        { "Ev+Variants+Deep", """{{"V":{{"V":{{"V":{0}}}}}}}""" },
+        { "Fault+Variants+Keyed", """{{"V":{{"{{\"V\":\"k\"}}":{{"V":{0}}}}}}}""" },
+        { "Fault+Variants+Paired", """{{"V":{{"L":{{"V":"k"}},"R":{{"V":{0}}}}}}}""" },
+        { "Door+Command+Set", """{{"V":{{"V":{{"V":{0}}}}}}}""" },
+    };
+
+    [Theory]
+    [MemberData(nameof(RepeatedGenericPositions))]
+    public void ARepeatedGenericDeclaration_StillHoldsItsTime(string name, string form)
+    {
+        var assembly = RepeatedGenerics.Value;
+        var type = assembly.GetType($"Test.Twice.{name}", throwOnError: true)!;
+        string Json(string value) => string.Format(CultureInfo.InvariantCulture, form, value);
+        var converted = name.Contains('+', StringComparison.Ordinal)
+            ? type.GetProperty("V")!.GetCustomAttribute<System.Text.Json.Serialization.JsonConverterAttribute>()
+            : type.GetCustomAttribute<System.Text.Json.Serialization.JsonConverterAttribute>();
+        Assert.NotNull(converted);
+        var read = JsonSerializer.Deserialize(Json("\"2026-01-01T10:00:00+02:00\""), type)!;
+        Assert.Equal(read, JsonSerializer.Deserialize(JsonSerializer.Serialize(read, type), type));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(Json("\"2026-01-01T10:00:00\""), type));
+    }
+
+    private static readonly Lazy<Assembly> RepeatedGenerics = new(() => Compile("""
+        module Test.Twice
+
+        shape Box<T> {
+          V: T
+        }
+
+        shape Two<T, U> {
+          L: T
+          R: U
+        }
+
+        type Deep: Box<Box<Instant>>
+
+        type SiblingMap: Map<Box<String>, Box<Instant>>
+
+        type SiblingTwo: Two<Box<String>, Box<Instant>>
+
+        union Ev {
+          Deep(V: Box<Box<Instant>>)
+          Other
+        }
+
+        error Fault {
+          Keyed(V: Map<Box<String>, Box<Instant>>)
+          Paired(V: Two<Box<String>, Box<Instant>>)
+        }
+
+        shape Door {
+          Q: Integer
+
+          transitions {
+            init { Q: 0 }
+
+            Set(v: Box<Box<Instant>>) {
+              _ => with { Q: 1 }
+            }
+          }
+        }
+        """));
+
+    /// <summary>
+    /// A field of a generic union's case whose type is the union's type
+    /// parameter reads a time argument by the parser's rule and writes it as
+    /// <c>Parse</c> reads it, and reads and writes a host argument as the
+    /// host's own <c>JsonSerializer</c> does.
+    /// </summary>
+    [Theory]
+    [InlineData("Ev`1+Variants+Seen", "At")]
+    [InlineData("GenMixed`1+Variants+At", "V")]
+    public void AGenericCasesTypeParameterField_ReadsATimeArgumentByTheParsersRule(string name, string field)
+    {
+        var assembly = Compile("""
+            module Test.GenericCases
+
+            union Ev<T> {
+              Seen(At: T)
+              Other
+            }
+
+            union GenMixed<T>(List<T>) {
+              At(V: T)
+            }
+            """);
+        var open = assembly.GetType($"Test.GenericCases.{name}", throwOnError: true)!;
+
+        var times = open.MakeGenericType(typeof(DateTimeOffset));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize($$"""{"{{field}}":"2026-01-01T10:00:00"}""", times));
+        var time = JsonSerializer.Deserialize($$"""{"{{field}}":"2026-01-01T10:00:00+02:00"}""", times)!;
+        Assert.Equal(new DateTimeOffset(2026, 1, 1, 8, 0, 0, TimeSpan.Zero), times.GetProperty(field)!.GetValue(time));
+        Assert.Equal($$"""{"{{field}}":"2026-01-01T08:00:00Z"}""", JsonSerializer.Serialize(time, times));
+
+        var hosts = open.MakeGenericType(typeof(HostDto));
+        const string body = """{"CreatedUtc":"2026-01-01T10:00:00Z","At":"2026-01-01T10:00:00+02:00","Span":"00:02:00","Day":"2026-01-20"}""";
+        var host = JsonSerializer.Deserialize($$"""{"{{field}}":{{body}}}""", hosts)!;
+        var held = Assert.IsType<HostDto>(hosts.GetProperty(field)!.GetValue(host));
+        Assert.Equal(JsonSerializer.Deserialize<HostDto>(body), held);
+        Assert.Equal($$"""{"{{field}}":{{JsonSerializer.Serialize(held)}}}""", JsonSerializer.Serialize(host, hosts));
+    }
+
+    /// <summary>An alias over a <c>List</c> of instants reads and writes the
+    /// list, the base value its parser reads.</summary>
+    [Fact]
+    public void AListAlias_ReadsAndWritesItsBaseValue()
+    {
+        var stamps = Compile("module Test.Bases\n\ntype Stamps: List<Instant>\n").GetType("Test.Bases.Stamps", throwOnError: true)!;
         Assert.NotNull(stamps.GetCustomAttribute<System.Text.Json.Serialization.JsonConverterAttribute>());
         var read = JsonSerializer.Deserialize("""["2026-01-01T10:00:00+02:00"]""", stamps)!;
         Assert.Equal("""["2026-01-01T08:00:00Z"]""", JsonSerializer.Serialize(read, stamps));
@@ -412,7 +597,7 @@ public class TimeTextJsonBoundaryGridTests
         Assert.Equal(net8, exact(host).IsReadOnly);
     }
 
-    /// <summary>The support class compiles against System.Text.Json 6 and 7:
+    /// <summary>The support class compiles against System.Text.Json 7:
     /// outside its <c>NET8_0_OR_GREATER</c> block it names none of the
     /// members System.Text.Json 8 added to the options.</summary>
     [Fact]
