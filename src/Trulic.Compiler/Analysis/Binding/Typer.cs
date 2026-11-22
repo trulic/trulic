@@ -1049,6 +1049,12 @@ internal sealed partial class Typer
     /// for the next round of a root (#1360).</summary>
     private readonly Dictionary<AstNode, BoundType> _narrowedFrom = new(ByReference.Instance);
 
+    /// <summary>The sibling merges a round refused with no target written at
+    /// them (§3.3.1). A later round types an unannotated <c>let</c>'s value at
+    /// the type a reader gives it (#1241), and that type is no target, so the
+    /// merge stays refused there.</summary>
+    private readonly HashSet<AstNode> _contextFreeMerges = new(ByReference.Instance);
+
     private LetStatement? _unannotated;
 
     private BoundType Boolean(AstNode at) => _analysis.BuiltInType("Boolean", at.Location);
@@ -1308,6 +1314,9 @@ internal sealed partial class Typer
 
         /// <summary>Lets that state no type and whose value has none of its own.</summary>
         private readonly List<LetStatement> _unfinishedLets = [];
+
+        /// <summary>The depth of the values being typed at a reader's pin.</summary>
+        private int _pinnedValues;
 
         /// <summary>
         /// Pins each unfinished <c>let</c> at the one type its uses give: a
@@ -1725,7 +1734,10 @@ internal sealed partial class Typer
                     }
                     var pin = annotation is null && pins.TryGetValue(let, out var pinned) ? pinned : null;
                     if (pin is not null) _typed.RecordPin(let, pin);
-                    var value = Value(let.Value, env, annotation ?? pin);
+                    if (pin is not null) _pinnedValues++;
+                    BoundType? value;
+                    try { value = Value(let.Value, env, annotation ?? pin); }
+                    finally { if (pin is not null) _pinnedValues--; }
                     _typed.RecordType(let, annotation ?? value ?? pin);
                     if (annotation is null && pin is null && (value is null || Unfinished(value))
                         && let.Value is not ConstructExpr { Bare: true })
@@ -1858,8 +1870,12 @@ internal sealed partial class Typer
                     if (node is CallExpr call && type is not null && GenericVariant(call) is { Owner.TypeArguments.Count: 0 } inferred)
                         RecheckPayload(call, inferred, type);
                 }
-                if (expected is null && RefuseSiblingMerge(node))
+                if ((expected is null || _pinnedValues > 0 && typer._contextFreeMerges.Contains(node))
+                    && RefuseSiblingMerge(node))
+                {
+                    typer._contextFreeMerges.Add(node);
                     type = null;
+                }
                 if (_typed.LetReadBy(node) is { } binding && _typed.TypeOf(binding) is null
                     && _typed.HasSiblingRefusalBelow(binding.Value, _analysis))
                     type = null;

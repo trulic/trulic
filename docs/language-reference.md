@@ -2480,6 +2480,9 @@ Where a contextual target types a branch or literal, each result lands
 separately at that target. A union that lists both aliases as type cases
 accepts each in its own case. The same rule applies inside containers and
 at argument slots. A sibling of the target alias is refused at its slot.
+The target is written at the merge: a `let` annotation, a parameter, field,
+return or argument slot, or an annotated container. The type an unannotated
+`let` takes from a later read is not a target.
 
 Without a contextual target, an inference merge of sibling results has no
 common type and reports TRULIC2093 at the branch or element expression.
