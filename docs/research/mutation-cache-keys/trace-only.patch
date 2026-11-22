@@ -1,0 +1,165 @@
+diff --git a/src/Trulic.Verification/Internal/ExecutionStage.cs b/src/Trulic.Verification/Internal/ExecutionStage.cs
+index a39851b2f..9a4b28787 100644
+--- a/src/Trulic.Verification/Internal/ExecutionStage.cs
++++ b/src/Trulic.Verification/Internal/ExecutionStage.cs
+@@ -214,7 +214,7 @@ internal sealed class ExecutionStage : IDisposable
+         IReadOnlyList<VerifyEntry> entries, CancellationToken cancellationToken, bool recordCalls = true)
+     {
+         _ = LoadedAssembly;
+-        return VerificationExecutor.Run(entries, recordCalls, cancellationToken);
++        return RunEntries(entries, recordCalls, cancellationToken);
+     }
+ 
+     /// <summary>
+@@ -231,7 +231,16 @@ internal sealed class ExecutionStage : IDisposable
+         IReadOnlyList<VerifyEntry> entries = ManifestLoader.DiscoverEntries(LoadedAssembly);
+         if (entryFilter is not null)
+             entries = entries.Where(entryFilter).ToList();
+-        return VerificationExecutor.Run(entries, recordCalls, cancellationToken);
++        return RunEntries(entries, recordCalls, cancellationToken);
++    }
++
++    private static IReadOnlyList<VerificationResult> RunEntries(
++        IReadOnlyList<VerifyEntry> entries, bool recordCalls, CancellationToken cancellationToken)
++    {
++        var start = System.Diagnostics.Stopwatch.GetTimestamp();
++        var results = VerificationExecutor.Run(entries, recordCalls, cancellationToken);
++        if (!recordCalls) Trulic.Verification.Mutation.MutationKeySpike.RecordRows(start, results.Count);
++        return results;
+     }
+ 
+     private Assembly LoadedAssembly =>
+diff --git a/src/Trulic.Verification/Mutation/MutationKeySpike.cs b/src/Trulic.Verification/Mutation/MutationKeySpike.cs
+new file mode 100644
+index 000000000..4d8b35a12
+--- /dev/null
++++ b/src/Trulic.Verification/Mutation/MutationKeySpike.cs
+@@ -0,0 +1,38 @@
++using System;
++using System.Collections.Generic;
++using System.Diagnostics;
++using System.IO;
++using System.Text.Json;
++using System.Threading;
++
++namespace Trulic.Verification.Mutation;
++
++internal static class MutationKeySpike
++{
++    internal static readonly string? Trace = Environment.GetEnvironmentVariable("TRULIC_SPIKE_TRACE");
++    private static long _rowTicks;
++    private static int _rows;
++
++    internal static void RecordRows(long start, int count)
++    {
++        if (Trace is null) return;
++        Interlocked.Add(ref _rowTicks, Stopwatch.GetTimestamp() - start);
++        Interlocked.Add(ref _rows, count);
++    }
++
++    internal sealed record KeyRecord(string Subject, string Operator, string Edit, int Occurrence, string? Key, bool Hit);
++
++    internal static void Write(int variants, int pending, int executions, long keyTicks, long lookupTicks,
++        long batchTicks, long executionTicks, long runTicks, List<KeyRecord> keys)
++    {
++        if (Trace is null) return;
++        static double Ms(long ticks) => TimeSpan.FromSeconds((double)ticks / Stopwatch.Frequency).TotalMilliseconds;
++        File.WriteAllText(Trace, JsonSerializer.Serialize(new
++        {
++            variants, pending, executions, keys,
++            processors = Environment.ProcessorCount,
++            rowCount = _rows, rowMs = Ms(_rowTicks), keyMs = Ms(keyTicks), lookupMs = Ms(lookupTicks),
++            batchMs = Ms(batchTicks), executionMs = Ms(executionTicks), runnerMs = Ms(runTicks),
++        }));
++    }
++}
+diff --git a/src/Trulic.Verification/Mutation/MutationRunner.cs b/src/Trulic.Verification/Mutation/MutationRunner.cs
+index 69a9917c7..85483a38a 100644
+--- a/src/Trulic.Verification/Mutation/MutationRunner.cs
++++ b/src/Trulic.Verification/Mutation/MutationRunner.cs
+@@ -196,6 +196,7 @@ internal sealed class MutationRunner : IMutationRunner
+         MutationBaseline baseline, MutationRunOptions options, CancellationToken cancellationToken)
+     {
+         cancellationToken.ThrowIfCancellationRequested();
++        var runStart = Stopwatch.GetTimestamp();
+ 
+         var oracle = new MutationOracleIndex(baseline);
+         var ordered = OrderedVariants(baseline, options, oracle);
+@@ -244,6 +245,9 @@ internal sealed class MutationRunner : IMutationRunner
+         var hostCode = scopes.Values.DistinctBy(scope => scope.Key)
+             .ToDictionary(scope => scope.Key, scope => ExternImplSources(scope).Count > 0, StringComparer.Ordinal);
+         var keys = new string?[ordered.Count];
++        var hits = new bool[ordered.Count];
++        var keyTicks = 0L;
++        var lookupTicks = 0L;
+         var toRun = new List<int>();
+         progress?.PhaseStarted(MutationPhase.Lookup, pending.Count, cached: 0);
+         foreach (var i in pending)
+@@ -252,14 +256,26 @@ internal sealed class MutationRunner : IMutationRunner
+             cancellationToken.ThrowIfCancellationRequested();
+             var started = _timestamp();
+             var p = (Pending)prepared[i];
+-            keys[i] = hostCode[p.Scope.Key] ? null : cache?.Key(p.Substituted, p.Variant.TargetFqn, p.Selected);
+-            if (keys[i] is { } key && cache!.TryGet(key, p.Selected) is { } stored) fragments[i] = stored;
+-            else toRun.Add(i);
++            if (!hostCode[p.Scope.Key] && cache is not null)
++            {
++                var start = Stopwatch.GetTimestamp();
++                keys[i] = cache.Key(p.Substituted, p.Variant.TargetFqn, p.Selected);
++                keyTicks += Stopwatch.GetTimestamp() - start;
++                if (keys[i] is { } key)
++                {
++                    start = Stopwatch.GetTimestamp();
++                    fragments[i] = cache.TryGet(key, p.Selected);
++                    lookupTicks += Stopwatch.GetTimestamp() - start;
++                    hits[i] = fragments[i] is not null;
++                }
++            }
++            if (!hits[i]) toRun.Add(i);
+             spent[i] += _timestamp() - started;
+             progress?.Advanced(MutationPhase.Lookup);
+         }
+ 
+         // One batch per scope. Batch ids are the slot index plus one: 0 selects the baseline.
++        var batchStart = Stopwatch.GetTimestamp();
+         using var batches = new ScopeBatches();
+         if (_stage is IVariantBatchStage batchStage)
+         {
+@@ -285,6 +301,7 @@ internal sealed class MutationRunner : IMutationRunner
+                         batches.Add(batch, groups[g].Select(i => i + 1));
+             }
+         }
++        var executionStart = Stopwatch.GetTimestamp();
+         progress?.PhaseStarted(MutationPhase.Execute, toRun.Count, cached: pending.Count - toRun.Count);
+         ForEachVariant(toRun, parallelOptions, _variantScheduler, async i =>
+         {
+@@ -299,6 +316,7 @@ internal sealed class MutationRunner : IMutationRunner
+             spent[i] += _timestamp() - started;
+             progress?.Advanced(MutationPhase.Execute);
+         });
++        var executionEnd = Stopwatch.GetTimestamp();
+ 
+         progress?.PhaseStarted(MutationPhase.Assess, pending.Count, cached: 0);
+         Parallel.ForEach(pending, parallelOptions, i =>
+@@ -311,6 +329,21 @@ internal sealed class MutationRunner : IMutationRunner
+         });
+ 
+         cancellationToken.ThrowIfCancellationRequested();
++        var runEnd = Stopwatch.GetTimestamp();
++        if (MutationKeySpike.Trace is not null)
++        {
++            var identities = MutationRatchet.Identities(ordered.Select(item => item.Variant));
++            var records = new List<MutationKeySpike.KeyRecord>();
++            foreach (var i in pending)
++            {
++                var p = (Pending)prepared[i];
++                if (cache is null || hostCode[p.Scope.Key]) continue;
++                var (op, edit, occurrence) = identities[p.Variant];
++                records.Add(new MutationKeySpike.KeyRecord(p.Variant.TargetFqn, op, edit, occurrence, keys[i], hits[i]));
++            }
++            MutationKeySpike.Write(ordered.Count, pending.Count, toRun.Count, keyTicks, lookupTicks,
++                executionStart - batchStart, executionEnd - executionStart, runEnd - runStart, records);
++        }
+         return new MutationRunReport(results, baseline.EffectiveOracleSize, baseline.RefusedVerifyRowCount);
+     }
+ 
