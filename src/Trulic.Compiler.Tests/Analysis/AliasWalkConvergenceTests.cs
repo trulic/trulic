@@ -223,11 +223,11 @@ public class AliasWalkConvergenceTests
                     + "answers for (#724). Neither can end at a variant domain, so neither is a "
                     + "first-family walk: a union is not a container and not a primitive"),
             ["src/Trulic.Compiler/Analysis/UfcsRewriter.cs"] =
-                (3, 9, "routes its ONE walk through the owner and keeps none of its own. The three "
+                (3, 10, "routes its ONE walk through the owner and keeps none of its own. The three "
                     + "BaseType mentions are not traversals: two build a single scope level "
                     + "(BuildAliasScope's visible map and its poison-on-conflict comparison) and "
-                    + "one binds `value` in an alias check clause. Of the nine domain lookups, "
-                    + "seven are unrelated to aliases (the error union a rejecting callee declares, "
+                    + "one binds `value` in an alias check clause. Of the ten domain lookups, "
+                    + "eight are unrelated to aliases (the error union a rejecting callee declares, "
                     + "read by the handling form in the callee's own module (#860), a variant "
                     + "payload's type, the construction "
                     + "position's owner segment, and VariantValueUnionType's single-hop DomainOf — "
@@ -238,7 +238,8 @@ public class AliasWalkConvergenceTests
                     + "whether a module-qualified construction's owner is the visible one, read by "
                     + "its own name with no chain (#694), and whether code gen must spell a union by "
                     + "its global name because the import list hides it, read by its own name with "
-                    + "no chain (#694)) and two "
+                    + "no chain (#694), and the cases of the union-variant index, read from the "
+                    + "domain that owns each name so a private namesake lends none, with no chain) and two "
                     + "are the chain's ENDPOINTS — the direct union hit, and the "
                     + "terminal name resolved in AliasEntry.UltimateOwner's scope"),
             ["src/Trulic.Compiler/Analysis/RejectionChannels.cs"] =

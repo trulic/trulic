@@ -144,6 +144,7 @@ internal static class EventValueAnalyzer
         var caseName = UnionCases.NameOf(type.Type);
         var holders = visible.Domains
             .Where(candidate => candidate.DeclaringModule is { } declaring
+                && !visible.IsForeignPrivate(candidate)
                 && !candidate.IsError
                 && holds(candidate)
                 && candidate.TypeCaseOf(caseName) is not null

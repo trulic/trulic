@@ -634,12 +634,13 @@ public static partial class ExpressionEmitter
         Analysis.VariantDomainIndex index) =>
         index.Domains
             .Concat(index.AliasRejections)
-            .GroupBy(domain => domain.Name, StringComparer.Ordinal)
+            .Select(domain => domain.Name)
+            .Distinct(StringComparer.Ordinal)
             .ToDictionary(
-                group => group.Key,
-                group => group.First().DeclaringModule is { } declaringModule
-                    ? CommonEmitter.ResolveEmissionTypeName(declaringModule, group.Key)
-                    : CommonEmitter.ResolveTypeName(group.Key),
+                name => name,
+                name => (index.DomainOf(name) ?? index.AliasRejectionsOf(name))?.DeclaringModule is { } declaringModule
+                    ? CommonEmitter.ResolveEmissionTypeName(declaringModule, name)
+                    : CommonEmitter.ResolveTypeName(name),
                 StringComparer.Ordinal);
 
     [System.ThreadStatic]
@@ -1531,7 +1532,7 @@ public static partial class ExpressionEmitter
             }
         }
         SetVariantFactories(factories);
-        _variantCalls = Analysis.VariantConstructionAnalyzer.BuildCallResolver(callScope);
+        _variantCalls = Analysis.VariantConstructionAnalyzer.BuildCallResolver(index.Module, callScope);
         return index;
     }
 
@@ -1568,7 +1569,7 @@ public static partial class ExpressionEmitter
             else if (!string.Equals(existing.OwnerName, owner, StringComparison.Ordinal))
                 ambiguous.Add(v.Name);
         }
-        foreach (var domain in index.Domains)
+        foreach (var domain in index.Visible)
             foreach (var v in domain.EffectiveVariants)
                 Add(domain.Name, v);
         _ambiguousBareVariantNames = ambiguous;

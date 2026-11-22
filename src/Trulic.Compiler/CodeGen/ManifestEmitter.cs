@@ -356,7 +356,7 @@ public static class ManifestEmitter
         // extern faults) resolve like declared ones.
         var variantIndex = ExpressionEmitter.SetVariantScope(
             VariantDomains.BuildIndex(module, rewriteScope ?? [module], importLookup),
-            VariantDomains.BuildIndex(rewriteScope ?? [module]),
+            VariantDomains.BuildIndex(rewriteScope ?? [module], owner: null),
             [module, .. emissionImports]);
         ExpressionEmitter.SetVariantOwnerCSharpNames(
             ExpressionEmitter.BuildVariantOwnerCSharpNames(variantIndex));
@@ -2793,7 +2793,7 @@ public static class ManifestEmitter
     {
         // Via the variant-domain owner (#613): module first, then imports in
         // order (first owner wins), with effective error variants included.
-        foreach (var domain in VariantDomains.BuildIndex([module, .. importedModules]).Domains)
+        foreach (var domain in VariantDomains.BuildIndex([module, .. importedModules], module).Visible)
             if (string.Equals(domain.Name, unionName, System.StringComparison.Ordinal)
                 && domain.Variant(variantName) is { } variant)
                 return variant;

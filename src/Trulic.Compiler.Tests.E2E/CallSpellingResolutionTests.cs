@@ -270,7 +270,7 @@ public class CallSpellingResolutionTests
                 }
 
             var module = Rewritten(raw, scope);
-            var resolver = VariantConstructionAnalyzer.BuildCallResolver(scope);
+            var resolver = VariantConstructionAnalyzer.BuildCallResolver(raw, scope);
             var analysis = ModuleAnalysis.Build(module, scope);
 
             foreach (var call in Calls(module))
@@ -404,7 +404,7 @@ public class CallSpellingResolutionTests
             pure Consume(a: Integer): Integer { return Ready(a / 2); }
             """);
 
-        var resolver = VariantConstructionAnalyzer.BuildCallResolver([module]);
+        var resolver = VariantConstructionAnalyzer.BuildCallResolver(module, [module]);
         var analysis = ModuleAnalysis.Build(module);
         var call = Calls(module).Single(c =>
             c.Target is IdentifierExpr { Name: "Ready" } && c.Arguments.Count == 1

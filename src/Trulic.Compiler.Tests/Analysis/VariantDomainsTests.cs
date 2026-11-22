@@ -647,12 +647,12 @@ public class VariantDomainsTests
     public void EveryIndex_HoldsTheBuiltInErrors_UnlessADeclarationTakesTheName()
     {
         var plain = TrulicParser.Parse("module Test.Plain\n\nerror E {\n  Zero\n}\n");
-        foreach (var index in new[] { VariantDomains.BuildIndex(plain, [plain]), VariantDomains.BuildIndex([plain]) })
+        foreach (var index in new[] { VariantDomains.BuildIndex(plain, [plain]), VariantDomains.BuildIndex([plain], plain) })
             foreach (var builtIn in VariantDomains.BuiltInErrorDomains)
                 Assert.Same(builtIn, Assert.Single(index.Domains, d => d.Name == builtIn.Name));
 
         var shadowing = TrulicParser.Parse("module Test.Shadow\n\nerror DaylightSavingFault {\n  Mine\n}\n");
-        foreach (var index in new[] { VariantDomains.BuildIndex(shadowing, [shadowing]), VariantDomains.BuildIndex([shadowing]) })
+        foreach (var index in new[] { VariantDomains.BuildIndex(shadowing, [shadowing]), VariantDomains.BuildIndex([shadowing], shadowing) })
         {
             var only = Assert.Single(index.Domains, d => d.Name == "DaylightSavingFault");
             Assert.Equal("Test.Shadow", only.DeclaringModule);

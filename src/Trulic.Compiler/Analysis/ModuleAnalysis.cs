@@ -558,7 +558,7 @@ internal sealed class ModuleAnalysis
             var selected = import.TypeList.Count > 0
                 ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
                 : null; // bare import → all of the source's own unions
-            foreach (var u in source.Declarations.Where(IsUnionOrEnum))
+            foreach (var u in source.Declarations.Where(IsUnionOrEnum).Where(VisibilityRules.IsImportable))
                 if (selected is null || selected.Contains(VariantDomains.DeclaredTypeName(u)!))
                     yield return u;
         }
@@ -587,7 +587,7 @@ internal sealed class ModuleAnalysis
             var selected = import.TypeList.Count > 0
                 ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
                 : null; // bare import → all of the source's own errors
-            foreach (var e in source.Declarations.OfType<ErrorDecl>())
+            foreach (var e in source.Declarations.OfType<ErrorDecl>().Where(VisibilityRules.IsImportable))
                 if (selected is null || selected.Contains(e.Name))
                     yield return (import.ModulePath, e);
         }
@@ -1957,7 +1957,7 @@ internal sealed class ModuleAnalysis
     {
         if (parts.Length != 2)
             return null;
-        return VariantDomains.BuildIndex([_module])
+        return VariantDomains.BuildIndex([_module], _module)
             .DomainOf(parts[0])?
             .Variant(parts[1]);
     }
@@ -2897,7 +2897,7 @@ internal sealed class ModuleAnalysis
         && scope.Imports.Where(i => i.TypeList.Count == 0 || i.TypeList.Contains(name))
             .Where(i => _moduleLookup.ContainsKey(i.ModulePath))
             .SelectMany(i => _moduleLookup[i.ModulePath].Declarations.OfType<TypeAliasDecl>())
-            .Where(a => a.Name == name && (!accessibleOnly || (VisibilityRules.Of(a)?.IsImportable() ?? true)))
+            .Where(a => a.Name == name && (!accessibleOnly || VisibilityRules.IsImportable(a)))
             .Select(a => a.BaseType.Name).Distinct(StringComparer.Ordinal).Skip(1).Any();
 
     /// <summary>
@@ -3588,7 +3588,7 @@ internal sealed class ModuleAnalysis
                         break;
                 }
         var byName = modules.ToDictionary(module => module.Name, StringComparer.Ordinal);
-        foreach (var domain in VariantDomains.BuildIndex(modules).Domains)
+        foreach (var domain in VariantDomains.BuildIndex(modules, owner: null).Domains)
             if (domain.DeclaringModule is { } owner && byName.TryGetValue(owner, out var scope))
             {
                 foreach (var variant in domain.EffectiveVariants)

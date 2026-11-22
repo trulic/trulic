@@ -120,7 +120,7 @@ internal static class CrossModuleGraph
                 if (identity is not null && unique.ContainsKey(identity.ModuleName)
                     && BoundTypeOrigins.IsVisible(type)
                     && analysis.DeclarationOf(type with { Identity = identity }) is { } declaration
-                    && (identity.ModuleName == module.Name || (VisibilityRules.Of(declaration.Declaration)?.IsImportable() ?? true)))
+                    && (identity.ModuleName == module.Name || VisibilityRules.IsImportable(declaration.Declaration)))
                     Add(identity.ModuleName, identity.Name, module.Name);
                 foreach (var argument in type.TypeArguments) AddBound(argument);
             }

@@ -4,7 +4,7 @@ namespace Trulic.Compiler.Ast;
 
 /// <summary>
 /// Who can reach a declaration (#1247, ADR-0005). Two questions follow from
-/// it: whether another module may import it (<see cref="VisibilityRules.IsImportable"/>),
+/// it: whether another module may import it (<see cref="VisibilityRules.IsImportable(Visibility)"/>),
 /// and whether the host can call or name its emitted C#
 /// (<see cref="VisibilityRules.EmitsPublic"/>).
 /// </summary>
@@ -29,6 +29,12 @@ public static class VisibilityRules
     /// <summary>True when a module other than the declaring one may import
     /// the declaration.</summary>
     public static bool IsImportable(this Visibility visibility) => Policy.VisibilityPolicyFunctions.IsImportable(ToPolicy(visibility));
+
+    /// <summary>True when a module other than the declaring one may import
+    /// <paramref name="declaration"/>. A declaration kind with no visibility
+    /// modifier is importable.</summary>
+    public static bool IsImportable(AstNode declaration) =>
+        Of(declaration)?.IsImportable() ?? true;
 
     /// <summary>True when the emitted C# is <c>public</c>; otherwise it is
     /// <c>internal</c>.</summary>
