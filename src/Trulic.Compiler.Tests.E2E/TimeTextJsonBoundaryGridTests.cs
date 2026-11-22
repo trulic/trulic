@@ -377,43 +377,139 @@ public class TimeTextJsonBoundaryGridTests
     }
 
     /// <summary>
-    /// An alias over an <c>Option</c> of a time reads null as <c>None</c> and
-    /// any other value as the time, through its parser, so it round-trips
-    /// wherever it stands: alone, under another alias, in a <c>List</c>, and as
-    /// a field of a shape, an entity, an inline case, an error case and a
-    /// command. The text rule holds at each.
+    /// An alias over an <c>Option</c> is a value its parser takes only as a
+    /// host value, so no converter is attached to it or to anything that
+    /// holds it: alone, under another alias, in a <c>List</c>, as a field of a
+    /// shape, an inline case, an error case and a command, as a type argument
+    /// (<c>Pair&lt;MaybeAt&gt;</c>, a generic case at <c>MaybeAt</c>) and under a
+    /// generic alias (<c>Box&lt;MaybeAt&gt;</c>). Each keeps the host's form and
+    /// behaves as it did before #1374: the host writes <c>Some</c> as the
+    /// option's properties, reads them back as a default (<c>None</c>), and
+    /// cannot write <c>None</c>, whose <c>Value</c> throws.
     /// </summary>
-    public static TheoryData<string, string> OptionAliasPositions() => new()
+    [Fact]
+    public void AnOptionAliasAndWhatHoldsIt_KeepTheHostsForm()
     {
-        { "MaybeAt", "{0}" },
-        { "OuterMaybe", "{0}" },
-        { "ListOfMaybe", "[{0}]" },
-        { "Holder", """{{"V":{0}}}""" },
-        { "Kept", """{{"Id":"0f8fad5b-d9cb-469f-a165-70867728950e","V":{0}}}""" },
-        { "Ev+Variants+Seen", """{{"V":{0}}}""" },
-        { "Fault+Variants+Bad", """{{"V":{0}}}""" },
-        { "Door+Command+Set", """{{"V":{0}}}""" },
-    };
+        var assembly = OptionAliases.Value;
+        Type Named(string name) => assembly.GetType($"Test.Maybe.{name}", throwOnError: true)!;
+        foreach (var name in new[] { "MaybeAt", "OuterMaybe", "ListOfMaybe", "BoxedMaybe" })
+            Assert.Null(Named(name).GetCustomAttribute<System.Text.Json.Serialization.JsonConverterAttribute>());
+        foreach (var name in new[] { "Holder", "Ev+Variants+Seen", "Fault+Variants+Bad", "Door+Command+Set" })
+            Assert.Null(Named(name).GetProperty("V")!.GetCustomAttribute<System.Text.Json.Serialization.JsonConverterAttribute>());
 
-    [Theory]
-    [MemberData(nameof(OptionAliasPositions))]
-    public void AnOptionAlias_RoundTripsAtEveryPosition(string name, string form)
-    {
-        var type = OptionAliases.Value.GetType($"Test.Maybe.{name}", throwOnError: true)!;
-        string Json(string value) => string.Format(CultureInfo.InvariantCulture, form, value);
-        foreach (var value in new[] { "\"2026-01-01T10:00:00+02:00\"", "null" })
+        var maybe = Named("MaybeAt");
+        object Maybe(bool some) => Activator.CreateInstance(maybe, some
+            ? Trulic.Runtime.Option.Some(new DateTimeOffset(2026, 1, 1, 8, 0, 0, TimeSpan.Zero))
+            : Trulic.Runtime.Option.None<DateTimeOffset>())!;
+        var list = typeof(Trulic.Runtime.TrulicList).GetMethods()
+            .Single(m => m.Name == "Of" && m.GetParameters() is [{ ParameterType.IsArray: true }]).MakeGenericMethod(maybe);
+        var positions = new (string Name, Type Type, Func<bool, object> Build)[]
         {
-            var read = JsonSerializer.Deserialize(Json(value), type)!;
-            var written = JsonSerializer.Serialize(read, type);
-            Assert.Equal(read, JsonSerializer.Deserialize(written, type));
+            ("MaybeAt", maybe, Maybe),
+            ("OuterMaybe", Named("OuterMaybe"), some => Activator.CreateInstance(Named("OuterMaybe"), Maybe(some))!),
+            ("ListOfMaybe", Named("ListOfMaybe"), some => Activator.CreateInstance(Named("ListOfMaybe"), list.Invoke(null, [CastArray([Maybe(some)], maybe)]))!),
+            ("Holder", Named("Holder"), some => Activator.CreateInstance(Named("Holder"), Maybe(some))!),
+            ("Ev+Variants+Seen", Named("Ev+Variants+Seen"), some => Activator.CreateInstance(Named("Ev+Variants+Seen"), Maybe(some))!),
+            ("Fault+Variants+Bad", Named("Fault+Variants+Bad"), some => Activator.CreateInstance(Named("Fault+Variants+Bad"), Maybe(some))!),
+            ("Door+Command+Set", Named("Door+Command+Set"), some => Activator.CreateInstance(Named("Door+Command+Set"), Maybe(some))!),
+            ("Pair<MaybeAt>", Named("Pair`1").MakeGenericType(maybe), some => Activator.CreateInstance(Named("Pair`1").MakeGenericType(maybe), Maybe(some))!),
+            ("GenEv<MaybeAt>", Named("GenEv`1+Variants+Seen").MakeGenericType(maybe), some => Activator.CreateInstance(Named("GenEv`1+Variants+Seen").MakeGenericType(maybe), Maybe(some))!),
+            ("BoxedMaybe", Named("BoxedMaybe"), some => Activator.CreateInstance(Named("BoxedMaybe"),
+                Activator.CreateInstance(Named("Box`1").MakeGenericType(maybe), Maybe(some)))!),
+        };
+        var outcomes = positions.Select(p => $"{p.Name}: {HostOutcome(p.Type, p.Build(true))} | {HostOutcome(p.Type, p.Build(false))}").ToList();
+        Assert.Equal(OptionAliasOutcomes, outcomes);
+    }
+
+    private static Array CastArray(object[] items, Type element)
+    {
+        var array = Array.CreateInstance(element, items.Length);
+        Array.Copy(items, array, items.Length);
+        return array;
+    }
+
+    /// <summary>What the host's <c>JsonSerializer</c> does with a value: the
+    /// text it writes and whether that text reads back as the same value, or
+    /// the exception that stops it.</summary>
+    private static string HostOutcome(Type type, object value)
+    {
+        string written;
+        try
+        {
+            written = JsonSerializer.Serialize(value, type);
         }
-        Assert.Equal(Json("\"2026-01-01T08:00:00Z\""),
-            JsonSerializer.Serialize(JsonSerializer.Deserialize(Json("\"2026-01-01T10:00:00+02:00\""), type), type));
-        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(Json("\"2026-01-01T10:00:00\""), type));
+        catch (Exception e)
+        {
+            return $"write throws {(e.InnerException ?? e).GetType().Name}";
+        }
+        try
+        {
+            return $"{written} reads {(Equals(JsonSerializer.Deserialize(written, type), value) ? "back" : "as another value")}";
+        }
+        catch (Exception e)
+        {
+            return $"{written} read throws {e.GetType().Name}";
+        }
+    }
+
+    /// <summary>The host's behaviour at each position, the same before and
+    /// after #1374 (<c>BX-R4</c> ran this test against base c7cb3901a).</summary>
+    private static readonly string[] OptionAliasOutcomes =
+    [
+        """MaybeAt: {"Value":{"IsSome":true,"IsNone":false,"Value":"2026-01-01T08:00:00+00:00"}} reads as another value | write throws InvalidOperationException""",
+        """OuterMaybe: {"Value":{"Value":{"IsSome":true,"IsNone":false,"Value":"2026-01-01T08:00:00+00:00"}}} reads as another value | write throws InvalidOperationException""",
+        """ListOfMaybe: {"Value":[{"Value":{"IsSome":true,"IsNone":false,"Value":"2026-01-01T08:00:00+00:00"}}]} read throws NotSupportedException | write throws InvalidOperationException""",
+        """Holder: {"V":{"Value":{"IsSome":true,"IsNone":false,"Value":"2026-01-01T08:00:00+00:00"}}} reads as another value | write throws InvalidOperationException""",
+        """Ev+Variants+Seen: {"V":{"Value":{"IsSome":true,"IsNone":false,"Value":"2026-01-01T08:00:00+00:00"}}} reads as another value | write throws InvalidOperationException""",
+        """Fault+Variants+Bad: {"V":{"Value":{"IsSome":true,"IsNone":false,"Value":"2026-01-01T08:00:00+00:00"}}} reads as another value | write throws InvalidOperationException""",
+        """Door+Command+Set: {"V":{"Value":{"IsSome":true,"IsNone":false,"Value":"2026-01-01T08:00:00+00:00"}}} reads as another value | write throws InvalidOperationException""",
+        """Pair<MaybeAt>: {"V":{"Value":{"IsSome":true,"IsNone":false,"Value":"2026-01-01T08:00:00+00:00"}}} reads as another value | write throws InvalidOperationException""",
+        """GenEv<MaybeAt>: {"At":{"Value":{"IsSome":true,"IsNone":false,"Value":"2026-01-01T08:00:00+00:00"}}} reads as another value | write throws InvalidOperationException""",
+        """BoxedMaybe: {"Value":{"V":{"Value":{"IsSome":true,"IsNone":false,"Value":"2026-01-01T08:00:00+00:00"}}}} reads as another value | write throws InvalidOperationException""",
+    ];
+
+    /// <summary>
+    /// <c>Parse</c> reads an alias over an <c>Option</c> as it did before
+    /// #1374: null is <c>MissingRequired</c>, an absent field of it is
+    /// <c>MissingRequired</c> and is deferred in a draft, and a <c>@PII</c>
+    /// field of it keeps its errors redacted.
+    /// </summary>
+    [Fact]
+    public void AnOptionAliasesParse_IsAsBefore()
+    {
+        var assembly = OptionAliases.Value;
+        Type Named(string name) => assembly.GetType($"Test.Maybe.{name}", throwOnError: true)!;
+        static (bool Ok, string[] Errors) Run(Type type, string method, object? input)
+        {
+            var result = type.GetMethod(method, BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [input])!;
+            var errors = ((System.Collections.IEnumerable)result.GetType().GetProperty("Errors")!.GetValue(result)!)
+                .Cast<Trulic.Runtime.ParseError>().Select(e => $"{e.Path}:{e.Code}:{e.Message ?? "-"}:{(e.Meta is null ? "-" : "meta")}").ToArray();
+            return ((bool)result.GetType().GetProperty("IsSuccess")!.GetValue(result)!, errors);
+        }
+        var empty = new Dictionary<string, object?>();
+
+        static string Shown((bool Ok, string[] Errors) run) => $"{run.Ok} {string.Join(" ", run.Errors)}";
+        Assert.Equal("False :MissingRequired:-:-", Shown(Run(Named("MaybeAt"), "Parse", null)));
+        Assert.Equal("False V:MissingRequired:-:-", Shown(Run(Named("Holder"), "Parse", empty)));
+        Assert.Equal("True ", Shown(Run(Named("Holder"), "ParseDraft", empty)));
+        Assert.Equal("False V:MissingRequired:-:-", Shown(Run(Named("Secret"), "Parse", empty)));
+        var refused = Run(Named("Secret"), "Parse", new Dictionary<string, object?> { ["V"] = "not a time" });
+        Assert.False(refused.Ok);
+        Assert.All(refused.Errors, error => Assert.EndsWith(":-:-", error, StringComparison.Ordinal));
     }
 
     private static readonly Lazy<Assembly> OptionAliases = new(() => Compile("""
         module Test.Maybe
+
+        tag PII
+
+        shape Pair<T> {
+          V: T
+        }
+
+        shape Box<T> {
+          V: T
+        }
 
         type MaybeAt: Option<Instant>
 
@@ -421,17 +517,27 @@ public class TimeTextJsonBoundaryGridTests
 
         type ListOfMaybe: List<MaybeAt>
 
+        type BoxedMaybe: Box<MaybeAt>
+
+        type Due: Option<Instant>
+          check value != None rejects NoDue("secret reason")
+
         shape Holder {
           V: MaybeAt
         }
 
-        entity Kept {
-          Id: Uuid
-          V: MaybeAt
+        shape Secret {
+          @PII
+          V: Due
         }
 
         union Ev {
           Seen(V: MaybeAt)
+          Other
+        }
+
+        union GenEv<T> {
+          Seen(At: T)
           Other
         }
 
@@ -451,6 +557,31 @@ public class TimeTextJsonBoundaryGridTests
           }
         }
         """));
+
+    /// <summary>A host type that holds a <c>double</c>.</summary>
+    public sealed record Geo(double Lat);
+
+    /// <summary>
+    /// A generic case's field of type <c>T</c> at a non-time argument is read
+    /// and written with the host's own options, so <c>Ev&lt;double&gt;</c> and
+    /// <c>Ev&lt;Geo&gt;</c> write exactly what the host writes for the
+    /// argument and read it back. (The exact-number options refuse a
+    /// <c>double</c>.)
+    /// </summary>
+    [Fact]
+    public void AGenericCasesTypeParameterField_KeepsTheHostsOptionsForANonTimeArgument()
+    {
+        var open = Compile("module Test.Hosted\n\nunion Ev<T> {\n  Seen(At: T)\n  Other\n}\n")
+            .GetType("Test.Hosted.Ev`1+Variants+Seen", throwOnError: true)!;
+        foreach (var (argument, value) in new (Type, object)[] { (typeof(double), 1.5), (typeof(Geo), new Geo(1.5)) })
+        {
+            var seen = open.MakeGenericType(argument);
+            var record = Activator.CreateInstance(seen, value)!;
+            var written = JsonSerializer.Serialize(record, seen);
+            Assert.Equal($$"""{"At":{{JsonSerializer.Serialize(value, argument)}}}""", written);
+            Assert.Equal(record, JsonSerializer.Deserialize(written, seen));
+        }
+    }
 
     /// <summary>
     /// A type that uses one generic declaration twice (<c>Box&lt;Box&lt;Instant&gt;&gt;</c>,

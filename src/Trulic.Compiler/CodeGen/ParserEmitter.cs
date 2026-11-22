@@ -163,10 +163,7 @@ public static class ParserEmitter
         sb.AppendLine($"    internal static {EmittedTypeNames.ParseResult}<{name}> ParseAt(object? input, string path, bool draft)");
         sb.AppendLine("    {");
         sb.AppendLine($"        {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.ParseError}> errors = new {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.ParseError}>();");
-        // An alias over an Option reads null as None (null ≡ absent ≡ None,
-        // #379), as a field of its base does, so its checks see the None.
-        if (!ResolvesToOption(decl.BaseType, registry))
-            sb.AppendLine($"        if ({NullExpr("input")}) {{ errors.Add(new {EmittedTypeNames.ParseError}(path, \"MissingRequired\")); return {EmittedTypeNames.ParseResult}.Failure<{name}>(errors); }}");
+        sb.AppendLine($"        if ({NullExpr("input")}) {{ errors.Add(new {EmittedTypeNames.ParseError}(path, \"MissingRequired\")); return {EmittedTypeNames.ParseResult}.Failure<{name}>(errors); }}");
 
         EmitScalarCoercion(sb, "        ", "input", "value", decl.BaseType, registry, name,
             onFail: code => $"errors.Add(new {EmittedTypeNames.ParseError}(path, {code})); return {EmittedTypeNames.ParseResult}.Failure<{name}>(errors);");
@@ -331,9 +328,7 @@ public static class ParserEmitter
         var presentVar = "__present_" + field.Name;
         sb.AppendLine($"{ind}bool {presentVar} = map.TryGetValue({Quote(field.Name)}, out object? {rawVar});");
         sb.AppendLine($"{ind}bool __has_{field.Name} = {presentVar} && !{NullExpr(rawVar)};");
-        sb.AppendLine(IsOptionAlias(field.Type, registry)
-            ? $"{ind}if (!__has_{field.Name}){OptionAliasNull(field.Type, registry, local, ok, pathExpr)}"
-            : $"{ind}if (!__has_{field.Name}) {{ if (!draft || {presentVar}) errors.Add(new {EmittedTypeNames.ParseError}({pathExpr}, \"MissingRequired\")); }}");
+        sb.AppendLine($"{ind}if (!__has_{field.Name}) {{ if (!draft || {presentVar}) errors.Add(new {EmittedTypeNames.ParseError}({pathExpr}, \"MissingRequired\")); }}");
         sb.AppendLine($"{ind}else");
         sb.AppendLine($"{ind}{{");
         EmitParseValue(sb, ind + "    ", rawVar, pathExpr, field.Type, local,
@@ -672,9 +667,7 @@ public static class ParserEmitter
             sb.AppendLine($"                {caseType} __value = default!;");
             sb.AppendLine(IsOption(typeCase, registry)
                 ? $"                if ({NullExpr("__raw")}) {{ __value = {NoneOf(typeCase, registry)}; }}"
-                : IsOptionAlias(typeCase, registry)
-                    ? $"                if ({NullExpr("__raw")}){OptionAliasNull(typeCase, registry, "__value", "_", "__vp")}"
-                    : $"                if ({NullExpr("__raw")}) {{ if (!draft || __present) errors.Add(new {EmittedTypeNames.ParseError}(__vp, \"MissingRequired\")); }}");
+                : $"                if ({NullExpr("__raw")}) {{ if (!draft || __present) errors.Add(new {EmittedTypeNames.ParseError}(__vp, \"MissingRequired\")); }}");
             sb.AppendLine("                else");
             sb.AppendLine("                {");
             EmitParseValue(sb, "                    ", "__raw", "__vp", typeCase, "__value",
@@ -709,9 +702,7 @@ public static class ParserEmitter
                 else
                 {
                     sb.AppendLine($"                bool __present_{f.Name} = fields.TryGetValue({Quote(f.Name)}, out object? __raw_{f.Name});");
-                    sb.AppendLine(IsOptionAlias(f.Type, registry)
-                        ? $"                if ({NullExpr($"__raw_{f.Name}")}){OptionAliasNull(f.Type, registry, fLocal, "_", fPath)}"
-                        : $"                if ({NullExpr($"__raw_{f.Name}")}) {{ if (!draft || __present_{f.Name}) errors.Add(new {EmittedTypeNames.ParseError}({fPath}, \"MissingRequired\")); }}");
+                    sb.AppendLine($"                if ({NullExpr($"__raw_{f.Name}")}) {{ if (!draft || __present_{f.Name}) errors.Add(new {EmittedTypeNames.ParseError}({fPath}, \"MissingRequired\")); }}");
                 }
                 sb.AppendLine("                else");
                 sb.AppendLine("                {");
@@ -739,31 +730,6 @@ public static class ParserEmitter
     /// <summary>The <c>None</c> of an <c>Option</c> type, as C#.</summary>
     private static string NoneOf(TypeRef option, Registry registry) =>
         $"{EmittedTypeNames.Option}.None<{registry.Render(option.TypeArgs[0])}>()";
-
-    /// <summary>Whether <paramref name="type"/>, through its aliases, is an
-    /// <c>Option</c>.</summary>
-    private static bool ResolvesToOption(TypeRef type, Registry registry) =>
-        registry.Bind(type) is { } bound
-        && registry.Analysis.ResolveBaseType(bound)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" } };
-
-    /// <summary>Whether <paramref name="type"/> is an alias over an
-    /// <c>Option</c>, which reads absent or null as its own parser reads null:
-    /// <c>None</c>, then its checks.</summary>
-    private static bool IsOptionAlias(TypeRef type, Registry registry) =>
-        registry.Bind(type) is { Identity: BoundTypeIdentity.Declared } bound
-        && registry.Analysis.DeclarationOf(bound)?.Declaration is TypeAliasDecl
-        && ResolvesToOption(type, registry);
-
-    /// <summary>The block that reads an absent or null value of an alias over
-    /// an <c>Option</c> through the alias's own parser.</summary>
-    private static string OptionAliasNull(TypeRef alias, Registry registry, string assignTo, string okFlag, string pathExpr)
-    {
-        if (!registry.TryParser(alias, out var parser))
-            return $" errors.Add(new {EmittedTypeNames.ParseError}({pathExpr}, \"MissingRequired\"));";
-        return $" {{ {EmittedTypeNames.ParseResult}<{registry.Render(alias)}> __none = {parser.CSharpType}.ParseAt(null, {pathExpr}, draft); "
-            + $"if (__none.IsSuccess) {{ {assignTo} = __none.Value; {okFlag} = true; }} "
-            + $"else foreach ({EmittedTypeNames.ParseError} __noneError in __none.Errors) errors.Add(__noneError); }}";
-    }
 
     /// <summary>
     /// The union as a case's factory is reached from, in an expression: from
@@ -838,9 +804,7 @@ public static class ParserEmitter
                         // Required variant field: an explicit null is reported even
                         // in draft; a genuinely absent field is deferred (#379).
                         sb.AppendLine($"                bool __present_{f.Name} = map.TryGetValue({Quote(f.Name)}, out object? __raw_{f.Name});");
-                        sb.AppendLine(IsOptionAlias(f.Type, registry)
-                            ? $"                if ({NullExpr($"__raw_{f.Name}")}){OptionAliasNull(f.Type, registry, fLocal, "_", fPath)}"
-                            : $"                if ({NullExpr($"__raw_{f.Name}")}) {{ if (!draft || __present_{f.Name}) errors.Add(new {EmittedTypeNames.ParseError}({fPath}, \"MissingRequired\")); }}");
+                        sb.AppendLine($"                if ({NullExpr($"__raw_{f.Name}")}) {{ if (!draft || __present_{f.Name}) errors.Add(new {EmittedTypeNames.ParseError}({fPath}, \"MissingRequired\")); }}");
                     }
                     sb.AppendLine("                else");
                     sb.AppendLine("                {");
@@ -1209,21 +1173,6 @@ public static class ParserEmitter
             sb.AppendLine($"{ind}if (!{EmittedTypeNames.ParseSupportClass}.{tryMethod}({rawExpr}, out {scalarCs} {assignTo})) {{ {onFail(Quote("InvalidFormat"))} }}");
             return;
         }
-        // An Option base (`type MaybeAt: Option<Instant>`): null is None, and
-        // any other value is the inner type's, as an Option field reads it.
-        if (registry.IsBuiltIn(baseType, "Option") && baseType.TypeArgs.Count == 1)
-        {
-            sb.AppendLine($"{ind}{registry.Render(baseType)} {assignTo} = {NoneOf(baseType, registry)};");
-            sb.AppendLine($"{ind}bool __covok = {NullExpr(rawExpr)};");
-            sb.AppendLine($"{ind}if (!__covok)");
-            sb.AppendLine($"{ind}{{");
-            EmitParseValue(sb, ind + "    ", rawExpr, "path", baseType, assignTo,
-                registry, new HashSet<string>(StringComparer.Ordinal), type => registry.Render(type),
-                redact: false, "__covok", new Ctr());
-            sb.AppendLine($"{ind}}}");
-            sb.AppendLine($"{ind}if (!__covok) return {EmittedTypeNames.ParseResult}.Failure<{resultTypeName}>(errors);");
-            return;
-        }
         // Container base type (e.g. `type NonEmptyItems: List<Item>`): coerce the
         // untyped boundary input (IReadOnlyList / IReadOnlyDictionary) structurally
         // — parsing each element — so the alias accepts the same shape as a field
@@ -1289,8 +1238,6 @@ public static class ParserEmitter
             var innerCs = render(elem.TypeArgs[0]);
             return $" {{ {assignTo} = {EmittedTypeNames.Option}.None<{innerCs}>(); {okFlag} = true; }}";
         }
-        if (IsOptionAlias(elem, registry))
-            return OptionAliasNull(elem, registry, assignTo, okFlag, pathVar);
         return $" errors.Add(new {EmittedTypeNames.ParseError}({pathVar}, \"MissingRequired\"));";
     }
 
