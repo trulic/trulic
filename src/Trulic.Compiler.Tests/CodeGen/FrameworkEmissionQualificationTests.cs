@@ -64,6 +64,7 @@ public class FrameworkEmissionQualificationTests
         new("ParserEmitter.cs", "EmitListParse", "Index", 1),
         new("ParserEmitter.cs", "EmitParseValue", "List", 1),
         new("ParserEmitter.cs", "EmitScalarCoercion", "List", 1),
+        new("ParserEmitter.cs", "ReadsAliasBase", "List", 1),
         new("ParserEmitter.cs", "SupportClassBody", "Array", 1),
         new("ParserEmitter.cs", "SupportClassBody", "DateOnly", 1),
         new("ParserEmitter.cs", "SupportClassBody", "Decimal", 1),

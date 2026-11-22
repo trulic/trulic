@@ -89,6 +89,12 @@ public static class BoundaryParserTypeAnalyzer
         }
     }
 
+    /// <summary>Whether a boundary parser can be generated for a value of
+    /// <paramref name="type"/>, the question this analyzer asks of a field.
+    /// A converter that reads through the parser asks it too.</summary>
+    internal static bool HasBoundaryParser(TypeRef type, ModuleAnalysis analysis) =>
+        FindUnsupported(type, new System.Lazy<ModuleAnalysis>(() => analysis, false)) is null;
+
     /// <summary>The innermost generic type argument that has no element
     /// parser, and the reason for its kind.</summary>
     private sealed record Unsupported(TypeRef Argument, string Reason)

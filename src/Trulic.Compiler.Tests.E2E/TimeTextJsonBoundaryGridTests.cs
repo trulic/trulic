@@ -268,8 +268,170 @@ public class TimeTextJsonBoundaryGridTests
     }
 
     /// <summary>
+    /// A field of a case's record, an error case's or a command's gets a
+    /// converter only where it holds a time value and its parser can be built.
+    /// A generic field whose element parser cannot be built
+    /// (<c>Pair&lt;List&lt;…&gt;&gt;</c>) keeps the host's form, as it did, and
+    /// so does a field with no time value: a map is still the host's array of
+    /// entries and a decimal the host's number.
+    /// </summary>
+    [Fact]
+    public void ARecordFieldWithoutATimeValueOrAParser_KeepsTheHostsForm()
+    {
+        var assembly = Compile("""
+            module Test.Kept
+
+            shape Pair<T> {
+              V: T
+            }
+
+            error Bad {
+              Failed(P: Pair<List<Instant>>)
+              Priced(Prices: Map<String, Integer>, Cost: Decimal)
+              Late(Q: Pair<List<Decimal>>)
+            }
+
+            union Ev {
+              Priced(Prices: Map<String, Integer>)
+            }
+
+            shape Door {
+              Q: Integer
+
+              transitions {
+                init { Q: 0 }
+
+                Set(p: Pair<List<Instant>>) {
+                  _ => with { Q: 1 }
+                }
+
+                Price(prices: Map<String, Integer>) {
+                  _ => with { Q: 2 }
+                }
+              }
+            }
+            """);
+        Type Named(string name) => assembly.GetType($"Test.Kept.{name}", throwOnError: true)!;
+        foreach (var record in new[] { "Bad+Variants+Failed", "Bad+Variants+Priced", "Bad+Variants+Late", "Ev+Variants+Priced", "Door+Command+Set", "Door+Command+Price" })
+            Assert.All(Named(record).GetProperties(), property =>
+                Assert.Null(property.GetCustomAttribute<System.Text.Json.Serialization.JsonConverterAttribute>()));
+
+        var prices = Trulic.Runtime.TrulicMap.Of(("a", 1L));
+        Assert.Equal("""{"Prices":[{"Key":"a","Value":1}],"Cost":1.5}""",
+            JsonSerializer.Serialize(Activator.CreateInstance(Named("Bad+Variants+Priced"), prices, 1.5m), Named("Bad+Variants+Priced")));
+        Assert.Equal("""{"Prices":[{"Key":"a","Value":1}]}""",
+            JsonSerializer.Serialize(Activator.CreateInstance(Named("Ev+Variants+Priced"), prices), Named("Ev+Variants+Priced")));
+        Assert.Equal("""{"Prices":[{"Key":"a","Value":1}]}""",
+            JsonSerializer.Serialize(Activator.CreateInstance(Named("Door+Command+Price"), prices), Named("Door+Command+Price")));
+    }
+
+    /// <summary>A command whose transition is named after its keyword
+    /// parameter (<c>Lock(lock: Instant)</c>) names the field <c>@lock</c>;
+    /// its converter is named without the escape and reads by the parser's
+    /// rule.</summary>
+    [Theory]
+    [InlineData("Lock", "lock", "Instant", "\"2026-01-01T10:00:00Z\"", "\"2026-01-01T10:00:00\"")]
+    [InlineData("Event", "event", "Instant", "\"2026-01-01T10:00:00Z\"", "\"2026-01-01T10:00:00\"")]
+    [InlineData("Object", "object", "Duration", "\"PT2M\"", "\"5\"")]
+    [InlineData("Class", "class", "LocalDateTime", "\"2026-01-01T10:00:00\"", "\"2026-01-01T10:00:00Z\"")]
+    public void ACommandFieldNamedAfterAKeyword_GetsItsConverter(string entry, string parameter, string type, string accepted, string refused)
+    {
+        var assembly = Compile($$"""
+            module Test.Keywords
+
+            shape Door {
+              Q: Integer
+
+              transitions {
+                init { Q: 0 }
+
+                {{entry}}({{parameter}}: {{type}}) {
+                  _ => with { Q: 1 }
+                }
+              }
+            }
+            """);
+        var record = assembly.GetType($"Test.Keywords.Door+Command+{entry}", throwOnError: true)!;
+        Assert.NotNull(JsonSerializer.Deserialize($$"""{"{{parameter}}":{{accepted}}}""", record));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize($$"""{"{{parameter}}":{{refused}}}""", record));
+    }
+
+    /// <summary>An alias named after a member of the JSON converter it gets
+    /// (<c>type Read: Instant</c>) is spelled from <c>global::</c> inside the
+    /// converter, where the member would hide it.</summary>
+    [Theory]
+    [InlineData("Read")]
+    [InlineData("Write")]
+    [InlineData("Type")]
+    [InlineData("HandleNull")]
+    [InlineData("CanConvert")]
+    [InlineData("ReadAsPropertyName")]
+    [InlineData("WriteAsPropertyName")]
+    public void AnAliasNamedAfterAConverterMember_GetsItsConverter(string name)
+    {
+        var assembly = Compile($"module Test.Members\n\ntype {name}: Instant\n");
+        var alias = assembly.GetType($"Test.Members.{name}", throwOnError: true)!;
+        var value = JsonSerializer.Deserialize("\"2026-01-01T10:00:00+02:00\"", alias)!;
+        Assert.Equal("\"2026-01-01T08:00:00Z\"", JsonSerializer.Serialize(value, alias));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize("\"2026-01-01T10:00:00\"", alias));
+    }
+
+    /// <summary>An alias gets a converter only where its parser reads the
+    /// base: over a <c>List</c> of instants it reads and writes the list, and
+    /// over an <c>Option</c>, which its parser takes only as a host value, it
+    /// gets none and keeps the host's form.</summary>
+    [Fact]
+    public void AnAliasGetsAConverter_OnlyWhereItsParserReadsTheBase()
+    {
+        var assembly = Compile("module Test.Bases\n\ntype MaybeAt: Option<Instant>\n\ntype Stamps: List<Instant>\n");
+        var maybe = assembly.GetType("Test.Bases.MaybeAt", throwOnError: true)!;
+        var stamps = assembly.GetType("Test.Bases.Stamps", throwOnError: true)!;
+        Assert.Null(maybe.GetCustomAttribute<System.Text.Json.Serialization.JsonConverterAttribute>());
+        Assert.NotNull(stamps.GetCustomAttribute<System.Text.Json.Serialization.JsonConverterAttribute>());
+        var read = JsonSerializer.Deserialize("""["2026-01-01T10:00:00+02:00"]""", stamps)!;
+        Assert.Equal("""["2026-01-01T08:00:00Z"]""", JsonSerializer.Serialize(read, stamps));
+        Assert.Equal(read, JsonSerializer.Deserialize(JsonSerializer.Serialize(read, stamps), stamps));
+    }
+
+    /// <summary>
+    /// The derived options are frozen on a target whose serializer can freeze
+    /// them (<c>NET8_0_OR_GREATER</c>), and left as the copy constructor makes
+    /// them elsewhere, where the support class names no newer API.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheDerivedOptions_AreFrozen_WhereTheApiExists(bool net8)
+    {
+        var assembly = Compile("module Test.Frozen\n\nshape Box<T> {\n  V: T\n}\n", net8 ? ["NET8_0_OR_GREATER"] : []);
+        var support = assembly.GetType("Test.Frozen.__TrulicParseSupport", throwOnError: true)!;
+        var exact = support.GetMethod("ExactOptions", BindingFlags.NonPublic | BindingFlags.Static)!
+            .CreateDelegate<Func<JsonSerializerOptions, JsonSerializerOptions>>();
+        var host = new JsonSerializerOptions { TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver() };
+        host.MakeReadOnly();
+        Assert.Equal(net8, exact(host).IsReadOnly);
+    }
+
+    /// <summary>The support class compiles against System.Text.Json 6 and 7:
+    /// outside its <c>NET8_0_OR_GREATER</c> block it names none of the
+    /// members System.Text.Json 8 added to the options.</summary>
+    [Fact]
+    public void TheSupportClass_NamesNoSystemTextJson8Member_OutsideItsGuard()
+    {
+        foreach (var dateAndTime in new[] { true, false })
+        {
+            var text = ParserEmitter.EmitSupportClass(dateAndTime);
+            var unguarded = System.Text.RegularExpressions.Regex.Replace(
+                text, @"#if NET8_0_OR_GREATER.*?#endif", "", System.Text.RegularExpressions.RegexOptions.Singleline);
+            Assert.Contains("MakeReadOnly", text, StringComparison.Ordinal);
+            foreach (var member in new[] { "IsReadOnly", "MakeReadOnly", "TypeInfoResolver", "TypeInfoResolverChain" })
+                Assert.DoesNotContain(member, unguarded, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
     /// <c>ExactOptions</c> and <c>OptionsFor</c> derive the options once for
-    /// options the host can no longer change, and give the same instance on
+    /// each options instance the serializer hands them, and give the same instance on
     /// each call and from each thread. The time converters are there only for
     /// a time type or a runtime container of one, and options derived for a
     /// host type drop them.
@@ -302,6 +464,8 @@ public class TimeTextJsonBoundaryGridTests
         Assert.Empty(Converted(optionsFor(host, typeof(Trulic.Runtime.TrulicList<HostDto>))));
         Assert.Empty(Converted(exact(fromThreads[0])));
         Assert.Same(fromThreads[0], optionsFor(fromThreads[0], typeof(DateTimeOffset)));
+        Assert.Same(optionsFor(host, typeof(DateTimeOffset)), optionsFor(host, typeof(DateTimeOffset)));
+        Assert.NotSame(exact(host), optionsFor(host, typeof(DateTimeOffset)));
     }
 
     private static readonly Lazy<Assembly> Assembly = new(() => Compile(Module()));

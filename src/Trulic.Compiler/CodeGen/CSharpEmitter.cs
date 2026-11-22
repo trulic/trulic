@@ -593,7 +593,7 @@ public static class CSharpEmitter
         // parseable type; the DateOnly/TimeOnly helpers ride along only when a
         // parseable type actually uses `Date`/`Time` (netstandard2.0 hosts).
         var hasParseable = types.Count > 0 || unions.Count > 0 || enums.Count > 0 || shapes.Count > 0 || entities.Count > 0
-            || WireFormWriter.HasFieldConverters(errorFields, parserRegistry);
+            || WireFormWriter.HasFieldConverters(errorFields, parserRegistry, timeOnly: true);
         if (hasParseable)
         {
             var usesDateOrTime =

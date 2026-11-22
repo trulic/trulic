@@ -57,8 +57,9 @@ public static class UnionEmitter
     /// <summary>
     /// The JSON converters of the inline cases' fields (#1374): a case's
     /// record is a host type too (an event payload, an error), so a field
-    /// that holds a time value or a map is read and written in the form its
-    /// parser reads, as a shape's field is (<see cref="WireFormWriter.FieldConverters"/>).
+    /// that holds a time value is read and written by its parser's text rule,
+    /// as a shape's field is (<see cref="WireFormWriter.FieldConverters"/>).
+    /// Every other field keeps the host's form.
     /// </summary>
     private static (Func<UnionVariant, FieldDecl, string> Attributes, string Classes) VariantConverters(
         string name, IReadOnlyList<string> typeParams, IReadOnlyList<UnionVariant> variants, ParserEmitter.Registry? registry)
@@ -68,7 +69,7 @@ public static class UnionEmitter
         foreach (var variant in variants)
         {
             var (fieldAttributes, fieldClasses) = WireFormWriter.FieldConverters(
-                $"{name}_{variant.Name}", typeParams, variant.Fields, registry, $"{name}.{variant.Name}");
+                $"{name}_{variant.Name}", typeParams, variant.Fields, registry, $"{name}.{variant.Name}", timeOnly: true);
             foreach (var pair in fieldAttributes)
                 attributes[(variant.Name, pair.Key)] = pair.Value;
             classes.Append(fieldClasses);

@@ -64,7 +64,7 @@ internal static class WireFormWriter
     /// </remarks>
     internal static (IReadOnlyDictionary<string, string> Attributes, string Classes) FieldConverters(
         string declaration, IReadOnlyList<string> typeParams, IReadOnlyList<FieldDecl> fields, ParserEmitter.Registry? registry,
-        string? label = null)
+        string? label = null, bool timeOnly = false)
     {
         var attributes = new Dictionary<string, string>(StringComparer.Ordinal);
         var classes = new StringBuilder();
@@ -72,7 +72,8 @@ internal static class WireFormWriter
             return (attributes, "");
         foreach (var field in fields)
         {
-            if (registry.Bind(field.Type) is not { } type || !NeedsFieldConverter(type, registry.Analysis))
+            if (registry.Bind(field.Type) is not { } type
+                || !(timeOnly ? ReadsTimeByParser(field, type, registry.Analysis) : NeedsFieldConverter(type, registry.Analysis)))
                 continue;
             // The converter is generic over the parameters its field's type
             // uses, in declaration order, and over none when it uses none:
@@ -85,7 +86,9 @@ internal static class WireFormWriter
             string? Substitute(string source) => arguments.TryGetValue(source, out var emitted) ? emitted : null;
             var generic = used.Count > 0 ? $"<{string.Join(", ", arguments.Values)}>" : "";
             var open = used.Count > 0 ? $"<{new string(',', used.Count - 1)}>" : "";
-            var name = $"__Trulic{declaration}_{field.Name}Form";
+            // An escaped keyword (`@lock`) is a member name, not part of a type name.
+            var fieldName = field.Name.TrimStart('@');
+            var name = $"__Trulic{declaration}_{fieldName}Form";
             var self = registry.Render(type, Substitute);
             var writers = new Writers(registry, Substitute);
             var redact = field.Tags.Any(t => string.Equals(t.Name, "PII", StringComparison.Ordinal));
@@ -100,7 +103,7 @@ internal static class WireFormWriter
             classes.AppendLine($"        using {EmittedFrameworkTypeNames.JsonDocument} document = {EmittedFrameworkTypeNames.JsonDocument}.ParseValue(ref reader);");
             classes.AppendLine($"        {EmittedTypeNames.ParseResult}<{self}> parsed = ParseValue({EmittedTypeNames.ParseSupportClass}.Unwrap(document.RootElement.Clone()), \"\", false{argumentParsers});");
             classes.AppendLine("        if (parsed.IsSuccess) return parsed.Value;");
-            classes.AppendLine($"        throw new {EmittedFrameworkTypeNames.JsonException}(\"not a {label ?? declaration}.{field.Name}\");");
+            classes.AppendLine($"        throw new {EmittedFrameworkTypeNames.JsonException}(\"not a {label ?? declaration}.{fieldName}\");");
             classes.AppendLine("    }");
             classes.AppendLine();
             classes.AppendLine($"    public override void Write({EmittedFrameworkTypeNames.Utf8JsonWriter} writer, {self} value, {EmittedFrameworkTypeNames.JsonSerializerOptions} options)");
@@ -125,25 +128,40 @@ internal static class WireFormWriter
 
     /// <summary>Whether any of <paramref name="fields"/> gets a JSON converter
     /// (<see cref="FieldConverters"/>).</summary>
-    internal static bool HasFieldConverters(IEnumerable<FieldDecl> fields, ParserEmitter.Registry? registry) =>
+    internal static bool HasFieldConverters(IEnumerable<FieldDecl> fields, ParserEmitter.Registry? registry, bool timeOnly = false) =>
         registry is not null
-        && fields.Any(field => registry.Bind(field.Type) is { } type && NeedsFieldConverter(type, registry.Analysis));
+        && fields.Any(field => registry.Bind(field.Type) is { } type
+            && (timeOnly ? ReadsTimeByParser(field, type, registry.Analysis) : NeedsFieldConverter(type, registry.Analysis)));
 
     /// <summary>
-    /// The JSON converter of an alias whose base holds a time value, and the
-    /// attribute that puts it on the alias's struct; null for any other
-    /// alias. The host reads the struct as <c>{ "Value": … }</c> by its own
+    /// Whether a field of a case's record, an error case's or a command's gets
+    /// a converter (#1374): only one that holds a time value, which the host
+    /// reads by its own rule, and whose parser can be built
+    /// (<see cref="BoundaryParserTypeAnalyzer.HasBoundaryParser"/>). Every other
+    /// field keeps the host's form, as it had before.
+    /// </summary>
+    private static bool ReadsTimeByParser(FieldDecl field, BoundType type, ModuleAnalysis analysis) =>
+        HoldsTime(type, analysis) && BoundaryParserTypeAnalyzer.HasBoundaryParser(field.Type, analysis);
+
+    /// <summary>
+    /// The JSON converter of an alias whose base holds a time value and is
+    /// read by the alias's parser (<see cref="ParserEmitter.ReadsAliasBase"/>),
+    /// and the attribute that puts it on the alias's struct; null for any other
+    /// alias, which keeps the host's form. The host reads the struct as <c>{ "Value": … }</c> by its own
     /// time rule; through the converter the alias is read in the form its
     /// parser reads, its base value (§3.5.3), by the parser's rule, and
     /// written in that form.
     /// </summary>
     internal static (string Attribute, string Class)? AliasConverter(TypeAliasDecl decl, ParserEmitter.Registry? registry)
     {
-        if (registry is null || registry.Bind(decl.BaseType) is not { } baseType || !HoldsTime(baseType, registry.Analysis))
+        if (registry is null || registry.Bind(decl.BaseType) is not { } baseType || !HoldsTime(baseType, registry.Analysis)
+            || !ParserEmitter.ReadsAliasBase(decl.BaseType, registry)
+            || registry.Bind(new TypeRef(decl.Name, [], decl.Location))?.Identity is not BoundTypeIdentity.Declared alias)
             return null;
         var name = $"__Trulic{decl.Name}_WireForm";
-        // The converter's members (`Read`, `Type`, …) hide an alias of that name.
-        var self = CommonEmitter.ResolveTypeName(decl.Name);
+        // The converter's members (`Read`, `Type`, …) hide an alias of that
+        // name, so the alias is spelled from `global::`.
+        var self = CommonEmitter.ResolveDeclaredTypeName(alias.ModuleName, decl.Name);
         var writers = new Writers(registry);
         var classes = new StringBuilder();
         classes.AppendLine();

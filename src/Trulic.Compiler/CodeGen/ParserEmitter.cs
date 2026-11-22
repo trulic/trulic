@@ -911,9 +911,12 @@ public static class ParserEmitter
     /// 8601 or .NET text), but only for a type that is a time value or a
     /// runtime container of time values and plain scalars: an options
     /// converter governs every value of its type in the graph, so a host type
-    /// keeps the host's own rule for the times it holds. Options the host
-    /// cannot change any more are derived once and kept, so the serializer's
-    /// metadata is built once for each.
+    /// keeps the host's own rule for the times it holds. The options are those
+    /// the serializer hands a converter, which it locks on first use, so they
+    /// are derived once for each instance and kept, and the serializer's
+    /// metadata is built once for each. The derived options are frozen where
+    /// the API exists (<c>NET8_0_OR_GREATER</c>); the code uses nothing newer
+    /// than System.Text.Json 6 otherwise.
     /// </summary>
     private static string ExactOptionsMembers(bool includeDateAndTime)
     {
@@ -957,14 +960,12 @@ public static class ParserEmitter
 
                 internal static global::System.Text.Json.JsonSerializerOptions ExactOptions(global::System.Text.Json.JsonSerializerOptions options) =>
                     __Owns(options, __exactConverters) ? options
-                    : options.IsReadOnly ? __exactCache.GetValue(options, static (global::System.Text.Json.JsonSerializerOptions source) => __Derive(source, __exactConverters))
-                    : __Derive(options, __exactConverters);
+                    : __exactCache.GetValue(options, static (global::System.Text.Json.JsonSerializerOptions source) => __Derive(source, __exactConverters));
 
                 internal static global::System.Text.Json.JsonSerializerOptions OptionsFor(global::System.Text.Json.JsonSerializerOptions options, global::System.Type type) =>
                     !IsTimeValue(type) ? ExactOptions(options)
                     : __Owns(options, __timeConverters) ? options
-                    : options.IsReadOnly ? __timeCache.GetValue(options, static (global::System.Text.Json.JsonSerializerOptions source) => __Derive(source, __timeConverters))
-                    : __Derive(options, __timeConverters);
+                    : __timeCache.GetValue(options, static (global::System.Text.Json.JsonSerializerOptions source) => __Derive(source, __timeConverters));
 
                 internal static bool IsTimeValue(global::System.Type type)
                 {
@@ -1008,6 +1009,9 @@ public static class ParserEmitter
                     for (int i = derived.Converters.Count - 1; i >= 0; i--)
                         if (__IsOwn(derived.Converters[i])) derived.Converters.RemoveAt(i);
                     for (int i = wanted.Length - 1; i >= 0; i--) derived.Converters.Insert(0, wanted[i]);
+            #if NET8_0_OR_GREATER
+                    if (derived.TypeInfoResolver != null) derived.MakeReadOnly();
+            #endif
                     return derived;
                 }
 
@@ -1189,6 +1193,16 @@ public static class ParserEmitter
         var ct = registry.Render(baseType);
         sb.AppendLine($"{ind}if ({rawExpr} is not {ct} {assignTo}) {{ {onFail(Quote("InvalidFormat"))} }}");
     }
+
+    /// <summary>Whether an alias's parser reads its base
+    /// <paramref name="baseType"/> from boundary input, as
+    /// <see cref="EmitScalarCoercion"/> does: a declared type with a parser, a
+    /// scalar, a <c>List</c> or a <c>Map</c>. Any other base (an <c>Option</c>
+    /// among them) is taken only as a host value of its type.</summary>
+    internal static bool ReadsAliasBase(TypeRef baseType, Registry registry) =>
+        registry.TryParser(baseType, out _)
+        || (registry.Bind(baseType)?.Identity is BoundTypeIdentity.BuiltIn && TryScalarSupport(baseType.Name, out _, out _))
+        || ((registry.IsBuiltIn(baseType, "List") || registry.IsBuiltIn(baseType, "Map")) && baseType.TypeArgs.Count > 0);
 
     /// <summary>Whether the built-in <paramref name="trulicType"/> has a scalar
     /// parser, so it composes as a generic type argument's element parser.</summary>

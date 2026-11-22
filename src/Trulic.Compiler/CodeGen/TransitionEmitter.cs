@@ -782,8 +782,9 @@ public static class TransitionEmitter
     /// The nested <c>Command</c> union (<see cref="EmitCommandMembers"/>) and
     /// the JSON converters of its records' fields, which the file holds
     /// beside the type: a command is stored and read back by the host, so a
-    /// parameter that holds a time value or a map is read and written in the
-    /// form its parser reads (<see cref="WireFormWriter.FieldConverters"/>).
+    /// parameter that holds a time value is read and written by its parser's
+    /// text rule (<see cref="WireFormWriter.FieldConverters"/>). Every other
+    /// parameter keeps the host's form.
     /// </summary>
     public static (string Members, string Classes) EmitCommands(
         IReadOnlyList<string> typeParams, TransitionsBlock? transitions, EmitContext? context,
@@ -799,7 +800,7 @@ public static class TransitionEmitter
                 .Select(p => new FieldDecl(CommandField(entry, p), p.Type, p.Tags, null, null, p.Location))
                 .ToList();
             var (fieldAttributes, fieldClasses) = WireFormWriter.FieldConverters(
-                $"{owner}_{CommandUnion}_{entry.Name}", typeParams, fields, registry, $"{owner}.{CommandUnion}.{entry.Name}");
+                $"{owner}_{CommandUnion}_{entry.Name}", typeParams, fields, registry, $"{owner}.{CommandUnion}.{entry.Name}", timeOnly: true);
             foreach (var pair in fieldAttributes)
                 attributes[(entry.Name, pair.Key)] = pair.Value;
             classes.Append(fieldClasses);

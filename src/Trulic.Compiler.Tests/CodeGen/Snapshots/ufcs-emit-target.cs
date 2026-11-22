@@ -1488,14 +1488,12 @@ internal static class __TrulicParseSupport
 
     internal static global::System.Text.Json.JsonSerializerOptions ExactOptions(global::System.Text.Json.JsonSerializerOptions options) =>
         __Owns(options, __exactConverters) ? options
-        : options.IsReadOnly ? __exactCache.GetValue(options, static (global::System.Text.Json.JsonSerializerOptions source) => __Derive(source, __exactConverters))
-        : __Derive(options, __exactConverters);
+        : __exactCache.GetValue(options, static (global::System.Text.Json.JsonSerializerOptions source) => __Derive(source, __exactConverters));
 
     internal static global::System.Text.Json.JsonSerializerOptions OptionsFor(global::System.Text.Json.JsonSerializerOptions options, global::System.Type type) =>
         !IsTimeValue(type) ? ExactOptions(options)
         : __Owns(options, __timeConverters) ? options
-        : options.IsReadOnly ? __timeCache.GetValue(options, static (global::System.Text.Json.JsonSerializerOptions source) => __Derive(source, __timeConverters))
-        : __Derive(options, __timeConverters);
+        : __timeCache.GetValue(options, static (global::System.Text.Json.JsonSerializerOptions source) => __Derive(source, __timeConverters));
 
     internal static bool IsTimeValue(global::System.Type type)
     {
@@ -1539,6 +1537,9 @@ internal static class __TrulicParseSupport
         for (int i = derived.Converters.Count - 1; i >= 0; i--)
             if (__IsOwn(derived.Converters[i])) derived.Converters.RemoveAt(i);
         for (int i = wanted.Length - 1; i >= 0; i--) derived.Converters.Insert(0, wanted[i]);
+#if NET8_0_OR_GREATER
+        if (derived.TypeInfoResolver != null) derived.MakeReadOnly();
+#endif
         return derived;
     }
 
