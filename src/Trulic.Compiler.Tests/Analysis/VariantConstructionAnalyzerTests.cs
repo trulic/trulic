@@ -608,7 +608,7 @@ public class VariantConstructionAnalyzerTests
         // question a name test over the variant registry gets wrong, dropping
         // the capability arguments the callee requires (CS7036).
         var module = TrulicParser.Parse(CollidingScope);
-        var resolver = VariantConstructionAnalyzer.BuildCallResolver([module]);
+        var resolver = VariantConstructionAnalyzer.BuildCallResolver(module, [module]);
 
         Assert.False(resolver.IsVariantConstruction(TargetIn(module, "Bare").Target));
     }
@@ -619,7 +619,7 @@ public class VariantConstructionAnalyzerTests
         // The same collision, qualified. `Signal.Read(n)` resolves by OWNER and
         // is a construction, so capability threading must stay suppressed here.
         var module = TrulicParser.Parse(CollidingScope);
-        var resolver = VariantConstructionAnalyzer.BuildCallResolver([module]);
+        var resolver = VariantConstructionAnalyzer.BuildCallResolver(module, [module]);
 
         Assert.True(resolver.IsVariantConstruction(TargetIn(module, "Qualified").Target));
     }
@@ -628,7 +628,7 @@ public class VariantConstructionAnalyzerTests
     public void CallResolver_DeclinesANullTarget()
     {
         var module = TrulicParser.Parse(CollidingScope);
-        var resolver = VariantConstructionAnalyzer.BuildCallResolver([module]);
+        var resolver = VariantConstructionAnalyzer.BuildCallResolver(module, [module]);
 
         Assert.False(resolver.IsVariantConstruction(null));
     }

@@ -507,7 +507,7 @@ internal static class RejectionHeads
                 : judged;
         }
         var named = new List<RejectionKind>();
-        foreach (var domain in scope.Domains.Domains)
+        foreach (var domain in scope.Domains.CaseCandidates(form.Variant).Domains)
             if (domain.DeclaringModule is { } declaring
                 && !string.Equals(declaring, VariantDomains.BuiltInModule, StringComparison.Ordinal)
                 && domain.Variant(form.Variant) is { } variant
@@ -555,8 +555,7 @@ internal static class RejectionHeads
     /// variant of that name is visible.</summary>
     public static bool NamesAliasRejection(RejectionForm written, VariantDomainIndex index) =>
         written.Owner is null
-            ? !index.Domains.Any(d => d.Declares(written.Variant))
-              && index.AliasRejections.Any(d => d.Declares(written.Variant))
+            ? index.CaseCandidates(written.Variant) is { Domains.Count: 0, AliasRejections.Count: > 0 }
             : index.AliasRejectionsOf(written.OwnerType!) is { } alias
               && alias.Declares(written.Variant)
               && RejectionForms.DeclaredErrorDomainFor(written.OwnerType!, index) is null;
@@ -612,8 +611,7 @@ internal static class RejectionChannels
             }
             if (index.AliasRejectionsOf(name) is { } aliasNamed)
                 return new ChannelEntry(written, null, null, ChannelProblem.AliasAsWhole, [aliasNamed]);
-            var owners = index.AliasRejections
-                .Where(d => d.Declares(name))
+            var owners = index.CaseCandidates(name).AliasRejections
                 .GroupBy(d => (d.DeclaringModule, d.Name))
                 .Select(g => g.First())
                 .ToList();
