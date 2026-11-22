@@ -759,7 +759,7 @@ internal static class __TrulicParseSupport
     }
 
     private static bool __IsPlainScalar(global::System.Type type) =>
-        type.IsPrimitive || type == typeof(string) || type == typeof(decimal) || type == typeof(global::System.Guid)
+        (type.IsPrimitive && type != typeof(double) && type != typeof(float)) || type == typeof(string) || type == typeof(decimal) || type == typeof(global::System.Guid)
         || type == typeof(global::System.Numerics.BigInteger) || type == typeof(global::Trulic.Runtime.Rational) || type == typeof(global::Trulic.Runtime.TrulicBytes);
 
     private static bool __Owns(global::System.Text.Json.JsonSerializerOptions options, global::System.Text.Json.Serialization.JsonConverter[] wanted)

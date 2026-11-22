@@ -142,13 +142,16 @@ internal static class WireFormWriter
 
     /// <summary>
     /// Whether a shape's or an entity's field gets a converter: its type holds
-    /// a map, an exact number or a time value (<see cref="NeedsFieldConverter"/>),
-    /// and reaches no alias over an <c>Option</c>, whose parser takes only a
-    /// host value, so a converter could write it but not read it back
-    /// (<see cref="ReadingOf"/>). Such a field keeps the host's form.
+    /// a map or an exact number, as before #1374, or a time value
+    /// (<see cref="NeedsFieldConverter"/>). The converter for a time value is
+    /// left off a type that reaches an alias over an <c>Option</c>
+    /// (<see cref="ReadingOf"/>), whose parser takes only a host value, so it
+    /// could write the value but not read it back; such a field keeps the form
+    /// it had.
     /// </summary>
     private static bool TakesFieldConverter(BoundType type, ModuleAnalysis analysis) =>
-        NeedsFieldConverter(type, analysis) && !ReadingOf(type, analysis).ReachesOptionAlias;
+        NeedsFieldConverter(type, analysis, timeValues: false)
+        || (NeedsFieldConverter(type, analysis) && !ReadingOf(type, analysis).ReachesOptionAlias);
 
     /// <summary>
     /// The converter of a generic case's field whose type is the type
@@ -412,14 +415,20 @@ internal static class WireFormWriter
         ["Bytes"] = expr => $"{EmittedFrameworkTypeNames.Convert}.ToBase64String({expr}.ToArray())",
     };
 
-    private static bool NeedsFieldConverter(BoundType type, ModuleAnalysis analysis)
+    /// <summary>Whether a field of <paramref name="type"/> needs a converter
+    /// by the policy (<see cref="TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsFieldConverter"/>);
+    /// without <paramref name="timeValues"/>, only for what it needed before
+    /// #1374: a map, an exact number or a type parameter.</summary>
+    private static bool NeedsFieldConverter(BoundType type, ModuleAnalysis analysis, bool timeValues = true)
     {
+        bool Needs(string name, bool opaque) =>
+            TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsFieldConverter(name, opaque)
+            && (timeValues || opaque || !TypeMappingPolicy.TypeMappingPolicyFunctions.IsTimeScalar(name));
         if (type.Identity is BoundTypeIdentity.TypeParameter)
-            return TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsFieldConverter(type.Type.Name, true);
+            return Needs(type.Type.Name, true);
         return analysis.ResolveBaseType(type)?.Base is { } resolved
-            && (TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsFieldConverter(resolved.Type.Name,
-                    resolved.Identity is BoundTypeIdentity.TypeParameter)
-                || resolved.TypeArguments.Any(argument => NeedsFieldConverter(argument, analysis)));
+            && (Needs(resolved.Type.Name, resolved.Identity is BoundTypeIdentity.TypeParameter)
+                || resolved.TypeArguments.Any(argument => NeedsFieldConverter(argument, analysis, timeValues)));
     }
 
     private sealed class Writers(ParserEmitter.Registry registry, Func<string, string?>? substitute = null)

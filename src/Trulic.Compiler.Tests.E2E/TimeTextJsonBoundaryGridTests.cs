@@ -385,7 +385,11 @@ public class TimeTextJsonBoundaryGridTests
     /// generic alias (<c>Box&lt;MaybeAt&gt;</c>). Each keeps the host's form and
     /// behaves as it did before #1374: the host writes <c>Some</c> as the
     /// option's properties, reads them back as a default (<c>None</c>), and
-    /// cannot write <c>None</c>, whose <c>Value</c> throws.
+    /// cannot write <c>None</c>, whose <c>Value</c> throws. A converter a field
+    /// had before #1374, for a map or an exact number, stays on it even where
+    /// the field reaches such an alias (<c>Order.D: MaybeAmount</c>,
+    /// <c>Tags.M: Map&lt;String, MaybeAt&gt;</c>, <c>Pair&lt;MaybeAmount&gt;</c>),
+    /// so those positions behave as before too.
     /// </summary>
     [Fact]
     public void AnOptionAliasAndWhatHoldsIt_KeepTheHostsForm()
@@ -401,6 +405,19 @@ public class TimeTextJsonBoundaryGridTests
         object Maybe(bool some) => Activator.CreateInstance(maybe, some
             ? Trulic.Runtime.Option.Some(new DateTimeOffset(2026, 1, 1, 8, 0, 0, TimeSpan.Zero))
             : Trulic.Runtime.Option.None<DateTimeOffset>())!;
+        var amount = Named("MaybeAmount");
+        object Amount(bool some) => Activator.CreateInstance(amount, some
+            ? Trulic.Runtime.Option.Some(1.5m)
+            : Trulic.Runtime.Option.None<decimal>())!;
+        var tags = typeof(Trulic.Runtime.TrulicMap).GetMethods()
+            .Single(m => m.Name == "Of" && m.GetParameters() is [{ ParameterType.IsArray: true }]).MakeGenericMethod(typeof(string), maybe);
+        object Tags(bool some)
+        {
+            var entries = Array.CreateInstance(typeof(ValueTuple<,>).MakeGenericType(typeof(string), maybe), some ? 1 : 0);
+            if (some)
+                entries.SetValue(Activator.CreateInstance(typeof(ValueTuple<,>).MakeGenericType(typeof(string), maybe), "k", Maybe(true)), 0);
+            return Activator.CreateInstance(Named("Tags"), tags.Invoke(null, [entries]))!;
+        }
         var list = typeof(Trulic.Runtime.TrulicList).GetMethods()
             .Single(m => m.Name == "Of" && m.GetParameters() is [{ ParameterType.IsArray: true }]).MakeGenericMethod(maybe);
         var positions = new (string Name, Type Type, Func<bool, object> Build)[]
@@ -416,6 +433,9 @@ public class TimeTextJsonBoundaryGridTests
             ("GenEv<MaybeAt>", Named("GenEv`1+Variants+Seen").MakeGenericType(maybe), some => Activator.CreateInstance(Named("GenEv`1+Variants+Seen").MakeGenericType(maybe), Maybe(some))!),
             ("BoxedMaybe", Named("BoxedMaybe"), some => Activator.CreateInstance(Named("BoxedMaybe"),
                 Activator.CreateInstance(Named("Box`1").MakeGenericType(maybe), Maybe(some)))!),
+            ("Order", Named("Order"), some => Activator.CreateInstance(Named("Order"), Amount(some))!),
+            ("Tags", Named("Tags"), Tags),
+            ("Pair<MaybeAmount>", Named("Pair`1").MakeGenericType(amount), some => Activator.CreateInstance(Named("Pair`1").MakeGenericType(amount), Amount(some))!),
         };
         var outcomes = positions.Select(p => $"{p.Name}: {HostOutcome(p.Type, p.Build(true))} | {HostOutcome(p.Type, p.Build(false))}").ToList();
         Assert.Equal(OptionAliasOutcomes, outcomes);
@@ -466,6 +486,9 @@ public class TimeTextJsonBoundaryGridTests
         """Pair<MaybeAt>: {"V":{"Value":{"IsSome":true,"IsNone":false,"Value":"2026-01-01T08:00:00+00:00"}}} reads as another value | write throws InvalidOperationException""",
         """GenEv<MaybeAt>: {"At":{"Value":{"IsSome":true,"IsNone":false,"Value":"2026-01-01T08:00:00+00:00"}}} reads as another value | write throws InvalidOperationException""",
         """BoxedMaybe: {"Value":{"V":{"Value":{"IsSome":true,"IsNone":false,"Value":"2026-01-01T08:00:00+00:00"}}}} reads as another value | write throws InvalidOperationException""",
+        """Order: {"D":1.5} read throws JsonException | {"D":null} read throws JsonException""",
+        """Tags: {"M":{"k":"2026-01-01T08:00:00Z"}} read throws JsonException | {"M":{}} reads back""",
+        """Pair<MaybeAmount>: {"V":{"Value":{"IsSome":true,"IsNone":false,"Value":1.5}}} reads as another value | write throws InvalidOperationException""",
     ];
 
     /// <summary>
@@ -521,6 +544,16 @@ public class TimeTextJsonBoundaryGridTests
 
         type Due: Option<Instant>
           check value != None rejects NoDue("secret reason")
+
+        type MaybeAmount: Option<Decimal>
+
+        shape Order {
+          D: MaybeAmount
+        }
+
+        shape Tags {
+          M: Map<String, MaybeAt>
+        }
 
         shape Holder {
           V: MaybeAt
@@ -778,6 +811,8 @@ public class TimeTextJsonBoundaryGridTests
         Assert.Equal(times, Converted(optionsFor(host, typeof(DateOnly?))));
         Assert.Empty(Converted(optionsFor(host, typeof(HostDto))));
         Assert.Empty(Converted(optionsFor(host, typeof(Trulic.Runtime.TrulicList<HostDto>))));
+        Assert.Empty(Converted(optionsFor(host, typeof(Trulic.Runtime.TrulicMap<double, DateTimeOffset>))));
+        Assert.Empty(Converted(optionsFor(host, typeof(Trulic.Runtime.Option<float>))));
         Assert.Empty(Converted(exact(fromThreads[0])));
         Assert.Same(fromThreads[0], optionsFor(fromThreads[0], typeof(DateTimeOffset)));
         Assert.Same(optionsFor(host, typeof(DateTimeOffset)), optionsFor(host, typeof(DateTimeOffset)));

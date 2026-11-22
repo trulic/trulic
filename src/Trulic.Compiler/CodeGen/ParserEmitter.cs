@@ -985,7 +985,7 @@ public static class ParserEmitter
                 }
 
                 private static bool __IsPlainScalar(global::System.Type type) =>
-                    type.IsPrimitive || type == typeof(string) || type == typeof(decimal) || type == typeof({{EmittedFrameworkTypeNames.Guid}})
+                    (type.IsPrimitive && type != typeof(double) && type != typeof(float)) || type == typeof(string) || type == typeof(decimal) || type == typeof({{EmittedFrameworkTypeNames.Guid}})
                     || type == typeof({{EmittedFrameworkTypeNames.BigInteger}}) || type == typeof(global::Trulic.Runtime.Rational) || type == typeof({{EmittedTypeNames.TrulicBytes}});
 
                 private static bool __Owns(global::System.Text.Json.JsonSerializerOptions options, global::System.Text.Json.Serialization.JsonConverter[] wanted)
