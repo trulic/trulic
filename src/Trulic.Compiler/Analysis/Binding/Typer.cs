@@ -1858,7 +1858,7 @@ internal sealed partial class Typer
                     if (node is CallExpr call && type is not null && GenericVariant(call) is { Owner.TypeArguments.Count: 0 } inferred)
                         RecheckPayload(call, inferred, type);
                 }
-                if (RefuseSiblingMerge(node))
+                if (expected is null && RefuseSiblingMerge(node))
                     type = null;
                 if (_typed.LetReadBy(node) is { } binding && _typed.TypeOf(binding) is null
                     && _typed.HasSiblingRefusalBelow(binding.Value, _analysis))
@@ -3002,9 +3002,7 @@ internal sealed partial class Typer
             {
                 IfExpr or MatchExpr or TableExpr => [ResultFlow.Leaves(node)],
                 ListExpr list => [list.Elements],
-                ConstructExpr map when map.Assignments.All(entry => entry.IsMapEntry)
-                    && _analysis.BindType(map.Type) is { } written
-                    && _analysis.ResolveBaseType(written)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Map" } =>
+                ConstructExpr map when OpenMap(map) =>
                     [map.Assignments.Select(entry => entry.Key!), map.Assignments.Select(entry => entry.Value)],
                 CallExpr { Arguments: [var seed, LambdaExpr { Body: LambdaExpr step }] } call
                     when CalledMember(call.Target) == "fold" => [[seed, step.Body]],

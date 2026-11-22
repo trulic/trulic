@@ -744,8 +744,7 @@ public class ScalarSlotFitTests
             + "arithmetic expression is a widening guess, so this rule must decline on one.");
     }
 
-    /// <summary>The typing pass checks sibling identity before the aliases'
-    /// bases, as §3.3.1 requires.</summary>
+    /// <summary>Aliases over different bases keep the scalar mismatch.</summary>
     [Fact]
     public void AnAliasTypedSlot_IsRefusedByTheTypingPass()
     {
@@ -763,8 +762,8 @@ public class ScalarSlotFitTests
               return s;
             }
             """;
-        Assert.Equal([new Diagnostic(DiagnosticCodes.DeclaredTypeMismatch,
-            "`s` cannot land at `Quantity`: sibling aliases `Sku` and `Quantity` never coerce to each other",
+        Assert.Equal([new Diagnostic(DiagnosticCodes.ScalarSlotTypeMismatch,
+            "`s` is `Sku`, and this slot is `Quantity`, which it does not convert to",
             DiagnosticSeverity.Error, new Ast.SourceLocation(11, 10))],
             SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
     }

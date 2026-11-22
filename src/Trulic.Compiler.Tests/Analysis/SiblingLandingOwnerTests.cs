@@ -54,7 +54,7 @@ public class SiblingLandingOwnerTests
         var marked = "module Probe\nimport Ids { Other }\ntype Id: Integer\nprivate pure Valid(): List<Id> { return [1]; }\n" + body;
         var index = marked.IndexOf("@@", StringComparison.Ordinal);
         Assert.Equal([new Diagnostic(join ? DiagnosticCodes.DistinctAliasMixing : DiagnosticCodes.DeclaredTypeMismatch,
-            join ? "sibling aliases `Ids.Id` and `Probe.Id` have no common type; unwrap their values explicitly before joining them"
+            join ? "sibling aliases `Ids.Id` and `Probe.Id` have no common type; widen each source with a base-annotated `let` before joining them"
                 : "`Other()` cannot land at `List<Probe.Id>`: sibling aliases `Ids.Id` and `Probe.Id` never coerce to each other",
             DiagnosticSeverity.Error, new SourceLocation(marked[..index].Count(c => c == '\n') + 1, index - marked.LastIndexOf('\n', index)))],
             SemanticAnalyzer.Analyze([foreign, TrulicParser.Parse(marked.Replace("@@", "", StringComparison.Ordinal))]).Diagnostics);
@@ -91,7 +91,7 @@ public class SiblingLandingOwnerTests
         var line = marked[..index].Count(c => c == '\n') + 1;
         var column = index - marked.LastIndexOf('\n', index);
         Assert.Equal([new Diagnostic(DiagnosticCodes.DistinctAliasMixing,
-            "sibling aliases `OrderId` and `UserId` have no common type; unwrap their values explicitly before joining them",
+            "sibling aliases `OrderId` and `UserId` have no common type; widen each source with a base-annotated `let` before joining them",
             DiagnosticSeverity.Error, new SourceLocation(line, column))],
             SemanticAnalyzer.Analyze([TrulicParser.Parse(marked.Replace("@@", "", StringComparison.Ordinal))]).Diagnostics);
     }
@@ -103,7 +103,7 @@ public class SiblingLandingOwnerTests
             "match c { true => o, false => u }",
             "[o, u]",
             "Map { 1: o, 2: u }",
-            "Map<Integer, String> { (o): \"a\", (u): \"b\" }",
+            "Map { \"a\": o, \"b\": u }",
             "[1].map(i => if (c) { o } else { u })",
             "[1].map(i => if (c) { o } else { u }).filter(x => true)",
             "[1].map(i => if (c) { o } else { u }).Reverse",
@@ -121,13 +121,18 @@ public class SiblingLandingOwnerTests
         var second = reverse ? "OrderId" : "UserId";
         var source = $"module Probe\ntype UserId: Integer\ntype OrderId: Integer\nprivate pure Same(o: {first}, u: {second}, c: Boolean): Integer {{ let x = {expression}; return 1; }}";
         var module = TrulicParser.Parse(source);
+        if (expression.StartsWith("[[1]].add", StringComparison.Ordinal))
+        {
+            Assert.Empty(SemanticAnalyzer.Analyze([module]).Diagnostics);
+            return;
+        }
         var relative = expression.LastIndexOf("u): ", StringComparison.Ordinal);
         if (relative < 0) relative = expression.LastIndexOf("u }", StringComparison.Ordinal);
         if (relative < 0) relative = expression.LastIndexOf("u]", StringComparison.Ordinal);
         var at = source.LastIndexOf(expression, StringComparison.Ordinal) + relative;
         var column = at - source.LastIndexOf('\n', at);
         Assert.Equal([new Diagnostic(DiagnosticCodes.DistinctAliasMixing,
-            $"sibling aliases `{first}` and `{second}` have no common type; unwrap their values explicitly before joining them",
+            $"sibling aliases `{first}` and `{second}` have no common type; widen each source with a base-annotated `let` before joining them",
             DiagnosticSeverity.Error, new SourceLocation(4, column))], SemanticAnalyzer.Analyze([module]).Diagnostics);
     }
 

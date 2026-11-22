@@ -262,7 +262,8 @@ public static class AliasMixingAnalyzer
         var rightAlias = IsAlias(rightType, analysis);
         if (!leftAlias && !rightAlias) return false;
 
-        if (OwnsDistinctAliasComparison(leftType, rightType, analysis))
+        if (siblingsOnly ? ConversionLattice.Siblings(leftType, rightType, analysis) is not null
+            : OwnsDistinctAliasComparison(leftType, rightType, analysis))
         {
             var left = DisplayName(leftType, comparison, analysis);
             var right = DisplayName(rightType, comparison, analysis);
@@ -343,7 +344,8 @@ public static class AliasMixingAnalyzer
         };
         var because = $"because the {spelled} takes the type of the other operand";
 
-        if (OwnsDistinctAliasComparison(sourceType, targetType, analysis))
+        if (landing ? ConversionLattice.Siblings(sourceType, targetType, analysis) is not null
+            : OwnsDistinctAliasComparison(sourceType, targetType, analysis))
         {
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.DistinctAliasMixing,

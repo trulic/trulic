@@ -1402,7 +1402,7 @@ public class DeclaredTypeSlotE2ETests
             + $"{{ let v = if (p) {{ {first} }} else {{ {other} }}; return 1; }}";
         var at = source.LastIndexOf(other + " }", StringComparison.Ordinal);
         Assert.Equal([new Diagnostic(DiagnosticCodes.DistinctAliasMixing,
-            $"sibling aliases `{firstType}` and `{otherType}` have no common type; unwrap their values explicitly before joining them",
+            $"sibling aliases `{firstType}` and `{otherType}` have no common type; widen each source with a base-annotated `let` before joining them",
             DiagnosticSeverity.Error, new Ast.SourceLocation(5, at - source.LastIndexOf('\n', at)))],
             SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
     }

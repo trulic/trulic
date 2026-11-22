@@ -1,0 +1,7 @@
+module ScalarJoin
+type UserId: Integer
+type OrderId: Integer
+pure Pick(c: Boolean, u: UserId, o: OrderId): Integer
+verify "each" { (true, 1, 2) == 1
+(false, 1, 2) == 1 }
+{ let joined = if (c) { u } else { o }; return 1; }

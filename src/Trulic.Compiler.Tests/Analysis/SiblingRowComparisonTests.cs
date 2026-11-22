@@ -130,10 +130,24 @@ public class SiblingRowComparisonTests
         // Partial fixtures exercise the two comparison passes without execution.
         var diagnostics = AliasMixingAnalyzer.Analyze(module, modules, symbols)
             .Concat(ScalarEqualityAnalyzer.Analyze(module, modules)).ToArray();
-        Assert.Equal([new Diagnostic(DiagnosticCodes.DistinctAliasMixing,
+        var mismatch = differentBase && !container.StartsWith("Result", StringComparison.Ordinal)
+            ? new Diagnostic(DiagnosticCodes.MismatchedScalarEquality,
+                $"`{left} {op} {right}` is not an equality this language defines. Its {Position()} equality `{(reverse ? "String" : "Integer")} {op} {(reverse ? "Integer" : "String")}` is not defined. Bring both {Position()} values to one type first, then compare.",
+                DiagnosticSeverity.Error, location)
+            : null;
+        if (differentBase && tier == "concrete")
+        {
+            Assert.Equal(mismatch is null ? [] : new[] { mismatch }, diagnostics);
+            return;
+        }
+        var alias = new Diagnostic(DiagnosticCodes.DistinctAliasMixing,
             $"operator `{op}` mixes distinct constrained aliases `{first}` and `{second}` inside its operands — sibling aliases are nominally distinct even when they share a base type, so comparing them defeats the distinction the aliases exist to create",
             DiagnosticSeverity.Error, location)
-            { Help = "unwrap the contained alias chains to their raw bases before comparing the containers" }],
-            diagnostics);
+            { Help = "unwrap the contained alias chains to their raw bases before comparing the containers" };
+        Assert.Equal(tier == "body" && mismatch is not null ? new[] { alias, mismatch } : [alias], diagnostics);
+
+        string Position() => container.StartsWith("List", StringComparison.Ordinal) ? "element"
+            : container.StartsWith("Option", StringComparison.Ordinal) ? "payload"
+            : container.StartsWith("Map<{0}", StringComparison.Ordinal) ? "key" : "value";
     }
 }

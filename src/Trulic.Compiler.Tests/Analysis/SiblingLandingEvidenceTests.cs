@@ -23,7 +23,7 @@ public class SiblingLandingEvidenceTests
 
     [Theory]
     [MemberData(nameof(MapGroups))]
-    public void AMapReportsItsIndependentKeyAndValueSiblingJoins(string shape, bool reverseKeys, bool reverseValues)
+    public void AnExplicitMap_LandsKeysAndValuesAtTheirBaseSlots(string shape, bool reverseKeys, bool reverseValues)
     {
         string Type(string element) => string.Format(System.Globalization.CultureInfo.InvariantCulture, shape, element);
         var keyFirst = reverseKeys ? "UserId" : "OrderId";
@@ -33,13 +33,26 @@ public class SiblingLandingEvidenceTests
         var map = $"Map<Integer, {Type("Integer")}>";
         var marked = "module Probe\ntype UserId: Integer\ntype OrderId: Integer\ntype RoomId: Integer\ntype FloorId: Integer\n"
             + $"private pure Same(o: {keyFirst}, u: {keySecond}, r: {Type(valueFirst)}, f: {Type(valueSecond)}): Integer "
-            + $"{{ let map = {map} {{ (o): r, (@@u): @@f }}; return 1; }}";
-        var secondMarker = marked.Remove(marked.IndexOf("@@", StringComparison.Ordinal), 2);
-        Assert.Equal(new[] {
-            AtMarker(marked, DiagnosticCodes.DistinctAliasMixing,
-                $"sibling aliases `{keyFirst}` and `{keySecond}` have no common type; unwrap their values explicitly before joining them"),
-            AtMarker(secondMarker, DiagnosticCodes.DistinctAliasMixing,
-                $"sibling aliases `{valueFirst}` and `{valueSecond}` have no common type; unwrap their values explicitly before joining them") }, Analyze(marked));
+            + $"{{ let map = {map} {{ (o): r, (u): f }}; return 1; }}";
+        Assert.Empty(Analyze(marked));
+    }
+
+    public static IEnumerable<object[]> MapValueJoins() =>
+        from shape in ConstructorCases().Select(row => (string)row[0]).Distinct()
+        from reverse in new[] { false, true }
+        select new object[] { shape, reverse };
+
+    [Theory]
+    [MemberData(nameof(MapValueJoins))]
+    public void AnInferredMap_RefusesSiblingValues(string shape, bool reverse)
+    {
+        var first = reverse ? "FloorId" : "RoomId";
+        var second = reverse ? "RoomId" : "FloorId";
+        var marked = "module Probe\ntype RoomId: Integer\ntype FloorId: Integer\n"
+            + $"private pure Same(r: {string.Format(shape, first)}, f: {string.Format(shape, second)}): Integer "
+            + "{ let map = Map { \"a\": r, \"b\": @@f }; return 1; }";
+        Assert.Equal([AtMarker(marked, DiagnosticCodes.DistinctAliasMixing,
+            $"sibling aliases `{first}` and `{second}` have no common type; widen each source with a base-annotated `let` before joining them")], Analyze(marked));
     }
 
     public static IEnumerable<object[]> ConstructorCases() => SiblingSlotMatrixTests.Cases()
@@ -60,6 +73,11 @@ public class SiblingLandingEvidenceTests
             + (shape == "{0}" ? "" : $"type Landing: {slot}\n")
             + $"private pure Same(o: {actual}): Integer {{ let x = {constructor}(@@o); return 1; }}";
         var modules = imported ? new[] { TrulicParser.Parse("module Ids\n" + aliases), Parse(marked) } : new[] { Parse(marked) };
+        if (differentBase)
+        {
+            DifferentBaseAliasDiagnostics.AssertBaseline($"constructor|{shape}|{reverse}|{imported}", SemanticAnalyzer.Analyze(modules).Diagnostics);
+            return;
+        }
         var message = $"`o` cannot land at `{constructor}`: sibling aliases `{source}` and `{target}` never coerce to each other";
         Assert.Equal([AtMarker(marked, DiagnosticCodes.DeclaredTypeMismatch, message)], SemanticAnalyzer.Analyze(modules).Diagnostics);
     }
@@ -78,6 +96,11 @@ public class SiblingLandingEvidenceTests
             + (shape == "{0}" ? "" : $"type Landing: {slot}\n")
             + $"private pure Same(o: {actual}): Integer {{ let x = {constructor}(@@o); return x.@@Missing; }}";
         var modules = imported ? new[] { TrulicParser.Parse("module Ids\n" + aliases), Parse(marked) } : new[] { Parse(marked) };
+        if (differentBase)
+        {
+            DifferentBaseAliasDiagnostics.AssertBaseline($"constructor-member|{shape}|{reverse}|{imported}", SemanticAnalyzer.Analyze(modules).Diagnostics);
+            return;
+        }
         var secondMarker = marked.Remove(marked.IndexOf("@@", StringComparison.Ordinal), 2);
         Assert.Equal(new[] {
             AtMarker(secondMarker, DiagnosticCodes.UndeclaredMember, "Member 'Missing' is not declared for this value"),
@@ -138,7 +161,7 @@ public class SiblingLandingEvidenceTests
             + $"private pure Done(x: {firstType}): Integer {{ return 1; }}\n"
             + $"private pure Same(): Integer {{ {body} }}";
         Assert.Equal([AtMarker(marked, DiagnosticCodes.DistinctAliasMixing,
-            $"sibling aliases `{first}` and `{second}` have no common type; unwrap their values explicitly before joining them")], Analyze(marked));
+            $"sibling aliases `{first}` and `{second}` have no common type; widen each source with a base-annotated `let` before joining them")], Analyze(marked));
     }
 
     private static IReadOnlyList<Diagnostic> Analyze(string marked) =>

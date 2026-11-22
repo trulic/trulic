@@ -1022,9 +1022,9 @@ public sealed class IntrinsicCallAnalyzerTests
             new Diagnostic("TRULIC2120",
                 "`Distinct` requires an element type with declared equality, and `Auditable` has none.",
                 DiagnosticSeverity.Error, new Ast.SourceLocation(9, 10)) { Length = 13 },
-            new Diagnostic(DiagnosticCodes.DeclaredTypeMismatch,
-                "`key` cannot land at `Test.Library.Key`: sibling aliases `Test.Consumer.Key` and `Test.Library.Key` never coerce to each other",
-                DiagnosticSeverity.Error, new Ast.SourceLocation(15, 24))], diagnostics);
+            new Diagnostic(DiagnosticCodes.IntrinsicArgumentType,
+                "`remove` on a value of type `Map` takes a key of type `Test.Library.Key`, and `key` has type `Test.Consumer.Key`.",
+                DiagnosticSeverity.Error, new Ast.SourceLocation(15, 24)) { Length = 3 }], diagnostics);
     }
 
     [Fact]

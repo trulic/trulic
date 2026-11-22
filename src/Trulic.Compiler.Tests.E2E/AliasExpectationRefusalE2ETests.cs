@@ -132,6 +132,153 @@ public class AliasExpectationRefusalE2ETests
     }
 
     [Fact]
+    public void ABaseReceiver_ValidatesSiblingCallbackResultsThroughTheirBase()
+    {
+        const string source = """
+            module Probe
+            type UserId: Integer
+            type OrderId: Integer
+            private pure Order(): OrderId { return 1; }
+            private pure User(): UserId { return 1; }
+            pure Same(): List<List<UserId>>
+            verify "mixed" { () == [[1]].add([1].map(i => if (i > 0) { Order() } else { User() })) }
+            { return [[1], [1]]; }
+            """;
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        Assert.Equal(new[] { ("mixed", VerifyOutcome.Pass) },
+            CompileManifest(source).Select(entry => (entry.Block, Run(entry).Outcome)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnOuterUnionTarget_DoesNotRetypeAFixedAppendReceiver(bool reverse)
+    {
+        var receiver = reverse ? "Other" : "Valid";
+        var value = reverse ? "Valid" : "Other";
+        var target = reverse ? "OtherId" : "UserId";
+        var sourceAlias = reverse ? "UserId" : "OtherId";
+        var source = "module ReceiverSlot\ntype UserId: Integer\ntype OtherId: Integer\nunion Choice(UserId, OtherId)\n"
+            + "private pure Valid(): List<UserId> { return [1]; }\nprivate pure Other(): List<OtherId> { return [2]; }\n"
+            + "pure Same(): List<List<List<Choice>>> verify \"slot\" { () == [] }\n"
+            + $"{{ return [[{receiver}()]].add([1].map(i => if (i > 0) {{ {value}() }} else {{ {receiver}() }})); }}";
+        var at = source.LastIndexOf(value + "()", StringComparison.Ordinal);
+        Assert.Equal([new Compiler.Diagnostics.Diagnostic(DiagnosticCodes.DeclaredTypeMismatch,
+            $"`{value}()` cannot land at `List<{target}>`: sibling aliases `{sourceAlias}` and `{target}` never coerce to each other",
+            Compiler.Diagnostics.DiagnosticSeverity.Error,
+            new(source[..at].Count(c => c == '\n') + 1, at - source.LastIndexOf('\n', at)))],
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+    }
+
+    // Omitted route: a stored `List<UserId>` element of a `List<List<Id>>` literal. It fails the
+    // same way on main and here (scalar aliases stop in the host with CS1503, shape aliases are
+    // TRULIC2147), so it is a pre-existing gap of stored-list landings, not a sibling join.
+    public static IEnumerable<object[]> ContextualUnionJoinCells() =>
+        from route in new[] { "let-if", "let-match", "list", "annotated-add-map", "map", "map-explicit", "argument-if", "argument-match", "some" }
+        from reverse in new[] { false, true }
+        from shapeAliases in new[] { false, true }
+        from includeBaseCase in new[] { false, true }
+        from aliasChain in new[] { false, true }
+        select new object[] { route, reverse, shapeAliases, includeBaseCase, aliasChain };
+
+    [Theory]
+    [MemberData(nameof(ContextualUnionJoinCells))]
+    public void AContextualUnionJoin_KeepsBothAliasCases(string route, bool reverse, bool shapeAliases, bool includeBaseCase, bool aliasChain)
+    {
+        var first = reverse ? "o" : "u";
+        var second = reverse ? "u" : "o";
+        var branch = $"if (c) {{ {first} }} else {{ {second} }}";
+        var match = $"match c {{ true => {first}\n false => {second} }}";
+        var body = route switch
+        {
+            "let-if" => $"let x: Id = {branch}; return Take(x);",
+            "let-match" => $"let x: Id = {match}; return Take(x);",
+            "list" => $"let xs: List<Id> = [{first}, {second}]; return match xs.get(if (c) {{ 0 }} else {{ 1 }}) {{ Some(x) => Take(x)\n None => 0 }};",
+            "annotated-add-map" => $"let xs: List<List<Id>> = [[{first}]]; let ys = xs.add([1].map(i => {branch})); return match ys.get(1) {{ Some(zs) => match zs.get(0) {{ Some(x) => Take(x)\n None => 0 }}\n None => 0 }};",
+            "map" => $"let m: Map<String, Id> = Map {{ \"a\": {first}, \"b\": {second} }}; return match m.get(if (c) {{ \"a\" }} else {{ \"b\" }}) {{ Some(x) => Take(x)\n None => 0 }};",
+            "map-explicit" => $"let m = Map<String, Id> {{ \"a\": {first}, \"b\": {second} }}; return match m.get(if (c) {{ \"a\" }} else {{ \"b\" }}) {{ Some(x) => Take(x)\n None => 0 }};",
+            "argument-if" => $"return Take({branch});",
+            "argument-match" => $"return Take({match});",
+            "some" => $"let x: Option<Id> = Some({branch}); return Take(x.Value);",
+            _ => throw new ArgumentOutOfRangeException(nameof(route)),
+        };
+        var underlying = shapeAliases ? "B" : "Integer";
+        var aliases = (shapeAliases ? "shape B { Total: Integer }\n" : "")
+            + (aliasChain ? $"type Root: {underlying}\ntype UserId: Root\n" : $"type UserId: {underlying}\n")
+            + $"type OrderId: {underlying}\n";
+        var user = shapeAliases ? "B { Total: 1 }" : "1";
+        var order = shapeAliases ? "B { Total: 2 }" : "2";
+        var baseType = shapeAliases ? "B" : "Integer";
+        var cases = "union Id(UserId, OrderId" + (includeBaseCase ? ", " + baseType : "") + ")\n";
+        var baseArm = includeBaseCase ? "\n " + baseType + " raw => 3" : "";
+        var source = "module ContextualJoin\n" + aliases + cases
+            + "private pure Take(x: Id): Integer { return match x { UserId a => 1\n OrderId b => 2" + baseArm + " }; }\n"
+            + "pure F(c: Boolean, u: UserId, o: OrderId): Integer\n"
+            + $"verify \"each\" {{ (true, {user}, {order}) == {(reverse ? 2 : 1)}\n(false, {user}, {order}) == {(reverse ? 1 : 2)} }}\n"
+            + $"{{ {body} }}";
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        Assert.Equal(new[] { VerifyOutcome.Pass, VerifyOutcome.Pass },
+            CompileManifest(source).Select(entry => Run(entry).Outcome));
+    }
+
+    /// <summary>
+    /// The union lists both aliases AND their shared shape. A callback result that lands in it
+    /// keeps its alias case; before, the alias was unwrapped first and every result took the
+    /// <c>B</c> case. <c>Take</c> numbers each case, so a row's value names the case it reached,
+    /// and the raw-<c>B</c> control shows that the same route still reaches the base case.
+    /// </summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void AnAnnotatedAppendReceiver_LandsEachCallbackAliasAtItsOwnCase(bool reverse, bool aliasChain)
+    {
+        var branch = reverse ? "if (c) { o } else { u }" : "if (c) { u } else { o }";
+        var source = "module CaseTag\nshape B { Total: Integer }\n"
+            + (aliasChain ? "type Root: B\ntype UserId: Root\n" : "type UserId: B\n")
+            + "type OrderId: B\nunion Id(UserId, OrderId, B)\n"
+            + "private pure Take(x: Id): Integer { return match x { UserId a => 1\n OrderId b => 2\n B raw => 3 }; }\n"
+            + "private pure Second(ys: List<List<Id>>): Integer { return match ys.get(1) { Some(zs) => match zs.get(0) { Some(x) => Take(x)\n None => 0 }\n None => 0 }; }\n"
+            + "pure F(c: Boolean, u: UserId, o: OrderId): Integer\n"
+            + $"verify \"alias case\" {{ (true, B {{ Total: 1 }}, B {{ Total: 2 }}) == {(reverse ? 2 : 1)}\n(false, B {{ Total: 1 }}, B {{ Total: 2 }}) == {(reverse ? 1 : 2)} }}\n"
+            + $"{{ let xs: List<List<Id>> = [[u]]; let ys = xs.add([1].map(i => {branch})); return Second(ys); }}\n"
+            + "pure Raw(b: B): Integer\nverify \"base case\" { (B { Total: 3 }) == 3 }\n"
+            + "{ let xs: List<List<Id>> = [[b]]; let ys = xs.add([1].map(i => b)); return Second(ys); }";
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        Assert.Equal(new[] { ("alias case", VerifyOutcome.Pass), ("alias case", VerifyOutcome.Pass), ("base case", VerifyOutcome.Pass) },
+            CompileManifest(source).Select(entry => (entry.Block, Run(entry).Outcome)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AMapExpectation_LandsEachAliasAtItsOwnUnionCase(bool reverse)
+    {
+        var first = reverse ? "OrderId(1)" : "UserId(1)";
+        var second = reverse ? "UserId(1)" : "OrderId(1)";
+        var map = $"Map {{ \"a\": {first}, \"b\": {second} }}";
+        var source = "module UnionMap\ntype UserId: Integer\ntype OrderId: Integer\nunion Id(UserId, OrderId)\n"
+            + $"pure F(): Map<String, Id> verify \"cases\" {{ () == {map} }} {{ return {map}; }}";
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        Assert.Equal([VerifyOutcome.Pass], CompileManifest(source).Select(entry => Run(entry).Outcome));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DifferentNumericAliasBases_KeepTheirDecimalLanding(bool reverse)
+    {
+        var branch = reverse ? "if (c) { m } else { n }" : "if (c) { n } else { m }";
+        var source = "module NumericBases\ntype Count: Integer\ntype Money: Decimal\n"
+            + "pure F(c: Boolean, n: Count, m: Money): Decimal\n"
+            + $"verify \"each\" {{ (true, 2, 3.0) == {(reverse ? "3.0" : "2.0")}\n(false, 2, 3.0) == {(reverse ? "2.0" : "3.0")} }}\n"
+            + $"{{ return {branch}; }}";
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        Assert.Equal(new[] { VerifyOutcome.Pass, VerifyOutcome.Pass }, CompileManifest(source).Select(entry => Run(entry).Outcome));
+    }
+
+    [Fact]
     public void ABaseJoin_WidensAndRunsTheLaterAliasCheck()
     {
         const string source = "module BaseJoin\ntype UserId: Integer check value > 0 rejects Bad(\"positive\")\ntype OrderId: Integer\n"

@@ -62,6 +62,11 @@ public class SiblingSlotMatrixTests
         var index = marked.IndexOf("@@", StringComparison.Ordinal);
         var module = TrulicParser.Parse(marked.Replace("@@", "", StringComparison.Ordinal));
         var modules = imported ? new[] { TrulicParser.Parse("module Ids\n" + aliases), module } : new[] { module };
+        if (differentBase)
+        {
+            DifferentBaseAliasDiagnostics.AssertBaseline($"slot|{shape}|{site}|{reverse}|{imported}", SemanticAnalyzer.Analyze(modules).Diagnostics);
+            return;
+        }
         var message = shape == "{0}" && !differentBase && site != "argument"
             ? $"`Other()` is `{source}`, and this slot is `{target}`: an alias converts to its base, never to another alias"
             : $"`Other()` cannot land at `{slot}`: sibling aliases `{source}` and `{target}` never coerce to each other";

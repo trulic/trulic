@@ -211,6 +211,13 @@ public static class ScalarEqualityAnalyzer
         }
         var leftDeclared = ExpressionTypes.Read(node.Left, scope, site.Types, site.BoundTypes, analysis, site.Binders);
         var rightDeclared = ExpressionTypes.Read(node.Right, scope, site.Types, site.BoundTypes, analysis, site.Binders);
+        if (AliasMixingAnalyzer.OwnsDistinctAliasComparison(
+                leftDeclared, rightDeclared, analysis))
+        {
+            if (checkAliasOwner)
+                AliasMixingAnalyzer.CheckComparison(node, scope, site, analysis, diagnostics);
+            return;
+        }
         if (leftDeclared is not null && rightDeclared is not null
             && ConversionLattice.Siblings(leftDeclared, rightDeclared, analysis) is not null)
         {
@@ -677,7 +684,7 @@ public static class ScalarEqualityAnalyzer
         // recursive alias (`type A: Option<A>`).
         if (ModuleAnalysis.SameType(left, right))
             return null;
-        if (AliasMixingAnalyzer.OwnsDistinctAliasComparison(left, right, analysis))
+        if (ConversionLattice.Siblings(left, right, analysis) is not null)
             return null;
         var l = analysis.ResolveBaseType(left)?.Base;
         var r = analysis.ResolveBaseType(right)?.Base;

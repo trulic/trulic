@@ -2409,7 +2409,7 @@ the type system keeps aliases apart even when they share a base.
   alias. A landing is a call that can reject: it rejects the function where
   the function's `rejects` clause carries the rejection, and throws elsewhere
   (§3.3).
-- **Sibling aliases never mix.** Two distinct aliases — even over the same
+- **Distinct aliases keep their identities.** Two distinct aliases — even over the same
   base — are not comparable with `==`/`!=` (TRULIC2093), and a function-call
   argument whose alias differs from the parameter's declared alias is
   refused (TRULIC2093). `type A: B` is *not* a sibling of `B`: `A` widens
@@ -2472,11 +2472,20 @@ nested containers. This applies to concrete expected values, fields, case
 payloads, alias constructors, call arguments, row inputs, `rejects`/`emits`
 payloads and function bodies.
 
-An inference merge with two sibling results has no common type and reports
-TRULIC2093 at the branch or element expression. The same rule applies to
-branches, literal elements, inferred bindings, repeated generic evidence and
-fold results. A base result type does not authorize a sibling join. Unwrap
-with `.Value`, or give each source a base-annotated `let`, before the merge.
+Sibling aliases reach the same fully bound base type, and neither occurs on
+the other's alias chain. Aliases over different bases keep the ordinary
+mismatch rules.
+
+Where a contextual target types a branch or literal, each result lands
+separately at that target. A union that lists both aliases as type cases
+accepts each in its own case. The same rule applies inside containers and
+at argument slots. A sibling of the target alias is refused at its slot.
+
+Without a contextual target, an inference merge of sibling results has no
+common type and reports TRULIC2093 at the branch or element expression.
+This includes branches, inferred literal elements and bindings, repeated
+generic evidence and fold results. Widen each source with a base-annotated
+`let` before the merge; scalar aliases can also use `.Value`.
 A join of an alias with its base or a raw value widens to the base. A later
 landing of that base value into any alias validates it and runs the target's
 checks. For example, `UserId(if (c) { o } else { 2 })` is legal when
@@ -2485,7 +2494,7 @@ checks. For example, `UserId(if (c) { o } else { 2 })` is legal when
 aliases is refused by the sibling rule. Equal types and aliases on one chain
 keep their widening rules.
 
-Each refused pair has one diagnostic owner. Joins, a row's own comparison and
+Each refused sibling pair has one diagnostic owner. Joins, a row's own comparison and
 direct function arguments report TRULIC2093. Slots and separately typed builder
 elements report TRULIC2147. A child refusal blocks the enclosing conversion
 without another diagnostic. Ordinary alias/base equality keeps TRULIC2094.
@@ -2493,8 +2502,9 @@ These rules do not define the field comparison emitted by an `is { … }` row.
 
 If an alias check refuses a concrete expected value, the verification row
 compares the raw written value instead of treating the refusal as an execution
-failure. This applies through the expected value's alias chains, so a false
-claim reports `Failed` with both raw values.
+failure. This applies through the expected value's alias chains and to
+alias-typed fields in a construct expectation, so a false claim reports
+`Failed` with both raw values.
 
 ## 3.4 Standard Library and Boundary Types
 

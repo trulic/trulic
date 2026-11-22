@@ -1,8 +1,0 @@
-module Probe
-type UserId: Integer
-type OrderId: Integer
-private pure Order(): OrderId { return 1; }
-private pure User(): UserId { return 1; }
-pure Same(): List<List<UserId>>
-verify "mixed" { () == [[1]].add([1].map(i => if (i > 0) { Order() } else { User() })) }
-{ return [[1], [1]]; }

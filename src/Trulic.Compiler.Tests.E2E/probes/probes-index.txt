@@ -128,8 +128,10 @@
 1436-add-receiver-sibling-expectation
 1436-builder-slot-ownership
 1436-conditional-sibling-expectation
+1436-context-free-scalar-join
+1436-context-free-shape-join
+1436-contextual-union-landings
 1436-filtered-map-join
-1436-fixed-add-map-join
 1436-generic-evidence-after-base
 1436-map-callback-sibling-expectation
 1436-map-key-and-value-joins
@@ -147,6 +149,7 @@
 1452-reject-braces
 1452-reject-payload
 1452-row-input
+1452-shape-alias-landing
 1454-result-error-landing
 1454-result-success-landing
 1455-result-error-equality

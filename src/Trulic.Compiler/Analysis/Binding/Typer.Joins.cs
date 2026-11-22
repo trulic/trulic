@@ -73,7 +73,7 @@ internal sealed partial class Typer
     {
         var (value, slot) = TypeProse.Spellings(pair.Value, pair.Slot);
         return $"sibling aliases `{value}` and `{slot}` have no common type; "
-            + "unwrap their values explicitly before joining them";
+            + "widen each source with a base-annotated `let` before joining them";
     }
 
     /// <summary>

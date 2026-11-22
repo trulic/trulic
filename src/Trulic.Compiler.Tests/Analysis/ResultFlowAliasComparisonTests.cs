@@ -64,17 +64,28 @@ public class ResultFlowAliasComparisonTests
         var modules = imported ? new[] { TrulicParser.Parse("module Ids\n" + aliases), module } : new[] { module };
         var fn = module.Declarations.OfType<FunctionDecl>().Last();
         var location = tier == "concrete" ? fn.VerifyBlocks.Single().Assertions.Single().Location : fn.ForallBlocks.Single().Assertions.Single().Location;
-        if (route is "table" or "add-fixed" or "map-direct")
+        if (route is "table" or "add-fixed" or "map-direct" or "if" or "match" or "some" or "list" or "repeat" or "add-receiver" or "add-item" or "map" or "nested-map")
         {
             var operand = tier == "concrete" ? "Other()" : "b";
             var start = source.IndexOf(expected, StringComparison.Ordinal);
-            var offset = route == "table" ? expected.IndexOf("=> ", StringComparison.Ordinal) + 3
-                : route == "map-direct" ? expected.IndexOf("=> ", StringComparison.Ordinal) + 3 : 1;
-            var index = start + offset;
+            var index = start + (route == "table" ? expected.IndexOf("=> ", StringComparison.Ordinal) + 3 : expected.IndexOf(operand, StringComparison.Ordinal));
             Assert.Equal([new Diagnostic(DiagnosticCodes.DeclaredTypeMismatch,
                 $"`{operand}` cannot land at `List<{first}>`: sibling aliases `{second}` and `{first}` never coerce to each other",
                 DiagnosticSeverity.Error, new SourceLocation(source[..index].Count(c => c == '\n') + 1, index - source.LastIndexOf('\n', index)))],
                 SemanticAnalyzer.Analyze(modules).Diagnostics);
+            return;
+        }
+        if (route == "fixed-add-map")
+        {
+            if (tier == "concrete")
+            {
+                Assert.Empty(SemanticAnalyzer.Analyze(modules).Diagnostics);
+                return;
+            }
+            Assert.Equal([new Diagnostic(DiagnosticCodes.AliasBaseComparison,
+                $"operator `{op}` compares `{first}` with its base type `Integer` inside its operands — the base value has not passed `{first}`'s validation, so the comparison crosses the alias's nominal boundary",
+                DiagnosticSeverity.Error, location)
+                { Help = "unwrap the contained alias values through every alias layer before comparing the containers" }], SemanticAnalyzer.Analyze(modules).Diagnostics);
             return;
         }
         if (route is not ("leaf" or "block" or "table" or "add-fixed" or "map-direct"))
@@ -85,7 +96,7 @@ public class ResultFlowAliasComparisonTests
             var index = start + expected.IndexOf(y, expected.IndexOf(x, StringComparison.Ordinal) + x.Length, StringComparison.Ordinal)
                 - (route == "add-receiver" ? 1 : 0);
             Assert.Equal([new Diagnostic(DiagnosticCodes.DistinctAliasMixing,
-                $"sibling aliases `{(branchReverse ? first : second)}` and `{(branchReverse ? second : first)}` have no common type; unwrap their values explicitly before joining them",
+                $"sibling aliases `{(branchReverse ? first : second)}` and `{(branchReverse ? second : first)}` have no common type; widen each source with a base-annotated `let` before joining them",
                 DiagnosticSeverity.Error, new SourceLocation(source[..index].Count(c => c == '\n') + 1, index - source.LastIndexOf('\n', index)))],
                 SemanticAnalyzer.Analyze(modules).Diagnostics);
             return;
@@ -114,9 +125,16 @@ public class ResultFlowAliasComparisonTests
             { return {{(route == "add" ? "[[1], [1]]" : "[[1]]")}}; }
             """);
         var text = $"verify \"mixed\" {{ () == {expected} }}";
+        if (route is "map" or "add")
+        {
+            Assert.Equal([new Diagnostic(DiagnosticCodes.DeclaredTypeMismatch,
+                "`Other()` cannot land at `List<UserId>`: sibling aliases `OrderId` and `UserId` never coerce to each other",
+                DiagnosticSeverity.Error, new SourceLocation(7, text.IndexOf("Other()", StringComparison.Ordinal) + 1))], SemanticAnalyzer.Analyze([module]).Diagnostics);
+            return;
+        }
         var column = text.IndexOf(route == "add" ? "[Valid()]" : "Valid()", StringComparison.Ordinal) + 1;
         Assert.Equal([new Diagnostic(DiagnosticCodes.DistinctAliasMixing,
-            "sibling aliases `OrderId` and `UserId` have no common type; unwrap their values explicitly before joining them",
+            "sibling aliases `OrderId` and `UserId` have no common type; widen each source with a base-annotated `let` before joining them",
             DiagnosticSeverity.Error, new SourceLocation(7, column))], SemanticAnalyzer.Analyze([module]).Diagnostics);
     }
 }

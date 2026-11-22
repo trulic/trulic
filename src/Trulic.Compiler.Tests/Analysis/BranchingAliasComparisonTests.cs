@@ -18,8 +18,9 @@ public class BranchingAliasComparisonTests
         var y = reverse ? "Other()" : "Valid()";
         var source = $"module Claim\ntype UserId: Integer\ntype OrderId: Integer\nprivate pure Flag(): Boolean {{ return true; }}\nprivate pure Other(): OrderId {{ return 1; }}\nprivate pure Valid(): UserId {{ return 1; }}\npure Same(): UserId\nverify \"mixed\" {{ () {op} if (Flag()) {{ {x} }} else {{ {y} }} }}\n{{ return 1; }}";
         var line = source.Split('\n')[7];
-        Assert.Equal([JoinDiagnostic(reverse ? "UserId" : "OrderId", reverse ? "OrderId" : "UserId",
-            new SourceLocation(8, line.IndexOf(y, line.IndexOf(x, StringComparison.Ordinal) + x.Length, StringComparison.Ordinal) + 1))],
+        Assert.Equal([new Diagnostic(DiagnosticCodes.DeclaredTypeMismatch,
+            "`Other()` is `OrderId`, and this slot is `UserId`: an alias converts to its base, never to another alias",
+            DiagnosticSeverity.Error, new SourceLocation(8, line.IndexOf("Other()", StringComparison.Ordinal) + 1))],
             SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
     }
 
@@ -102,9 +103,9 @@ public class BranchingAliasComparisonTests
                 """);
             var line = $"verify \"mixed\" {{ () {op} {expected} }}";
             var row = module.Declarations.OfType<FunctionDecl>().Last().VerifyBlocks.Single().Assertions.Single();
-            var column = line.IndexOf(y, line.IndexOf(x, StringComparison.Ordinal) + x.Length, StringComparison.Ordinal) + 1;
-            Assert.Equal([JoinDiagnostic(reverse ? "UserId" : "OrderId", reverse ? "OrderId" : "UserId",
-                new SourceLocation(row.Location.Line, column))], SemanticAnalyzer.Analyze([module]).Diagnostics);
+            Assert.Equal([new Diagnostic(DiagnosticCodes.DeclaredTypeMismatch,
+                "`Other()` cannot land at `List<UserId>`: sibling aliases `OrderId` and `UserId` never coerce to each other",
+                DiagnosticSeverity.Error, new SourceLocation(row.Location.Line, line.IndexOf("Other()", StringComparison.Ordinal) + 1))], SemanticAnalyzer.Analyze([module]).Diagnostics);
         }
     }
 
@@ -155,6 +156,16 @@ public class BranchingAliasComparisonTests
             _ => ((ReturnStatement)fn.Body!.Statements.Single()).Value.Location,
         };
         var expressionStart = source.IndexOf(expected, StringComparison.Ordinal);
+        if (tier != "body")
+        {
+            var own = System.Text.RegularExpressions.Regex.Match(expected,
+                @"(?<!\w)" + System.Text.RegularExpressions.Regex.Escape(other) + @"(?!\w)").Index;
+            var at = expressionStart + own;
+            Assert.Equal([new Diagnostic(DiagnosticCodes.DeclaredTypeMismatch,
+                $"`{other}` cannot land at `{Wrap(first)}`: sibling aliases `{second}` and `{first}` never coerce to each other",
+                DiagnosticSeverity.Error, new SourceLocation(source[..at].Count(c => c == '\n') + 1, at - source.LastIndexOf('\n', at)))], SemanticAnalyzer.Analyze(modules).Diagnostics);
+            return;
+        }
         var refused = x == other ? valid : other;
         var relative = branch == "table" ? expected.LastIndexOf(y, StringComparison.Ordinal)
             : expected.IndexOf(refused, expected.IndexOf(x, StringComparison.Ordinal) + x.Length, StringComparison.Ordinal);
@@ -166,6 +177,6 @@ public class BranchingAliasComparisonTests
     }
     private static Diagnostic JoinDiagnostic(string first, string second, SourceLocation location) =>
         new(DiagnosticCodes.DistinctAliasMixing,
-            $"sibling aliases `{first}` and `{second}` have no common type; unwrap their values explicitly before joining them",
+            $"sibling aliases `{first}` and `{second}` have no common type; widen each source with a base-annotated `let` before joining them",
             DiagnosticSeverity.Error, location);
 }

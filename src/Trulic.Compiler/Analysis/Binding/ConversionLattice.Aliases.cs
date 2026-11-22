@@ -28,6 +28,9 @@ internal static partial class ConversionLattice
             return null;
         if (analysis.DeclarationOf(value)?.Declaration is TypeAliasDecl
             && analysis.DeclarationOf(slot)?.Declaration is TypeAliasDecl
+            && analysis.ResolveBaseType(value)?.Base is { } valueBase
+            && analysis.ResolveBaseType(slot)?.Base is { } slotBase
+            && ModuleAnalysis.SameType(valueBase, slotBase)
             && !analysis.AliasChainContains(value, slot) && !analysis.AliasChainContains(slot, value))
             return new SiblingPair(value, slot);
         if (analysis.ResolveBaseType(value)?.Base is not
