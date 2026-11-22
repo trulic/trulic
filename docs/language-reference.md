@@ -2481,8 +2481,11 @@ separately at that target. A union that lists both aliases as type cases
 accepts each in its own case. The same rule applies inside containers and
 at argument slots. A sibling of the target alias is refused at its slot.
 The target is written at the merge: a `let` annotation, a parameter, field,
-return or argument slot, or an annotated container. The type an unannotated
-`let` takes from a later read is not a target.
+return or argument slot, an annotated container or union literal, or a row's
+declared result type. The type an unannotated `let` takes from a later read
+is not a target, so a sibling merge or repeated generic evidence typed at it
+reports TRULIC2093, as does a merge whose operand a later read types
+(`let us = [];`).
 
 Without a contextual target, an inference merge of sibling results has no
 common type and reports TRULIC2093 at the branch or element expression.

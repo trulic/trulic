@@ -1049,10 +1049,11 @@ internal sealed partial class Typer
     /// for the next round of a root (#1360).</summary>
     private readonly Dictionary<AstNode, BoundType> _narrowedFrom = new(ByReference.Instance);
 
-    /// <summary>The sibling merges a round refused with no target written at
-    /// them (§3.3.1). A later round types an unannotated <c>let</c>'s value at
-    /// the type a reader gives it (#1241), and that type is no target, so the
-    /// merge stays refused there.</summary>
+    /// <summary>The sibling merges a round refused with no slot at all. A
+    /// pin can reach such a merge through a part the inherited walk does not
+    /// follow (a built-in's open result, such as <c>List.Repeat</c>'s item or
+    /// an <c>add</c> receiver), and it is no target there either, so the merge
+    /// stays refused while a pinned value is typed.</summary>
     private readonly HashSet<AstNode> _contextFreeMerges = new(ByReference.Instance);
 
     private LetStatement? _unannotated;
@@ -1315,8 +1316,40 @@ internal sealed partial class Typer
         /// <summary>Lets that state no type and whose value has none of its own.</summary>
         private readonly List<LetStatement> _unfinishedLets = [];
 
+        /// <summary>
+        /// The values whose slot is inherited from a reader's pin (§3.3.1):
+        /// an unannotated <c>let</c>'s value typed at the type a later read
+        /// gives it (#1241), and every part that type reaches unchanged (a
+        /// branch result, a list element, an open map entry, a <c>Some</c>
+        /// payload, a generic construction's or variant's field, a <c>map</c>
+        /// callback's result, a fold's seed and step). A slot written at the
+        /// merge ends it. Such a slot is no contextual target: a sibling merge
+        /// and repeated generic evidence there are judged as with none.
+        /// </summary>
+        private readonly HashSet<AstNode> _inherited = new(ByReference.Instance);
+
         /// <summary>The depth of the values being typed at a reader's pin.</summary>
         private int _pinnedValues;
+
+        private void Inherit(AstNode node)
+        {
+            if (!_inherited.Add(node)) return;
+            IEnumerable<AstNode> parts = node switch
+            {
+                IfExpr or MatchExpr or TableExpr or Block or ExprStatement => ResultFlow.Leaves(node).Where(leaf => !ReferenceEquals(leaf, node)),
+                ListExpr list => list.Elements,
+                ConstructExpr map when OpenMap(map) => map.Assignments.SelectMany(entry => new[] { entry.Key!, entry.Value }),
+                ConstructExpr open when OpenGeneric(open) is not null => open.Assignments.Select(assignment => assignment.Value),
+                ConstructExpr brace when GenericBraceVariant(brace, null) is not null => brace.Assignments.Select(assignment => assignment.Value),
+                SomeExpr some => [some.Value],
+                CallExpr call when GenericVariant(call) is not null => call.Arguments,
+                CallExpr { Arguments: [var seed, LambdaExpr { Body: LambdaExpr step }] } fold
+                    when CalledMember(fold.Target) == "fold" => [seed, step.Body],
+                CallExpr { Arguments: [LambdaExpr callback] } mapped when CalledMember(mapped.Target) == "map" => [callback.Body],
+                _ => [],
+            };
+            foreach (var part in parts) Inherit(part);
+        }
 
         /// <summary>
         /// Pins each unfinished <c>let</c> at the one type its uses give: a
@@ -1734,7 +1767,7 @@ internal sealed partial class Typer
                     }
                     var pin = annotation is null && pins.TryGetValue(let, out var pinned) ? pinned : null;
                     if (pin is not null) _typed.RecordPin(let, pin);
-                    if (pin is not null) _pinnedValues++;
+                    if (pin is not null) { Inherit(let.Value); _pinnedValues++; }
                     BoundType? value;
                     try { value = Value(let.Value, env, annotation ?? pin); }
                     finally { if (pin is not null) _pinnedValues--; }
@@ -1870,12 +1903,15 @@ internal sealed partial class Typer
                     if (node is CallExpr call && type is not null && GenericVariant(call) is { Owner.TypeArguments.Count: 0 } inferred)
                         RecheckPayload(call, inferred, type);
                 }
-                if ((expected is null || _pinnedValues > 0 && typer._contextFreeMerges.Contains(node))
+                if ((expected is null || _inherited.Contains(node)
+                        || _pinnedValues > 0 && typer._contextFreeMerges.Contains(node))
                     && RefuseSiblingMerge(node))
                 {
-                    typer._contextFreeMerges.Add(node);
+                    if (expected is null) typer._contextFreeMerges.Add(node);
                     type = null;
                 }
+                else if (type is not null && _inherited.Contains(node) && RefuseInheritedEvidence(node))
+                    type = null;
                 if (_typed.LetReadBy(node) is { } binding && _typed.TypeOf(binding) is null
                     && _typed.HasSiblingRefusalBelow(binding.Value, _analysis))
                     type = null;
@@ -3010,6 +3046,60 @@ internal sealed partial class Typer
                 agrees = false;
             });
             return agrees;
+        }
+
+        /// <summary>
+        /// Repeated generic evidence at an inherited slot (§3.3.1): a generic
+        /// construction or variant there took its instance from a reader's
+        /// pin, which is no target, so its fields' own types are read as
+        /// evidence, as with no slot. A sibling pair among them is TRULIC2093
+        /// at the later field, and the field's slot refusal is withdrawn, so
+        /// the pair has one diagnostic. Evidence that agrees, or that cannot
+        /// decide a parameter (<c>[]</c>), keeps the pin's instance (#1241).
+        /// </summary>
+        private bool RefuseInheritedEvidence(AstNode node)
+        {
+            string module, declaration;
+            var fields = new List<(BoundType Pattern, AstNode Value)>();
+            if (node is ConstructExpr open && OpenGeneric(open) is { } generic)
+            {
+                (module, declaration) = (generic.Module, generic.Name);
+                var declared = _analysis.ConstructFields(open.Type);
+                foreach (var assignment in open.Assignments)
+                    if (assignment.Path.Count == 1 && declared?.FirstOrDefault(f => f.Name == assignment.Path[0]) is { } field
+                        && _analysis.BindType(field.Type) is { } pattern)
+                        fields.Add((pattern, assignment.Value));
+            }
+            else if (node is ConstructExpr brace && GenericBraceVariant(brace, null) is { } variant)
+            {
+                var (unionModule, union, _) = _analysis.GenericUnionOf(variant.Owner)!.Value;
+                (module, declaration) = (unionModule, union);
+                var owner = _analysis.ResolveBaseType(variant.Owner)?.Base ?? variant.Owner;
+                var payload = _analysis.VariantDomainOf(owner, typer.InjectionScope)?.PayloadOf(variant.Name);
+                foreach (var assignment in brace.Assignments)
+                    if (assignment.Path.Count == 1 && payload?.FirstOrDefault(f => f.Name == assignment.Path[0]) is { } field
+                        && _analysis.BindType(field.Type) is { } pattern)
+                        fields.Add((pattern, assignment.Value));
+            }
+            else
+                return false;
+            var bindings = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
+            var start = _holes.Count;
+            foreach (var (pattern, value) in fields)
+            {
+                if (_typed.TypeOf(value) is not { } actual || BindEvidence(pattern, actual, module, declaration, bindings, value))
+                    continue;
+                for (var index = start - 1; index >= 0; index--)
+                {
+                    var hole = _holes[index];
+                    if (hole.Code == DiagnosticCodes.DeclaredTypeMismatch
+                        && fields.Any(part => ReferenceEquals(part.Value, hole.Node) || Holds(part.Value, hole.Node, 0, int.MaxValue)))
+                        Retract(index, index + 1);
+                }
+                Hole(node, null);
+                return true;
+            }
+            return false;
         }
 
         private bool RefuseSiblingMerge(AstNode node)
