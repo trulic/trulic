@@ -348,7 +348,7 @@ namespace Snapshot.Parsers;
 public sealed record Basket(
     [property: global::Trulic.Runtime.TrulicTagAttribute("PII")] [property: PIIAttribute] string Owner,
     global::Trulic.Runtime.TrulicList<Line> Lines,
-    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__TrulicBasket_LabelsForm))] global::Trulic.Runtime.TrulicMap<string, string> Labels,
+    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic6Basket6LabelsForm))] global::Trulic.Runtime.TrulicMap<string, string> Labels,
     global::Trulic.Runtime.Option<string> Note,
     Method Pay,
     global::System.DateTimeOffset PlacedAt,
@@ -356,7 +356,7 @@ public sealed record Basket(
     long Capacity) : global::System.IComparable<Basket>, global::Trulic.Runtime.IRechecked
 {
     private readonly global::System.DateTimeOffset __utc_PlacedAt = PlacedAt.ToUniversalTime();
-    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__TrulicBasket_PlacedAtForm))] public global::System.DateTimeOffset PlacedAt { get => __utc_PlacedAt; init => __utc_PlacedAt = value.ToUniversalTime(); }
+    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic6Basket8PlacedAtForm))] public global::System.DateTimeOffset PlacedAt { get => __utc_PlacedAt; init => __utc_PlacedAt = value.ToUniversalTime(); }
 
     public bool Equals(Basket? other)
     {
@@ -702,7 +702,7 @@ public sealed record Basket(
 }
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-internal sealed class __TrulicBasket_LabelsForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Runtime.TrulicMap<string, string>>
+internal sealed class __Trulic6Basket6LabelsForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Runtime.TrulicMap<string, string>>
 {
     public override global::Trulic.Runtime.TrulicMap<string, string> Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
@@ -767,7 +767,7 @@ internal sealed class __TrulicBasket_LabelsForm : global::System.Text.Json.Seria
 }
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-internal sealed class __TrulicBasket_PlacedAtForm : global::System.Text.Json.Serialization.JsonConverter<global::System.DateTimeOffset>
+internal sealed class __Trulic6Basket8PlacedAtForm : global::System.Text.Json.Serialization.JsonConverter<global::System.DateTimeOffset>
 {
     public override global::System.DateTimeOffset Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {

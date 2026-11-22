@@ -63,7 +63,7 @@ internal static class WireFormWriter
     /// never a map key (it orders nothing, TRULIC2125).
     /// </remarks>
     internal static (IReadOnlyDictionary<string, string> Attributes, string Classes) FieldConverters(
-        string declaration, IReadOnlyList<string> typeParams, IReadOnlyList<FieldDecl> fields, ParserEmitter.Registry? registry,
+        IReadOnlyList<string> declaration, IReadOnlyList<string> typeParams, IReadOnlyList<FieldDecl> fields, ParserEmitter.Registry? registry,
         string? label = null, bool timeOnly = false)
     {
         var attributes = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -88,7 +88,7 @@ internal static class WireFormWriter
             var open = used.Count > 0 ? $"<{new string(',', used.Count - 1)}>" : "";
             // An escaped keyword (`@lock`) is a member name, not part of a type name.
             var fieldName = field.Name.TrimStart('@');
-            var name = $"__Trulic{declaration}_{fieldName}Form";
+            var name = ConverterName([.. declaration, fieldName], "Form");
             if (timeOnly && type.Identity is BoundTypeIdentity.TypeParameter)
             {
                 EmitArgumentPassthrough(classes, name);
@@ -106,7 +106,7 @@ internal static class WireFormWriter
                 $"{name}{generic}",
                 self,
                 $"ParseValue({EmittedTypeNames.ParseSupportClass}.Unwrap(document.RootElement.Clone()), \"\", false{argumentParsers})",
-                $"{label ?? declaration}.{fieldName}",
+                $"{label ?? string.Join(".", declaration)}.{fieldName}",
                 writers.Write(type, "value"),
                 writers,
                 sb =>
@@ -134,7 +134,7 @@ internal static class WireFormWriter
     /// classes to append beside the enclosing type.
     /// </summary>
     internal static (Func<string, string, string> Attributes, string Classes) RecordConverters(
-        string owner, string labelPrefix, IReadOnlyList<string> typeParams,
+        IReadOnlyList<string> owner, string labelPrefix, IReadOnlyList<string> typeParams,
         IEnumerable<(string Name, IReadOnlyList<FieldDecl> Fields)> records,
         ParserEmitter.Registry? registry)
     {
@@ -145,7 +145,7 @@ internal static class WireFormWriter
         foreach (var (recordName, fields) in records)
         {
             var (fieldAttributes, fieldClasses) = FieldConverters(
-                $"{owner}_{recordName}", typeParams, fields, registry, $"{labelPrefix}.{recordName}", timeOnly: true);
+                [.. owner, recordName], typeParams, fields, registry, $"{labelPrefix}.{recordName}", timeOnly: true);
             foreach (var pair in fieldAttributes)
                 attributes[(recordName, pair.Key)] = pair.Value;
             classes.Append(fieldClasses);
@@ -153,6 +153,16 @@ internal static class WireFormWriter
         return ((record, field) => attributes.TryGetValue((record, field), out var attribute) ? attribute : "",
             classes.ToString());
     }
+
+    /// <summary>
+    /// The name of a converter class, from the names of the declarations and
+    /// the field it serves: each part prefixed with its length, so two lists
+    /// of parts never give one name, though a Trulic name may hold <c>_</c>
+    /// (<c>Ev</c>'s case <c>Seen</c> beside a shape <c>Ev_Seen</c>). A name
+    /// starts with a letter, so the length's digits end where the name begins.
+    /// </summary>
+    private static string ConverterName(IReadOnlyList<string> parts, string suffix) =>
+        "__Trulic" + string.Concat(parts.Select(part => part.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) + part)) + suffix;
 
     /// <summary>Whether any of <paramref name="fields"/> gets a JSON converter
     /// (<see cref="FieldConverters"/>).</summary>
@@ -212,7 +222,7 @@ internal static class WireFormWriter
             || registry.Bind(new TypeRef(decl.Name, [], decl.Location)) is not { Identity: BoundTypeIdentity.Declared } alias
             || !ReadingOf(alias, registry.Analysis).ReadsTime)
             return null;
-        var name = $"__Trulic{decl.Name}_WireForm";
+        var name = ConverterName([decl.Name], "WireForm");
         // The converter's members (`Read`, `Type`, …) hide an alias of that
         // name, so the alias is spelled as the registry spells a type, from
         // `global::`.

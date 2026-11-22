@@ -692,7 +692,7 @@ namespace Snapshot.EntryCheck;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Box<T>(
-    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__TrulicBox_ItemsFormFactory))] global::Trulic.Runtime.TrulicList<T> Items) : global::System.IComparable<Box<T>>, global::Trulic.Runtime.IRechecked
+    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic3Box5ItemsFormFactory))] global::Trulic.Runtime.TrulicList<T> Items) : global::System.IComparable<Box<T>>, global::Trulic.Runtime.IRechecked
 {
     public bool Equals(Box<T>? other)
     {
@@ -779,7 +779,7 @@ public sealed record Box<T>(
 }
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-internal sealed class __TrulicBox_ItemsForm<__T0> : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Runtime.TrulicList<__T0>>
+internal sealed class __Trulic3Box5ItemsForm<__T0> : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Runtime.TrulicList<__T0>>
 {
     public override global::Trulic.Runtime.TrulicList<__T0> Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
@@ -861,17 +861,17 @@ internal sealed class __TrulicBox_ItemsForm<__T0> : global::System.Text.Json.Ser
 }
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-internal sealed class __TrulicBox_ItemsFormFactory : global::System.Text.Json.Serialization.JsonConverterFactory
+internal sealed class __Trulic3Box5ItemsFormFactory : global::System.Text.Json.Serialization.JsonConverterFactory
 {
     public override bool CanConvert(global::System.Type typeToConvert) => Arguments(typeToConvert) is not null;
 
     public override global::System.Text.Json.Serialization.JsonConverter? CreateConverter(global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options) =>
-        (global::System.Text.Json.Serialization.JsonConverter)global::System.Activator.CreateInstance(typeof(__TrulicBox_ItemsForm<>).MakeGenericType(Arguments(typeToConvert)!))!;
+        (global::System.Text.Json.Serialization.JsonConverter)global::System.Activator.CreateInstance(typeof(__Trulic3Box5ItemsForm<>).MakeGenericType(Arguments(typeToConvert)!))!;
 
     private static global::System.Type[]? Arguments(global::System.Type closed)
     {
-        global::System.Type field = typeof(__TrulicBox_ItemsForm<>).BaseType!.GetGenericArguments()[0];
-        global::System.Type?[] arguments = new global::System.Type?[typeof(__TrulicBox_ItemsForm<>).GetGenericArguments().Length];
+        global::System.Type field = typeof(__Trulic3Box5ItemsForm<>).BaseType!.GetGenericArguments()[0];
+        global::System.Type?[] arguments = new global::System.Type?[typeof(__Trulic3Box5ItemsForm<>).GetGenericArguments().Length];
         if (!Match(field, closed, arguments)) return null;
         global::System.Type[] bound = new global::System.Type[arguments.Length];
         for (int i = 0; i < arguments.Length; i++)

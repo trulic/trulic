@@ -281,7 +281,7 @@ namespace Test.EntitySnapshot;
 public sealed record Order(
     global::System.Guid Id,
     OrderStatus Status,
-    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__TrulicOrder_TotalForm))] Money Total) : IBillable
+    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5Order5TotalForm))] Money Total) : IBillable
 {
     public bool Equals(Order? other)
     {
@@ -374,7 +374,7 @@ public sealed record Order(
 }
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-internal sealed class __TrulicOrder_TotalForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.EntitySnapshot.Money>
+internal sealed class __Trulic5Order5TotalForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.EntitySnapshot.Money>
 {
     public override global::Test.EntitySnapshot.Money Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {

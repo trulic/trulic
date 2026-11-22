@@ -607,6 +607,29 @@ public class TimeTextJsonBoundaryGridTests
         }
         """));
 
+    /// <summary>
+    /// Two converters never share a class name, though a Trulic name may hold
+    /// <c>_</c>: a case's record beside a shape named after it
+    /// (<c>Ev</c>'s <c>Seen</c> and <c>Ev_Seen</c>), two cases whose case and
+    /// field names split one text two ways, and two shapes' map fields that do
+    /// the same. Each module compiles, and each converter reads its own field.
+    /// </summary>
+    [Theory]
+    [InlineData("union Ev {\n  Seen(At: Instant)\n  Other\n}\n\nshape Ev_Seen {\n  At: Instant\n}\n", "Ev+Variants+Seen", "Ev_Seen")]
+    [InlineData("error Ev {\n  A(B_C: Instant)\n  A_B(C: Instant)\n}\n", "Ev+Variants+A", "Ev+Variants+A_B")]
+    [InlineData("shape M {\n  A_B: Map<String, Instant>\n}\n\nshape M_A {\n  B: Map<String, Instant>\n}\n", "M", "M_A")]
+    public void ConverterNames_NeverCollide(string declarations, string first, string second)
+    {
+        var assembly = Compile("module Test.Names\n\n" + declarations);
+        foreach (var name in new[] { first, second })
+        {
+            var type = assembly.GetType($"Test.Names.{name}", throwOnError: true)!;
+            var field = type.GetProperties().Single(p => p.GetCustomAttribute<System.Text.Json.Serialization.JsonConverterAttribute>() is not null);
+            var value = field.PropertyType == typeof(DateTimeOffset) ? "\"2026-01-01T10:00:00\"" : """{"k":"2026-01-01T10:00:00"}""";
+            Assert.Throws<JsonException>(() => JsonSerializer.Deserialize($$"""{"{{field.Name}}":{{value}}}""", type));
+        }
+    }
+
     /// <summary>A host type that holds a <c>double</c>.</summary>
     public sealed record Geo(double Lat);
 

@@ -11,10 +11,10 @@ namespace Snapshot.Shapes;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Product(
     string Name,
-    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__TrulicProduct_PriceForm))] decimal Price,
-    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__TrulicProduct_DiscountForm))] global::Trulic.Runtime.Option<decimal> Discount,
+    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic7Product5PriceForm))] decimal Price,
+    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic7Product8DiscountForm))] global::Trulic.Runtime.Option<decimal> Discount,
     global::Trulic.Runtime.TrulicList<string> Tags,
-    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__TrulicProduct_AttributesForm))] global::Trulic.Runtime.TrulicMap<string, string> Attributes) : global::System.IComparable<Product>
+    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic7Product10AttributesForm))] global::Trulic.Runtime.TrulicMap<string, string> Attributes) : global::System.IComparable<Product>
 {
     public bool Equals(Product? other)
     {
@@ -172,7 +172,7 @@ public sealed record Product(
 }
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-internal sealed class __TrulicProduct_PriceForm : global::System.Text.Json.Serialization.JsonConverter<decimal>
+internal sealed class __Trulic7Product5PriceForm : global::System.Text.Json.Serialization.JsonConverter<decimal>
 {
     public override decimal Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
@@ -203,7 +203,7 @@ internal sealed class __TrulicProduct_PriceForm : global::System.Text.Json.Seria
 }
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-internal sealed class __TrulicProduct_DiscountForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Runtime.Option<decimal>>
+internal sealed class __Trulic7Product8DiscountForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Runtime.Option<decimal>>
 {
     public override global::Trulic.Runtime.Option<decimal> Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
@@ -243,7 +243,7 @@ internal sealed class __TrulicProduct_DiscountForm : global::System.Text.Json.Se
 }
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-internal sealed class __TrulicProduct_AttributesForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Runtime.TrulicMap<string, string>>
+internal sealed class __Trulic7Product10AttributesForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Runtime.TrulicMap<string, string>>
 {
     public override global::Trulic.Runtime.TrulicMap<string, string> Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {

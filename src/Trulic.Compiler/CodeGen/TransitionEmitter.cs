@@ -781,7 +781,7 @@ public static class TransitionEmitter
         if (transitions is null || !TransitionOwnership.GeneratesCommands(transitions, typeParams))
             return ("", "");
         var (attributes, classes) = WireFormWriter.RecordConverters(
-            $"{owner}_{CommandUnion}", $"{owner}.{CommandUnion}", typeParams,
+            [owner, CommandUnion], $"{owner}.{CommandUnion}", typeParams,
             transitions.Entries.Select(entry => (
                 entry.Name,
                 (IReadOnlyList<FieldDecl>)entry.Params

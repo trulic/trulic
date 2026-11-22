@@ -56,7 +56,7 @@ public static class EntityEmitter
         // Record parameters (positional constructor); a field whose type
         // holds a map, a number or a time value is written and read in the
         // form its parser reads.
-        var converters = WireFormWriter.FieldConverters(name, decl.TypeParams, decl.Fields, parserRegistry);
+        var converters = WireFormWriter.FieldConverters([name], decl.TypeParams, decl.Fields, parserRegistry);
         string PropertyAttributes(FieldDecl f) => CommonEmitter.EmitFieldTagAttributes(f.Tags, tagDecls)
             + (converters.Attributes.TryGetValue(f.Name, out var converter) ? converter : "");
         var paramList = string.Join(",\n    ",

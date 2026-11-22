@@ -41,7 +41,7 @@ public static class UnionEmitter
         if (!string.IsNullOrEmpty(nestedMembers))
             parsers = (parsers is null ? "" : parsers + "\n") + nestedMembers;
         var converters = WireFormWriter.RecordConverters(
-            decl.Name, decl.Name, decl.TypeParams, variants.Select(variant => (variant.Name, variant.Fields)), parserRegistry);
+            [decl.Name], decl.Name, decl.TypeParams, variants.Select(variant => (variant.Name, variant.Fields)), parserRegistry);
         if (decl.TypeCases.Count > 0)
         {
             var write = parserRegistry is not null && decl.TypeParams.Count == 0
@@ -427,7 +427,7 @@ public static class UnionEmitter
         // Errors are never IDomainEvent — they are only ever returned via Result.Error,
         // never carried in DomainOutcome.Intents.
         var converters = WireFormWriter.RecordConverters(
-            decl.Name, decl.Name, [], decl.Variants.Select(variant => (variant.Name, variant.Fields)), parserRegistry);
+            [decl.Name], decl.Name, [], decl.Variants.Select(variant => (variant.Name, variant.Fields)), parserRegistry);
         return EmitAbstractUnion(
             decl.Name, [], decl.Variants, decl.Doc, isDomainEvent: false, extraMembers: null, docCrefs,
             ["Variants"], visibility: decl.Visibility, declaredVariants: true, fieldAttributes: converters.Attributes)
