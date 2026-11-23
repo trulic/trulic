@@ -14,8 +14,8 @@ namespace Trulic.Benchmarks;
 /// rows prepared outside the timed methods. The <c>_Baseline</c> methods time
 /// the production path (<see cref="LogicHasher.BaselineHashState"/>, used by
 /// <see cref="MutationRunner"/>); the <c>_Full</c> methods time
-/// <c>Key(IReadOnlyList&lt;ModuleDecl&gt;, ...)</c> as a reference path (no
-/// production caller at <c>a1c9ae23d</c>) and serve the full-vs-baseline
+/// <c>Key(IReadOnlyList&lt;ModuleDecl&gt;, ...)</c> as a reference path (only
+/// tests call it) and serve the full-vs-baseline
 /// equality check in setup. Covers a small dependency set inside a multi-module
 /// system, several row subjects sharing a large cross-module dependency graph,
 /// and wide fan-in (64 row subjects over 600 reached declarations).

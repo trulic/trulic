@@ -52,6 +52,8 @@ In root replay, 13 of 878 non-null keys missed in every mode (`865/878` hits). A
 | `real` | `requested` | `-1.51 s` (`16.27 -> 19.10 s`) | `4.19 -> 3.41 s` (`-7.6%`) | `-1.11 s` | `24.44 s` | 30.1%–99.3% | `no_repeatable_gain` |
 | `real` | `shared` | `-3.99 s` (`104.63 -> 108.62 s`) | `4.34 -> 4.72 s` | `-0.28 s` | `26.06 s` | 26.6%–100.0% | `no_repeatable_gain` |
 
+Each saving is the median of the five paired differences (`current - candidate`). Each parenthetical gives the per-mode medians, so its difference need not equal the saving. The key percentage is the median paired key saving divided by the `current` median key time.
+
 During `root`/`requested` cold runs, the measured CLI process itself (`cpu / (wall × 20)`) accounted for `22.5–28.8` percentage points of total CPU, leaving about `4–6%` other-host load. By contrast, `root`/`shared` and most `real` runs experienced heavy concurrent contention.
 
 Per-pair wall savings on `root` cold (`requested` vs `current`): `+96.07, +96.64, +83.62, +91.85, +83.04 s` (5/5 positive). Root row (`requested`) was 5/5 positive (`+10.12, +4.55, +10.29, +0.81, +2.66 s`), missing the `4.61 s` warm-control floor by `0.06 s`, while key time fell `2.27 -> 1.24 s`. Root replay wall times were `255.87 s` (`current`), `251.70 s` (`shared`), and `163.53 s` (`requested`).
@@ -64,7 +66,7 @@ On `real` cold (`requested` vs `current`), all five pairs had negative wall savi
 
 These runs used `[ShortRunJob]` sequentially per mode on the busy host, yielding wide confidence intervals:
 
-- **R1 `MutationOutcomeCacheKeyBenchmarks`**: `SmallDependencySet` dropped from `14.68 ms` (`12.67 MB`) in `current` to `7.79 ms` (`5.17 MB`) in `requested` (`shared`: `13.35 ms`). `SharedLargeDependencyGraph` measured `29.81 ms` (`15.65 MB`) in `current`, `33.41 ms` (`13.02 MB`) in `shared`, and `36.93 ms` (`13.00 MB`, 99.9% CI `±108.26 ms`) in `requested`; an earlier attempt on identical binaries measured `38.5 ms` (`current`) vs `13.9 ms` (`requested`), confirming the spread was host noise.
+- **R1 `MutationOutcomeCacheKeyBenchmarks`**: `SmallDependencySet` (now `SmallDependencySet_Full`) dropped from `14.68 ms` (`12.67 MB`) in `current` to `7.79 ms` (`5.17 MB`) in `requested` (`shared`: `13.35 ms`). `SharedLargeDependencyGraph` (now `SharedLargeDependencyGraph_Full`) measured `29.81 ms` (`15.65 MB`) in `current`, `33.41 ms` (`13.02 MB`) in `shared`, and `36.93 ms` (`13.00 MB`, 99.9% CI `±108.26 ms`) in `requested`; an earlier attempt on identical binaries measured `38.5 ms` (`current`) vs `13.9 ms` (`requested`), confirming the spread was host noise.
 - **R2 `NativePolicyMutationCacheBenchmarks.CliWarm`**: Attempt 2 measured `124.70 ms` (`158.25 MB`, iterations `127/120/126 ms`) in `current`, `114.96 ms` (`157.54 MB`) in `shared`, and `270.51 ms` (`159.87 MB`, iterations `268/270/273 ms`) in `requested`. Attempt 1 on identical binaries measured `221/208/168 ms` (`current`) vs `207/174/139 ms` (`requested`). The ~2x regression in attempt 2 did not reproduce across attempts and reflects scheduling noise over the single-module, 12-variant fixture.
 
 ## Post-#1476 re-measurement at `a1c9ae23d`
@@ -92,7 +94,7 @@ We close #1474 without modifying `LogicHasher` or `MutationOutcomeCache`:
 
 1. **#1476 already captured the end-to-end gain.** Baseline contribution reuse and parallel lookups reduced the root-system `main` lookup phase from `170.17 s` median key time at `eab84aefa` to `7–15 s` (`lazy`: `7–13 s`; double-hashing `check`: `16 s`).
 2. **A seeded walk adds no measurable gain on `a1c9ae23d`.** Skipping unreached declarations in graph assembly and `TransitiveHashes` moved lookup time within `±4 s`, mixed sign, while adding branching complexity in a hash-sensitive path.
-3. **The remaining ceiling is bounded by the measured lookup phase (`7–15 s`).** From code inspection (no profiler trace of the lookup phase was taken), the remaining per-variant work is eager UFCS re-rewriting of transitive importers and recomputing the mutated module's contributions; lazily rewriting importers appears to be the main remaining lever, with total savings bounded by the `7–15 s` `main` lookup phase.
+3. **The remaining ceiling is bounded by the measured lookup phase (`7–15 s`).** From code inspection (no profiler trace of the lookup phase was taken), the remaining per-variant work is eager UFCS re-rewriting, `InferEmits`, and recomputing contributions for the mutated module and its transitive importers; lazily rewriting importers appears to be the main remaining lever, with total savings bounded by the `7–15 s` `main` lookup phase.
 4. **Retained benchmark.** `src/Trulic.Benchmarks/MutationOutcomeCacheKeyBenchmarks.cs` stays in the repository (smoke-gated) to track `MutationOutcomeCache.Key` over `BaselineHashState` alongside the full-recomputation reference path across small, shared-large, and wide fan-in fixtures.
 
 ## Reproduction
