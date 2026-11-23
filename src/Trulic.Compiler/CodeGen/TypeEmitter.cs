@@ -136,6 +136,12 @@ public static class TypeEmitter
 
         sb.Append(CommonEmitter.EmitDocComment(decl.Doc, crefs: docCrefs));
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
+        // An alias that holds a time value is written and read in the form
+        // its parser reads, by the parser's text rule.
+        var parsers = parserRegistry is not null ? ParserEmitter.EmitMembers(decl, parserRegistry) : null;
+        var converter = parsers is not null ? WireFormWriter.AliasConverter(decl, parserRegistry) : null;
+        if (converter is { } wireForm)
+            sb.AppendLine(wireForm.Attribute);
         var rechecked = ExpressionEmitter.AliasRechecks(decl);
         // An alias whose chain ends at String hands the runtime its string, so
         // a variant's field renders it as a literal at any instantiation (#825).
@@ -228,13 +234,15 @@ public static class TypeEmitter
         sb.AppendLine($"    public override string ToString() => {EmittedTypeNames.TrulicRender}.Describe(this.Value) ?? \"\";");
 
         // Accumulating boundary parsers (#269/#270)
-        if (parserRegistry is not null && ParserEmitter.EmitMembers(decl, parserRegistry) is { } parsers)
+        if (parsers is not null)
         {
             sb.AppendLine();
             sb.Append(parsers);
         }
 
         sb.AppendLine("}");
+        if (converter is { } form)
+            sb.Append(form.Class);
         return sb.ToString();
     }
 

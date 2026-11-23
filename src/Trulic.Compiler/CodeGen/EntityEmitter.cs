@@ -54,15 +54,15 @@ public static class EntityEmitter
             GenericParameterEmission.Substitute(genericParameterNames, source);
 
         // Record parameters (positional constructor); a field whose type
-        // holds a map is written and read in the form its parser reads (#1241).
-        var converters = WireFormWriter.FieldConverters(name, decl.TypeParams, decl.Fields, parserRegistry);
+        // holds a map, a number or a time value is written and read in the
+        // form its parser reads.
+        var converters = WireFormWriter.FieldConverters([name], decl.TypeParams, decl.Fields, parserRegistry);
+        string PropertyAttributes(FieldDecl f) => CommonEmitter.EmitFieldTagAttributes(f.Tags, tagDecls)
+            + (converters.Attributes.TryGetValue(f.Name, out var converter) ? converter : "");
         var paramList = string.Join(",\n    ",
             decl.Fields.Select(f =>
-            {
-                var tagAttrs = CommonEmitter.EmitFieldTagAttributes(f.Tags, tagDecls)
-                    + (converters.Attributes.TryGetValue(f.Name, out var converter) ? converter : "");
-                return $"{tagAttrs}{CommonEmitter.ResolveType(f.Type, context, SubstituteTypeParameter)} {f.Name}";
-            }));
+                // Without an identity the entity declares no property (EmitEquality).
+                $"{(identityFields.Count > 0 ? CommonEmitter.PositionalPropertyAttributes(f, PropertyAttributes) : PropertyAttributes(f))}{CommonEmitter.ResolveType(f.Type, context, SubstituteTypeParameter)} {f.Name}"));
 
         // Base types (traits)
         var baseTypes = decl.TraitImpls.Select(t => CommonEmitter.ResolveType(t, context)).ToList();
@@ -88,7 +88,7 @@ public static class EntityEmitter
         if (identityFields.Count > 0)
         {
             EmitEquality(sb, name, typeParamStr, identityFields, decl.Fields,
-                field => CommonEmitter.ResolveType(field.Type, context, SubstituteTypeParameter));
+                field => CommonEmitter.ResolveType(field.Type, context, SubstituteTypeParameter), PropertyAttributes);
         }
 
         // The fail-fast guard, Create, and the rejections the checks name
@@ -138,9 +138,10 @@ public static class EntityEmitter
         string typeParamStr,
         IReadOnlyList<string> identityFields,
         IReadOnlyList<FieldDecl> allFields,
-        Func<FieldDecl, string> render)
+        Func<FieldDecl, string> render,
+        Func<FieldDecl, string> attributes)
     {
-        CommonEmitter.EmitInstantNormalization(sb, allFields);
+        CommonEmitter.EmitInstantNormalization(sb, allFields, attributes: attributes);
 
         // An entity is equal by IDENTITY, so only the identity fields reach the
         // comparison — the domain rule, and the one the SMT model reads through

@@ -135,8 +135,9 @@ public class VariantOwnershipRatchetTests
             // absent: it routes every membership/payload lookup through the
             // VariantDomains owner and carries no countable .Variants read.
             ["src/Trulic.Compiler/CodeGen/UnionEmitter.cs"] =
-                (7, "raw is right: emits the declared shape, a type union's inline cases among them (#1241, D8), "
-                    + "and names its own cases as members of the classes it emits"),
+                (8, "raw is right: emits the declared shape, a type union's inline cases among them (#1241, D8), "
+                    + "and names its own cases as members of the classes it emits; an error's case records get their "
+                    + "JSON converters from the effective declaration it is handed, injected faults included (#1374)"),
             ["src/Trulic.Compiler/Formatting/DocBuilder.Declarations.cs"] =
                 (3, "raw is right: prints source, and a union of type cases alone prints no brace (#1241, D8)"),
             ["src/Trulic.Compiler/CodeGen/DocTaggedFields.cs"] =
@@ -145,7 +146,8 @@ public class VariantOwnershipRatchetTests
             ["src/Trulic.Compiler/CodeGen/GovernanceViews.cs"] =
                 (2, "raw is right: tag applications attach to declared variants"),
             ["src/Trulic.Compiler/CodeGen/CSharpEmitter.cs"] =
-                (2, "raw is right: emits the declared shape; error emission routes through the effective set"),
+                (3, "raw is right: emits the declared shape; error emission routes through the effective set, "
+                    + "whose case fields decide the shared JSON helpers the module needs (#1374)"),
             ["src/Trulic.Compiler/Docs/DocSystemBuilder.cs"] =
                 (4, "raw is right: the doc model records what the author wrote (uses the effective helper "
                     + "where faults matter); a union's `cases` list its declared inline cases after its type "

@@ -891,9 +891,176 @@ public static class ParserEmitter
     /// bootstrapped compiler is such a host, ADR-0018).
     /// </summary>
     public static string EmitSupportClass(bool includeDateAndTime) =>
-        includeDateAndTime
-            ? SupportClassBody + DateTimeOnlySupport + SupportClassTail
-            : SupportClassBody + SupportClassTail;
+        SupportClassBody + ExactOptionsMembers(includeDateAndTime)
+        + (includeDateAndTime ? DateTimeOnlySupport : $"#if {DateAndTimeSymbol}{Environment.NewLine}{DateTimeOnlySupport}#endif{Environment.NewLine}")
+        + SupportClassTail;
+
+    /// <summary>
+    /// The symbol a target that has <c>DateOnly</c> and <c>TimeOnly</c>
+    /// defines. A module that names no <c>Date</c> or <c>Time</c> still emits
+    /// their readers under it, since a host can give either as the type
+    /// argument of a generic declaration (<c>Pair&lt;DateOnly&gt;</c>).
+    /// </summary>
+    internal const string DateAndTimeSymbol = "NET6_0_OR_GREATER";
+
+    /// <summary>
+    /// The options a value is read and written with where the host's
+    /// <c>JsonSerializer</c> reads it. <c>ExactOptions</c> reads a number
+    /// exactly. <c>OptionsFor</c> also reads a time value by its boundary text
+    /// rule (an <c>Instant</c> only with an offset, a <c>Duration</c> in ISO
+    /// 8601 or .NET text), but only for a type that is a time value or a
+    /// runtime container of time values and plain scalars: an options
+    /// converter governs every value of its type in the graph, so a host type
+    /// keeps the host's own rule for the times it holds. The options are those
+    /// the serializer hands a converter, which it locks on first use, so they
+    /// are derived once for each instance and kept, and the serializer's
+    /// metadata is built once for each. The derived options are frozen where
+    /// the API exists (<c>NET8_0_OR_GREATER</c>); the code uses nothing newer
+    /// than System.Text.Json 7 otherwise.
+    /// </summary>
+    private static readonly (string Scalar, string Host, string Read, string Refusal)[] CoreTimeConverters =
+    [
+        ("Instant", EmittedFrameworkTypeNames.DateTimeOffset, "TryDateTimeOffset(raw, out value, out _)", "not an Instant"),
+        ("LocalDateTime", EmittedFrameworkTypeNames.DateTime, "TryDateTime(raw, out value)", "not a date-time without a zone"),
+        ("Duration", EmittedFrameworkTypeNames.TimeSpan, "TryDuration(raw, out value)", "not a Duration"),
+    ];
+
+    private static readonly (string Scalar, string Host, string Read, string Refusal)[] DateAndTimeConverters =
+    [
+        ("Date", EmittedFrameworkTypeNames.DateOnly, "TryDateOnly(raw, out value)", "not a Date"),
+        ("Time", EmittedFrameworkTypeNames.TimeOnly, "TryTimeOnly(raw, out value)", "not a Time"),
+    ];
+
+    private static string ExactOptionsMembers(bool includeDateAndTime)
+    {
+        var converters = new StringBuilder();
+        void Append((string Scalar, string Host, string Read, string Refusal)[] entries)
+        {
+            foreach (var (scalar, host, read, refusal) in entries)
+            {
+                converters.AppendLine($"        new __TimeText<{host}>(static (object? raw, out {host} value) => {read},");
+                converters.AppendLine($"            static ({host} value) => {WireFormWriter.ScalarText(scalar, "value")}, {Quote(refusal)}),");
+            }
+        }
+        Append(CoreTimeConverters);
+        if (!includeDateAndTime) converters.AppendLine($"#if {DateAndTimeSymbol}");
+        Append(DateAndTimeConverters);
+        if (!includeDateAndTime) converters.AppendLine("#endif");
+        return $$"""
+                private static readonly global::System.Text.Json.Serialization.JsonConverter[] __exactConverters =
+                {
+                    new __UnsupportedNumberFactory(),
+                    new __ExactBigInteger(),
+                    new __ExactRational(),
+                    new __ExactDecimal(),
+                };
+
+                private static readonly global::System.Text.Json.Serialization.JsonConverter[] __timeConverters = __Join(__exactConverters, new global::System.Text.Json.Serialization.JsonConverter[]
+                {
+            {{converters.ToString().TrimEnd()}}
+                });
+
+                private static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<global::System.Text.Json.JsonSerializerOptions, global::System.Text.Json.JsonSerializerOptions> __exactCache =
+                    new global::System.Runtime.CompilerServices.ConditionalWeakTable<global::System.Text.Json.JsonSerializerOptions, global::System.Text.Json.JsonSerializerOptions>();
+
+                private static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<global::System.Text.Json.JsonSerializerOptions, global::System.Text.Json.JsonSerializerOptions> __timeCache =
+                    new global::System.Runtime.CompilerServices.ConditionalWeakTable<global::System.Text.Json.JsonSerializerOptions, global::System.Text.Json.JsonSerializerOptions>();
+
+                internal static global::System.Text.Json.JsonSerializerOptions ExactOptions(global::System.Text.Json.JsonSerializerOptions options) =>
+                    __Owns(options, __exactConverters) ? options
+                    : __exactCache.GetValue(options, static (global::System.Text.Json.JsonSerializerOptions source) => __Derive(source, __exactConverters));
+
+                internal static global::System.Text.Json.JsonSerializerOptions OptionsFor(global::System.Text.Json.JsonSerializerOptions options, global::System.Type type) =>
+                    !IsTimeValue(type) ? ExactOptions(options)
+                    : __Owns(options, __timeConverters) ? options
+                    : __timeCache.GetValue(options, static (global::System.Text.Json.JsonSerializerOptions source) => __Derive(source, __timeConverters));
+
+                internal static bool IsTimeValue(global::System.Type type)
+                {
+                    global::System.Type? inner = global::System.Nullable.GetUnderlyingType(type);
+                    if (inner != null) type = inner;
+                    if (type == typeof({{EmittedFrameworkTypeNames.DateTimeOffset}}) || type == typeof({{EmittedFrameworkTypeNames.DateTime}}) || type == typeof({{EmittedFrameworkTypeNames.TimeSpan}})
+                        || type.FullName is "{{EmittedFrameworkTypeNames.DateOnly.Substring("global::".Length)}}" or "{{EmittedFrameworkTypeNames.TimeOnly.Substring("global::".Length)}}") return true;
+                    if (!type.IsGenericType || type.Namespace != "Trulic.Runtime"
+                        || type.GetGenericTypeDefinition().Name is not ("Option`1" or "TrulicList`1" or "TrulicMap`2")) return false;
+                    bool holds = false;
+                    foreach (global::System.Type argument in type.GetGenericArguments())
+                    {
+                        if (IsTimeValue(argument)) holds = true;
+                        else if (!__IsPlainScalar(argument)) return false;
+                    }
+                    return holds;
+                }
+
+                private static bool __IsPlainScalar(global::System.Type type) =>
+                    (type.IsPrimitive && type != typeof(double) && type != typeof(float)) || type == typeof(string) || type == typeof(decimal) || type == typeof({{EmittedFrameworkTypeNames.Guid}})
+                    || type == typeof({{EmittedFrameworkTypeNames.BigInteger}}) || type == typeof(global::Trulic.Runtime.Rational) || type == typeof({{EmittedTypeNames.TrulicBytes}});
+
+                private static bool __Owns(global::System.Text.Json.JsonSerializerOptions options, global::System.Text.Json.Serialization.JsonConverter[] wanted)
+                {
+                    if (options.Converters.Count < wanted.Length) return false;
+                    for (int i = 0; i < wanted.Length; i++)
+                        if (!global::System.Object.ReferenceEquals(options.Converters[i], wanted[i])) return false;
+                    return options.Converters.Count == wanted.Length || !__IsOwn(options.Converters[wanted.Length]);
+                }
+
+                private static bool __IsOwn(global::System.Text.Json.Serialization.JsonConverter converter)
+                {
+                    foreach (global::System.Text.Json.Serialization.JsonConverter own in __timeConverters)
+                        if (global::System.Object.ReferenceEquals(own, converter)) return true;
+                    return false;
+                }
+
+                private static global::System.Text.Json.JsonSerializerOptions __Derive(global::System.Text.Json.JsonSerializerOptions source, global::System.Text.Json.Serialization.JsonConverter[] wanted)
+                {
+                    global::System.Text.Json.JsonSerializerOptions derived = new global::System.Text.Json.JsonSerializerOptions(source);
+                    for (int i = derived.Converters.Count - 1; i >= 0; i--)
+                        if (__IsOwn(derived.Converters[i])) derived.Converters.RemoveAt(i);
+                    for (int i = wanted.Length - 1; i >= 0; i--) derived.Converters.Insert(0, wanted[i]);
+            #if NET8_0_OR_GREATER
+                    if (derived.TypeInfoResolver != null) derived.MakeReadOnly();
+            #endif
+                    return derived;
+                }
+
+                private static global::System.Text.Json.Serialization.JsonConverter[] __Join(global::System.Text.Json.Serialization.JsonConverter[] first, global::System.Text.Json.Serialization.JsonConverter[] second)
+                {
+                    global::System.Text.Json.Serialization.JsonConverter[] joined = new global::System.Text.Json.Serialization.JsonConverter[first.Length + second.Length];
+                    first.CopyTo(joined, 0);
+                    second.CopyTo(joined, first.Length);
+                    return joined;
+                }
+
+                private delegate bool __TryText<T>(object? raw, out T value);
+
+                private sealed class __TimeText<T> : global::System.Text.Json.Serialization.JsonConverter<T> where T : struct
+                {
+                    private readonly __TryText<T> _read;
+                    private readonly {{EmittedFrameworkTypeNames.Func}}<T, string> _text;
+                    private readonly string _refusal;
+                    internal __TimeText(__TryText<T> read, {{EmittedFrameworkTypeNames.Func}}<T, string> text, string refusal)
+                    {
+                        _read = read;
+                        _text = text;
+                        _refusal = refusal;
+                    }
+                    private T ParseValue(object? raw)
+                    {
+                        if (_read(raw, out T value)) return value;
+                        throw new global::System.Text.Json.JsonException(_refusal);
+                    }
+                    public override T Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type type, global::System.Text.Json.JsonSerializerOptions options)
+                    {
+                        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+                        return ParseValue(document.RootElement);
+                    }
+                    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, T value, global::System.Text.Json.JsonSerializerOptions options) => writer.WriteStringValue(_text(value));
+                    public override T ReadAsPropertyName(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type type, global::System.Text.Json.JsonSerializerOptions options) => ParseValue(reader.GetString());
+                    public override void WriteAsPropertyName(global::System.Text.Json.Utf8JsonWriter writer, T value, global::System.Text.Json.JsonSerializerOptions options) => writer.WritePropertyName(_text(value));
+                }
+
+            """;
+    }
 
     // -------------------------------------------------------------------------
     // Helpers
@@ -1286,26 +1453,6 @@ public static class ParserEmitter
                     catch (global::System.OverflowException) { }
                 }
                 value = default; return false;
-            }
-
-            private static readonly __ExactDecimal __decimalConverter = new __ExactDecimal();
-            private static readonly __ExactRational __rationalConverter = new __ExactRational();
-            private static readonly __ExactBigInteger __integerConverter = new __ExactBigInteger();
-            private static readonly __UnsupportedNumberFactory __unsupportedNumbers = new __UnsupportedNumberFactory();
-
-            internal static global::System.Text.Json.JsonSerializerOptions ExactOptions(global::System.Text.Json.JsonSerializerOptions options)
-            {
-                if (options.Converters.Count >= 4
-                    && global::System.Object.ReferenceEquals(options.Converters[0], __unsupportedNumbers)
-                    && global::System.Object.ReferenceEquals(options.Converters[1], __integerConverter)
-                    && global::System.Object.ReferenceEquals(options.Converters[2], __rationalConverter)
-                    && global::System.Object.ReferenceEquals(options.Converters[3], __decimalConverter)) return options;
-                global::System.Text.Json.JsonSerializerOptions exact = new global::System.Text.Json.JsonSerializerOptions(options);
-                exact.Converters.Insert(0, __decimalConverter);
-                exact.Converters.Insert(0, __rationalConverter);
-                exact.Converters.Insert(0, __integerConverter);
-                exact.Converters.Insert(0, __unsupportedNumbers);
-                return exact;
             }
 
             private sealed class __ExactDecimal : global::System.Text.Json.Serialization.JsonConverter<decimal>
