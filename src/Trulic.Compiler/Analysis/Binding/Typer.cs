@@ -1049,11 +1049,13 @@ internal sealed partial class Typer
     /// for the next round of a root (#1360).</summary>
     private readonly Dictionary<AstNode, BoundType> _narrowedFrom = new(ByReference.Instance);
 
-    /// <summary>The sibling merges a round refused with no slot at all. A
-    /// pin can reach such a merge through a part the inherited walk does not
-    /// follow (a built-in's open result, such as <c>List.Repeat</c>'s item or
-    /// an <c>add</c> receiver), and it is no target there either, so the merge
-    /// stays refused while a pinned value is typed.</summary>
+    /// <summary>The sibling merges a round refused with no slot at all, and
+    /// the generic constructions whose own evidence a round refused (no slot
+    /// gave their instance). A pin can reach either again through any route
+    /// that re-types the value (a receiver of <c>add</c>/<c>set</c>, a fold's
+    /// accumulator, <c>List.Repeat</c>, a wrapper or a branch), and a reader's
+    /// type is no target there either (§3.3.1), so each stays refused while a
+    /// pinned value is typed, whatever the route.</summary>
     private readonly HashSet<AstNode> _contextFreeMerges = new(ByReference.Instance);
 
     private LetStatement? _unannotated;
@@ -1945,7 +1947,9 @@ internal sealed partial class Typer
                     if (expected is null) typer._contextFreeMerges.Add(node);
                     type = null;
                 }
-                else if (type is not null && _inherited.Contains(node) && RefuseInheritedEvidence(node))
+                else if (type is not null
+                         && (_inherited.Contains(node) || _pinnedValues > 0 && typer._contextFreeMerges.Contains(node))
+                         && RefuseInheritedEvidence(node))
                     type = null;
                 if (_typed.LetReadBy(node) is { } binding && _typed.TypeOf(binding) is null
                     && _typed.HasSiblingRefusalBelow(binding.Value, _analysis))
@@ -1985,7 +1989,7 @@ internal sealed partial class Typer
                     // would stand beneath it and hide it.
                     if (!typer._unpinnedRowValues.Contains(node))
                         Hole(node, typer._rejectionTargets.Contains(node) && !typer._unclosedHeads.Contains(node)
-                            || typer._unpinnedRowValues.Contains(typer._root!) ? null : unpinned);
+                            || typer._unpinnedRowValues.Contains(typer._root!) || _followers.Contains(node) ? null : unpinned);
                 }
                 // A refused path's value has its slot as context only (BuildSlot).
                 else if (typer._pathValues.Contains(node) && type is not null)
@@ -2206,7 +2210,11 @@ internal sealed partial class Typer
                     && _analysis.BindType(field.Type) is { } fieldType
                     && _typed.TypeOf(assignment.Value) is { } value)
                 {
-                    if (!BindEvidence(fieldType, value, generic.Module, generic.Name, bindings, assignment.Value)) return null;
+                    if (!BindEvidence(fieldType, value, generic.Module, generic.Name, bindings, assignment.Value))
+                    {
+                        typer._contextFreeMerges.Add(construct);
+                        return null;
+                    }
                 }
             }
             // A field walked against its declared type types a hole as the
@@ -2341,7 +2349,11 @@ internal sealed partial class Typer
                         && payload?.FirstOrDefault(field => field.Name == assignment.Path[0]) is { } field
                         && _analysis.BindType(field.Type) is { } fieldType
                         && _typed.TypeOf(assignment.Value) is { } value)
-                        if (!BindEvidence(fieldType, value, module, union, bindings, assignment.Value)) return null;
+                        if (!BindEvidence(fieldType, value, module, union, bindings, assignment.Value))
+                        {
+                            typer._contextFreeMerges.Add(construct);
+                            return null;
+                        }
                 foreach (var parameter in bindings.Where(binding => MentionsAParameter(binding.Value[0])).Select(binding => binding.Key).ToList())
                     bindings.Remove(parameter);
                 for (var i = start; i < _holes.Count; i++)
@@ -2449,7 +2461,11 @@ internal sealed partial class Typer
             {
                 for (var i = 0; i < call.Arguments.Count && i < fields.Count; i++)
                     if (_analysis.BindType(fields[i].Type) is { } field && _typed.TypeOf(call.Arguments[i]) is { } argument)
-                        if (!BindEvidence(field, argument, module, union, bindings, call.Arguments[i])) return null;
+                        if (!BindEvidence(field, argument, module, union, bindings, call.Arguments[i]))
+                        {
+                            typer._contextFreeMerges.Add(node);
+                            return null;
+                        }
             }
             if (parameters.All(bindings.ContainsKey))
                 return _analysis.Relocate(
@@ -3221,7 +3237,14 @@ internal sealed partial class Typer
                     var intrinsic = IntrinsicMember(call.Target);
                     if (call.Target is MemberAccessExpr { Object: var dependency } && HoleBeneath(dependency)
                         && _typed.HasSiblingRefusalBelow(dependency, _analysis))
+                    {
                         foreach (var lambda in call.Arguments.OfType<LambdaExpr>()) _followers.Add(lambda);
+                        // The receiver's element comes from the refused value, so
+                        // an item takes no instance from it; the pair keeps its one
+                        // diagnostic at the receiver (§3.3.1).
+                        if (CalledMember(call.Target) is "add" or "set")
+                            foreach (var item in call.Arguments) _followers.Add(item);
+                    }
                     if (intrinsic is { Receiver: { } receiver })
                         _typed.RecordReceiver(call, receiver);
                     var seedIndex = intrinsic is { Name: "fold" } && call.Arguments.Count == 2 ? 0 : -1;

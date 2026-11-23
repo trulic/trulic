@@ -445,6 +445,12 @@ public static class IntrinsicCallAnalyzer
             return;
         }
 
+        // A receiver holding a sibling refusal has no element to judge an item
+        // at: the refusal is the pair's one diagnostic, and a child refusal
+        // blocks the enclosing call without another (§3.3.1).
+        if (call.Target is MemberAccessExpr { Object: var receiver } && analysis.Typed.HasSiblingRefusalBelow(receiver, analysis))
+            return;
+
         var element = kind == "List" && baseType.TypeArguments.Count == 1 ? baseType.TypeArguments[0] : null;
         var (mapKey, mapValue) = kind == "Map" && baseType.TypeArguments.Count == 2
             ? (baseType.TypeArguments[0], baseType.TypeArguments[1])
