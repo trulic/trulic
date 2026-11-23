@@ -150,6 +150,7 @@ public sealed partial class TypeChecker
             module, _activeAnalysis).ByNode;
         CheckRejectionCallGraph(module);
         CheckRejectionMessages(module);
+        CheckBracedOwnedRejections(module);
         CheckEffectfulCallsInConditionalPositions(module);
 
         // Foreign-variant value positions (#612): a variant of union A used as
@@ -1486,6 +1487,46 @@ public sealed partial class TypeChecker
     }
 
     /// <summary>
+    /// TRULIC2172: a function's, an alias's or a record's check that names an
+    /// alias's or a record's rejection under its owner with braces,
+    /// <c>Code.Worse { Foo: 1 }</c> or <c>Code.Worse {}</c>, builds a payload
+    /// the rejection does not carry. A braced head no owner declares is
+    /// TRULIC2001 at its type (CheckConstruction).
+    /// </summary>
+    private void CheckBracedOwnedRejections(ModuleDecl module)
+    {
+        if (_activeAnalysis is not { } analysis)
+            return;
+        foreach (var declaration in module.Declarations)
+        {
+            IEnumerable<CheckClause> checks = declaration switch
+            {
+                FunctionDecl f => f.Checks,
+                TypeAliasDecl a => a.Checks,
+                ShapeDecl s => s.Checks,
+                EntityDecl e => e.Checks,
+                _ => [],
+            };
+            foreach (var check in checks)
+            {
+                if (check.RejectsExpr is not ConstructExpr head
+                    || RejectionForms.Resolve(head) is not { Owner: not null } form
+                    || RejectionHeads.JudgeUnclosed(form, analysis.RejectionScope)
+                        is not { Verdict: HeadVerdict.Resolved, Kind: { Group.IsAliasRejection: true } kind })
+                    continue;
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.RejectionMessageAsPayload,
+                    $"Rejection '{form.Spelling}' carries no fields: the rejection of an alias or a record is named, never built.",
+                    DiagnosticSeverity.Error,
+                    head.Location)
+                {
+                    Help = $"Write `{form.Owner}.{kind.Variant.Name}`.",
+                });
+            }
+        }
+    }
+
+    /// <summary>
     /// TRULIC2172 (#751): an alias's own rejection is named, never built. The
     /// text a check writes after the name is the check's message, so a verify
     /// row or a match arm that writes <c>WireId.OutOfRange("…")</c> states a
@@ -2032,17 +2073,22 @@ public sealed partial class TypeChecker
                 ReportBareVariantWithoutUnion(
                     head, form.Variant, [.. judged.Candidates.Select(kind => kind.Group)],
                     $"function '{function.Name}' declares no `rejects` clause, so its check takes no union from one");
+            // A call to another module's private function, which no other
+            // declaration answers, names that function (as `return Worse(n);` does).
+            else if (judged.Verdict == HeadVerdict.Outside && head is CallExpr
+                     && _symbols.PrivateDeclarationSpelled(form.Variant) is { Declaration: FunctionDecl } hiddenFunction)
+                _diagnostics.Add(SymbolTable.PrivateReference(hiddenFunction, BareVariantNameLocation(head)));
             else if (judged.Verdict == HeadVerdict.Outside && HiddenOwners(form.Variant) is { Count: > 0 } hidden)
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.UndefinedType,
-                    $"Rejection '{form.Variant}' in function '{function.Name}' names no visible union or error: "
+                    $"Rejection '{form.Variant}' in function '{function.Name}' names no visible declaration: "
                         + $"{JoinLabels([.. hidden.Select(owner => $"{owner.DeclaringModule}.{owner.Name}").OrderBy(label => label, StringComparer.Ordinal)])} "
                         + $"{(hidden.Count == 1 ? "declares" : "each declare")} it, "
                         + "and no import brings it in by name.",
                     DiagnosticSeverity.Error,
                     BareVariantNameLocation(head))
                 {
-                    Help = "the emitter builds the case by its visible name: import its union or error by name, "
+                    Help = "the emitter builds the rejection by its visible name: import it by name, "
                         + "or declare a `rejects` clause",
                 });
             // A braced head no declaration declares is TRULIC2001 at its type

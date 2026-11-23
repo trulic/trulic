@@ -2082,7 +2082,9 @@ not a payload, so a row, an arm or a `rejects` clause that writes it is an error
 (§6.1.4). A check that names a declared error member, such as
 `rejects OrderError.InvalidMoney`, raises that member, and so does a check
 that names another alias's or record's rejection, such as
-`rejects WireId.OutOfRange`.
+`rejects WireId.OutOfRange`. Such a rejection carries no fields, so a check
+that writes braces on it, `rejects WireId.OutOfRange { … }`, is
+**`TRULIC2172`**.
 
 A function names an alias rejection in its `rejects` clause as it names a member
 of a declared error: `rejects WireId.OutOfRange`. The bare name `OutOfRange` is

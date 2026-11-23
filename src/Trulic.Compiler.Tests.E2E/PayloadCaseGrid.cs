@@ -498,7 +498,7 @@ internal static class PayloadCaseGrid
                 ? $"'Probe.Right.{cell.Owner}' declares it"
                 : $"'Probe.Left.{cell.Owner}' and 'Probe.Right.{cell.Owner}' each declare it";
             return ("TRULIC2001", 0,
-                $"Rejection '{cell.Case}' in function 'G' names no visible union or error: {declares}, "
+                $"Rejection '{cell.Case}' in function 'G' names no visible declaration: {declares}, "
                 + "and no import brings it in by name.");
         }
         // A bare call with no slot names a visible case or nothing.

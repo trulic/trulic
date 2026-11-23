@@ -731,6 +731,11 @@ public sealed class ContractValidator
                 case HeadVerdict.UnknownOwner:
                     _diagnostics.Add(RejectionHeads.UnknownOwner(judged.Form, subject, use.Location));
                     break;
+                // Another module's private owner is named by TRULIC2176, not as a set it is outside.
+                case HeadVerdict.Outside when judged.Kind is { Group: { DeclaringModule: { } owner } group }
+                                              && scope.Domains.IsForeignPrivate(group):
+                    _diagnostics.Add(SymbolTable.PrivateReference(group.Name, owner, use.Location));
+                    break;
                 case HeadVerdict.Outside when use.Union is not null && judged.Kind is not null:
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.ClosedRejectionSetViolation,

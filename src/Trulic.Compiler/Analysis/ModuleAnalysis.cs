@@ -244,10 +244,10 @@ internal sealed class ModuleAnalysis
 
     private HashSet<string>? _bareFunctionNames;
 
-    /// <summary>The functions this module calls by their bare name: its own,
-    /// and those of a module it imports without an alias. One answer for the
-    /// typer's rejection slot and the type checker's name clashes
-    /// (TRULIC2003).</summary>
+    /// <summary>The functions this module calls by their bare name
+    /// (<see cref="InlineRejectionClash.BareFunctionNames"/>). One answer for
+    /// the typer's rejection slot, a clause-free check's head, the emitter
+    /// and the type checker's name clashes (TRULIC2003).</summary>
     internal HashSet<string> BareFunctionNames =>
         Volatile.Read(ref _bareFunctionNames) ?? InitializeBareFunctionNames();
 
@@ -1502,7 +1502,7 @@ internal sealed class ModuleAnalysis
                 : null;
             foreach (var fn in source.Declarations.OfType<FunctionDecl>())
             {
-                if (selected is not null && !selected.Contains(fn.Name))
+                if (!fn.Visibility.IsImportable() || (selected is not null && !selected.Contains(fn.Name)))
                     continue;
                 Offer(fn.Name, fn, source);
                 foreach (var qualifier in ImportBindings.QualifiersOf(import))
@@ -1613,7 +1613,7 @@ internal sealed class ModuleAnalysis
                 : null;
             foreach (var fn in source.Declarations.OfType<FunctionDecl>())
             {
-                if (selected is not null && !selected.Contains(fn.Name))
+                if (!fn.Visibility.IsImportable() || (selected is not null && !selected.Contains(fn.Name)))
                     continue;
                 if (!sourceEmits.ContainsKey(fn.Name))
                     continue;
@@ -1738,7 +1738,7 @@ internal sealed class ModuleAnalysis
                 : null;
             foreach (var fn in source.Declarations.OfType<FunctionDecl>())
             {
-                if (selected is not null && !selected.Contains(fn.Name))
+                if (!fn.Visibility.IsImportable() || (selected is not null && !selected.Contains(fn.Name)))
                     continue;
                 Offer(fn.Name, fn, source);
                 // The qualified spellings come from the ONE owner, so this map

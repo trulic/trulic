@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
 using Trulic.Verification;
 using Xunit;
 
@@ -298,6 +300,8 @@ public sealed class RejectionOwnerSiteGridTests : IDisposable
                     ? [AtHead(DiagnosticCodes.PrivateDeclarationImported), AtHead(DiagnosticCodes.PrivateDeclarationImported)]
                     : [AtHead(DiagnosticCodes.PrivateDeclarationImported)],
             FunctionCheck when IsPrivate(owner) && shape == OwnerClause => [atClause],
+            FunctionCheck when IsPrivate(owner) && WritesOwner(form) =>
+                [new(DiagnosticCodes.MissingRejectionVerification, "pure Pick("), AtHead(DiagnosticCodes.PrivateDeclarationImported)],
             FactCheck or RecordCheck when IsPrivate(owner) && WritesOwner(form) => [AtHead(DiagnosticCodes.PrivateDeclarationImported)],
             FunctionCheck => shape switch
             {
@@ -408,7 +412,9 @@ public sealed class RejectionOwnerSiteGridTests : IDisposable
                 [DiagnosticCodes.UntakenOutcome] = 7 * 4 - 2 + 2,
                 [DiagnosticCodes.AmbiguousRejection] = 2,
                 [DiagnosticCodes.UnknownRejectionChannel] = 4,
-                [$"{DiagnosticCodes.MissingRejectionVerification} {DiagnosticCodes.ClosedRejectionSetViolation}"] = 10 * 4,
+                // Another clause, but a private owner written with its owner.
+                [$"{DiagnosticCodes.MissingRejectionVerification} {DiagnosticCodes.ClosedRejectionSetViolation}"] = 10 * 4 - 3 * 2,
+                [$"{DiagnosticCodes.PrivateDeclarationImported} {DiagnosticCodes.MissingRejectionVerification}"] = 3 * 2,
                 [DiagnosticCodes.TypeMismatch] = 6 * 2,
                 [DiagnosticCodes.ProjectionRejectionWithoutContract] = 10 * 2,
                 [DiagnosticCodes.DuplicateDeclaration] = 2,
@@ -513,13 +519,201 @@ public sealed class RejectionOwnerSiteGridTests : IDisposable
         if (beside == "selective import")
         {
             Assert.Equal(
-                [$"TRULIC2001 {Position(consumer, "rejects Worse", "rejects ".Length)} Rejection 'Worse' in function 'Pick' names no visible union or error: "
+                [$"TRULIC2001 {Position(consumer, "rejects Worse", "rejects ".Length)} Rejection 'Worse' in function 'Pick' names no visible declaration: "
                     + "'Test.Lib.Code' declares it, and no import brings it in by name."],
                 errors);
             return;
         }
         Assert.Equal([$"TRULIC3005 {at}"], errors.Select(e => string.Join(' ', e.Split(' ')[..2])));
         Assert.Equal($"Unexpected rejection: {name}", thrown);
+    }
+
+    private const string LibTwoAliases = """
+        module Test.Lib
+
+        type Code: Integer
+          check value > 0 rejects Worse
+          verify "code" {
+            (1) == 1
+            (0) rejects Worse
+          }
+
+        type Rank: Integer
+          check value < 100 rejects Worse
+          verify "rank" {
+            (1) == 1
+            (100) rejects Worse
+          }
+
+        """;
+
+    /// <summary>A module of functions: <c>Worse</c>, public or private (then
+    /// called by a public one), and <c>Other</c>, which an import list can
+    /// name instead.</summary>
+    private static string FnLib(bool privateWorse) => $$"""
+        module Test.Fn
+
+        {{(privateWorse ? "private " : "")}}pure Worse(x: Integer): String
+          verify "w" {
+            (1) == "{{(privateWorse ? "secret" : "custom")}}"
+          }
+        {
+          return "{{(privateWorse ? "secret" : "custom")}}";
+        }
+
+        pure Other(x: Integer): String
+          verify "o" {
+            (1) == "{{(privateWorse ? "secret" : "custom")}}"
+          }
+        {
+          return Worse(x);
+        }
+
+        """;
+
+    /// <summary>
+    /// A bare call head (§4.2) is the call to the function the module calls
+    /// by that name, as the symbol table binds it: a function of an import
+    /// with an alias counts, by its list where it gives one, and another
+    /// module's private function does not. Where no function answers, the
+    /// head names the alias's rejection; a call that names only a private
+    /// function is TRULIC2176, as <c>return Worse(n);</c> is.
+    /// </summary>
+    [Theory]
+    [InlineData("private function beside a public alias")]
+    [InlineData("private function alone")]
+    [InlineData("private function under the alias's clause")]
+    [InlineData("private function beside a local inline name")]
+    [InlineData("aliased import beside a public alias")]
+    [InlineData("aliased import with an argument of another type")]
+    [InlineData("aliased import beside two aliases")]
+    [InlineData("aliased import beside a private alias")]
+    [InlineData("aliased import alone")]
+    [InlineData("aliased import listing the function")]
+    [InlineData("aliased import listing another function")]
+    [InlineData("aliased import beside a local inline name")]
+    public void ABareCallHead_IsTheFunctionTheModuleCallsBare(string cell)
+    {
+        var aliased = cell.StartsWith("aliased", StringComparison.Ordinal);
+        var lib = cell switch
+        {
+            "aliased import beside two aliases" => LibTwoAliases,
+            "aliased import beside a private alias" => "module Test.Lib\n\nprivate " + NamesakeLib("Worse")["module Test.Lib\n\n".Length..],
+            _ => NamesakeLib("Worse"),
+        };
+        var fnImport = cell switch
+        {
+            "aliased import listing the function" => "import Test.Fn as F { Worse }",
+            "aliased import listing another function" => "import Test.Fn as F { Other }",
+            _ when aliased => "import Test.Fn as F",
+            _ => "import Test.Fn",
+        };
+        var libImport = cell.EndsWith("alone", StringComparison.Ordinal) || cell.EndsWith("inline name", StringComparison.Ordinal)
+            ? "" : "import Test.Lib\n";
+        var local = cell.EndsWith("inline name", StringComparison.Ordinal)
+            ? "type Mine: Integer\n  check value > 0 rejects Worse(\"bad\")\n  verify \"mine\" {\n    (1) == 1\n    (0) rejects Worse\n  }\n\n"
+            : "";
+        var head = cell.EndsWith("inline name", StringComparison.Ordinal) ? "Mine.Worse"
+            : cell.EndsWith("another type", StringComparison.Ordinal) ? "Worse(\"x\")" : "Worse(n)";
+        var consumer = NamesakeConsumer(libImport + fnImport, local, head);
+        if (cell == "private function under the alias's clause")
+            consumer = consumer.Replace("  check n != 7", "  rejects Code.Worse\n  check n != 7", StringComparison.Ordinal)
+                .Replace("    (7) == 7", "    (7) rejects Code.Worse", StringComparison.Ordinal);
+        File.WriteAllText(Path.Combine(_root, "Fn.trulic"), FnLib(privateWorse: !aliased));
+        var (errors, thrown) = RunNamesake(lib, consumer);
+        var codes = errors.Select(e => string.Join(' ', e.Split(' ')[..2])).ToList();
+
+        var untaken = $"TRULIC3005 {Position(consumer, "check n != 7", "check ".Length)}";
+        switch (cell)
+        {
+            case "private function alone":
+                Assert.Equal([$"TRULIC2176 {Position(consumer, "rejects Worse(n)", "rejects ".Length)} 'Worse' is private to module 'Test.Fn': another module cannot use it"], errors);
+                break;
+            case "private function under the alias's clause":
+                Assert.Empty(errors);
+                Assert.Equal("", thrown);
+                break;
+            case "aliased import beside a local inline name":
+                // The inline name reads as a call to F's Worse (TRULIC2003), and the build stops there.
+                Assert.Equal(
+                    [$"TRULIC2003 {Position(consumer, "rejects Worse(\"bad\")", "rejects ".Length)}"],
+                    codes.Order(StringComparer.Ordinal));
+                break;
+            case "aliased import with an argument of another type":
+                // The call is typed as a call, so its argument is judged in Trulic.
+                Assert.Equal([$"TRULIC2115 {Position(consumer, "Worse(\"x\")", "Worse(".Length)}"], codes);
+                break;
+            default:
+                Assert.Equal([untaken], codes);
+                // A function a module calls bare is called; else the alias's rejection is thrown.
+                var called = aliased && cell != "aliased import listing another function";
+                Assert.Equal($"Unexpected rejection: {(called ? "custom" : "Worse")}", thrown);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// An alias's or a record's rejection is named, never built: a braced head
+    /// under its owner is TRULIC2172 in a function's, an alias's and a record's
+    /// check, with or without a clause. A fact's check refuses the owner first
+    /// (TRULIC2004), since it is no error.
+    /// </summary>
+    [Theory]
+    [InlineData("function check", "Code.Worse { Foo: 1 }")]
+    [InlineData("function check", "Code.Worse {}")]
+    [InlineData("function check under a clause", "Code.Worse { Foo: 1 }")]
+    [InlineData("function check under a clause", "Code.Worse {}")]
+    [InlineData("record check", "Code.Worse { Foo: 1 }")]
+    [InlineData("record check", "Code.Worse {}")]
+    [InlineData("alias check", "Code.Worse { Foo: 1 }")]
+    [InlineData("alias check", "Code.Worse {}")]
+    [InlineData("fact check", "Code.Worse { Foo: 1 }")]
+    [InlineData("fact check", "Code.Worse {}")]
+    public void ABracedHead_OnAFieldlessOwnedRejection_IsRefused(string site, string head)
+    {
+        var body = site switch
+        {
+            "function check" => $"pure Pick(n: Integer): Integer\n  check n != 7 rejects {head}\n  verify \"p\" {{\n    (1) == 1\n  }}\n{{\n  return n;\n}}\n",
+            "function check under a clause" => $"pure Pick(n: Integer): Integer\n  rejects Code.Worse\n  check n != 7 rejects {head}\n  verify \"p\" {{\n    (1) == 1\n    (7) rejects Code.Worse\n  }}\n{{\n  return n;\n}}\n",
+            "record check" => $"shape Box {{\n  N: Integer\n  check N >= 0 rejects {head}\n}}\n",
+            "alias check" => $"type Small: Integer\n  check value < 50 rejects {head}\n  verify \"s\" {{\n    (1) == 1\n  }}\n",
+            _ => $"union Ev {{\n  Hit\n}}\n\nshape Box {{\n  N: Integer\n\n  transitions {{\n    init {{ N: 0 }}\n\n    Ev {{\n      Hit: _ => with {{ N: N + 1 }}\n        check N < 1 rejects {head}\n    }}\n  }}\n}}\n",
+        };
+        var source = "module Test.Grid\n\n" + NamesakeLib("Worse")["module Test.Lib\n\n".Length..] + "\n" + body;
+
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error && !d.Code.StartsWith("TRULIC3", StringComparison.Ordinal))
+            .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column}")
+            .ToList();
+
+        var at = Position(source, $"rejects {head}", "rejects ".Length);
+        Assert.Equal([$"{(site == "fact check" ? DiagnosticCodes.TypeMismatch : DiagnosticCodes.RejectionMessageAsPayload)} {at}"], errors);
+        if (site != "fact check")
+        {
+            var refused = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+                .Single(d => d.Code == DiagnosticCodes.RejectionMessageAsPayload);
+            Assert.Equal("Rejection 'Code.Worse' carries no fields: the rejection of an alias or a record is named, never built.", refused.Message);
+            Assert.Equal("Write `Code.Worse`.", refused.Help);
+        }
+    }
+
+    /// <summary>The module's own private alias is no foreign owner: every form
+    /// of a clause-free head over it builds and throws its rejection, with
+    /// neither TRULIC2176 nor TRULIC2177.</summary>
+    [Theory]
+    [InlineData("Worse")]
+    [InlineData("Code.Worse")]
+    [InlineData("Worse(\"x\")")]
+    [InlineData("Code.Worse(\"x\")")]
+    public void AHead_OverTheModulesOwnPrivateAlias_Builds(string head)
+    {
+        var consumer = NamesakeConsumer("", "private " + NamesakeLib("Worse")["module Test.Lib\n\n".Length..], head);
+        File.WriteAllText(Path.Combine(_root, "Grid.trulic"), consumer);
+        var run = VerifyRunner.Run(_root);
+
+        Assert.Equal([$"TRULIC3005@{Position(consumer, "check n != 7", "check ".Length)}"],
+            run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => $"{d.Code}@{d.Location.Line}:{d.Location.Column}"));
+        Assert.Equal("Unexpected rejection: Worse", run.Results.Single(r => r.State != VerificationState.Verified).Message);
     }
 
     private static string Position(string source, string marker, int offset)

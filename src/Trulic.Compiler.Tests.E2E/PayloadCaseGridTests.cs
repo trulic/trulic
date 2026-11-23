@@ -384,7 +384,7 @@ public sealed class PayloadCaseGridTests
                 + $"'E' and 'F' each declare it; write the union: 'E.{name}' or 'F.{name}'."],
             AnalysisErrors(UnclosedConsumer("two", head)));
         Assert.Equal(
-            [$"TRULIC2001 {At("hidden")} Rejection '{name}' in function 'G' names no visible union or error: "
+            [$"TRULIC2001 {At("hidden")} Rejection '{name}' in function 'G' names no visible declaration: "
                 + "'Probe.Lib.E' declares it, and no import brings it in by name."],
             AnalysisErrors(UnclosedLib, UnclosedConsumer("hidden", head)));
         Assert.Equal(
