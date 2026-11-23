@@ -3288,10 +3288,13 @@ internal static class UfcsRewriter
         // emitted owner is qualified to its resolved namespace. Any other
         // qualifier is a different union, or nothing, and stays verbatim.
         // A holder the author writes (`L.Status.Variants.Ready`) is re-rooted
-        // too; the rewritten `Union.Variants.Variant` is left alone
-        // (`NamesVariantOf`), so the rewrite is idempotent.
+        // too; a pattern already rooted at the emitted union is left alone, so
+        // the rewrite is idempotent. An enum holds no `Variants` (§3.5.2), so
+        // a holder after one is never dropped: analysis refuses it.
         if (pattern is QualifiedIdentifierExpr { Parts.Count: >= 2 } qid
-            && (qid.Parts[^2] != "Variants" || !NamesVariantOf(qid, domain))
+            && (qid.Parts[^2] != "Variants"
+                || !isEnum && !(qid.ReRootedOnTheSubjectUnion || qid.Parts.Count == 3 && qid.Parts[0] == emittedUnion)
+                || isEnum && _moduleAnalysis?.NamesCaseAsWritten(qid.Parts) == true)
             && variants.Contains(qid.Parts[^1])
             && QualifierNamesOwner(qid, domain))
             return isEnum
@@ -3309,7 +3312,7 @@ internal static class UfcsRewriter
         {
             var parts = ctor.Type.Name.Split('.');
             var variant = parts[^1];
-            var alreadyQualified = NamesVariantOf(ctor, domain);
+            var alreadyQualified = ctor.Type.Name.StartsWith($"{emittedUnion}.Variants.", StringComparison.Ordinal);
             var ownerMatches = alreadyQualified || parts.Length < 2
                 || QualifierNamesOwner(ctor, domain);
             if (ownerMatches && variants.Contains(variant))

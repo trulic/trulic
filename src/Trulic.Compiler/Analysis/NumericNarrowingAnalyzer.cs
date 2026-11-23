@@ -89,7 +89,7 @@ public static class NumericNarrowingAnalyzer
                     // in it is still refused as a mixed list (probe 989).
                     var unions = ctx.Analysis is { } groups ? TransitionFacts.UnionsIn(groups) : null;
                     if (TransitionFacts.SequenceOf(assertion) is { } sequence
-                        && TransitionFacts.GroupOf(transitions, sequence, unions) is { } group
+                        && TransitionFacts.GroupOf(transitions, sequence, ctx.Analysis, unions) is { } group
                         && unions?.Invoke(group.Union.Name) is { TypeCases.Count: > 0 })
                         TargetExpectedLists(sequence, new TypeRef("List", [group.Union], sequence.Location), ctx);
                     // The state a row of facts names to fold from (#744) is
@@ -1947,7 +1947,7 @@ public static class NumericNarrowingAnalyzer
                     {
                         if (handling is not null
                             && !ExpressionTypes.IsWildcard(arm.Pattern)
-                            && !RejectionSites.IsValueArm(handling, arm.Pattern))
+                            && !RejectionSites.IsValueArm(handling, arm.Pattern, ctx.Analysis))
                         {
                             if (ctx.ModuleLookup is { } lookup
                                 && RejectionSites.ErrorDomainOf(handling, lookup) is { } errors)

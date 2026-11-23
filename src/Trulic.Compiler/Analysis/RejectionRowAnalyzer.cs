@@ -552,7 +552,7 @@ public static class RejectionRowAnalyzer
             {
                 // The group's error as the binder answers it, judged and
                 // spelled as a command's block error is below.
-                if (TransitionFacts.GroupOf(block, sequence, unionNamed) is { } group)
+                if (TransitionFacts.GroupOf(block, sequence, analysis.Value, unionNamed) is { } group)
                 {
                     var factError = TransitionRejections.FactError(group, analysis.Value);
                     yield return new Row(

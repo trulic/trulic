@@ -458,7 +458,7 @@ internal static class MatchArmSubsumption
 
             // Over the handling form a value arm reads the success value and
             // names no kind; one after the arm that binds that value is dead.
-            if (handling is not null && RejectionSites.IsValueArm(handling, arm.Pattern))
+            if (handling is not null && RejectionSites.IsValueArm(handling, arm.Pattern, analysis))
             {
                 if (valueClosingIndex >= 0 && i > valueClosingIndex)
                     continue;

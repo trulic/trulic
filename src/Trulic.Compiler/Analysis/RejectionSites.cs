@@ -459,21 +459,20 @@ internal static class RejectionSites
     /// union declares no such kind, so <c>Fault.Nope</c> is refused as a kind
     /// the union lacks rather than judged against the success type.
     /// </summary>
-    public static bool IsValueArm(RejectionHandling handling, AstNode pattern) =>
+    public static bool IsValueArm(RejectionHandling handling, AstNode pattern, ModuleAnalysis? analysis) =>
         Binding.ExpressionTypes.CaseOf(pattern) is var matched
         && (Binding.ExpressionTypes.TopBinder(pattern) is not null || matched is not IdentifierExpr { Name: "_" })
         && !(MatchArmSubsumption.VariantName(matched) is { } kind
-             && (handling.Kinds.Contains(kind) || QualifiedByTheErrors(handling, matched))
+             && (handling.Kinds.Contains(kind) || QualifiedByTheErrors(handling, matched, analysis))
              && matched is not (SomeExpr or NoneExpr or ConstructExpr { Bare: true }));
 
     /// <summary>Whether a case's qualifier names the error union, or over a
     /// call of several owners any one of them (#751), so
     /// <c>MathError.DivideByZero</c> over an alias whose checks name
     /// <c>MathError</c> is a kind the call never rejects with, not a case of
-    /// the success value. Read by name: no error owner is named
-    /// <c>Variants</c> (TRULIC2169).</summary>
-    private static bool QualifiedByTheErrors(RejectionHandling handling, AstNode matched) =>
-        Binding.ExpressionTypes.PatternUnionOwner(matched, analysis: null) is { } owner
+    /// the success value.</summary>
+    private static bool QualifiedByTheErrors(RejectionHandling handling, AstNode matched, ModuleAnalysis? analysis) =>
+        Binding.ExpressionTypes.PatternUnionOwner(matched, analysis) is { } owner
         && (NamesOwner(handling, owner)
             || handling.Owners is { } owners && owners.Any(o => NamesOwner(o, owner)));
 

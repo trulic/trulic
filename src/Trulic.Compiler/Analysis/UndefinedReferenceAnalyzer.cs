@@ -419,37 +419,71 @@ public static class UndefinedReferenceAnalyzer
     /// TRULIC2002 for an enum member written through a <c>Variants</c>
     /// holder, <c>Color.Variants.Red</c>: an enum holds no <c>Variants</c>
     /// (<see cref="ModuleAnalysis.EnumReadThroughAHolder"/>). Read in every
-    /// root, in a value, a <c>match</c> arm and a <c>table</c> row, as
-    /// <see cref="RefuseTwoExampleRoots"/> reads them.
+    /// root: an evaluated path whose head no value at its site binds, and every
+    /// path in a <c>match</c> arm or a <c>table</c> row, where no value heads a
+    /// qualified pattern. A pattern's own case is read against its subject.
+    /// Where the enum declares a member <c>Variants</c>, a pattern through it
+    /// reads a member of that value: TRULIC2123, as the value does.
     /// </summary>
     private static void RefuseEnumHolders(ModuleDecl module, ModuleAnalysis analysis, Context context)
     {
         var reported = new HashSet<SourceLocation>();
-        foreach (var root in Binding.ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
-        foreach (var site in Binding.BoundSites.Collect(
-                     root, analysis, static node => node is QualifiedIdentifierExpr { Parts.Count: >= 3 }
-                         or MatchExpr))
-        foreach (var path in site.Node is QualifiedIdentifierExpr qualified
-                     ? Enumerable.Repeat(qualified, 1)
-                     : AstWalk.PatternChildren(site.Node).SelectMany(QualifiedNamesIn))
+        var roots = Binding.ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver).ToList();
+        foreach (var root in roots)
+        foreach (var site in Binding.BoundSites.Collect(root, analysis, static node => node is MatchExpr or TableExpr))
         {
-            if (site.Binders.Contains(path.Parts[0])
-                || analysis.EnumReadThroughAHolder(path.Parts) is not { } owner
-                || analysis.VariantDomainOf(owner, analysis.VariantInjectionScope()) is not { } domain
-                || !reported.Add(path.Location))
-                continue;
-            var written = string.Join(".", path.Parts);
-            var remedy = string.Join(".", path.Parts.Take(path.Parts.Count - 2).Append(path.Parts[^1]));
-            var named = domain.DeclaringModule is { } declaring ? $"{declaring}.{domain.Name}" : domain.Name;
-            context.Diagnostics.Add(new Diagnostic(
-                DiagnosticCodes.UndefinedSymbol,
-                $"Qualified name '{written}' is not defined: the enum '{named}' holds no 'Variants'",
-                DiagnosticSeverity.Error,
-                path.Location)
+            var cases = site.Node is MatchExpr match
+                ? match.Arms.Select(arm => (arm.Pattern, Subject: analysis.Typed.TypeOf(match.Subject)))
+                : ((TableExpr)site.Node).Rows.SelectMany(row => row.Patterns.Select((pattern, column) =>
+                    (pattern, Subject: column < ((TableExpr)site.Node).InputVars.Count
+                        ? analysis.Typed.TypeOf(((TableExpr)site.Node).InputVars[column])
+                        : null)));
+            foreach (var (pattern, subject) in cases)
             {
-                Help = $"Write '{remedy}'.",
-            });
+                var head = Binding.ExpressionTypes.CaseOf(pattern) is CallExpr call ? call.Target : Binding.ExpressionTypes.CaseOf(pattern);
+                foreach (var path in QualifiedNamesIn(pattern))
+                    RefuseEnumHolder(path, ReferenceEquals(path, head) ? subject : null, inPattern: true, analysis, context, reported);
+            }
         }
+        foreach (var root in roots)
+        foreach (var site in Binding.BoundSites.CollectEvaluated(
+                     root, analysis, static node => node is QualifiedIdentifierExpr { Parts.Count: >= 3 }))
+        {
+            var path = (QualifiedIdentifierExpr)site.Node;
+            if (!site.Binders.Contains(path.Parts[0]))
+                RefuseEnumHolder(path, subject: null, inPattern: false, analysis, context, reported);
+        }
+    }
+
+    private static void RefuseEnumHolder(
+        QualifiedIdentifierExpr path, BoundType? subject, bool inPattern, ModuleAnalysis analysis, Context context,
+        HashSet<SourceLocation> reported)
+    {
+        if (analysis.EnumReadThroughAHolder(path.Parts, subject) is not { } holder
+            // A value through a member named `Variants` is the member rule's (TRULIC2123).
+            || holder.MemberNamedVariants && !inPattern
+            || !reported.Add(path.Location))
+            return;
+        if (holder.MemberNamedVariants)
+        {
+            context.Diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.UndeclaredMember,
+                $"Member '{path.Parts[holder.Holder + 1]}' is not declared for this value",
+                DiagnosticSeverity.Error,
+                MemberSpellings.NameLocation(path, holder.Holder + 1)));
+            return;
+        }
+        var written = string.Join(".", path.Parts);
+        var remedy = string.Join(".", path.Parts.Where((_, index) => index != holder.Holder));
+        var named = holder.Enum.DeclaringModule is { } declaring ? $"{declaring}.{holder.Enum.Name}" : holder.Enum.Name;
+        context.Diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.UndefinedSymbol,
+            $"Qualified name '{written}' is not defined: the enum '{named}' holds no 'Variants'",
+            DiagnosticSeverity.Error,
+            path.Location)
+        {
+            Help = $"Write '{remedy}'.",
+        });
     }
 
     /// <summary>The number of readings in words. A root of a path has one

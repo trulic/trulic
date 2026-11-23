@@ -602,8 +602,7 @@ public static class TransitionAnalyzer
             if (!allVariants.Contains(variantName))
                 return;
 
-            // Read by union name: no union is named `Variants` (TRULIC2169).
-            var qualifier = Binding.ExpressionTypes.PatternUnionOwner(target, analysis: null);
+            var qualifier = Binding.ExpressionTypes.PatternUnionOwner(target, analysis);
             if (qualifier is null)
                 return;
             var owner = DeclaredDomain(qualifier, symbols);
@@ -1879,7 +1878,7 @@ public static class TransitionAnalyzer
             for (var i = valueIndex + 1; i < match.Arms.Count; i++)
             {
                 if (wildcardIndex >= 0 && i > wildcardIndex) break;
-                if (!RejectionSites.IsValueArm(handling, match.Arms[i].Pattern)) continue;
+                if (!RejectionSites.IsValueArm(handling, match.Arms[i].Pattern, analysis)) continue;
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.UnreachableMatchArm,
                     RejectionSites.ValueBinding(handling, match.Arms[valueIndex].Pattern) is not null
@@ -1892,7 +1891,7 @@ public static class TransitionAnalyzer
             }
         }
         CheckDuplicateVariantArms(
-            match, diagnostics, pattern => !RejectionSites.IsValueArm(handling, pattern),
+            match, diagnostics, pattern => !RejectionSites.IsValueArm(handling, pattern, analysis),
             pattern => RejectionSites.KindKey(handling, pattern), analysis);
         CheckLiteralPatternCollisions(match, diagnostics, analysis);
 
@@ -1915,7 +1914,7 @@ public static class TransitionAnalyzer
             if (ExpressionTypes.IsWildcard(arm.Pattern)) continue;
             ReportLiteralPatternTyping(
                 arm.Pattern,
-                RejectionSites.IsValueArm(handling, arm.Pattern) ? value : kinds,
+                RejectionSites.IsValueArm(handling, arm.Pattern, analysis) ? value : kinds,
                 subjectText,
                 new PatternPosition($"Match arm {i + 1}", "arm"),
                 analysis, symbols, diagnostics);
@@ -1926,7 +1925,7 @@ public static class TransitionAnalyzer
 
         var kindArms = match with
         {
-            Arms = match.Arms.Where(arm => !RejectionSites.IsValueArm(handling, arm.Pattern)).ToList(),
+            Arms = match.Arms.Where(arm => !RejectionSites.IsValueArm(handling, arm.Pattern, analysis)).ToList(),
         };
         var payloadOf = PayloadDomains(() => union, () => null);
         // Two owners that share a member name make two kinds of it (#751):
@@ -1942,7 +1941,7 @@ public static class TransitionAnalyzer
                 StringComparer.Ordinal);
         var valueArms = match with
         {
-            Arms = match.Arms.Where(arm => RejectionSites.IsValueArm(handling, arm.Pattern)).ToList(),
+            Arms = match.Arms.Where(arm => RejectionSites.IsValueArm(handling, arm.Pattern, analysis)).ToList(),
         };
         var unguardedValue = valueIndex >= 0
             || value?.Coverage is { Kind: MatchArmSubsumption.CoverageKind.Option } valueCoverage

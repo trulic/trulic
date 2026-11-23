@@ -3013,11 +3013,11 @@ internal static class ExpressionTypes
     /// The union owner a match pattern names, or null when unqualified. The
     /// rewriter emits <c>Union.Variants.Variant</c>; an unrewritten qualified
     /// pattern is <c>Union.Variant</c>. Reads the owner from the segment before
-    /// the variant, skipping a <c>Variants</c> holder unless
-    /// <paramref name="analysis"/> reads that segment as a type that declares
-    /// the case (<see cref="ModuleAnalysis.NamesCaseAsWritten"/>). With no
-    /// analysis, a <c>Variants</c> segment is always the holder: a consumer of
-    /// the rewritten tree, where only the rewriter writes one.
+    /// the variant, skipping a <c>Variants</c> holder where
+    /// <paramref name="analysis"/> reads one (<see cref="ModuleAnalysis.ReadsTheHolder"/>):
+    /// not where the segment is a type that declares the case, nor after an
+    /// enum. With no analysis, a <c>Variants</c> segment is always the holder:
+    /// a consumer of the rewritten tree, where only the rewriter writes one.
     /// </summary>
     public static string? PatternUnionOwner(AstNode pattern, ModuleAnalysis? analysis) => pattern switch
     {
@@ -3095,7 +3095,7 @@ internal static class ExpressionTypes
     private static int OwnerIndex(IReadOnlyList<string> parts, ModuleAnalysis? analysis)
     {
         if (parts.Count < 2) return -1;
-        if (parts[parts.Count - 2] == "Variants" && analysis?.NamesCaseAsWritten(parts) != true)
+        if (parts[parts.Count - 2] == "Variants" && analysis?.ReadsTheHolder(parts) != false)
             return parts.Count >= 3 ? parts.Count - 3 : -1;
         return parts.Count - 2;
     }

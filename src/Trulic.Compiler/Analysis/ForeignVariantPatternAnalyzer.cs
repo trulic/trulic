@@ -280,7 +280,7 @@ public static class ForeignVariantPatternAnalyzer
                 foreach (var arm in match.Arms)
                 {
                     if (ExpressionTypes.IsWildcard(arm.Pattern)) continue;
-                    if (!RejectionSites.IsValueArm(handling, arm.Pattern))
+                    if (!RejectionSites.IsValueArm(handling, arm.Pattern, analysis))
                     {
                         // Over a call of several owners, each arm answers to
                         // the owner its qualifier names (#751). A bare name
@@ -495,6 +495,10 @@ public static class ForeignVariantPatternAnalyzer
             if (slot.Node is QualifiedIdentifierExpr ambiguous
                 && !binders.Contains(ambiguous.Parts[0])
                 && analysis.HasTwoExampleRoots(ambiguous.Parts))
+                continue;
+            // An enum member through a holder has its own refusal, the one
+            // mistake (UndefinedReferenceAnalyzer, TRULIC2002).
+            if (slot.Node is QualifiedIdentifierExpr holder && analysis.EnumReadThroughAHolder(holder.Parts) is not null)
                 continue;
             if (slot.Node is LiteralExpr literal)
             {

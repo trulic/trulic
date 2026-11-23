@@ -1631,7 +1631,7 @@ public sealed partial class TypeChecker
             return;
         foreach (var (arm, i) in match.Arms.Select((arm, i) => (arm, i)))
         {
-            if (RejectionSites.IsValueArm(handling, arm.Pattern)
+            if (RejectionSites.IsValueArm(handling, arm.Pattern, _activeAnalysis)
                 || MatchArmSubsumption.VariantName(arm.Pattern) is not { } variant
                 || RejectionSites.OwnersSharing(handling, variant) is not { Count: > 0 } sharing
                 || RejectionSites.QualifierOf(arm.Pattern) is not null)

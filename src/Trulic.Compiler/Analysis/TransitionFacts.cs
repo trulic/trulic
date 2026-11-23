@@ -100,15 +100,21 @@ internal static class TransitionFacts
     /// <paramref name="unionNamed"/>. Null when no group answers.
     /// </summary>
     internal static HandlesGroup? GroupOf(
-        TransitionsBlock transitions, ListExpr sequence, Func<string, UnionDecl?>? unionNamed = null)
+        TransitionsBlock transitions, ListExpr sequence, ModuleAnalysis? analysis, Func<string, UnionDecl?>? unionNamed = null)
     {
         if (transitions.Handles.Count == 1)
             return transitions.Handles[0];
-        // Read by union name: no union is named `Variants` (TRULIC2169).
-        var owner = sequence.Elements.Count > 0 ? Binding.ExpressionTypes.PatternUnionOwner(sequence.Elements[0], analysis: null) : null;
+        var owner = sequence.Elements.Count > 0 ? Binding.ExpressionTypes.PatternUnionOwner(sequence.Elements[0], analysis) : null;
         var named = owner is null
             ? null
-            : transitions.Handles.FirstOrDefault(group => string.Equals(group.Union.Name, owner, StringComparison.Ordinal));
+            : transitions.Handles.FirstOrDefault(group => string.Equals(group.Union.Name, owner, StringComparison.Ordinal))
+              // An alias of the group's union names it too (`L.Variants.Tick`
+              // over a library's `type Variants: Ev`).
+              ?? (analysis?.BindPatternQualifier(sequence.Elements[0]) is { } qualifier
+                  && analysis.ResolveBaseType(qualifier)?.Base.Identity is BoundTypeIdentity.Declared union
+                      ? transitions.Handles.FirstOrDefault(
+                          group => string.Equals(group.Union.Name, union.Name, StringComparison.Ordinal))
+                      : null);
         if (named is not null || unionNamed is null
             || sequence.Elements.Count == 0 || SpelledCase(sequence.Elements[0]) is not { } held)
             return named;
@@ -229,13 +235,13 @@ internal static class TransitionFacts
     /// </summary>
     private static IEnumerable<Diagnostic> SequenceRows(
         string declKind, string declName, TransitionsBlock transitions, bool seedRefused,
-        Func<string, UnionDecl?> unionNamed)
+        ModuleAnalysis analysis, Func<string, UnionDecl?> unionNamed)
     {
         foreach (var assertion in transitions.VerifyBlocks.SelectMany(block => block.Assertions))
         {
             if (SequenceOf(assertion) is not { } sequence)
                 continue;
-            var group = GroupOf(transitions, sequence, unionNamed);
+            var group = GroupOf(transitions, sequence, analysis, unionNamed);
             var from = FromStateOf(assertion);
             if (from is not null && transitions.WholeRecord)
             {
@@ -302,7 +308,7 @@ internal static class TransitionFacts
         var unseeded = Unseeded(declKind, declName, transitions);
         if (unseeded is not null)
             yield return unseeded;
-        foreach (var diagnostic in SequenceRows(declKind, declName, transitions, seedRefused: unseeded is not null, UnionsIn(symbols)))
+        foreach (var diagnostic in SequenceRows(declKind, declName, transitions, seedRefused: unseeded is not null, analysis, UnionsIn(symbols)))
             yield return diagnostic;
         var commands = new HashSet<string>(transitions.Entries.Select(entry => entry.Name), StringComparer.Ordinal);
         foreach (var entry in transitions.Entries)

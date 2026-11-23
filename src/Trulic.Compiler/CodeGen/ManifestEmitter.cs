@@ -696,7 +696,7 @@ public static class ManifestEmitter
         ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
     {
         var sequence = TransitionFacts.SequenceOf(assertion)!;
-        var group = TransitionFacts.GroupOf(transitions, sequence, TransitionFacts.UnionsIn(module, importedModules))!;
+        var group = TransitionFacts.GroupOf(transitions, sequence, _aliases, TransitionFacts.UnionsIn(module, importedModules))!;
         var transitionsType = CommonEmitter.ResolveDeclaredTypeName(module.Name, EmittedTypeNames.ForTransitions(declName));
         var eventType = ResolveDomainType(group.Union);
         var stateCs = CommonEmitter.ResolveTypeName(declName);

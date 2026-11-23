@@ -634,7 +634,7 @@ public sealed partial class TypeChecker
             && TransitionFacts.FromStateType(declName, fields, transitions) is { } state)
             CheckValueAgainst(from, state, TransitionFacts.FromStatePosition(declName), closed);
         var expectedChecked = CheckTransitionExpectedValue(declName, typeParams, assertion, closed, analysis);
-        if (TransitionFacts.GroupOf(transitions, sequence, TransitionFacts.UnionsIn(analysis)) is not { } group)
+        if (TransitionFacts.GroupOf(transitions, sequence, analysis, TransitionFacts.UnionsIn(analysis)) is not { } group)
             return;
         var error = TransitionRejections.FactError(group, analysis);
         CheckExpectationValues(

@@ -1817,7 +1817,7 @@ internal sealed class DocumentSymbolWalker
         var pattern = ExpressionTypes.CaseOf(written);
         if (errors is not { DeclaringModule: { } module }
             || ExpressionTypes.IsWildcard(pattern)
-            || RejectionSites.IsValueArm(handling, pattern)
+            || RejectionSites.IsValueArm(handling, pattern, _analysis)
             || MatchArmSubsumption.VariantName(pattern) is not { } variant
             || ErrorVariantKey(errors, variant) is not { } variantKey)
             return false;

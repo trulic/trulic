@@ -141,7 +141,7 @@ public class VariantsHolderGridTests
     public void EveryCell_HasItsOutcome(string owner, string spelling, string position)
     {
         var (app, path) = App(owner, spelling, position);
-        Assert.Equal(Expected(app, owner, spelling, path), Outcome(app, owner == "enum" ? EnumLibrary : Library));
+        Assert.Equal(Expected(app, owner, spelling, path), Outcome(owner == "enum" ? EnumLibrary : Library, app));
     }
 
     private static string Expected(string app, string owner, string spelling, string path)
@@ -252,7 +252,7 @@ public class VariantsHolderGridTests
         Assert.Equal(
             "refused TRULIC2002@15:10: Qualified name 'Color.Variants.Red' is not defined: the enum 'Gq.App.Color' "
             + "holds no 'Variants' (Write 'Color.Red'.)",
-            Outcome(app, null));
+            Outcome(app));
     }
 
     /// <summary>An enum may name a member <c>Variants</c>; that member is a
@@ -283,7 +283,433 @@ public class VariantsHolderGridTests
               return {{value}};
             }
             """;
-        Assert.Equal(expected, Outcome(app, null));
+        Assert.Equal(expected, Outcome(app));
+    }
+
+    /// <summary>A member named <c>Variants</c> is a value in a pattern too:
+    /// <c>Mode.Variants.Other</c> in an arm and in a <c>table</c> row is
+    /// TRULIC2123 at <c>Other</c>, never the case <c>Mode.Other</c>.</summary>
+    [Theory]
+    [InlineData("match m {\n    Mode.Variants.Other => \"o\"\n    _ => \"v\"\n  }", 19)]
+    [InlineData("table (m) {\n    (Mode.Variants.Other) => \"o\"\n    (_) => \"v\"\n  }", 20)]
+    public void AnEnumMemberNamedVariants_IsAValue_InAPattern(string matched, int column)
+    {
+        var app = $$"""
+            module Gq.App
+
+            /// A mode.
+            enum Mode {
+              Variants
+              Other
+            }
+
+            /// The host.
+            pure Host(m: Mode): String
+              verify "v" {
+                (Mode.Other) == "o"
+              }
+            {
+              return {{matched}};
+            }
+            """;
+        Assert.Equal($"refused TRULIC2123@16:{column}: Member 'Other' is not declared for this value ()", Outcome(app));
+    }
+
+    /// <summary>
+    /// A field named like the enum, or like the module qualifier, heads no
+    /// pattern: an enum member through a holder is refused there as anywhere,
+    /// and the spelling without the holder runs.
+    /// </summary>
+    [Theory]
+    [InlineData("color", "Color.Variants.Red", "refused TRULIC2002@13:5: Qualified name 'Color.Variants.Red' is not defined: "
+        + "the enum 'Gq.App.Color' holds no 'Variants' (Write 'Color.Red'.)")]
+    [InlineData("color", "Color.Red", "run 4")]
+    [InlineData("module", "L.Color.Variants.Empty", "refused TRULIC2002@9:5: Qualified name 'L.Color.Variants.Empty' is not "
+        + "defined: the enum 'Gq.Hue.Color' holds no 'Variants' (Write 'L.Color.Empty'.)")]
+    [InlineData("module", "L.Color.Empty", "run 4")]
+    public void AnEnumHolderUnderAFieldOfItsName_IsRefused(string field, string pattern, string expected)
+    {
+        if (field == "color")
+        {
+            var local = $$"""
+                module Gq.App
+
+                /// A color.
+                enum Color {
+                  Red
+                  Blue
+                }
+
+                /// An item.
+                shape Item {
+                  Color: Color
+                  check match Color {
+                    {{pattern}} => true
+                    _ => false
+                  } rejects NotRed
+                }
+                """;
+            Assert.Equal(expected, Outcome(EnumLibrary, local));
+            return;
+        }
+        var app = $$"""
+            module Gq.App
+
+            import Gq.Hue as L { Make }
+
+            /// An item.
+            shape Item {
+              L: String
+              check match Make(L) {
+                {{pattern}} => false
+                _ => true
+              } rejects EmptyVal
+            }
+            """;
+        Assert.Equal(expected, Outcome(EnumLibrary, app));
+    }
+
+    /// <summary>An enum member through a holder is refused where a member
+    /// follows it.</summary>
+    [Fact]
+    public void AnEnumHolder_FollowedByAMember_IsRefused()
+    {
+        const string text = """
+            module Gq.App
+
+            /// A color.
+            enum Color {
+              Red
+              Blue
+            }
+
+            /// The host.
+            pure Host(s: String): String
+              verify "v" {
+                ("a") == "Red"
+              }
+            {
+              return Color.Variants.Red.Text;
+            }
+            """;
+        Assert.Equal(
+            "refused TRULIC2002@15:10: Qualified name 'Color.Variants.Red.Text' is not defined: the enum 'Gq.App.Color' "
+            + "holds no 'Variants' (Write 'Color.Red.Text'.)",
+            Outcome(text));
+    }
+
+    /// <summary>An enum member through a holder is refused in a pattern over
+    /// the enum where an import list leaves the enum out.</summary>
+    [Fact]
+    public void AnEnumHolder_HiddenByTheImport_IsRefusedInAPattern()
+    {
+        const string hidden = """
+            module Gq.App
+
+            import Gq.Hue { Make }
+
+            /// The host.
+            pure Host(s: String): String
+              verify "answers" {
+                ("a") == "a"
+                ("") == "-"
+              }
+            {
+              return match Make(s) {
+                Color.Variants.Empty => "-"
+                _ => s
+              };
+            }
+            """;
+        Assert.Equal(
+            "refused TRULIC2002@13:5: Qualified name 'Color.Variants.Empty' is not defined: the enum 'Gq.Hue.Color' "
+            + "holds no 'Variants' (Write 'Color.Empty'.)",
+            Outcome(EnumLibrary, hidden));
+    }
+
+    private const string Holders = """
+        module Gq.Lib
+
+        /// A status.
+        union Status {
+          Full(N: String)
+          Empty
+        }
+
+        /// The status under a third name.
+        type Variants: Status
+
+        /// A box.
+        union Box<T> {
+          Full(V: T)
+          Empty
+        }
+
+        /// A fault.
+        error Fault {
+          Bad
+          Worse
+        }
+
+        /// Makes a status.
+        pure Make(s: String): Status
+          verify "makes" {
+            ("a") == Status.Full("a")
+            ("") == Status.Empty
+          }
+        {
+          if (s == "") {
+            return Status.Empty;
+          }
+          return Status.Full(s);
+        }
+
+        /// Boxes a text.
+        pure MakeBox(s: String): Box<String>
+          verify "boxes" {
+            ("a") == Box.Full("a")
+            ("") == Box.Empty
+          }
+        {
+          if (s == "") {
+            return Box.Empty;
+          }
+          return Box.Full(s);
+        }
+
+        /// Parses a text.
+        pure Parse(s: String): String
+          rejects Fault
+          check s != "b" rejects Fault.Bad
+          check s != "w" rejects Fault.Worse
+          verify "parses" {
+            ("a") == "a"
+            ("b") rejects Fault.Bad
+            ("w") rejects Fault.Worse
+          }
+        {
+          return s;
+        }
+        """;
+
+    /// <summary>
+    /// A holder over an owner an import list leaves out, over a generic
+    /// union under its module, and over an error in a handling form, matches
+    /// the case; a case with a payload builds through a holder. Each program
+    /// compiles and runs its rows.
+    /// </summary>
+    [Theory]
+    [InlineData("import Gq.Lib as L { Make }", "return match Make(s) {\n    Status.Variants.Full(v) => v\n    Status.Variants.Empty => \"-\"\n  };", "(\"a\") == \"a\"\n    (\"\") == \"-\"", 9)]
+    [InlineData("import Gq.Lib as L { Make }", "return match Make(s) {\n    Status.Variants.Full { N: v } => v\n    Status.Variants.Empty => \"-\"\n  };", "(\"a\") == \"a\"\n    (\"\") == \"-\"", 9)]
+    [InlineData("import Gq.Lib { Parse }", "return match Parse(s) {\n    v => v\n    Fault.Variants.Bad => \"bad\"\n    Fault.Variants.Worse => \"w\"\n  };", "(\"a\") == \"a\"\n    (\"b\") == \"bad\"\n    (\"w\") == \"w\"", 10)]
+    [InlineData("import Gq.Lib as L { MakeBox }", "return match MakeBox(s) {\n    L.Box.Variants.Full(v) => v\n    L.Box.Variants.Empty => \"-\"\n  };", "(\"a\") == \"a\"\n    (\"\") == \"-\"", 9)]
+    [InlineData("import Gq.Lib as L { Fault, Parse }", "return match Parse(s) {\n    v => v\n    L.Fault.Variants.Bad => \"b!\"\n    Fault.Variants.Worse => \"w!\"\n  };", "(\"a\") == \"a\"\n    (\"b\") == \"b!\"\n    (\"w\") == \"w!\"", 10)]
+    [InlineData("import Gq.Lib as L { Status, Make }", "return Get(Status.Variants.Full(s)) + Get(L.Status.Variants.Full(s)) + Get(L.Status.Variants.Full { N: s });", "(\"a\") == \"aaa\"", 10)]
+    public void AHolder_OverEachOwner_MatchesAndBuilds(string import, string body, string rows, int ran)
+    {
+        var get = body.Contains("Get(", StringComparison.Ordinal)
+            ? "/// Reads.\npure Get(st: Status): String\n  verify \"g\" {\n    (Status.Full(\"a\")) == \"a\"\n    (Status.Empty) == \"-\"\n  }\n"
+              + "{\n  return match st {\n    Full(n) => n\n    Empty => \"-\"\n  };\n}\n\n"
+            : "";
+        var app = $"module Gq.App\n\n{import}\n\n{get}/// The host.\npure Host(s: String): String\n  verify \"v\" {{\n    {rows}\n  }}\n{{\n  {body}\n}}\n";
+        Assert.Equal($"run {ran}", Outcome(Holders, app));
+    }
+
+    /// <summary>
+    /// A module qualifier named like a local error reads its own <c>Variants</c>
+    /// type: <c>L.Variants.Empty</c> over a library's <c>type Variants: Status</c>,
+    /// beside a local <c>error L</c>, is a case of the success value in a
+    /// handling form, as <c>Status.Empty</c> is: both owe an arm that binds
+    /// that value (TRULIC2077), and neither is a kind of <c>L</c> (TRULIC2098).
+    /// The same arm with a binding arm fails in the host as <c>Status.Empty</c>
+    /// does (`probes/1374-a-handling-arm-names-a-success-case`).
+    /// </summary>
+    [Fact]
+    public void AHandlingArm_ThroughAModuleQualifierNamedLikeALocalError_IsASuccessCase()
+    {
+        static string Handling(string empty, string full) => $$"""
+            module Gq.App
+
+            import Gq.Lib as L { Status, Make }
+
+            /// A local fault.
+            error L {
+              Bad
+            }
+
+            /// Risky.
+            pure Risky(s: String): Status
+              rejects L
+              check s != "x" rejects L.Bad
+              verify "r" {
+                ("a") == Make("a")
+                ("x") rejects L.Bad
+              }
+            {
+              return Make(s);
+            }
+
+            /// The host.
+            pure Host(s: String): String
+              verify "v" {
+                ("a") == "a"
+                ("") == "-"
+                ("x") == "bad"
+              }
+            {
+              return match Risky(s) {
+                {{empty}} => "-"
+                {{full}} => v
+                L.Bad => "bad"
+              };
+            }
+            """;
+        const string owed = "refused TRULIC2077@30:10: Match on 'Risky(s)' does not cover its success value: add an arm "
+                            + "that binds it (`v => …`) or an unguarded wildcard (_) ()";
+        Assert.Equal(owed, Outcome(Holders, Handling("Status.Empty", "Status.Full(v)")));
+        Assert.Equal(owed, Outcome(Holders, Handling("L.Variants.Empty", "L.Variants.Full(v)")));
+    }
+
+    /// <summary>A transition target <c>L.Variants.Active</c> beside a local
+    /// <c>union L</c> enters the library's state.</summary>
+    [Fact]
+    public void ATransitionTarget_ThroughAModuleQualifierNamedLikeALocalUnion_EntersTheLibrarysState()
+    {
+
+        const string states = """
+            module Gq.TrLib
+
+            /// A state.
+            union Status {
+              Draft
+              Active
+            }
+
+            /// The state under another name.
+            type Variants: Status
+            """;
+        const string transition = """
+            module Gq.App
+
+            import Gq.TrLib as L { Status, Variants }
+
+            /// A local union.
+            union L {
+              Active
+            }
+
+            /// A doc.
+            shape Doc {
+              St: Status
+
+              transitions on St {
+                Go {
+                  Draft => L.Variants.Active
+                }
+
+                verify "g" {
+                  Go(Doc { St: Status.Draft }) is { St: Status.Active }
+                }
+              }
+            }
+            """;
+        Assert.Equal("run 1", Outcome(states, transition));
+    }
+
+    /// <summary>A row of facts <c>[L.Variants.Tick]</c> beside a local <c>union L</c>
+    /// folds through the group of the union the library's <c>Variants</c> renames.</summary>
+    [Fact]
+    public void AFactRow_ThroughAModuleQualifierNamedLikeALocalUnion_FoldsThroughTheLibrarysGroup()
+    {
+
+        const string events = """
+            module Gq.FactLib
+
+            /// An event.
+            union Ev {
+              Tick
+            }
+
+            /// The event under another name.
+            type Variants: Ev
+            """;
+        const string facts = """
+            module Gq.App
+
+            import Gq.FactLib as L { Ev, Variants }
+
+            /// A local union.
+            union L {
+              Tick
+            }
+
+            /// A counter.
+            shape Counter {
+              Ticks: Integer
+              Locals: Integer
+
+              transitions {
+                init { Ticks: 0, Locals: 0 }
+                Ev {
+                  Tick: _ => with { Ticks: Ticks + 1 }
+                }
+                L {
+                  Tick: _ => with { Locals: Locals + 1 }
+                }
+
+                verify "ticks" {
+                  [L.Variants.Tick] is { Ticks: 1, Locals: 0 }
+                }
+              }
+            }
+            """;
+        Assert.Equal("run 1", Outcome(events, facts));
+    }
+
+    /// <summary>
+    /// A module alias named like a local union qualifies
+    /// <c>Status.Variants.Full</c> in a pattern as in a value: it is the
+    /// library's <c>Variants</c>, a case of another union than the subject's
+    /// (TRULIC2098). The local union's own spellings run.
+    /// </summary>
+    [Theory]
+    [InlineData("Status.Variants.Full(v)", "Status.Variants.Empty",
+        "refused TRULIC2098@20:5: Pattern 'Full' is a variant of 'Gq.Lib.Status', not of 'Gq.App.Status' — the declared "
+        + "union of match subject 'st'. The arm can never match; they are different declarations that share a name — the "
+        + "pattern must name a variant of 'Gq.App.Status' or remove it. () | TRULIC2098@21:5: Pattern 'Empty' is a variant "
+        + "of 'Gq.Lib.Status', not of 'Gq.App.Status' — the declared union of match subject 'st'. The arm can never match; "
+        + "they are different declarations that share a name — the pattern must name a variant of 'Gq.App.Status' or "
+        + "remove it. ()")]
+    [InlineData("Status.Full(v)", "Status.Empty", "run 9")]
+    [InlineData("Full(v)", "Empty", "run 9")]
+    public void AModuleAliasNamedLikeALocalUnion_QualifiesItsVariantsType(string full, string empty, string expected)
+    {
+        var app = $$"""
+            module Gq.App
+
+            import Gq.Lib as Status { Variants }
+
+            /// A local status.
+            union Status {
+              Full(N: String)
+              Empty
+            }
+
+            /// The host.
+            pure Host(s: String): String
+              verify "answers" {
+                ("a") == "a"
+                ("") == "-"
+              }
+            {
+              let st = if (s == "") { Status.Empty } else { Status.Full(s) };
+              return match st {
+                {{full}} => v
+                {{empty}} => "-"
+              };
+            }
+            """;
+        Assert.Equal(expected, Outcome(Holders, app));
     }
 
     /// <summary>
@@ -291,9 +717,8 @@ public class VariantsHolderGridTests
     /// compiles and every row passes; else each error with its position,
     /// message and help, the host's error ids, or the rows that did not pass.
     /// </summary>
-    private static string Outcome(string app, string? library)
+    private static string Outcome(params string[] sources)
     {
-        var sources = library is null ? [app] : new[] { library, app };
         var analysis = SemanticAnalyzer.Analyze([.. sources.Select(TrulicParser.Parse)]);
         var errors = analysis.Diagnostics
             .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)

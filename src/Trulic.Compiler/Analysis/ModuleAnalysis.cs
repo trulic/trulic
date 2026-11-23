@@ -2513,26 +2513,60 @@ internal sealed class ModuleAnalysis
         && VariantDomainOf(owner, VariantInjectionScope())?.Declares(parts[^1]) == true;
 
     /// <summary>
-    /// The enum whose member a dotted spelling reads through a <c>Variants</c>
-    /// holder: <c>Color.Variants.Red</c> where <c>Color</c> declares
-    /// <c>Red</c>, also under a module prefix or through an alias of the enum.
-    /// An enum holds no <c>Variants</c> (§3.5.2), so the spelling names
-    /// nothing. Null where it names a case as written
-    /// (<see cref="NamesCaseAsWritten"/>), where the enum declares a member
-    /// <c>Variants</c> (the path is then a member path on that value), and
-    /// where the enum lacks the member, which the case rules judge.
+    /// Whether the owner segment of a dotted case spelling is followed by the
+    /// <c>Variants</c> holder of its union: the segment before the case is
+    /// written <c>Variants</c>, the path names no case as written
+    /// (<see cref="NamesCaseAsWritten"/>), and the owner before it is no enum
+    /// that declares the case: an enum holds no <c>Variants</c> (§3.5.2).
     /// </summary>
-    public BoundType? EnumReadThroughAHolder(IReadOnlyList<string> parts)
+    public bool ReadsTheHolder(IReadOnlyList<string> parts) =>
+        parts.Count >= 2
+        && string.Equals(parts[^2], "Variants", StringComparison.Ordinal)
+        && !NamesCaseAsWritten(parts)
+        && (parts.Count < 3
+            || HolderOwner(parts, parts.Count - 2, subject: null) is not { IsEnum: true } owner
+            || !owner.Declares(parts[^1]));
+
+    /// <summary>
+    /// Where a dotted spelling reads an enum member through a <c>Variants</c>
+    /// holder: the first <c>Owner.Variants.Member</c> in it whose owner is an
+    /// enum declaring the member (<c>Color.Variants.Red</c>, also followed by
+    /// a member such as <c>.Text</c>, under a module prefix, or through an
+    /// alias of the enum). An enum holds no <c>Variants</c> (§3.5.2). Where
+    /// the owner binds nothing here and has no prefix, the enum is the
+    /// <paramref name="subject"/> a pattern matches, when its name agrees, as
+    /// <see cref="PatternQualifierNames"/> reads such an owner. Null where the
+    /// spelling names a case as written (<see cref="NamesCaseAsWritten"/>) or
+    /// the enum lacks the member, which the case rules judge.
+    /// </summary>
+    internal EnumHolder? EnumReadThroughAHolder(IReadOnlyList<string> parts, BoundType? subject = null)
     {
-        if (parts.Count < 3 || !string.Equals(parts[^2], "Variants", StringComparison.Ordinal)
-            || NamesCaseAsWritten(parts))
-            return null;
-        var prefix = parts.Count > 3 ? string.Join(".", parts.Take(parts.Count - 3)) : null;
-        return BindQualifier(prefix, TypeRef.Simple(parts[^3])) is { } owner
-               && VariantDomainOf(owner, VariantInjectionScope()) is { IsEnum: true } domain
-               && !domain.Declares("Variants")
-               && domain.Declares(parts[^1])
-            ? owner
+        for (var index = 1; index + 1 < parts.Count; index++)
+        {
+            if (!string.Equals(parts[index], "Variants", StringComparison.Ordinal)
+                || NamesCaseAsWritten([.. parts.Take(index + 2)]))
+                continue;
+            if (HolderOwner(parts, index, subject) is { IsEnum: true } domain && domain.Declares(parts[index + 1]))
+                return new EnumHolder(domain, index, domain.Declares("Variants"));
+        }
+        return null;
+    }
+
+    /// <summary>The domain of the owner segment before the holder at
+    /// <paramref name="holder"/>, bound as <see cref="BindPatternQualifier"/>
+    /// binds an owner; an owner with no prefix that binds nothing here is the
+    /// <paramref name="subject"/>'s when the names agree.</summary>
+    private VariantDomain? HolderOwner(IReadOnlyList<string> parts, int holder, BoundType? subject)
+    {
+        var owner = parts[holder - 1];
+        var prefix = holder > 1 ? string.Join(".", parts.Take(holder - 1)) : null;
+        if (BindQualifier(prefix, TypeRef.Simple(owner)) is { } bound)
+            return VariantDomainOf(bound, VariantInjectionScope());
+        return prefix is null && subject is not null
+               && VariantDomainOf(subject, VariantInjectionScope()) is { } domain
+               && (string.Equals(domain.Name, owner, StringComparison.Ordinal)
+                   || string.Equals(subject.Type.Name, owner, StringComparison.Ordinal))
+            ? domain
             : null;
     }
 
@@ -3814,3 +3848,9 @@ internal sealed class ModuleAnalysis
         return result;
     }
 }
+
+/// <summary>An enum member read through a <c>Variants</c> holder
+/// (<see cref="ModuleAnalysis.EnumReadThroughAHolder"/>): the enum, the index
+/// of the <c>Variants</c> segment, and whether the enum declares a member
+/// named <c>Variants</c>, so that the segment is that member, a value.</summary>
+internal readonly record struct EnumHolder(VariantDomain Enum, int Holder, bool MemberNamedVariants);

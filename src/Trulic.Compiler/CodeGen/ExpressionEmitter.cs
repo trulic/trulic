@@ -6558,7 +6558,7 @@ public static partial class ExpressionEmitter
             return $"{{ IsError: false, Value: {BinderPattern(binding, CommonEmitter.EscapeCSharpIdentifier(binding.Name))} }}";
         // A call of several owners returns a union that wraps each owner's
         // value in its Kind (#751).
-        if (!Analysis.RejectionSites.IsValueArm(handling, pattern))
+        if (!Analysis.RejectionSites.IsValueArm(handling, pattern, _typeAnalysis))
             return handling.Owners is null
                 ? $"{{ IsError: true, Error: {EmitPattern(pattern)} }}"
                 : $"{{ IsError: true, Error: {{ Kind: {EmitPattern(pattern)} }} }}";

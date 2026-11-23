@@ -1,0 +1,62 @@
+module Gq.Lib
+
+/// A status.
+union Status {
+  Full(N: String)
+  Empty
+}
+
+/// The status under a third name.
+type Variants: Status
+
+/// A box.
+union Box<T> {
+  Full(V: T)
+  Empty
+}
+
+/// A fault.
+error Fault {
+  Bad
+  Worse
+}
+
+/// Makes a status.
+pure Make(s: String): Status
+  verify "makes" {
+    ("a") == Status.Full("a")
+    ("") == Status.Empty
+  }
+{
+  if (s == "") {
+    return Status.Empty;
+  }
+  return Status.Full(s);
+}
+
+/// Boxes a text.
+pure MakeBox(s: String): Box<String>
+  verify "boxes" {
+    ("a") == Box.Full("a")
+    ("") == Box.Empty
+  }
+{
+  if (s == "") {
+    return Box.Empty;
+  }
+  return Box.Full(s);
+}
+
+/// Parses a text.
+pure Parse(s: String): String
+  rejects Fault
+  check s != "b" rejects Fault.Bad
+  check s != "w" rejects Fault.Worse
+  verify "parses" {
+    ("a") == "other"
+    ("b") rejects Fault.Bad
+    ("w") rejects Fault.Worse
+  }
+{
+  return s;
+}
