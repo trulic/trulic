@@ -83,6 +83,7 @@ public class FrameworkEmissionQualificationTests
         new("WireFormWriter.cs", "Body", "List", 1),
         new("WireFormWriter.cs", "KeyText", "Boolean", 1),
         new("WireFormWriter.cs", "KeyText", "Decimal", 1),
+        new("WireFormWriter.cs", "ReadingOf", "List", 1),
         new("WireFormWriter.cs", "ScalarTexts", "String", 1),
         new("WireFormWriter.cs", "Write", "Boolean", 1),
         new("WireFormWriter.cs", "Write", "Decimal", 1),

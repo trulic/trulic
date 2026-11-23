@@ -380,14 +380,20 @@ public class EmittedCodeExecutionTests
         var assembly = LoadAssembly("module Test.Options\nshape Box<T> { Amount: T }");
         var support = assembly.GetType("Test.Options.__TrulicParseSupport")!;
         var exactOptions = support.GetMethod("ExactOptions", BindingFlags.NonPublic | BindingFlags.Static)!;
+        // Options the host can no longer change are derived once and kept, so
+        // their metadata is built once, whatever else the process holds.
         var resolver = new CountingResolver();
-        var source = new System.Text.Json.JsonSerializerOptions { TypeInfoResolver = resolver };
+        var host = new System.Text.Json.JsonSerializerOptions { TypeInfoResolver = resolver };
+        host.MakeReadOnly();
+        var kept = (System.Text.Json.JsonSerializerOptions)exactOptions.Invoke(null, [host])!;
         for (var i = 0; i < 3; i++)
         {
-            var options = (System.Text.Json.JsonSerializerOptions)exactOptions.Invoke(null, [source])!;
+            var options = (System.Text.Json.JsonSerializerOptions)exactOptions.Invoke(null, [host])!;
+            Assert.Same(kept, options);
             Assert.Equal("{\"Name\":\"test\"}", System.Text.Json.JsonSerializer.Serialize(new MetadataValue("test"), options));
         }
         Assert.Equal(1, resolver.Counts[typeof(MetadataValue)]);
+        var source = new System.Text.Json.JsonSerializerOptions { TypeInfoResolver = new CountingResolver() };
         source.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase;
         var changed = (System.Text.Json.JsonSerializerOptions)exactOptions.Invoke(null, [source])!;
         Assert.Equal("{\"name\":\"test\"}", System.Text.Json.JsonSerializer.Serialize(new MetadataValue("test"), changed));
