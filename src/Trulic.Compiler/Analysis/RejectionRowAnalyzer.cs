@@ -262,9 +262,11 @@ public static class RejectionRowAnalyzer
     {
         var member = target.Member!;
         var owner = target.Domain!.Name;
-        // An alias's or a record's rejection carries no payload at all: braces
-        // on it are TRULIC2172 (TypeChecker), not a field it lacks.
-        if (target.Domain.IsAliasRejection)
+        // An alias's or a record's rejection the row's channels carry is the
+        // head RejectionHeads.OwnedRejectionAt resolves, and braces on it are
+        // TRULIC2172 (TypeChecker), not a field it lacks. One outside the
+        // channels keeps its field rule.
+        if (target.Kind == RejectionTargetKind.Resolved && target.Domain.IsAliasRejection)
             yield break;
 
         foreach (var diagnostic in NamedPayloadDiagnostics(target, owner, member, slots))

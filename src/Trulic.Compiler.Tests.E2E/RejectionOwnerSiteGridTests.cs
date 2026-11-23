@@ -692,6 +692,10 @@ public sealed class RejectionOwnerSiteGridTests : IDisposable
     [InlineData("function check", "L.Code.Worse { Foo: 1 }", "private")]
     [InlineData("function check", "Code.Worse { Foo: 1 }", "private")]
     [InlineData("record check", "L.Code.Worse { Foo: 1 }", "private")]
+    [InlineData("clause-free reject", "Worse { Foo: 1 }", "")]
+    [InlineData("clause-free reject", "Code.Worse { Foo: 1 }", "")]
+    [InlineData("row outside the clause", "Code.Worse { Foo: 1 }", "")]
+    [InlineData("alias row", "Big {}", "")]
     public void ABracedHead_OnAFieldlessOwnedRejection_IsRefused(string site, string head, string beside)
     {
         var clause = "  rejects Code.Worse\n  check n != 7 rejects Code.Worse\n";
@@ -701,6 +705,12 @@ public sealed class RejectionOwnerSiteGridTests : IDisposable
             "function check under a clause" => $"pure Pick(n: Integer): Integer\n  rejects Code.Worse\n  check n != 7 rejects {head}\n  verify \"p\" {{\n    (1) == 1\n    (7) rejects Code.Worse\n  }}\n{{\n  return n;\n}}\n",
             "reject" => $"pure Pick(n: Integer): Integer\n  rejects Code.Worse\n  verify \"p\" {{\n    (1) == 1\n    (7) rejects Code.Worse\n  }}\n{{\n  if (n == 7) {{\n    reject {head};\n  }}\n  return n;\n}}\n",
             "verify row" => $"pure Pick(n: Integer): Integer\n{clause}  verify \"p\" {{\n    (1) == 1\n    (7) rejects {head}\n  }}\n{{\n  return n;\n}}\n",
+            "clause-free reject" => $"pure Pick(n: Integer): Integer\n  verify \"p\" {{\n    (1) == 1\n  }}\n{{\n  if (n == 7) {{\n    reject {head};\n  }}\n  return n;\n}}\n",
+            // A row outside the clause keeps its field rule (TRULIC2070).
+            "row outside the clause" => $"error Fault {{\n  Bad\n}}\n\npure Pick(n: Integer): Integer\n  rejects Fault.Bad\n  check n != 7 rejects Fault.Bad\n"
+                + $"  verify \"p\" {{\n    (1) == 1\n    (7) rejects Fault.Bad\n    (7) rejects {head}\n  }}\n{{\n  return n;\n}}\n",
+            // An alias's row is TRULIC2004's, which refuses any payload on it.
+            "alias row" => $"type Small: Integer\n  check value < 50 rejects Big\n  verify \"s\" {{\n    (1) == 1\n    (60) rejects {head}\n  }}\n",
             "record check" => $"shape Box {{\n  N: Integer\n  check N >= 0 rejects {head}\n}}\n",
             "alias check" => $"type Small: Integer\n  check value < 50 rejects {head}\n  verify \"s\" {{\n    (1) == 1\n  }}\n",
             _ => $"union Ev {{\n  Hit\n}}\n\nshape Box {{\n  N: Integer\n\n  transitions {{\n    init {{ N: 0 }}\n\n    Ev {{\n      Hit: _ => with {{ N: N + 1 }}\n        check N < 1 rejects {head}\n    }}\n  }}\n}}\n",
@@ -725,9 +735,12 @@ public sealed class RejectionOwnerSiteGridTests : IDisposable
             .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column}")
             .ToList();
 
-        var at = site == "reject" ? Position(source, $"reject {head};", "reject ".Length) : Position(source, $"rejects {head}", "rejects ".Length);
+        var at = site.EndsWith("reject", StringComparison.Ordinal) ? Position(source, $"reject {head};", "reject ".Length)
+            : site == "row outside the clause" ? Position(source, "Foo: 1", 0)
+            : Position(source, $"rejects {head}", "rejects ".Length);
         var expected = beside == "private" ? DiagnosticCodes.PrivateDeclarationImported
-            : site == "fact check" ? DiagnosticCodes.TypeMismatch
+            : site is "fact check" or "alias row" ? DiagnosticCodes.TypeMismatch
+            : site == "row outside the clause" ? DiagnosticCodes.InvalidVariantConstructionField
             : DiagnosticCodes.RejectionMessageAsPayload;
         Assert.Equal([$"{expected} {at}"], errors);
         if (expected == DiagnosticCodes.RejectionMessageAsPayload)
