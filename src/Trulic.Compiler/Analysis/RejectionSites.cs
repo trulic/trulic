@@ -478,7 +478,12 @@ internal static class RejectionSites
     {
         var names = analysis?.BindPatternQualifier(matched) is { } bound
             ? new[] { bound, analysis.ResolveBaseType(bound)?.Base }
-                .Select(type => (type?.Identity as BoundTypeIdentity.Declared)?.Name)
+                .Select(type => type?.Identity switch
+                {
+                    BoundTypeIdentity.Declared declared => declared.Name,
+                    BoundTypeIdentity.BuiltIn builtIn => builtIn.Name,
+                    _ => null,
+                })
                 .OfType<string>()
                 .ToList()
             : Binding.ExpressionTypes.PatternUnionOwner(matched, analysis) is { } owner ? [owner] : [];
