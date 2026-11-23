@@ -1,6 +1,6 @@
 # Mutation cache-key cost investigation (#1474)
 
-At `eab84aefa`, in-process key construction took about 60% of a cold root-system `trulic compile` build (`170.17 s` median key time out of `274.47 s` median wall time). After #1476 (`a1c9ae23d`) added `LogicHasher.BaselineHashState` and parallelized the lookup loop, the `main` lookup phase dropped from `170.17 s` to `7–15 s`, and a seeded graph walk adds no measurable end-to-end gain. We close #1474 without a production change and keep the smoke-gated microbenchmark.
+At `eab84aefa`, in-process key construction took about 60% of a cold root-system `trulic compile` build (`170.17 s` median key time out of `274.47 s` median wall time). After #1476 (`a1c9ae23d`) added `LogicHasher.BaselineHashState` and parallelized the lookup loop, key cost dropped from `170.17 s` median in-process key time to a `7–15 s` lookup phase, and a seeded graph walk adds no measurable end-to-end gain. We close #1474 without a production change and keep the smoke-gated microbenchmark.
 
 ## Question
 
@@ -27,7 +27,7 @@ After `origin/main` moved to `a1c9ae23d61cd411f9e24edc9ac60ab5377a392f` (#1476),
 
 - **Synthetic (4 states)**: Small cross-module fixture checking cache-key movement and hit counts across `cold`, `body-helper` (cross-module helper edit), `spec-helper` (verify-only helper edit), and `expectation` (verify row edit).
 - **Real (7 modules)**: Seven `.trulic` files, 130 variants, 122 pending/keyed (100 non-null keys), 589 rows. The `row` phase edits one verify row (12 variants, 120 rows).
-- **Root system**: Repository root system (43 `.trulic` files plus 2 `.impl.cs`), 976 variants, 924 pending, 904 keyed (878 non-null keys, 26 null type-alias keys, 20 in unkeyed host-code scopes), 4,409 rows. The `row` phase edits one verify row in `VerificationPolicy.trulic` (`== 10` to `== 5 + 5`; 13 variants, 208 rows).
+- **Root system**: Repository root system (43 `.trulic` files plus 2 `.impl.cs`), 976 variants, 924 pending (904 keyed: 878 non-null keys, 26 null type-alias keys; 20 in unkeyed host-code scopes), 4,409 rows. The `row` phase edits one verify row in `VerificationPolicy.trulic` (`== 10` to `== 5 + 5`; 13 variants, 208 rows).
 
 ## Host conditions
 
@@ -52,13 +52,13 @@ In root replay, 13 of 878 non-null keys missed in every mode (`865/878` hits). A
 | `real` | `requested` | `-1.51 s` (`16.27 -> 19.10 s`) | `4.19 -> 3.41 s` (`-7.6%`) | `-1.11 s` | `24.44 s` | 30.1%–99.3% | `no_repeatable_gain` |
 | `real` | `shared` | `-3.99 s` (`104.63 -> 108.62 s`) | `4.34 -> 4.72 s` | `-0.28 s` | `26.06 s` | 26.6%–100.0% | `no_repeatable_gain` |
 
-During `root`/`requested` cold runs, the measured CLI process itself (`cpu / (wall × 20)`) accounted for `22.5–28.8` percentage points of total CPU, leaving about `4–6%` other-host load. By contrast, `root`/`shared` and `real` runs experienced heavy concurrent contention.
+During `root`/`requested` cold runs, the measured CLI process itself (`cpu / (wall × 20)`) accounted for `22.5–28.8` percentage points of total CPU, leaving about `4–6%` other-host load. By contrast, `root`/`shared` and most `real` runs experienced heavy concurrent contention.
 
 Per-pair wall savings on `root` cold (`requested` vs `current`): `+96.07, +96.64, +83.62, +91.85, +83.04 s` (5/5 positive). Root row (`requested`) was 5/5 positive (`+10.12, +4.55, +10.29, +0.81, +2.66 s`), missing the `4.61 s` warm-control floor by `0.06 s`, while key time fell `2.27 -> 1.24 s`. Root replay wall times were `255.87 s` (`current`), `251.70 s` (`shared`), and `163.53 s` (`requested`).
 
 On `real` cold (`requested` vs `current`), all five pairs had negative wall savings (`-1.51, -0.75, -1.50, -3.35, -31.54 s`), staying inside the `24.44 s` warm-control floor (no regression under R6). In-process key time fell in four of five pairs (`+1.83, +0.32, +0.14, -0.29, +2.96 s`), showing that the negative wall sign came from host variance outside the key path.
 
-`shared` produced no repeatable gain on either corpus under heavy contention (41.3%–100.0% total host CPU) and was dropped.
+`shared` produced no repeatable gain on either corpus under mostly heavy contention (`root` 41.3%–93.6%, `real` 26.6%–100.0% total host CPU) and was dropped.
 
 ### Microbenchmarks at `eab84aefa`
 
@@ -73,7 +73,7 @@ PR #1476 (`a1c9ae23d`) introduced `LogicHasher.BaselineHashState` and paralleliz
 
 To test whether a seeded graph walk still helps on top of #1476, we ported the seeded walk onto `BaselineHashState` (`research/mutation-cache-key-post-1476` at `f04447580`) and ran three alternating cold pairs and three alternating warm control pairs on the root system on the same shared Windows 11 host (host load was not measured; the load probe recorded `0` on every row):
 
-- **Equivalence (`check-cold`)**: The check ran inside `MutationOutcomeCache.Key` and verified identical keys between `lazy` and `main` across all **904 keyed variants** (976 total, 924 pending, 20 in unkeyed host-code scopes; 878 non-null + 26 null keys). Because `check` computes both keys per variant, its lookup phase took `16 s` (wall `262.8 s`). Every run emitted byte-identical `.trulic/mutation-results.json` (`906,705` bytes).
+- **Equivalence (`check-cold`)**: The check ran inside `MutationOutcomeCache.Key` and verified identical keys between `lazy` and `main` across all **904 keyed variants** (976 total, 924 pending, 20 in unkeyed host-code scopes; 878 non-null + 26 null keys; the keyed count comes from the `eab84aefa` instrumentation, and the post-#1476 run logs the same 976/924 totals). Because `check` computes both keys per variant, its lookup phase took `16 s` (wall `262.8 s`). Every run emitted byte-identical `.trulic/mutation-results.json` (`906,705` bytes).
 - **Cold root pairs (`main` vs `lazy`, alternating order)**:
 
 | Pair | Order | `main` wall | `lazy` wall | Saving (`main - lazy`) | `main` phases (`prep / lookup / compile / run`) | `lazy` phases (`prep / lookup / compile / run`) |
