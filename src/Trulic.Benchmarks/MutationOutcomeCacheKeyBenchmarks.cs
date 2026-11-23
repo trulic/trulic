@@ -10,13 +10,15 @@ using TrulicDiagnosticSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
 namespace Trulic.Benchmarks;
 
 /// <summary>
-/// Measures both shipped <see cref="MutationOutcomeCache.Key"/> overloads —
-/// full recomputation over a substituted module list and incremental hashing
-/// through <see cref="LogicHasher.BaselineHashState"/> — with variants and
-/// selected rows prepared outside the timed methods. Covers a small dependency
-/// set inside a multi-module system, several row subjects sharing a large
-/// cross-module dependency graph, and wide fan-in (64 row subjects over 600
-/// reached declarations).
+/// Measures <see cref="MutationOutcomeCache.Key"/> with variants and selected
+/// rows prepared outside the timed methods. The <c>_Baseline</c> methods time
+/// the production path (<see cref="LogicHasher.BaselineHashState"/>, used by
+/// <see cref="MutationRunner"/>); the <c>_Full</c> methods time
+/// <c>Key(IReadOnlyList&lt;ModuleDecl&gt;, ...)</c> as a reference path (no
+/// production caller at <c>a1c9ae23d</c>) and serve the full-vs-baseline
+/// equality check in setup. Covers a small dependency set inside a multi-module
+/// system, several row subjects sharing a large cross-module dependency graph,
+/// and wide fan-in (64 row subjects over 600 reached declarations).
 /// </summary>
 [MemoryDiagnoser]
 [ShortRunJob]
