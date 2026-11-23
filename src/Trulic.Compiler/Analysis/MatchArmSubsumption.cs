@@ -303,7 +303,7 @@ internal static class MatchArmSubsumption
         // `Alpha.Lib.Ev.Payload`, must name the subject's union declaration;
         // the binder answers that for every spelling, through any alias the
         // qualifier spells.
-        var variantName = ExpressionTypes.PatternUnionOwner(pattern) is null
+        var variantName = ExpressionTypes.PatternUnionOwner(pattern, analysis) is null
             ? head is IdentifierExpr { Name: var bare } && !bare.Contains('.') ? bare : null
             : analysis.PatternQualifierNames(pattern, unionName, unionModule)
                 ? head switch

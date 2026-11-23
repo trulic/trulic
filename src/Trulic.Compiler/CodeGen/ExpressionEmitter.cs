@@ -3610,7 +3610,7 @@ public static partial class ExpressionEmitter
             // type, never a value, so it is always spelled by the union.
             || qualified.Parts[^2] != "Variants"
                && _variantOwnerCSharpNames.TryGetValue(
-                   Analysis.Binding.ExpressionTypes.QualifiedOwner(qualified.Parts) ?? qualified.Parts[0], out var visible)
+                   Analysis.Binding.ExpressionTypes.QualifiedOwner(qualified.Parts, analysis) ?? qualified.Parts[0], out var visible)
                && string.Equals(visible, CommonEmitter.ResolveEmissionTypeName(module, domain.Name), StringComparison.Ordinal))
             return null;
         var spelled = owner.TypeArguments.Count > 0
@@ -6970,7 +6970,7 @@ public static partial class ExpressionEmitter
         // guessed. `Analysis.Binding.ExpressionTypes.PatternUnionOwner` is the
         // binder's own reader for that shape; reusing it means one place decides
         // what a qualified pattern owner is.
-        var owner = Analysis.Binding.ExpressionTypes.PatternUnionOwner(call.Target);
+        var owner = Analysis.Binding.ExpressionTypes.PatternUnionOwner(call.Target, _typeAnalysis);
         var variant = owner is not null
             ? ResolveVariantFactory($"{owner}.{simpleName}")
             // Unqualified: the subject's union was not resolvable (an extern or

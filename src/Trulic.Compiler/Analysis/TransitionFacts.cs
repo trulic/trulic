@@ -104,7 +104,8 @@ internal static class TransitionFacts
     {
         if (transitions.Handles.Count == 1)
             return transitions.Handles[0];
-        var owner = sequence.Elements.Count > 0 ? Binding.ExpressionTypes.PatternUnionOwner(sequence.Elements[0]) : null;
+        // Read by union name: no union is named `Variants` (TRULIC2169).
+        var owner = sequence.Elements.Count > 0 ? Binding.ExpressionTypes.PatternUnionOwner(sequence.Elements[0], analysis: null) : null;
         var named = owner is null
             ? null
             : transitions.Handles.FirstOrDefault(group => string.Equals(group.Union.Name, owner, StringComparison.Ordinal));

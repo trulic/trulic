@@ -2048,7 +2048,7 @@ public static class NumericNarrowingAnalyzer
             return null;
         if (call.Target is not QualifiedIdentifierExpr qualified || qualified.Parts.Count < 2)
             return null;
-        if (ExpressionTypes.PatternOwnerSpelling(call.Target) is not { } owner)
+        if (ExpressionTypes.PatternOwnerSpelling(call.Target, analysis) is not { } owner)
             return null;
 
         // The SCOPE condition, asked here for the same reason the pattern door

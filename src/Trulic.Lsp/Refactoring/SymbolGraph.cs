@@ -1822,7 +1822,7 @@ internal sealed class DocumentSymbolWalker
             || ErrorVariantKey(errors, variant) is not { } variantKey)
             return false;
         var head = pattern is CallExpr call ? call.Target : pattern;
-        var owner = ExpressionTypes.PatternUnionOwner(pattern);
+        var owner = ExpressionTypes.PatternUnionOwner(pattern, _analysis);
         if (owner is not null && !_analysis.HandlingQualifierNames(pattern, errors.Name, module))
             return false;
 

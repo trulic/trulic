@@ -166,6 +166,15 @@ still builds, matches and compares the library's `Fig`. A local `Fig` beside an
 import that makes the library's `Fig` visible bare is `TRULIC2003` at the import
 (`QualifiedCaseNamesakeGridTests`).
 
+A case may be written through the `Variants` holder of its union:
+`Status.Variants.Full(n)`, `L.Status.Variants.Full(n)` and
+`LStatus.Variants.Empty` build and match as `Status.Full(n)`,
+`L.Status.Full(n)` and `LStatus.Empty` do. The path is read as written first,
+and the holder is dropped only where that names no case, so a type named
+`Variants` keeps its own reading: over a library's `type Variants: Status`,
+`L.Variants.Full(v) =>` matches that alias's case. An enum holds no `Variants`
+(§3.5.2) (`VariantsHolderGridTests`).
+
 A rejection owner is the one exception. In a function's `rejects` clause, a
 `check … rejects`, a `reject`, an `otherwise rejects`, a fact's check and a
 `rejects` row, an owner's qualifier reaches only the names its import brings
@@ -2694,6 +2703,10 @@ enum Channel {
   `Channel.Web {}`, is `TRULIC2138`; the value is written `Channel.Web`.
 - **Not self-named.** A member with the enum's own name is `TRULIC2061`, as a
   union variant named after its union is.
+- **No `Variants` holder.** A member written through one, `Channel.Variants.Web`,
+  is `TRULIC2002`; write `Channel.Web`. A member may be named `Variants`: it is
+  then a value, and `Channel.Variants.Web` reads a member `Web` of that value,
+  which it does not carry (`TRULIC2123`).
 - **Not orderable.** `<` and `>` over enum values are refused as they are over
   unions; compare with `==` or `match`.
 - **Not a transition subject.** A `transitions on Field` block (§3.6.1) still

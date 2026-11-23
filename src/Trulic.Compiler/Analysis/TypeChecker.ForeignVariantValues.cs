@@ -823,7 +823,7 @@ public sealed partial class TypeChecker
         // Union-qualified named-record variant construction. The owner comes
         // from the same extractor the pattern twin uses, so both spellings
         // (`Union.Variant`, `Union.Variants.Variant`) resolve identically.
-        var ownerName = ExpressionTypes.PatternOwnerSpelling(construct);
+        var ownerName = ExpressionTypes.PatternOwnerSpelling(construct, analysis);
         var variantName = MatchArmSubsumption.VariantName(construct);
         if (ownerName is null || variantName is null)
             return;
@@ -919,7 +919,7 @@ public sealed partial class TypeChecker
         // root segment is an in-scope binding is a VALUE path (a member call on
         // a local), not a variant reference — decline before attributing an
         // owner.
-        var ownerName = ExpressionTypes.PatternOwnerSpelling(call);
+        var ownerName = ExpressionTypes.PatternOwnerSpelling(call, analysis);
         var variantName = MatchArmSubsumption.VariantName(call);
         if (ownerName is null || variantName is null || RootIsInScope(call.Target, scope))
             return;
@@ -1165,7 +1165,7 @@ public sealed partial class TypeChecker
         var variantName = MatchArmSubsumption.VariantName(value);
         // A bare name has no owner extractable (PatternUnionOwner yields null),
         // so unqualified values decline here — positively determined only.
-        var ownerName = ExpressionTypes.PatternOwnerSpelling(value);
+        var ownerName = ExpressionTypes.PatternOwnerSpelling(value, _activeAnalysis);
         if (variantName is null || ownerName is null)
             return;
         // A dotted path rooted at an in-scope binding (`d.S`) — or at a name

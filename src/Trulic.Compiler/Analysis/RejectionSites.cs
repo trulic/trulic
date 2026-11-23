@@ -470,9 +470,10 @@ internal static class RejectionSites
     /// call of several owners any one of them (#751), so
     /// <c>MathError.DivideByZero</c> over an alias whose checks name
     /// <c>MathError</c> is a kind the call never rejects with, not a case of
-    /// the success value.</summary>
+    /// the success value. Read by name: no error owner is named
+    /// <c>Variants</c> (TRULIC2169).</summary>
     private static bool QualifiedByTheErrors(RejectionHandling handling, AstNode matched) =>
-        Binding.ExpressionTypes.PatternUnionOwner(matched) is { } owner
+        Binding.ExpressionTypes.PatternUnionOwner(matched, analysis: null) is { } owner
         && (NamesOwner(handling, owner)
             || handling.Owners is { } owners && owners.Any(o => NamesOwner(o, owner)));
 

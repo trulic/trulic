@@ -602,7 +602,8 @@ public static class TransitionAnalyzer
             if (!allVariants.Contains(variantName))
                 return;
 
-            var qualifier = Binding.ExpressionTypes.PatternUnionOwner(target);
+            // Read by union name: no union is named `Variants` (TRULIC2169).
+            var qualifier = Binding.ExpressionTypes.PatternUnionOwner(target, analysis: null);
             if (qualifier is null)
                 return;
             var owner = DeclaredDomain(qualifier, symbols);

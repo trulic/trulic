@@ -432,9 +432,7 @@ public class QualifiedCaseNamesakeGridTests
     }
 
     /// <summary>A generic union's alias named <c>Variants</c> is a pattern's
-    /// two-part owner, not a holder: the match emits. The host still refuses
-    /// an arm over a type named <c>Variants</c> (CS0426, as on the base; plan
-    /// item BT), which this cell pins until that is fixed.</summary>
+    /// two-part owner, not a holder: the match emits, compiles and runs.</summary>
     [Fact]
     public void AnAliasNamedVariants_OwnsATwoPartPattern()
     {
@@ -463,7 +461,7 @@ public class QualifiedCaseNamesakeGridTests
               };
             }
             """;
-        Assert.Equal("host CS0426", Outcome(app));
+        Assert.Equal("run 10", Outcome(app));
     }
 
     /// <summary>A record literal whose two-part owner is an undeclared

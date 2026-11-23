@@ -116,6 +116,7 @@ public static class UndefinedReferenceAnalyzer
         RefuseTwoReadingsInClaims(module, analysis, context);
         RefuseVariantAndWrapperMember(module, analysis, context);
         RefuseTwoExampleRoots(module, analysis, context);
+        RefuseEnumHolders(module, analysis, context);
 
         // Lowered rows and metadata have their own scope, not the enclosing
         // function's parameters or the module's unrelated value bindings.
@@ -411,6 +412,43 @@ public static class UndefinedReferenceAnalyzer
                     + $"{Series(described.ToList(), ", and ")}. Rename {Series(renames.ToList(), " or ")}.",
                 DiagnosticSeverity.Error,
                 path.Location));
+        }
+    }
+
+    /// <summary>
+    /// TRULIC2002 for an enum member written through a <c>Variants</c>
+    /// holder, <c>Color.Variants.Red</c>: an enum holds no <c>Variants</c>
+    /// (<see cref="ModuleAnalysis.EnumReadThroughAHolder"/>). Read in every
+    /// root, in a value, a <c>match</c> arm and a <c>table</c> row, as
+    /// <see cref="RefuseTwoExampleRoots"/> reads them.
+    /// </summary>
+    private static void RefuseEnumHolders(ModuleDecl module, ModuleAnalysis analysis, Context context)
+    {
+        var reported = new HashSet<SourceLocation>();
+        foreach (var root in Binding.ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
+        foreach (var site in Binding.BoundSites.Collect(
+                     root, analysis, static node => node is QualifiedIdentifierExpr { Parts.Count: >= 3 }
+                         or MatchExpr))
+        foreach (var path in site.Node is QualifiedIdentifierExpr qualified
+                     ? Enumerable.Repeat(qualified, 1)
+                     : AstWalk.PatternChildren(site.Node).SelectMany(QualifiedNamesIn))
+        {
+            if (site.Binders.Contains(path.Parts[0])
+                || analysis.EnumReadThroughAHolder(path.Parts) is not { } owner
+                || analysis.VariantDomainOf(owner, analysis.VariantInjectionScope()) is not { } domain
+                || !reported.Add(path.Location))
+                continue;
+            var written = string.Join(".", path.Parts);
+            var remedy = string.Join(".", path.Parts.Take(path.Parts.Count - 2).Append(path.Parts[^1]));
+            var named = domain.DeclaringModule is { } declaring ? $"{declaring}.{domain.Name}" : domain.Name;
+            context.Diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.UndefinedSymbol,
+                $"Qualified name '{written}' is not defined: the enum '{named}' holds no 'Variants'",
+                DiagnosticSeverity.Error,
+                path.Location)
+            {
+                Help = $"Write '{remedy}'.",
+            });
         }
     }
 

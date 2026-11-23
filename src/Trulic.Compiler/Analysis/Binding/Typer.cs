@@ -4819,14 +4819,20 @@ internal sealed partial class Typer
             : symbol;
 
     /// <summary>The owner-qualified spelling <c>Owner.Variants.Variant</c>
-    /// the name rewrite writes: the variant of <c>Owner</c>.</summary>
+    /// the name rewrite writes: the variant of <c>Owner</c>. A spelling that
+    /// names a case as written (<see cref="ModuleAnalysis.NamesCaseAsWritten"/>)
+    /// keeps that reading, and an enum holds no <c>Variants</c>.</summary>
     private Symbol.Variant? OwnerQualifiedVariant(IReadOnlyList<string> parts, BoundType? slot)
     {
-        if (parts.Count < 3 || !string.Equals(parts[^2], "Variants", StringComparison.Ordinal))
+        if (parts.Count < 3 || !string.Equals(parts[^2], "Variants", StringComparison.Ordinal)
+            || _analysis.NamesCaseAsWritten(parts))
             return null;
         IReadOnlyList<string> spelled = [.. parts.Take(parts.Count - 2), parts[^1]];
-        return SlotVariant(spelled, slot)
-            ?? ResolvePath(spelled, ImmutableDictionary<string, Symbol>.Empty, null) as Symbol.Variant;
+        return (SlotVariant(spelled, slot)
+                ?? ResolvePath(spelled, ImmutableDictionary<string, Symbol>.Empty, null) as Symbol.Variant)
+            is { } variant && _analysis.VariantDomainOf(variant.Owner, InjectionScope)?.IsEnum != true
+            ? variant
+            : null;
     }
 
     /// <summary><c>Owner.Variant</c> where the slot's type is the owner, or
