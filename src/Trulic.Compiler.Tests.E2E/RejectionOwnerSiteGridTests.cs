@@ -592,6 +592,7 @@ public sealed class RejectionOwnerSiteGridTests : IDisposable
     [InlineData("aliased import listing the function")]
     [InlineData("aliased import listing another function")]
     [InlineData("aliased import beside a local inline name")]
+    [InlineData("aliased import beside a local bare inline name")]
     public void ABareCallHead_IsTheFunctionTheModuleCallsBare(string cell)
     {
         var aliased = cell.StartsWith("aliased", StringComparison.Ordinal);
@@ -611,7 +612,8 @@ public sealed class RejectionOwnerSiteGridTests : IDisposable
         var libImport = cell.EndsWith("alone", StringComparison.Ordinal) || cell.EndsWith("inline name", StringComparison.Ordinal)
             ? "" : "import Test.Lib\n";
         var local = cell.EndsWith("inline name", StringComparison.Ordinal)
-            ? "type Mine: Integer\n  check value > 0 rejects Worse(\"bad\")\n  verify \"mine\" {\n    (1) == 1\n    (0) rejects Worse\n  }\n\n"
+            ? "type Mine: Integer\n  check value > 0 rejects " + (cell.Contains("bare", StringComparison.Ordinal) ? "Worse" : "Worse(\"bad\")")
+              + "\n  verify \"mine\" {\n    (1) == 1\n    (0) rejects Worse\n  }\n\n"
             : "";
         var head = cell.EndsWith("inline name", StringComparison.Ordinal) ? "Mine.Worse"
             : cell.EndsWith("another type", StringComparison.Ordinal) ? "Worse(\"x\")" : "Worse(n)";
@@ -633,6 +635,10 @@ public sealed class RejectionOwnerSiteGridTests : IDisposable
                 Assert.Empty(errors);
                 Assert.Equal("", thrown);
                 break;
+            case "aliased import beside a local bare inline name":
+                // Built clean at base b3e6d718b (BREAKING): the name is also a function F brings in bare.
+                Assert.Equal([$"TRULIC2003 {Position(consumer, "value > 0 rejects Worse\n", "value > 0 rejects ".Length)}"], codes);
+                break;
             case "aliased import beside a local inline name":
                 // The inline name reads as a call to F's Worse (TRULIC2003), and the build stops there.
                 Assert.Equal(
@@ -652,48 +658,84 @@ public sealed class RejectionOwnerSiteGridTests : IDisposable
         }
     }
 
+
     /// <summary>
     /// An alias's or a record's rejection is named, never built: a braced head
-    /// under its owner is TRULIC2172 in a function's, an alias's and a record's
-    /// check, with or without a clause. A fact's check refuses the owner first
-    /// (TRULIC2004), since it is no error.
+    /// that names one (<c>RejectionHeads.OwnedRejectionAt</c>) is TRULIC2172
+    /// wherever it is written, bare or under its owner: a function's check with
+    /// or without a clause, a <c>reject</c>, a verify row, and an alias's or a
+    /// record's check, also an inline name beside an unimported namesake shape.
+    /// A fact's check refuses the owner first (TRULIC2004), since it is no
+    /// error, and another module's private owner is TRULIC2176.
     /// </summary>
     [Theory]
-    [InlineData("function check", "Code.Worse { Foo: 1 }")]
-    [InlineData("function check", "Code.Worse {}")]
-    [InlineData("function check under a clause", "Code.Worse { Foo: 1 }")]
-    [InlineData("function check under a clause", "Code.Worse {}")]
-    [InlineData("record check", "Code.Worse { Foo: 1 }")]
-    [InlineData("record check", "Code.Worse {}")]
-    [InlineData("alias check", "Code.Worse { Foo: 1 }")]
-    [InlineData("alias check", "Code.Worse {}")]
-    [InlineData("fact check", "Code.Worse { Foo: 1 }")]
-    [InlineData("fact check", "Code.Worse {}")]
-    public void ABracedHead_OnAFieldlessOwnedRejection_IsRefused(string site, string head)
+    [InlineData("function check", "Code.Worse { Foo: 1 }", "")]
+    [InlineData("function check", "Code.Worse {}", "")]
+    [InlineData("function check", "Worse { Foo: 1 }", "")]
+    [InlineData("function check", "Worse { Foo: 1 }", "unimported shape")]
+    [InlineData("function check under a clause", "Code.Worse { Foo: 1 }", "")]
+    [InlineData("function check under a clause", "Code.Worse {}", "")]
+    [InlineData("function check under a clause", "Worse { Foo: 1 }", "unimported shape")]
+    [InlineData("reject", "Code.Worse { Foo: 1 }", "")]
+    [InlineData("reject", "Code.Worse {}", "")]
+    [InlineData("reject", "Worse {}", "")]
+    [InlineData("verify row", "Code.Worse {}", "")]
+    [InlineData("verify row", "Worse { Foo: 1 }", "")]
+    [InlineData("record check", "Code.Worse { Foo: 1 }", "")]
+    [InlineData("record check", "Code.Worse {}", "")]
+    [InlineData("record check", "Bad { Foo: 1 }", "unimported shape")]
+    [InlineData("alias check", "Code.Worse { Foo: 1 }", "")]
+    [InlineData("alias check", "Code.Worse {}", "")]
+    [InlineData("alias check", "Bad { Foo: 1 }", "unimported shape")]
+    [InlineData("fact check", "Code.Worse { Foo: 1 }", "")]
+    [InlineData("fact check", "Code.Worse {}", "")]
+    [InlineData("function check", "L.Code.Worse { Foo: 1 }", "private")]
+    [InlineData("function check", "Code.Worse { Foo: 1 }", "private")]
+    [InlineData("record check", "L.Code.Worse { Foo: 1 }", "private")]
+    public void ABracedHead_OnAFieldlessOwnedRejection_IsRefused(string site, string head, string beside)
     {
+        var clause = "  rejects Code.Worse\n  check n != 7 rejects Code.Worse\n";
         var body = site switch
         {
             "function check" => $"pure Pick(n: Integer): Integer\n  check n != 7 rejects {head}\n  verify \"p\" {{\n    (1) == 1\n  }}\n{{\n  return n;\n}}\n",
             "function check under a clause" => $"pure Pick(n: Integer): Integer\n  rejects Code.Worse\n  check n != 7 rejects {head}\n  verify \"p\" {{\n    (1) == 1\n    (7) rejects Code.Worse\n  }}\n{{\n  return n;\n}}\n",
+            "reject" => $"pure Pick(n: Integer): Integer\n  rejects Code.Worse\n  verify \"p\" {{\n    (1) == 1\n    (7) rejects Code.Worse\n  }}\n{{\n  if (n == 7) {{\n    reject {head};\n  }}\n  return n;\n}}\n",
+            "verify row" => $"pure Pick(n: Integer): Integer\n{clause}  verify \"p\" {{\n    (1) == 1\n    (7) rejects {head}\n  }}\n{{\n  return n;\n}}\n",
             "record check" => $"shape Box {{\n  N: Integer\n  check N >= 0 rejects {head}\n}}\n",
             "alias check" => $"type Small: Integer\n  check value < 50 rejects {head}\n  verify \"s\" {{\n    (1) == 1\n  }}\n",
             _ => $"union Ev {{\n  Hit\n}}\n\nshape Box {{\n  N: Integer\n\n  transitions {{\n    init {{ N: 0 }}\n\n    Ev {{\n      Hit: _ => with {{ N: N + 1 }}\n        check N < 1 rejects {head}\n    }}\n  }}\n}}\n",
         };
-        var source = "module Test.Grid\n\n" + NamesakeLib("Worse")["module Test.Lib\n\n".Length..] + "\n" + body;
+        var code = NamesakeLib("Worse")["module Test.Lib\n\n".Length..];
+        var modules = new List<string>();
+        string source;
+        if (beside == "private")
+        {
+            modules.Add("module Test.Lib\n\nprivate " + code);
+            source = $"module Test.Grid\n\n{(head.StartsWith("L.", StringComparison.Ordinal) ? "import Test.Lib as L" : "import Test.Lib")}\n\n{body}";
+        }
+        else
+            source = "module Test.Grid\n\n" + code + "\n" + body;
+        if (beside == "unimported shape")
+            modules.Add($"module Test.Other\n\nshape {head[..head.IndexOf(' ')]} {{\n  X: Integer\n}}\n");
+        modules.Add(source);
 
-        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+        var diagnostics = SemanticAnalyzer.Analyze([.. modules.Select(TrulicParser.Parse)]).Diagnostics;
+        var errors = diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error && !d.Code.StartsWith("TRULIC3", StringComparison.Ordinal))
             .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column}")
             .ToList();
 
-        var at = Position(source, $"rejects {head}", "rejects ".Length);
-        Assert.Equal([$"{(site == "fact check" ? DiagnosticCodes.TypeMismatch : DiagnosticCodes.RejectionMessageAsPayload)} {at}"], errors);
-        if (site != "fact check")
+        var at = site == "reject" ? Position(source, $"reject {head};", "reject ".Length) : Position(source, $"rejects {head}", "rejects ".Length);
+        var expected = beside == "private" ? DiagnosticCodes.PrivateDeclarationImported
+            : site == "fact check" ? DiagnosticCodes.TypeMismatch
+            : DiagnosticCodes.RejectionMessageAsPayload;
+        Assert.Equal([$"{expected} {at}"], errors);
+        if (expected == DiagnosticCodes.RejectionMessageAsPayload)
         {
-            var refused = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
-                .Single(d => d.Code == DiagnosticCodes.RejectionMessageAsPayload);
-            Assert.Equal("Rejection 'Code.Worse' carries no fields: the rejection of an alias or a record is named, never built.", refused.Message);
-            Assert.Equal("Write `Code.Worse`.", refused.Help);
+            var named = head[..head.IndexOf(' ')];
+            var refused = diagnostics.Single(d => d.Code == DiagnosticCodes.RejectionMessageAsPayload);
+            Assert.Equal($"Rejection '{named}' carries no fields: the rejection of an alias or a record is named, never built.", refused.Message);
+            Assert.Equal($"Write `{named}`.", refused.Help);
         }
     }
 

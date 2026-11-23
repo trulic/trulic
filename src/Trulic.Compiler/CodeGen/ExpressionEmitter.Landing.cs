@@ -184,13 +184,14 @@ public static partial class ExpressionEmitter
     /// The value of an alias's own rejection that a <c>reject</c> statement or
     /// a function's check names, read against the function's channels (#751):
     /// <c>reject OutOfRange;</c> in a function that <c>rejects
-    /// WireId.OutOfRange</c> is <c>WireId.OutOfRange</c>. Null for any other
-    /// rejection, which emits as written.
+    /// WireId.OutOfRange</c> is <c>WireId.OutOfRange</c>
+    /// (<see cref="RejectionHeads.OwnedRejectionAt"/>). Null for any other
+    /// rejection, which emits as written, and for a braced head, which analysis
+    /// refuses (TRULIC2172) and which is never emitted without its fields.
     /// </summary>
     private static string? AliasRejectionValue(AstNode error)
     {
-        if (_callerChannels is not { } channels
-            || RejectionForms.Resolve(error) is not { } form)
+        if (error is ConstructExpr || _callerChannels is not { } channels)
             return null;
         // Without the module's scope, the clause's own owners resolve an owner
         // written without a qualifier, and a qualified one names none.
@@ -198,28 +199,27 @@ public static partial class ExpressionEmitter
             new VariantDomainIndex(
                 [.. channels.Groups.Where(g => !g.IsAliasRejection)], [.. channels.Groups.Where(g => g.IsAliasRejection)]),
             ImportBindings.Empty);
-        var kind = RejectionHeads.Judge(form, channels, scope)
-            is { Verdict: HeadVerdict.Resolved } judged ? judged.Kind : null;
-        return kind is { Group.IsAliasRejection: true }
-            ? $"{OwnerTypeName(kind.Group, null)}.{CommonEmitter.EscapeCSharpIdentifier(kind.Variant.Name)}"
-            : null;
+        return OwnedValue(RejectionHeads.OwnedRejectionAt(error, new RejectionHeadSite(Channels: channels), scope));
     }
 
     /// <summary>
     /// The value of an alias's or a record's rejection that a head names where
-    /// no clause closes it (<see cref="RejectionHeads.JudgeUnclosed"/>):
+    /// no clause closes it (<see cref="RejectionHeads.OwnedRejectionAt"/>):
     /// <c>Worse</c> or <c>Code.Worse("x")</c> in the check of a function with no
-    /// <c>rejects</c> clause is <c>Code.Worse</c>. Null for any other head, and
-    /// for a bare call to a function of that name
-    /// (<see cref="RejectionHeads.UnclosedHead"/>), which emit as written.
+    /// <c>rejects</c> clause is <c>Code.Worse</c>. Null for any other head, for
+    /// a bare call to a function of that name, which emit as written, and for
+    /// a braced head, as for <see cref="AliasRejectionValue"/>.
     /// </summary>
     private static string? UnclosedAliasRejectionValue(AstNode error) =>
-        _emittingScope is { } scope
-        && RejectionHeads.UnclosedHead(error, _typeAnalysis?.BareFunctionNames ?? new HashSet<string>(StringComparer.Ordinal)) is { } form
-        && RejectionHeads.JudgeUnclosed(form, scope)
-            is { Verdict: HeadVerdict.Resolved, Kind: { Group.IsAliasRejection: true } kind }
-            ? $"{OwnerTypeName(kind.Group, null)}.{CommonEmitter.EscapeCSharpIdentifier(kind.Variant.Name)}"
-            : null;
+        error is ConstructExpr || _emittingScope is not { } scope
+            ? null
+            : OwnedValue(RejectionHeads.OwnedRejectionAt(
+                error,
+                new RejectionHeadSite(BareFunctions: _typeAnalysis?.BareFunctionNames ?? new HashSet<string>(StringComparer.Ordinal)),
+                scope));
+
+    private static string? OwnedValue(RejectionKind? kind) =>
+        kind is null ? null : $"{OwnerTypeName(kind.Group, null)}.{CommonEmitter.EscapeCSharpIdentifier(kind.Variant.Name)}";
 
     /// <summary>
     /// The value of another alias's or record's rejection that an alias's or

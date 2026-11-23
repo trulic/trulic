@@ -264,9 +264,10 @@ public static class TypeEmitter
             : null;
 
     /// <summary>The rejection a check names, as a C# value: the alias's own
-    /// member for an inline name, the declared member otherwise.</summary>
+    /// member for an inline name, the declared member otherwise. A braced
+    /// head is never spelled without its fields (TRULIC2172 refuses it).</summary>
     internal static string RejectionValueOf(CheckClause check, string name) =>
-        RejectionForms.Resolve(check.RejectsExpr) is { Owner: null } form
+        check.RejectsExpr is not ConstructExpr && RejectionForms.Resolve(check.RejectsExpr) is { Owner: null } form
             ? $"{(CommonEmitter.MemberHides(name) ? ExpressionEmitter.QualifiedInEmittingModule(name) : name)}"
               + $".{CommonEmitter.EscapeCSharpIdentifier(form.Variant)}"
             : ExpressionEmitter.OwnedAliasRejectionWithMessage(check.RejectsExpr) ?? ExpressionEmitter.Emit(check.RejectsExpr);

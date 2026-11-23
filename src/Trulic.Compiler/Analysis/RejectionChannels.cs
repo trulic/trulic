@@ -227,16 +227,24 @@ internal static class AliasRejectionKinds
     /// a shape or an entity) names, as for an alias.</summary>
     public static RejectionKind? KindOf(
         CheckClause check, string declaringModule, string owner, IReadOnlyList<CheckClause> checks,
+        RejectionScope ownerScope) =>
+        KindOf(check.RejectsExpr, declaringModule, owner, checks, ownerScope);
+
+    /// <summary>The rejection <paramref name="head"/> names in a check or a
+    /// verify row of <paramref name="owner"/>: a bare name its own inline
+    /// rejection, a qualified one the owner it writes.</summary>
+    public static RejectionKind? KindOf(
+        AstNode head, string declaringModule, string owner, IReadOnlyList<CheckClause> checks,
         RejectionScope ownerScope)
     {
-        if (RejectionForms.Resolve(check.RejectsExpr) is not { } form)
+        if (RejectionForms.Resolve(head) is not { } form)
             return null;
         if (form.Owner is null)
         {
             var own = DomainOf(declaringModule, owner, checks);
             return own?.Variant(form.Variant) is { } inline ? new RejectionKind(own, inline) : null;
         }
-        var target = RejectionForms.ResolveTarget(check.RejectsExpr, form.OwnerType, ownerScope);
+        var target = RejectionForms.ResolveTarget(head, form.OwnerType, ownerScope);
         return target is { Domain: { } domain, Member: { } member } ? new RejectionKind(domain, member) : null;
     }
 }
@@ -414,6 +422,16 @@ internal enum HeadVerdict
 
 }
 
+/// <summary>Where a rejection head is written, as
+/// <see cref="RejectionHeads.OwnedRejectionAt"/> reads it: a function's
+/// channels (empty with no clause, then the functions it calls bare), or an
+/// alias's or a record's own check or verify row.</summary>
+internal sealed record RejectionHeadSite(
+    ChannelSet? Channels = null,
+    ISet<string>? BareFunctions = null,
+    CheckedType? OwnType = null,
+    string? OwnModule = null);
+
 /// <summary>The judgment of one written rejection head: the verdict, the kind
 /// it names (also for a member outside the set, where one is known), the
 /// candidates of an ambiguous bare head, and the owner the head wrote.</summary>
@@ -530,6 +548,31 @@ internal static class RejectionHeads
             0 => new HeadJudgment(HeadVerdict.Outside, form, null, [], null),
             _ => new HeadJudgment(HeadVerdict.Ambiguous, form, null, named, null),
         };
+    }
+
+    /// <summary>
+    /// The alias's or record's rejection <paramref name="head"/> names where it
+    /// is written, or null: under a function's clause the one channel that
+    /// carries it (<see cref="Judge"/>), in a clause-free function's check the
+    /// unclosed judgment (<see cref="JudgeUnclosed"/>), and in an alias's or a
+    /// record's check or row its own rejection or the owner it writes
+    /// (<see cref="AliasRejectionKinds.KindOf(AstNode, string, string, IReadOnlyList{CheckClause}, RejectionScope)"/>).
+    /// The emitter spells the head from the same judgments, so such a rejection
+    /// is named, never built: a braced head is refused wherever this answers.
+    /// </summary>
+    public static RejectionKind? OwnedRejectionAt(AstNode head, RejectionHeadSite site, RejectionScope scope)
+    {
+        if (RejectionForms.Resolve(head) is not { } form)
+            return null;
+        var kind = site switch
+        {
+            { OwnType: { } own } => AliasRejectionKinds.KindOf(head, site.OwnModule!, own.Name, own.Checks, scope),
+            { Channels: { IsEmpty: false } channels } => Judge(form, channels, scope) is { Verdict: HeadVerdict.Resolved } judged ? judged.Kind : null,
+            { BareFunctions: { } functions } => UnclosedHead(head, functions) is { } unclosed
+                && JudgeUnclosed(unclosed, scope) is { Verdict: HeadVerdict.Resolved } judged ? judged.Kind : null,
+            _ => null,
+        };
+        return kind is { Group.IsAliasRejection: true } ? kind : null;
     }
 
     /// <summary>The heads of <paramref name="function"/>'s checks that no
