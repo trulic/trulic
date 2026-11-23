@@ -311,3 +311,4 @@
 + probe:1374-facts-transition-named-apply	Error TRULIC2104 20:5 # a block with facts emits `Apply(state, fact)` without commands; a transition `Apply(e: Ev)` took its signature and failed in the host (CS0111) (#1374, review R1)
 + probe:1374-a-type-case-over-a-generic-shape-at-its-parameter	Error TRULIC2052 15:17 # a type case over a generic shape at the union's own parameter has no element parser; it passed analysis and stopped in the host at the parser's #error (#1374)
 + probe:1374-an-imported-type-case-over-a-generic-shape	Error TRULIC2052 9:14 # the library's type case over a generic shape at its own parameter has no element parser; it passed analysis and stopped in the host at the parser's #error (#1374)
++ probe:1374-reject-in-a-function-with-no-rejects-clause	Info TRULIC6001 12:3 # a new probe: a `reject` in a function with no `rejects` clause passes analysis (only the precondition suggestion) and stops in the host (CS0103) (#1374)
