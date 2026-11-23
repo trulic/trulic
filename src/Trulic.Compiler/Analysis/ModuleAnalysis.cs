@@ -1502,8 +1502,18 @@ internal sealed class ModuleAnalysis
                 : null;
             foreach (var fn in source.Declarations.OfType<FunctionDecl>())
             {
-                if (!fn.Visibility.IsImportable() || (selected is not null && !selected.Contains(fn.Name)))
+                if (selected is not null && !selected.Contains(fn.Name))
                     continue;
+                // Another module's private function keeps its spellings, so a
+                // call to it is found and refused (TRULIC2176), and lends no
+                // slot: no argument is judged against it.
+                if (!fn.Visibility.IsImportable())
+                {
+                    spellings.Add(fn.Name);
+                    foreach (var qualifier in ImportBindings.QualifiersOf(import))
+                        spellings.Add(qualifier + "." + fn.Name);
+                    continue;
+                }
                 Offer(fn.Name, fn, source);
                 foreach (var qualifier in ImportBindings.QualifiersOf(import))
                     Offer(qualifier + "." + fn.Name, fn, source);
@@ -1613,7 +1623,7 @@ internal sealed class ModuleAnalysis
                 : null;
             foreach (var fn in source.Declarations.OfType<FunctionDecl>())
             {
-                if (!fn.Visibility.IsImportable() || (selected is not null && !selected.Contains(fn.Name)))
+                if (selected is not null && !selected.Contains(fn.Name))
                     continue;
                 if (!sourceEmits.ContainsKey(fn.Name))
                     continue;
@@ -1738,7 +1748,7 @@ internal sealed class ModuleAnalysis
                 : null;
             foreach (var fn in source.Declarations.OfType<FunctionDecl>())
             {
-                if (!fn.Visibility.IsImportable() || (selected is not null && !selected.Contains(fn.Name)))
+                if (selected is not null && !selected.Contains(fn.Name))
                     continue;
                 Offer(fn.Name, fn, source);
                 // The qualified spellings come from the ONE owner, so this map
