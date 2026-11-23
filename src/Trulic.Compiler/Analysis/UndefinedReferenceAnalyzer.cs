@@ -421,9 +421,11 @@ public static class UndefinedReferenceAnalyzer
     /// (<see cref="ModuleAnalysis.EnumReadThroughAHolder"/>). Read in every
     /// root: an evaluated path whose head no value at its site binds, and every
     /// path in a <c>match</c> arm or a <c>table</c> row, where no value heads a
-    /// qualified pattern. A pattern's own case is read against its subject.
-    /// Where the enum declares a member <c>Variants</c>, a pattern through it
-    /// reads a member of that value: TRULIC2123, as the value does.
+    /// qualified pattern, each read against the slot it matches
+    /// (<see cref="Binding.TypedModule.PatternSlotOf"/>). A comparison's operand
+    /// is a value, read as an evaluated path is. Where the enum declares a
+    /// member <c>Variants</c>, a pattern through it reads a member of that
+    /// value: TRULIC2123, as the value does.
     /// </summary>
     private static void RefuseEnumHolders(ModuleDecl module, ModuleAnalysis analysis, Context context)
     {
@@ -441,8 +443,18 @@ public static class UndefinedReferenceAnalyzer
             foreach (var (pattern, subject) in cases)
             {
                 var head = Binding.ExpressionTypes.CaseOf(pattern) is CallExpr call ? call.Target : Binding.ExpressionTypes.CaseOf(pattern);
-                foreach (var path in QualifiedNamesIn(pattern))
-                    RefuseEnumHolder(path, ReferenceEquals(path, head) ? subject : null, inPattern: true, analysis, context, reported);
+                foreach (var (path, operand) in PatternPaths(pattern, operand: false))
+                {
+                    // A comparison's operand is a value: a value at the site heads it.
+                    if (operand)
+                    {
+                        if (!site.Binders.Contains(path.Parts[0]))
+                            RefuseEnumHolder(path, subject: null, inPattern: false, analysis, context, reported);
+                        continue;
+                    }
+                    var slot = analysis.Typed.PatternSlotOf(path) ?? (ReferenceEquals(path, head) ? subject : null);
+                    RefuseEnumHolder(path, slot, inPattern: true, analysis, context, reported);
+                }
             }
         }
         foreach (var root in roots)
@@ -503,6 +515,19 @@ public static class UndefinedReferenceAnalyzer
         items.Count == 1
             ? items[0]
             : string.Join(", ", items.Take(items.Count - 1)) + last + items[items.Count - 1];
+
+    /// <summary>The qualified names under a pattern, at any depth, each with
+    /// whether it sits in a comparison's operand (<c>&gt; Limits.Max</c>,
+    /// a <see cref="BinaryExpr"/> over the synthetic <c>_</c>).</summary>
+    private static IEnumerable<(QualifiedIdentifierExpr Path, bool Operand)> PatternPaths(AstNode node, bool operand)
+    {
+        var inOperand = operand || node is BinaryExpr;
+        if (node is QualifiedIdentifierExpr qualified)
+            yield return (qualified, inOperand);
+        foreach (var child in AstWalk.Children(node))
+        foreach (var path in PatternPaths(child, inOperand))
+            yield return path;
+    }
 
     /// <summary>The qualified names under a pattern, at any depth.</summary>
     private static IEnumerable<QualifiedIdentifierExpr> QualifiedNamesIn(AstNode node) =>

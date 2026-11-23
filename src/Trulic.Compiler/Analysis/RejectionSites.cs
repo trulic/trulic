@@ -470,11 +470,21 @@ internal static class RejectionSites
     /// call of several owners any one of them (#751), so
     /// <c>MathError.DivideByZero</c> over an alias whose checks name
     /// <c>MathError</c> is a kind the call never rejects with, not a case of
-    /// the success value.</summary>
-    private static bool QualifiedByTheErrors(RejectionHandling handling, AstNode matched, ModuleAnalysis? analysis) =>
-        Binding.ExpressionTypes.PatternUnionOwner(matched, analysis) is { } owner
-        && (NamesOwner(handling, owner)
-            || handling.Owners is { } owners && owners.Any(o => NamesOwner(o, owner)));
+    /// the success value. A qualifier the analysis binds names the type it
+    /// binds and the union that type renames (<c>L.Alias.Nope</c> over a
+    /// library's <c>type Alias: Fault</c>); the written owner is compared only
+    /// where it binds nothing.</summary>
+    private static bool QualifiedByTheErrors(RejectionHandling handling, AstNode matched, ModuleAnalysis? analysis)
+    {
+        var names = analysis?.BindPatternQualifier(matched) is { } bound
+            ? new[] { bound, analysis.ResolveBaseType(bound)?.Base }
+                .Select(type => (type?.Identity as BoundTypeIdentity.Declared)?.Name)
+                .OfType<string>()
+                .ToList()
+            : Binding.ExpressionTypes.PatternUnionOwner(matched, analysis) is { } owner ? [owner] : [];
+        return names.Any(name => NamesOwner(handling, name)
+            || handling.Owners is { } owners && owners.Any(o => NamesOwner(o, name)));
+    }
 
     private static bool NamesOwner(RejectionHandling handling, string owner) =>
         string.Equals(owner, handling.Errors.Name.Split('.')[^1], StringComparison.Ordinal);

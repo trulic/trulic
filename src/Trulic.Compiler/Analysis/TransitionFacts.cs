@@ -104,17 +104,21 @@ internal static class TransitionFacts
     {
         if (transitions.Handles.Count == 1)
             return transitions.Handles[0];
-        var owner = sequence.Elements.Count > 0 ? Binding.ExpressionTypes.PatternUnionOwner(sequence.Elements[0], analysis) : null;
-        var named = owner is null
+        // The union the first fact's qualifier binds names the group, through
+        // any alias of it (`M.L.Tick` over a library's `type L: Ev`); a bare
+        // name is compared only where the qualifier binds nothing here.
+        var first = sequence.Elements.Count > 0 ? sequence.Elements[0] : null;
+        var named = first is null
             ? null
-            : transitions.Handles.FirstOrDefault(group => string.Equals(group.Union.Name, owner, StringComparison.Ordinal))
-              // An alias of the group's union names it too (`L.Variants.Tick`
-              // over a library's `type Variants: Ev`).
-              ?? (analysis?.BindPatternQualifier(sequence.Elements[0]) is { } qualifier
-                  && analysis.ResolveBaseType(qualifier)?.Base.Identity is BoundTypeIdentity.Declared union
-                      ? transitions.Handles.FirstOrDefault(
-                          group => string.Equals(group.Union.Name, union.Name, StringComparison.Ordinal))
-                      : null);
+            : analysis?.BindPatternQualifier(first) is { } qualifier
+                ? analysis.ResolveBaseType(qualifier)?.Base.Identity is BoundTypeIdentity.Declared resolved
+                    ? transitions.Handles.FirstOrDefault(
+                        group => string.Equals(group.Union.Name, resolved.Name, StringComparison.Ordinal))
+                    : null
+                : Binding.ExpressionTypes.PatternUnionOwner(first, analysis) is { } owner
+                    ? transitions.Handles.FirstOrDefault(
+                        group => string.Equals(group.Union.Name, owner, StringComparison.Ordinal))
+                    : null;
         if (named is not null || unionNamed is null
             || sequence.Elements.Count == 0 || SpelledCase(sequence.Elements[0]) is not { } held)
             return named;

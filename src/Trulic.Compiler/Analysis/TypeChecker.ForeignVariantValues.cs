@@ -1218,7 +1218,8 @@ public sealed partial class TypeChecker
         string position) =>
         _diagnostics.Add(new Diagnostic(
             DiagnosticCodes.ForeignUnionVariantValue,
-            ForeignVariantMessage(variantName, owners, required, position),
+            ForeignVariantMessage(variantName, owners, required, position,
+                required.Declares(variantName) ? _activeAnalysis?.ModuleAliasRemedy(value, required.Name, variantName) : null),
             DiagnosticSeverity.Error,
             value.Location));
 
@@ -1283,7 +1284,8 @@ public sealed partial class TypeChecker
     /// 'Status', not of 'Status'" and names no fix the author can act
     /// on.</summary>
     internal static string ForeignVariantMessage(
-        string variantName, List<VariantDomain> owners, VariantDomain required, string position)
+        string variantName, List<VariantDomain> owners, VariantDomain required, string position,
+        string? moduleAliasRemedy = null)
     {
         var nameCollision = owners.Any(o => string.Equals(o.Name, required.Name, StringComparison.Ordinal));
         var labels = OwnerLabels([.. owners, required]);
@@ -1302,7 +1304,8 @@ public sealed partial class TypeChecker
                 ? $"qualify it with '{required.Name}'"
                 : $"use a variant of '{required.Name}'";
         return $"Value '{variantName}' is a variant of {ownerLabel}, not of '{requiredLabel}' — the declared " +
-            $"union of {position}. The value can never be a '{requiredLabel}'; {fix}.";
+            $"union of {position}. The value can never be a '{requiredLabel}'"
+            + (moduleAliasRemedy is not null ? $": {moduleAliasRemedy}." : $"; {fix}.");
     }
 
     /// <summary>

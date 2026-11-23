@@ -675,11 +675,10 @@ public class VariantsHolderGridTests
     [Theory]
     [InlineData("Status.Variants.Full(v)", "Status.Variants.Empty",
         "refused TRULIC2098@20:5: Pattern 'Full' is a variant of 'Gq.Lib.Status', not of 'Gq.App.Status' — the declared "
-        + "union of match subject 'st'. The arm can never match; they are different declarations that share a name — the "
-        + "pattern must name a variant of 'Gq.App.Status' or remove it. () | TRULIC2098@21:5: Pattern 'Empty' is a variant "
-        + "of 'Gq.Lib.Status', not of 'Gq.App.Status' — the declared union of match subject 'st'. The arm can never match; "
-        + "they are different declarations that share a name — the pattern must name a variant of 'Gq.App.Status' or "
-        + "remove it. ()")]
+        + "union of match subject 'st'. The arm can never match: 'Status.Variants' names 'Gq.Lib.Variants' through the "
+        + "module alias 'Status': write 'Status.Full' or 'Full'. () | TRULIC2098@21:5: Pattern 'Empty' is a variant of "
+        + "'Gq.Lib.Status', not of 'Gq.App.Status' — the declared union of match subject 'st'. The arm can never match: "
+        + "'Status.Variants' names 'Gq.Lib.Variants' through the module alias 'Status': write 'Status.Empty' or 'Empty'. ()")]
     [InlineData("Status.Full(v)", "Status.Empty", "run 9")]
     [InlineData("Full(v)", "Empty", "run 9")]
     public void AModuleAliasNamedLikeALocalUnion_QualifiesItsVariantsType(string full, string empty, string expected)
@@ -711,6 +710,852 @@ public class VariantsHolderGridTests
             """;
         Assert.Equal(expected, Outcome(Holders, app));
     }
+
+    private const string R2Holder = "the enum 'Gq.Hue.Color' holds no 'Variants' (Write 'Color.Empty'.)";
+    private const string R2Nope = "Pattern 'Nope' is not a variant of 'Fault' — the declared union of match subject 'Parse(s)'. "
+                                  + "The arm can never match; check the spelling or name a variant of 'Fault'. ()";
+
+    private static string R2Alias(int line, int column, string code, string variant, string noun, string position) =>
+        code == "TRULIC2098"
+            ? $"TRULIC2098@{line}:{column}: Pattern '{variant}' is a variant of 'Status', not of 'L' — the declared union of "
+              + $"{position}. The {noun} can never match: 'L.Variants' names 'Gq.Lib.Variants' through the module alias 'L': "
+              + $"write 'L.{variant}' or '{variant}'. ()"
+            : $"TRULIC2099@{line}:{column}: Value '{variant}' is a variant of 'Status', not of 'L' — the declared union of "
+              + $"{position}. The value can never be a 'L': 'L.Variants' names 'Gq.Lib.Variants' through the module "
+              + $"alias 'L': write 'L.{variant}' or '{variant}'. ()";
+
+    /// <summary>
+    /// A holder the rewrite wrote is the holder, so a pattern the author never
+    /// wrote with one keeps its reading beside a module qualifier <c>L</c> whose
+    /// library declares <c>type Variants</c>, and a local union or error <c>L</c>:
+    /// a positional arm under a list-free import (<c>a*</c>), a case of an event
+    /// union in an arm and a row of facts (<c>b*</c>), and a kind of the handling
+    /// form (<c>c*</c>). An enum member through a holder is refused in a
+    /// sub-pattern at its own slot (<c>d*</c>), and once. A comparison's operand
+    /// is a value (<c>e*</c>). A row of facts through a library's alias named
+    /// like a local union folds through the alias's union (<c>f1</c>). An unknown
+    /// kind through an alias of the error is a kind the error lacks (<c>g*</c>).
+    /// A module qualifier spelled like the subject's union names its module's
+    /// <c>Variants</c>, and the message says so (<c>p*</c>), with or without an
+    /// import list.
+    /// </summary>
+    [Theory]
+    [InlineData("a1-L-full-nolist", "run 4")]
+    [InlineData("a2-bare-full-nolist", "run 4")]
+    [InlineData("b1-tick-bare", "run 1")]
+    [InlineData("b2-tick-qualified", "run 1")]
+    [InlineData("b3-tick-fact", "run 1")]
+    [InlineData("c1-handling-bare", "run 4")]
+    [InlineData("c2-handling-record", "run 4")]
+    [InlineData("c3-handling-qualified", "run 4")]
+    [InlineData("d1-some-match", "refused TRULIC2002@12:10: Qualified name 'Color.Variants.Empty' is not defined: " + R2Holder)]
+    [InlineData("d2-some-table", "refused TRULIC2002@13:11: Qualified name 'Color.Variants.Empty' is not defined: " + R2Holder)]
+    [InlineData("d3-record", "refused TRULIC2002@12:10: Qualified name 'Color.Variants.Empty' is not defined: " + R2Holder)]
+    [InlineData("d4-held", "refused TRULIC2002@12:10: Qualified name 'Color.Variants.Empty' is not defined: " + R2Holder)]
+    [InlineData("d5-some-mode", "refused TRULIC2123@12:24: Member 'Other' is not declared for this value ()")]
+    [InlineData("d6-field-dup", "refused TRULIC2002@9:5: Qualified name 'Color.Variants.Empty' is not defined: " + R2Holder)]
+    [InlineData("e1-comparison", "refused TRULIC2158@24:7: a pattern compares with a constant, and `Color.Variants.Red` is not one ()")]
+    [InlineData("e2-comparison-control", "refused TRULIC2158@24:7: a pattern compares with a constant, and `Cfg.Variants.Red` is not one ()")]
+    [InlineData("f1-fact-M-L", "run 1")]
+    [InlineData("g1-nope-variants", "refused TRULIC2100@14:5: " + R2Nope)]
+    [InlineData("g2-nope-alias", "refused TRULIC2100@14:5: " + R2Nope)]
+    [InlineData("g3-nope-control", "refused TRULIC2100@14:5: " + R2Nope)]
+    [InlineData("g4-nope-after-v", "refused TRULIC2100@15:5: " + R2Nope)]
+    [InlineData("p1-alias-holder-nolist", "refused p1")]
+    [InlineData("p2-alias-holder-value", "refused p2")]
+    [InlineData("p3-alias-holder-list", "refused p1")]
+    public void AProgramBesideAModuleQualifier_HasItsOutcome(string name, string expected)
+    {
+        var (library, app) = RoundTwoPrograms[name];
+        var arms = "refused " + R2Alias(20, 5, "TRULIC2098", "Full", "arm", "match subject 'st'")
+                   + " | " + R2Alias(21, 5, "TRULIC2098", "Empty", "arm", "match subject 'st'");
+        expected = expected switch
+        {
+            "refused p1" => arms,
+            "refused p2" => "refused " + R2Alias(18, 15, "TRULIC2099", "Empty", "value", "the annotated binding 'st'"),
+            _ => expected,
+        };
+        Assert.Equal(expected, library is null ? Outcome(app) : Outcome(library, app));
+    }
+
+    private const string R2StatusLibrary =
+        """
+        module Gq.Lib
+
+        /// A status.
+        union Status {
+          Full(N: String)
+          Empty
+        }
+
+        /// The status under a third name.
+        type Variants: Status
+
+        /// Makes a status.
+        pure Make(s: String): Status
+          verify "makes" {
+            ("a") == Status.Full("a")
+            ("") == Status.Empty
+          }
+        {
+          if (s == "") {
+            return Status.Empty;
+          }
+          return Status.Full(s);
+        }
+        """;
+
+    private const string R2EventLibrary =
+        """
+        module Gq.FactLib
+
+        /// An event.
+        union Ev {
+          Tick(N: Integer)
+        }
+
+        /// The event under another name.
+        type Variants: Ev
+        """;
+
+    private const string R2BadLibrary =
+        """
+        module Gq.Lib
+
+        /// A status.
+        union Status {
+          Bad
+          Good
+        }
+
+        /// The status under another name.
+        type Variants: Status
+        """;
+
+    private const string R2HueLibrary =
+        """
+        module Gq.Hue
+
+        /// A level.
+        enum Color {
+          Full
+          Empty
+        }
+
+        /// A mode.
+        enum Mode {
+          Variants
+          Other
+        }
+
+        /// A wrap.
+        shape Wrap {
+          C: Color
+        }
+
+        /// A box.
+        union Box {
+          Held(C: Color)
+          Nothing
+        }
+
+        /// Makes a level.
+        pure Make(s: String): Color
+          verify "makes" {
+            ("a") == Color.Full
+            ("") == Color.Empty
+          }
+        {
+          if (s == "") {
+            return Color.Empty;
+          }
+          return Color.Full;
+        }
+
+        /// Maybe a level.
+        pure MakeOpt(s: String): Option<Color>
+          verify "maybe" {
+            ("a") == Some(Color.Full)
+          }
+        {
+          return Some(Make(s));
+        }
+
+        /// Maybe a mode.
+        pure MakeMode(s: String): Option<Mode>
+          verify "mode" {
+            ("a") == Some(Mode.Other)
+          }
+        {
+          return Some(Mode.Other);
+        }
+
+        /// Wraps a level.
+        pure MakeWrap(s: String): Wrap
+          verify "wraps" {
+            ("a") == Wrap { C: Color.Full }
+          }
+        {
+          return Wrap { C: Make(s) };
+        }
+
+        /// Boxes a level.
+        pure MakeBox(s: String): Box
+          verify "boxes" {
+            ("a") == Box.Held(Color.Full)
+          }
+        {
+          return Box.Held(Make(s));
+        }
+        """;
+
+    private const string R2AliasEventLibrary =
+        """
+        module Gq.FactLib
+
+        /// An event.
+        union Ev {
+          Tick
+        }
+
+        /// The event under another name.
+        type L: Ev
+        """;
+
+    private const string R2FaultLibrary =
+        """
+        module Gq.Lib
+
+        /// A fault.
+        error Fault {
+          Bad
+          Worse
+        }
+
+        /// The fault under another name.
+        type Variants: Fault
+
+        /// The fault under a third name.
+        type Alias: Fault
+
+        /// Parses a text.
+        pure Parse(s: String): String
+          rejects Fault
+          check s != "b" rejects Fault.Bad
+          check s != "w" rejects Fault.Worse
+          verify "parses" {
+            ("a") == "a"
+            ("b") rejects Fault.Bad
+            ("w") rejects Fault.Worse
+          }
+        {
+          return s;
+        }
+        """;
+
+    private static readonly Dictionary<string, (string? Library, string App)> RoundTwoPrograms = new()
+    {
+        ["a1-L-full-nolist"] = (R2StatusLibrary,
+            """
+            module Gq.App
+
+            import Gq.Lib as L
+
+            /// A local status.
+            union L {
+              Full(N: String)
+              Empty
+            }
+
+            /// The host.
+            pure Host(s: String): String
+              verify "answers" {
+                ("a") == "a"
+                ("") == "-"
+              }
+            {
+              let st = if (s == "") { L.Empty } else { L.Full(s) };
+              return match st {
+                L.Full(v) => v
+                L.Empty => "-"
+              };
+            }
+            """),
+        ["a2-bare-full-nolist"] = (R2StatusLibrary,
+            """
+            module Gq.App
+
+            import Gq.Lib as L
+
+            /// A local status.
+            union L {
+              Full(N: String)
+              Empty
+            }
+
+            /// The host.
+            pure Host(s: String): String
+              verify "answers" {
+                ("a") == "a"
+                ("") == "-"
+              }
+            {
+              let st = if (s == "") { L.Empty } else { L.Full(s) };
+              return match st {
+                Full(v) => v
+                Empty => "-"
+              };
+            }
+            """),
+        ["b1-tick-bare"] = (R2EventLibrary,
+            """
+            module Gq.App
+
+            import Gq.FactLib as L { Ev, Variants }
+
+            /// A local union.
+            union L {
+              Tick(N: Integer)
+            }
+
+            /// The host.
+            pure Host(n: Integer): Integer
+              verify "v" {
+                (2) == 2
+              }
+            {
+              let t = L.Tick(n);
+              return match t {
+                Tick(m) => m
+              };
+            }
+            """),
+        ["b2-tick-qualified"] = (R2EventLibrary,
+            """
+            module Gq.App
+
+            import Gq.FactLib as L { Ev, Variants }
+
+            /// A local union.
+            union L {
+              Tick(N: Integer)
+            }
+
+            /// The host.
+            pure Host(n: Integer): Integer
+              verify "v" {
+                (2) == 2
+              }
+            {
+              let t = L.Tick(n);
+              return match t {
+                L.Tick(m) => m
+              };
+            }
+            """),
+        ["b3-tick-fact"] = (R2EventLibrary,
+            """
+            module Gq.App
+
+            import Gq.FactLib as L { Ev, Variants }
+
+            /// A local union.
+            union L {
+              Tick(N: Integer)
+            }
+
+            /// A counter.
+            shape Counter {
+              Ticks: Integer
+              Locals: Integer
+
+              transitions {
+                init { Ticks: 0, Locals: 0 }
+                Ev {
+                  Tick(n): _ => with { Ticks: Ticks + n }
+                }
+                L {
+                  Tick(n): _ => with { Locals: Locals + n }
+                }
+
+                verify "ticks" {
+                  [L.Tick(2)] is { Ticks: 0, Locals: 2 }
+                }
+              }
+            }
+            """),
+        ["c1-handling-bare"] = (R2BadLibrary,
+            """
+            module Gq.App
+
+            import Gq.Lib as L { Variants }
+
+            /// A local fault.
+            error L {
+              Bad(Msg: String)
+            }
+
+            /// Risky.
+            pure Risky(s: String): String
+              rejects L
+              check s != "x" rejects L.Bad("no")
+              verify "r" {
+                ("a") == "a"
+                ("x") rejects L.Bad
+              }
+            {
+              return s;
+            }
+
+            /// The host.
+            pure Host(s: String): String
+              verify "v" {
+                ("a") == "a"
+                ("x") == "bad"
+              }
+            {
+              return match Risky(s) {
+                v => v
+                Bad => "bad"
+              };
+            }
+            """),
+        ["c2-handling-record"] = (R2BadLibrary,
+            """
+            module Gq.App
+
+            import Gq.Lib as L { Variants }
+
+            /// A local fault.
+            error L {
+              Bad(Msg: String)
+            }
+
+            /// Risky.
+            pure Risky(s: String): String
+              rejects L
+              check s != "x" rejects L.Bad("no")
+              verify "r" {
+                ("a") == "a"
+                ("x") rejects L.Bad
+              }
+            {
+              return s;
+            }
+
+            /// The host.
+            pure Host(s: String): String
+              verify "v" {
+                ("a") == "a"
+                ("x") == "no"
+              }
+            {
+              return match Risky(s) {
+                v => v
+                Bad { Msg: m } => m
+              };
+            }
+            """),
+        ["c3-handling-qualified"] = (R2BadLibrary,
+            """
+            module Gq.App
+
+            import Gq.Lib as L { Variants }
+
+            /// A local fault.
+            error L {
+              Bad(Msg: String)
+            }
+
+            /// Risky.
+            pure Risky(s: String): String
+              rejects L
+              check s != "x" rejects L.Bad("no")
+              verify "r" {
+                ("a") == "a"
+                ("x") rejects L.Bad
+              }
+            {
+              return s;
+            }
+
+            /// The host.
+            pure Host(s: String): String
+              verify "v" {
+                ("a") == "a"
+                ("x") == "bad"
+              }
+            {
+              return match Risky(s) {
+                v => v
+                L.Bad => "bad"
+              };
+            }
+            """),
+        ["d1-some-match"] = (R2HueLibrary,
+            """
+            module Gq.App
+
+            import Gq.Hue { MakeOpt }
+
+            /// The host.
+            pure Host(s: String): String
+              verify "v" {
+                ("a") == "a"
+              }
+            {
+              return match MakeOpt(s) {
+                Some(Color.Variants.Empty) => "-"
+                _ => s
+              };
+            }
+            """),
+        ["d2-some-table"] = (R2HueLibrary,
+            """
+            module Gq.App
+
+            import Gq.Hue { MakeOpt }
+
+            /// The host.
+            pure Host(s: String): String
+              verify "v" {
+                ("a") == "a"
+              }
+            {
+              let o = MakeOpt(s);
+              return table (o) {
+                (Some(Color.Variants.Empty)) => "-"
+                (_) => s
+              };
+            }
+            """),
+        ["d3-record"] = (R2HueLibrary,
+            """
+            module Gq.App
+
+            import Gq.Hue { MakeWrap }
+
+            /// The host.
+            pure Host(s: String): String
+              verify "v" {
+                ("a") == "a"
+              }
+            {
+              return match MakeWrap(s) {
+                { C: Color.Variants.Empty } => "-"
+                _ => s
+              };
+            }
+            """),
+        ["d4-held"] = (R2HueLibrary,
+            """
+            module Gq.App
+
+            import Gq.Hue { MakeBox }
+
+            /// The host.
+            pure Host(s: String): String
+              verify "v" {
+                ("a") == "a"
+              }
+            {
+              return match MakeBox(s) {
+                Held(Color.Variants.Empty) => "-"
+                _ => s
+              };
+            }
+            """),
+        ["d5-some-mode"] = (R2HueLibrary,
+            """
+            module Gq.App
+
+            import Gq.Hue { MakeMode }
+
+            /// The host.
+            pure Host(s: String): String
+              verify "v" {
+                ("a") == "a"
+              }
+            {
+              return match MakeMode(s) {
+                Some(Mode.Variants.Other) => "o"
+                _ => s
+              };
+            }
+            """),
+        ["d6-field-dup"] = (R2HueLibrary,
+            """
+            module Gq.App
+
+            import Gq.Hue { Make }
+
+            /// An item.
+            shape Item {
+              Color: String
+              check match Make(Color) {
+                Color.Variants.Empty => false
+                _ => true
+              } rejects EmptyVal
+            }
+            """),
+        ["e1-comparison"] = (null,
+            """
+            module Gq.App
+
+            /// A color.
+            enum Color {
+              Red
+              Blue
+            }
+
+            /// Inner.
+            shape Inner {
+              Red: Integer
+            }
+
+            /// Outer.
+            shape Outer {
+              Variants: Inner
+            }
+
+            /// A thing.
+            shape S {
+              Color: Outer
+              N: Integer
+              check match N {
+                > Color.Variants.Red => true
+                _ => false
+              } rejects Bad
+            }
+            """),
+        ["e2-comparison-control"] = (null,
+            """
+            module Gq.App
+
+            /// A color.
+            enum Color {
+              Red
+              Blue
+            }
+
+            /// Inner.
+            shape Inner {
+              Red: Integer
+            }
+
+            /// Outer.
+            shape Outer {
+              Variants: Inner
+            }
+
+            /// A thing.
+            shape S {
+              Cfg: Outer
+              N: Integer
+              check match N {
+                > Cfg.Variants.Red => true
+                _ => false
+              } rejects Bad
+            }
+            """),
+        ["f1-fact-M-L"] = (R2AliasEventLibrary,
+            """
+            module Gq.App
+
+            import Gq.FactLib as M { Ev }
+
+            /// A local union.
+            union L {
+              Tick
+            }
+
+            /// A counter.
+            shape Counter {
+              Ticks: Integer
+              Locals: Integer
+
+              transitions {
+                init { Ticks: 0, Locals: 0 }
+                Ev {
+                  Tick: _ => with { Ticks: Ticks + 1 }
+                }
+                L {
+                  Tick: _ => with { Locals: Locals + 1 }
+                }
+
+                verify "ticks" {
+                  [M.L.Tick] is { Ticks: 1, Locals: 0 }
+                }
+              }
+            }
+            """),
+        ["g1-nope-variants"] = (R2FaultLibrary,
+            """
+            module Gq.App
+
+            import Gq.Lib as L { Fault, Parse }
+
+            /// The host.
+            pure Host(s: String): String
+              verify "v" {
+                ("a") == "a"
+                ("b") == "b"
+                ("w") == "w"
+              }
+            {
+              return match Parse(s) {
+                L.Variants.Nope => "n"
+                v => v
+                Fault.Bad => "b"
+                Fault.Worse => "w"
+              };
+            }
+            """),
+        ["g2-nope-alias"] = (R2FaultLibrary,
+            """
+            module Gq.App
+
+            import Gq.Lib as L { Fault, Parse }
+
+            /// The host.
+            pure Host(s: String): String
+              verify "v" {
+                ("a") == "a"
+                ("b") == "b"
+                ("w") == "w"
+              }
+            {
+              return match Parse(s) {
+                L.Alias.Nope => "n"
+                v => v
+                Fault.Bad => "b"
+                Fault.Worse => "w"
+              };
+            }
+            """),
+        ["g3-nope-control"] = (R2FaultLibrary,
+            """
+            module Gq.App
+
+            import Gq.Lib as L { Fault, Parse }
+
+            /// The host.
+            pure Host(s: String): String
+              verify "v" {
+                ("a") == "a"
+                ("b") == "b"
+                ("w") == "w"
+              }
+            {
+              return match Parse(s) {
+                L.Fault.Nope => "n"
+                v => v
+                Fault.Bad => "b"
+                Fault.Worse => "w"
+              };
+            }
+            """),
+        ["g4-nope-after-v"] = (R2FaultLibrary,
+            """
+            module Gq.App
+
+            import Gq.Lib as L { Fault, Parse }
+
+            /// The host.
+            pure Host(s: String): String
+              verify "v" {
+                ("a") == "a"
+                ("b") == "b"
+                ("w") == "w"
+              }
+            {
+              return match Parse(s) {
+                v => v
+                L.Variants.Nope => "n"
+                Fault.Bad => "b"
+                Fault.Worse => "w"
+              };
+            }
+            """),
+        ["p1-alias-holder-nolist"] = (R2StatusLibrary,
+            """
+            module Gq.App
+
+            import Gq.Lib as L
+
+            /// A local status.
+            union L {
+              Full(N: String)
+              Empty
+            }
+
+            /// The host.
+            pure Host(s: String): String
+              verify "answers" {
+                ("a") == "a"
+                ("") == "-"
+              }
+            {
+              let st = if (s == "") { L.Empty } else { L.Full(s) };
+              return match st {
+                L.Variants.Full(v) => v
+                L.Variants.Empty => "-"
+              };
+            }
+            """),
+        ["p2-alias-holder-value"] = (R2StatusLibrary,
+            """
+            module Gq.App
+
+            import Gq.Lib as L
+
+            /// A local status.
+            union L {
+              Full(N: String)
+              Empty
+            }
+
+            /// The host.
+            pure Host(s: String): String
+              verify "answers" {
+                ("a") == "a"
+                ("") == "-"
+              }
+            {
+              let st: L = L.Variants.Empty;
+              return match st {
+                L.Full(v) => v
+                L.Empty => "-"
+              };
+            }
+            """),
+        ["p3-alias-holder-list"] = (R2StatusLibrary,
+            """
+            module Gq.App
+
+            import Gq.Lib as L { Make }
+
+            /// A local status.
+            union L {
+              Full(N: String)
+              Empty
+            }
+
+            /// The host.
+            pure Host(s: String): String
+              verify "answers" {
+                ("a") == "a"
+                ("") == "-"
+              }
+            {
+              let st = if (s == "") { L.Empty } else { L.Full(s) };
+              return match st {
+                L.Variants.Full(v) => v
+                L.Variants.Empty => "-"
+              };
+            }
+            """),
+    };
 
     /// <summary>
     /// <c>run</c> and the number of rows where analysis is clean, the project

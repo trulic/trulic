@@ -2515,17 +2515,47 @@ internal sealed class ModuleAnalysis
     /// <summary>
     /// Whether the owner segment of a dotted case spelling is followed by the
     /// <c>Variants</c> holder of its union: the segment before the case is
-    /// written <c>Variants</c>, the path names no case as written
-    /// (<see cref="NamesCaseAsWritten"/>), and the owner before it is no enum
-    /// that declares the case: an enum holds no <c>Variants</c> (§3.5.2).
+    /// written <c>Variants</c>, and the path names no case as written
+    /// (<see cref="NamesCaseAsWritten"/>). Where only the written
+    /// <c>Variants</c> binds a type with cases and nothing before it binds a
+    /// type, the path is read as written too, the case unknown
+    /// (<c>L.Variants.Nope</c> over a library's <c>type Variants: Fault</c>).
+    /// The owner before it is no enum that declares the case: an enum holds no
+    /// <c>Variants</c> (§3.5.2).
     /// </summary>
     public bool ReadsTheHolder(IReadOnlyList<string> parts) =>
         parts.Count >= 2
         && string.Equals(parts[^2], "Variants", StringComparison.Ordinal)
         && !NamesCaseAsWritten(parts)
+        && !(BindQualifier(parts.Count > 2 ? string.Join(".", parts.Take(parts.Count - 2)) : null, TypeRef.Simple(parts[^2]))
+                 is { } written
+             && VariantDomainOf(written, VariantInjectionScope()) is not null
+             && (parts.Count < 3
+                 || BindQualifier(parts.Count > 3 ? string.Join(".", parts.Take(parts.Count - 3)) : null, TypeRef.Simple(parts[^3]))
+                     is null))
         && (parts.Count < 3
             || HolderOwner(parts, parts.Count - 2, subject: null) is not { IsEnum: true } owner
             || !owner.Declares(parts[^1]));
+
+    /// <summary>
+    /// The remedy where a case's module prefix is spelled like the union its
+    /// position takes (<c>L.Variants.Full</c> over a local <c>union L</c>,
+    /// under <c>import Gq.Lib as L</c>): the prefix names the module, so the
+    /// path reads that module's type. Null where the prefix is no module
+    /// qualifier, or is spelled otherwise.
+    /// </summary>
+    internal string? ModuleAliasRemedy(AstNode spelled, string unionName, string variant)
+    {
+        if (Binding.ExpressionTypes.PatternOwnerPrefix(spelled, this) is not { } prefix
+            || !string.Equals(prefix, unionName, StringComparison.Ordinal)
+            || Binding.ExpressionTypes.PatternUnionOwner(spelled, this) is not { } owner)
+            return null;
+        _importBindings ??= ImportBindings.For(_module, _moduleLookup);
+        return _importBindings.ModuleOf(prefix) is { } module
+            ? $"'{prefix}.{owner}' names '{module}.{owner}' through the module alias '{prefix}': "
+              + $"write '{unionName}.{variant}' or '{variant}'"
+            : null;
+    }
 
     /// <summary>
     /// Where a dotted spelling reads an enum member through a <c>Variants</c>

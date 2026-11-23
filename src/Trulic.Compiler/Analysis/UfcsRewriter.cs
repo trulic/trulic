@@ -2180,6 +2180,9 @@ internal static class UfcsRewriter
                             Name = $"{EmittedUnionName(aliasVariantDomain.UnionName, aliasVariantDomain.DeclaringModule)}"
                                 + $".Variants.{typeParts[1]}",
                         },
+                    HolderWrittenByTheRewrite = !(bareConstructUnion is not null && IsBareRejectionHead(construct))
+                        && (bareConstructUnion is not null || aliasVariantDomain is not null)
+                        || construct.HolderWrittenByTheRewrite,
                     Assignments = construct.Assignments
                         .Select(a => (FieldAssignment)RewriteExpr(a, scope, functionsByName, typeFieldsByName))
                         .ToList(),
@@ -3323,6 +3326,7 @@ internal static class UfcsRewriter
                     Type = alreadyQualified
                         ? ctor.Type
                         : ctor.Type with { Name = $"{emittedUnion}.Variants.{variant}" },
+                    HolderWrittenByTheRewrite = !alreadyQualified || ctor.HolderWrittenByTheRewrite,
                     Assignments = ctor.Assignments
                         .Select(a => a.Path.Count == 1
                             ? a with

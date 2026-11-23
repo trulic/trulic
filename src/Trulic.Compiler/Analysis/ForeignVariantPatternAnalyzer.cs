@@ -498,7 +498,8 @@ public static class ForeignVariantPatternAnalyzer
                 continue;
             // An enum member through a holder has its own refusal, the one
             // mistake (UndefinedReferenceAnalyzer, TRULIC2002).
-            if (slot.Node is QualifiedIdentifierExpr holder && analysis.EnumReadThroughAHolder(holder.Parts) is not null)
+            if (slot.Node is QualifiedIdentifierExpr holder
+                && analysis.EnumReadThroughAHolder(holder.Parts, at.Slot ?? analysis.Typed.PatternSlotOf(holder)) is not null)
                 continue;
             if (slot.Node is LiteralExpr literal)
             {
@@ -1206,7 +1207,9 @@ public static class ForeignVariantPatternAnalyzer
                 $"union of {subjectText}. " +
                 (cause?.For(pattern, analysis) is { } why
                     ? $"The {siteNoun} can never match. {why}"
-                    : $"The {siteNoun} can never match; {fix} or remove it."),
+                    : subjectUnion.Declares(variant) && analysis.ModuleAliasRemedy(pattern, subjectUnion.Name, variant) is { } alias
+                        ? $"The {siteNoun} can never match: {alias}."
+                        : $"The {siteNoun} can never match; {fix} or remove it."),
                 DiagnosticSeverity.Error,
                 pattern.Location));
             return;

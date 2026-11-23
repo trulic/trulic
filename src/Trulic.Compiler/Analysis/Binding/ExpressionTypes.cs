@@ -333,7 +333,7 @@ internal static class ExpressionTypes
                    ?? (construct.Type.Name.Split('.') is { Length: >= 3 } constructParts
                        && !scope.ContainsKey(constructParts[0])
                        && binders?.Contains(constructParts[0]) != true
-                           ? VariantValueBoundType(constructParts, analysis, node.Location)
+                           ? VariantValueBoundType(constructParts, analysis, node.Location, construct.HolderWrittenByTheRewrite)
                            : null);
 
         // `Some(e)` is an `Option` of the type of `e` (#1131). A constant
@@ -1600,15 +1600,18 @@ internal static class ExpressionTypes
     /// same reference without it (<c>LStatus.Variants.Full</c> is
     /// <c>LStatus.Full</c>). Read as written first, so a type named
     /// <c>Variants</c> (<c>L.Variants.Full</c>) keeps its own reading. An enum
-    /// holds no <c>Variants</c>, so <c>Color.Variants.Red</c> names none.</summary>
+    /// holds no <c>Variants</c>, so <c>Color.Variants.Red</c> names none. A
+    /// holder the rewrite wrote (<paramref name="holderWritten"/>) is the
+    /// holder.</summary>
     private static BoundType? VariantValueBoundType(
         IReadOnlyList<string> parts,
         ModuleAnalysis analysis,
-        SourceLocation location) =>
-        WrittenVariantValueBoundType(parts, analysis, location)
+        SourceLocation location,
+        bool holderWritten = false) =>
+        (holderWritten ? null : WrittenVariantValueBoundType(parts, analysis, location))
         ?? (parts.Count >= 3 && parts[^2] == "Variants"
             && WrittenVariantValueBoundType([.. parts.Take(parts.Count - 2), parts[^1]], analysis, location) is { } held
-            && analysis.VariantDomainOf(held, analysis.VariantInjectionScope())?.IsEnum != true
+            && (holderWritten || analysis.VariantDomainOf(held, analysis.VariantInjectionScope())?.IsEnum != true)
             ? held
             : null);
 
@@ -3016,15 +3019,17 @@ internal static class ExpressionTypes
     /// the variant, skipping a <c>Variants</c> holder where
     /// <paramref name="analysis"/> reads one (<see cref="ModuleAnalysis.ReadsTheHolder"/>):
     /// not where the segment is a type that declares the case, nor after an
-    /// enum. With no analysis, a <c>Variants</c> segment is always the holder:
-    /// a consumer of the rewritten tree, where only the rewriter writes one.
+    /// enum. A holder the rewrite wrote (<c>ReRootedOnTheSubjectUnion</c>,
+    /// <c>HolderWrittenByTheRewrite</c>) is always the holder: only an author's
+    /// spelling is read as written first. With no analysis, every
+    /// <c>Variants</c> segment is the holder.
     /// </summary>
     public static string? PatternUnionOwner(AstNode pattern, ModuleAnalysis? analysis) => pattern switch
     {
         BindingPattern binding => PatternUnionOwner(binding.Case, analysis),
         CallExpr { Target: { } target } => PatternUnionOwner(target, analysis),
-        ConstructExpr ctor => QualifiedOwner(ctor.Type.Name.Split('.'), analysis),
-        QualifiedIdentifierExpr q => QualifiedOwner(q.Parts, analysis),
+        ConstructExpr ctor => QualifiedOwner(ctor.Type.Name.Split('.'), ctor.HolderWrittenByTheRewrite ? null : analysis),
+        QualifiedIdentifierExpr q => QualifiedOwner(q.Parts, q.ReRootedOnTheSubjectUnion ? null : analysis),
         _ => null,
     };
 
@@ -3051,8 +3056,8 @@ internal static class ExpressionTypes
     {
         BindingPattern binding => PatternOwnerPrefix(binding.Case, analysis),
         CallExpr { Target: { } target } => PatternOwnerPrefix(target, analysis),
-        ConstructExpr ctor => QualifiedPrefix(ctor.Type.Name.Split('.'), analysis),
-        QualifiedIdentifierExpr q => QualifiedPrefix(q.Parts, analysis),
+        ConstructExpr ctor => QualifiedPrefix(ctor.Type.Name.Split('.'), ctor.HolderWrittenByTheRewrite ? null : analysis),
+        QualifiedIdentifierExpr q => QualifiedPrefix(q.Parts, q.ReRootedOnTheSubjectUnion ? null : analysis),
         _ => null,
     };
 
