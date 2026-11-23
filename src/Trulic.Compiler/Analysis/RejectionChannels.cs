@@ -490,7 +490,9 @@ internal static class RejectionHeads
     /// function's <c>check</c> when the function declares no clause (language
     /// reference §4.2). The emitter builds the head as a value, so it names the
     /// one visible union or error that declares the case: one resolves it, two
-    /// are ambiguous (TRULIC2133), none is outside every declaration. A type
+    /// are ambiguous (TRULIC2133), none is outside every declaration. Where no
+    /// union or error declares it, it names the one alias's or record's
+    /// rejection of that name, and two are ambiguous (TRULIC2170). A type
     /// case is its type's constructor and a built-in union is no declaration,
     /// so neither is a candidate. A qualified head names the member of the
     /// owner it writes (<see cref="RejectionForms.WrittenOwner"/>): no set
@@ -507,13 +509,21 @@ internal static class RejectionHeads
                 : judged;
         }
         var named = new List<RejectionKind>();
-        foreach (var domain in scope.Domains.CaseCandidates(form.Variant).Domains)
+        var candidates = scope.Domains.CaseCandidates(form.Variant);
+        foreach (var domain in candidates.Domains)
             if (domain.DeclaringModule is { } declaring
                 && !string.Equals(declaring, VariantDomains.BuiltInModule, StringComparison.Ordinal)
                 && domain.Variant(form.Variant) is { } variant
                 && UnionCases.TypeOf(variant) is null
                 && !named.Any(kind => kind.Group.SameAs(domain)))
                 named.Add(new RejectionKind(domain, variant));
+        // A name no union or error declares is the rejection of the one alias
+        // or record that does (NamesAliasRejection), which the emitter spells
+        // under its owner.
+        if (candidates.Domains.Count == 0)
+            foreach (var owner in candidates.AliasRejections)
+                if (owner.Variant(form.Variant) is { } rejection && !named.Any(kind => kind.Group.SameAs(owner)))
+                    named.Add(new RejectionKind(owner, rejection));
         return named.Count switch
         {
             1 => new HeadJudgment(HeadVerdict.Resolved, form, named[0], [], null),
@@ -525,27 +535,23 @@ internal static class RejectionHeads
     /// <summary>The heads of <paramref name="function"/>'s checks that no
     /// clause closes (<see cref="JudgeUnclosed"/>): none when the function
     /// declares one. A bare call whose name is also a function the module
-    /// calls bare is that call, and the name of a constrained alias's own
-    /// rejection keeps its spelling (#751, <see cref="NamesAliasRejection"/>).</summary>
+    /// calls bare is that call.</summary>
     public static IEnumerable<(AstNode Head, RejectionForm Form)> UnclosedHeads(
-        FunctionDecl function, ISet<string> bareFunctionNames, VariantDomainIndex index)
+        FunctionDecl function, ISet<string> bareFunctionNames)
     {
         if (ExternContracts.GetEffectiveRejects(function) is not null)
             yield break;
         foreach (var check in function.Checks)
-            if (UnclosedHead(check.RejectsExpr, bareFunctionNames, index) is { } form)
+            if (UnclosedHead(check.RejectsExpr, bareFunctionNames) is { } form)
                 yield return (check.RejectsExpr, form);
     }
 
     /// <summary>The form of one head that no clause closes, or null when it is
-    /// a bare function call, an alias's own rejection, or not a rejection
-    /// form.</summary>
-    public static RejectionForm? UnclosedHead(
-        AstNode head, ISet<string> bareFunctionNames, VariantDomainIndex index)
+    /// a bare function call or not a rejection form.</summary>
+    public static RejectionForm? UnclosedHead(AstNode head, ISet<string> bareFunctionNames)
     {
         if (RejectionForms.Resolve(head) is not { } form
-            || (form.Owner is null && head is CallExpr && bareFunctionNames.Contains(form.Variant))
-            || NamesAliasRejection(form, index))
+            || (form.Owner is null && head is CallExpr && bareFunctionNames.Contains(form.Variant)))
             return null;
         return form;
     }

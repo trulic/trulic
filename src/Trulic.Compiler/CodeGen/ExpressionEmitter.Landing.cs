@@ -205,6 +205,20 @@ public static partial class ExpressionEmitter
             : null;
     }
 
+    /// <summary>
+    /// The value of an alias's or a record's rejection that a bare head names
+    /// where no clause closes it (<see cref="RejectionHeads.JudgeUnclosed"/>):
+    /// <c>Worse</c> in the check of a function with no <c>rejects</c> clause is
+    /// <c>Code.Worse</c>. Null for any other head, which emits as written.
+    /// </summary>
+    private static string? UnclosedAliasRejectionValue(AstNode error) =>
+        _emittingScope is { } scope
+        && RejectionForms.Resolve(error) is { Owner: null } form
+        && RejectionHeads.JudgeUnclosed(form, scope)
+            is { Verdict: HeadVerdict.Resolved, Kind: { Group.IsAliasRejection: true } kind }
+            ? $"{OwnerTypeName(kind.Group, null)}.{CommonEmitter.EscapeCSharpIdentifier(kind.Variant.Name)}"
+            : null;
+
     /// <summary>The C# types of the rejections a landing at
     /// <paramref name="landing"/> can raise that the enclosing function's
     /// clause carries; empty where the landing keeps its throw.</summary>

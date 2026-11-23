@@ -2001,12 +2001,25 @@ public sealed partial class TypeChecker
     {
         if (_checkedModule is null)
             return;
-        var heads = RejectionHeads.UnclosedHeads(function, BareFunctionNames(), _activeAnalysis!.RejectionDomains).ToList();
+        var heads = RejectionHeads.UnclosedHeads(function, BareFunctionNames()).ToList();
         CheckWrittenOwners($"function '{function.Name}'", heads.Where(h => h.Form.Owner is not null).Select(h => h.Head));
         foreach (var (head, form) in heads.Where(h => h.Form.Owner is null))
         {
             var judged = RejectionHeads.JudgeUnclosed(form, _activeAnalysis!.RejectionScope);
-            if (judged.Verdict == HeadVerdict.Ambiguous)
+            if (judged.Verdict == HeadVerdict.Ambiguous && judged.Candidates.All(kind => kind.Group.IsAliasRejection))
+            {
+                var owners = OwnerLabels([.. judged.Candidates.Select(kind => kind.Group)]);
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.AmbiguousRejection,
+                    $"Rejection '{form.Variant}' in function '{function.Name}' names a rejection that "
+                        + $"{JoinLabels(owners)} each declare.",
+                    DiagnosticSeverity.Error,
+                    BareVariantNameLocation(head))
+                {
+                    Help = "Write " + string.Join(" or ", owners.Select(owner => $"{owner}.{form.Variant}")) + ".",
+                });
+            }
+            else if (judged.Verdict == HeadVerdict.Ambiguous)
                 ReportBareVariantWithoutUnion(
                     head, form.Variant, [.. judged.Candidates.Select(kind => kind.Group)],
                     $"function '{function.Name}' declares no `rejects` clause, so its check takes no union from one");
