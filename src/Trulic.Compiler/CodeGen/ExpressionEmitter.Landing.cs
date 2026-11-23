@@ -206,14 +206,31 @@ public static partial class ExpressionEmitter
     }
 
     /// <summary>
-    /// The value of an alias's or a record's rejection that a bare head names
-    /// where no clause closes it (<see cref="RejectionHeads.JudgeUnclosed"/>):
-    /// <c>Worse</c> in the check of a function with no <c>rejects</c> clause is
-    /// <c>Code.Worse</c>. Null for any other head, which emits as written.
+    /// The value of an alias's or a record's rejection that a head names where
+    /// no clause closes it (<see cref="RejectionHeads.JudgeUnclosed"/>):
+    /// <c>Worse</c> or <c>Code.Worse("x")</c> in the check of a function with no
+    /// <c>rejects</c> clause is <c>Code.Worse</c>. Null for any other head, and
+    /// for a bare call to a function of that name
+    /// (<see cref="RejectionHeads.UnclosedHead"/>), which emit as written.
     /// </summary>
     private static string? UnclosedAliasRejectionValue(AstNode error) =>
         _emittingScope is { } scope
-        && RejectionForms.Resolve(error) is { Owner: null } form
+        && RejectionHeads.UnclosedHead(error, _typeAnalysis?.BareFunctionNames ?? new HashSet<string>(StringComparer.Ordinal)) is { } form
+        && RejectionHeads.JudgeUnclosed(form, scope)
+            is { Verdict: HeadVerdict.Resolved, Kind: { Group.IsAliasRejection: true } kind }
+            ? $"{OwnerTypeName(kind.Group, null)}.{CommonEmitter.EscapeCSharpIdentifier(kind.Variant.Name)}"
+            : null;
+
+    /// <summary>
+    /// The value of another alias's or record's rejection that an alias's or
+    /// a record's check names under its owner with a message,
+    /// <c>Code.Worse("x")</c>: the owner's member <c>Code.Worse</c>, since the
+    /// message is no argument. Null for any other head.
+    /// </summary>
+    internal static string? OwnedAliasRejectionWithMessage(AstNode head) =>
+        head is CallExpr
+        && _emittingScope is { } scope
+        && RejectionForms.Resolve(head) is { Owner: not null } form
         && RejectionHeads.JudgeUnclosed(form, scope)
             is { Verdict: HeadVerdict.Resolved, Kind: { Group.IsAliasRejection: true } kind }
             ? $"{OwnerTypeName(kind.Group, null)}.{CommonEmitter.EscapeCSharpIdentifier(kind.Variant.Name)}"

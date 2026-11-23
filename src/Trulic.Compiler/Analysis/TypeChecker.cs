@@ -2008,7 +2008,16 @@ public sealed partial class TypeChecker
             var judged = RejectionHeads.JudgeUnclosed(form, _activeAnalysis!.RejectionScope);
             if (judged.Verdict == HeadVerdict.Ambiguous && judged.Candidates.All(kind => kind.Group.IsAliasRejection))
             {
-                var owners = OwnerLabels([.. judged.Candidates.Select(kind => kind.Group)]);
+                // Owners no import can reach are named by TRULIC2176, never
+                // offered as a spelling.
+                var scope = _activeAnalysis!.RejectionScope;
+                var hidden = judged.Candidates.Where(kind => scope.Domains.IsForeignPrivate(kind.Group)).ToList();
+                foreach (var kind in hidden)
+                    _diagnostics.Add(SymbolTable.PrivateReference(kind.Group.Name, kind.Group.DeclaringModule!, BareVariantNameLocation(head)));
+                var reachable = judged.Candidates.Except(hidden).ToList();
+                if (reachable.Count < 2)
+                    continue;
+                var owners = OwnerLabels([.. reachable.Select(kind => kind.Group)]);
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.AmbiguousRejection,
                     $"Rejection '{form.Variant}' in function '{function.Name}' names a rejection that "
@@ -2051,14 +2060,14 @@ public sealed partial class TypeChecker
         }
     }
 
-    /// <summary>The unions and errors of the import closure that declare
+    /// <summary>The unions, errors, aliases and records of the import closure that declare
     /// <paramref name="name"/>, which no import makes visible by name. Another
     /// module's private declaration is none of them: no import can bring it
     /// in.</summary>
     private List<VariantDomain> HiddenOwners(string name)
     {
         var closure = VariantDomains.BuildIndex(ImportClosure(_checkedModule!, [.. _activeAnalysis!.VisibleModules], null), _checkedModule);
-        return closure.Domains
+        return closure.Domains.Concat(closure.AliasRejections)
             .Where(domain => !closure.IsForeignPrivate(domain) && domain.DeclaringModule is { } declaring
                 && !string.Equals(declaring, VariantDomains.BuiltInModule, StringComparison.Ordinal)
                 && domain.Variant(name) is { } variant && UnionCases.TypeOf(variant) is null)

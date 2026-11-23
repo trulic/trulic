@@ -269,7 +269,7 @@ public static class TypeEmitter
         RejectionForms.Resolve(check.RejectsExpr) is { Owner: null } form
             ? $"{(CommonEmitter.MemberHides(name) ? ExpressionEmitter.QualifiedInEmittingModule(name) : name)}"
               + $".{CommonEmitter.EscapeCSharpIdentifier(form.Variant)}"
-            : ExpressionEmitter.Emit(check.RejectsExpr);
+            : ExpressionEmitter.OwnedAliasRejectionWithMessage(check.RejectsExpr) ?? ExpressionEmitter.Emit(check.RejectsExpr);
 
     /// <summary>
     /// Emits the alias's own rejections, when a check names one inline (#751):

@@ -517,10 +517,10 @@ internal static class RejectionHeads
                 && UnionCases.TypeOf(variant) is null
                 && !named.Any(kind => kind.Group.SameAs(domain)))
                 named.Add(new RejectionKind(domain, variant));
-        // A name no union or error declares is the rejection of the one alias
-        // or record that does (NamesAliasRejection), which the emitter spells
-        // under its owner.
-        if (candidates.Domains.Count == 0)
+        // A name no union or error declares as a case is the rejection of the
+        // one alias or record that does, which the emitter spells under its
+        // owner. A type case or a built-in case of the name is no candidate.
+        if (named.Count == 0)
             foreach (var owner in candidates.AliasRejections)
                 if (owner.Variant(form.Variant) is { } rejection && !named.Any(kind => kind.Group.SameAs(owner)))
                     named.Add(new RejectionKind(owner, rejection));
