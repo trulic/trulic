@@ -1537,7 +1537,9 @@ public sealed partial class TypeChecker
                 if (head is not ConstructExpr
                     || RejectionForms.Resolve(head) is not { } form
                     || RejectionHeads.OwnedRejectionAt(head, site, scope) is not { } kind
-                    || scope.Domains.IsForeignPrivate(kind.Group))
+                    || scope.Domains.IsForeignPrivate(kind.Group)
+                    // An inline name that clashes (TRULIC2003) is one error at the head.
+                    || _diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error && d.Location == head.Location))
                     continue;
                 var named = form.Owner is null ? form.Variant : $"{form.Owner}.{form.Variant}";
                 _diagnostics.Add(new Diagnostic(
