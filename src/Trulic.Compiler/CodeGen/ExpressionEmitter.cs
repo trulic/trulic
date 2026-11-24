@@ -3310,11 +3310,20 @@ public static partial class ExpressionEmitter
         var error = AliasRejectionValue(errorExpr) ?? Emit(errorExpr);
         if (resultReturnType is not null && resultErrorType is not null)
             return $"{EmittedTypeNames.Result}.Error<{resultReturnType}, {resultErrorType}>({error})";
-        // Reject/check statements should only appear in functions with a rejects clause,
+        // A reject statement should only appear in a function with a rejects clause,
         // so resultReturnType/resultErrorType should always be set. Emit a throw as a
         // safeguard in case codegen is invoked without the Result context.
-        return $"throw new {EmittedFrameworkTypeNames.InvalidOperationException}(\"Unexpected rejection: \" + {error})";
+        return Unexpected(error);
     }
+
+    /// <summary>The throw the check of a function with no <c>rejects</c>
+    /// clause runs when it fails: the head names an alias's or a record's
+    /// rejection under its owner (<see cref="UnclosedAliasRejectionValue"/>).</summary>
+    internal static string EmitUnclosedCheckRejection(AstNode head) =>
+        Unexpected(UnclosedAliasRejectionValue(head) ?? Emit(head));
+
+    private static string Unexpected(string error) =>
+        $"throw new {EmittedFrameworkTypeNames.InvalidOperationException}(\"Unexpected rejection: \" + {error})";
 
     private static string EmitLiteral(LiteralExpr lit) => lit.Kind switch
     {

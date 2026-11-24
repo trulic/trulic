@@ -17,8 +17,9 @@ namespace Trulic.Compiler.Analysis;
 internal static class InlineRejectionClash
 {
     /// <summary>The functions <paramref name="module"/> calls by their bare
-    /// name: its own, and those of a module it imports without an alias, by
-    /// the import's list where it gives one.</summary>
+    /// name, as the symbol table binds them: its own, and the importable ones
+    /// of each module it imports, with or without an alias, by the import's
+    /// list where it gives one.</summary>
     public static HashSet<string> BareFunctionNames(ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
@@ -26,15 +27,14 @@ internal static class InlineRejectionClash
             names.Add(function.Name);
         foreach (var import in module.Imports)
         {
-            if (import.Alias is not null)
-                continue;
             foreach (var imported in allModules)
             {
                 if (!string.Equals(imported.Name, import.ModulePath, StringComparison.Ordinal))
                     continue;
                 foreach (var function in imported.Declarations.OfType<FunctionDecl>())
                 {
-                    if (import.TypeList.Count == 0 || import.TypeList.Contains(function.Name))
+                    if (function.Visibility.IsImportable()
+                        && (import.TypeList.Count == 0 || import.TypeList.Contains(function.Name)))
                         names.Add(function.Name);
                 }
             }

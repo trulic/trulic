@@ -939,6 +939,10 @@ internal static class GateProvenanceAudit
                 "the position, held-type, identity and contribution axes are hand-kept, with three "
                 + "named exclusions; the class states that the other forms and heads are named facts, "
                 + "and a new rejection position needs an explicit addition to the axes"),
+            ["RejectionOwnerSiteGridTests"] = new(
+                StatedUnowned, "TheGrid_HasItsDeclaredSize",
+                "the owner, form, function-shape and site axes are hand-kept, and the class states that an "
+                + "owner kind or a site the language adds is not crossed until a row names it"),
             ["PrivateNamesakeOwnerGridTests"] = new(
                 StatedUnowned, "Population_IsComplete",
                 "the namesake-kind, import-shape and site axes are hand-kept with no exclusion; the class "

@@ -2082,7 +2082,13 @@ not a payload, so a row, an arm or a `rejects` clause that writes it is an error
 (§6.1.4). A check that names a declared error member, such as
 `rejects OrderError.InvalidMoney`, raises that member, and so does a check
 that names another alias's or record's rejection, such as
-`rejects WireId.OutOfRange`.
+`rejects WireId.OutOfRange`. Such a rejection carries no fields. A check, a
+`reject`, or a function's verify row whose clause carries it, that writes
+braces on it, bare or under its owner (`rejects WireId.OutOfRange { … }`,
+`reject OutOfRange {}`), is **`TRULIC2172`**. An alias's verify row takes no
+payload at all, so braces there are **`TRULIC2004`**, and a function's row
+that names a rejection outside its clause keeps the field rule
+(**`TRULIC2070`**).
 
 A function names an alias rejection in its `rejects` clause as it names a member
 of a declared error: `rejects WireId.OutOfRange`. The bare name `OutOfRange` is
@@ -5738,7 +5744,7 @@ of a member it inherits from `object`, such as `GetType`, compiles.
 | Position | The bare head names | Refused |
 | --- | --- | --- |
 | A function's `check`, and a `reject` in its body | the member of the one channel of the `rejects` clause that carries it | two channels carry it: **`TRULIC2170`**; none: **`TRULIC3004`**; a call whose name is also a function's: **`TRULIC2003`** |
-| The `check` of a function with no `rejects` clause | the case of the one visible union or error that declares it, which the emitter builds from that case, written bare, as a call or with braces | two declare it: **`TRULIC2133`**; only a declaration an import list leaves out: **`TRULIC2001`**; none declares it: **`TRULIC2001`** |
+| The `check` of a function with no `rejects` clause | the case of the one visible union or error that declares it, which the emitter builds from that case, written bare, as a call or with braces; where no union or error declares it, the rejection of the one visible alias or record that does (§3.3) | two unions or errors declare it: **`TRULIC2133`**; two aliases or records: **`TRULIC2170`**; an owner private to another module: **`TRULIC2176`**; only a declaration an import list leaves out: **`TRULIC2001`**; none declares it: **`TRULIC2001`** |
 | An extern's `check` | the member of the type its `Result<T, E>` names | that type does not carry it, written bare or under another type: **`TRULIC3004`**; a call whose name is also a function's: **`TRULIC2003`** |
 | A command's `check` or `otherwise rejects`, and a fact's `check` | nothing, whatever the name: a transitions block declares no channel, because its channel is the one its checks name. In each of them, a name a value in scope binds, such as a field or a parameter, is that value ("Qualified names") | **`TRULIC2095`** |
 | A constrained alias's or a record's `check` | a rejection of its own (§3.3) | the name of a declared member: **`TRULIC2003`** |
@@ -5756,7 +5762,8 @@ rejection (§3.3).
 A qualified head (`E.Zero`, `L.Fault.Zero`) names the owner its qualifier and
 type resolve to together, in the module that writes it, as a row does
 (§6.1.3): beside a local `E`, `L.E.Zero` is never the local `E.Zero`. An owner
-outside the clause is `TRULIC3004`, naming both owners; an owner the qualifier
+outside the clause is `TRULIC3004`, naming both owners, unless it is private to
+another module, which is `TRULIC2176` (§2); an owner the qualifier
 does not bring in, such as a type its import list leaves out, is `TRULIC2001`
 at the head. Where no clause closes the set, in a command's `check` or
 `otherwise rejects`, a decorating block's `check`, an alias's or a record's
