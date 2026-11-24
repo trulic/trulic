@@ -675,10 +675,10 @@ public class VariantsHolderGridTests
     [Theory]
     [InlineData("Status.Variants.Full(v)", "Status.Variants.Empty",
         "refused TRULIC2098@20:5: Pattern 'Full' is a variant of 'Gq.Lib.Status', not of 'Gq.App.Status' — the declared "
-        + "union of match subject 'st'. The arm can never match: 'Status.Variants' names 'Gq.Lib.Variants' through the "
-        + "module alias 'Status': write 'Status.Full' or 'Full'. () | TRULIC2098@21:5: Pattern 'Empty' is a variant of "
-        + "'Gq.Lib.Status', not of 'Gq.App.Status' — the declared union of match subject 'st'. The arm can never match: "
-        + "'Status.Variants' names 'Gq.Lib.Variants' through the module alias 'Status': write 'Status.Empty' or 'Empty'. ()")]
+        + "union of match subject 'st'. The arm can never match. 'Status.Variants' names 'Gq.Lib.Variants' through the "
+        + "module alias 'Status'; write 'Status.Full' or 'Full'. () | TRULIC2098@21:5: Pattern 'Empty' is a variant of "
+        + "'Gq.Lib.Status', not of 'Gq.App.Status' — the declared union of match subject 'st'. The arm can never match. "
+        + "'Status.Variants' names 'Gq.Lib.Variants' through the module alias 'Status'; write 'Status.Empty' or 'Empty'. ()")]
     [InlineData("Status.Full(v)", "Status.Empty", "run 9")]
     [InlineData("Full(v)", "Empty", "run 9")]
     public void AModuleAliasNamedLikeALocalUnion_QualifiesItsVariantsType(string full, string empty, string expected)
@@ -718,11 +718,11 @@ public class VariantsHolderGridTests
     private static string R2Alias(int line, int column, string code, string variant, string noun, string position) =>
         code == "TRULIC2098"
             ? $"TRULIC2098@{line}:{column}: Pattern '{variant}' is a variant of 'Status', not of 'L' — the declared union of "
-              + $"{position}. The {noun} can never match: 'L.Variants' names 'Gq.Lib.Variants' through the module alias 'L': "
+              + $"{position}. The {noun} can never match. 'L.Variants' names 'Gq.Lib.Variants' through the module alias 'L'; "
               + $"write 'L.{variant}' or '{variant}'. ()"
             : $"TRULIC2099@{line}:{column}: Value '{variant}' is a variant of 'Status', not of 'L' — the declared union of "
-              + $"{position}. The value can never be a 'L': 'L.Variants' names 'Gq.Lib.Variants' through the module "
-              + $"alias 'L': write 'L.{variant}' or '{variant}'. ()";
+              + $"{position}. The value can never be a 'L'. 'L.Variants' names 'Gq.Lib.Variants' through the module "
+              + $"alias 'L'; write 'L.{variant}' or '{variant}'. ()";
 
     /// <summary>
     /// A holder the rewrite wrote is the holder, so a pattern the author never
@@ -734,7 +734,8 @@ public class VariantsHolderGridTests
     /// sub-pattern at its own slot (<c>d*</c>), and once. A comparison's operand
     /// is a value (<c>e*</c>). A row of facts through a library's alias named
     /// like a local union folds through the alias's union (<c>f1</c>). An unknown
-    /// kind through an alias of the error is a kind the error lacks (<c>g*</c>).
+    /// kind through any alias of the error, local or imported, qualified or
+    /// not, is a kind the error lacks (<c>g*</c>, <c>h*</c>).
     /// A module qualifier spelled like the subject's union names its module's
     /// <c>Variants</c>, and the message says so (<c>p*</c>), with or without an
     /// import list.
@@ -761,6 +762,9 @@ public class VariantsHolderGridTests
     [InlineData("g2-nope-alias", "refused TRULIC2100@14:5: " + R2Nope)]
     [InlineData("g3-nope-control", "refused TRULIC2100@14:5: " + R2Nope)]
     [InlineData("g4-nope-after-v", "refused TRULIC2100@15:5: " + R2Nope)]
+    [InlineData("h1-local-alias-after-v", "refused TRULIC2100@18:5: " + R2Nope)]
+    [InlineData("h2-local-variants", "refused TRULIC2100@17:5: " + R2Nope)]
+    [InlineData("h3-imported-variants", "refused TRULIC2100@14:5: " + R2Nope)]
     [InlineData("p1-alias-holder-nolist", "refused p1")]
     [InlineData("p2-alias-holder-value", "refused p2")]
     [InlineData("p3-alias-holder-list", "refused p1")]
@@ -1472,6 +1476,78 @@ public class VariantsHolderGridTests
               return match Parse(s) {
                 v => v
                 L.Variants.Nope => "n"
+                Fault.Bad => "b"
+                Fault.Worse => "w"
+              };
+            }
+            """),
+        ["h1-local-alias-after-v"] = (R2FaultLibrary,
+            """
+            module Gq.App
+
+            import Gq.Lib { Fault, Parse }
+
+            /// The fault under a local name.
+            type Alias: Fault
+
+            /// The host.
+            pure Host(s: String): String
+              verify "v" {
+                ("a") == "a"
+                ("b") == "b"
+                ("w") == "w"
+              }
+            {
+              return match Parse(s) {
+                v => v
+                Alias.Nope => "n"
+                Fault.Bad => "b"
+                Fault.Worse => "w"
+              };
+            }
+            """),
+        ["h2-local-variants"] = (R2FaultLibrary,
+            """
+            module Gq.App
+
+            import Gq.Lib { Fault, Parse }
+
+            /// The fault under a local name.
+            type Variants: Fault
+
+            /// The host.
+            pure Host(s: String): String
+              verify "v" {
+                ("a") == "a"
+                ("b") == "b"
+                ("w") == "w"
+              }
+            {
+              return match Parse(s) {
+                Variants.Nope => "n"
+                v => v
+                Fault.Bad => "b"
+                Fault.Worse => "w"
+              };
+            }
+            """),
+        ["h3-imported-variants"] = (R2FaultLibrary,
+            """
+            module Gq.App
+
+            import Gq.Lib { Fault, Variants, Parse }
+
+            /// The host.
+            pure Host(s: String): String
+              verify "v" {
+                ("a") == "a"
+                ("b") == "b"
+                ("w") == "w"
+              }
+            {
+              return match Parse(s) {
+                Variants.Nope => "n"
+                v => v
                 Fault.Bad => "b"
                 Fault.Worse => "w"
               };

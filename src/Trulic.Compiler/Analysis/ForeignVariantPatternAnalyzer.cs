@@ -1208,7 +1208,7 @@ public static class ForeignVariantPatternAnalyzer
                 (cause?.For(pattern, analysis) is { } why
                     ? $"The {siteNoun} can never match. {why}"
                     : subjectUnion.Declares(variant) && analysis.ModuleAliasRemedy(pattern, subjectUnion.Name, variant) is { } alias
-                        ? $"The {siteNoun} can never match: {alias}."
+                        ? $"The {siteNoun} can never match. {alias}."
                         : $"The {siteNoun} can never match; {fix} or remove it."),
                 DiagnosticSeverity.Error,
                 pattern.Location));

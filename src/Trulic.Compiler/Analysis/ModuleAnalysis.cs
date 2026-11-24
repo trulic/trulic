@@ -2552,7 +2552,7 @@ internal sealed class ModuleAnalysis
             return null;
         _importBindings ??= ImportBindings.For(_module, _moduleLookup);
         return _importBindings.ModuleOf(prefix) is { } module
-            ? $"'{prefix}.{owner}' names '{module}.{owner}' through the module alias '{prefix}': "
+            ? $"'{prefix}.{owner}' names '{module}.{owner}' through the module alias '{prefix}'; "
               + $"write '{unionName}.{variant}' or '{variant}'"
             : null;
     }

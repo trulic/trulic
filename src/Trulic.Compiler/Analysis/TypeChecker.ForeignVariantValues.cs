@@ -1305,7 +1305,7 @@ public sealed partial class TypeChecker
                 : $"use a variant of '{required.Name}'";
         return $"Value '{variantName}' is a variant of {ownerLabel}, not of '{requiredLabel}' — the declared " +
             $"union of {position}. The value can never be a '{requiredLabel}'"
-            + (moduleAliasRemedy is not null ? $": {moduleAliasRemedy}." : $"; {fix}.");
+            + (moduleAliasRemedy is not null ? $". {moduleAliasRemedy}." : $"; {fix}.");
     }
 
     /// <summary>
