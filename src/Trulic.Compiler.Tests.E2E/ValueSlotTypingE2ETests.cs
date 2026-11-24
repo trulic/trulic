@@ -56,6 +56,53 @@ public partial class ValueSlotTypingE2ETests
             Assert.Equal(location, (refusal.Location.Line, refusal.Location.Column));
     }
 
+    [Fact]
+    public void ConcreteFieldExpectationsCompareListsAtTheFieldType()
+    {
+        const string source = """
+            module Test.FieldLists
+            type UserId: Integer
+            shape Cart {
+              Ids: List<UserId>
+              Backup: List<UserId>
+            }
+            pure Same(): Cart
+              verify "equal" { () is { Ids: [1], Backup: [2] } }
+              verify "different" { () is { Ids: [1], Backup: [3] } }
+            {
+              return Cart { Ids: [1], Backup: [2] };
+            }
+            """;
+
+        Assert.Equal(["equal: Pass", "different: Fail mismatch at Backup"],
+            ListSlotElementGridTests.RunRows([source], withActual: true));
+    }
+
+    [Fact]
+    public void AConcreteFieldExpectationRefusesSiblingAliases()
+    {
+        const string source = """
+            module Test.FieldLists
+            type UserId: Integer
+            type OrderId: Integer
+            type Orders: List<OrderId>
+            shape Cart { Ids: List<UserId> }
+            pure Same(): Cart
+              verify "sibling" { () is { Ids: Orders([1]).Value } }
+            {
+              return Cart { Ids: [1] };
+            }
+            """;
+
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
+        var refusal = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.DistinctAliasMixing, refusal.Code);
+        Assert.Equal(DiagnosticSeverity.Error, refusal.Severity);
+        Assert.Contains("UserId", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("OrderId", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal((7, 30), (refusal.Location.Line, refusal.Location.Column));
+    }
+
     // ---------------------------------------------------------------- #888
 
     /// <summary>The two spellings of one program agree: a <c>Decimal</c> row

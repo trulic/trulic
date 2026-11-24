@@ -55,6 +55,22 @@ public static class AliasMixingAnalyzer
                     analysis, diagnostics);
             }
         }
+        foreach (var declaration in module.Declarations)
+        foreach (var root in ExpressionRootEnumerator.EmittedSpecificationRoots(declaration))
+        {
+            if (root is not { Expectation: true, Node: FieldAssignment field }
+                || analysis.Typed.ComparisonSlotAt(field.Value) is not { } target)
+                continue;
+
+            var comparison = new BinaryExpr(field, "==", field.Value, field.Location);
+            var walk = new Walk(comparison, analysis, diagnostics);
+            foreach (var result in analysis.Typed.ResultsAt(field.Value, target, analysis))
+            {
+                if (Side.Of(result.Node, root.Scope, analysis) is { } expected
+                    && walk.Distinct(Side.Of(result.Slot, analysis), expected))
+                    break;
+            }
+        }
 
         foreach (var root in CodeRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
@@ -167,6 +183,16 @@ public static class AliasMixingAnalyzer
     /// </summary>
     private sealed class Walk(BinaryExpr comparison, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
     {
+        public bool Distinct(Side left, Side right, bool inside = false)
+        {
+            if (left.Type is { } l && right.Type is { } r
+                && OwnsDistinctAliasComparison(l, r, analysis))
+            {
+                return JudgeComparison(comparison, l, r, inside, analysis, diagnostics);
+            }
+            return Pairs(left, right, (x, y) => Distinct(x, y, inside: true));
+        }
+
         /// <summary>Two sides that take no type from each other.</summary>
         public bool Compare(Side left, Side right, bool root = false)
         {
@@ -403,6 +429,9 @@ public static class AliasMixingAnalyzer
     private sealed record Side(
         BoundType? Type, string? Head, IReadOnlyList<Side?> Elements, bool Built, AstNode? Builder = null)
     {
+        public static Side Of(BoundType type, ModuleAnalysis analysis) =>
+            Element(type, analysis, new HashSet<BoundTypeIdentity>());
+
         public static Side? Of(AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
             Of(node, builder: null, scope, analysis);
 
