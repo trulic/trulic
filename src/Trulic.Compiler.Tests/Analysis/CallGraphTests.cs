@@ -260,4 +260,99 @@ public class CallGraphTests
         Assert.Equal("P.B.F", extern_);
         Assert.Equal(["P.B.F"], CallGraph.Build(modules).BodyEdges["P.C.Go"]);
     }
+
+    private const string ListedLib = """
+        module P.A
+
+        /// Adds a hundred.
+        pure F(x: Integer): Integer
+          verify "f" {
+            (1) == 101
+          }
+        {
+          return x + 100;
+        }
+
+        /// Doubles.
+        pure G(x: Integer): Integer
+          verify "g" {
+            (1) == 2
+          }
+        {
+          return x * 2;
+        }
+        """;
+
+    private const string ListedCaller = """
+        module P.C
+
+        import P.A { G }
+        import P.B
+
+        /// Calls B's F and A's G.
+        pure Go(n: Integer): Integer
+          verify "go" {
+            (1) == 13
+          }
+        {
+          return F(n) + G(n);
+        }
+        """;
+
+    /// <summary>
+    /// A public function an import's list leaves out is no callee either
+    /// (<see cref="ImportBindings.Brings"/>): with <c>import P.A { G }</c> and
+    /// <c>import P.B</c>, a bare <c>F(n)</c> is B's, also where A's file comes
+    /// first and a first-wins walk of the module list meets A's <c>F</c>
+    /// first. The edges, <see cref="CallGraph.Resolve"/> and the
+    /// documentation's calls and callers name it.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AFunctionTheListLeavesOut_IsNoCallee(bool callerFirst)
+    {
+        var sources = new[]
+        {
+            ListedLib,
+            "module P.B\n\n/// Adds ten.\npure F(x: Integer): Integer\n  verify \"f\" {\n    (1) == 11\n  }\n{\n  return x + 10;\n}\n",
+            ListedCaller,
+        };
+        var modules = (callerFirst ? [sources[2], sources[0], sources[1]] : sources).Select(TrulicParser.Parse).ToList();
+        Assert.Empty(SemanticAnalyzer.Analyze(modules).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error).Select(d => $"{d.Code} {d.Message}"));
+        var graph = CallGraph.Build(modules);
+
+        Assert.Equal(["P.A.G", "P.B.F"], graph.Edges["P.C.Go"].OrderBy(e => e, StringComparer.Ordinal));
+        Assert.Equal(["P.A.G", "P.B.F"], graph.BodyEdges["P.C.Go"].OrderBy(e => e, StringComparer.Ordinal));
+        Assert.Equal("P.B.F", graph.Resolve(null, "F", "P.C"));
+        var links = DocSystemBuilder.Build(modules).System.Modules.SelectMany(m => m.DeclarationLinks).ToArray();
+        Assert.Equal(["P.C.Go->P.A.G", "P.C.Go->P.B.F"], links
+            .SelectMany(d => d.Calls.Select(t => $"{d.Target.Module}.{d.Target.Name}->{t.Module}.{t.Name}"))
+            .OrderBy(e => e, StringComparer.Ordinal));
+        Assert.Equal(["P.A.G<-P.C.Go", "P.B.F<-P.C.Go"], links
+            .SelectMany(d => d.CalledBy.Select(t => $"{d.Target.Module}.{d.Target.Name}<-{t.Module}.{t.Name}"))
+            .OrderBy(e => e, StringComparer.Ordinal));
+    }
+
+    /// <summary>The same list beside a public extern <c>F</c>: the call
+    /// reaches the extern, so extern taint holds.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AFunctionTheListLeavesOut_DoesNotHideThePublicExtern_FromTaint(bool callerFirst)
+    {
+        var sources = new[]
+        {
+            ListedLib,
+            "extern module P.B\n\n/// Adds ten on the host.\nextern F(x: Integer): Integer\n",
+            ListedCaller,
+        };
+        var modules = (callerFirst ? [sources[2], sources[0], sources[1]] : sources).Select(TrulicParser.Parse).ToList();
+        var taint = ExternTaintAnalyzer.Analyze(modules);
+
+        Assert.True(taint.CallReachesExtern(null, "F", "P.C", out var extern_));
+        Assert.Equal("P.B.F", extern_);
+        Assert.Equal(["P.A.G", "P.B.F"], CallGraph.Build(modules).BodyEdges["P.C.Go"].OrderBy(e => e, StringComparer.Ordinal));
+    }
 }
