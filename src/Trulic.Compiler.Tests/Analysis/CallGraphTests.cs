@@ -1,4 +1,5 @@
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.Analysis;
@@ -155,5 +156,108 @@ public class CallGraphTests
 
         Assert.Contains("Test.Graph.Ready", graph.Edges["Test.Graph.Ready"]);
         Assert.Contains("Test.Graph.Ready", graph.BodyEdges["Test.Graph.Ready"]);
+    }
+
+    private const string PrivateNamesakeLib = """
+        module P.A
+
+        private pure F(x: Integer): Integer {
+          return x + 100;
+        }
+
+        /// Reaches its private F.
+        pure UseA(x: Integer): Integer
+          verify "uses" {
+            (1) == 101
+          }
+        {
+          return F(x);
+        }
+        """;
+
+    private static string PrivateNamesakeCaller(string call) => $$"""
+        module P.C
+
+        import P.A{{Alias(call)}}
+        import P.B{{Alias(call)}}
+
+        /// Calls the public F.
+        pure Go(n: Integer): Integer
+          verify "go" {
+            (1) == 11
+          }
+        {
+          return {{call}};
+        }
+        """;
+
+    private static string Alias(string call) => call.StartsWith("X.", StringComparison.Ordinal) ? " as X" : "";
+
+    /// <summary>
+    /// Another module's private function is no callee
+    /// (<see cref="ImportBindings.Brings"/>): beside a public namesake, the
+    /// edge, <see cref="CallGraph.Resolve"/> (which extern taint and mutation
+    /// equivalence ask) and the documentation's calls and callers name the
+    /// public function, with the caller's file first or last, also where both
+    /// imports take one alias (<c>X.F(n)</c>). The private
+    /// function's file comes before the public one's in both, where a
+    /// first-wins walk of the module list meets it first. The module that
+    /// declares the private function keeps its edge to it.
+    /// </summary>
+    [Theory]
+    [InlineData("F(n)", null, false)]
+    [InlineData("F(n)", null, true)]
+    [InlineData("n.F()", null, false)]
+    [InlineData("n.F()", null, true)]
+    [InlineData("B.F(n)", "B", false)]
+    [InlineData("B.F(n)", "B", true)]
+    [InlineData("X.F(n)", "X", false)]
+    [InlineData("X.F(n)", "X", true)]
+    public void APrivateNamesake_IsNoCallee_ThePublicFunctionIs(string call, string? qualifier, bool callerFirst)
+    {
+        var sources = new[]
+        {
+            PrivateNamesakeLib,
+            "module P.B\n\n/// Adds ten.\npure F(x: Integer): Integer\n  verify \"f\" {\n    (1) == 11\n  }\n{\n  return x + 10;\n}\n",
+            PrivateNamesakeCaller(call),
+        };
+        var modules = (callerFirst ? [sources[2], sources[0], sources[1]] : sources).Select(TrulicParser.Parse).ToList();
+        Assert.Empty(SemanticAnalyzer.Analyze(modules).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error).Select(d => $"{d.Code} {d.Message}"));
+        var graph = CallGraph.Build(modules);
+
+        Assert.Equal(["P.B.F"], graph.Edges["P.C.Go"]);
+        Assert.Equal(["P.B.F"], graph.BodyEdges["P.C.Go"]);
+        Assert.Equal(["P.A.F"], graph.Edges["P.A.UseA"]);
+        Assert.Equal("P.B.F", graph.Resolve(qualifier, "F", "P.C"));
+        var links = DocSystemBuilder.Build(modules).System.Modules.SelectMany(m => m.DeclarationLinks).ToArray();
+        Assert.Equal(["P.A.UseA->P.A.F", "P.C.Go->P.B.F"], links
+            .SelectMany(d => d.Calls.Select(t => $"{d.Target.Module}.{d.Target.Name}->{t.Module}.{t.Name}"))
+            .OrderBy(e => e, StringComparer.Ordinal));
+        Assert.Equal(["P.A.F<-P.A.UseA", "P.B.F<-P.C.Go"], links
+            .SelectMany(d => d.CalledBy.Select(t => $"{d.Target.Module}.{d.Target.Name}<-{t.Module}.{t.Name}"))
+            .OrderBy(e => e, StringComparer.Ordinal));
+    }
+
+    /// <summary>A public extern beside another module's private namesake: a
+    /// call of the name reaches the extern, so extern taint holds, with the
+    /// caller's file first or last.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void APrivateNamesake_DoesNotHideThePublicExtern_FromTaint(bool callerFirst)
+    {
+        var sources = new[]
+        {
+            PrivateNamesakeLib,
+            "extern module P.B\n\n/// Adds ten on the host.\nextern F(x: Integer): Integer\n",
+            PrivateNamesakeCaller("F(n)"),
+        };
+        var modules = (callerFirst ? [sources[2], sources[0], sources[1]] : sources).Select(TrulicParser.Parse).ToList();
+        var taint = ExternTaintAnalyzer.Analyze(modules);
+
+        Assert.True(taint.CallReachesExtern(null, "F", "P.C", out var extern_));
+        Assert.Equal("P.B.F", extern_);
+        Assert.Equal(["P.B.F"], CallGraph.Build(modules).BodyEdges["P.C.Go"]);
     }
 }

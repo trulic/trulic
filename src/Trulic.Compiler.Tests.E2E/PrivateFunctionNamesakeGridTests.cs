@@ -11,8 +11,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <summary>
 /// Another module's private function is no callee of the module that imports
 /// it (language reference §2, "Visibility"; <see cref="ImportBindings.Brings"/>):
-/// its name yields to a public function, a public alias's conversion and an
-/// intrinsic member, and a call that names only it is <c>TRULIC2176</c> at the
+/// its name yields to a public function, a public alias's conversion, a
+/// public union's case and an intrinsic member, and a call that names only it
+/// is <c>TRULIC2176</c> at the
 /// call. Module <c>A</c> declares a private <c>F</c> of each kind and a public
 /// <c>UseA</c> that calls it, module <c>B</c> answers the name <c>F</c> with
 /// a public declaration of each kind (or with nothing), and module <c>C</c>
@@ -23,7 +24,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <para>
 /// A private <c>F</c> used to take the name in the typer's callee lookup
 /// (false <c>TRULIC2157</c>), in the emits index (false <c>TRULIC2139</c> and
-/// <c>TRULIC2141</c>), in the alias-call lookup (false <c>TRULIC2176</c>) and
+/// <c>TRULIC2141</c>), in the alias-call lookup (false <c>TRULIC2176</c>), as
+/// a case's construction (false <c>TRULIC2147</c>, or <c>TRULIC2176</c> with it) and
 /// in the member-spelling rule (<c>TRULIC2175</c> without its fix). A call that
 /// named only it was typed by its return type, so <c>TRULIC2115</c> or
 /// <c>TRULIC2117</c> stood beside the <c>TRULIC2176</c>, or in its place.
@@ -41,6 +43,7 @@ public sealed class PrivateFunctionNamesakeGridTests
         ("function", ["bare", "let", "ufcs", "qualified", "if", "match", "check"]),
         ("alias", ["bare", "let", "qualified", "if"]),
         ("checked alias", ["match", "qualified match"]),
+        ("case", ["bare", "let", "if", "match", "qualified"]),
         ("intrinsic", ["ufcs"]),
         ("none", ["bare", "let", "ufcs", "qualified", "if", "match", "check", "own private"]),
     ];
@@ -68,7 +71,7 @@ public sealed class PrivateFunctionNamesakeGridTests
     private static List<Cell> AllCells() =>
         Cells().Select(row => new Cell((string)row[0], (string)row[1], (string)row[2], (string)row[3], (string)row[4])).ToList();
 
-    /// <summary>5 private kinds × 22 public-side shapes × 6 import shapes × 2
+    /// <summary>5 private kinds × 27 public-side shapes × 6 import shapes × 2
     /// file orders. The refused cells: every intrinsic cell (the member
     /// call is TRULIC2175 whatever <c>A</c> declares), and every
     /// <c>none</c> cell but the own private function's, where nothing public
@@ -77,8 +80,8 @@ public sealed class PrivateFunctionNamesakeGridTests
     public void Population_IsComplete()
     {
         var cells = AllCells();
-        Assert.Equal(1320, cells.Count);
-        Assert.Equal(1320, cells.Distinct().Count());
+        Assert.Equal(1620, cells.Count);
+        Assert.Equal(1620, cells.Distinct().Count());
         var outcomes = cells.GroupBy(cell => Expected(cell, SourceOf(cell, "P")) switch
         {
             [] => "legal",
@@ -87,7 +90,7 @@ public sealed class PrivateFunctionNamesakeGridTests
         }).ToDictionary(g => g.Key, g => g.Count());
         Assert.Equal(new Dictionary<string, int>
         {
-            ["legal"] = 5 * (7 + 4 + 2 + 1) * 6 * 2,
+            ["legal"] = 5 * (7 + 4 + 2 + 5 + 1) * 6 * 2,
             ["TRULIC2175"] = 5 * 1 * 6 * 2,
             // A private F a call reaches: every shape under every import but
             // the list that leaves it out.
@@ -125,7 +128,7 @@ public sealed class PrivateFunctionNamesakeGridTests
         var sources = AllCells().Select((cell, index) => SourceOf(cell, $"Pf{index}"))
             .Where(source => Expected(source.Cell, source).Count == 0)
             .ToList();
-        Assert.Equal(840, sources.Count);
+        Assert.Equal(1140, sources.Count);
         var assembly = Compile(sources.Select(source => (source.Id, source.Files)), "PrivateFunctionNamesake_");
         var rows = VerificationExecutor.Run(EmittedManifest.EntriesIn(assembly))
             .Where(r => r.Claim == ModuleVcClaim.None)
@@ -208,7 +211,12 @@ public sealed class PrivateFunctionNamesakeGridTests
         var name = intrinsic ? "Length" : "F";
         var parameter = intrinsic ? "String" : "Integer";
         var (good, bad) = intrinsic ? ("\"s\"", "\"\"") : ("1", "-1");
-        var listed = cell.Public is "function" or "alias" or "checked alias" ? "F" : "Other";
+        var listed = cell.Public switch
+        {
+            "function" or "alias" or "checked alias" => "F",
+            "case" => "Figure",
+            _ => "Other",
+        };
         var imports = cell.Imports switch
         {
             "A, B" => $"import {a}\nimport {b}",
@@ -219,9 +227,13 @@ public sealed class PrivateFunctionNamesakeGridTests
             "A listed other, B" => $"import {a} {{ UseA }}\nimport {b}",
             _ => throw new ArgumentOutOfRangeException(nameof(cell)),
         };
-        var qualifier = cell.Public == "none"
-            ? cell.Imports == "A aliased, B" ? "Ax" : "A"
-            : cell.Imports == "A, B aliased" ? "Bx" : "B";
+        // A case is qualified by its union.
+        var qualifier = cell.Public switch
+        {
+            "none" => cell.Imports == "A aliased, B" ? "Ax" : "A",
+            "case" => "Figure",
+            _ => cell.Imports == "A, B aliased" ? "Bx" : "B",
+        };
 
         // Module A: the private F, and a public function that reaches it.
         var aRows = new Dictionary<int, VerificationState>();
@@ -280,6 +292,9 @@ public sealed class PrivateFunctionNamesakeGridTests
                 bLines.AddRange(["/// A positive code.", "type F: Integer", "  check value > 0 rejects Worse", "  verify \"f\" {",
                     "    (1) == 1", "    (0) rejects Worse", "  }", ""]);
                 break;
+            case "case":
+                bLines.AddRange(["/// A figure.", "union Figure {", "  F(R: Integer)", "  Dot", "}", ""]);
+                break;
         }
         bLines.AddRange(["/// Answers its argument.", "pure Other(x: Integer): Integer", "  verify \"other\" {", "    (1) == 1", "  }",
             "{", "  return x;", "}", ""]);
@@ -294,7 +309,12 @@ public sealed class PrivateFunctionNamesakeGridTests
             cLines.AddRange(["error Low {", "  Neg", "}", ""]);
         if (cell.Shape == "own private")
             cLines.AddRange(["private pure F(x: Integer): Integer {", "  return x + 1000;", "}", ""]);
-        var returnType = cell.Public == "alias" ? "F" : "Integer";
+        var returnType = cell.Public switch
+        {
+            "alias" => "F",
+            "case" when cell.Shape != "match" => "Figure",
+            _ => "Integer",
+        };
         cLines.Add("/// Calls F.");
         cLines.Add(intrinsic ? "pure Go(s: String): Integer" : $"pure Go(n: Integer): {returnType}");
         if (cell.Shape == "check")
@@ -314,6 +334,11 @@ public sealed class PrivateFunctionNamesakeGridTests
             ("alias", "qualified") => ($"return {qualifier}.F(n);", ["(1) == 1"], "(1) == 2"),
             ("alias", "if") => ("return if (n > 0) { F(n) } else { F(5) };", ["(1) == 1", "(0) == 5"], "(1) == 5"),
             ("checked alias", "match") => ("return match F(n) {\n    Worse => 0\n    _ => 1\n  };", ["(1) == 1", "(0) == 0"], "(1) == 0"),
+            ("case", "bare") => ("return F(n);", ["(1) == Figure.F(1)"], "(1) == Figure.Dot"),
+            ("case", "let") => ("let v = F(n);\n  return v;", ["(1) == Figure.F(1)"], "(1) == Figure.Dot"),
+            ("case", "if") => ("return if (n > 0) { F(n) } else { Dot };", ["(1) == Figure.F(1)", "(0) == Figure.Dot"], "(1) == Figure.Dot"),
+            ("case", "match") => ("return match F(n) {\n    F(r) => r\n    Dot => 0\n  };", ["(1) == 1", "(2) == 2"], "(1) == 0"),
+            ("case", "qualified") => ("return Figure.F(n);", ["(1) == Figure.F(1)"], "(1) == Figure.Dot"),
             ("checked alias", "qualified match") =>
                 ($"return match {qualifier}.F(n) {{\n    Worse => 0\n    _ => 1\n  }};", ["(1) == 1", "(0) == 0"], "(1) == 0"),
             (_, "bare") => ("return F(n);", ["(1) == 11"], "(1) == 100"),

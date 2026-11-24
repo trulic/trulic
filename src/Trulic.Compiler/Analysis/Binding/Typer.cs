@@ -5027,7 +5027,6 @@ internal sealed partial class Typer
         return imported.Count == 1 ? new Symbol.Declaration(imported[0].Module, name) : null;
     }
 
-
     /// <summary>Whether <paramref name="declaration"/> names another module's
     /// private function: a call of it is refused (TRULIC2176) and has no
     /// type.</summary>
