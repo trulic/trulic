@@ -423,7 +423,8 @@ report; do not copy logs or the work narrative into coordinator messages.
 
 Follow repository testing requirements, including demonstrated failing
 regressions. Validate the affected behavior and its failure cases before the
-first review. Read [Validation and command output](references/validation.md)
+first review with focused checks. The full suite runs once, in the local CI
+gate after every review. Read [Validation and command output](references/validation.md)
 before running checks. It defines compact results, the shared evidence record,
 and when changes invalidate earlier checks. Reviewers use that record and run
 additional tests only to resolve a concrete concern.
@@ -621,7 +622,8 @@ authorization, and remaining user budget. Verify larger Copilot findings under
 [Verify findings](#verify-findings) first. Record the reason, change, and
 validation before editing, then have the reviewer check only the delta. This
 allowance is shared across all phases and is consumed once, even if its
-verification fails.
+verification fails. Validate the batch with the checks it affects, not a
+second full local gate; required CI on the published head runs the rest.
 
 ### Mechanical follow-through
 
@@ -643,8 +645,10 @@ Batch the remaining mechanical edits, record their source of truth and exact
 scope in `state.md`, and apply them without another permission question. Run the
 checks affected by the edit. Have the existing reviewer verify the exact delta
 as completion of the current finding, without consuming another review round,
-requesting another bot review, or resetting spent allowances. Preserve mandatory
-review obligations and any explicit user spending limit.
+requesting another bot review, or resetting spent allowances. A mechanical fix
+for a local CI gate failure needs no reviewer; the
+[gate rule](references/validation.md#local-ci-gate) says how to check it.
+Preserve mandatory review obligations and any explicit user spending limit.
 
 If verification exposes a semantic change, an uncertain result, a failed
 mechanism, or broader work, stop treating it as mechanical and use the checkpoint
@@ -693,8 +697,11 @@ for information or pauses the work:
   [Question the direction](#question-the-direction) first.
 - Loop approved: start the simplifier under
   [Simplify after approval](#simplify-after-approval), or record its skip.
-- Simplification checked: rebase, run the local CI gate, open the draft, and
-  request Copilot.
+- Simplification checked: run any review that stands in for Copilot, such as
+  an owner-approved model review while the Actions budget blocks Copilot, and
+  apply its correction batch. It needs no PR, so its fixes land before the
+  gate. Then rebase, run the local CI gate, open the draft, and request
+  Copilot unless a stand-in already reviewed.
 - Copilot review complete: apply one correction batch if needed, then apply
   publication checks and publish.
 - Published reviews and required CI complete: apply merge checks. In drive to
@@ -751,7 +758,8 @@ the worker limits and the loop's stops bound overhead without an intake budget q
 
 Before opening the draft, rebase locally onto the current `origin/main`, then
 run the [local CI gate](references/validation.md#local-ci-gate) on the rebased
-head. This avoids a rebase push after publication. Apply the procedure's
+head. This avoids a rebase push after publication. Run the gate once; its rule
+says what a failure, a later edit, or a moved base reruns. Apply the procedure's
 publication checks, publish the draft, then activate its published-phase review
 sources and obtain green required CI on the current head. Apply the separate merge checks after those sources complete.
 
