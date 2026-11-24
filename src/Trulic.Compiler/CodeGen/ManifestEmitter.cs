@@ -1635,14 +1635,16 @@ public static class ManifestEmitter
     }
 
     private static string EmitComparisonActual(
-        StringBuilder sb, string actual, TypeRef declaredType, Expectation expectation)
+        StringBuilder sb, string actual, TypeRef? declaredType, Expectation expectation,
+        string local = "__comparisonActual")
     {
-        if (expectation.ComparisonType is not { } comparison || _aliases?.BindType(declaredType) is not { } actualType)
+        if (expectation.ComparisonType is not { } comparison || declaredType is null
+            || _aliases?.BindType(declaredType) is not { } actualType)
             return actual;
         var converted = ExpressionEmitter.ConvertComparisonValue(actual, actualType, comparison)
             ?? throw new InvalidOperationException("The numeric comparison join has no exact operand conversion.");
-        sb.AppendLine($"                    {CommonEmitter.ResolveType(comparison)} __comparisonActual = {converted};");
-        return "__comparisonActual";
+        sb.AppendLine($"                    {CommonEmitter.ResolveType(comparison)} {local} = {converted};");
+        return local;
     }
 
     /// <summary>
@@ -2017,7 +2019,6 @@ public static class ManifestEmitter
         string subjectVar, TypeRef subjectType,
         ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
     {
-        var subjectTypeName = subjectType.Name;
         // Same-module functions are emitted into a separate static class, so a
         // bare call inside a predicate (`IsPositive(...)`) must be qualified to
         // resolve in the manifest. Imported-function calls are already qualified
@@ -2041,11 +2042,7 @@ public static class ManifestEmitter
                 var access = EmitPatternAccess(
                     subjectVar, subjectType, field, analysis);
                 var label = string.Join(".", field.Path);
-                // Resolve the declared field type (walking through nested paths
-                // like Result.Items.Length) so string literals coerce correctly
-                // into LocalDateTime/Uuid/etc. — matches what the equality check
-                // does at the top level.
-                var fieldType = ResolvePathType(module, subjectTypeName, field.Path);
+                var fieldType = analysis.Typed.ComparisonSlotAt(field.Value)?.Type;
                 var expectation = ExpectationOf(
                     field.Value, fieldType, $"__patExp{itemIndex}Input");
                 var expectedCode = expectation.Raw;
@@ -2055,19 +2052,22 @@ public static class ManifestEmitter
                     expectedCode = $"__patExp{itemIndex}";
                     patternRefused = EmitExpectationLocal(sb, expectedCode, expectation);
                 }
-                var castType = LiteralCastType(field.Value, fieldType);
+                var actual = EmitComparisonActual(sb, access, fieldType, expectation, $"__patActual{itemIndex}");
+                var declaredType = expectation.ComparisonType?.Type ?? fieldType;
+                var castType = expectation.ComparisonType is { } common
+                    ? CommonEmitter.ResolveType(common) : LiteralCastType(field.Value, fieldType);
                 string actualCast, expectedCast;
                 if (castType is not null)
                 {
-                    actualCast = $"({castType})({ExpressionEmitter.EmitAliasHopsDown(access, fieldType)})";
+                    actualCast = $"({castType})({ExpressionEmitter.EmitAliasHopsDown(actual, declaredType)})";
                     expectedCast = OrRaw(
                         patternRefused,
-                        $"({castType})({ExpressionEmitter.EmitAliasHopsDown(expectedCode, fieldType)})",
+                        $"({castType})({ExpressionEmitter.EmitAliasHopsDown(expectedCode, declaredType)})",
                         $"({castType})({expectedCode}Raw)");
                 }
                 else
                 {
-                    actualCast = $"(object?){access}";
+                    actualCast = $"(object?){actual}";
                     expectedCast = OrRaw(
                         patternRefused, $"(object?){expectedCode}", $"(object?){expectedCode}Raw");
                 }
@@ -2695,43 +2695,6 @@ public static class ManifestEmitter
         ExpressionEmitter.AddValueHeadedQualifiedName(
             new Analysis.Binding.ValueHeadedQualifiedNames.Site(path.Location, path.End, subjectVar));
         return ExpressionEmitter.Emit(path);
-    }
-
-    /// <summary>Resolves a shape or entity field's declared type within the module.</summary>
-    private static TypeRef? ResolveFieldType(ModuleDecl module, string typeName, string fieldName)
-    {
-        foreach (var decl in module.Declarations)
-        {
-            var fields = decl switch
-            {
-                ShapeDecl s when s.Name == typeName => s.Fields,
-                EntityDecl e when e.Name == typeName => e.Fields,
-                TraitDecl t when t.Name == typeName => t.Fields,
-                _ => null,
-            };
-            if (fields is not null)
-                return fields.FirstOrDefault(f => f.Name == fieldName)?.Type;
-        }
-        return null;
-    }
-
-    /// <summary>
-    /// Resolves the type of a (possibly nested) field path against a root
-    /// shape/entity. Each segment must resolve; if any segment fails the
-    /// caller falls back to uncoerced emission.
-    /// </summary>
-    private static TypeRef? ResolvePathType(
-        ModuleDecl module, string rootTypeName, IReadOnlyList<string> path)
-    {
-        var currentType = rootTypeName;
-        TypeRef? lastResolved = null;
-        foreach (var segment in path)
-        {
-            lastResolved = ResolveFieldType(module, currentType, segment);
-            if (lastResolved is null) return null;
-            currentType = lastResolved.Name;
-        }
-        return lastResolved;
     }
 
     /// <summary>

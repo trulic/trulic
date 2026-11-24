@@ -195,6 +195,9 @@ public static class NumericNarrowingAnalyzer
             if (claimNodes.Contains(root.Node))
                 continue;
             if (root.PayloadOnly) ctx.NotCalls.Add(root.Node);
+            if (root is { Expectation: true, Node: FieldAssignment field }
+                && analysis.Typed.SlotAt(field.Value) is { } fieldSlot)
+                TargetExpectedLists(field.Value, fieldSlot.Type, ctx);
             WalkValueSites(root.Node, ctx with { Scope = root.Scope });
             WalkPatternSites(root.Node, root.Scope, ctx);
         }

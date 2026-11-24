@@ -168,7 +168,8 @@ internal static class __TrulicVerificationManifest
                     string? __mismatch = null;
                     if (__mismatch is null && !global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__value.OrderId), (string)("ORD-3")))
                         __mismatch = "OrderId";
-                    if (__mismatch is null && !global::Trulic.Runtime.TrulicEquality.AreEqual<global::Trulic.Runtime.Rational>((global::Trulic.Runtime.Rational)(__value.Total), (global::Trulic.Runtime.Rational)(7)))
+                    long __patActual1 = __value.Total;
+                    if (__mismatch is null && !global::Trulic.Runtime.TrulicEquality.AreEqual<long>((long)(__patActual1), (long)(7)))
                         __mismatch = "Total";
                     if (__mismatch is null) ctx.Pass();
                     else ctx.Fail($"mismatch at {__mismatch}", "<pattern>");

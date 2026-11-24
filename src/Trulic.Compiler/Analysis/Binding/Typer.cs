@@ -311,7 +311,11 @@ internal sealed partial class Typer
             // A function's or an alias's row compares by `==` or `!=`, which
             // the equality rule judges (ScalarEqualityAnalyzer), not a slot.
             if (comparedByEquality && expected.ComparisonOp is "==" or "!=")
+            {
                 _equalityComparisons.Add(expected.EqualityValue);
+                for (var operand = expected.EqualityValue; operand is SomeExpr some; operand = some.Value)
+                    _rowComparisons.Add(some.Value);
+            }
             Own(expected.EqualityValue);
         }
         if (expected.RejectsValue is not null)
@@ -4287,14 +4291,20 @@ internal sealed partial class Typer
         {
             if (type.TypeArguments.Count > 0 || slot.TypeArguments.Count > 0
                 || _analysis.ResolveBaseType(type)?.Base is not { Identity: BoundTypeIdentity.BuiltIn value, TypeArguments.Count: 0 } valueBase
-                || _analysis.ResolveBaseType(slot)?.Base is not { Identity: BoundTypeIdentity.BuiltIn held, TypeArguments.Count: 0 } slotBase
-                || !IsScalar(value.Name) || !IsScalar(held.Name))
+                || _analysis.ResolveBaseType(slot)?.Base is not { Identity: BoundTypeIdentity.BuiltIn held, TypeArguments.Count: 0 } slotBase)
+                return null;
+            var numeric = ConversionLattice.IsNumeric(value.Name);
+            var numericSlot = ConversionLattice.IsNumeric(held.Name);
+            var rowChecksScalarPair = IsScalar(value.Name) && IsScalar(held.Name);
+            if (!rowChecksScalarPair && !((numeric || value.Name == "Boolean")
+                    && ConversionLattice.Governs(value.Name, held.Name)))
                 return null;
             if (typer._rowComparisons.Contains(node)
-                && ConversionLattice.IsNumeric(value.Name) && ConversionLattice.IsNumeric(held.Name))
+                && (ReferenceEquals(node, typer._root)
+                    ? !rowChecksScalarPair || numeric && numericSlot
+                    : numeric && !rowChecksScalarPair))
                 return null;
-            if (typer._rowSlots.Contains(node)
-                && !(ConversionLattice.IsNumeric(value.Name) && ConversionLattice.IsNumeric(held.Name)))
+            if (rowChecksScalarPair && typer._rowSlots.Contains(node) && !(numeric && numericSlot))
                 return null;
             var spelled = TrulicExpressionFormatter.Format(node);
             if (ConversionLattice.Between(valueBase, slotBase, _analysis) is not null)
@@ -4315,7 +4325,7 @@ internal sealed partial class Typer
                     + "use `.toIntegerExact()` after selecting any required rounding grid")
                 : (DiagnosticCodes.ScalarSlotTypeMismatch,
                     $"`{spelled}` is `{type.Type.Format()}`, and this slot is `{slot.Type.Format()}`, which it does not convert to"
-                    + (ConversionLattice.IsNumeric(value.Name) && ConversionLattice.IsNumeric(held.Name)
+                    + (numeric && numericSlot
                         ? ": " + TypeProse.Remedy(value.Name, held.Name) : ""));
         }
 

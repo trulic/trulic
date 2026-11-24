@@ -218,6 +218,8 @@ internal sealed class TypedModule
             ? slot
             : _slotsAt.TryGetValue(SiteKey.Of(node), out slot) ? slot : null;
 
+    internal BoundType? ComparisonSlotAt(AstNode node) => SlotAt(node) ?? MisfitSlotAt(node);
+
     /// <summary>The conversion the typing pass recorded where it checked
     /// <paramref name="node"/>, of type <paramref name="source"/>, against
     /// <paramref name="target"/>; null where it checked the node at no such

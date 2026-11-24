@@ -1,0 +1,7 @@
+module Probe.TopSome
+type Ref: Uuid
+pure Whole(): Option<Ref>
+  verify "bad" { () == Some(1) }
+{
+  return None;
+}

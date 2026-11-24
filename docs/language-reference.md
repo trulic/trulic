@@ -7796,6 +7796,11 @@ pure Bill(amount: Decimal): Receipt
 }
 ```
 
+In a concrete row, a field value expectation uses the same comparison
+conversion as a whole-result expectation (§3.3.1). The comparison reports
+`TRULIC2093` when the two values mix sibling aliases, including aliases
+inside containers.
+
 The rule in one sentence: *about one field → colon; about the subject as a whole
 → a bare boolean expression* (e.g. `Items.contains(x)`). A colon-less field
 comparison (`Total > 30.00`) is rewritten to the colon form by `compile fix`.
