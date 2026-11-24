@@ -694,6 +694,10 @@ public sealed class RejectionOwnerSiteGridTests : IDisposable
     [InlineData("record check", "L.Code.Worse { Foo: 1 }", "private")]
     [InlineData("clause-free reject", "Worse { Foo: 1 }", "")]
     [InlineData("clause-free reject", "Code.Worse { Foo: 1 }", "")]
+    [InlineData("clause-free reject", "Worse { Foo: 1 }", "private")]
+    [InlineData("clause-free reject", "Worse {}", "private")]
+    [InlineData("clause-free reject", "Code.Worse { Foo: 1 }", "private")]
+    [InlineData("clause-free reject", "L.Code.Worse { Foo: 1 }", "private")]
     [InlineData("row outside the clause", "Code.Worse { Foo: 1 }", "")]
     [InlineData("alias row", "Big {}", "")]
     public void ABracedHead_OnAFieldlessOwnedRejection_IsRefused(string site, string head, string beside)

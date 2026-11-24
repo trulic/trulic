@@ -86,6 +86,7 @@ public sealed partial class TypeChecker
         _checkedModule = module;
         _rejectionHeadLocations = null;
         _ownerReported = null;
+        _bracedOwnedHeads = null;
         _activeAnalysis = _analysis ?? ModuleAnalysis.Build(module, _allModules ?? [module]);
         foreach (var decl in module.Declarations)
         {
