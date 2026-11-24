@@ -2492,11 +2492,20 @@ reports TRULIC2093, as does a merge whose operand a later read types
 infers for another, or that a fold's seed infers for its step: in
 `Pair { A: Pair { A: 1, B: 1 }, B: Pair { A: u, B: o } }` the inner pair
 reports TRULIC2093 at `o`, in either field order. An `add` or `set` receiver
-whose type is declared (an annotated `let`, a parameter, a field or a
-function's return), or that takes the call's written slot, is a target for the
-added item. A receiver whose element type its own items infer (a list or map
-literal, or an unannotated `let` of one) is not:
-`[Pair { A: 1, B: 1 }].add(Pair { A: u, B: o })` reports TRULIC2093 at `o`.
+is a target for the added item only when its type is declared, or when the
+receiver value itself is typed at the call's written slot. A declared receiver
+is a parameter, an annotated `let`, a function's return, a field declared at a
+fixed type or read off a declared value, or what an element-keeping call
+(`filter`, `drop`, `take`, `sort`, `add`, `set`), an unannotated `let`, a
+callback or a fold takes from one. Any other receiver is typed by its own
+items and is no target: a literal or a chain on one, an `if` or `match` join, a
+`map` result, `List.Repeat`, an accumulator its seed infers, a callback's
+element of such a list, or a field of an unannotated construction. A name or
+field bound elsewhere does not sit at the call's written slot. So
+`[Pair { A: 1, B: 1 }].filter(p => true).add(Pair { A: u, B: o })` and
+`[1].fold([Pair { A: 1, B: 1 }], acc => x => acc.add(Pair { A: u, B: o }))`
+report TRULIC2093 at `o`, while over a parameter `ps: List<Pair<Integer>>`,
+`ps.filter(p => true).add(Pair { A: u, B: o })` lands each leaf.
 
 Without a contextual target, an inference merge of sibling results has no
 common type and reports TRULIC2093 at the branch or element expression.

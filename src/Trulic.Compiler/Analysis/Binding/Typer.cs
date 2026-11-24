@@ -1377,20 +1377,92 @@ internal sealed partial class Typer
             _analysis.VariantDomainOf(_analysis.ResolveBaseType(variant.Owner)?.Base ?? variant.Owner, typer.InjectionScope)
                 ?.PayloadOf(variant.Name);
 
-        /// <summary>A receiver whose element type its own items infer: a list
-        /// literal, an open map literal, an <c>add</c>/<c>set</c> on one, or an
-        /// unannotated <c>let</c> of one. A parameter, an annotated <c>let</c>, a
-        /// field or a function's return declares its type.</summary>
-        private bool InferredReceiver(AstNode receiver) => receiver switch
+        /// <summary>Whether a receiver's type is declared (§3.3.1): a
+        /// parameter, an annotated <c>let</c>, a function's return, a field
+        /// declared at a fixed type or read off a declared value, or what an
+        /// element-keeping operation (<c>filter</c>, <c>drop</c>, <c>add</c>,
+        /// …) or an unannotated <c>let</c> takes from one. A callback's or a
+        /// fold's parameter is declared when its source is. Any other receiver
+        /// (a literal, a join, a <c>map</c> result, <c>List.Repeat</c>, an
+        /// accumulator its seed infers) is typed by its own items, and is no
+        /// target for an added item.</summary>
+        private bool DeclaredReceiver(AstNode receiver, ImmutableDictionary<string, Symbol> env) => receiver switch
         {
-            ListExpr => true,
-            ConstructExpr map when OpenMap(map) => true,
-            CallExpr { Target: MemberAccessExpr { Object: var inner } } call
-                when CalledMember(call.Target) is "add" or "set" => InferredReceiver(inner),
-            IdentifierExpr when _typed.SymbolOf(receiver) is Symbol.Let { Statement: { TypeAnnotation: null } let }
-                && !ReferenceEquals(let.Value, receiver) => InferredReceiver(let.Value),
+            IdentifierExpr id => DeclaredName(_typed.SymbolOf(id) ?? env.GetValueOrDefault(id.Name), id, env),
+            QualifiedIdentifierExpr path => DeclaredPath(path.Parts, path, env),
+            MemberAccessExpr field => !ParameterisedMember(_typed.TypeOf(field.Object), field.MemberName)
+                || DeclaredReceiver(field.Object, env),
+            CallExpr call when CalledFunction(call) is not null => true,
+            CallExpr call when KeepsElement(call) && ReceiverOf(call.Target) is { } inner => DeclaredReceiver(inner, env),
             _ => false,
         };
+
+        private bool DeclaredName(Symbol? symbol, AstNode node, ImmutableDictionary<string, Symbol> env) => symbol switch
+        {
+            Symbol.Let { Statement: { TypeAnnotation: null } let } =>
+                !ReferenceEquals(let.Value, node) && DeclaredReceiver(let.Value, env),
+            Symbol.LambdaParam { Lambda: var lambda } => !_inferredParameters.Contains(lambda),
+            _ => true,
+        };
+
+        /// <summary>A path's last field is declared where its declared type
+        /// names no type parameter, or where the value it is read off is.</summary>
+        private bool DeclaredPath(IReadOnlyList<string> parts, AstNode node, ImmutableDictionary<string, Symbol> env)
+        {
+            if (parts.Count == 1) return DeclaredName(env.GetValueOrDefault(parts[0]), node, env);
+            if (!ValueHead(parts, env, _current) || !env.TryGetValue(parts[0], out var head)) return true;
+            var owner = parts.Count == 2
+                ? SymbolType(head, node)
+                : typer.ResolvePath([.. parts.Take(parts.Count - 1)], env, _current) is { } prefix ? SymbolType(prefix, node) : null;
+            return !ParameterisedMember(owner, parts[^1]) || DeclaredPath([.. parts.Take(parts.Count - 1)], node, env);
+        }
+
+        /// <summary>Whether a field's declared type names a type parameter of
+        /// its owner; unknown when the owner is not a declared shape.</summary>
+        private bool ParameterisedMember(BoundType? owner, string member)
+        {
+            if (owner is null || _analysis.ResolveBaseType(owner)?.Base is not { } resolved) return true;
+            var (fields, parameters) = _analysis.DeclarationOf(resolved)?.Declaration switch
+            {
+                ShapeDecl shape => (shape.Fields, shape.TypeParams),
+                EntityDecl entity => (entity.Fields, entity.TypeParams),
+                _ => (null, null),
+            };
+            if (fields is null || parameters is null) return true;
+            return parameters.Count > 0
+                && (fields.FirstOrDefault(field => field.Name == member) is not { } declared || NamesAny(declared.Type, parameters));
+        }
+
+        private static bool NamesAny(TypeRef type, IReadOnlyList<string> names) =>
+            names.Contains(type.Name, StringComparer.Ordinal) || type.TypeArgs.Any(argument => NamesAny(argument, names));
+
+        /// <summary>A collection operation whose result keeps the receiver's
+        /// element: <c>add</c>, <c>set</c>, <c>filter</c>, <c>drop</c>, …</summary>
+        private bool KeepsElement(CallExpr call) =>
+            CalledFunction(call) is null && IntrinsicMember(call.Target) is { Name: var name, Receiver: not null }
+            && IntrinsicCallSignatures.CollectionOperation(name) is
+                { ResultKind: CollectionResultKind.Receiver or CollectionResultKind.Walk };
+
+        /// <summary>The receiver of a member call: the object of
+        /// <c>(…).add</c>, or the path before the member of <c>r.add</c>.</summary>
+        private static AstNode? ReceiverOf(AstNode target) => target switch
+        {
+            MemberAccessExpr member => member.Object,
+            QualifiedIdentifierExpr { Parts.Count: 2 } path => new IdentifierExpr(path.Parts[0], path.Location),
+            QualifiedIdentifierExpr { Parts.Count: > 2 } path =>
+                new QualifiedIdentifierExpr([.. path.Parts.Take(path.Parts.Count - 1)], path.Location),
+            _ => null,
+        };
+
+        /// <summary>The callbacks whose parameter takes its type from a source
+        /// typed by its own items (§3.3.1).</summary>
+        private readonly HashSet<LambdaExpr> _inferredParameters = new(ByReference.Instance);
+
+        private void Parameterised(LambdaExpr callback, bool declared)
+        {
+            if (declared) _inferredParameters.Remove(callback);
+            else _inferredParameters.Add(callback);
+        }
 
         /// <summary>A builder whose element no value states: <c>[]</c>,
         /// <c>Map {}</c>, or an <c>add</c>/<c>set</c> on one.</summary>
@@ -1654,6 +1726,20 @@ internal sealed partial class Typer
                 _holes[misfit] = (node, message, DiagnosticCodes.TypeMismatch);
             else
                 Hole(node, message, DiagnosticCodes.TypeMismatch);
+        }
+
+        /// <summary>A field's sibling refusal leaves its construction's
+        /// instance unpinned, so a peer field's variant that nothing else pins
+        /// (<c>One.Nada</c>) follows from that pair's one diagnostic (§3.3.1):
+        /// its TRULIC2157 since <paramref name="start"/> becomes a cascade.</summary>
+        private void UnpinnedNotesFollow(int start)
+        {
+            for (var i = start; i < _holes.Count; i++)
+                if (_holes[i].Message is { } message && _unpinnedVariants.TryGetValue(_holes[i].Node, out var note) && message == note)
+                {
+                    _holes[i] = (_holes[i].Node, null, _holes[i].Code);
+                    _followers.Add(_holes[i].Node);
+                }
         }
 
         /// <summary>Takes back the holes raised from <paramref name="start"/>
@@ -2243,7 +2329,10 @@ internal sealed partial class Typer
             // instance pinned, the construction adds no TRULIC2157 of its own.
             if (!generic.Parameters.All(bindings.ContainsKey)
                 && construct.Assignments.Any(assignment => _typed.HasSiblingRefusalBelow(assignment.Value, _analysis)))
+            {
+                UnpinnedNotesFollow(start);
                 return null;
+            }
             for (var i = start; i < _holes.Count; i++)
                 _followers.Add(_holes[i].Node);
             Retract(start, _holes.Count);
@@ -2389,6 +2478,7 @@ internal sealed partial class Typer
                 if (!parameters.All(bindings.ContainsKey)
                     && construct.Assignments.Any(assignment => _typed.HasSiblingRefusalBelow(assignment.Value, _analysis)))
                 {
+                    UnpinnedNotesFollow(start);
                     _typed.RecordType(construct.Type, null);
                     return null;
                 }
@@ -3289,12 +3379,14 @@ internal sealed partial class Typer
                         for (var i = 0; i < call.Arguments.Count && i < inheritedPayload.Count; i++)
                             if (_analysis.BindType(inheritedPayload[i].Type) is { } declaredPayload && MentionsTypeParameter(declaredPayload))
                                 Inherit(call.Arguments[i]);
-                    // A receiver whose element its own items infer is no target
-                    // for an added item (§3.3.1); a declared receiver is, and so is
-                    // a literal receiver that took the call's written slot.
-                    if (CalledMember(call.Target) is "add" or "set" && call.Target is MemberAccessExpr { Object: var built }
-                        && InferredReceiver(built)
-                        && !(built is not IdentifierExpr && expected is not null && !_inherited.Contains(call)
+                    // Only a declared receiver is a target for an added item, or
+                    // a receiver value typed at the call's written slot (not a
+                    // name or a field bound elsewhere); any other receiver is
+                    // typed by its own items (§3.3.1).
+                    if (CalledMember(call.Target) is "add" or "set" && KeepsElement(call)
+                        && ReceiverOf(call.Target) is { } built && !DeclaredReceiver(built, env)
+                        && !(built is not (IdentifierExpr or QualifiedIdentifierExpr or MemberAccessExpr)
+                             && expected is not null && !_inherited.Contains(call)
                              && _typed.TypeOf(built) is { } receiverType && ModuleAnalysis.SameType(receiverType, expected)))
                         foreach (var item in call.Arguments) Inherit(item);
                     var alias = _analysis.AliasCall(call.Target, _current?.Binders);
@@ -3383,6 +3475,28 @@ internal sealed partial class Typer
                         // (`ExpressionEmitter.IsFoldSeededAtItsSlot`).
                         if (i == seedIndex && !NumericNarrowingAnalyzer.SeedTakesTheSlot(call.Arguments[i]))
                             _typed.RecordOwnTypeSeed(call.Arguments[i]);
+                        // A callback's parameter is declared only when its source
+                        // is: the receiver for an element, the seed (or a written
+                        // result) for a fold's accumulator (§3.3.1).
+                        if (call.Arguments[i] is LambdaExpr callback && intrinsic is { Name: var operation }
+                            && IntrinsicCallSignatures.CollectionOperation(operation) is { } contract
+                            && ReceiverOf(call.Target) is { } source)
+                        {
+                            var sourceDeclared = DeclaredReceiver(source, env);
+                            if (contract.CallbackKind == CollectionCallbackKind.Element && contract.CallbackArgumentIndex == i)
+                                Parameterised(callback, sourceDeclared);
+                            else if (contract.CallbackKind == CollectionCallbackKind.Fold && i == seedIndex + 1 && seedIndex >= 0)
+                            {
+                                Parameterised(callback, DeclaredReceiver(call.Arguments[seedIndex], env)
+                                    || expected is not null && !_inherited.Contains(call));
+                                if (callback.Body is LambdaExpr folded) Parameterised(folded, sourceDeclared);
+                            }
+                            else if (contract.CallbackKind == CollectionCallbackKind.Reduce)
+                            {
+                                Parameterised(callback, sourceDeclared);
+                                if (callback.Body is LambdaExpr combined) Parameterised(combined, sourceDeclared);
+                            }
+                        }
                         Value(call.Arguments[i], env, slot, i == 0 ? alias?.AliasType : null);
                     }
                     return;

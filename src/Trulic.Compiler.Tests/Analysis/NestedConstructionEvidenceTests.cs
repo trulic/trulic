@@ -147,6 +147,34 @@ public class NestedConstructionEvidenceTests
         Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
     }
 
+    /// <summary>A fieldless case of a generic union beside a field whose pair is refused: the
+    /// instance that field would pin is unknown because of the pair, so the case adds no
+    /// TRULIC2157 of its own, and the pair keeps its one diagnostic, read or unread.</summary>
+    private static Form FieldlessOf(string name) => name switch
+    {
+        "none2" => new("Pair { A: Two.None2, B: Two.Both { X: u, Y: o } }", null, "Y: o", "Pair<Two<Integer>>"),
+        "nada-pair" => new("Pair { A: One.Nada, B: One.Has(Pair { A: u, B: o }) }", null, "B: o", "Pair<One<Pair<Integer>>>"),
+        "nada-branch" => new("Pair { A: One.Nada, B: One.Has(if (c) { u } else { o }) }", null, "else { o", "Pair<One<Integer>>"),
+        "nada-nested" => new("Pair { A: One.Nada, B: One.Has(One.Has(Pair { A: u, B: o })) }", null, "B: o",
+            "Pair<One<One<Pair<Integer>>>>"),
+        "none2-in-variant" => new("Two.Both { X: Two.None2, Y: Two.Both { X: u, Y: o } }", null, "Y: o", "Two<Two<Integer>>"),
+        _ => throw new ArgumentOutOfRangeException(nameof(name)),
+    };
+
+    public static IEnumerable<object[]> FieldlessCells() =>
+        from row in new[] { "none2", "nada-pair", "nada-branch", "nada-nested", "none2-in-variant" }
+        from reader in new[] { "return", "annotated-let", "none" }
+        select new object[] { row, reader };
+
+    [Theory]
+    [MemberData(nameof(FieldlessCells))]
+    public void AFieldlessCaseBesideARefusedPeer_AddsNoDiagnosticOfItsOwn(string row, string reader)
+    {
+        var f = FieldlessOf(row);
+        var source = Source(f, cleanFirst: false, reader, written: false);
+        Assert.Equal([Refusal(f, source)], SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+    }
+
     /// <summary>The #1241 path: nested evidence that decides nothing takes the reader's instance.</summary>
     [Fact]
     public void NestedOpenEvidence_TakesTheReadersInstance()
