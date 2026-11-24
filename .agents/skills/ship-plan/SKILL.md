@@ -74,14 +74,15 @@ decision, builder, and reviewer models with their efforts, and every run mode.
 A named umbrella covers all its subtasks and extra acceptance criteria unless
 the user narrows the scope. Map every requirement to a work item or a plan-level
 completion check in `state.md`; a PR milestone does not narrow that scope.
+When the user selects specific descendants, treat those selections as the
+targets. Leave the enclosing umbrella's status and closure to the full plan.
 
 ### Check for work in progress
 
-Read the [native status](../../../docs/agents/issue-tracker.md#issue-status)
-of the named targets, their umbrella ancestors, and their open descendants.
+Check native status and open PRs for the named targets, their ancestors, and
+their open descendants. Use the shared
+[rules for work already underway](../../../docs/agents/issue-tracker.md#work-already-underway).
 Recheck the issues and their umbrellas before starting each new work item.
-Treat **In progress** and **In review** as work already underway. A started
-umbrella also covers its descendants.
 
 - For a named target already underway elsewhere, stop intake or build for that
   target. Ask whether to adopt the existing work, wait, or leave it out. Give
@@ -370,11 +371,11 @@ coordinate a resumable builder per active item.
 
 When a builder starts implementation, the coordinator marks the work item's
 issues [In progress](../../../docs/agents/issue-tracker.md#issue-status).
-Set the status of a named umbrella at the first build start for its plan.
-Apply the same rule when the coordinator builds or adopts work already underway.
-Record the issues and umbrellas this plan takes on in `state.md`. Apply status
-updates with tracker writes authorized. A parent of a directly named child
-keeps its status unless the user also names the parent as a target.
+Set an umbrella's status when its first build starts and the plan owns its
+full scope. A plan limited to selected descendants updates those issues as
+they start. Apply the same rule when the coordinator builds in its own
+checkout. Record the issues and umbrellas this plan takes on in `state.md`.
+Apply status updates with tracker writes authorized.
 
 Editing agents use separate worktrees. Each worker brief includes:
 

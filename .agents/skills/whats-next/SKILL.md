@@ -20,7 +20,7 @@ This skill reads and recommends. It changes nothing on the tracker unless the us
 
 - **Unit**: the thing you rank. A unit is an open issue with no open parent: a **top-level umbrella**, or a **standalone issue**. Rank units against units. A child never ranks against a unit. It moves with its top-level umbrella, also when the child is itself an umbrella (an umbrella can be the child of another umbrella).
 - **Items** of a unit: for a standalone issue, the issue itself. For an umbrella, every open descendant that is not an umbrella, at every depth, except a stray child and its subtree: they form their own unit, and no work counts twice. An item that is in flight is not an item: the work is already under way. Rules 3 to 6 under "Rank" read the items.
-- **In flight**: the issue or one of its umbrella ancestors has a [native status](../../../docs/agents/issue-tracker.md#issue-status) in the `started` category (**In progress** or **In review**), or an open pull request works on the issue or one of its ancestors. An in-flight child leaves the umbrella and its other children eligible.
+- **In flight**: the issue has [work already underway](../../../docs/agents/issue-tracker.md#work-already-underway). An in-flight child leaves the umbrella and its other children eligible.
 - **Stray child**: a child, at any depth, whose milestone differs from its top-level umbrella's milestone. As the one exception to the rule above, rank it as a unit in its own milestone, together with its own descendants, and report it under "Drift".
 - **Next item** of a unit: for a standalone issue, the issue itself. For an umbrella, walk its sub-issue list in order and take the first child that passes. Skip a closed child, an assigned child, a child that is in flight, a child with an open blocker, and a stray child. When the child is an umbrella, walk its sub-issue list the same way: if the walk finds an item, that item is the next item; if not, go on to the parent's next child. The umbrella body gives the build order and the reason, and the sub-issue list holds the same order.
 - **Class** of an issue, from the first rule that matches:
@@ -59,7 +59,7 @@ gh api repos/trulic/trulic/issues/<n>/dependencies/blocked_by --jq '.[] | "#\(.n
 gh api repos/trulic/trulic/issues/<n>/dependencies/blocking --jq '.[] | "#\(.number) \(.state) \(.title)"'
 ```
 
-**Find the work in flight.** Use native status to catch an issue whose builder has started before there is a PR. A missing status gives no evidence of a start. Read every open pull request and the issues it works on:
+**Find the work in flight.** Check native status and read every open pull request. Match PRs to issues with the [shared rules](../../../docs/agents/issue-tracker.md#work-already-underway).
 
 ```sh
 # Open PRs: the issues each one closes, and every issue its title or body names
@@ -73,8 +73,6 @@ gh api graphql --paginate --slurp -f query='query($endCursor: String) {
       | "PR #\(.number) draft=\(.isDraft) \(.headRefName) closes=\([.closingIssuesReferences.nodes[].number] | join(","))"
         + " names=\([(.title + " " + (.body // "")) | scan("(?:#|/issues/)([0-9]+)") | .[0]] | unique | join(","))"'
 ```
-
-A closing reference (`Closes #<n>`, `Fixes #<n>`, or a link in the PR sidebar) puts the issue in flight. A PR that names an issue without a closing keyword (`Part of #<n>`, `Refs #<n>`) puts it in flight only when the PR does that issue's work. Read the PR to decide: "see #<n>" for context is not work on #<n>. When an issue in scope has no PR in this list but its branch name holds its number, read that branch's PR the same way.
 
 **Check that you can see Priority.** The Priority field is visible to organization members only. A token without that access reads every value as empty, and the ranking is then wrong with no error. Count the in-scope issues that show a Priority value. If the count is zero, stop. Tell the user that either the token cannot see the field or no issue in scope has one, and do not rank until they confirm which. Where the GitHub MCP `list_issue_fields` tool is available and lists `Priority`, the field is visible.
 
