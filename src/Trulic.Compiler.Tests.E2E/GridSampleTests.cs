@@ -15,7 +15,7 @@ public class GridSampleTests
             ["IntrinsicReceiverGridTests.AnAliasIntrinsic_RunsLikeItsBase"] =
                 (IntrinsicReceiverGridTests.AliasLoweringCells, IntrinsicReceiverGridTests.AliasLoweringAxes, 327),
             ["ListSlotElementGridTests.ACell_PassesAndItsCounterpartFails"] =
-                (ListSlotElementGridTests.Cells, ListSlotElementGridTests.Axes, 392),
+                (ListSlotElementGridTests.Cells, ListSlotElementGridTests.Axes, 420),
             ["PayloadCaseGridTests.AValidCell_CompilesAndItsRowsRun"] =
                 (PayloadCaseGridTests.RunCells, PayloadCaseGridTests.RunAxes, 197),
             ["OperandTypeGridTests.Cell_MatchesItsExpectedClassification"] =

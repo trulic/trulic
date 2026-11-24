@@ -98,9 +98,23 @@ public partial class ValueSlotTypingE2ETests
         var refusal = Assert.Single(diagnostics);
         Assert.Equal(DiagnosticCodes.DistinctAliasMixing, refusal.Code);
         Assert.Equal(DiagnosticSeverity.Error, refusal.Severity);
-        Assert.Contains("UserId", refusal.Message, StringComparison.Ordinal);
-        Assert.Contains("OrderId", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "operator `==` mixes distinct constrained aliases `UserId` and `OrderId` inside its operands — "
+            + "sibling aliases are nominally distinct even when they share a base type, so comparing them defeats "
+            + "the distinction the aliases exist to create",
+            refusal.Message);
+        Assert.Equal("unwrap the contained alias chains to their raw bases before comparing the containers", refusal.Help);
         Assert.Equal((7, 30), (refusal.Location.Line, refusal.Location.Column));
+    }
+
+    [Fact]
+    public void AConcreteFieldExpectationTypesAListOfOptions()
+    {
+        var source = File.ReadAllText(Path.Combine(
+            Trulic.Testing.GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E", "probes",
+            "1496-field-list-option-target", "field.trulic"));
+
+        Assert.Equal(["field: Pass"], ListSlotElementGridTests.RunRows([source], withActual: true));
     }
 
     // ---------------------------------------------------------------- #888

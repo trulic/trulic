@@ -127,6 +127,7 @@
 1425-container-chain
 1425-container-raw
 1425-container-sibling
+1496-field-list-option-target
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias
