@@ -328,11 +328,13 @@ internal sealed partial class SmtEncoder : IDisposable
             MemberAccessExpr { MemberName: "Value" } member => analysis.Typed.TypeOf(member.Object),
             QualifiedIdentifierExpr path when path.Parts[parts] == "Value" && parts == path.Parts.Count - 1 =>
                 analysis.Typed.SymbolOf(path) is Trulic.Compiler.Analysis.Binding.Symbol.Member { Owner: var owner } ? owner : null,
-            QualifiedIdentifierExpr path when path.Parts[parts] == "Value" && parts >= 2 =>
+            QualifiedIdentifierExpr path when path.Parts[parts] == "Value" && parts >= 1 =>
                 analysis.Typed.PathPrefixTypeOf(path.Location, parts),
             _ => null,
         };
-        return receiver is not null && analysis.ResolveBaseType(receiver) is { AliasHops: >= 1 };
+        return receiver is not null
+            && analysis.ResolveBaseType(receiver) is { AliasHops: >= 1 }
+            && !analysis.DeclaresMember(receiver, "Value");
     };
 
     /// <summary>The typed table's built-in base for a node of the module the

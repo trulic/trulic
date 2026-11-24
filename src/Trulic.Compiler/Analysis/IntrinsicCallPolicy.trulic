@@ -74,6 +74,22 @@ pure Lookup(name: String): SignatureLookup
       RequiresDeclaredEquality: false,
       Mutation: MutationContract.ReplaceWithReceiver,
     })
+    ("mod") == SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.Exact("Integer"),
+      Arguments: [ArgumentContract.Exact("Integer")],
+      Returns: ResultContract.Exact("Integer"),
+      AllowsProperty: false,
+      RequiresDeclaredEquality: false,
+      Mutation: MutationContract.ReplaceMember("rem"),
+    })
+    ("rem") == SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.Exact("Integer"),
+      Arguments: [ArgumentContract.Exact("Integer")],
+      Returns: ResultContract.Exact("Integer"),
+      AllowsProperty: false,
+      RequiresDeclaredEquality: false,
+      Mutation: MutationContract.ReplaceMember("mod"),
+    })
     ("startsWith") == SignatureLookup.Found(IntrinsicSignature {
       Receiver: ReceiverContract.Exact("String"),
       Arguments: [ArgumentContract.Exact("String")],
@@ -301,6 +317,22 @@ pure Lookup(name: String): SignatureLookup
       AllowsProperty: false,
       RequiresDeclaredEquality: false,
       Mutation: MutationContract.ReplaceWithReceiver,
+    })
+    "mod" => SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.Exact("Integer"),
+      Arguments: [ArgumentContract.Exact("Integer")],
+      Returns: ResultContract.Exact("Integer"),
+      AllowsProperty: false,
+      RequiresDeclaredEquality: false,
+      Mutation: MutationContract.ReplaceMember("rem"),
+    })
+    "rem" => SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.Exact("Integer"),
+      Arguments: [ArgumentContract.Exact("Integer")],
+      Returns: ResultContract.Exact("Integer"),
+      AllowsProperty: false,
+      RequiresDeclaredEquality: false,
+      Mutation: MutationContract.ReplaceMember("mod"),
     })
     _ => SignatureLookup.Unknown
   };
@@ -729,6 +761,8 @@ pure ArgumentsOf(kind: String, member: String): ArgumentLookup
     (kind: "Integer", member: "toDecimalExact") == ArgumentLookup.Found([])
     (kind: "Decimal", member: "toDecimalExact") == ArgumentLookup.Found([])
     (kind: "Rational", member: "toDecimalExact") == ArgumentLookup.Found([])
+    (kind: "Integer", member: "mod") == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
+    (kind: "Integer", member: "rem") == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
     (kind: "String", member: "contains") == ArgumentLookup.Found([ArgumentContract.Exact("String")])
     (kind: "String", member: "startsWith") == ArgumentLookup.Found([ArgumentContract.Exact("String")])
     (kind: "String", member: "endsWith") == ArgumentLookup.Found([ArgumentContract.Exact("String")])
@@ -769,6 +803,8 @@ pure ArgumentsOf(kind: String, member: String): ArgumentLookup
     ("Integer", "toIntegerExact") => ArgumentLookup.Found([])
     ("Decimal", "toIntegerExact") => ArgumentLookup.Found([])
     ("Rational", "toIntegerExact") => ArgumentLookup.Found([])
+    ("Integer", "mod") => ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
+    ("Integer", "rem") => ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
     ("String", "contains") => ArgumentLookup.Found([ArgumentContract.Exact("String")])
     ("String", "startsWith") => ArgumentLookup.Found([ArgumentContract.Exact("String")])
     ("String", "endsWith") => ArgumentLookup.Found([ArgumentContract.Exact("String")])
@@ -817,6 +853,8 @@ pure ResultOf(kind: String, member: String): ResultLookup
     (kind: "Integer", member: "toDecimalExact") == ResultLookup.Found(ResultContract.Exact("Decimal"))
     (kind: "Decimal", member: "toDecimalExact") == ResultLookup.Found(ResultContract.Exact("Decimal"))
     (kind: "Rational", member: "toDecimalExact") == ResultLookup.Found(ResultContract.Exact("Decimal"))
+    (kind: "Integer", member: "mod") == ResultLookup.Found(ResultContract.Exact("Integer"))
+    (kind: "Integer", member: "rem") == ResultLookup.Found(ResultContract.Exact("Integer"))
     (kind: "String", member: "contains") == ResultLookup.Found(ResultContract.Exact("Boolean"))
     (kind: "String", member: "toLower") == ResultLookup.Found(ResultContract.Exact("String"))
     (kind: "String", member: "toUpper") == ResultLookup.Found(ResultContract.Exact("String"))
@@ -839,6 +877,8 @@ pure ResultOf(kind: String, member: String): ResultLookup
     ("Integer", "toIntegerExact") => ResultLookup.Found(ResultContract.Exact("Integer"))
     ("Decimal", "toIntegerExact") => ResultLookup.Found(ResultContract.Exact("Integer"))
     ("Rational", "toIntegerExact") => ResultLookup.Found(ResultContract.Exact("Integer"))
+    ("Integer", "mod") => ResultLookup.Found(ResultContract.Exact("Integer"))
+    ("Integer", "rem") => ResultLookup.Found(ResultContract.Exact("Integer"))
     ("String", "contains") => ResultLookup.Found(ResultContract.Exact("Boolean"))
     ("String", "toLower") => ResultLookup.Found(ResultContract.Exact("String"))
     ("String", "toUpper") => ResultLookup.Found(ResultContract.Exact("String"))

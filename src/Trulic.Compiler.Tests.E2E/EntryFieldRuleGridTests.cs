@@ -383,7 +383,7 @@ public sealed class EntryFieldRuleGridTests
         "narrowing TRULIC2115: a `Decimal` cannot fill the `Integer` slot required here by parameter 'n' "
             + "of function 'Narrow': a `Decimal` holds values an `Integer` cannot. Narrowing is never implicit "
             + "here. Write `.toIntegerExact()` to check exact representability, or widen the slot.",
-        "receiver-rule TRULIC2122: 'Keys' is not a member of 'Integer'. 'Integer' carries toDecimalExact, toIntegerExact.",
+        "receiver-rule TRULIC2122: 'Keys' is not a member of 'Integer'. 'Integer' carries mod, rem, toDecimalExact, toIntegerExact.",
         "rejection-plus TRULIC2027: Function 'F' calls `.plus(CalendarDuration)` on a `Date`, which "
             + "rejects 'CalendarShiftFault', but 'F' does not declare a rejects clause. "
             + "`.plusClamping(CalendarDuration)` is total",

@@ -595,9 +595,11 @@ internal static class ExpressionTypes
     /// result of the one before it, as it does for <c>xs.Head</c>.
     /// </summary>
     private static MemberAccessExpr? LastSegmentAsMember(QualifiedIdentifierExpr path) =>
-        path.Parts.Count >= 3 && path.Parts.Skip(1).Any(IntrinsicMemberCalls.IsReserved)
+        path.Parts.Count >= 2 && path.Parts.Skip(1).Any(IntrinsicMemberCalls.IsReserved)
             ? new MemberAccessExpr(
-                path.Prefix(path.Parts.Count - 1),
+                path.Parts.Count == 2
+                    ? new IdentifierExpr(path.Parts[0], path.Location)
+                    : path.Prefix(path.Parts.Count - 1),
                 path.Parts[^1],
                 path.Location) { End = path.End, MemberSpan = path.PartSpan(path.Parts.Count - 1) }
             : null;

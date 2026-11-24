@@ -27,6 +27,7 @@ public static class IntrinsicMemberCalls
         "take", "drop", "Reverse",
         "Keys", "Values",
         "toLower", "toUpper", "toDecimalExact", "toIntegerExact",
+        "mod", "rem",
     ];
 
     // The call-spelled time members (ADR-0029) are READ from the table that

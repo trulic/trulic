@@ -4767,9 +4767,11 @@ judged over that `Option`.
 | `map` | List / Map | Transform each element → `List<R>` of the results |
 | `max` | List / Map | The first element with the highest key → `Option<T>` over a `List`, an `Option` of an entry over a `Map`; `None` when empty, and the key orders as a `sort` key does (§3.12) |
 | `min` | List / Map | The first element with the lowest key → `Option<T>` over a `List`, an `Option` of an entry over a `Map`; `None` when empty, and the key orders as a `sort` key does (§3.12) |
+| `mod` | Integer | Euclidean modulo in `0 <= r < abs(d)` → `Integer`; requires a provably nonzero divisor (`TRULIC2053`), totalizes `d == -1` to `0` (§4.8) |
 | `plus` | Date / LocalDateTime | The calendar day a `CalendarDuration` shifts the receiver to → the receiver's own type; months first and days after, and it REJECTS `NoSuchDayInMonth` when the shifted month is shorter than the day the receiver names (ADR-0029) |
 | `plusClamping` | Date / LocalDateTime | The same shift with a missing day taken back to the last day the shifted month has → the receiver's own type; total, so 31 January plus one month is 28 or 29 February (ADR-0029) |
 | `reduce` | List / Map / String | Left fold without a seed → an element (an entry over a `Map`) |
+| `rem` | Integer | Truncated remainder with the sign of the dividend → `Integer`; requires a provably nonzero divisor (`TRULIC2053`), totalizes `d == -1` to `0` (§4.8) |
 | `remove` | Map | Remove a key from a new map; an absent key returns an equal map and remaining keys keep ascending order |
 | `replace` | String | Replace every ordinal occurrence of `old` with `new`, left to right and without overlap → `String`; an empty `old` returns the receiver unchanged (§3.1.2) |
 | `set` | List / Map | Replace at an index / key, returning a new collection — a List index must exist (out-of-range throws, §3.11); an absent Map key inserts |
@@ -6816,7 +6818,7 @@ Numeric result comparisons widen both values to their exact common representatio
 
 ### 4.8.3 Divisor guards (no division by zero)
 
-A divisor must be provably nonzero. Nonzero literals, refined aliases, function checks, enclosing conditions, early returns and short-circuit conditions can establish that fact. The rule reaches every expression root, including rows, checks, examples, tag arguments and transition seeds. Shape and alias checks run independently, since the boundary parser runs every one of them; one does not guard another. Division by zero is a defect, not a rejection.
+A divisor must be provably nonzero. Nonzero literals, refined aliases, function checks, enclosing conditions, early returns and short-circuit conditions can establish that fact. The rule reaches every expression root, including rows, checks, examples, tag arguments and transition seeds, and governs `/`, `.mod(d)` and `.rem(d)`. Shape and alias checks run independently, since the boundary parser runs every one of them; one does not guard another. Division by zero is a defect, not a rejection.
 
 ```trulic emit
 module Docs.GuardedSplit
@@ -6946,6 +6948,33 @@ The runtime has no mathematical Rational bit cap. Allocation, cancellation, solv
 An aborted outcome query reports the module claim `OutcomeReachability`, state `Unverified`, and reason `OperationalResourceFailure`. The outcome query that credits a proven claim reports on that claim instead (§6.9.7). Checked owners retain their `check:Module.Type` identity. The loss does not turn passing concrete rows into failed rows or exclude a changed declaration from mutation analysis. A suggestion query that exhausts its encoding budget supplies no row and leaves the missing-outcome obligation intact. The editor does not cache that loss as a negative suggestion answer.
 
 Sampling is finite evidence. Rational fixed samples include signed thirds and denominator 1000003. Random samples currently use numerators [-1024,1024] and denominators [1,1000003]. These bounds describe a distribution, not the domain. Reports retain the seed, count, skips and loss. Suggested fraction rows preserve exact numerator/denominator text and compile through the emitted host.
+
+### 4.8.9 Integer modulo and remainder (`.mod` and `.rem`)
+
+Trulic has no infix `%` operator (the lexer rejects `%` with `TRULIC1006`). Two `Integer` members express integer remainder without widening to `Rational` or triggering the single-division rule:
+
+- `a.mod(d)` is **Euclidean modulo**: the unique `Integer` result `r` satisfying `0 <= r < |d|` and `a = q * d + r`.
+- `a.rem(d)` is **truncated remainder** (sign of the dividend `a`, matching C# `%`): `r = a - trunc(a / d) * d`, with `|r| < |d|`.
+
+Both require an `Integer` receiver (`Integer` type aliases inherit both operations; other receivers follow the intrinsic receiver rules in §3.12 — for example, `Decimal` or `Rational` and their aliases report `TRULIC2122`, `Bytes` and its aliases report `TRULIC2118`, and user-declared shapes, unions, or enums report `TRULIC2120`), an `Integer` divisor (`TRULIC2132`), and a provably nonzero divisor (`TRULIC2053`, §4.8.3). Postfix `.` binds tighter than unary `-`, so `-7.mod(3)` parses as `-(7.mod(3))` (`-1`), while `(-7).mod(3)` is `2`. Both totalize `d == -1` to `0` so `(-9223372036854775808).mod(-1)` and `(-9223372036854775808).rem(-1)` return `0` without throwing. In `verify … forall` claims, Z3 encodes constant nonzero divisors in linear integer arithmetic and refuses non-constant divisors to the sampler (`TRULIC3006`).
+
+```trulic emit
+module Docs.PackModulo
+
+error PackError { ZeroPack }
+
+pure RemainderInPack(quantity: Integer, packSize: Integer): Integer
+  rejects PackError
+  check packSize != 0 rejects PackError.ZeroPack
+  verify "Euclidean modulo stays non-negative" {
+    (quantity: 17, packSize: 5) == 2
+    (quantity: -7, packSize: 3) == 2
+    (quantity: 17, packSize: 0) rejects PackError.ZeroPack
+  }
+{
+  return quantity.mod(packSize);
+}
+```
 
 ## 5. With Expressions & Immutable Updates
 

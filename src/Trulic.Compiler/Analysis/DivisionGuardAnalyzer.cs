@@ -117,13 +117,13 @@ public static class DivisionGuardAnalyzer
         _ => null,
     };
 
-    /// <summary>Checks each division the guard walk reaches.</summary>
+    /// <summary>Checks each division or integer remainder call the guard walk reaches.</summary>
     private sealed class Divisions(List<Diagnostic> diagnostics, DivisorTypes divisors) : GuardFlow.Visitor
     {
         public override void Node(AstNode node, IReadOnlyList<AstNode> facts)
         {
-            if (node is BinaryExpr { Operator: "/" } div)
-                CheckDivisor(div, div.Right, facts, diagnostics, divisors);
+            if (TryGetDivisor(node, out var divisor, out var isRemainder))
+                CheckDivisor(node, divisor, isRemainder, facts, diagnostics, divisors);
         }
 
         /// <summary>
@@ -136,17 +136,52 @@ public static class DivisionGuardAnalyzer
         /// </summary>
         public override void Pattern(AstNode node, IReadOnlyList<AstNode> facts)
         {
-            if (node is not BinaryExpr { Operator: "/" } div) return;
-            if (divisors.RootNameIsKnownNonNumeric(div.Right)) return;
-            if (ProvesNonZero(div.Right, facts)) return;
-            Report(div.Right, diagnostics);
+            if (!TryGetDivisor(node, out var divisor, out var isRemainder)) return;
+            if (isRemainder && node is CallExpr { Target: QualifiedIdentifierExpr path }
+                && !divisors.RootTypes.ContainsKey(path.Parts[0]))
+                return;
+            if (divisors.RootNameIsKnownNonNumeric(divisor)) return;
+            if (ProvesNonZero(divisor, facts)) return;
+            Report(divisor, diagnostics);
         }
     }
 
+    internal static bool TryGetDivisor(AstNode node, out AstNode divisor, out bool isRemainder)
+    {
+        if (node is BinaryExpr { Operator: "/" } div)
+        {
+            divisor = div.Right;
+            isRemainder = false;
+            return true;
+        }
+        if (node is CallExpr { Arguments.Count: 1 } call && RemainderCalleeName(call.Target) is not null)
+        {
+            divisor = call.Arguments[0];
+            isRemainder = true;
+            return true;
+        }
+        divisor = null!;
+        isRemainder = false;
+        return false;
+    }
+
+    private static string? RemainderCalleeName(AstNode target) => target switch
+    {
+        MemberAccessExpr { MemberName: "mod" or "rem" } member => member.MemberName,
+        QualifiedIdentifierExpr { Parts.Count: >= 2 } path when path.Parts[^1] is "mod" or "rem" => path.Parts[^1],
+        _ => null,
+    };
+
     private static void CheckDivisor(
-        AstNode division, AstNode divisor, IReadOnlyList<AstNode> facts,
+        AstNode division, AstNode divisor, bool isRemainder, IReadOnlyList<AstNode> facts,
         List<Diagnostic> diagnostics, DivisorTypes divisors)
     {
+        // A remainder call that does not resolve to an Integer remainder
+        // (wrong receiver, wrong divisor type, or a non-intrinsic target) is
+        // owned by TRULIC2118/2120/2122/2132 and needs no stacked divisor guard.
+        if (isRemainder && divisors.SkipsRemainder(division))
+            return;
+
         // The zero rule is for NUMERIC division. A governed non-numeric divisor
         // cannot be "zero" in that sense — temporal / scalar-equality rules own
         // those sites, and requiring `b != 0` would stack a second cause (#789).
@@ -190,9 +225,10 @@ public static class DivisionGuardAnalyzer
     }
 
     /// <summary>The binder's answer at one division: which names it rebinds
-    /// there, and the type it gives them.</summary>
+    /// there, the type it gives them, and whether a remainder call is already
+    /// owned by a non-Integer receiver or argument rule.</summary>
     private readonly record struct SiteBinders(
-        ISet<string> Rebound, IReadOnlyDictionary<string, string> Types);
+        ISet<string> Rebound, IReadOnlyDictionary<string, string> Types, bool SkipRemainder);
 
     /// <summary>
     /// What the binder knows AT each division, so a bare divisor name is read
@@ -236,9 +272,41 @@ public static class DivisionGuardAnalyzer
             var at = new Dictionary<AstNode, SiteBinders>(ByIdentity.Instance);
             var sites = BoundSites.Collect(root, analysis, IsDivision);
             foreach (var site in sites)
-                at[site.Node] = new SiteBinders(site.Binders, ArithmeticScope(site, analysis));
+            {
+                var skipRemainder = site.Node is CallExpr && ShouldSkipRemainder(site, analysis);
+                at[site.Node] = new SiteBinders(site.Binders, ArithmeticScope(site, analysis), skipRemainder);
+            }
 
             return new DivisorTypes(root.Scope, at, sites.Count == 0 ? root.Node : sites[0].Root);
+        }
+
+        private static bool ShouldSkipRemainder(BoundSite site, ModuleAnalysis analysis)
+        {
+            var attempt = IntrinsicOperations.Resolve(site, analysis);
+            if (attempt is null)
+                return true;
+            if (attempt.Receiver is not null && attempt.ResolvedReceiver is null)
+                return true;
+            if (attempt.ArgumentTypes.Count == 1)
+            {
+                if (attempt.ResolvedReceiver is not null)
+                {
+                    if (attempt.ArgumentTypes[0] is not null
+                        && attempt.Conversions.Count == 1
+                        && attempt.Conversions[0] is null)
+                        return true;
+                    if (attempt.ArgumentSlots.Count == 1
+                        && attempt.ArgumentSlots[0] is { } slot
+                        && IntrinsicCallAnalyzer.BranchArgumentMismatches(attempt.Arguments[0], slot, analysis).Any())
+                        return true;
+                }
+                else if (attempt.ArgumentTypes[0] is { } argType
+                    && analysis.ResolveBaseType(argType)?.Base is not { Identity: BoundTypeIdentity.BuiltIn { Name: "Integer" } })
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>
@@ -268,7 +336,10 @@ public static class DivisionGuardAnalyzer
         }
 
         private static bool IsDivision(AstNode node) =>
-            node is BinaryExpr { Operator: "/" };
+            TryGetDivisor(node, out _, out _);
+
+        public bool SkipsRemainder(AstNode division) =>
+            At.TryGetValue(division, out var site) && site.SkipRemainder;
 
         /// <summary>
         /// A divisor whose declared type at THIS division is a governed
