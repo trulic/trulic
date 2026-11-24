@@ -168,9 +168,9 @@ import that makes the library's `Fig` visible bare is `TRULIC2003` at the import
 
 A case may be written through the `Variants` holder of its union:
 `Status.Variants.Full(n)`, `L.Status.Variants.Full(n)` and
-`LStatus.Variants.Empty` build and match as `Status.Full(n)`,
-`L.Status.Full(n)` and `LStatus.Empty` do. The path is read as written first,
-and the holder is dropped only where that names no case, so a type named
+`LStatus.Variants.Empty`, over `type LStatus: Status`, build and match as
+`Status.Full(n)`, `L.Status.Full(n)` and `LStatus.Empty` do. The path is read
+as written first, and the holder is dropped only where that names no case, so a type named
 `Variants` keeps its own reading: over a library's `type Variants: Status`,
 `L.Variants.Full(v) =>` matches that alias's case. An enum holds no `Variants`
 (§3.5.2) (`VariantsHolderGridTests`).
