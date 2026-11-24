@@ -357,6 +357,33 @@ internal sealed class ImportBindings
         return qualifiers;
     }
 
+    /// <summary>
+    /// Whether <paramref name="import"/> brings <paramref name="function"/>,
+    /// a function of the module it names, into the importing module: the
+    /// import's list admits it and another module may call it (#1247). Every
+    /// index and resolver of a call reads this, so another module's private
+    /// function is no callee, and its name yields to whatever else the module
+    /// reaches: a public function, an alias's conversion, a case, an intrinsic
+    /// member.
+    /// </summary>
+    internal static bool Brings(ImportDecl import, FunctionDecl function) =>
+        Admits(import, function) && function.Visibility.IsImportable();
+
+    /// <summary>Whether <paramref name="function"/> is a private function
+    /// <paramref name="import"/> admits by its list but does not bring in
+    /// (<see cref="Brings"/>). A resolver names it only where nothing else
+    /// answers a call, so the call is refused as private (TRULIC2176) rather
+    /// than as undefined.</summary>
+    internal static bool Hides(ImportDecl import, FunctionDecl function) =>
+        Admits(import, function) && !function.Visibility.IsImportable();
+
+    private static bool Admits(ImportDecl import, FunctionDecl function)
+    {
+        if (import is null) throw new ArgumentNullException(nameof(import));
+        if (function is null) throw new ArgumentNullException(nameof(function));
+        return import.TypeList.Count == 0 || import.TypeList.Contains(function.Name);
+    }
+
     /// <summary>Bindings of no module: every prefix binds nothing, so only an
     /// owner written without a qualifier resolves.</summary>
     internal static ImportBindings Empty { get; } = new([]);

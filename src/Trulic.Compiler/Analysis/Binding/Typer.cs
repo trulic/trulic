@@ -2781,9 +2781,10 @@ internal sealed partial class Typer
                 _ => false,
             };
 
-        /// <summary>The function a call names, wherever it is declared.</summary>
+        /// <summary>The function a call names, wherever it is declared, less
+        /// another module's private one, whose call has no type.</summary>
         private FunctionDecl? CalledFunction(CallExpr call) =>
-            _typed.SymbolOf(call.Target) is Symbol.Declaration declaration
+            _typed.SymbolOf(call.Target) is Symbol.Declaration declaration && !typer.NamesAHiddenFunction(declaration)
                 ? typer.FunctionNamed(declaration.Module, declaration.Name)
                 : null;
 
@@ -4766,7 +4767,8 @@ internal sealed partial class Typer
             IdentifierExpr id => FunctionSymbol(id.Name) ?? DeclarationNamed(id.Name) ?? VariantOf(id.Name, null),
             QualifiedIdentifierExpr path => Spelled(path, OwnerQualifiedVariant(path, expected)
                 ?? SlotVariant(path.Parts, ValueHead(path.Parts, env, site) ? null : expected)
-                ?? ColorColorStatic(path.Parts, site) ?? ResolvePath(path.Parts, env, site)),
+                ?? ColorColorStatic(path.Parts, site) ?? ResolvePath(path.Parts, env, site))
+                ?? HiddenQualifiedFunction(path.Parts),
             _ => null,
         };
 
@@ -5011,7 +5013,7 @@ internal sealed partial class Typer
     }
 
     /// <summary>The function a bare call names: this module's own, else the
-    /// one visible module's that declares it.</summary>
+    /// one an import brings in (<see cref="ImportBindings.Brings"/>).</summary>
     private Symbol.Declaration? FunctionSymbol(string name)
     {
         if (!Functions.TryGetValue(name, out var candidates)) return null;
@@ -5019,13 +5021,24 @@ internal sealed partial class Typer
         if (own.Function is not null) return new Symbol.Declaration(own.Module, name);
         var imported = candidates.Where(c => _module.Imports.Any(import =>
             string.Equals(import.ModulePath, c.Module, StringComparison.Ordinal)
-            && (import.TypeList.Count == 0 || import.TypeList.Contains(name)))).ToList();
+            && ImportBindings.Brings(import, c.Function))).ToList();
         // A function no import reaches names nothing here: an import can make
         // code an error, never give it a meaning its absence does not (D15).
         return imported.Count == 1 ? new Symbol.Declaration(imported[0].Module, name) : null;
     }
 
+
+    /// <summary>Whether <paramref name="declaration"/> names another module's
+    /// private function: a call of it is refused (TRULIC2176) and has no
+    /// type.</summary>
+    private bool NamesAHiddenFunction(Symbol.Declaration declaration) =>
+        !string.Equals(declaration.Module, _module.Name, StringComparison.Ordinal)
+        && FunctionNamed(declaration.Module, declaration.Name) is { } function
+        && !function.Visibility.IsImportable();
+
     private Dictionary<string, string?>? _qualifiedFunctions;
+
+    private Dictionary<string, string>? _hiddenQualifiedFunctions;
 
     /// <summary>The module each qualified function spelling reaches: every
     /// qualifier of each import (<see cref="ImportBindings.QualifiersOf"/>)
@@ -5046,6 +5059,7 @@ internal sealed partial class Typer
                 }
                 index[key] = module;
             }
+            var hidden = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var function in _module.Declarations.OfType<FunctionDecl>())
                 Offer(_module.Name + "." + function.Name, _module.Name);
             foreach (var import in _module.Imports)
@@ -5058,15 +5072,35 @@ internal sealed partial class Typer
                 {
                     // A selective name binds the type where the module
                     // declares one by that name, and not the function.
-                    if (import.TypeList.Count > 0
-                        && (!import.TypeList.Contains(function.Name) || types.Contains(function.Name)))
+                    if (import.TypeList.Count > 0 && types.Contains(function.Name))
                         continue;
                     foreach (var qualifier in ImportBindings.QualifiersOf(import))
-                        Offer(qualifier + "." + function.Name, source.Name);
+                    {
+                        if (ImportBindings.Brings(import, function))
+                            Offer(qualifier + "." + function.Name, source.Name);
+                        else if (ImportBindings.Hides(import, function) && !hidden.ContainsKey(qualifier + "." + function.Name))
+                            hidden[qualifier + "." + function.Name] = source.Name;
+                    }
                 }
             }
+            foreach (var key in index.Keys)
+                hidden.Remove(key);
+            _hiddenQualifiedFunctions = hidden;
             return _qualifiedFunctions = index;
         }
+    }
+
+    /// <summary>The private function of another module a qualified call
+    /// names where nothing else answers the spelling
+    /// (<see cref="ImportBindings.Hides"/>), so the call is refused as private
+    /// (TRULIC2176). A bare call that names only one is refused by the
+    /// symbol table (<see cref="SymbolTable.PrivateDeclarationSpelled"/>).</summary>
+    private Symbol.Declaration? HiddenQualifiedFunction(IReadOnlyList<string> parts)
+    {
+        _ = QualifiedFunctions;
+        return _hiddenQualifiedFunctions!.TryGetValue(string.Join(".", parts), out var module)
+            ? new Symbol.Declaration(module, parts[^1])
+            : null;
     }
 
     /// <summary>The function <paramref name="name"/> that

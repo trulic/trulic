@@ -76,7 +76,10 @@ A pure, contract-driven specification language designed for narrative readabilit
 
 Write `private` before `type`, `trait`, `union`, `enum`, `error`, `shape`,
 `entity`, `pure` or `contextual`. Imports cannot expose a private declaration,
-including qualified and member spellings (`TRULIC2176`). A public declaration
+including qualified and member spellings (`TRULIC2176`). An imported module's
+private type or function takes no name: the name means what else the module
+reaches, a public declaration of another import, an alias's conversion, a case
+or an intrinsic member. A public declaration
 cannot expose a private type in its signature, fields, cases or rejection
 contract (`TRULIC2177`). A public shape may fulfil a private trait. Private
 declarations emit as internal C# declarations and have no host facade.

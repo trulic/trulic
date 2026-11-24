@@ -33,8 +33,7 @@ internal static class InlineRejectionClash
                     continue;
                 foreach (var function in imported.Declarations.OfType<FunctionDecl>())
                 {
-                    if (function.Visibility.IsImportable()
-                        && (import.TypeList.Count == 0 || import.TypeList.Contains(function.Name)))
+                    if (ImportBindings.Brings(import, function))
                         names.Add(function.Name);
                 }
             }
