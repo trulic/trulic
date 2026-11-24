@@ -20,7 +20,7 @@ This skill reads and recommends. It changes nothing on the tracker unless the us
 
 - **Unit**: the thing you rank. A unit is an open issue with no open parent: a **top-level umbrella**, or a **standalone issue**. Rank units against units. A child never ranks against a unit. It moves with its top-level umbrella, also when the child is itself an umbrella (an umbrella can be the child of another umbrella).
 - **Items** of a unit: for a standalone issue, the issue itself. For an umbrella, every open descendant that is not an umbrella, at every depth, except a stray child and its subtree: they form their own unit, and no work counts twice. An item that is in flight is not an item: the work is already under way. Rules 3 to 6 under "Rank" read the items.
-- **In flight**: an open pull request, draft or not, works on the issue or on one of its ancestors. An open PR on an umbrella puts every descendant of that umbrella in flight. A unit whose top-level umbrella is in flight is in flight as a whole.
+- **In flight**: an implementation issue has a [native status](../../../docs/agents/issue-tracker.md#issue-status) in the `started` category (**In progress** or **In review**), or an open pull request works on the issue or one of its ancestors. A status on an umbrella leaves its children eligible. An open PR that works on an umbrella puts the umbrella and every descendant in flight.
 - **Stray child**: a child, at any depth, whose milestone differs from its top-level umbrella's milestone. As the one exception to the rule above, rank it as a unit in its own milestone, together with its own descendants, and report it under "Drift".
 - **Next item** of a unit: for a standalone issue, the issue itself. For an umbrella, walk its sub-issue list in order and take the first child that passes. Skip a closed child, an assigned child, a child that is in flight, a child with an open blocker, and a stray child. When the child is an umbrella, walk its sub-issue list the same way: if the walk finds an item, that item is the next item; if not, go on to the parent's next child. The umbrella body gives the build order and the reason, and the sub-issue list holds the same order.
 - **Class** of an issue, from the first rule that matches:
@@ -44,22 +44,22 @@ gh api --paginate --slurp 'repos/trulic/trulic/milestones?state=open&per_page=10
   | jq -r 'add | sort_by(.title | ltrimstr("v") | split(".") | map(tonumber? // 0)) | .[] | "\(.number) \(.title) open=\(.open_issues)\n\(.description)\n"'
 
 # Every open issue in one milestone (use milestone=none for the unplaced ones)
-gh api --paginate 'repos/trulic/trulic/issues?milestone=<n>&state=open&per_page=100' \
+gh api -H 'X-GitHub-Api-Version: 2026-03-10' --paginate 'repos/trulic/trulic/issues?milestone=<n>&state=open&per_page=100' \
   --jq '.[] | select(.pull_request | not) | {n: .number, title, type: .type.name,
         prio: ([.issue_field_values[]? | select(.issue_field_name == "Priority") | .single_select_option.name][0]),
         parent: (.parent_issue_url // "" | split("/") | last), blocked: .issue_dependencies_summary.blocked_by,
-        blocking: .issue_dependencies_summary.blocking, who: [.assignees[].login]}'
+        blocking: .issue_dependencies_summary.blocking, who: [.assignees[].login], status}'
 
 # An umbrella's children, in sub-issue order
-gh api --paginate 'repos/trulic/trulic/issues/<umbrella>/sub_issues?per_page=100' \
-  --jq '.[] | "#\(.number) \(.state) \(.type.name) blocked=\(.issue_dependencies_summary.blocked_by) who=\([.assignees[].login] | join(","))"'
+gh api -H 'X-GitHub-Api-Version: 2026-03-10' --paginate 'repos/trulic/trulic/issues/<umbrella>/sub_issues?per_page=100' \
+  --jq '.[] | "#\(.number) \(.state) \(.type.name) blocked=\(.issue_dependencies_summary.blocked_by) who=\([.assignees[].login] | join(",")) status=\(.status.name) category=\(.status.category)"'
 
 # What blocks an issue, and what it blocks
 gh api repos/trulic/trulic/issues/<n>/dependencies/blocked_by --jq '.[] | "#\(.number) \(.state) \(.title)"'
 gh api repos/trulic/trulic/issues/<n>/dependencies/blocking --jq '.[] | "#\(.number) \(.state) \(.title)"'
 ```
 
-**Find the work in flight.** Read every open pull request and the issues it works on:
+**Find the work in flight.** Use native status to catch an issue whose builder has started before there is a PR. A missing status gives no evidence of a start. Read every open pull request and the issues it works on:
 
 ```sh
 # Open PRs: the issues each one closes, and every issue its title or body names
@@ -138,6 +138,7 @@ Open decisions, in rank order:
 
 In flight:
 - PR #<n> — works on #<n>[, #<n>]; takes <unit> out of the ranking | takes #<n> out of <unit>
+- #<n> <title> — <native status>, where the PR list does not account for the issue
 
 Drift:
 - <one line per mismatch>
@@ -145,6 +146,6 @@ Drift:
 
 **Name the unit, not the child.** "Next" is always a unit. When the unit is an umbrella, name its top-level umbrella, also when a child decided the rank: a child with Priority `Urgent` or `High`, or a class A child. Name that child in "Why", and give the umbrella's next item in "Start with". Take the umbrella as a whole, because its body holds the cause, the build order and "Done means" that the child needs. A stray child is a unit of its own, so name it and not its umbrella.
 
-**Check "Next" against the open PRs once more.** Before you report, confirm that no open PR works on the unit you name, on its next item, on the item that decided its rank, or on any ancestor of these. If one does, the run missed it: mark the work in flight, rank again, and list the PR under "In flight".
+**Check "Next" for work in flight once more.** Before you report, confirm the implementation items' current statuses and check whether an open PR works on the unit you name, on its next item, on the item that decided its rank, or on any ancestor of these. If you find work in flight, rank again and list the evidence under "In flight".
 
 When the next item is a decision, give the options its body lists in one line each, so the owner can decide at once. Name each unit by its number and title the first time. Do not invent names for groups. When two units are equal under every rule, say so and give both.
