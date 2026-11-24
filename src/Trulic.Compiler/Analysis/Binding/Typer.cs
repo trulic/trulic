@@ -311,7 +311,11 @@ internal sealed partial class Typer
             // A function's or an alias's row compares by `==` or `!=`, which
             // the equality rule judges (ScalarEqualityAnalyzer), not a slot.
             if (comparedByEquality && expected.ComparisonOp is "==" or "!=")
+            {
                 _equalityComparisons.Add(expected.EqualityValue);
+                for (var operand = expected.EqualityValue; operand is SomeExpr some; operand = some.Value)
+                    _rowComparisons.Add(some.Value);
+            }
             Own(expected.EqualityValue);
         }
         if (expected.RejectsValue is not null)
@@ -4285,9 +4289,13 @@ internal sealed partial class Typer
             var numeric = ConversionLattice.IsNumeric(value.Name);
             var numericSlot = ConversionLattice.IsNumeric(held.Name);
             var rowChecksScalarPair = IsScalar(value.Name) && IsScalar(held.Name);
-            if (!rowChecksScalarPair && !(numeric && ConversionLattice.Governs(value.Name, held.Name)))
+            if (!rowChecksScalarPair && !((numeric || value.Name == "Boolean")
+                    && ConversionLattice.Governs(value.Name, held.Name)))
                 return null;
-            if (typer._rowComparisons.Contains(node) && (numeric && numericSlot || !rowChecksScalarPair))
+            if (typer._rowComparisons.Contains(node)
+                && (ReferenceEquals(node, typer._root)
+                    ? !rowChecksScalarPair || numeric && numericSlot
+                    : numeric && !rowChecksScalarPair))
                 return null;
             if (rowChecksScalarPair && typer._rowSlots.Contains(node) && !(numeric && numericSlot))
                 return null;

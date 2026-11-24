@@ -118,18 +118,35 @@ public partial class ValueSlotTypingE2ETests
     }
 
     [Theory]
+    [InlineData("1496-body-scalar-value-type", 9, 20)]
     [InlineData("1496-field-list-element-type", 7, 72)]
     [InlineData("1496-field-scalar-value-type", 7, 30)]
     [InlineData("1496-whole-list-option-payload-type", 4, 76)]
-    public void AConcreteExpectationRefusesANumberAtAUuidSlot(string probe, int line, int column)
+    public void AUuidSlotRefusesANumber(string probe, int line, int column)
     {
-        var source = File.ReadAllText(Path.Combine(
-            Trulic.Testing.GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E", "probes", probe, "field.trulic"));
-
         AssertRefused(
-            source, DiagnosticCodes.ScalarSlotTypeMismatch,
+            ReadSlotProbe(probe), DiagnosticCodes.ScalarSlotTypeMismatch,
             "`1` is `Integer`, and this slot is `Ref`, which it does not convert to", (line, column));
     }
+
+    [Theory]
+    [InlineData("1496-field-boolean-value-type", 7, 30)]
+    [InlineData("1496-option-boolean-payload-type", 4, 29)]
+    public void AUuidSlotRefusesABoolean(string probe, int line, int column) =>
+        AssertRefused(
+            ReadSlotProbe(probe), DiagnosticCodes.ScalarSlotTypeMismatch,
+            "`true` is `Boolean`, and this slot is `Ref`, which it does not convert to", (line, column));
+
+    [Theory]
+    [InlineData("1496-option-equality-payload-type", "`Uuid == Integer` is not an equality this language defines. "
+        + "A `Uuid` is not an `Integer`, and this language defines no conversion between them.", 4)]
+    [InlineData("1496-option-inequality-payload-type", "`Date != Integer` is not an equality this language defines. "
+        + "A `Date` and an `Integer` denote different things, and this language defines no conversion between them.", 3)]
+    public void AnOptionComparisonReportsOneErrorForAnIncompatiblePayload(string probe, string message, int line) =>
+        AssertRefused(ReadSlotProbe(probe), DiagnosticCodes.MismatchedScalarEquality, message, (line, 18));
+
+    private static string ReadSlotProbe(string probe) => File.ReadAllText(Path.Combine(
+        Trulic.Testing.GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E", "probes", probe, "field.trulic"));
 
     // ---------------------------------------------------------------- #888
 

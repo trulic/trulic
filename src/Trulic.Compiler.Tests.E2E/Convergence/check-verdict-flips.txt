@@ -314,3 +314,8 @@
 + probe:1496-field-list-element-type	Error TRULIC2115 7:72 # a concrete field expectation refuses a numeric list element at a UUID alias slot (#1496)
 + probe:1496-field-scalar-value-type	Error TRULIC2115 7:30 # a concrete field expectation refuses a number for a UUID alias (#1496)
 + probe:1496-whole-list-option-payload-type	Error TRULIC2115 4:76 # a whole-result list expectation refuses a numeric option payload at a UUID alias slot (#1496)
++ probe:1496-body-scalar-value-type	Error TRULIC2115 9:20 # a record constructor in a function body refuses a number at a UUID alias slot (#1496)
++ probe:1496-field-boolean-value-type	Error TRULIC2115 7:30 # a concrete field expectation refuses a Boolean at a UUID alias slot (#1496)
++ probe:1496-option-equality-payload-type	Error TRULIC2116 4:18 # equality owns the refusal for an incompatible option payload (#1496)
++ probe:1496-option-inequality-payload-type	Error TRULIC2116 3:18 # inequality owns the refusal for an incompatible option payload (#1496)
++ probe:1496-option-boolean-payload-type	Error TRULIC2115 4:29 # the slot refuses an incompatible Boolean payload in an option comparison (#1496)
