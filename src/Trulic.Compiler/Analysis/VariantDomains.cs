@@ -377,12 +377,8 @@ internal sealed class ImportBindings
     internal static bool Hides(ImportDecl import, FunctionDecl function) =>
         Admits(import, function) && !function.Visibility.IsImportable();
 
-    private static bool Admits(ImportDecl import, FunctionDecl function)
-    {
-        if (import is null) throw new ArgumentNullException(nameof(import));
-        if (function is null) throw new ArgumentNullException(nameof(function));
-        return import.TypeList.Count == 0 || import.TypeList.Contains(function.Name);
-    }
+    private static bool Admits(ImportDecl import, FunctionDecl function) =>
+        import.TypeList.Count == 0 || import.TypeList.Contains(function.Name);
 
     /// <summary>Bindings of no module: every prefix binds nothing, so only an
     /// owner written without a qualifier resolves.</summary>
