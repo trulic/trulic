@@ -205,7 +205,10 @@ loop approved and that meets the
 Collect its review before the
 correction batch. Record the request and reviewed SHA in `state.md`. The local
 reviewer verifies the fixes for its findings; do not request Copilot again
-unless a mandatory rule requires it.
+unless a mandatory rule requires it. A stand-in that the owner approves when
+Copilot cannot run needs no PR, so it reviews before the local CI gate and
+its fixes land before that run. Record it in the registry as the
+substitution.
 Add other manual bot requests only when requested or required and authorized.
 Request each at its recorded trigger, once on the validated head. Re-request
 only when a mandatory rule requires it or an unresolved finding needs that
@@ -292,11 +295,12 @@ The coordinator verifies the evidence without repeating the code review:
 - Each larger finding has a verification verdict or a recorded skip. The
   simplification pass ran on the approved head and its delta check passed, or
   its skip is recorded. Each direction concern has a recorded result.
-- The head is rebased on the current `origin/main`, and the
-  exact head meets the
-  [local CI gate's advancement conditions](validation.md#local-ci-gate).
-- Copilot reviewed the approved head, and each of its findings is fixed or
-  declined with a written reason.
+- The head was rebased on `origin/main` before the gate, any later base
+  commits are integrated under the
+  [gate's base rule](validation.md#local-ci-gate), and the exact head meets
+  the gate's advancement conditions.
+- Copilot, or a recorded stand-in for it, reviewed the approved head, and
+  each of its findings is fixed or declined with a written reason.
 - Every required draft-phase source completed its obligation for the head,
   with any authorized substitution or waiver recorded in the registry.
   Optional sources have a recorded result or unavailability disposition.
