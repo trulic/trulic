@@ -299,7 +299,7 @@ public sealed class PrivateFunctionNamesakeGridTests
             "{", "  return x;", "}", ""]);
 
         // Module C: the call. Each row names what B's F answers, and the
-        // failing row what the private F would.
+        // failing row expects another answer.
         var cRows = new Dictionary<int, VerificationState>();
         var cLines = new List<string> { $"module {prefix}.C", "" };
         cLines.AddRange(imports.Split('\n'));
