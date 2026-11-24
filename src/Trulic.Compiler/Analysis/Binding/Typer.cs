@@ -2200,9 +2200,12 @@ internal sealed partial class Typer
             BoundType? expected)
         {
             var start = _holes.Count;
+            var fields = _analysis.ConstructFields(construct.Type);
+            // A field at a type parameter has no written slot while the fields
+            // infer the instance, nor after one of them does (§3.3.1).
+            foreach (var value in ParameterisedFields(construct.Assignments, fields)) Inherit(value);
             Children(construct, env, null, expected);
             var bindings = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
-            var fields = _analysis.ConstructFields(construct.Type);
             foreach (var assignment in construct.Assignments)
             {
                 if (assignment.Path.Count == 1
@@ -2221,6 +2224,11 @@ internal sealed partial class Typer
             // parameter itself (`None` at `Option<T>`), which pins nothing.
             foreach (var parameter in bindings.Where(binding => MentionsAParameter(binding.Value[0])).Select(binding => binding.Key).ToList())
                 bindings.Remove(parameter);
+            // A sibling refusal in a field is that pair's one diagnostic: with no
+            // instance pinned, the construction adds no TRULIC2157 of its own.
+            if (!generic.Parameters.All(bindings.ContainsKey)
+                && construct.Assignments.Any(assignment => _typed.HasSiblingRefusalBelow(assignment.Value, _analysis)))
+                return null;
             for (var i = start; i < _holes.Count; i++)
                 _followers.Add(_holes[i].Node);
             Retract(start, _holes.Count);
@@ -2229,6 +2237,9 @@ internal sealed partial class Typer
                 var instance = _analysis.Relocate(
                     generic.Owner with { TypeArguments = [.. generic.Parameters.Select(parameter => bindings[parameter][0])] },
                     construct.Location);
+                // The instance one field infers is no target for its peers
+                // (§3.3.1): the fields marked above are judged again as with no
+                // slot, so a merge or repeated evidence there stays refused.
                 Children(construct, env, instance, expected);
                 return instance;
             }
@@ -2342,6 +2353,9 @@ internal sealed partial class Typer
             if (instance is null)
             {
                 var start = _holes.Count;
+                // A payload field at a type parameter has no written slot while
+                // the fields infer the instance, nor after (§3.3.1).
+                foreach (var value in ParameterisedFields(construct.Assignments, payload)) Inherit(value);
                 BraceVariantFields(construct, env, payload, null);
                 var bindings = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
                 foreach (var assignment in construct.Assignments)
@@ -2356,6 +2370,13 @@ internal sealed partial class Typer
                         }
                 foreach (var parameter in bindings.Where(binding => MentionsAParameter(binding.Value[0])).Select(binding => binding.Key).ToList())
                     bindings.Remove(parameter);
+                // As for a construction: a field's sibling refusal stands alone.
+                if (!parameters.All(bindings.ContainsKey)
+                    && construct.Assignments.Any(assignment => _typed.HasSiblingRefusalBelow(assignment.Value, _analysis)))
+                {
+                    _typed.RecordType(construct.Type, null);
+                    return null;
+                }
                 for (var i = start; i < _holes.Count; i++)
                     _followers.Add(_holes[i].Node);
                 Retract(start, _holes.Count);
@@ -2470,6 +2491,8 @@ internal sealed partial class Typer
             if (parameters.All(bindings.ContainsKey))
                 return _analysis.Relocate(
                     owner with { TypeArguments = [.. parameters.Select(parameter => bindings[parameter][0])] }, node.Location);
+            if (node is CallExpr { Arguments: var given } && given.Any(argument => _typed.HasSiblingRefusalBelow(argument, _analysis)))
+                return null;
             var missing = parameters.Where(parameter => !bindings.ContainsKey(parameter)).ToList();
             var written = TrulicExpressionFormatter.Format(node is CallExpr { Target: var target } ? target : node);
             _unpinnedVariants[node] =
@@ -3135,20 +3158,32 @@ internal sealed partial class Typer
             else
                 return false;
             var bindings = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
-            var start = _holes.Count;
+            // A field's slot refusal stands aside while the evidence is judged:
+            // a node holds one hole, so the pair's TRULIC2093 would otherwise be
+            // dropped beside it. It comes back when the evidence agrees.
+            var withdrawn = new List<((AstNode Node, string? Message, string Code) Hole, bool Declaration)>();
+            for (var index = _holes.Count - 1; index >= 0; index--)
+            {
+                var hole = _holes[index];
+                if (hole.Code == DiagnosticCodes.DeclaredTypeMismatch
+                    && fields.Any(part => ReferenceEquals(part.Value, hole.Node) || Holds(part.Value, hole.Node, 0, int.MaxValue)))
+                {
+                    withdrawn.Add((hole, _declarationHoles.Contains(hole.Node)));
+                    Retract(index, index + 1);
+                }
+            }
             foreach (var (pattern, value) in fields)
             {
                 if (_typed.TypeOf(value) is not { } actual || BindEvidence(pattern, actual, module, declaration, bindings, value))
                     continue;
-                for (var index = start - 1; index >= 0; index--)
-                {
-                    var hole = _holes[index];
-                    if (hole.Code == DiagnosticCodes.DeclaredTypeMismatch
-                        && fields.Any(part => ReferenceEquals(part.Value, hole.Node) || Holds(part.Value, hole.Node, 0, int.MaxValue)))
-                        Retract(index, index + 1);
-                }
                 Hole(node, null);
                 return true;
+            }
+            for (var i = withdrawn.Count - 1; i >= 0; i--)
+            {
+                var (hole, declarationHole) = withdrawn[i];
+                Hole(hole.Node, hole.Message, hole.Code);
+                if (declarationHole) _declarationHoles.Add(hole.Node);
             }
             return false;
         }
@@ -3272,6 +3307,9 @@ internal sealed partial class Typer
                             {
                                 _lambdaResults[next] = accumulator;
                                 typer.Source(next.Body, "the seed of 'fold'");
+                                // An accumulator the seed infers is no target for
+                                // the step's result (§3.3.1); a written one is.
+                                if (expected is null || _inherited.Contains(call)) Inherit(next.Body);
                             }
                         }
                         // A `map` callback's result is an element of the slot.

@@ -2470,7 +2470,10 @@ runs the target alias's checks. Two sibling aliases cannot land at each other,
 including inside List, Option, Map keys and values, either Result arm, and
 nested containers. This applies to concrete expected values, fields, case
 payloads, alias constructors, call arguments, row inputs, `rejects`/`emits`
-payloads and function bodies.
+payloads and function bodies. The rule looks through these built-in
+containers only. A user-declared generic such as `Box<T>` is judged by its own
+construction evidence, not structurally: `Box<UserId>` beside `Box<OrderId>`
+keeps the ordinary rules for a generic instance (#1493).
 
 Sibling aliases reach the same fully bound base type, and neither occurs on
 the other's alias chain. Aliases over different bases keep the ordinary
@@ -2485,7 +2488,10 @@ return or argument slot, an annotated container or union literal, or a row's
 declared result type. The type an unannotated `let` takes from a later read
 is not a target, so a sibling merge or repeated generic evidence typed at it
 reports TRULIC2093, as does a merge whose operand a later read types
-(`let us = [];`).
+(`let us = [];`). Nor is a type that one field of a construction infers for
+another, or that a fold's seed infers for its step: in
+`Pair { A: Pair { A: 1, B: 1 }, B: Pair { A: u, B: o } }` the inner pair
+reports TRULIC2093 at `o`, in either field order.
 
 Without a contextual target, an inference merge of sibling results has no
 common type and reports TRULIC2093 at the branch or element expression.
