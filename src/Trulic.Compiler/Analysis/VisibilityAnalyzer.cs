@@ -71,6 +71,20 @@ internal static class VisibilityAnalyzer
         foreach (var reference in RejectionOwners(module, analysis))
             if (reference.Domain is { DeclaringModule: { } owner } domain)
                 Refuse(reference.Written.Location, owner, domain.Name);
+        // The check or the `reject` of a function with no clause names an
+        // alias's or a record's rejection, bare or under its owner, with no
+        // typed symbol.
+        foreach (var function in module.Declarations.OfType<FunctionDecl>())
+        {
+            var heads = RejectionHeads.UnclosedHeads(function, analysis.BareFunctionNames).Select(h => h.Head);
+            if (ExternContracts.GetEffectiveRejects(function) is null && function.Body is not null)
+                heads = heads.Concat(RejectionSites.FindRejectStatements(function.Body).Select(r => r.Error));
+            foreach (var head in heads)
+                if (RejectionHeads.UnclosedHead(head, analysis.BareFunctionNames) is { } form
+                    && RejectionHeads.JudgeUnclosed(form, analysis.RejectionScope)
+                        is { Verdict: HeadVerdict.Resolved, Kind.Group: { DeclaringModule: { } owner } group })
+                    Refuse(TypeChecker.BareVariantNameLocation(head), owner, group.Name);
+        }
         return [.. found.Values.OrderBy(d => d.Location.Line).ThenBy(d => d.Location.Column)];
     }
 
