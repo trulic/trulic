@@ -128,6 +128,15 @@
 1425-container-chain
 1425-container-raw
 1425-container-sibling
+1496-body-scalar-value-type
+1496-field-boolean-value-type
+1496-field-list-element-type
+1496-field-list-option-target
+1496-field-scalar-value-type
+1496-option-boolean-payload-type
+1496-option-equality-payload-type
+1496-option-inequality-payload-type
+1496-whole-list-option-payload-type
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias

@@ -1152,6 +1152,8 @@ public class OperandTypeGridTests
             nameof(LiteralPatternTypingGridTests)),
         ["ListExpr"] = new("a value whose own known element conflict is checked; it is not a "
             + "scalar landing position", CoveredBy: null),
+        ["FieldAssignment"] = new("a concrete field expectation supplies the target for a list literal",
+            nameof(ListSlotElementGridTests)),
         // The projection declaration is retired (#744 D5): it is refused at
         // the parser (TRULIC2160) and the slot owner no longer walks it, so
         // its `init` block is no longer a landing site to decline.
