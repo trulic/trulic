@@ -11,6 +11,21 @@ Issues and specs for this repo live as GitHub issues in `trulic/trulic`. Use the
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
 - **Close**: `gh issue close <number> --comment "..."`
 
+## Issue status
+
+GitHub's native issue status shows where implementation stands. Set **In progress** when a builder starts the work, even before a draft PR exists. The [native issue API](https://docs.github.com/en/rest/issues/issues#update-an-issue) supports these commands.
+
+```sh
+gh api -H 'X-GitHub-Api-Version: 2026-03-10' repos/trulic/trulic/issues/<number> --jq '{state, status: .status.name}'
+gh api --method PATCH -H 'X-GitHub-Api-Version: 2026-03-10' repos/trulic/trulic/issues/<number> -f 'status=In progress' --jq '{state, status: .status.name}'
+```
+
+Read immediately before the update. Apply it only to an open issue with no status, **Backlog**, or **Todo**. Check that the response shows **In progress**. If the preview or write permission is unavailable, report the missed update and continue the build.
+
+GitHub moves issues linked to a draft PR to **In review** when the PR becomes ready for review. It sets **Done** when an issue closes as completed. Let those events drive the later statuses. Closing keywords create links only for PRs that target the default branch. [GitHub issue status preview](https://github.blog/changelog/2026-11-23-issue-statuses-and-repository-boards-are-in-public-preview/) · [Linking a pull request](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue)
+
+A pause or handoff keeps the issue in progress. If the work is abandoned, the owner can return the issue to **Todo** or **Backlog**.
+
 ## Issue types
 
 Every issue gets a GitHub **issue type** — `Bug`, `Feature`, `Task`, `Decision`, or `Umbrella` — set on the issue's type field, not as a label. The type carries the *kind*; triage labels carry only *workflow state* (see [`triage-labels.md`](triage-labels.md)); the remaining labels carry orthogonal axes (`area: *`, `large`, `deferred`/`post-1.0`, `breaking-change`). Priority is an issue field, not a label (see [`triage-labels.md`](triage-labels.md#priority)).

@@ -15,10 +15,10 @@ Use the user's existing decisions and authorization. State the defaults once
 and proceed. Questions follow the [models](#choose-the-models)
 and the [run modes](#choose-the-run-modes).
 
-A request to ship covers the necessary branch pushes, PR creation, and
-publication. Merge depends on the drive mode. An implementation-only request
-ends at local completion unless external work is also authorized. Respect any
-narrower user instruction.
+A request to ship covers the [issue status update](#build), necessary branch
+pushes, and PR creation and publication. Merge depends on the drive mode.
+An implementation-only request ends at local completion unless external work
+is also authorized. Respect any narrower user instruction.
 Explicit invocation authorizes the local-review line in the PR body required
 by the [review procedure](references/review.md). Other review requests and
 comments follow the existing messaging authorization; prepare their concrete
@@ -345,6 +345,13 @@ approves, an independent agent checks this again under
 For a single PR, the current agent can build when it runs the builder model
 and effort, and later delegate its independent review. For several items,
 coordinate a resumable builder per active item.
+
+When a builder starts implementation, the coordinator marks the issues that
+work item implements [In progress](../../../docs/agents/issue-tracker.md#issue-status).
+This applies before the draft PR exists and when the coordinator builds in its
+own checkout. Apply it only to the active item, with tracker writes authorized.
+An umbrella or dependency mentioned for context keeps its own status.
+
 Editing agents use separate worktrees. Each worker brief includes:
 
 - Its role, assigned worktree and branch, pinned base and head, and state-file
