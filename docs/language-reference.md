@@ -5762,7 +5762,8 @@ rejection (§3.3).
 A qualified head (`E.Zero`, `L.Fault.Zero`) names the owner its qualifier and
 type resolve to together, in the module that writes it, as a row does
 (§6.1.3): beside a local `E`, `L.E.Zero` is never the local `E.Zero`. An owner
-outside the clause is `TRULIC3004`, naming both owners; an owner the qualifier
+outside the clause is `TRULIC3004`, naming both owners, unless it is private to
+another module, which is `TRULIC2176` (§2); an owner the qualifier
 does not bring in, such as a type its import list leaves out, is `TRULIC2001`
 at the head. Where no clause closes the set, in a command's `check` or
 `otherwise rejects`, a decorating block's `check`, an alias's or a record's
