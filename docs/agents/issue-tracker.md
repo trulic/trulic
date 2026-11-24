@@ -26,6 +26,12 @@ GitHub moves issues linked to a draft PR to **In review** when the PR becomes re
 
 A pause or handoff keeps the issue in progress. If the work is abandoned, the owner can return the issue to **Todo** or **Backlog**.
 
+### Work already underway
+
+Treat an open issue as underway when its native status is **In progress** or **In review**, or when an open PR implements it. A started status on an umbrella covers its descendants. An open PR that implements an ancestor issue also covers its descendants.
+
+A GitHub closing reference or a link in the PR sidebar identifies work on an issue. For other references in the PR title, body, or branch name, check what the PR implements. A PR for a child can cite the umbrella for context.
+
 ## Issue types
 
 Every issue gets a GitHub **issue type** — `Bug`, `Feature`, `Task`, `Decision`, or `Umbrella` — set on the issue's type field, not as a label. The type carries the *kind*; triage labels carry only *workflow state* (see [`triage-labels.md`](triage-labels.md)); the remaining labels carry orthogonal axes (`area: *`, `large`, `deferred`/`post-1.0`, `breaking-change`). Priority is an issue field, not a label (see [`triage-labels.md`](triage-labels.md#priority)).
