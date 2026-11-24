@@ -38,10 +38,15 @@ better-fitting approach exists. Mark a defect in unchanged base code
 "pre-existing". Give a trigger a caller can reach, not a guess from a name.
 When a finding is one instance of a pattern, name the pattern and list every
 instance in the diff under that one ID.
+Probes: run them with the CLIs in <abs cli dir>. Do not build in Repo. Build
+from `git archive <sha>` only when a probe needs a test project. Use one
+scratch folder and delete it before you reply. Save each probe that you cite,
+and its output, in <abs plan artifacts>/probes/<reply id>/.
 Reply:
 VERDICT: APPROVE or CHANGES
 R1 [blocker|should|nit|direction] <file>:<line> <claim>. Consequence: <...>.
 Evidence: <reproduction or missing evidence>. Fix: <suggestion>
+Scratch: none | deleted <path> | kept <path>: <reason>
 ```
 
 Use stable IDs across rounds. Each later round gets the round-1 brief, the
@@ -52,7 +57,8 @@ and the change since the last reviewed SHA. The reviewer marks each old ID
 A clean result is valid. The reviewer returns a file with findings and the
 verdict to the builder; use the main skill's completion-message format for the
 coordinator. Link shared validation records instead of repeating their results.
-Do not launch nested review agents.
+Do not launch nested review agents. After each round, the coordinator deletes
+each `kept` scratch path whose finding is resolved.
 
 Larger findings go to the verifier first under
 [Verify findings](../SKILL.md#verify-findings). The builder checks each
@@ -90,11 +96,16 @@ confirmed = a reachable trigger exists. unreachable = no caller, requirement,
 contract, or guarantee admits the trigger. pre-existing = the defect is in
 base code the diff neither changes nor relies on. out-of-scope = a
 preference, new behavior, or an exclusion above. refuted = the claim is false.
+Probes: run them with the CLIs in <abs cli dir>. Do not build in Repo. Build
+from `git archive <sha>` only when a probe needs a test project. Use one
+scratch folder and delete it before you reply. Save each probe that you cite,
+and its output, in <abs plan artifacts>/probes/<reply id>/.
 Findings:
 <ID> <file>:<line> <claim>. Consequence: <...>. Evidence: <...>
 Reply, one line per finding, then the proof:
 <ID> <confirmed|unreachable|pre-existing|out-of-scope|refuted>
 [blocker|should|nit] Proof: <file:line chain, or command and output>
+Scratch: none | deleted <path> | kept <path>: <reason>
 ```
 
 ## Simplifier brief
