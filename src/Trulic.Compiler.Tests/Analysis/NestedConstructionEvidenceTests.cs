@@ -158,11 +158,17 @@ public class NestedConstructionEvidenceTests
         "nada-nested" => new("Pair { A: One.Nada, B: One.Has(One.Has(Pair { A: u, B: o })) }", null, "B: o",
             "Pair<One<One<Pair<Integer>>>>"),
         "none2-in-variant" => new("Two.Both { X: Two.None2, Y: Two.Both { X: u, Y: o } }", null, "Y: o", "Two<Two<Integer>>"),
+        // The same in a list or map element join.
+        "list-nada" => new("[One.Nada, One.Has(Pair { A: u, B: o })]", null, "B: o", "List<One<Pair<Integer>>>"),
+        "list-nada-reverse" => new("[One.Has(Pair { A: u, B: o }), One.Nada]", null, "B: o", "List<One<Pair<Integer>>>"),
+        "list-nada-branch" => new("[One.Nada, One.Has(if (c) { u } else { o })]", null, "else { o", "List<One<Integer>>"),
+        "map-nada" => new("Map { \"a\": One.Nada, \"b\": One.Has(Pair { A: u, B: o }) }", null, "B: o", "Map<String, One<Pair<Integer>>>"),
         _ => throw new ArgumentOutOfRangeException(nameof(name)),
     };
 
     public static IEnumerable<object[]> FieldlessCells() =>
-        from row in new[] { "none2", "nada-pair", "nada-branch", "nada-nested", "none2-in-variant" }
+        from row in new[] { "none2", "nada-pair", "nada-branch", "nada-nested", "none2-in-variant",
+            "list-nada", "list-nada-reverse", "list-nada-branch", "map-nada" }
         from reader in new[] { "return", "annotated-let", "none" }
         select new object[] { row, reader };
 

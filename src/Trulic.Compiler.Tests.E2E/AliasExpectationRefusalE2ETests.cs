@@ -176,6 +176,27 @@ public class AliasExpectationRefusalE2ETests
             CompileManifest(source).Select(entry => (entry.Block, Run(entry).Outcome)));
     }
 
+    /// <summary>A function's return is declared in either call spelling: behind <c>dl.Ident()</c>
+    /// each leaf of the added pair lands at the declared element, read or unread, and the program
+    /// builds and runs (the UFCS rewrite spells the call <c>Ident(dl)</c>).</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AFunctionsReturnCalledOnItsArgument_IsADeclaredReceiverAndRuns(bool read)
+    {
+        var (returns, expected, body) = read
+            ? ("List<Pair<Integer>>", "[Pair { A: 1, B: 1 }, Pair { A: 2, B: 1 }]", "return x;")
+            : ("Integer", "1", "return 1;");
+        var source = "module Probe\ntype UserId: Integer\ntype OrderId: Integer\nshape Pair<T> { A: T, B: T }\n"
+            + "private pure Ident(xs: List<Pair<Integer>>): List<Pair<Integer>> { return xs; }\n"
+            + "private pure Order(): OrderId { return 1; }\nprivate pure User(): UserId { return 2; }\n"
+            + $"pure Same(dl: List<Pair<Integer>>): {returns}\nverify \"declared\" {{ ([Pair {{ A: 1, B: 1 }}]) == {expected} }}\n"
+            + $"{{ let x = dl.Ident().add(Pair {{ A: User(), B: Order() }}); {body} }}";
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        Assert.Equal(new[] { ("declared", VerifyOutcome.Pass) },
+            CompileManifest(source).Select(entry => (entry.Block, Run(entry).Outcome)));
+    }
+
     /// <summary>`[[Valid()]]` infers its element from its own items, and the outer union target
     /// does not retype it, so the appended callback's branch is a context-free join.</summary>
     [Theory]

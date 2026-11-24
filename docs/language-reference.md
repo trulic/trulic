@@ -2491,21 +2491,24 @@ reports TRULIC2093, as does a merge whose operand a later read types
 (`let us = [];`). Nor is a type that one field of a construction or variant
 infers for another, or that a fold's seed infers for its step: in
 `Pair { A: Pair { A: 1, B: 1 }, B: Pair { A: u, B: o } }` the inner pair
-reports TRULIC2093 at `o`, in either field order. An `add` or `set` receiver
-is a target for the added item only when its type is declared, or when the
-receiver value itself is typed at the call's written slot. A declared receiver
-is a parameter, an annotated `let`, a function's return, a field declared at a
-fixed type or read off a declared value, or what an element-keeping call
-(`filter`, `drop`, `take`, `sort`, `add`, `set`), an unannotated `let`, a
-callback or a fold takes from one. Any other receiver is typed by its own
-items and is no target: a literal or a chain on one, an `if` or `match` join, a
-`map` result, `List.Repeat`, an accumulator its seed infers, a callback's
-element of such a list, or a field of an unannotated construction. A name or
-field bound elsewhere does not sit at the call's written slot. So
+reports TRULIC2093 at `o`, in either field order. A type written at an `add`
+or `set` call (an annotated `let`, a parameter or return slot, a fixed field)
+is the added item's target whenever the receiver's type equals it, whatever the
+receiver is. Without a written slot, the receiver is a target only when its
+type is declared: a parameter, an annotated `let`, a function's return (called
+as `F(x)` or `x.F()`), a field declared at a fixed type or read off a declared
+value, or what an element-keeping or element-taking call (`filter`, `drop`,
+`take`, `sort`, `add`, `set`, `reduce`, `get`, `max`), an unannotated `let`, a
+`match` binder, a callback or a fold takes from one. Any other receiver is
+typed by its own items and is no target: a literal or a chain on one, an `if`
+or `match` join, a `map` result, `List.Repeat`, an accumulator its seed infers,
+a callback's element or a binder of such a value, or a field of an unannotated
+construction. So, unread or read later,
 `[Pair { A: 1, B: 1 }].filter(p => true).add(Pair { A: u, B: o })` and
 `[1].fold([Pair { A: 1, B: 1 }], acc => x => acc.add(Pair { A: u, B: o }))`
-report TRULIC2093 at `o`, while over a parameter `ps: List<Pair<Integer>>`,
-`ps.filter(p => true).add(Pair { A: u, B: o })` lands each leaf.
+report TRULIC2093 at `o`; under `let x: List<Pair<Integer>> = …`, or over a
+parameter `ps: List<Pair<Integer>>` as `ps.filter(p => true).add(…)`, each
+leaf lands.
 
 Without a contextual target, an inference merge of sibling results has no
 common type and reports TRULIC2093 at the branch or element expression.

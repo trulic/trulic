@@ -1392,16 +1392,45 @@ internal sealed partial class Typer
             QualifiedIdentifierExpr path => DeclaredPath(path.Parts, path, env),
             MemberAccessExpr field => !ParameterisedMember(_typed.TypeOf(field.Object), field.MemberName)
                 || DeclaredReceiver(field.Object, env),
-            CallExpr call when CalledFunction(call) is not null => true,
-            CallExpr call when KeepsElement(call) && ReceiverOf(call.Target) is { } inner => DeclaredReceiver(inner, env),
+            CallExpr call when CallsAFunction(call) => true,
+            CallExpr call when TakesFromReceiver(call) && ReceiverOf(call.Target) is { } inner => DeclaredReceiver(inner, env),
             _ => false,
         };
+
+        /// <summary>A call of a user function, spelled <c>F(x)</c> or
+        /// <c>x.F()</c>: its return is declared. The UFCS rewrite spells the
+        /// second as the first, so both readings must agree.</summary>
+        private bool CallsAFunction(CallExpr call) =>
+            CalledFunction(call) is not null
+            || call.Target is MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: > 1 }
+               && CalledMember(call.Target) is { } name
+               && IntrinsicCallSignatures.CollectionOperation(name) is null
+               && _typed.SymbolOf(call.Target) is not Symbol.Variant and not Symbol.BuiltIn
+               && typer.FunctionSymbol(name) is not null;
+
+        /// <summary>An intrinsic call on a value whose result its receiver's
+        /// element types: one that keeps the element (<c>filter</c>,
+        /// <c>add</c>), takes one (<c>reduce</c>, <c>max</c>, <c>get</c>), or
+        /// reads the keys or values; not <c>map</c>, <c>fold</c> or a
+        /// string split, whose result a callback, a seed or the call types.</summary>
+        private bool TakesFromReceiver(CallExpr call) =>
+            CalledFunction(call) is null && IntrinsicMember(call.Target) is { Name: var name, Receiver: not null }
+            && _typed.SymbolOf(call.Target) is not Symbol.BuiltIn
+            && IntrinsicCallSignatures.CollectionOperation(name)?.ResultKind is null
+                or CollectionResultKind.Receiver or CollectionResultKind.Walk or CollectionResultKind.ReduceElement
+                or CollectionResultKind.ElementOption or CollectionResultKind.MapKeys or CollectionResultKind.MapValues;
+
+        /// <summary>The subject each arm binder reads: a binder is declared
+        /// when its subject is (§3.3.1).</summary>
+        private readonly Dictionary<AstNode, AstNode> _binderSubjects = new(ByReference.Instance);
 
         private bool DeclaredName(Symbol? symbol, AstNode node, ImmutableDictionary<string, Symbol> env) => symbol switch
         {
             Symbol.Let { Statement: { TypeAnnotation: null } let } =>
                 !ReferenceEquals(let.Value, node) && DeclaredReceiver(let.Value, env),
             Symbol.LambdaParam { Lambda: var lambda } => !_inferredParameters.Contains(lambda),
+            Symbol.ArmBinder { Binder: var binder } =>
+                !_binderSubjects.TryGetValue(binder, out var subject) || DeclaredReceiver(subject, env),
             _ => true,
         };
 
@@ -1728,6 +1757,19 @@ internal sealed partial class Typer
                 Hole(node, message, DiagnosticCodes.TypeMismatch);
         }
 
+        /// <summary>As <see cref="UnpinnedNotesFollow"/>, for the elements
+        /// (or map values) <paramref name="elements"/> of one join.</summary>
+        private void UnpinnedNotesWithin(IReadOnlyList<AstNode> elements)
+        {
+            for (var i = 0; i < _holes.Count; i++)
+                if (_holes[i].Message is { } message && _unpinnedVariants.TryGetValue(_holes[i].Node, out var note) && message == note
+                    && elements.Any(element => ReferenceEquals(element, _holes[i].Node) || Holds(element, _holes[i].Node, 0, int.MaxValue)))
+                {
+                    _holes[i] = (_holes[i].Node, null, _holes[i].Code);
+                    _followers.Add(_holes[i].Node);
+                }
+        }
+
         /// <summary>A field's sibling refusal leaves its construction's
         /// instance unpinned, so a peer field's variant that nothing else pins
         /// (<c>One.Nada</c>) follows from that pair's one diagnostic (§3.3.1):
@@ -2052,6 +2094,15 @@ internal sealed partial class Typer
                          && (_inherited.Contains(node) || _pinnedValues > 0 && typer._contextFreeMerges.Contains(node))
                          && RefuseInheritedEvidence(node))
                     type = null;
+                // A list or map whose element holds a refused pair: a fieldless
+                // case beside it that nothing else pins follows from that pair.
+                if (node switch
+                    {
+                        ListExpr list => list.Elements,
+                        ConstructExpr entries when OpenMap(entries) => entries.Assignments.Select(entry => entry.Value).ToList(),
+                        _ => null,
+                    } is { } elements && elements.Any(element => _typed.HasSiblingRefusalBelow(element, _analysis)))
+                    UnpinnedNotesWithin(elements);
                 if (_typed.LetReadBy(node) is { } binding && _typed.TypeOf(binding) is null
                     && _typed.HasSiblingRefusalBelow(binding.Value, _analysis))
                     type = null;
@@ -3379,15 +3430,14 @@ internal sealed partial class Typer
                         for (var i = 0; i < call.Arguments.Count && i < inheritedPayload.Count; i++)
                             if (_analysis.BindType(inheritedPayload[i].Type) is { } declaredPayload && MentionsTypeParameter(declaredPayload))
                                 Inherit(call.Arguments[i]);
-                    // Only a declared receiver is a target for an added item, or
-                    // a receiver value typed at the call's written slot (not a
-                    // name or a field bound elsewhere); any other receiver is
-                    // typed by its own items (§3.3.1).
+                    // An added item's target is a declared receiver, or a type
+                    // written at the call that the receiver's type equals; any
+                    // other receiver is typed by its own items (§3.3.1).
                     if (CalledMember(call.Target) is "add" or "set" && KeepsElement(call)
                         && ReceiverOf(call.Target) is { } built && !DeclaredReceiver(built, env)
-                        && !(built is not (IdentifierExpr or QualifiedIdentifierExpr or MemberAccessExpr)
-                             && expected is not null && !_inherited.Contains(call)
-                             && _typed.TypeOf(built) is { } receiverType && ModuleAnalysis.SameType(receiverType, expected)))
+                        && !(expected is not null && !_inherited.Contains(call)
+                             && IntrinsicMember(call.Target)?.Receiver is { } receiverType
+                             && ModuleAnalysis.SameType(receiverType, expected)))
                         foreach (var item in call.Arguments) Inherit(item);
                     var alias = _analysis.AliasCall(call.Target, _current?.Binders);
                     if (CalledFunction(call) is not null)
@@ -4084,7 +4134,10 @@ internal sealed partial class Typer
                     ExpressionTypes.ArmBindingIdentifiers(arm.Pattern, form), ByReference.Instance);
                 var armEnv = env;
                 foreach (var binder in binders.OfType<IdentifierExpr>())
+                {
                     armEnv = armEnv.SetItem(binder.Name, new Symbol.ArmBinder(binder.Name, binder));
+                    _binderSubjects[binder] = match.Subject;
+                }
                 var bodySite = sites.Find(arm.Body) ?? (arm.Guard is null ? null : sites.Find(arm.Guard));
                 _patternEnv = env;
                 var armSubject = form is not null && errors is not null
