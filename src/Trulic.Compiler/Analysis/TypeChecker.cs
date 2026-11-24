@@ -1594,10 +1594,15 @@ public sealed partial class TypeChecker
                 TypeAliasDecl a => a.VerifyBlocks,
                 _ => [],
             };
+            // A function's row names the member its clause carries, whatever
+            // a union of the same case name declares.
+            var channels = decl is FunctionDecl function && _activeAnalysis is { } analysis
+                ? RejectionChannels.Of(function, analysis.RejectionDomains)
+                : null;
             foreach (var block in blocks)
                 foreach (var assertion in block.Assertions)
                     if (assertion.Expected.RejectsValue is { } value)
-                        ReportMessageAsPayload(value, index);
+                        ReportMessageAsPayload(value, index, channels);
             if (decl is FunctionDecl { Body: { } body })
                 WalkArms(body);
         }
@@ -1644,13 +1649,19 @@ public sealed partial class TypeChecker
         }
     }
 
-    private void ReportMessageAsPayload(AstNode written, VariantDomainIndex index)
+    private void ReportMessageAsPayload(AstNode written, VariantDomainIndex index, ChannelSet? channels = null)
     {
         if (written is not CallExpr { Arguments.Count: > 0 } call)
             return;
         VariantDomain? owner = null;
         string? variant = null;
-        switch (call.Target)
+        if (channels is { IsEmpty: false } && _activeAnalysis is { } analysis
+            && RejectionHeads.OwnedRejectionAt(call, new RejectionHeadSite(Channels: channels), analysis.RejectionScope) is { } carried)
+        {
+            owner = carried.Group;
+            variant = carried.Variant.Name;
+        }
+        else switch (call.Target)
         {
             case QualifiedIdentifierExpr { Parts.Count: >= 2 } path
                 when OwnerSegment(path) is { } ownerName

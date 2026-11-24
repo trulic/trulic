@@ -756,6 +756,54 @@ public sealed class RejectionOwnerSiteGridTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// A function's row that writes a message on the alias rejection its
+    /// clause carries is refused twice, as at base: the message is no payload
+    /// (TRULIC2172), and the rejection takes no argument (TRULIC2096). A union
+    /// that declares a case of the same name does not hide it: the clause
+    /// decides what the row names.
+    /// </summary>
+    [Theory]
+    [InlineData("beside a union namesake", "Worse(\"unchecked\")")]
+    [InlineData("alone", "Worse(\"unchecked\")")]
+    [InlineData("alone", "Code.Worse(\"unchecked\")")]
+    public void AMessageOnTheClausesAliasRejection_InARow_IsRefused(string beside, string row)
+    {
+        var source = "module Test.Grid\n\n" + NamesakeLib("Worse")["module Test.Lib\n\n".Length..] + "\n"
+            + (beside == "alone" ? "" : "union Mood {\n  Worse(Reason: String)\n}\n\n")
+            + "pure Pick(n: Integer): Integer\n  rejects Code.Worse\n  check n != 7 rejects Code.Worse\n"
+            + $"  verify \"pick\" {{\n    (1) == 1\n    (7) rejects {row}\n  }}\n{{\n  return n;\n}}\n";
+
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error && !d.Code.StartsWith("TRULIC3", StringComparison.Ordinal))
+            .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column}")
+            .Order(StringComparer.Ordinal);
+
+        var at = Position(source, $"rejects {row}", "rejects ".Length);
+        Assert.Equal([$"{DiagnosticCodes.PositionalVariantArity} {at}", $"{DiagnosticCodes.RejectionMessageAsPayload} {at}"], errors);
+    }
+
+    /// <summary>A clause-free function's <c>reject</c> over another module's
+    /// private alias, with or without its owner or a message, is one
+    /// TRULIC2176 at the head (it failed in the host).</summary>
+    [Theory]
+    [InlineData("Worse")]
+    [InlineData("Code.Worse")]
+    [InlineData("Worse(\"x\")")]
+    [InlineData("Code.Worse(\"x\")")]
+    public void AClauseFreeReject_OverAPrivateOwner_IsTRULIC2176(string head)
+    {
+        var lib = "module Test.Lib\n\nprivate " + NamesakeLib("Worse")["module Test.Lib\n\n".Length..];
+        var source = "module Test.Grid\n\nimport Test.Lib\n\npure Pick(n: Integer): Integer\n  verify \"p\" {\n    (1) == 1\n  }\n"
+            + $"{{\n  if (n == 7) {{\n    reject {head};\n  }}\n  return n;\n}}\n";
+
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(lib), TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error && !d.Code.StartsWith("TRULIC3", StringComparison.Ordinal))
+            .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column}");
+
+        Assert.Equal([$"{DiagnosticCodes.PrivateDeclarationImported} {Position(source, $"reject {head};", "reject ".Length)}"], errors);
+    }
+
     /// <summary>The module's own private alias is no foreign owner: every form
     /// of a clause-free head over it builds and throws its rejection, with
     /// neither TRULIC2176 nor TRULIC2177.</summary>
