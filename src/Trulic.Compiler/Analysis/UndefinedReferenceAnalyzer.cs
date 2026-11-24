@@ -248,7 +248,9 @@ public static class UndefinedReferenceAnalyzer
     ///   followed by one name is a function call. The call must name a function
     ///   <see cref="ModuleAnalysis.NamesAFunction"/> admits under that
     ///   spelling, which reads the import's selective list. A visible alias is
-    ///   also callable through the binder's alias-call plan (#692).</item>
+    ///   also callable through the binder's alias-call plan (#692). A call
+    ///   that names only another module's private function is TRULIC2176's
+    ///   (<see cref="ModuleAnalysis.NamesOnlyAPrivateFunction"/>).</item>
     /// </list>
     /// The argument count is <see cref="CallArityAnalyzer"/>'s.
     /// </summary>
@@ -295,6 +297,7 @@ public static class UndefinedReferenceAnalyzer
             if (!qualifiers.Contains(qualifier)
                 || context.IsTypeName(head)
                 || analysis.NamesAFunction(target)
+                || analysis.NamesOnlyAPrivateFunction(target)
                 || analysis.AliasCall(target, site.Binders) is not null)
                 continue;
 

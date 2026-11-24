@@ -718,17 +718,11 @@ public static class CSharpEmitter
             // emit as written and name a namespace, not the functions class.
             var qualifiers = Analysis.ImportBindings.QualifiersOf(import);
 
-            // An import with an explicit `{ ... }` list only brings in the
-            // listed names; an empty list imports everything.
-            var selected = import.TypeList.Count > 0
-                ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
-                : null;
-
             foreach (var fn in source.Declarations.OfType<FunctionDecl>())
             {
-                // Another module's private function is no callee here (#1247):
-                // its name yields to whatever else the module reaches.
-                if (!fn.Visibility.IsImportable() || (selected is not null && !selected.Contains(fn.Name)))
+                // An import brings in the functions its list names, less
+                // another module's private ones (#1247).
+                if (!Analysis.ImportBindings.Brings(import, fn))
                     continue;
 
                 // A qualified form names the module explicitly, so it is
