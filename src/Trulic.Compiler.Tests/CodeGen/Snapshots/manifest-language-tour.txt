@@ -120,7 +120,8 @@ internal static class __TrulicVerificationManifest
                 {
                     global::Test.FullCoverage.OrderCount __state = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Test.FullCoverage.OrderCount>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject(null), global::Test.FullCoverage.OrderCountTransitions.Replay(new global::Test.FullCoverage.OrderEvent[] { global::Test.FullCoverage.OrderEvent.OrderPlaced(new global::System.Guid("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")) }));
                     string? __mismatch = null;
-                    if (__mismatch is null && !global::Trulic.Runtime.TrulicEquality.AreEqual<global::Trulic.Runtime.Rational>((global::Trulic.Runtime.Rational)(__state.Total), (global::Trulic.Runtime.Rational)(1)))
+                    long __patActual0 = __state.Total;
+                    if (__mismatch is null && !global::Trulic.Runtime.TrulicEquality.AreEqual<long>((long)(__patActual0), (long)(1)))
                         __mismatch = "Total";
                     if (__mismatch is null) ctx.Pass();
                     else ctx.Fail($"mismatch at {__mismatch}", "<pattern>");
