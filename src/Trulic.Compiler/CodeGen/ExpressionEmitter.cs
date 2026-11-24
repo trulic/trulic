@@ -3051,14 +3051,12 @@ public static partial class ExpressionEmitter
             case RejectStatement rej:
                 // With no Result context the fallback is a thrown exception;
                 // `throw` is a statement here, never the operand of `return`
-                // (which emitted the invalid `return throw …`). An analysed
-                // function with no `rejects` clause reaches it with a head
-                // written with its owner, braced, a value or a call to a
-                // function; analysis refuses a bare member there (TRULIC3004).
+                // (which emitted the invalid `return throw …`). A function with
+                // no `rejects` clause throws what the head names, as its check does.
                 if (resultReturnType is not null && resultErrorType is not null)
                     sb.AppendLine($"{indent}return {ReturnOperand(EmitResultError(rej.Error, resultReturnType, resultErrorType))};");
                 else
-                    sb.AppendLine($"{indent}{EmitResultError(rej.Error, resultReturnType, resultErrorType)};");
+                    sb.AppendLine($"{indent}{EmitUnclosedRejection(rej.Error)};");
                 break;
 
             case EmitStatement emit:
@@ -3313,16 +3311,15 @@ public static partial class ExpressionEmitter
         var error = AliasRejectionValue(errorExpr) ?? Emit(errorExpr);
         if (resultReturnType is not null && resultErrorType is not null)
             return $"{EmittedTypeNames.Result}.Error<{resultReturnType}, {resultErrorType}>({error})";
-        // A reject statement should only appear in a function with a rejects clause,
-        // so resultReturnType/resultErrorType should always be set. Emit a throw as a
-        // safeguard in case codegen is invoked without the Result context.
+        // Without a Result context, as where codegen runs without analysis, the rejection is thrown.
         return Unexpected(error);
     }
 
-    /// <summary>The throw the check of a function with no <c>rejects</c>
-    /// clause runs when it fails: the head names an alias's or a record's
-    /// rejection under its owner (<see cref="UnclosedAliasRejectionValue"/>).</summary>
-    internal static string EmitUnclosedCheckRejection(AstNode head) =>
+    /// <summary>The throw the check or the <c>reject</c> of a function with no
+    /// <c>rejects</c> clause runs: a head that names an alias's or a record's
+    /// rejection names it under its owner, message dropped
+    /// (<see cref="UnclosedAliasRejectionValue"/>).</summary>
+    internal static string EmitUnclosedRejection(AstNode head) =>
         Unexpected(UnclosedAliasRejectionValue(head) ?? Emit(head));
 
     private static string Unexpected(string error) =>

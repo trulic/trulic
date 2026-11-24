@@ -2172,9 +2172,12 @@ public sealed partial class TypeChecker
     /// <paramref name="name"/>, which no import makes visible by name. Another
     /// module's private declaration is none of them: no import can bring it
     /// in.</summary>
-    private List<VariantDomain> HiddenOwners(string name)
+    private List<VariantDomain> HiddenOwners(string name) => HiddenOwners(_checkedModule!, _activeAnalysis!, name);
+
+    /// <inheritdoc cref="HiddenOwners(string)"/>
+    internal static List<VariantDomain> HiddenOwners(ModuleDecl module, ModuleAnalysis analysis, string name)
     {
-        var closure = VariantDomains.BuildIndex(ImportClosure(_checkedModule!, [.. _activeAnalysis!.VisibleModules], null), _checkedModule);
+        var closure = VariantDomains.BuildIndex(ImportClosure(module, [.. analysis.VisibleModules], null), module);
         return closure.Domains.Concat(closure.AliasRejections)
             .Where(domain => !closure.IsForeignPrivate(domain) && domain.DeclaringModule is { } declaring
                 && !string.Equals(declaring, VariantDomains.BuiltInModule, StringComparison.Ordinal)

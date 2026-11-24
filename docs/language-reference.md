@@ -5822,7 +5822,7 @@ of a member it inherits from `object`, such as `GetType`, compiles.
 
 | Position | The bare head names | Refused |
 | --- | --- | --- |
-| A function's `check`, and a `reject` in its body | the member of the one channel of the `rejects` clause that carries it | two channels carry it: **`TRULIC2170`**; none: **`TRULIC3004`**; a call whose name is also a function's: **`TRULIC2003`** |
+| A function's `check`, and a `reject` in its body | the member of the one channel of the `rejects` clause that carries it | two channels carry it: **`TRULIC2170`**; none: **`TRULIC3004`**, also in a `reject` of a function with no clause, except a braced head, which builds the case it names; a call whose name is also a function's: **`TRULIC2003`** |
 | The `check` of a function with no `rejects` clause | the case of the one visible union or error that declares it, which the emitter builds from that case, written bare, as a call or with braces; where no union or error declares it, the rejection of the one visible alias or record that does (§3.3) | two unions or errors declare it: **`TRULIC2133`**; two aliases or records: **`TRULIC2170`**; an owner private to another module: **`TRULIC2176`**; only a declaration an import list leaves out: **`TRULIC2001`**; none declares it: **`TRULIC2001`** |
 | An extern's `check` | the member of the type its `Result<T, E>` names | that type does not carry it, written bare or under another type: **`TRULIC3004`**; a call whose name is also a function's: **`TRULIC2003`** |
 | A command's `check` or `otherwise rejects`, and a fact's `check` | nothing, whatever the name: a transitions block declares no channel, because its channel is the one its checks name. In each of them, a name a value in scope binds, such as a field or a parameter, is that value ("Qualified names") | **`TRULIC2095`** |
@@ -5835,10 +5835,13 @@ outside the clause that declares the same member changes nothing. A head
 written as a call whose name is also a function the module calls bare
 (`rejects Neg(a)` beside `pure Neg`) reads as that call; a bare name with no
 argument list is the member. A head written as a call on a value
-(`rejects n.Worse()`) is that call too, and where no function answers it, it is
-`TRULIC2002`, as the same call in a body is. A function with no `rejects`
-clause has no channel, so a `reject` in its body that writes a bare name or a
-call to a member is `TRULIC3004` at the head
+(`rejects n.Worse()`) that no function answers is `TRULIC2002`, as the same
+call in a body is; in a function with no `rejects` clause, one a function
+answers is that call. A function with no `rejects` clause has no channel, so a
+`reject` in its body that writes a bare name or a call to a member is
+`TRULIC3004` at the head. A braced head there builds the case it names, a call
+to a function or to an alias's constructor is that call, and a call that names
+only another module's private function is `TRULIC2176`
 (`ClauseFreeRejectionHeadGridTests`). A member with fields still owes its payload
 (`TRULIC2157`, §3.15.2). The bare name of an alias's rejection names that
 rejection (§3.3).

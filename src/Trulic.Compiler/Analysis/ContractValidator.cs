@@ -35,6 +35,9 @@ public sealed class ContractValidator
     /// clause's channels and the landings a body makes (#751).</summary>
     private ModuleAnalysis? _analysis;
 
+    /// <summary>The module under validation.</summary>
+    private ModuleDecl? _module;
+
     public ContractValidator(SymbolTable symbols)
     {
         _symbols = symbols;
@@ -58,6 +61,7 @@ public sealed class ContractValidator
         _conversions = TemporalRejectionSites.Collect(
             module, analysis).ByNode;
         _analysis = analysis;
+        _module = module;
 
         foreach (var decl in module.Declarations)
         {
@@ -440,11 +444,13 @@ public sealed class ContractValidator
     /// <summary>
     /// A <c>reject</c> in a function with no <c>rejects</c> clause has no
     /// channel to carry a bare member (language reference §4.2), so a bare
-    /// name or a call to a member is TRULIC3004 at the head. A call whose name
-    /// is also a function the module calls bare is that call, and a name bound
-    /// to a value is that value. Another module's private owner is TRULIC2176
-    /// (<see cref="VisibilityAnalyzer"/>). A braced head and a head written
-    /// with its owner build the case they name.
+    /// name or a call to a member is TRULIC3004 at the head. A call to a
+    /// declaration the binder resolves (a function, or an alias's constructor)
+    /// is that call, and a name bound to a value is that value. Another
+    /// module's private owner is TRULIC2176 (<see cref="VisibilityAnalyzer"/>),
+    /// and so is a call that names only another module's private function, as
+    /// in a check. A braced head and a head written with its owner build the
+    /// case they name.
     /// </summary>
     private void ValidateClauseFreeRejects(FunctionDecl func)
     {
@@ -456,22 +462,43 @@ public sealed class ContractValidator
             var head = reject.Error;
             if (head is ConstructExpr
                 || TransitionRejections.ReadsAValue(head, analysis.Typed)
+                || head is CallExpr { Target: IdentifierExpr target } && analysis.Typed.SymbolOf(target) is Binding.Symbol.Declaration
                 || RejectionHeads.UnclosedHead(head, analysis.BareFunctionNames) is not { Owner: null } form)
                 continue;
             var judged = RejectionHeads.JudgeUnclosed(form, scope);
             if ((judged.Kind is { } kind ? [kind] : judged.Candidates).Any(k => scope.Domains.IsForeignPrivate(k.Group)))
                 continue;
+            if (judged.Verdict == HeadVerdict.Outside && head is CallExpr
+                && _symbols.PrivateDeclarationSpelled(form.Variant) is { Declaration: FunctionDecl } hidden)
+            {
+                _diagnostics.Add(SymbolTable.PrivateReference(hidden, TypeChecker.BareVariantNameLocation(head)));
+                continue;
+            }
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.ClosedRejectionSetViolation,
                 $"Rejection '{form.Variant}' in function '{func.Name}' is carried by no channel: the function declares no `rejects` clause",
                 DiagnosticSeverity.Error,
                 TypeChecker.BareVariantNameLocation(head))
             {
-                Help = judged is { Verdict: HeadVerdict.Resolved, Kind: { Group: { IsError: true } or { IsAliasRejection: true } } owned }
-                    ? $"Declare `rejects {owned.Spelling}`."
-                    : "Declare a `rejects` clause that carries it.",
+                Help = ClauseHelp(judged, form.Variant, analysis),
             });
         }
+    }
+
+    /// <summary>The clause that carries the member <paramref name="judged"/>
+    /// names. Where only an owner the module's import list leaves out declares
+    /// it, that clause would not resolve (TRULIC2171), so the help names the
+    /// import to widen first.</summary>
+    private string ClauseHelp(HeadJudgment judged, string member, ModuleAnalysis analysis)
+    {
+        if (judged is { Verdict: HeadVerdict.Resolved, Kind: { Group: { IsError: true } or { IsAliasRejection: true } } owned })
+            return $"Declare `rejects {owned.Spelling}`.";
+        if (judged.Verdict == HeadVerdict.Outside && _module is not null
+            && TypeChecker.HiddenOwners(_module, analysis, member) is [var hidden]
+            && (hidden.IsError || hidden.IsAliasRejection)
+            && hidden.DeclaringModule is { } declaring)
+            return $"Add `{hidden.Name}` to the import of `{declaring}`, and declare `rejects {hidden.Name}.{member}`.";
+        return "Declare a `rejects` clause that carries it.";
     }
 
     /// <summary>

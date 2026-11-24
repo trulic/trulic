@@ -360,7 +360,8 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
     }
 
     /// <summary>The declarations of the controls: a union, an error, an
-    /// alias, and a function that takes an error value.</summary>
+    /// alias of the error, and a record whose check rejects with
+    /// <c>Worse</c>.</summary>
     private const string ControlDeclarations = """
         union Mood {
           Calm
@@ -368,28 +369,50 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
         }
 
         error E {
-          Worse
+          Bad
           Why(Reason: String)
+        }
+
+        type Copy: E
+
+        shape Account {
+          Balance: Integer
+          check Balance >= 0 rejects Worse
+        }
+
+        pure Open(b: Integer): Integer
+          rejects Account.Worse
+          verify "open" {
+            (1) == 1
+            (-1) rejects Account.Worse
+          }
+        {
+          return Account { Balance: b }.Balance;
         }
 
         """;
 
     /// <summary>
-    /// The heads the grid does not cross build in a function with no clause,
-    /// as they did before the grid's refusals: a head written with its owner,
-    /// local or imported, a braced case, and, in a <c>reject</c>, a value. Each
-    /// throws the rejection it names.
+    /// The heads the grid does not cross build in a function with no clause:
+    /// a head written with its owner, local or imported, also with a message
+    /// on an alias's or a record's rejection, which is not kept (as in a
+    /// check, #1497); a braced case; and, in a <c>reject</c>, a value and a
+    /// call to an alias's constructor. Each throws the rejection it names.
     /// </summary>
     [Theory]
-    [InlineData("reject", "E.Worse", "Worse { }")]
+    [InlineData("reject", "E.Bad", "Bad { }")]
     [InlineData("reject", "E.Why(\"x\")", "Why { Reason = x }")]
     [InlineData("reject", "Mood.Hit(1)", "Hit { Level = 1 }")]
     [InlineData("reject", "Code.Worse", "Worse")]
     [InlineData("reject", "L.Code.Worse", "Worse")]
+    [InlineData("reject", "Code.Worse(\"x\")", "Worse")]
+    [InlineData("reject", "L.Code.Worse(\"x\")", "Worse")]
+    [InlineData("reject", "Account.Worse(\"x\")", "Worse")]
     [InlineData("reject", "Hit { Level: 1 }", "Hit { Level = 1 }")]
     [InlineData("reject", "Why { Reason: \"x\" }", "Why { Reason = x }")]
     [InlineData("reject", "e", "Why { Reason = v }")]
-    [InlineData("check", "E.Worse", "Worse { }")]
+    [InlineData("reject", "Copy(e)", "Why(\"v\")")]
+    [InlineData("check", "E.Bad", "Bad { }")]
     [InlineData("check", "Mood.Hit(1)", "Hit { Level = 1 }")]
     [InlineData("check", "Code.Worse", "Worse")]
     [InlineData("check", "L.Code.Worse", "Worse")]
@@ -403,7 +426,7 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
         var source = $"module Test.Grid\n\n{(imported ? "import Test.Lib as L" : "import Test.Lib")}\n\n{ControlDeclarations}"
             + "pure Pick(n: Integer, e: E): Integer\n"
             + (site == "check" ? $"  check n != 7 rejects {head}\n" : "")
-            + "  verify \"pick\" {\n    (1, E.Worse) == 1\n    (7, E.Why(\"v\")) == 7\n  }\n"
+            + "  verify \"pick\" {\n    (1, E.Bad) == 1\n    (7, E.Why(\"v\")) == 7\n  }\n"
             + body;
         File.WriteAllText(Path.Combine(_root, "Grid.trulic"), source);
 
@@ -412,10 +435,117 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
         var untaken = site == "check" ? Position(source, "check n != 7", "check ".Length) : Position(source, "if (n == 7) {", "if (n == 7) ".Length);
         Assert.Equal([$"{DiagnosticCodes.UntakenOutcome}@{untaken}"],
             run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => $"{d.Code}@{d.Location.Line}:{d.Location.Column}"));
+        var rows = run.Results.Where(r => r.SourceFile.EndsWith("Grid.trulic", StringComparison.Ordinal)).ToList();
         Assert.Equal(
             [$"{VerificationState.Verified}", $"{VerificationState.Unverified}: Unexpected rejection: {thrown}"],
-            run.Results.Where(r => r.SourceFile.EndsWith("Grid.trulic", StringComparison.Ordinal))
+            rows.Where(r => r.Line > Line(source, "pure Pick("))
                 .Select(r => r.State == VerificationState.Verified ? $"{r.State}" : $"{r.State}: {r.Message}"));
+        Assert.All(rows.Where(r => r.Line < Line(source, "pure Pick(")), r => Assert.Equal(VerificationState.Verified, r.State));
+    }
+
+    private const string ConstructorDeclarations = "module Test.Grid\n\nerror E {\n  Bad\n}\n\ntype Copy: E\n\n";
+
+    /// <summary>
+    /// A call to an alias's constructor, <c>Copy(e)</c> over
+    /// <c>type Copy: E</c>, is no rejection member in any head context: a
+    /// <c>reject</c> with no clause builds the error value and throws it. The
+    /// other contexts keep the outcome they had at c0d9e5c58: a clause-free
+    /// check refuses it as naming no union or error (TRULIC2001), a clause as
+    /// no member of its error (TRULIC3004 with TRULIC3002), and a transition as
+    /// naming no error type (TRULIC2095).
+    /// </summary>
+    [Theory]
+    [InlineData(NoClauseCheck)]
+    [InlineData(NoClauseReject)]
+    [InlineData(ClauseCheck)]
+    [InlineData(ClauseReject)]
+    [InlineData(Transition)]
+    [InlineData(Fact)]
+    public void AConstructorCallHead_IsNoRejectionMember(string shape)
+    {
+        var rows = IsClauseFree(shape) ? "    (1, E.Bad) == 1\n    (7, E.Bad) == 7\n" : "    (1, E.Bad) == 1\n    (7, E.Bad) rejects E.Bad\n";
+        var clause = IsClauseFree(shape) ? "" : "  rejects E\n";
+        var source = ConstructorDeclarations + shape switch
+        {
+            Transition => "union Status {\n  Open\n  Paid\n\n  transitions {\n    init Open\n    Go(n: Integer, e: E): Open => Paid\n"
+                + "      check n != 7 rejects Copy(e)\n  }\n}\n",
+            Fact => "union Ev {\n  Hit\n}\n\nshape Box {\n  N: Integer\n  F: E\n\n  transitions {\n    init { N: 0, F: E.Bad }\n\n"
+                + "    Ev {\n      Hit: _ => with { N: N + 1 }\n        check N < 1 rejects Copy(F)\n    }\n\n"
+                + "    verify \"facts\" {\n      [Ev.Hit] is { N: 1 }\n    }\n  }\n}\n",
+            _ when IsReject(shape) => $"pure Pick(n: Integer, e: E): Integer\n{clause}  verify \"pick\" {{\n{rows}  }}\n"
+                + "{\n  if (n == 7) {\n    reject Copy(e);\n  }\n  return n;\n}\n",
+            _ => $"pure Pick(n: Integer, e: E): Integer\n{clause}  check n != 7 rejects Copy(e)\n  verify \"pick\" {{\n{rows}  }}\n{{\n  return n;\n}}\n",
+        };
+        File.WriteAllText(Path.Combine(_root, "Grid.trulic"), source);
+
+        var run = VerifyRunner.Run(_root);
+
+        var head = shape == Fact ? "Copy(F)" : "Copy(e)";
+        var at = Position(source, (IsReject(shape) ? "reject " : "rejects ") + head, (IsReject(shape) ? "reject " : "rejects ").Length);
+        string[] expected = shape switch
+        {
+            NoClauseCheck => [$"{DiagnosticCodes.UndefinedType}@{at}"],
+            NoClauseReject => [$"{DiagnosticCodes.UntakenOutcome}@{Position(source, "if (n == 7) {", "if (n == 7) ".Length)}"],
+            ClauseCheck or ClauseReject =>
+            [
+                $"{DiagnosticCodes.MissingRejectionVerification}@{Position(source, "pure Pick(", 0)}",
+                $"{DiagnosticCodes.ClosedRejectionSetViolation}@{Position(source, "pure Pick(", 0)}",
+            ],
+            _ => [$"{DiagnosticCodes.ProjectionRejectionWithoutContract}@{at}"],
+        };
+        Assert.Equal(
+            expected.Order(StringComparer.Ordinal),
+            run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
+                .Select(d => $"{d.Code}@{d.Location.Line}:{d.Location.Column}").Order(StringComparer.Ordinal));
+        if (shape == NoClauseReject)
+            Assert.Equal("Unexpected rejection: Bad", Assert.Single(run.Results, r => r.State != VerificationState.Verified).Message);
+    }
+
+    /// <summary>A bare call head that names only another module's private
+    /// function is TRULIC2176 at the head, in a <c>reject</c> as in a check
+    /// (#1497), and nothing else: the call is refused, not a missing
+    /// clause.</summary>
+    [Theory]
+    [InlineData("reject")]
+    [InlineData("check")]
+    public void ACallHead_ToAnotherModulesPrivateFunction_IsTRULIC2176(string site)
+    {
+        File.WriteAllText(Path.Combine(_root, "Lib.trulic"), """
+            module Test.Lib
+
+            error LE {
+              Bad
+            }
+
+            private pure Prv(n: Integer): LE
+              verify "p" {
+                (1) == LE.Bad
+              }
+            {
+              return LE.Bad;
+            }
+
+            pure UseP(n: Integer): LE
+              verify "u" {
+                (1) == LE.Bad
+              }
+            {
+              return Prv(n);
+            }
+
+            """);
+        var source = "module Test.Grid\n\nimport Test.Lib\n\npure Pick(n: Integer): Integer\n"
+            + (site == "check" ? "  check n != 7 rejects Prv(n)\n" : "")
+            + "  verify \"pick\" {\n    (1) == 1\n    (7) == 7\n  }\n"
+            + (site == "check" ? "{\n  return n;\n}\n" : "{\n  if (n == 7) {\n    reject Prv(n);\n  }\n  return n;\n}\n");
+        File.WriteAllText(Path.Combine(_root, "Grid.trulic"), source);
+
+        var refused = Assert.Single(VerifyRunner.Run(_root).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+
+        Assert.Equal(DiagnosticCodes.PrivateDeclarationImported, refused.Code);
+        Assert.Equal(Position(source, (site == "check" ? "rejects " : "reject ") + "Prv(n)", (site == "check" ? "rejects " : "reject ").Length),
+            $"{refused.Location.Line}:{refused.Location.Column}");
+        Assert.Equal("'Prv' is private to module 'Test.Lib': another module cannot use it", refused.Message);
     }
 
     /// <summary>
@@ -453,6 +583,22 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
         Assert.Equal(DiagnosticCodes.ClosedRejectionSetViolation, refused.Code);
         Assert.Equal("Rejection 'Worse' in function 'Pick' is carried by no channel: the function declares no `rejects` clause", refused.Message);
         Assert.Equal(help, refused.Help);
+    }
+
+    /// <summary>Where the module's import list leaves the owner out, the clause
+    /// the help writes would not resolve (TRULIC2171), so the help names the
+    /// import to widen as well.</summary>
+    [Fact]
+    public void TheHelp_NamesTheImport_WhenTheImportListLeavesTheOwnerOut()
+    {
+        File.WriteAllText(Path.Combine(_root, "Lib.trulic"), "module Test.Lib\n\n" + AliasCode + "\n\ntype Free: Integer\n");
+        File.WriteAllText(Path.Combine(_root, "Grid.trulic"), "module Test.Grid\n\nimport Test.Lib { Free }\n\npure Pick(n: Integer): Integer\n"
+            + "  verify \"pick\" {\n    (1) == 1\n    (7) == 7\n  }\n{\n  if (n == 7) {\n    reject Worse;\n  }\n  return n;\n}\n");
+
+        var refused = Assert.Single(VerifyRunner.Run(_root).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+
+        Assert.Equal(DiagnosticCodes.ClosedRejectionSetViolation, refused.Code);
+        Assert.Equal("Add `Code` to the import of `Test.Lib`, and declare `rejects Code.Worse`.", refused.Help);
     }
 
     private static string Position(string source, string marker, int offset)

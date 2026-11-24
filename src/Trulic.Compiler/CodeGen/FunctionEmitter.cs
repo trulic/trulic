@@ -655,7 +655,7 @@ public static class FunctionEmitter
             if (resultReturnType is null)
             {
                 // No rejects clause: the check throws the rejection it names.
-                guards.AppendLine($"{indent}    {ExpressionEmitter.EmitUnclosedCheckRejection(check.RejectsExpr)};");
+                guards.AppendLine($"{indent}    {ExpressionEmitter.EmitUnclosedRejection(check.RejectsExpr)};");
             }
             else
             {
