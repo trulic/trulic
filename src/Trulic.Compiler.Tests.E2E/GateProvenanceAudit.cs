@@ -947,6 +947,10 @@ internal static class GateProvenanceAudit
                 StatedUnowned, "Population_IsComplete",
                 "the namesake-kind, import-shape and site axes are hand-kept with no exclusion; the class "
                 + "states that the fact, refusal and reported-module cases are named theories"),
+            ["PrivateFunctionNamesakeGridTests"] = new(
+                StatedUnowned, "Population_IsComplete",
+                "the private-kind, public-side, call-shape, import-shape and file-order axes are hand-kept "
+                + "with no exclusion; the class states which cells are refused and why"),
             ["CustomFactFixture"] = new(
                 NoClaim, "",
                 "the fixture that separates asking xunit from matching a name. Its one fact "

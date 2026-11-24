@@ -1108,6 +1108,7 @@ internal sealed class ModuleAnalysis
             BuildAliasCalls(module, byName))
         {
             _callSpellings = callSignatures.Spellings,
+            _hiddenCallSpellings = callSignatures.HiddenSpellings,
             _declaredCallParameters = callSignatures.DeclaredSlots,
             _declaredCallReturnTypes = callReturnTypes.Declared ?? noReturnTypes,
             BuiltOver = allModules.ToArray(),
@@ -1273,6 +1274,11 @@ internal sealed class ModuleAnalysis
 
     private IReadOnlyCollection<string> _callSpellings = Array.Empty<string>();
 
+    /// <summary>The spellings only another module's private function answers
+    /// (<see cref="ImportBindings.Hides"/>), none of which a visible function
+    /// claims.</summary>
+    private IReadOnlyCollection<string> _hiddenCallSpellings = Array.Empty<string>();
+
     private IReadOnlyCollection<string> _receiverCallees = Array.Empty<string>();
 
     /// <summary>
@@ -1320,6 +1326,12 @@ internal sealed class ModuleAnalysis
     /// </summary>
     internal bool NamesAFunction(QualifiedIdentifierExpr target) =>
         target is not null && _callSpellings.Contains(string.Join(".", target.Parts));
+
+    /// <summary>Whether only another module's private function answers this
+    /// spelling: the call names it, and is refused as private (TRULIC2176),
+    /// not as a name with no function.</summary>
+    internal bool NamesOnlyAPrivateFunction(QualifiedIdentifierExpr target) =>
+        target is not null && _hiddenCallSpellings.Contains(string.Join(".", target.Parts));
 
     /// <summary>
     /// The parameters of the function a MEMBER-ACCESS call target names, with
@@ -1396,10 +1408,12 @@ internal sealed class ModuleAnalysis
     private static (Dictionary<string, IReadOnlyList<ParamDecl?>> Slots,
                     Dictionary<string, IReadOnlyList<ParamDecl?>> DeclaredSlots,
                     Dictionary<string, IReadOnlyList<string>> Capabilities,
-                    HashSet<string> Spellings)
+                    HashSet<string> Spellings,
+                    HashSet<string> HiddenSpellings)
         BuildCallSignatures(ModuleDecl module, Dictionary<string, ModuleDecl> byName)
     {
         var spellings = new HashSet<string>(StringComparer.Ordinal);
+        var hidden = new HashSet<string>(StringComparer.Ordinal);
         var slots = new Dictionary<string, IReadOnlyList<ParamDecl?>>(StringComparer.Ordinal);
         var poisoned = new HashSet<string>(StringComparer.Ordinal);
         // Every slot as declared, drifted names kept (#1208).
@@ -1497,28 +1511,25 @@ internal sealed class ModuleAnalysis
             {
                 continue;
             }
-            var selected = import.TypeList.Count > 0
-                ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
-                : null;
             foreach (var fn in source.Declarations.OfType<FunctionDecl>())
             {
-                if (selected is not null && !selected.Contains(fn.Name))
-                    continue;
-                // Another module's private function keeps its spellings, so a
-                // call to it is found and refused (TRULIC2176), and lends no
-                // slot: no argument is judged against it.
-                if (!fn.Visibility.IsImportable())
+                // Another module's private function lends no spelling and no
+                // slot; its spellings are kept apart, so a call that names
+                // only it is found and refused (TRULIC2176).
+                if (ImportBindings.Hides(import, fn))
                 {
-                    spellings.Add(fn.Name);
+                    hidden.Add(fn.Name);
                     foreach (var qualifier in ImportBindings.QualifiersOf(import))
-                        spellings.Add(qualifier + "." + fn.Name);
-                    continue;
+                        hidden.Add(qualifier + "." + fn.Name);
                 }
+                if (!ImportBindings.Brings(import, fn))
+                    continue;
                 Offer(fn.Name, fn, source);
                 foreach (var qualifier in ImportBindings.QualifiersOf(import))
                     Offer(qualifier + "." + fn.Name, fn, source);
             }
         }
+        hidden.ExceptWith(spellings);
 
         // NOTHING is poisoned here for sharing a spelling with a constructor
         // form. What makes that safe is the VISIBILITY DISCIPLINE this index
@@ -1562,7 +1573,7 @@ internal sealed class ModuleAnalysis
             capabilities.Remove(key);
         foreach (var key in poisonedCapabilities)
             capabilities.Remove(key);
-        return (slots, declaredSlots, capabilities, spellings);
+        return (slots, declaredSlots, capabilities, spellings, hidden);
     }
 
     /// <summary>Whether two offers of one spelling declare the same slots. A
@@ -1618,12 +1629,9 @@ internal sealed class ModuleAnalysis
                 continue;
             }
             var sourceEmits = IntentInferrer.InferEmits(source, allModules, byName);
-            var selected = import.TypeList.Count > 0
-                ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
-                : null;
             foreach (var fn in source.Declarations.OfType<FunctionDecl>())
             {
-                if (selected is not null && !selected.Contains(fn.Name))
+                if (!ImportBindings.Brings(import, fn))
                     continue;
                 if (!sourceEmits.ContainsKey(fn.Name))
                     continue;
@@ -1736,19 +1744,14 @@ internal sealed class ModuleAnalysis
             {
                 continue;
             }
-            // A selective import list is a visibility filter for FUNCTIONS
-            // exactly as for types (`SymbolTable.ImportFrom` partitions the
-            // list; `UfcsRewriter` applies the same filter). A function the
-            // list does not name is not visible under ANY spelling, so it must
-            // neither answer for a call nor poison a spelling a visible
-            // function (the consumer's own, say) legitimately claims — hidden
-            // poison would silently un-type a LOCAL call.
-            var selected = import.TypeList.Count > 0
-                ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
-                : null;
+            // A function the import does not bring in, one its list leaves
+            // out or another module's private one, is not visible under ANY
+            // spelling, so it must neither answer for a call nor poison a
+            // spelling a visible function legitimately claims: hidden poison
+            // would silently un-type the visible function's call.
             foreach (var fn in source.Declarations.OfType<FunctionDecl>())
             {
-                if (selected is not null && !selected.Contains(fn.Name))
+                if (!ImportBindings.Brings(import, fn))
                     continue;
                 Offer(fn.Name, fn, source);
                 // The qualified spellings come from the ONE owner, so this map
