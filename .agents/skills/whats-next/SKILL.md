@@ -13,14 +13,14 @@ This skill reads and recommends. It changes nothing on the tracker unless the us
 
 - No argument: rank the earliest open milestone that has open issues, and name the next unit in it.
 - A milestone title (`v0.4`): rank that milestone.
-- An issue number: if it is an umbrella, give its next item; otherwise say where the issue stands in the ranking and what blocks it.
+- An issue number: if it is an umbrella, give its next item or report it as in flight; otherwise say where the issue stands in the ranking and what blocks it.
 - `triage`: do the default ranking, then sort the unplaced issues (see "Triage").
 
 ## Words
 
 - **Unit**: the thing you rank. A unit is an open issue with no open parent: a **top-level umbrella**, or a **standalone issue**. Rank units against units. A child never ranks against a unit. It moves with its top-level umbrella, also when the child is itself an umbrella (an umbrella can be the child of another umbrella).
 - **Items** of a unit: for a standalone issue, the issue itself. For an umbrella, every open descendant that is not an umbrella, at every depth, except a stray child and its subtree: they form their own unit, and no work counts twice. An item that is in flight is not an item: the work is already under way. Rules 3 to 6 under "Rank" read the items.
-- **In flight**: an implementation issue has a [native status](../../../docs/agents/issue-tracker.md#issue-status) in the `started` category (**In progress** or **In review**), or an open pull request works on the issue or one of its ancestors. A status on an umbrella leaves its children eligible. An open PR that works on an umbrella puts the umbrella and every descendant in flight.
+- **In flight**: the issue or one of its umbrella ancestors has a [native status](../../../docs/agents/issue-tracker.md#issue-status) in the `started` category (**In progress** or **In review**), or an open pull request works on the issue or one of its ancestors. An in-flight child leaves the umbrella and its other children eligible.
 - **Stray child**: a child, at any depth, whose milestone differs from its top-level umbrella's milestone. As the one exception to the rule above, rank it as a unit in its own milestone, together with its own descendants, and report it under "Drift".
 - **Next item** of a unit: for a standalone issue, the issue itself. For an umbrella, walk its sub-issue list in order and take the first child that passes. Skip a closed child, an assigned child, a child that is in flight, a child with an open blocker, and a stray child. When the child is an umbrella, walk its sub-issue list the same way: if the walk finds an item, that item is the next item; if not, go on to the parent's next child. The umbrella body gives the build order and the reason, and the sub-issue list holds the same order.
 - **Class** of an issue, from the first rule that matches:
@@ -146,6 +146,6 @@ Drift:
 
 **Name the unit, not the child.** "Next" is always a unit. When the unit is an umbrella, name its top-level umbrella, also when a child decided the rank: a child with Priority `Urgent` or `High`, or a class A child. Name that child in "Why", and give the umbrella's next item in "Start with". Take the umbrella as a whole, because its body holds the cause, the build order and "Done means" that the child needs. A stray child is a unit of its own, so name it and not its umbrella.
 
-**Check "Next" for work in flight once more.** Before you report, confirm the implementation items' current statuses and check whether an open PR works on the unit you name, on its next item, on the item that decided its rank, or on any ancestor of these. If you find work in flight, rank again and list the evidence under "In flight".
+**Check "Next" for work in flight once more.** Before you report, recheck the status and open PRs for the unit you name, its next item, the item that decided its rank, and their ancestors. If you find work in flight, rank again and list the evidence under "In flight".
 
 When the next item is a decision, give the options its body lists in one line each, so the owner can decide at once. Name each unit by its number and title the first time. Do not invent names for groups. When two units are equal under every rule, say so and give both.

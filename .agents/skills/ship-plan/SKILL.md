@@ -53,6 +53,8 @@ head that CI only confirms.
 Read the named issues, their comments, and the umbrella's acceptance criteria.
 Follow references only when they settle a requirement, decision, or dependency;
 record unresolved references instead of treating unread assumptions as settled.
+Check [which work is already in progress](#check-for-work-in-progress) before
+intake proceeds.
 Then ask the [model](#choose-the-models) questions. The
 decision agent does the grouping below, and the coordinator records it.
 Group the plan by cause before you sequence it. A list of issues is a list of
@@ -72,6 +74,26 @@ decision, builder, and reviewer models with their efforts, and every run mode.
 A named umbrella covers all its subtasks and extra acceptance criteria unless
 the user narrows the scope. Map every requirement to a work item or a plan-level
 completion check in `state.md`; a PR milestone does not narrow that scope.
+
+### Check for work in progress
+
+Read the [native status](../../../docs/agents/issue-tracker.md#issue-status)
+of the named targets, their umbrella ancestors, and their open descendants.
+Recheck the issues and their umbrellas before starting each new work item.
+Treat **In progress** and **In review** as work already underway. A started
+umbrella also covers its descendants.
+
+- For a named target already underway elsewhere, stop intake or build for that
+  target. Ask whether to adopt the existing work, wait, or leave it out. Give
+  the issue link and the existing work link if available. This
+  question applies in either checkpoint mode. Work already recorded as this
+  plan's own, or covered by a PR the user explicitly asks to adopt, can proceed.
+- If the named target is an umbrella, exclude descendants already underway
+  elsewhere from builder assignments. An excluded nested umbrella keeps its
+  subtree out of the build. Record the exclusions in `state.md` and report
+  them at handoff. Continue with eligible work in plan order. Keep dependencies
+  and the umbrella's "Done means" checks in scope, and close the umbrella only
+  once those checks hold.
 
 ### Choose the models
 
@@ -346,11 +368,13 @@ For a single PR, the current agent can build when it runs the builder model
 and effort, and later delegate its independent review. For several items,
 coordinate a resumable builder per active item.
 
-When a builder starts implementation, the coordinator marks the issues that
-work item implements [In progress](../../../docs/agents/issue-tracker.md#issue-status).
-This applies before the draft PR exists and when the coordinator builds in its
-own checkout. Apply it only to the active item, with tracker writes authorized.
-An umbrella or dependency mentioned for context keeps its own status.
+When a builder starts implementation, the coordinator marks the work item's
+issues [In progress](../../../docs/agents/issue-tracker.md#issue-status).
+Set the status of a named umbrella at the first build start for its plan.
+Apply the same rule when the coordinator builds or adopts work already underway.
+Record the issues and umbrellas this plan takes on in `state.md`. Apply status
+updates with tracker writes authorized. A parent of a directly named child
+keeps its status unless the user also names the parent as a target.
 
 Editing agents use separate worktrees. Each worker brief includes:
 

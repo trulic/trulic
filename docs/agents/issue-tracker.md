@@ -13,7 +13,7 @@ Issues and specs for this repo live as GitHub issues in `trulic/trulic`. Use the
 
 ## Issue status
 
-GitHub's native issue status shows where implementation stands. Set **In progress** when a builder starts the work, even before a draft PR exists. The [native issue API](https://docs.github.com/en/rest/issues/issues#update-an-issue) supports these commands.
+GitHub's native issue status shows where implementation stands. Set **In progress** when a builder starts the work, even before a draft PR exists. **In progress** and **In review** are in the `started` category. See [Ship-plan intake](../../.agents/skills/ship-plan/SKILL.md#check-for-work-in-progress) for how the skill handles issues already underway. [Native issue API](https://docs.github.com/en/rest/issues/issues#update-an-issue)
 
 ```sh
 gh api -H 'X-GitHub-Api-Version: 2026-03-10' repos/trulic/trulic/issues/<number> --jq '{state, status: .status.name}'
