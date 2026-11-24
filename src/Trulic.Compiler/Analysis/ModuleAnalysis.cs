@@ -2599,6 +2599,35 @@ internal sealed class ModuleAnalysis
         return null;
     }
 
+    /// <summary>
+    /// Where a dotted spelling reads a member off a case its owner declares:
+    /// the index of the first segment after <c>Owner.Case</c> that the value
+    /// read so far does not declare (<c>Nope</c> in <c>Color.Red.Nope</c> or
+    /// <c>L.Status.Empty.Nope</c>), the owner bound as
+    /// <see cref="BindPatternQualifier"/> binds one. Null where no segment
+    /// follows a case, where each is declared, or where an intrinsic name
+    /// such as <c>Text</c> is read, which the member rules judge.
+    /// </summary>
+    internal int? MemberACaseLacks(IReadOnlyList<string> parts)
+    {
+        for (var index = 1; index + 1 < parts.Count; index++)
+        {
+            var prefix = index > 1 ? string.Join(".", parts.Take(index - 1)) : null;
+            if (BindQualifier(prefix, TypeRef.Simple(parts[index - 1])) is not { } owner
+                || VariantDomainOf(owner, VariantInjectionScope())?.Declares(parts[index]) != true)
+                continue;
+            BoundType? read = owner;
+            for (var member = index + 1; member < parts.Count; member++)
+            {
+                if (IntrinsicMemberCalls.IsReserved(parts[member])) return null;
+                read = MemberTypeOf(read, parts[member]);
+                if (read is null) return member;
+            }
+            return null;
+        }
+        return null;
+    }
+
     /// <summary>The domain of the owner segment before the holder at
     /// <paramref name="holder"/>, bound as <see cref="BindPatternQualifier"/>
     /// binds an owner; an owner with no prefix that binds nothing here is the

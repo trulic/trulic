@@ -3586,10 +3586,10 @@ public static partial class ExpressionEmitter
 
     /// <summary>
     /// An owner-qualified case, called or as a value (<c>Status.Held(x)</c>,
-    /// <c>L.Status.Empty</c>), whose owner as written names no visible union
-    /// here, or another one: an import list leaving it out, an alias
-    /// (<c>L.LStatus.Held</c>), or a local namesake of a module-qualified
-    /// union. The binder resolved the union, so the target is that union,
+    /// <c>L.Status.Empty</c>, <c>L.LColor.Red</c>), whose owner as written
+    /// names no visible union or enum here, or another one: an import list
+    /// leaving it out, an alias (<c>L.LStatus.Held</c>), or a local namesake of
+    /// a module-qualified union. The binder resolved the owner, so the target is that owner,
     /// spelled by its declaring module (at its instance for a generic one).
     /// Null for every other target, which <see cref="Emit"/> spells as written.
     /// </summary>
@@ -3600,10 +3600,10 @@ public static partial class ExpressionEmitter
             || analysis.Typed.SymbolOf(qualified) is not Analysis.Binding.Symbol.Variant variant
             || analysis.ResolveBaseType(variant.Owner)?.Base is not { } owner
             || analysis.DeclarationOf(owner) is null
-            || analysis.VariantDomainOf(owner, analysis.VariantInjectionScope()) is not { DeclaringModule: { } module, IsEnum: false } domain
+            || analysis.VariantDomainOf(owner, analysis.VariantInjectionScope()) is not { DeclaringModule: { } module } domain
             || _variantOwnerCSharpNames is null
             // A written `Variants` holder names the host's nested pattern
-            // type, never a value, so it is always spelled by the union.
+            // type, never a value, so it is always spelled by the owner.
             || qualified.Parts[^2] != "Variants"
                && _variantOwnerCSharpNames.TryGetValue(
                    Analysis.Binding.ExpressionTypes.QualifiedOwner(qualified.Parts, analysis) ?? qualified.Parts[0], out var visible)

@@ -428,7 +428,8 @@ public static class UndefinedReferenceAnalyzer
     /// (<see cref="Binding.TypedModule.PatternSlotOf"/>). A comparison's operand
     /// is a value, read as an evaluated path is. Where the enum declares a
     /// member <c>Variants</c>, a pattern through it reads a member of that
-    /// value: TRULIC2123, as the value does.
+    /// value: TRULIC2123, as the value does. So does any pattern that reads a
+    /// member off a case (<see cref="RefuseMemberACaseLacks"/>).
     /// </summary>
     private static void RefuseEnumHolders(ModuleDecl module, ModuleAnalysis analysis, Context context)
     {
@@ -457,6 +458,7 @@ public static class UndefinedReferenceAnalyzer
                     }
                     var slot = analysis.Typed.PatternSlotOf(path) ?? (ReferenceEquals(path, head) ? subject : null);
                     RefuseEnumHolder(path, slot, inPattern: true, analysis, context, reported);
+                    RefuseMemberACaseLacks(path, analysis, context, reported);
                 }
             }
         }
@@ -468,6 +470,22 @@ public static class UndefinedReferenceAnalyzer
             if (!site.Binders.Contains(path.Parts[0]))
                 RefuseEnumHolder(path, subject: null, inPattern: false, analysis, context, reported);
         }
+    }
+
+    /// <summary>TRULIC2123 for a pattern that reads a member off a case,
+    /// which the case does not carry (<c>Color.Red.Nope =&gt;</c>), at that
+    /// member, as the value <c>Color.Red.Nope</c> is
+    /// (<see cref="ModuleAnalysis.MemberACaseLacks"/>).</summary>
+    private static void RefuseMemberACaseLacks(
+        QualifiedIdentifierExpr path, ModuleAnalysis analysis, Context context, HashSet<SourceLocation> reported)
+    {
+        if (analysis.MemberACaseLacks(path.Parts) is not { } member || !reported.Add(path.Location))
+            return;
+        context.Diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.UndeclaredMember,
+            $"Member '{path.Parts[member]}' is not declared for this value",
+            DiagnosticSeverity.Error,
+            MemberSpellings.NameLocation(path, member)));
     }
 
     private static void RefuseEnumHolder(

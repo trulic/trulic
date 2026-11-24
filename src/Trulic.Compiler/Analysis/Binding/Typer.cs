@@ -4645,6 +4645,7 @@ internal sealed partial class Typer
                         return;
                     }
                     var payload = PayloadTypes(call, head, subject);
+                    var argumentsStart = _holes.Count;
                     for (var i = 0; i < call.Arguments.Count; i++)
                     {
                         var field = payload is not null && i < payload.Count ? payload[i] : null;
@@ -4657,6 +4658,14 @@ internal sealed partial class Typer
                             _typed.RecordType(binder, field);
                         }
                         else Pattern(call.Arguments[i], field, binders, bodySite);
+                    }
+                    // A head that names nothing is the one cause: what its
+                    // arguments cannot type follows from it.
+                    if (head is null)
+                    {
+                        for (var i = argumentsStart; i < _holes.Count; i++)
+                            _followers.Add(_holes[i].Node);
+                        Retract(argumentsStart, _holes.Count);
                     }
                     _typed.RecordType(call, subject);
                     return;
@@ -5575,7 +5584,11 @@ internal sealed partial class Typer
             return new Symbol.BuiltIn(string.Join(".", parts));
         if (Capabilities.Resolve(string.Join(".", parts)) is { } capability)
             return new Symbol.Capability(capability);
-        if (parts.Count >= 2 && ResolvePath([.. parts.Take(parts.Count - 1)], env, site) is not null)
+        // A segment after a type is one of its cases, a type or a function a
+        // branch above reads; a type carries no member, so any other names
+        // nothing (`Color.Nope.Red`), as a value and as a pattern.
+        if (parts.Count >= 2 && _analysis.ConstructType(TypeRef.Simple(prefix)) is null
+            && ResolvePath([.. parts.Take(parts.Count - 1)], env, site) is not null)
             return new Symbol.Member(null, last);
         return null;
     }

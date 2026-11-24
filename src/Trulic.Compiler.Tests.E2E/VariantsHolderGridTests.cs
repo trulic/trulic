@@ -288,11 +288,15 @@ public class VariantsHolderGridTests
 
     /// <summary>A member named <c>Variants</c> is a value in a pattern too:
     /// <c>Mode.Variants.Other</c> in an arm and in a <c>table</c> row is
-    /// TRULIC2123 at <c>Other</c>, never the case <c>Mode.Other</c>.</summary>
+    /// TRULIC2123 at <c>Other</c>, never the case <c>Mode.Other</c>, and
+    /// <c>Mode.Other.Variants</c> is TRULIC2123 at <c>Variants</c>, as the
+    /// value is.</summary>
     [Theory]
-    [InlineData("match m {\n    Mode.Variants.Other => \"o\"\n    _ => \"v\"\n  }", 19)]
-    [InlineData("table (m) {\n    (Mode.Variants.Other) => \"o\"\n    (_) => \"v\"\n  }", 20)]
-    public void AnEnumMemberNamedVariants_IsAValue_InAPattern(string matched, int column)
+    [InlineData("match m {\n    Mode.Variants.Other => \"o\"\n    _ => \"v\"\n  }", "Other", 19)]
+    [InlineData("table (m) {\n    (Mode.Variants.Other) => \"o\"\n    (_) => \"v\"\n  }", "Other", 20)]
+    [InlineData("match m {\n    Mode.Other.Variants => \"o\"\n    _ => \"v\"\n  }", "Variants", 16)]
+    [InlineData("table (m) {\n    (Mode.Other.Variants) => \"o\"\n    (_) => \"v\"\n  }", "Variants", 17)]
+    public void AnEnumMemberNamedVariants_IsAValue_InAPattern(string matched, string member, int column)
     {
         var app = $$"""
             module Gq.App
@@ -312,7 +316,7 @@ public class VariantsHolderGridTests
               return {{matched}};
             }
             """;
-        Assert.Equal($"refused TRULIC2123@16:{column}: Member 'Other' is not declared for this value ()", Outcome(app));
+        Assert.Equal($"refused TRULIC2123@16:{column}: Member '{member}' is not declared for this value ()", Outcome(app));
     }
 
     /// <summary>

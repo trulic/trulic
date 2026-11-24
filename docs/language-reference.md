@@ -163,7 +163,10 @@ qualifiers reach. A module qualifier reaches every type its module declares, so
 under `import Hf.Lib as L { Make }` the union `Fig` is not visible as `Fig`, and
 `L.Fig.Circle(n)`, `L.Fig.Circle { R: n }`, `Lib.Fig.Circle(n)` and
 `Hf.Lib.Fig.Circle(n)` all build a `Fig`, which a `match` reads with bare or
-qualified arms (#694, `HiddenUnionMatchE2ETests`). A declaration of this module
+qualified arms (#694, `HiddenUnionMatchE2ETests`). An alias the module declares is reached the
+same way, over a union or an enum: `L.LFig.Circle(n)` and `L.LColor.Red`, over
+the module's `type LFig: Fig` and `type LColor: Color`, build their owner's case
+(`CaseOwnerPathGridTests`). A declaration of this module
 named like the type changes nothing: beside a local `union Fig`, `L.Fig.Circle(n)`
 still builds, matches and compares the library's `Fig`. A local `Fig` beside an
 import that makes the library's `Fig` visible bare is `TRULIC2003` at the import
@@ -187,7 +190,12 @@ is `TRULIC2001` at the head. An arm of the handling form still follows the rule 
 form"). A decision on whether the two should follow one rule is prepared.
 
 The segments after the head are a type, a variant, or a member, each resolved by
-its own rules; a head that resolves to nothing at all is `TRULIC2002`. A member
+its own rules; a head that resolves to nothing at all is `TRULIC2002`. A type
+carries no member, so a segment after a type that is none of its cases names
+nothing: `Color.Nope.Red` is `TRULIC2157` (§3.15.2), in a value and in a pattern
+alike. A segment after a case reads a member of the case's value, and one the
+value does not declare is `TRULIC2123` at that segment, in a pattern too:
+`Color.Red.Nope =>` (`CaseOwnerPathGridTests`). A member
 segment reads the same at any position and from any root: `Subject.Sample.Items.Head`
 and `Zone.Utc.Text.Length` lower as `xs.Head` and `s.Text.Length` do on a value,
 and a member the path's type does not carry is `TRULIC2122`. A root that names
