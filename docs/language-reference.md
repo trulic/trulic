@@ -5834,7 +5834,12 @@ names (`rejects E.Zero`), and each alias rejection it names. A visible type
 outside the clause that declares the same member changes nothing. A head
 written as a call whose name is also a function the module calls bare
 (`rejects Neg(a)` beside `pure Neg`) reads as that call; a bare name with no
-argument list is the member. A member with fields still owes its payload
+argument list is the member. A head written as a call on a value
+(`rejects n.Worse()`) is that call too, and where no function answers it, it is
+`TRULIC2002`, as the same call in a body is. A function with no `rejects`
+clause has no channel, so a `reject` in its body that writes a bare name or a
+call to a member is `TRULIC3004` at the head
+(`ClauseFreeRejectionHeadGridTests`). A member with fields still owes its payload
 (`TRULIC2157`, §3.15.2). The bare name of an alias's rejection names that
 rejection (§3.3).
 

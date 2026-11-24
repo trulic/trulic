@@ -355,6 +355,7 @@ public sealed class ContractValidator
         if (func.Rejects is null)
         {
             ValidateExternChecks(func);
+            ValidateClauseFreeRejects(func);
             return;
         }
 
@@ -434,6 +435,43 @@ public sealed class ContractValidator
         ValidateClosedRejectionSet(
             RejectionUsesOf(func, _conversions), RejectionChannels.Of(func, _analysis!.RejectionDomains), channel.Name,
             $"function '{func.Name}'", func.Location);
+    }
+
+    /// <summary>
+    /// A <c>reject</c> in a function with no <c>rejects</c> clause has no
+    /// channel to carry a bare member (language reference §4.2), so a bare
+    /// name or a call to a member is TRULIC3004 at the head. A call whose name
+    /// is also a function the module calls bare is that call, and a name bound
+    /// to a value is that value. Another module's private owner is TRULIC2176
+    /// (<see cref="VisibilityAnalyzer"/>). A braced head and a head written
+    /// with its owner build the case they name.
+    /// </summary>
+    private void ValidateClauseFreeRejects(FunctionDecl func)
+    {
+        if (func.Body is null || _analysis is not { } analysis)
+            return;
+        var scope = analysis.RejectionScope;
+        foreach (var reject in RejectionSites.FindRejectStatements(func.Body))
+        {
+            var head = reject.Error;
+            if (head is ConstructExpr
+                || TransitionRejections.ReadsAValue(head, analysis.Typed)
+                || RejectionHeads.UnclosedHead(head, analysis.BareFunctionNames) is not { Owner: null } form)
+                continue;
+            var judged = RejectionHeads.JudgeUnclosed(form, scope);
+            if ((judged.Kind is { } kind ? [kind] : judged.Candidates).Any(k => scope.Domains.IsForeignPrivate(k.Group)))
+                continue;
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ClosedRejectionSetViolation,
+                $"Rejection '{form.Variant}' in function '{func.Name}' is carried by no channel: the function declares no `rejects` clause",
+                DiagnosticSeverity.Error,
+                TypeChecker.BareVariantNameLocation(head))
+            {
+                Help = judged is { Verdict: HeadVerdict.Resolved, Kind: { Group: { IsError: true } or { IsAliasRejection: true } } owned }
+                    ? $"Declare `rejects {owned.Spelling}`."
+                    : "Declare a `rejects` clause that carries it.",
+            });
+        }
     }
 
     /// <summary>

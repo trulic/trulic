@@ -3051,11 +3051,10 @@ public static partial class ExpressionEmitter
             case RejectStatement rej:
                 // With no Result context the fallback is a thrown exception;
                 // `throw` is a statement here, never the operand of `return`
-                // (which emitted the invalid `return throw …`). No analysed
-                // program reaches this: a body that holds a `reject` declares
-                // the `rejects` contract that supplies the Result context. It
-                // stays as the fail-loud path for codegen invoked without
-                // analysis.
+                // (which emitted the invalid `return throw …`). An analysed
+                // function with no `rejects` clause reaches it with a head
+                // written with its owner, braced, a value or a call to a
+                // function; analysis refuses a bare member there (TRULIC3004).
                 if (resultReturnType is not null && resultErrorType is not null)
                     sb.AppendLine($"{indent}return {ReturnOperand(EmitResultError(rej.Error, resultReturnType, resultErrorType))};");
                 else

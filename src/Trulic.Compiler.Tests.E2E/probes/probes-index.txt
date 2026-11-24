@@ -100,6 +100,7 @@
 1360-a-guarded-option-reads-its-payload
 1374-a-handling-arm-names-a-success-case
 1374-a-pattern-whose-middle-segment-names-nothing
+1374-a-qualified-message-reject-in-a-function-with-no-rejects-clause
 1374-a-type-case-over-a-generic-shape-at-its-parameter
 1374-an-imported-type-case-over-a-generic-shape
 1374-clone-names-a-record-member
