@@ -470,39 +470,51 @@ internal static class RejectionSites
     /// call of several owners any one of them (#751), so
     /// <c>MathError.DivideByZero</c> over an alias whose checks name
     /// <c>MathError</c> is a kind the call never rejects with, not a case of
-    /// the success value. A qualifier the analysis binds names the type it
-    /// binds and the union that type renames (<c>L.Alias.Nope</c> over a
-    /// library's <c>type Alias: Fault</c>), each by its declaring module and
-    /// name, so a namesake of the error in another module names another
-    /// declaration. The written owner is compared by name only where it binds
+    /// the success value. A qualifier the analysis binds is a case of the
+    /// success value where it, or the type it renames, is the success type or
+    /// shares its base (<c>Alias.Other</c> where the call returns <c>Alias</c>,
+    /// beside an error of the name <c>Alias</c> renames). Otherwise it names the
+    /// error where it or the type it renames bears the error's name
+    /// (<c>L.Alias.Nope</c> over a library's <c>type Alias: Fault</c>), and a
+    /// namesake of the error in another module is a kind of the wrong owner,
+    /// as the written name is. The written owner is compared where it binds
     /// nothing.</summary>
     private static bool QualifiedByTheErrors(RejectionHandling handling, AstNode matched, ModuleAnalysis? analysis)
     {
+        IReadOnlyList<string> names;
         if (analysis?.BindPatternQualifier(matched) is { } bound)
         {
-            var identities = new[] { bound, analysis.ResolveBaseType(bound)?.Base }
+            var renamed = analysis.ResolveBaseType(bound)?.Base;
+            if (IsTheSuccess(analysis, handling, bound, renamed))
+                return false;
+            names = new[] { bound, renamed }
                 .Select(type => type?.Identity switch
                 {
-                    BoundTypeIdentity.Declared declared => (Module: declared.ModuleName, declared.Name),
-                    BoundTypeIdentity.BuiltIn builtIn => (Module: VariantDomains.BuiltInModule, builtIn.Name),
-                    _ => ((string Module, string Name)?)null,
+                    BoundTypeIdentity.Declared declared => declared.Name,
+                    BoundTypeIdentity.BuiltIn builtIn => builtIn.Name,
+                    _ => null,
                 })
-                .OfType<(string Module, string Name)>()
+                .OfType<string>()
                 .ToList();
-            return identities.Any(identity => IsTheOwner(handling, identity.Module, identity.Name)
-                || handling.Owners is { } owners && owners.Any(o => IsTheOwner(o, identity.Module, identity.Name)));
         }
-        return Binding.ExpressionTypes.PatternUnionOwner(matched, analysis) is { } owner
-               && (NamesOwner(handling, owner)
-                   || handling.Owners is { } written && written.Any(o => NamesOwner(o, owner)));
+        else
+        {
+            names = Binding.ExpressionTypes.PatternUnionOwner(matched, analysis) is { } owner ? [owner] : [];
+        }
+        return names.Any(name => NamesOwner(handling, name)
+            || handling.Owners is { } owners && owners.Any(o => NamesOwner(o, name)));
     }
 
-    /// <summary>Whether a declaration, by module and name, is the error a
-    /// handling form's call rejects with; a form that records no declaring
-    /// module compares the name.</summary>
-    private static bool IsTheOwner(RejectionHandling handling, string module, string name) =>
-        NamesOwner(handling, name)
-        && (handling.ErrorsModule is null || string.Equals(handling.ErrorsModule, module, StringComparison.Ordinal));
+    /// <summary>Whether a bound qualifier, or the type it renames, is the
+    /// success type of a handling form's call or shares its base.</summary>
+    private static bool IsTheSuccess(ModuleAnalysis analysis, RejectionHandling handling, BoundType bound, BoundType? renamed)
+    {
+        if (analysis.BindType(handling.Success) is not { } success)
+            return false;
+        var successBase = analysis.ResolveBaseType(success)?.Base ?? success;
+        return bound.Identity == success.Identity
+               || renamed is not null && (renamed.Identity == success.Identity || renamed.Identity == successBase.Identity);
+    }
 
     private static bool NamesOwner(RejectionHandling handling, string owner) =>
         string.Equals(owner, handling.Errors.Name.Split('.')[^1], StringComparison.Ordinal);

@@ -515,6 +515,105 @@ public class VariantsHolderGridTests
         Assert.Equal($"run {ran}", Outcome(Holders, app));
     }
 
+    private const string R5Namesake = "they are different declarations that share a name — the pattern must name a variant of ";
+    private const string R5Nope = "Pattern 'Nope' is not a variant of 'Gq.App.Fault', the union the pattern names. The arm can "
+                                  + "never match; check the spelling or name a variant of 'Gq.App.Fault'. ()";
+
+    /// <summary>
+    /// A handling arm is a case of the success value where its bound
+    /// qualifier, or the type it renames, is the call's success type or shares
+    /// its base, through any number of aliases (<c>i4</c>: <c>L.Alias2.Other</c>
+    /// where the call returns <c>Alias2</c>, <c>type Alias2: Alias</c>). Any other
+    /// arm that bears the error's name is a kind: a namesake of the error in
+    /// another module is a kind of the wrong owner (<c>j1</c>, <c>j3</c>, TRULIC2098),
+    /// and an unknown case through it or through a local alias of it is a kind
+    /// the error lacks (<c>j2</c>, <c>j4</c>, TRULIC2100). The success arm is
+    /// analysis-clean; the host fails it as it fails any success case a
+    /// handling arm names (<c>probes/1374-a-handling-arm-names-a-success-case</c>).
+    /// </summary>
+    [Theory]
+    [InlineData("j1-namesake-kind", "refused TRULIC2098@17:5: Pattern 'Mine' is a variant of 'Gq.App.Fault', not of "
+        + "'Gq.Lib.Fault' — the declared union of match subject 'Parse(s)'. The arm can never match; " + R5Namesake
+        + "'Gq.Lib.Fault' or remove it. ()")]
+    [InlineData("j2-namesake-nope", "refused TRULIC2100@17:5: " + R5Nope)]
+    [InlineData("j3-reverse", "refused TRULIC2098@30:5: Pattern 'Other' is a variant of 'Gq.Lib.Fault', not of "
+        + "'Gq.App.Fault' — the declared union of match subject 'Parse(s)'. The arm can never match; " + R5Namesake
+        + "'Gq.App.Fault' or remove it. ()")]
+    [InlineData("j4-local-alias-nope", "refused TRULIC2100@20:5: " + R5Nope)]
+    [InlineData("i4-two-hop", "clean")]
+    public void AHandlingArmThroughANamesakeOrAnAlias_HasItsReading(string name, string expected)
+    {
+        var (library, app) = RoundTwoPrograms[name];
+        if (expected == "clean")
+        {
+            Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(library!), TrulicParser.Parse(app)]).Diagnostics
+                .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+                .Select(d => $"{d.Code}@{d.Location.Line}:{d.Location.Column}: {d.Message}"));
+            return;
+        }
+        Assert.Equal(expected, Outcome(library!, app));
+    }
+
+    private const string R5RemoteFaultLibrary =
+        """
+        module Gq.Lib
+
+        /// A remote fault.
+        error Fault {
+          Bad
+          Worse
+        }
+
+        /// Parses a text.
+        pure Parse(s: String): String
+          rejects Fault
+          check s != "b" rejects Fault.Bad
+          check s != "w" rejects Fault.Worse
+          verify "parses" {
+            ("a") == "a"
+            ("b") rejects Fault.Bad
+            ("w") rejects Fault.Worse
+          }
+        {
+          return s;
+        }
+        """;
+
+    private const string R5TagLibrary =
+        """
+        module Gq.Lib
+
+        /// A remote fault.
+        error Fault {
+          Other
+        }
+
+        /// A tag.
+        pure Tag(s: String): String
+          verify "tags" {
+            ("a") == "a"
+          }
+        {
+          return s;
+        }
+        """;
+
+    private const string R5TwoHopLibrary =
+        """
+        module Gq.Lib
+
+        /// A remote fault.
+        error Fault {
+          Other
+        }
+
+        /// The remote fault under another name.
+        type Alias: Fault
+
+        /// The alias under another name.
+        type Alias2: Alias
+        """;
+
     /// <summary>
     /// A handling arm through an alias of another module's error that shares
     /// its name with the call's own error is a case of the success value: the
@@ -1615,6 +1714,153 @@ public class VariantsHolderGridTests
                 v => v
                 Fault.Bad => "b"
                 Fault.Worse => "w"
+              };
+            }
+            """),
+        ["j1-namesake-kind"] = (R5RemoteFaultLibrary,
+            """
+            module Gq.App
+
+            import Gq.Lib as L { Parse }
+
+            /// A local fault.
+            error Fault {
+              Mine
+            }
+
+            /// The host.
+            pure Host(s: String): String
+              verify "v" {
+                ("a") == "a"
+              }
+            {
+              return match Parse(s) {
+                Fault.Mine => "m"
+                v => v
+                _ => "e"
+              };
+            }
+            """),
+        ["j2-namesake-nope"] = (R5RemoteFaultLibrary,
+            """
+            module Gq.App
+
+            import Gq.Lib as L { Parse }
+
+            /// A local fault.
+            error Fault {
+              Mine
+            }
+
+            /// The host.
+            pure Host(s: String): String
+              verify "v" {
+                ("a") == "a"
+              }
+            {
+              return match Parse(s) {
+                Fault.Nope => "m"
+                v => v
+                _ => "e"
+              };
+            }
+            """),
+        ["j3-reverse"] = (R5TagLibrary,
+            """
+            module Gq.App
+
+            import Gq.Lib as L { Tag }
+
+            /// A local fault.
+            error Fault {
+              Bad
+            }
+
+            /// Parses a text.
+            pure Parse(s: String): String
+              rejects Fault
+              check s != "b" rejects Fault.Bad
+              verify "parse" {
+                ("a") == "a"
+                ("b") rejects Fault.Bad
+              }
+            {
+              return s;
+            }
+
+            /// The host.
+            pure Host(s: String): String
+              verify "v" {
+                ("a") == "a"
+              }
+            {
+              return match Parse(s) {
+                v => v
+                L.Fault.Other => "o"
+                Fault.Bad => "b"
+              };
+            }
+            """),
+        ["j4-local-alias-nope"] = (R5RemoteFaultLibrary,
+            """
+            module Gq.App
+
+            import Gq.Lib as L { Parse }
+
+            /// A local fault.
+            error Fault {
+              Mine
+            }
+
+            /// The local fault under another name.
+            type Mine2: Fault
+
+            /// The host.
+            pure Host(s: String): String
+              verify "v" {
+                ("a") == "a"
+              }
+            {
+              return match Parse(s) {
+                Mine2.Nope => "m"
+                v => v
+                _ => "e"
+              };
+            }
+            """),
+        ["i4-two-hop"] = (R5TwoHopLibrary,
+            """
+            module Gq.App
+
+            import Gq.Lib as L { Alias2 }
+
+            /// A local fault.
+            error Fault {
+              Bad
+            }
+
+            /// Parses a text.
+            pure Parse(s: String): Alias2
+              rejects Fault
+              check s != "b" rejects Fault.Bad
+              verify "parse" {
+                ("a") == Alias2.Other
+                ("b") rejects Fault.Bad
+              }
+            {
+              return Alias2.Other;
+            }
+
+            /// The host.
+            pure Host(s: String): String
+              verify "host" {
+                ("a") == "ok"
+                ("b") == "fallback"
+              }
+            {
+              return match Parse(s) {
+                L.Alias2.Other => "ok"
+                _ => "fallback"
               };
             }
             """),
