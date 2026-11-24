@@ -117,6 +117,20 @@ public partial class ValueSlotTypingE2ETests
         Assert.Equal(["field: Pass"], ListSlotElementGridTests.RunRows([source], withActual: true));
     }
 
+    [Theory]
+    [InlineData("1496-field-list-element-type", 7, 72)]
+    [InlineData("1496-field-scalar-value-type", 7, 30)]
+    [InlineData("1496-whole-list-option-payload-type", 4, 76)]
+    public void AConcreteExpectationRefusesANumberAtAUuidSlot(string probe, int line, int column)
+    {
+        var source = File.ReadAllText(Path.Combine(
+            Trulic.Testing.GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E", "probes", probe, "field.trulic"));
+
+        AssertRefused(
+            source, DiagnosticCodes.ScalarSlotTypeMismatch,
+            "`1` is `Integer`, and this slot is `Ref`, which it does not convert to", (line, column));
+    }
+
     // ---------------------------------------------------------------- #888
 
     /// <summary>The two spellings of one program agree: a <c>Decimal</c> row

@@ -4280,14 +4280,16 @@ internal sealed partial class Typer
         {
             if (type.TypeArguments.Count > 0 || slot.TypeArguments.Count > 0
                 || _analysis.ResolveBaseType(type)?.Base is not { Identity: BoundTypeIdentity.BuiltIn value, TypeArguments.Count: 0 } valueBase
-                || _analysis.ResolveBaseType(slot)?.Base is not { Identity: BoundTypeIdentity.BuiltIn held, TypeArguments.Count: 0 } slotBase
-                || !IsScalar(value.Name) || !IsScalar(held.Name))
+                || _analysis.ResolveBaseType(slot)?.Base is not { Identity: BoundTypeIdentity.BuiltIn held, TypeArguments.Count: 0 } slotBase)
                 return null;
-            if (typer._rowComparisons.Contains(node)
-                && ConversionLattice.IsNumeric(value.Name) && ConversionLattice.IsNumeric(held.Name))
+            var numeric = ConversionLattice.IsNumeric(value.Name);
+            var numericSlot = ConversionLattice.IsNumeric(held.Name);
+            var rowChecksScalarPair = IsScalar(value.Name) && IsScalar(held.Name);
+            if (!rowChecksScalarPair && !(numeric && ConversionLattice.Governs(value.Name, held.Name)))
                 return null;
-            if (typer._rowSlots.Contains(node)
-                && !(ConversionLattice.IsNumeric(value.Name) && ConversionLattice.IsNumeric(held.Name)))
+            if (typer._rowComparisons.Contains(node) && (numeric && numericSlot || !rowChecksScalarPair))
+                return null;
+            if (rowChecksScalarPair && typer._rowSlots.Contains(node) && !(numeric && numericSlot))
                 return null;
             var spelled = TrulicExpressionFormatter.Format(node);
             if (ConversionLattice.Between(valueBase, slotBase, _analysis) is not null)
@@ -4308,7 +4310,7 @@ internal sealed partial class Typer
                     + "use `.toIntegerExact()` after selecting any required rounding grid")
                 : (DiagnosticCodes.ScalarSlotTypeMismatch,
                     $"`{spelled}` is `{type.Type.Format()}`, and this slot is `{slot.Type.Format()}`, which it does not convert to"
-                    + (ConversionLattice.IsNumeric(value.Name) && ConversionLattice.IsNumeric(held.Name)
+                    + (numeric && numericSlot
                         ? ": " + TypeProse.Remedy(value.Name, held.Name) : ""));
         }
 
