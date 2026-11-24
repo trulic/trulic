@@ -726,7 +726,9 @@ public static class CSharpEmitter
 
             foreach (var fn in source.Declarations.OfType<FunctionDecl>())
             {
-                if (selected is not null && !selected.Contains(fn.Name))
+                // Another module's private function is no callee here (#1247):
+                // its name yields to whatever else the module reaches.
+                if (!fn.Visibility.IsImportable() || (selected is not null && !selected.Contains(fn.Name)))
                     continue;
 
                 // A qualified form names the module explicitly, so it is

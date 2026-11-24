@@ -410,10 +410,10 @@ internal sealed partial class Typer
 
     /// <summary>The slot of a check's head that no clause closes: the union or
     /// error <see cref="RejectionHeads.JudgeUnclosed"/> resolves it to, which
-    /// the emitter builds. A head it leaves unresolved is an opaque rejection.
-    /// <see cref="RejectionHeads.UnclosedHead"/> leaves out an alias's own rejection.</summary>
+    /// the emitter builds. A head it leaves unresolved, or resolves to an
+    /// alias's or a record's rejection, is an opaque rejection.</summary>
     private BoundType? UnclosedCase(AstNode form) =>
-        RejectionHeads.UnclosedHead(form, _analysis.BareFunctionNames, _analysis.RejectionDomains) is { } unclosed
+        RejectionHeads.UnclosedHead(form, _analysis.BareFunctionNames) is { } unclosed
         && RejectionHeads.JudgeUnclosed(unclosed, _analysis.RejectionScope)
             is { Verdict: HeadVerdict.Resolved, Kind.Group: { IsAliasRejection: false } group }
             ? _analysis.BindTypeIn(TypeRef.Simple(group.Name), group.DeclaringModule)

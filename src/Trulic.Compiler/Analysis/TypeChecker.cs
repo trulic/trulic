@@ -86,6 +86,7 @@ public sealed partial class TypeChecker
         _checkedModule = module;
         _rejectionHeadLocations = null;
         _ownerReported = null;
+        _bracedOwnedHeads = null;
         _activeAnalysis = _analysis ?? ModuleAnalysis.Build(module, _allModules ?? [module]);
         foreach (var decl in module.Declarations)
         {
@@ -150,6 +151,7 @@ public sealed partial class TypeChecker
             module, _activeAnalysis).ByNode;
         CheckRejectionCallGraph(module);
         CheckRejectionMessages(module);
+        CheckBracedOwnedRejections(module);
         CheckEffectfulCallsInConditionalPositions(module);
 
         // Foreign-variant value positions (#612): a variant of union A used as
@@ -306,11 +308,14 @@ public sealed partial class TypeChecker
         // so a variant that shares a name with another declaration builds it.
         // A rejection head may name a built-in error's member (ExternFault's
         // Unexpected), which no declaration in the symbol table carries; the
-        // rejection rules judge it there. Anywhere else such a name is no type.
+        // rejection rules judge it there, and a head that names an alias's or
+        // a record's rejection is TRULIC2172 (BracedOwnedHeads). Anywhere else
+        // such a name is no type.
         if (resolved is not (ShapeDecl or EntityDecl)
             && (_symbols.AllTypes.Any(t => VariantNamesOf(t.Declaration).Contains(construct.Type.Name))
                 || RejectionHeadLocations(module).Contains(construct.Location)
-                   && ChannelIndex().Domains.Any(d => d.Declares(construct.Type.Name))))
+                   && ChannelIndex().Domains.Any(d => d.Declares(construct.Type.Name))
+                || BracedOwnedHeads(module).Any(braced => braced.Head.Location == construct.Location)))
             return;
         if (resolved is null)
         {
@@ -1486,6 +1491,93 @@ public sealed partial class TypeChecker
     }
 
     /// <summary>
+    /// The braced heads of <paramref name="module"/> that name an alias's or
+    /// a record's rejection (<see cref="RejectionHeads.OwnedRejectionAt"/>),
+    /// <c>Code.Worse { Foo: 1 }</c> or <c>Worse {}</c>, each with the kind it
+    /// names. Every place a head is written is read: a function's checks and
+    /// <c>reject</c> statements, its verify rows under a clause, and an
+    /// alias's or a record's checks, which TRULIC2172 refuses (or TRULIC2176
+    /// for another module's private owner); and an alias's verify rows, which
+    /// TRULIC2004 refuses whatever their payload. Only at these heads does
+    /// CheckConstruction leave out TRULIC2001.
+    /// </summary>
+    private List<(ConstructExpr Head, RejectionForm Form, RejectionKind Kind, bool Refused)> BracedOwnedHeads(ModuleDecl module)
+    {
+        if (_bracedOwnedHeads is not null)
+            return _bracedOwnedHeads;
+        var found = new List<(ConstructExpr, RejectionForm, RejectionKind, bool)>();
+        if (_activeAnalysis is not { } analysis)
+            return found;
+        var scope = analysis.RejectionScope;
+        foreach (var declaration in module.Declarations)
+        {
+            RejectionHeadSite site;
+            IEnumerable<AstNode> heads;
+            IEnumerable<AstNode> rows = [];
+            switch (declaration)
+            {
+                case FunctionDecl f:
+                    var channels = RejectionChannels.Of(f, analysis.RejectionDomains);
+                    site = new RejectionHeadSite(Channels: channels, BareFunctions: analysis.BareFunctionNames);
+                    // With no clause a row names no channel (TRULIC2007).
+                    heads = f.Checks.Select(c => c.RejectsExpr)
+                        .Concat(f.Body is null ? [] : RejectionSites.FindRejectStatements(f.Body).Select(r => r.Error))
+                        .Concat(channels.IsEmpty
+                            ? []
+                            : f.VerifyBlocks.SelectMany(b => b.Assertions).Select(a => a.Expected.RejectsValue).OfType<AstNode>());
+                    break;
+                case TypeAliasDecl a:
+                    site = new RejectionHeadSite(OwnType: CheckedType.Of(a), OwnModule: module.Name);
+                    heads = a.Checks.Select(c => c.RejectsExpr);
+                    rows = a.VerifyBlocks.SelectMany(b => b.Assertions).Select(r => r.Expected.RejectsValue).OfType<AstNode>();
+                    break;
+                default:
+                    if (CheckedType.OfRecord(declaration) is not { } record)
+                        continue;
+                    site = new RejectionHeadSite(OwnType: record, OwnModule: module.Name);
+                    heads = record.Checks.Select(c => c.RejectsExpr);
+                    break;
+            }
+            foreach (var (head, refused) in heads.Select(h => (h, true)).Concat(rows.Select(h => (h, false))))
+                if (head is ConstructExpr braced
+                    && RejectionForms.Resolve(braced) is { } form
+                    && RejectionHeads.OwnedRejectionAt(braced, site, scope) is { } kind)
+                    found.Add((braced, form, kind, refused));
+        }
+        return _bracedOwnedHeads = found;
+    }
+
+    private List<(ConstructExpr Head, RejectionForm Form, RejectionKind Kind, bool Refused)>? _bracedOwnedHeads;
+
+    /// <summary>
+    /// TRULIC2172: a braced head that names an alias's or a record's rejection
+    /// (<see cref="BracedOwnedHeads"/>) builds a payload the rejection does not
+    /// carry. Another module's private owner is left to TRULIC2176, and a head
+    /// where an error already stands, such as an inline name's TRULIC2003, has
+    /// that one error.
+    /// </summary>
+    private void CheckBracedOwnedRejections(ModuleDecl module)
+    {
+        if (_activeAnalysis is not { } analysis)
+            return;
+        foreach (var (head, form, kind, refused) in BracedOwnedHeads(module))
+        {
+            if (!refused || analysis.RejectionScope.Domains.IsForeignPrivate(kind.Group)
+                || _diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error && d.Location == head.Location))
+                continue;
+            var named = form.Owner is null ? form.Variant : $"{form.Owner}.{form.Variant}";
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.RejectionMessageAsPayload,
+                $"Rejection '{named}' carries no fields: the rejection of an alias or a record is named, never built.",
+                DiagnosticSeverity.Error,
+                head.Location)
+            {
+                Help = $"Write `{named}`.",
+            });
+        }
+    }
+
+    /// <summary>
     /// TRULIC2172 (#751): an alias's own rejection is named, never built. The
     /// text a check writes after the name is the check's message, so a verify
     /// row or a match arm that writes <c>WireId.OutOfRange("…")</c> states a
@@ -1502,10 +1594,15 @@ public sealed partial class TypeChecker
                 TypeAliasDecl a => a.VerifyBlocks,
                 _ => [],
             };
+            // A function's row names the member its clause carries, whatever
+            // a union of the same case name declares.
+            var channels = decl is FunctionDecl function && _activeAnalysis is { } analysis
+                ? RejectionChannels.Of(function, analysis.RejectionDomains)
+                : null;
             foreach (var block in blocks)
                 foreach (var assertion in block.Assertions)
                     if (assertion.Expected.RejectsValue is { } value)
-                        ReportMessageAsPayload(value, index);
+                        ReportMessageAsPayload(value, index, channels);
             if (decl is FunctionDecl { Body: { } body })
                 WalkArms(body);
         }
@@ -1552,13 +1649,19 @@ public sealed partial class TypeChecker
         }
     }
 
-    private void ReportMessageAsPayload(AstNode written, VariantDomainIndex index)
+    private void ReportMessageAsPayload(AstNode written, VariantDomainIndex index, ChannelSet? channels = null)
     {
         if (written is not CallExpr { Arguments.Count: > 0 } call)
             return;
         VariantDomain? owner = null;
         string? variant = null;
-        switch (call.Target)
+        if (channels is { IsEmpty: false } && _activeAnalysis is { } analysis
+            && RejectionHeads.OwnedRejectionAt(call, new RejectionHeadSite(Channels: channels), analysis.RejectionScope) is { } carried)
+        {
+            owner = carried.Group;
+            variant = carried.Variant.Name;
+        }
+        else switch (call.Target)
         {
             case QualifiedIdentifierExpr { Parts.Count: >= 2 } path
                 when OwnerSegment(path) is { } ownerName
@@ -2001,26 +2104,53 @@ public sealed partial class TypeChecker
     {
         if (_checkedModule is null)
             return;
-        var heads = RejectionHeads.UnclosedHeads(function, BareFunctionNames(), _activeAnalysis!.RejectionDomains).ToList();
+        var heads = RejectionHeads.UnclosedHeads(function, BareFunctionNames()).ToList();
         CheckWrittenOwners($"function '{function.Name}'", heads.Where(h => h.Form.Owner is not null).Select(h => h.Head));
         foreach (var (head, form) in heads.Where(h => h.Form.Owner is null))
         {
             var judged = RejectionHeads.JudgeUnclosed(form, _activeAnalysis!.RejectionScope);
-            if (judged.Verdict == HeadVerdict.Ambiguous)
+            if (judged.Verdict == HeadVerdict.Ambiguous && judged.Candidates.All(kind => kind.Group.IsAliasRejection))
+            {
+                // Owners no import can reach are named by TRULIC2176, never
+                // offered as a spelling.
+                var scope = _activeAnalysis!.RejectionScope;
+                var hidden = judged.Candidates.Where(kind => scope.Domains.IsForeignPrivate(kind.Group)).ToList();
+                foreach (var kind in hidden)
+                    _diagnostics.Add(SymbolTable.PrivateReference(kind.Group.Name, kind.Group.DeclaringModule!, BareVariantNameLocation(head)));
+                var reachable = judged.Candidates.Except(hidden).ToList();
+                if (reachable.Count < 2)
+                    continue;
+                var owners = OwnerLabels([.. reachable.Select(kind => kind.Group)]);
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.AmbiguousRejection,
+                    $"Rejection '{form.Variant}' in function '{function.Name}' names a rejection that "
+                        + $"{JoinLabels(owners)} each declare.",
+                    DiagnosticSeverity.Error,
+                    BareVariantNameLocation(head))
+                {
+                    Help = "Write " + string.Join(" or ", owners.Select(owner => $"{owner}.{form.Variant}")) + ".",
+                });
+            }
+            else if (judged.Verdict == HeadVerdict.Ambiguous)
                 ReportBareVariantWithoutUnion(
                     head, form.Variant, [.. judged.Candidates.Select(kind => kind.Group)],
                     $"function '{function.Name}' declares no `rejects` clause, so its check takes no union from one");
+            // A call to another module's private function, which no other
+            // declaration answers, names that function (as `return Worse(n);` does).
+            else if (judged.Verdict == HeadVerdict.Outside && head is CallExpr
+                     && _symbols.PrivateDeclarationSpelled(form.Variant) is { Declaration: FunctionDecl } hiddenFunction)
+                _diagnostics.Add(SymbolTable.PrivateReference(hiddenFunction, BareVariantNameLocation(head)));
             else if (judged.Verdict == HeadVerdict.Outside && HiddenOwners(form.Variant) is { Count: > 0 } hidden)
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.UndefinedType,
-                    $"Rejection '{form.Variant}' in function '{function.Name}' names no visible union or error: "
+                    $"Rejection '{form.Variant}' in function '{function.Name}' names no visible declaration: "
                         + $"{JoinLabels([.. hidden.Select(owner => $"{owner.DeclaringModule}.{owner.Name}").OrderBy(label => label, StringComparer.Ordinal)])} "
                         + $"{(hidden.Count == 1 ? "declares" : "each declare")} it, "
                         + "and no import brings it in by name.",
                     DiagnosticSeverity.Error,
                     BareVariantNameLocation(head))
                 {
-                    Help = "the emitter builds the case by its visible name: import its union or error by name, "
+                    Help = "the emitter builds the rejection by its visible name: import it by name, "
                         + "or declare a `rejects` clause",
                 });
             // A braced head no declaration declares is TRULIC2001 at its type
@@ -2038,14 +2168,14 @@ public sealed partial class TypeChecker
         }
     }
 
-    /// <summary>The unions and errors of the import closure that declare
+    /// <summary>The unions, errors, aliases and records of the import closure that declare
     /// <paramref name="name"/>, which no import makes visible by name. Another
     /// module's private declaration is none of them: no import can bring it
     /// in.</summary>
     private List<VariantDomain> HiddenOwners(string name)
     {
         var closure = VariantDomains.BuildIndex(ImportClosure(_checkedModule!, [.. _activeAnalysis!.VisibleModules], null), _checkedModule);
-        return closure.Domains
+        return closure.Domains.Concat(closure.AliasRejections)
             .Where(domain => !closure.IsForeignPrivate(domain) && domain.DeclaringModule is { } declaring
                 && !string.Equals(declaring, VariantDomains.BuiltInModule, StringComparison.Ordinal)
                 && domain.Variant(name) is { } variant && UnionCases.TypeOf(variant) is null)
