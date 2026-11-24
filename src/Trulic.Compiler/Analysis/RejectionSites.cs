@@ -472,24 +472,37 @@ internal static class RejectionSites
     /// <c>MathError</c> is a kind the call never rejects with, not a case of
     /// the success value. A qualifier the analysis binds names the type it
     /// binds and the union that type renames (<c>L.Alias.Nope</c> over a
-    /// library's <c>type Alias: Fault</c>); the written owner is compared only
-    /// where it binds nothing.</summary>
+    /// library's <c>type Alias: Fault</c>), each by its declaring module and
+    /// name, so a namesake of the error in another module names another
+    /// declaration. The written owner is compared by name only where it binds
+    /// nothing.</summary>
     private static bool QualifiedByTheErrors(RejectionHandling handling, AstNode matched, ModuleAnalysis? analysis)
     {
-        var names = analysis?.BindPatternQualifier(matched) is { } bound
-            ? new[] { bound, analysis.ResolveBaseType(bound)?.Base }
+        if (analysis?.BindPatternQualifier(matched) is { } bound)
+        {
+            var identities = new[] { bound, analysis.ResolveBaseType(bound)?.Base }
                 .Select(type => type?.Identity switch
                 {
-                    BoundTypeIdentity.Declared declared => declared.Name,
-                    BoundTypeIdentity.BuiltIn builtIn => builtIn.Name,
-                    _ => null,
+                    BoundTypeIdentity.Declared declared => (Module: declared.ModuleName, declared.Name),
+                    BoundTypeIdentity.BuiltIn builtIn => (Module: VariantDomains.BuiltInModule, builtIn.Name),
+                    _ => ((string Module, string Name)?)null,
                 })
-                .OfType<string>()
-                .ToList()
-            : Binding.ExpressionTypes.PatternUnionOwner(matched, analysis) is { } owner ? [owner] : [];
-        return names.Any(name => NamesOwner(handling, name)
-            || handling.Owners is { } owners && owners.Any(o => NamesOwner(o, name)));
+                .OfType<(string Module, string Name)>()
+                .ToList();
+            return identities.Any(identity => IsTheOwner(handling, identity.Module, identity.Name)
+                || handling.Owners is { } owners && owners.Any(o => IsTheOwner(o, identity.Module, identity.Name)));
+        }
+        return Binding.ExpressionTypes.PatternUnionOwner(matched, analysis) is { } owner
+               && (NamesOwner(handling, owner)
+                   || handling.Owners is { } written && written.Any(o => NamesOwner(o, owner)));
     }
+
+    /// <summary>Whether a declaration, by module and name, is the error a
+    /// handling form's call rejects with; a form that records no declaring
+    /// module compares the name.</summary>
+    private static bool IsTheOwner(RejectionHandling handling, string module, string name) =>
+        NamesOwner(handling, name)
+        && (handling.ErrorsModule is null || string.Equals(handling.ErrorsModule, module, StringComparison.Ordinal));
 
     private static bool NamesOwner(RejectionHandling handling, string owner) =>
         string.Equals(owner, handling.Errors.Name.Split('.')[^1], StringComparison.Ordinal);

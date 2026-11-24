@@ -516,6 +516,71 @@ public class VariantsHolderGridTests
     }
 
     /// <summary>
+    /// A handling arm through an alias of another module's error that shares
+    /// its name with the call's own error is a case of the success value: the
+    /// qualifier names a declaration by module and name, so <c>Alias.Other</c>
+    /// and <c>L.Alias.Other</c>, over a library's <c>type Alias: Fault</c>, are no
+    /// kind of the local <c>Fault</c> (no TRULIC2098), as at base. Analysis is
+    /// clean; the host still fails such an arm, as it fails any success case
+    /// a handling arm names (<c>probes/1374-a-handling-arm-names-a-success-case</c>).
+    /// </summary>
+    [Theory]
+    [InlineData("Alias.Other")]
+    [InlineData("L.Alias.Other")]
+    public void ASuccessArm_ThroughAnAliasOfANamesakeError_IsAValueArm(string arm)
+    {
+        const string library = """
+            module Gq.Lib
+
+            /// A remote fault.
+            error Fault {
+              Other
+            }
+
+            /// The remote fault under another name.
+            type Alias: Fault
+            """;
+        var app = $$"""
+            module Gq.App
+
+            import Gq.Lib as L { Alias }
+
+            /// A local fault.
+            error Fault {
+              Bad
+            }
+
+            /// Parses a text.
+            pure Parse(s: String): Alias
+              rejects Fault
+              check s != "b" rejects Fault.Bad
+              verify "parse" {
+                ("a") == Alias.Other
+                ("b") rejects Fault.Bad
+              }
+            {
+              return Alias.Other;
+            }
+
+            /// The host.
+            pure Host(s: String): String
+              verify "host" {
+                ("a") == "ok"
+                ("b") == "fallback"
+              }
+            {
+              return match Parse(s) {
+                {{arm}} => "ok"
+                _ => "fallback"
+              };
+            }
+            """;
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(library), TrulicParser.Parse(app)]).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code}@{d.Location.Line}:{d.Location.Column}: {d.Message}"));
+    }
+
+    /// <summary>
     /// A module qualifier named like a local error reads its own <c>Variants</c>
     /// type: <c>L.Variants.Empty</c> over a library's <c>type Variants: Status</c>,
     /// beside a local <c>error L</c>, is a case of the success value in a
