@@ -75,19 +75,8 @@ public class ResultFlowAliasComparisonTests
                 SemanticAnalyzer.Analyze(modules).Diagnostics);
             return;
         }
-        if (route == "fixed-add-map")
-        {
-            if (tier == "concrete")
-            {
-                Assert.Empty(SemanticAnalyzer.Analyze(modules).Diagnostics);
-                return;
-            }
-            Assert.Equal([new Diagnostic(DiagnosticCodes.AliasBaseComparison,
-                $"operator `{op}` compares `{first}` with its base type `Integer` inside its operands — the base value has not passed `{first}`'s validation, so the comparison crosses the alias's nominal boundary",
-                DiagnosticSeverity.Error, location)
-                { Help = "unwrap the contained alias values through every alias layer before comparing the containers" }], SemanticAnalyzer.Analyze(modules).Diagnostics);
-            return;
-        }
+        // `fixed-add-map` appends to `[[Base()]]`, whose element its own items infer: that is no
+        // target (§3.3.1), so the callback's branch is the context-free join below.
         if (route is not ("leaf" or "block" or "table" or "add-fixed" or "map-direct"))
         {
             var x = branchReverse ? (tier == "concrete" ? "Valid()" : "v") : (tier == "concrete" ? "Other()" : "b");

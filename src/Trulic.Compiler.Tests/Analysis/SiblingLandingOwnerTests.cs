@@ -121,11 +121,8 @@ public class SiblingLandingOwnerTests
         var second = reverse ? "OrderId" : "UserId";
         var source = $"module Probe\ntype UserId: Integer\ntype OrderId: Integer\nprivate pure Same(o: {first}, u: {second}, c: Boolean): Integer {{ let x = {expression}; return 1; }}";
         var module = TrulicParser.Parse(source);
-        if (expression.StartsWith("[[1]].add", StringComparison.Ordinal))
-        {
-            Assert.Empty(SemanticAnalyzer.Analyze([module]).Diagnostics);
-            return;
-        }
+        // `[[1]]` infers its element from its own items, so it is no target for the
+        // added callback's results (§3.3.1): that join is refused like the others.
         var relative = expression.LastIndexOf("u): ", StringComparison.Ordinal);
         if (relative < 0) relative = expression.LastIndexOf("u }", StringComparison.Ordinal);
         if (relative < 0) relative = expression.LastIndexOf("u]", StringComparison.Ordinal);

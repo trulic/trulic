@@ -2488,10 +2488,15 @@ return or argument slot, an annotated container or union literal, or a row's
 declared result type. The type an unannotated `let` takes from a later read
 is not a target, so a sibling merge or repeated generic evidence typed at it
 reports TRULIC2093, as does a merge whose operand a later read types
-(`let us = [];`). Nor is a type that one field of a construction infers for
-another, or that a fold's seed infers for its step: in
+(`let us = [];`). Nor is a type that one field of a construction or variant
+infers for another, or that a fold's seed infers for its step: in
 `Pair { A: Pair { A: 1, B: 1 }, B: Pair { A: u, B: o } }` the inner pair
-reports TRULIC2093 at `o`, in either field order.
+reports TRULIC2093 at `o`, in either field order. An `add` or `set` receiver
+whose type is declared (an annotated `let`, a parameter, a field or a
+function's return), or that takes the call's written slot, is a target for the
+added item. A receiver whose element type its own items infer (a list or map
+literal, or an unannotated `let` of one) is not:
+`[Pair { A: 1, B: 1 }].add(Pair { A: u, B: o })` reports TRULIC2093 at `o`.
 
 Without a contextual target, an inference merge of sibling results has no
 common type and reports TRULIC2093 at the branch or element expression.

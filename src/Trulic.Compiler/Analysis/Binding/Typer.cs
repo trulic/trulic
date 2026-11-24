@@ -1377,6 +1377,21 @@ internal sealed partial class Typer
             _analysis.VariantDomainOf(_analysis.ResolveBaseType(variant.Owner)?.Base ?? variant.Owner, typer.InjectionScope)
                 ?.PayloadOf(variant.Name);
 
+        /// <summary>A receiver whose element type its own items infer: a list
+        /// literal, an open map literal, an <c>add</c>/<c>set</c> on one, or an
+        /// unannotated <c>let</c> of one. A parameter, an annotated <c>let</c>, a
+        /// field or a function's return declares its type.</summary>
+        private bool InferredReceiver(AstNode receiver) => receiver switch
+        {
+            ListExpr => true,
+            ConstructExpr map when OpenMap(map) => true,
+            CallExpr { Target: MemberAccessExpr { Object: var inner } } call
+                when CalledMember(call.Target) is "add" or "set" => InferredReceiver(inner),
+            IdentifierExpr when _typed.SymbolOf(receiver) is Symbol.Let { Statement: { TypeAnnotation: null } let }
+                && !ReferenceEquals(let.Value, receiver) => InferredReceiver(let.Value),
+            _ => false,
+        };
+
         /// <summary>A builder whose element no value states: <c>[]</c>,
         /// <c>Map {}</c>, or an <c>add</c>/<c>set</c> on one.</summary>
         private static bool OpenBuilder(AstNode receiver) => receiver switch
@@ -3266,6 +3281,22 @@ internal sealed partial class Typer
                     if (_typed.SymbolOf(call.Target) is Symbol.Declaration called)
                         _typed.RecordSymbol(call, called);
                     var slots = CallSlots(call, expected);
+                    // A positional generic variant the inherited walk reached: its
+                    // symbol is known only now, so its arguments at a type
+                    // parameter take their missing written slot from here (§3.3.1).
+                    if (_inherited.Contains(call) && GenericVariant(call) is { } inheritedVariant
+                        && GenericPayloadOf(inheritedVariant) is { } inheritedPayload)
+                        for (var i = 0; i < call.Arguments.Count && i < inheritedPayload.Count; i++)
+                            if (_analysis.BindType(inheritedPayload[i].Type) is { } declaredPayload && MentionsTypeParameter(declaredPayload))
+                                Inherit(call.Arguments[i]);
+                    // A receiver whose element its own items infer is no target
+                    // for an added item (§3.3.1); a declared receiver is, and so is
+                    // a literal receiver that took the call's written slot.
+                    if (CalledMember(call.Target) is "add" or "set" && call.Target is MemberAccessExpr { Object: var built }
+                        && InferredReceiver(built)
+                        && !(built is not IdentifierExpr && expected is not null && !_inherited.Contains(call)
+                             && _typed.TypeOf(built) is { } receiverType && ModuleAnalysis.SameType(receiverType, expected)))
+                        foreach (var item in call.Arguments) Inherit(item);
                     var alias = _analysis.AliasCall(call.Target, _current?.Binders);
                     if (CalledFunction(call) is not null)
                         foreach (var argument in call.Arguments) _functionArguments.Add(argument);

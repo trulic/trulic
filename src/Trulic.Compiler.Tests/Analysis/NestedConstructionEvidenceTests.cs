@@ -16,7 +16,8 @@ namespace Trulic.Compiler.Tests.Analysis;
 public class NestedConstructionEvidenceTests
 {
     private const string Header = "type UserId: Integer\ntype OrderId: Integer\n"
-        + "shape Pair<T> { A: T, B: T }\nshape Box<T> { V: T }\nunion Two<T> {\n Both(X: T, Y: T)\n None2\n}\n";
+        + "shape Pair<T> { A: T, B: T }\nshape Box<T> { V: T }\nunion Two<T> {\n Both(X: T, Y: T)\n None2\n}\n"
+        + "union One<T> {\n Has(V: T)\n Nada\n}\n";
 
     /// <summary>A form: its value with the refused pair first and, where it has two fields,
     /// with the clean field first; the marker that ends at the pair's later leaf; the slot a
@@ -40,6 +41,17 @@ public class NestedConstructionEvidenceTests
             "Pair { A: Pair { A: u, B: u }, B: Pair { A: u, B: o } }", "B: o", "Pair<Pair<UserId>>"),
         "variant-in-variant-aliased" => new("Two.Both { X: Two.Both { X: u, Y: o }, Y: Two.Both { X: u, Y: u } }",
             "Two.Both { X: Two.Both { X: u, Y: u }, Y: Two.Both { X: u, Y: o } }", "Y: o", "Two<Two<UserId>>"),
+        // A positional generic variant in a field: its argument at a type parameter has no written
+        // slot either, though its variant is known only when the call is typed.
+        "positional-in-shape" => new("Pair { A: One.Has(Pair { A: u, B: o }), B: One.Has(Pair { A: 1, B: 1 }) }",
+            "Pair { A: One.Has(Pair { A: 1, B: 1 }), B: One.Has(Pair { A: u, B: o }) }", "B: o", "Pair<One<Pair<Integer>>>"),
+        "positional-in-variant" => new("Two.Both { X: One.Has(Pair { A: u, B: o }), Y: One.Has(Pair { A: 1, B: 1 }) }",
+            "Two.Both { X: One.Has(Pair { A: 1, B: 1 }), Y: One.Has(Pair { A: u, B: o }) }", "B: o", "Two<One<Pair<Integer>>>"),
+        "positional-list" => new("Pair { A: One.Has([u, o]), B: One.Has([1]) }", "Pair { A: One.Has([1]), B: One.Has([u, o]) }",
+            ", o", "Pair<One<List<Integer>>>"),
+        "positional-branch" => new("Pair { A: One.Has(if (c) { u } else { o }), B: One.Has(1) }",
+            "Pair { A: One.Has(1), B: One.Has(if (c) { u } else { o }) }", "else { o", "Pair<One<Integer>>"),
+        "positional-fold-step" => new("[1].fold(One.Has(1), acc => x => One.Has(if (c) { u } else { o }))", null, "else { o", "One<Integer>"),
         "box-wrapped" => new("Pair { A: Box { V: Pair { A: u, B: o } }, B: Box { V: Pair { A: 1, B: 1 } } }",
             "Pair { A: Box { V: Pair { A: 1, B: 1 } }, B: Box { V: Pair { A: u, B: o } } }", "B: o", "Pair<Box<Pair<Integer>>>"),
         "box-single" => new("Box { V: Pair { A: u, B: o } }", null, "B: o", "Box<Pair<Integer>>"),
@@ -58,6 +70,7 @@ public class NestedConstructionEvidenceTests
 
     private static readonly string[] Forms = ["shape-in-shape", "variant-in-variant", "shape-in-variant", "variant-in-shape",
         "shape-in-shape-aliased", "variant-in-variant-aliased",
+        "positional-in-shape", "positional-in-variant", "positional-list", "positional-branch", "positional-fold-step",
         "box-wrapped", "box-single", "list-in-variant", "list-in-shape", "box-list", "some-wrapper", "list-wrapper",
         "builder-item", "fold-step"];
 
@@ -68,7 +81,7 @@ public class NestedConstructionEvidenceTests
         select new object[] { form, cleanFirst, reader };
 
     [Fact]
-    public void Population() => Assert.Equal((12 * 2 + 3) * 3, Cells().Count());
+    public void Population() => Assert.Equal((16 * 2 + 4) * 3, Cells().Count());
 
     private static string Source(Form form, bool cleanFirst, string reader, bool written)
     {
@@ -82,7 +95,7 @@ public class NestedConstructionEvidenceTests
         };
         return "module Probe\n" + Header
             + $"private pure Take(v: {form.Slot}): Integer {{ return 1; }}\n"
-            + $"private pure F(u: UserId, o: OrderId): {returns}\n"
+            + $"private pure F(c: Boolean, u: UserId, o: OrderId): {returns}\n"
             + $"{{ let x{(written ? ": " + form.Slot : "")} = {value}; {read} }}";
     }
 
@@ -120,7 +133,7 @@ public class NestedConstructionEvidenceTests
     // written control.
     public static IEnumerable<object[]> WrittenCells() =>
         // An aliased form written at its alias instance refuses the sibling at that slot (TRULIC2147).
-        from form in Forms.Where(form => form is not ("list-in-variant" or "list-in-shape" or "box-list"
+        from form in Forms.Where(form => form is not ("list-in-variant" or "list-in-shape" or "box-list" or "positional-list"
             or "shape-in-shape-aliased" or "variant-in-variant-aliased"))
         from cleanFirst in FormOf(form).CleanFirst is null ? new[] { false } : new[] { false, true }
         select new object[] { form, cleanFirst };

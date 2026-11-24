@@ -131,8 +131,12 @@ public class AliasExpectationRefusalE2ETests
             CompileManifest(source).Select(entry => (entry.Block, Run(entry).Outcome)));
     }
 
+    /// <summary>
+    /// `[[1]]` infers its element from its own items, so it is no target for an appended
+    /// callback's results (§3.3.1): the sibling branch is TRULIC2093 at its second result.
+    /// </summary>
     [Fact]
-    public void ABaseReceiver_ValidatesSiblingCallbackResultsThroughTheirBase()
+    public void AReceiverItsItemsInfer_IsNoTargetForSiblingCallbackResults()
     {
         const string source = """
             module Probe
@@ -144,27 +148,52 @@ public class AliasExpectationRefusalE2ETests
             verify "mixed" { () == [[1]].add([1].map(i => if (i > 0) { Order() } else { User() })) }
             { return [[1], [1]]; }
             """;
+        var at = source.LastIndexOf("User() })", StringComparison.Ordinal);
+        Assert.Equal([new Compiler.Diagnostics.Diagnostic(DiagnosticCodes.DistinctAliasMixing,
+            "sibling aliases `OrderId` and `UserId` have no common type; widen each source with a base-annotated `let` before joining them",
+            Compiler.Diagnostics.DiagnosticSeverity.Error,
+            new(source[..at].Count(c => c == '\n') + 1, at - source.LastIndexOf('\n', at)))],
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+    }
+
+    /// <summary>A receiver whose type is declared is a target: each callback result widens to its
+    /// base element and the appended list runs.</summary>
+    [Fact]
+    public void ADeclaredBaseReceiver_WidensSiblingCallbackResultsAndRuns()
+    {
+        const string source = """
+            module Probe
+            type UserId: Integer
+            type OrderId: Integer
+            private pure Order(): OrderId { return 1; }
+            private pure User(): UserId { return 2; }
+            pure Same(): List<List<Integer>>
+            verify "declared" { () == [[1], [1]] }
+            { let base: List<List<Integer>> = [[1]]; return base.add([1].map(i => if (i > 0) { Order() } else { User() })); }
+            """;
         Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
-        Assert.Equal(new[] { ("mixed", VerifyOutcome.Pass) },
+        Assert.Equal(new[] { ("declared", VerifyOutcome.Pass) },
             CompileManifest(source).Select(entry => (entry.Block, Run(entry).Outcome)));
     }
 
+    /// <summary>`[[Valid()]]` infers its element from its own items, and the outer union target
+    /// does not retype it, so the appended callback's branch is a context-free join.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void AnOuterUnionTarget_DoesNotRetypeAFixedAppendReceiver(bool reverse)
+    public void AnOuterUnionTarget_DoesNotTypeAnAppendReceiverItsItemsInfer(bool reverse)
     {
         var receiver = reverse ? "Other" : "Valid";
         var value = reverse ? "Valid" : "Other";
-        var target = reverse ? "OtherId" : "UserId";
-        var sourceAlias = reverse ? "UserId" : "OtherId";
+        var first = reverse ? "UserId" : "OtherId";
+        var second = reverse ? "OtherId" : "UserId";
         var source = "module ReceiverSlot\ntype UserId: Integer\ntype OtherId: Integer\nunion Choice(UserId, OtherId)\n"
             + "private pure Valid(): List<UserId> { return [1]; }\nprivate pure Other(): List<OtherId> { return [2]; }\n"
             + "pure Same(): List<List<List<Choice>>> verify \"slot\" { () == [] }\n"
             + $"{{ return [[{receiver}()]].add([1].map(i => if (i > 0) {{ {value}() }} else {{ {receiver}() }})); }}";
-        var at = source.LastIndexOf(value + "()", StringComparison.Ordinal);
-        Assert.Equal([new Compiler.Diagnostics.Diagnostic(DiagnosticCodes.DeclaredTypeMismatch,
-            $"`{value}()` cannot land at `List<{target}>`: sibling aliases `{sourceAlias}` and `{target}` never coerce to each other",
+        var at = source.LastIndexOf(receiver + "()", StringComparison.Ordinal);
+        Assert.Equal([new Compiler.Diagnostics.Diagnostic(DiagnosticCodes.DistinctAliasMixing,
+            $"sibling aliases `{first}` and `{second}` have no common type; widen each source with a base-annotated `let` before joining them",
             Compiler.Diagnostics.DiagnosticSeverity.Error,
             new(source[..at].Count(c => c == '\n') + 1, at - source.LastIndexOf('\n', at)))],
             SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
