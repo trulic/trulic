@@ -396,6 +396,20 @@ before running checks. It defines compact results, the shared evidence record,
 and when changes invalidate earlier checks. Reviewers use that record and run
 additional tests only to resolve a concrete concern.
 
+Give reviewers a probe CLI, so that they do not build a copy of the
+repository. Before a review or verification round, publish one Release CLI
+for each pinned SHA that has none yet. Use a detached worktree outside the
+plan's checkouts, and remove it after the publish:
+
+```
+git worktree add --detach <tmp> <sha>
+dotnet publish <tmp>/src/Trulic.Cli -c Release -p:UseSharedCompilation=false -o <plan artifacts>/cli/<short sha>
+git worktree remove <tmp>
+```
+
+Every reviewer, verifier, and council seat on that SHA uses the same CLI. Give
+its absolute path in the brief.
+
 For Trulic changes, use AGENTS.md for required documentation, schema, extension,
 dogfooding, and mutation coverage. Determine those obligations from the planned
 behavior before building. A push to a branch without a PR starts no CI: the
@@ -726,6 +740,12 @@ In drive to ready, before the handoff, fetch and check each live PR's head,
 base, checks, reviews, and mergeability. Report each as ready to merge, waiting
 for a required approval, or blocked with the cause and what it needs. Unwatch
 open PRs before the handoff.
+
+When a PR merges or closes, remove its builder worktree with
+`git worktree remove`. Do this only when the worktree is clean and its HEAD is
+the PR's final head. Delete each probe CLI that no open PR pins, and each
+scratch path that a reply reported as `kept`. In drive to ready, name the
+worktrees that remain in the handoff.
 
 Hand off once when all work items reach their drive-mode milestones and all
 plan-level acceptance criteria pass, or when a specific prerequisite prevents
