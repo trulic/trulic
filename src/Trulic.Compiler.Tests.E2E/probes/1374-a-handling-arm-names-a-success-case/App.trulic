@@ -1,0 +1,35 @@
+module Gq.App
+
+import Gq.Lib as L { Status, Make }
+
+/// A local fault.
+error L {
+  Bad
+}
+
+/// Risky.
+pure Risky(s: String): Status
+  rejects L
+  check s != "x" rejects L.Bad
+  verify "r" {
+    ("a") == Make("a")
+    ("x") rejects L.Bad
+  }
+{
+  return Make(s);
+}
+
+/// The host.
+pure Host(s: String): String
+  verify "v" {
+    ("a") == "other"
+    ("") == "-"
+    ("x") == "bad"
+  }
+{
+  return match Risky(s) {
+    Status.Empty => "-"
+    v => "other"
+    L.Bad => "bad"
+  };
+}

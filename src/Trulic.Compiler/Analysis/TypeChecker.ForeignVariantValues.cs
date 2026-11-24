@@ -634,7 +634,7 @@ public sealed partial class TypeChecker
             && TransitionFacts.FromStateType(declName, fields, transitions) is { } state)
             CheckValueAgainst(from, state, TransitionFacts.FromStatePosition(declName), closed);
         var expectedChecked = CheckTransitionExpectedValue(declName, typeParams, assertion, closed, analysis);
-        if (TransitionFacts.GroupOf(transitions, sequence, TransitionFacts.UnionsIn(analysis)) is not { } group)
+        if (TransitionFacts.GroupOf(transitions, sequence, analysis, TransitionFacts.UnionsIn(analysis)) is not { } group)
             return;
         var error = TransitionRejections.FactError(group, analysis);
         CheckExpectationValues(
@@ -823,7 +823,7 @@ public sealed partial class TypeChecker
         // Union-qualified named-record variant construction. The owner comes
         // from the same extractor the pattern twin uses, so both spellings
         // (`Union.Variant`, `Union.Variants.Variant`) resolve identically.
-        var ownerName = ExpressionTypes.PatternOwnerSpelling(construct);
+        var ownerName = ExpressionTypes.PatternOwnerSpelling(construct, analysis);
         var variantName = MatchArmSubsumption.VariantName(construct);
         if (ownerName is null || variantName is null)
             return;
@@ -919,7 +919,7 @@ public sealed partial class TypeChecker
         // root segment is an in-scope binding is a VALUE path (a member call on
         // a local), not a variant reference — decline before attributing an
         // owner.
-        var ownerName = ExpressionTypes.PatternOwnerSpelling(call);
+        var ownerName = ExpressionTypes.PatternOwnerSpelling(call, analysis);
         var variantName = MatchArmSubsumption.VariantName(call);
         if (ownerName is null || variantName is null || RootIsInScope(call.Target, scope))
             return;
@@ -1165,7 +1165,7 @@ public sealed partial class TypeChecker
         var variantName = MatchArmSubsumption.VariantName(value);
         // A bare name has no owner extractable (PatternUnionOwner yields null),
         // so unqualified values decline here — positively determined only.
-        var ownerName = ExpressionTypes.PatternOwnerSpelling(value);
+        var ownerName = ExpressionTypes.PatternOwnerSpelling(value, _activeAnalysis);
         if (variantName is null || ownerName is null)
             return;
         // A dotted path rooted at an in-scope binding (`d.S`) — or at a name
@@ -1218,7 +1218,8 @@ public sealed partial class TypeChecker
         string position) =>
         _diagnostics.Add(new Diagnostic(
             DiagnosticCodes.ForeignUnionVariantValue,
-            ForeignVariantMessage(variantName, owners, required, position),
+            ForeignVariantMessage(variantName, owners, required, position,
+                required.Declares(variantName) ? _activeAnalysis?.ModuleAliasRemedy(value, required.Name, variantName) : null),
             DiagnosticSeverity.Error,
             value.Location));
 
@@ -1283,7 +1284,8 @@ public sealed partial class TypeChecker
     /// 'Status', not of 'Status'" and names no fix the author can act
     /// on.</summary>
     internal static string ForeignVariantMessage(
-        string variantName, List<VariantDomain> owners, VariantDomain required, string position)
+        string variantName, List<VariantDomain> owners, VariantDomain required, string position,
+        string? moduleAliasRemedy = null)
     {
         var nameCollision = owners.Any(o => string.Equals(o.Name, required.Name, StringComparison.Ordinal));
         var labels = OwnerLabels([.. owners, required]);
@@ -1302,7 +1304,8 @@ public sealed partial class TypeChecker
                 ? $"qualify it with '{required.Name}'"
                 : $"use a variant of '{required.Name}'";
         return $"Value '{variantName}' is a variant of {ownerLabel}, not of '{requiredLabel}' — the declared " +
-            $"union of {position}. The value can never be a '{requiredLabel}'; {fix}.";
+            $"union of {position}. The value can never be a '{requiredLabel}'"
+            + (moduleAliasRemedy is not null ? $". {moduleAliasRemedy}." : $"; {fix}.");
     }
 
     /// <summary>
