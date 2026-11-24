@@ -2475,21 +2475,129 @@ internal sealed class ModuleAnalysis
     /// prefix, in this module's own scope. Null for an unqualified pattern
     /// and for a spelling that binds nothing here.
     /// </summary>
-    public BoundType? BindPatternQualifier(AstNode pattern)
+    public BoundType? BindPatternQualifier(AstNode pattern) =>
+        Binding.ExpressionTypes.PatternUnionOwner(pattern, this) is not { } owner
+            ? null
+            : BindQualifier(Binding.ExpressionTypes.PatternOwnerPrefix(pattern, this), TypeRef.Simple(owner, pattern.Location));
+
+    /// <summary>The type an owner segment names, bound in the module its
+    /// prefix binds or, with no prefix, here. Null when it binds nothing.</summary>
+    private BoundType? BindQualifier(string? prefix, TypeRef owner)
     {
-        if (Binding.ExpressionTypes.PatternUnionOwner(pattern) is not { } owner)
-            return null;
         var scope = _module;
-        if (Binding.ExpressionTypes.PatternOwnerPrefix(pattern) is { } prefix)
+        if (prefix is not null)
         {
             _importBindings ??= ImportBindings.For(_module, _moduleLookup);
-            if (_importBindings.Bind(prefix, owner) is not { } declaring
+            if (_importBindings.Bind(prefix, owner.Name) is not { } declaring
                 || !_moduleLookup.TryGetValue(declaring, out scope))
             {
                 return null;
             }
         }
-        return BindType(TypeRef.Simple(owner, pattern.Location), scope, _module);
+        return BindType(owner, scope, _module);
+    }
+
+    /// <summary>
+    /// Whether a dotted case spelling whose owner segment is written
+    /// <c>Variants</c> names a case as written: that segment, bound as
+    /// <see cref="BindPatternQualifier"/> binds an owner, is a type that
+    /// declares the last segment (<c>L.Variants.Full</c> over a library's
+    /// <c>type Variants: Status</c>). Then <c>Variants</c> is the type's own
+    /// name, not the host's holder of a union's cases.
+    /// </summary>
+    public bool NamesCaseAsWritten(IReadOnlyList<string> parts) =>
+        parts.Count >= 2
+        && string.Equals(parts[^2], "Variants", StringComparison.Ordinal)
+        && BindQualifier(parts.Count > 2 ? string.Join(".", parts.Take(parts.Count - 2)) : null, TypeRef.Simple(parts[^2]))
+            is { } owner
+        && VariantDomainOf(owner, VariantInjectionScope())?.Declares(parts[^1]) == true;
+
+    /// <summary>
+    /// Whether the owner segment of a dotted case spelling is followed by the
+    /// <c>Variants</c> holder of its union: the segment before the case is
+    /// written <c>Variants</c>, and the path names no case as written
+    /// (<see cref="NamesCaseAsWritten"/>). Where only the written
+    /// <c>Variants</c> binds a type with cases and nothing before it binds a
+    /// type, the path is read as written too, the case unknown
+    /// (<c>L.Variants.Nope</c> over a library's <c>type Variants: Fault</c>).
+    /// The owner before it is no enum that declares the case: an enum holds no
+    /// <c>Variants</c> (§3.5.2).
+    /// </summary>
+    public bool ReadsTheHolder(IReadOnlyList<string> parts) =>
+        parts.Count >= 2
+        && string.Equals(parts[^2], "Variants", StringComparison.Ordinal)
+        && !NamesCaseAsWritten(parts)
+        && !(BindQualifier(parts.Count > 2 ? string.Join(".", parts.Take(parts.Count - 2)) : null, TypeRef.Simple(parts[^2]))
+                 is { } written
+             && VariantDomainOf(written, VariantInjectionScope()) is not null
+             && (parts.Count < 3
+                 || BindQualifier(parts.Count > 3 ? string.Join(".", parts.Take(parts.Count - 3)) : null, TypeRef.Simple(parts[^3]))
+                     is null))
+        && (parts.Count < 3
+            || HolderOwner(parts, parts.Count - 2, subject: null) is not { IsEnum: true } owner
+            || !owner.Declares(parts[^1]));
+
+    /// <summary>
+    /// The remedy where a case's module prefix is spelled like the union its
+    /// position takes (<c>L.Variants.Full</c> over a local <c>union L</c>,
+    /// under <c>import Gq.Lib as L</c>): the prefix names the module, so the
+    /// path reads that module's type. Null where the prefix is no module
+    /// qualifier, or is spelled otherwise.
+    /// </summary>
+    internal string? ModuleAliasRemedy(AstNode spelled, string unionName, string variant)
+    {
+        if (Binding.ExpressionTypes.PatternOwnerPrefix(spelled, this) is not { } prefix
+            || !string.Equals(prefix, unionName, StringComparison.Ordinal)
+            || Binding.ExpressionTypes.PatternUnionOwner(spelled, this) is not { } owner)
+            return null;
+        _importBindings ??= ImportBindings.For(_module, _moduleLookup);
+        return _importBindings.ModuleOf(prefix) is { } module
+            ? $"'{prefix}.{owner}' names '{module}.{owner}' through the module alias '{prefix}'; "
+              + $"write '{unionName}.{variant}' or '{variant}'"
+            : null;
+    }
+
+    /// <summary>
+    /// Where a dotted spelling reads an enum member through a <c>Variants</c>
+    /// holder: the first <c>Owner.Variants.Member</c> in it whose owner is an
+    /// enum declaring the member (<c>Color.Variants.Red</c>, also followed by
+    /// a member such as <c>.Text</c>, under a module prefix, or through an
+    /// alias of the enum). An enum holds no <c>Variants</c> (§3.5.2). Where
+    /// the owner binds nothing here and has no prefix, the enum is the
+    /// <paramref name="subject"/> a pattern matches, when its name agrees, as
+    /// <see cref="PatternQualifierNames"/> reads such an owner. Null where the
+    /// spelling names a case as written (<see cref="NamesCaseAsWritten"/>) or
+    /// the enum lacks the member, which the case rules judge.
+    /// </summary>
+    internal EnumHolder? EnumReadThroughAHolder(IReadOnlyList<string> parts, BoundType? subject = null)
+    {
+        for (var index = 1; index + 1 < parts.Count; index++)
+        {
+            if (!string.Equals(parts[index], "Variants", StringComparison.Ordinal)
+                || NamesCaseAsWritten([.. parts.Take(index + 2)]))
+                continue;
+            if (HolderOwner(parts, index, subject) is { IsEnum: true } domain && domain.Declares(parts[index + 1]))
+                return new EnumHolder(domain, index, domain.Declares("Variants"));
+        }
+        return null;
+    }
+
+    /// <summary>The domain of the owner segment before the holder at
+    /// <paramref name="holder"/>, bound as <see cref="BindPatternQualifier"/>
+    /// binds an owner; an owner with no prefix that binds nothing here is the
+    /// <paramref name="subject"/>'s when the names agree.</summary>
+    private VariantDomain? HolderOwner(IReadOnlyList<string> parts, int holder, BoundType? subject)
+    {
+        var owner = parts[holder - 1];
+        var prefix = holder > 1 ? string.Join(".", parts.Take(holder - 1)) : null;
+        if (BindQualifier(prefix, TypeRef.Simple(owner)) is { } bound)
+            return VariantDomainOf(bound, VariantInjectionScope());
+        return prefix is null && subject is not null
+               && VariantDomainOf(subject, VariantInjectionScope()) is { } domain
+               && (string.Equals(domain.Name, owner, StringComparison.Ordinal)
+                   || string.Equals(subject.Type.Name, owner, StringComparison.Ordinal))
+            ? domain
+            : null;
     }
 
     /// <summary>
@@ -2510,9 +2618,9 @@ internal sealed class ModuleAnalysis
     {
         if (BindPatternQualifier(pattern) is not { } qualifier)
         {
-            return Binding.ExpressionTypes.PatternOwnerPrefix(pattern) is null
+            return Binding.ExpressionTypes.PatternOwnerPrefix(pattern, this) is null
                    && string.Equals(
-                       Binding.ExpressionTypes.PatternUnionOwner(pattern), unionName, StringComparison.Ordinal);
+                       Binding.ExpressionTypes.PatternUnionOwner(pattern, this), unionName, StringComparison.Ordinal);
         }
         // An alias names its own rejections (#751): `WireId.OutOfRange` is
         // qualified by the alias itself, not by the type it wraps.
@@ -2551,9 +2659,9 @@ internal sealed class ModuleAnalysis
         if (PatternQualifierNames(pattern, unionName, declaringModule))
             return true;
         if (declaringModule is null
-            || Binding.ExpressionTypes.PatternOwnerPrefix(pattern) is not { } prefix
+            || Binding.ExpressionTypes.PatternOwnerPrefix(pattern, this) is not { } prefix
             || !string.Equals(
-                Binding.ExpressionTypes.PatternUnionOwner(pattern), unionName, StringComparison.Ordinal))
+                Binding.ExpressionTypes.PatternUnionOwner(pattern, this), unionName, StringComparison.Ordinal))
             return false;
         if (string.Equals(prefix, _module.Name, StringComparison.Ordinal))
             return string.Equals(declaringModule, _module.Name, StringComparison.Ordinal);
@@ -3770,3 +3878,9 @@ internal sealed class ModuleAnalysis
         return result;
     }
 }
+
+/// <summary>An enum member read through a <c>Variants</c> holder
+/// (<see cref="ModuleAnalysis.EnumReadThroughAHolder"/>): the enum, the index
+/// of the <c>Variants</c> segment, and whether the enum declares a member
+/// named <c>Variants</c>, so that the segment is that member, a value.</summary>
+internal readonly record struct EnumHolder(VariantDomain Enum, int Holder, bool MemberNamedVariants);

@@ -2180,6 +2180,9 @@ internal static class UfcsRewriter
                             Name = $"{EmittedUnionName(aliasVariantDomain.UnionName, aliasVariantDomain.DeclaringModule)}"
                                 + $".Variants.{typeParts[1]}",
                         },
+                    HolderWrittenByTheRewrite = !(bareConstructUnion is not null && IsBareRejectionHead(construct))
+                        && (bareConstructUnion is not null || aliasVariantDomain is not null)
+                        || construct.HolderWrittenByTheRewrite,
                     Assignments = construct.Assignments
                         .Select(a => (FieldAssignment)RewriteExpr(a, scope, functionsByName, typeFieldsByName))
                         .ToList(),
@@ -3138,7 +3141,7 @@ internal static class UfcsRewriter
     private static IReadOnlyList<FieldDecl>? VariantFieldsFor(AstNode pattern, TypeRef? type)
     {
         var variant = MatchArmSubsumption.VariantName(pattern);
-        var owner = ExpressionTypes.PatternUnionOwner(pattern) ?? type?.Name;
+        var owner = ExpressionTypes.PatternUnionOwner(pattern, _moduleAnalysis) ?? type?.Name;
         return owner is null || variant is null ? null : LookupVariantFields(owner, variant);
     }
 
@@ -3287,9 +3290,14 @@ internal static class UfcsRewriter
         // a Trulic-level name with no C# counterpart, so it is dropped and the
         // emitted owner is qualified to its resolved namespace. Any other
         // qualifier is a different union, or nothing, and stays verbatim.
-        // `Union.Variants.Variant` is left alone, so the rewrite is idempotent.
+        // A holder the author writes (`L.Status.Variants.Ready`) is re-rooted
+        // too; a pattern already rooted at the emitted union is left alone, so
+        // the rewrite is idempotent. An enum holds no `Variants` (§3.5.2), so
+        // a holder after one is never dropped: analysis refuses it.
         if (pattern is QualifiedIdentifierExpr { Parts.Count: >= 2 } qid
-            && qid.Parts[^2] != "Variants"
+            && (qid.Parts[^2] != "Variants"
+                || !isEnum && !(qid.ReRootedOnTheSubjectUnion || qid.Parts.Count == 3 && qid.Parts[0] == emittedUnion)
+                || isEnum && _moduleAnalysis?.NamesCaseAsWritten(qid.Parts) == true)
             && variants.Contains(qid.Parts[^1])
             && QualifierNamesOwner(qid, domain))
             return isEnum
@@ -3307,9 +3315,9 @@ internal static class UfcsRewriter
         {
             var parts = ctor.Type.Name.Split('.');
             var variant = parts[^1];
-            var alreadyQualified = NamesVariantOf(ctor, domain);
+            var alreadyQualified = ctor.Type.Name.StartsWith($"{emittedUnion}.Variants.", StringComparison.Ordinal);
             var ownerMatches = alreadyQualified || parts.Length < 2
-                || (parts[^2] != "Variants" && QualifierNamesOwner(ctor, domain));
+                || QualifierNamesOwner(ctor, domain);
             if (ownerMatches && variants.Contains(variant))
             {
                 var payload = domain.Owner?.PayloadOf(variant);
@@ -3318,6 +3326,7 @@ internal static class UfcsRewriter
                     Type = alreadyQualified
                         ? ctor.Type
                         : ctor.Type with { Name = $"{emittedUnion}.Variants.{variant}" },
+                    HolderWrittenByTheRewrite = !alreadyQualified || ctor.HolderWrittenByTheRewrite,
                     Assignments = ctor.Assignments
                         .Select(a => a.Path.Count == 1
                             ? a with
@@ -4005,7 +4014,9 @@ internal static class UfcsRewriter
             && qid.Parts[1] == "Variants",
         ConstructExpr ctor =>
             ctor.Type.Name.StartsWith($"{unionName}.Variants.", StringComparison.Ordinal)
-            || ctor.Type.Name.IndexOf($".{unionName}.Variants.", StringComparison.Ordinal) >= 0,
+            // Only the rewrite writes a dotted owner, and it spells it globally.
+            || ctor.Type.Name.StartsWith("global::", StringComparison.Ordinal)
+               && ctor.Type.Name.IndexOf($".{unionName}.Variants.", StringComparison.Ordinal) >= 0,
         CallExpr call => NamesVariantOf(call.Target, unionName),
         _ => false,
     };

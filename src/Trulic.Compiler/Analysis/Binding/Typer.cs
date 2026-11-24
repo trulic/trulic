@@ -646,7 +646,7 @@ internal sealed partial class Typer
             {
                 // A sequence of facts (#744) folds from the seed into the
                 // state, or into its group's rejection.
-                var group = TransitionFacts.GroupOf(transitions, sequence, TransitionFacts.UnionsIn(_analysis));
+                var group = TransitionFacts.GroupOf(transitions, sequence, _analysis, TransitionFacts.UnionsIn(_analysis));
                 var events = group is null ? null : _analysis.BindType(group.Union);
                 // The sequence is a list of the group's union, so a type
                 // case's value stands in it as itself (#1241, D8).
@@ -3648,7 +3648,7 @@ internal sealed partial class Typer
                 _patternEnv = env;
                 var armSubject = form is not null && errors is not null
                     && arm.Pattern is not IdentifierExpr { Name: "_" }
-                    && !RejectionSites.IsValueArm(form, arm.Pattern)
+                    && !RejectionSites.IsValueArm(form, arm.Pattern, _analysis)
                         ? errors
                         : subject;
                 var start = _holes.Count;
@@ -3823,8 +3823,8 @@ internal sealed partial class Typer
         /// null.</summary>
         private RejectionHandling? _kindArmOf;
 
-        private static RejectionHandling? KindArm(RejectionHandling? form, MatchArm arm) =>
-            form is not null && arm.Pattern is not IdentifierExpr { Name: "_" } && !RejectionSites.IsValueArm(form, arm.Pattern)
+        private RejectionHandling? KindArm(RejectionHandling? form, MatchArm arm) =>
+            form is not null && arm.Pattern is not IdentifierExpr { Name: "_" } && !RejectionSites.IsValueArm(form, arm.Pattern, _analysis)
                 ? form
                 : null;
 
@@ -3977,7 +3977,10 @@ internal sealed partial class Typer
                         _typed.RecordSymbol(pattern, symbol);
                         _typed.RecordType(pattern, symbol is Symbol.Variant variant ? variant.Owner : subject);
                     }
-                    else
+                    // An enum member through a holder has its own refusal
+                    // (UndefinedReferenceAnalyzer, TRULIC2002).
+                    else if (pattern is not QualifiedIdentifierExpr holder
+                             || _analysis.EnumReadThroughAHolder(holder.Parts, subject) is null)
                         Hole(pattern, $"`{TrulicExpressionFormatter.Format(pattern)}` names nothing here");
                     return;
                 case LiteralExpr literal:
@@ -4109,6 +4112,9 @@ internal sealed partial class Typer
                         : typer.ResolvePattern(
                             construct.Type.Name.Contains('.')
                                 ? new QualifiedIdentifierExpr(construct.Type.Name.Split('.'), construct.Type.Location)
+                                {
+                                    ReRootedOnTheSubjectUnion = construct.HolderWrittenByTheRewrite,
+                                }
                                 : new IdentifierExpr(construct.Type.Name, construct.Type.Location),
                             subject) as Symbol.Variant;
                     var variantHead = _analysis.ConstructType(construct.Type) is null
@@ -4633,6 +4639,9 @@ internal sealed partial class Typer
                 CallExpr call => call.Target,
                 ConstructExpr construct => construct.Type.Name.Contains('.')
                     ? new QualifiedIdentifierExpr(construct.Type.Name.Split('.'), construct.Type.Location)
+                    {
+                        ReRootedOnTheSubjectUnion = construct.HolderWrittenByTheRewrite,
+                    }
                     : new IdentifierExpr(construct.Type.Name, construct.Type.Location),
                 _ => matched,
             };
@@ -4724,7 +4733,7 @@ internal sealed partial class Typer
                 if (VariantOf(id.Name, expected) is { } variant) return variant;
                 return DeclarationNamed(id.Name);
             case QualifiedIdentifierExpr path:
-                return Spelled(path, OwnerQualifiedVariant(path.Parts, expected)
+                return Spelled(path, OwnerQualifiedVariant(path, expected)
                     ?? SlotVariant(path.Parts, ValueHead(path.Parts, env, site) ? null : expected)
                     ?? ColorColorStatic(path.Parts, site) ?? ResolvePath(path.Parts, env, site));
             default:
@@ -4755,7 +4764,7 @@ internal sealed partial class Typer
             IdentifierExpr id when expected is not null && FunctionSymbol(id.Name) is null
                 && VariantOf(id.Name, expected) is Symbol.Variant slotted && !IsTypeCase(slotted) => slotted,
             IdentifierExpr id => FunctionSymbol(id.Name) ?? DeclarationNamed(id.Name) ?? VariantOf(id.Name, null),
-            QualifiedIdentifierExpr path => Spelled(path, OwnerQualifiedVariant(path.Parts, expected)
+            QualifiedIdentifierExpr path => Spelled(path, OwnerQualifiedVariant(path, expected)
                 ?? SlotVariant(path.Parts, ValueHead(path.Parts, env, site) ? null : expected)
                 ?? ColorColorStatic(path.Parts, site) ?? ResolvePath(path.Parts, env, site)),
             _ => null,
@@ -4799,7 +4808,7 @@ internal sealed partial class Typer
         {
             IdentifierExpr { Name: "Some" } => new Symbol.BuiltIn("Some"),
             IdentifierExpr id => VariantOf(id.Name, subject) ?? DeclarationNamed(id.Name),
-            QualifiedIdentifierExpr path => AtSubjectInstance(Spelled(path, OwnerQualifiedVariant(path.Parts, subject)
+            QualifiedIdentifierExpr path => AtSubjectInstance(Spelled(path, OwnerQualifiedVariant(path, subject)
                 ?? SlotVariant(path.Parts, subject) ?? ResolvePath(path.Parts, ImmutableDictionary<string, Symbol>.Empty, null)), subject),
             _ => null,
         };
@@ -4818,15 +4827,25 @@ internal sealed partial class Typer
             ? new Symbol.Variant(instance, variant.Name)
             : symbol;
 
-    /// <summary>The owner-qualified spelling <c>Owner.Variants.Variant</c>
-    /// the name rewrite writes: the variant of <c>Owner</c>.</summary>
-    private Symbol.Variant? OwnerQualifiedVariant(IReadOnlyList<string> parts, BoundType? slot)
+    /// <summary>The owner-qualified spelling <c>Owner.Variants.Variant</c>:
+    /// the variant of <c>Owner</c>. A holder the name rewrite wrote
+    /// (<see cref="QualifiedIdentifierExpr.ReRootedOnTheSubjectUnion"/>) is
+    /// always the holder. An author's spelling that names a case as written
+    /// (<see cref="ModuleAnalysis.NamesCaseAsWritten"/>) keeps that reading,
+    /// and an enum holds no <c>Variants</c>.</summary>
+    private Symbol.Variant? OwnerQualifiedVariant(QualifiedIdentifierExpr path, BoundType? slot)
     {
-        if (parts.Count < 3 || !string.Equals(parts[^2], "Variants", StringComparison.Ordinal))
+        var parts = path.Parts;
+        var rewritten = path.ReRootedOnTheSubjectUnion;
+        if (parts.Count < 3 || !string.Equals(parts[^2], "Variants", StringComparison.Ordinal)
+            || !rewritten && _analysis.NamesCaseAsWritten(parts))
             return null;
         IReadOnlyList<string> spelled = [.. parts.Take(parts.Count - 2), parts[^1]];
-        return SlotVariant(spelled, slot)
-            ?? ResolvePath(spelled, ImmutableDictionary<string, Symbol>.Empty, null) as Symbol.Variant;
+        return (SlotVariant(spelled, slot)
+                ?? ResolvePath(spelled, ImmutableDictionary<string, Symbol>.Empty, null) as Symbol.Variant)
+            is { } variant && (rewritten || _analysis.VariantDomainOf(variant.Owner, InjectionScope)?.IsEnum != true)
+            ? variant
+            : null;
     }
 
     /// <summary><c>Owner.Variant</c> where the slot's type is the owner, or

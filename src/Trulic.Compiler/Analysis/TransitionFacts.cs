@@ -100,11 +100,19 @@ internal static class TransitionFacts
     /// <paramref name="unionNamed"/>. Null when no group answers.
     /// </summary>
     internal static HandlesGroup? GroupOf(
-        TransitionsBlock transitions, ListExpr sequence, Func<string, UnionDecl?>? unionNamed = null)
+        TransitionsBlock transitions, ListExpr sequence, ModuleAnalysis? analysis, Func<string, UnionDecl?>? unionNamed = null)
     {
         if (transitions.Handles.Count == 1)
             return transitions.Handles[0];
-        var owner = sequence.Elements.Count > 0 ? Binding.ExpressionTypes.PatternUnionOwner(sequence.Elements[0]) : null;
+        // The union the first fact's qualifier binds names the group, through
+        // any alias of it (`M.L.Tick` over a library's `type L: Ev`); a bare
+        // name is compared only where the qualifier binds nothing here.
+        var first = sequence.Elements.Count > 0 ? sequence.Elements[0] : null;
+        var owner = first is null
+            ? null
+            : analysis?.BindPatternQualifier(first) is { } qualifier
+                ? (analysis.ResolveBaseType(qualifier)?.Base.Identity as BoundTypeIdentity.Declared)?.Name
+                : Binding.ExpressionTypes.PatternUnionOwner(first, analysis);
         var named = owner is null
             ? null
             : transitions.Handles.FirstOrDefault(group => string.Equals(group.Union.Name, owner, StringComparison.Ordinal));
@@ -228,13 +236,13 @@ internal static class TransitionFacts
     /// </summary>
     private static IEnumerable<Diagnostic> SequenceRows(
         string declKind, string declName, TransitionsBlock transitions, bool seedRefused,
-        Func<string, UnionDecl?> unionNamed)
+        ModuleAnalysis analysis, Func<string, UnionDecl?> unionNamed)
     {
         foreach (var assertion in transitions.VerifyBlocks.SelectMany(block => block.Assertions))
         {
             if (SequenceOf(assertion) is not { } sequence)
                 continue;
-            var group = GroupOf(transitions, sequence, unionNamed);
+            var group = GroupOf(transitions, sequence, analysis, unionNamed);
             var from = FromStateOf(assertion);
             if (from is not null && transitions.WholeRecord)
             {
@@ -301,7 +309,7 @@ internal static class TransitionFacts
         var unseeded = Unseeded(declKind, declName, transitions);
         if (unseeded is not null)
             yield return unseeded;
-        foreach (var diagnostic in SequenceRows(declKind, declName, transitions, seedRefused: unseeded is not null, UnionsIn(symbols)))
+        foreach (var diagnostic in SequenceRows(declKind, declName, transitions, seedRefused: unseeded is not null, analysis, UnionsIn(symbols)))
             yield return diagnostic;
         var commands = new HashSet<string>(transitions.Entries.Select(entry => entry.Name), StringComparer.Ordinal);
         foreach (var entry in transitions.Entries)

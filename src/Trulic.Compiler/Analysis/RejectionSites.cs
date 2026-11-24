@@ -459,22 +459,89 @@ internal static class RejectionSites
     /// union declares no such kind, so <c>Fault.Nope</c> is refused as a kind
     /// the union lacks rather than judged against the success type.
     /// </summary>
-    public static bool IsValueArm(RejectionHandling handling, AstNode pattern) =>
+    public static bool IsValueArm(RejectionHandling handling, AstNode pattern, ModuleAnalysis? analysis) =>
         Binding.ExpressionTypes.CaseOf(pattern) is var matched
         && (Binding.ExpressionTypes.TopBinder(pattern) is not null || matched is not IdentifierExpr { Name: "_" })
         && !(MatchArmSubsumption.VariantName(matched) is { } kind
-             && (handling.Kinds.Contains(kind) || QualifiedByTheErrors(handling, matched))
+             && (handling.Kinds.Contains(kind) || QualifiedByTheErrors(handling, matched, analysis))
              && matched is not (SomeExpr or NoneExpr or ConstructExpr { Bare: true }));
 
     /// <summary>Whether a case's qualifier names the error union, or over a
     /// call of several owners any one of them (#751), so
     /// <c>MathError.DivideByZero</c> over an alias whose checks name
     /// <c>MathError</c> is a kind the call never rejects with, not a case of
-    /// the success value.</summary>
-    private static bool QualifiedByTheErrors(RejectionHandling handling, AstNode matched) =>
-        Binding.ExpressionTypes.PatternUnionOwner(matched) is { } owner
-        && (NamesOwner(handling, owner)
-            || handling.Owners is { } owners && owners.Any(o => NamesOwner(o, owner)));
+    /// the success value. A qualifier the analysis binds names the error where
+    /// it, or the type it renames, is the error or one of its owners by
+    /// declaration (an alias owns the rejections its checks name). Else it is
+    /// a case of the success value where it, or the type it renames, is the
+    /// success type, or shares its base when that base has cases
+    /// (<c>Alias.Other</c> where the call returns <c>Alias</c>, beside an error
+    /// of the name <c>Alias</c> renames). Else it names the error where it or
+    /// the type it renames bears the error's name (<c>L.Alias.Nope</c> over a
+    /// library's <c>type Alias: Fault</c>), so a namesake of the error in
+    /// another module is a kind of the wrong owner, as the written name is.
+    /// The written owner is compared where it binds nothing.</summary>
+    private static bool QualifiedByTheErrors(RejectionHandling handling, AstNode matched, ModuleAnalysis? analysis)
+    {
+        IReadOnlyList<string> names;
+        if (analysis?.BindPatternQualifier(matched) is { } bound)
+        {
+            var renamed = analysis.ResolveBaseType(bound)?.Base;
+            // The error itself, or one of its owners, by declaration (an alias
+            // owns the rejections its checks name, and is also the success type).
+            if (new[] { bound, renamed }.Any(type => IsTheErrorDeclaration(handling, type)))
+                return true;
+            if (IsTheSuccess(analysis, handling, bound, renamed))
+                return false;
+            names = new[] { bound, renamed }
+                .Select(type => type?.Identity switch
+                {
+                    BoundTypeIdentity.Declared declared => declared.Name,
+                    BoundTypeIdentity.BuiltIn builtIn => builtIn.Name,
+                    _ => null,
+                })
+                .OfType<string>()
+                .ToList();
+        }
+        else
+        {
+            names = Binding.ExpressionTypes.PatternUnionOwner(matched, analysis) is { } owner ? [owner] : [];
+        }
+        return names.Any(name => NamesOwner(handling, name)
+            || handling.Owners is { } owners && owners.Any(o => NamesOwner(o, name)));
+    }
+
+    /// <summary>Whether a bound type is, by declaring module and name, the
+    /// error a handling form's call rejects with or one of its owners; a form
+    /// that records no declaring module compares the name.</summary>
+    private static bool IsTheErrorDeclaration(RejectionHandling handling, BoundType? type)
+    {
+        var (module, name) = type?.Identity switch
+        {
+            BoundTypeIdentity.Declared declared => (declared.ModuleName, declared.Name),
+            BoundTypeIdentity.BuiltIn builtIn => (VariantDomains.BuiltInModule, builtIn.Name),
+            _ => ((string?)null, (string?)null),
+        };
+        if (name is null)
+            return false;
+        bool Is(RejectionHandling owner) =>
+            NamesOwner(owner, name)
+            && (owner.ErrorsModule is null || string.Equals(owner.ErrorsModule, module, StringComparison.Ordinal));
+        return Is(handling) || handling.Owners is { } owners && owners.Any(Is);
+    }
+
+    /// <summary>Whether a bound qualifier, or the type it renames, is the
+    /// success type of a handling form's call or shares its base.</summary>
+    private static bool IsTheSuccess(ModuleAnalysis analysis, RejectionHandling handling, BoundType bound, BoundType? renamed)
+    {
+        if (analysis.BindType(handling.Success) is not { } success)
+            return false;
+        var successBase = analysis.ResolveBaseType(success)?.Base ?? success;
+        return bound.Identity == success.Identity
+               || renamed is not null && (renamed.Identity == success.Identity
+                   || renamed.Identity == successBase.Identity
+                      && analysis.VariantDomainOf(successBase, analysis.VariantInjectionScope()) is not null);
+    }
 
     private static bool NamesOwner(RejectionHandling handling, string owner) =>
         string.Equals(owner, handling.Errors.Name.Split('.')[^1], StringComparison.Ordinal);

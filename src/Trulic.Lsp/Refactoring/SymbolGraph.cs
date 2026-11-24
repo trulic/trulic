@@ -1817,12 +1817,12 @@ internal sealed class DocumentSymbolWalker
         var pattern = ExpressionTypes.CaseOf(written);
         if (errors is not { DeclaringModule: { } module }
             || ExpressionTypes.IsWildcard(pattern)
-            || RejectionSites.IsValueArm(handling, pattern)
+            || RejectionSites.IsValueArm(handling, pattern, _analysis)
             || MatchArmSubsumption.VariantName(pattern) is not { } variant
             || ErrorVariantKey(errors, variant) is not { } variantKey)
             return false;
         var head = pattern is CallExpr call ? call.Target : pattern;
-        var owner = ExpressionTypes.PatternUnionOwner(pattern);
+        var owner = ExpressionTypes.PatternUnionOwner(pattern, _analysis);
         if (owner is not null && !_analysis.HandlingQualifierNames(pattern, errors.Name, module))
             return false;
 

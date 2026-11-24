@@ -1187,7 +1187,7 @@ public static class TaintAnalyzer
         // module. A qualifier that binds nothing here, such as an import alias
         // whose list leaves the union out, names the subject's union when the
         // names agree, as analysis reads it.
-        var owner = ExpressionTypes.PatternUnionOwner(pattern) is { } written
+        var owner = ExpressionTypes.PatternUnionOwner(pattern, ctx.Analysis) is { } written
             ? ctx.Analysis?.BindPatternQualifier(pattern)
               ?? (subjectType?.Identity is BoundTypeIdentity.Declared { Name: var subjectName }
                   && string.Equals(written, subjectName, StringComparison.Ordinal)

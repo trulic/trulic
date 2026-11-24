@@ -1113,7 +1113,7 @@ internal static class MutationVariantGenerator
         {
             case QualifiedIdentifierExpr q when q.Parts.Count >= 2:
                 head = q.Parts[0];
-                ownerName = ExpressionTypes.PatternUnionOwner(q);
+                ownerName = ExpressionTypes.PatternUnionOwner(q, ctx.Analysis);
                 variantName = q.Parts[q.Parts.Count - 1];
                 shape = ReferenceShape.ValueOnly;
                 break;
@@ -1131,7 +1131,7 @@ internal static class MutationVariantGenerator
                 break;
             case CallExpr { Target: QualifiedIdentifierExpr qt } call when qt.Parts.Count >= 2:
                 head = qt.Parts[0];
-                ownerName = ExpressionTypes.PatternUnionOwner(call);
+                ownerName = ExpressionTypes.PatternUnionOwner(call, ctx.Analysis);
                 variantName = qt.Parts[qt.Parts.Count - 1];
                 shape = ReferenceShape.Positional;
                 break;
@@ -1140,7 +1140,7 @@ internal static class MutationVariantGenerator
                 var parts = ctor.Type.Name.Split('.');
                 if (parts.Length < 2) return null; // a bare construction names a shape, not a variant
                 head = parts[0];
-                ownerName = ExpressionTypes.PatternUnionOwner(ctor);
+                ownerName = ExpressionTypes.PatternUnionOwner(ctor, ctx.Analysis);
                 variantName = parts[parts.Length - 1];
                 shape = ReferenceShape.Named;
                 break;
@@ -1152,7 +1152,7 @@ internal static class MutationVariantGenerator
         // A module-prefixed spelling (`Lib.Errors.E.Kind`) re-resolves its
         // owner segment in THIS module's scope, which may be a different
         // declaration from the one the author spelled — decline.
-        if (ExpressionTypes.PatternOwnerPrefix(node) is not null) return null;
+        if (ExpressionTypes.PatternOwnerPrefix(node, ctx.Analysis) is not null) return null;
 
         // A dotted name is a member path exactly when its head is a value, and
         // a bare name may BE a value or a visible function call — decline on

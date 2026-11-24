@@ -177,7 +177,7 @@ internal static class PatternPositions
             return null;
         if (target is not null && analysis.Typed.SymbolOf(target) is { } and not Symbol.Variant)
             return null;
-        return ExpressionTypes.PatternUnionOwner(pattern) is null
+        return ExpressionTypes.PatternUnionOwner(pattern, analysis) is null
                || analysis.PatternQualifierNames(pattern, union.Name, union.DeclaringModule)
             ? variant
             : null;
