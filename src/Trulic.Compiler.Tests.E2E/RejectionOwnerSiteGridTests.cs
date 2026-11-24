@@ -429,9 +429,11 @@ public sealed class RejectionOwnerSiteGridTests : IDisposable
     /// <summary>The library of the cells below: one alias whose check rejects
     /// with <paramref name="name"/>, and a second declaration a selective
     /// import can name instead.</summary>
-    private static string NamesakeLib(string name) => $$"""
-        module Test.Lib
+    private static string NamesakeLib(string name) => "module Test.Lib\n\n" + NamesakeDeclarations(name);
 
+    /// <summary>The declarations of <see cref="NamesakeLib"/>, for a module
+    /// that declares them itself or marks them private.</summary>
+    private static string NamesakeDeclarations(string name) => $$"""
         type Code: Integer
           check value > 0 rejects {{name}}
           verify "code" {
@@ -599,7 +601,7 @@ public sealed class RejectionOwnerSiteGridTests : IDisposable
         var lib = cell switch
         {
             "aliased import beside two aliases" => LibTwoAliases,
-            "aliased import beside a private alias" => "module Test.Lib\n\nprivate " + NamesakeLib("Worse")["module Test.Lib\n\n".Length..],
+            "aliased import beside a private alias" => "module Test.Lib\n\nprivate " + NamesakeDeclarations("Worse"),
             _ => NamesakeLib("Worse"),
         };
         var fnImport = cell switch
@@ -719,7 +721,7 @@ public sealed class RejectionOwnerSiteGridTests : IDisposable
             "alias check" => $"type Small: Integer\n  check value < 50 rejects {head}\n  verify \"s\" {{\n    (1) == 1\n  }}\n",
             _ => $"union Ev {{\n  Hit\n}}\n\nshape Box {{\n  N: Integer\n\n  transitions {{\n    init {{ N: 0 }}\n\n    Ev {{\n      Hit: _ => with {{ N: N + 1 }}\n        check N < 1 rejects {head}\n    }}\n  }}\n}}\n",
         };
-        var code = NamesakeLib("Worse")["module Test.Lib\n\n".Length..];
+        var code = NamesakeDeclarations("Worse");
         var modules = new List<string>();
         string source;
         if (beside == "private")
@@ -769,7 +771,7 @@ public sealed class RejectionOwnerSiteGridTests : IDisposable
     [InlineData("alone", "Code.Worse(\"unchecked\")")]
     public void AMessageOnTheClausesAliasRejection_InARow_IsRefused(string beside, string row)
     {
-        var source = "module Test.Grid\n\n" + NamesakeLib("Worse")["module Test.Lib\n\n".Length..] + "\n"
+        var source = "module Test.Grid\n\n" + NamesakeDeclarations("Worse") + "\n"
             + (beside == "alone" ? "" : "union Mood {\n  Worse(Reason: String)\n}\n\n")
             + "pure Pick(n: Integer): Integer\n  rejects Code.Worse\n  check n != 7 rejects Code.Worse\n"
             + $"  verify \"pick\" {{\n    (1) == 1\n    (7) rejects {row}\n  }}\n{{\n  return n;\n}}\n";
@@ -793,7 +795,7 @@ public sealed class RejectionOwnerSiteGridTests : IDisposable
     [InlineData("Code.Worse(\"x\")")]
     public void AClauseFreeReject_OverAPrivateOwner_IsTRULIC2176(string head)
     {
-        var lib = "module Test.Lib\n\nprivate " + NamesakeLib("Worse")["module Test.Lib\n\n".Length..];
+        var lib = "module Test.Lib\n\nprivate " + NamesakeDeclarations("Worse");
         var source = "module Test.Grid\n\nimport Test.Lib\n\npure Pick(n: Integer): Integer\n  verify \"p\" {\n    (1) == 1\n  }\n"
             + $"{{\n  if (n == 7) {{\n    reject {head};\n  }}\n  return n;\n}}\n";
 
@@ -814,7 +816,7 @@ public sealed class RejectionOwnerSiteGridTests : IDisposable
     [InlineData("Code.Worse(\"x\")")]
     public void AHead_OverTheModulesOwnPrivateAlias_Builds(string head)
     {
-        var consumer = NamesakeConsumer("", "private " + NamesakeLib("Worse")["module Test.Lib\n\n".Length..], head);
+        var consumer = NamesakeConsumer("", "private " + NamesakeDeclarations("Worse"), head);
         File.WriteAllText(Path.Combine(_root, "Grid.trulic"), consumer);
         var run = VerifyRunner.Run(_root);
 
