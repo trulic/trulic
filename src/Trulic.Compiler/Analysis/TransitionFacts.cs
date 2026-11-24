@@ -108,17 +108,14 @@ internal static class TransitionFacts
         // any alias of it (`M.L.Tick` over a library's `type L: Ev`); a bare
         // name is compared only where the qualifier binds nothing here.
         var first = sequence.Elements.Count > 0 ? sequence.Elements[0] : null;
-        var named = first is null
+        var owner = first is null
             ? null
             : analysis?.BindPatternQualifier(first) is { } qualifier
-                ? analysis.ResolveBaseType(qualifier)?.Base.Identity is BoundTypeIdentity.Declared resolved
-                    ? transitions.Handles.FirstOrDefault(
-                        group => string.Equals(group.Union.Name, resolved.Name, StringComparison.Ordinal))
-                    : null
-                : Binding.ExpressionTypes.PatternUnionOwner(first, analysis) is { } owner
-                    ? transitions.Handles.FirstOrDefault(
-                        group => string.Equals(group.Union.Name, owner, StringComparison.Ordinal))
-                    : null;
+                ? (analysis.ResolveBaseType(qualifier)?.Base.Identity as BoundTypeIdentity.Declared)?.Name
+                : Binding.ExpressionTypes.PatternUnionOwner(first, analysis);
+        var named = owner is null
+            ? null
+            : transitions.Handles.FirstOrDefault(group => string.Equals(group.Union.Name, owner, StringComparison.Ordinal));
         if (named is not null || unionNamed is null
             || sequence.Elements.Count == 0 || SpelledCase(sequence.Elements[0]) is not { } held)
             return named;
