@@ -23,7 +23,10 @@ public class InferredReceiverEvidenceTests
         + "union Two<T> {\n Both(X: T, Y: T)\n None2\n}\n"
         + "private pure MkL(): List<Pair<Integer>> { return [Pair { A: 1, B: 1 }]; }\n"
         + "private pure MkM(): Map<String, Pair<Integer>> { return Map { \"a\": Pair { A: 1, B: 1 } }; }\n"
-        + "private pure Ident(xs: List<Pair<Integer>>): List<Pair<Integer>> { return xs; }\n";
+        + "private pure Ident(xs: List<Pair<Integer>>): List<Pair<Integer>> { return xs; }\n"
+        + "private pure Ints(xs: List<Integer>): List<Integer> { return xs; }\n"
+        + "private pure Int1(x: Integer): Integer { return x; }\n"
+        + "private pure Cnt(xs: List<Pair<Integer>>): Integer { return 1; }\n";
 
     private const string Parameters = "c: Boolean, u: UserId, o: OrderId, dl: List<Pair<Integer>>, "
         + "dn: List<List<Pair<Integer>>>, dm: Map<String, Pair<Integer>>, dt: Tagged<Integer>, "
@@ -181,6 +184,38 @@ public class InferredReceiverEvidenceTests
     public void ADeclaredReceiver_IsATargetReadOrUnread(string value, string reader)
     {
         var source = Source(new Receiver("", value, PairList), reader);
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+    }
+
+    /// <summary>A function's first parameter is a written slot in either spelling: `x.F()` types
+    /// `x` there as `F(x)` does, so a sibling join or an `add` item at the receiver lands, read or
+    /// unread.</summary>
+    private static readonly (string Value, string Slot)[] ReceiverAtAParameter =
+    [
+        ($"({Branch}).Int1()", "Integer"),
+        ($"Int1({Branch})", "Integer"),
+        ("[u, o].Ints()", "List<Integer>"),
+        ("Ints([u, o])", "List<Integer>"),
+        ($"[{Branch}].Ints()", "List<Integer>"),
+        ($"Ints([{Branch}])", "List<Integer>"),
+        ($"[{P11}].add({Puo}).Ident()", PairList),
+        ($"Ident([{P11}].add({Puo}))", PairList),
+        ($"[{P11}].filter(p => true).add({Puo}).Ident()", PairList),
+        ($"Ident([{P11}].filter(p => true).add({Puo}))", PairList),
+        ($"[{P11}].add({Puo}).Cnt()", "Integer"),
+        ($"Cnt([{P11}].add({Puo}))", "Integer"),
+    ];
+
+    public static IEnumerable<object[]> ParameterCells() =>
+        from row in ReceiverAtAParameter
+        from reader in new[] { "return", "argument", "annotated-let", "none" }
+        select new object[] { row.Value, row.Slot, reader };
+
+    [Theory]
+    [MemberData(nameof(ParameterCells))]
+    public void AReceiverAtAFunctionsFirstParameter_IsAWrittenSlotInEitherSpelling(string value, string slot, string reader)
+    {
+        var source = Source(new Receiver("", value, slot), reader);
         Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
     }
 

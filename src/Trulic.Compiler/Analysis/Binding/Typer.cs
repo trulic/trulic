@@ -2213,6 +2213,10 @@ internal sealed partial class Typer
             }
         }
 
+        /// <summary><paramref name="node"/> and every node beneath it.</summary>
+        private static IEnumerable<AstNode> WithinReceiver(AstNode node) =>
+            AstWalk.Children(node).SelectMany(WithinReceiver).Prepend(node);
+
         /// <summary>The type of <paramref name="node"/> without recording it,
         /// for a choice that depends on it.</summary>
         private BoundType? Peek(AstNode node) =>
@@ -3172,6 +3176,10 @@ internal sealed partial class Typer
                    || _analysis.ResolveBaseType(type)?.Base is { TypeArguments.Count: 0 } resolved
                       && _analysis.DeclarationOf(resolved) is { Arity: > 0, Declaration: ShapeDecl or EntityDecl });
 
+        /// <summary>Whether any part of <paramref name="type"/> is unfinished
+        /// (<c>List&lt;Pair&gt;</c> holds an open <c>Pair</c>).</summary>
+        private bool UnfinishedWithin(BoundType type) => Unfinished(type) || type.TypeArguments.Any(UnfinishedWithin);
+
         private static bool MentionsTypeParameter(BoundType type) =>
             type.Identity is BoundTypeIdentity.TypeParameter || type.TypeArguments.Any(MentionsTypeParameter);
 
@@ -3757,15 +3765,47 @@ internal sealed partial class Typer
                     // payload (#1360); a function that takes a receiver
                     // types it at its own parameter.
                     if (!_analysis.TakesAReceiver(member.MemberName)) typer._wantsPayload.Add(member.Object);
-                    Value(member.Object, env,
-                        expected is not null
+                    var receiverExpected = expected is not null
                         && (IsBuiltIn(expected, "Map")
                             || IsBuiltIn(expected, "List") && member.MemberName == "add"
                                && ListBuilders.Leaves(member.Object).Any())
                         && IntrinsicCallSignatures.CollectionOperation(member.MemberName) is
                             { ResultKind: CollectionResultKind.Receiver }
                             ? expected
-                            : EmptyListAtItsContract(member));
+                            : EmptyListAtItsContract(member);
+                    // `x.F()` types `x` at `F`'s first parameter, as `F(x)`
+                    // types its argument: the UFCS rewrite spells it so, and
+                    // both readings must give one verdict (§3.3.1, a parameter
+                    // slot is written). A receiver whose own type does not fill
+                    // the parameter names no such call, as before.
+                    if (receiverExpected is not null
+                        || _analysis.ReceiverCallParameterSlots(member) is not [{ } receiverParameter, ..]
+                        || _analysis.BindType(receiverParameter.Type) is not { } receiverSlot)
+                    {
+                        Value(member.Object, env, receiverExpected);
+                        return;
+                    }
+                    var start = _holes.Count;
+                    var merges = new HashSet<AstNode>(typer._contextFreeMerges, ByReference.Instance);
+                    var inherited = new HashSet<AstNode>(_inherited, ByReference.Instance);
+                    var followers = new HashSet<AstNode>(_followers, ByReference.Instance);
+                    Value(member.Object, env, null);
+                    // Typed alone, the receiver was refused for a sibling pair the
+                    // slot may type, or it has a type that fills the parameter
+                    // (or one still open): type it again at the parameter.
+                    if (_typed.TypeOf(member.Object) is not { } own
+                            ? _typed.HasSiblingRefusalBelow(member.Object, _analysis)
+                            : UnfinishedWithin(own) || ConversionLattice.Between(own, receiverSlot, _analysis) is not null)
+                    {
+                        Retract(start, _holes.Count);
+                        typer._contextFreeMerges.RemoveWhere(node => !merges.Contains(node));
+                        _inherited.RemoveWhere(node => !inherited.Contains(node));
+                        _followers.RemoveWhere(node => !followers.Contains(node));
+                        foreach (var node in WithinReceiver(member.Object)) _typed.ForgetJoin(node);
+                        typer.Source(member.Object, $"parameter '{receiverParameter.Name}' of "
+                            + CalleeSpelled(new IdentifierExpr(member.MemberName, member.Location), "function"));
+                        Value(member.Object, env, receiverSlot);
+                    }
                     return;
                 default:
                     Value(target, env, null);

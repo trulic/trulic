@@ -169,7 +169,18 @@ internal sealed class TypedModule
     internal bool HasChildSiblingRefusal(AstNode node, ModuleAnalysis analysis) =>
         AstWalk.EvaluatedChildren(node).Any(child => HasSiblingRefusalBelow(child, analysis));
 
-    internal void RecordHole(AstNode node, Hole hole) => _holeNodes[node] = hole;
+    internal void RecordHole(AstNode node, Hole hole)
+    {
+        _holeNodes[node] = hole;
+        _holesAt[SiteKey.Of(node)] = hole;
+    }
+
+    private readonly Dictionary<SiteKey, Hole> _holesAt = new();
+
+    /// <summary>The hole at <paramref name="node"/>'s place: a reader that
+    /// holds a rewritten copy of the node (the emitter) finds it there.</summary>
+    internal Hole? HoleAtPlace(AstNode node) =>
+        HoleAt(node) ?? (_holesAt.TryGetValue(SiteKey.Of(node), out var hole) ? hole : null);
 
     /// <summary>
     /// The record whose field <paramref name="field"/> names, where no

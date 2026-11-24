@@ -197,6 +197,31 @@ public class AliasExpectationRefusalE2ETests
             CompileManifest(source).Select(entry => (entry.Block, Run(entry).Outcome)));
     }
 
+    /// <summary>A function's first parameter is a written slot in either spelling: `x.F()` types
+    /// its receiver there as `F(x)` types its argument, so a sibling join or an `add` item at the
+    /// receiver lands, builds and runs (§3.3.1).</summary>
+    [Theory]
+    [InlineData("(if (c) { u } else { o }).Int1()", "Integer", "(true, 3, 4) == 3", "(false, 3, 4) == 4")]
+    [InlineData("Int1(if (c) { u } else { o })", "Integer", "(true, 3, 4) == 3", "(false, 3, 4) == 4")]
+    [InlineData("[u, o].Ints()", "List<Integer>", "(true, 3, 4) == [3, 4]", "(false, 3, 4) == [3, 4]")]
+    [InlineData("Ints([u, o])", "List<Integer>", "(true, 3, 4) == [3, 4]", "(false, 3, 4) == [3, 4]")]
+    [InlineData("[Pair { A: 1, B: 1 }].add(Pair { A: u, B: o }).Ident()", "List<Pair<Integer>>",
+        "(true, 3, 4) == [Pair { A: 1, B: 1 }, Pair { A: 3, B: 4 }]", "(false, 3, 4) == [Pair { A: 1, B: 1 }, Pair { A: 3, B: 4 }]")]
+    [InlineData("Ident([Pair { A: 1, B: 1 }].add(Pair { A: u, B: o }))", "List<Pair<Integer>>",
+        "(true, 3, 4) == [Pair { A: 1, B: 1 }, Pair { A: 3, B: 4 }]", "(false, 3, 4) == [Pair { A: 1, B: 1 }, Pair { A: 3, B: 4 }]")]
+    public void AReceiverAtAFunctionsFirstParameter_LandsAndRunsInEitherSpelling(string value, string returns, string first, string second)
+    {
+        var source = "module Probe\ntype UserId: Integer\ntype OrderId: Integer\nshape Pair<T> { A: T, B: T }\n"
+            + "private pure Ident(xs: List<Pair<Integer>>): List<Pair<Integer>> { return xs; }\n"
+            + "private pure Ints(xs: List<Integer>): List<Integer> { return xs; }\n"
+            + "private pure Int1(x: Integer): Integer { return x; }\n"
+            + $"pure Same(c: Boolean, u: UserId, o: OrderId): {returns}\nverify \"slot\" {{\n {first}\n {second}\n}}\n"
+            + $"{{ let x = {value}; return x; }}";
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        Assert.Equal(new[] { ("slot", VerifyOutcome.Pass), ("slot", VerifyOutcome.Pass) },
+            CompileManifest(source).Select(entry => (entry.Block, Run(entry).Outcome)));
+    }
+
     /// <summary>`[[Valid()]]` infers its element from its own items, and the outer union target
     /// does not retype it, so the appended callback's branch is a context-free join.</summary>
     [Theory]
