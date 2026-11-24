@@ -32,6 +32,8 @@ public class IntrinsicReferenceTableTests
         {
             ["toDecimalExact"] = "Exact Decimal representation; fails when the value has no bounded Decimal representation (§4.8)",
             ["toIntegerExact"] = "Exact Integer representation; fails for a fraction or an out-of-range value (§4.8)",
+            ["mod"] = "Euclidean modulo in `0 <= r < abs(d)` → `Integer`; requires a provably nonzero divisor (`TRULIC2053`), totalizes `d == -1` to `0` (§4.8)",
+            ["rem"] = "Truncated remainder with the sign of the dividend → `Integer`; requires a provably nonzero divisor (`TRULIC2053`), totalizes `d == -1` to `0` (§4.8)",
             ["add"] = "Append an element to a list, returning a new list — a map "
                 + "inserts with `set`; on a time value or a `Duration`, the same value "
                 + "shifted by a `Duration`, lowered to the host's own `Add`, so what "

@@ -45,6 +45,15 @@ public class CompletionHandlerTests
                 new CompItem("toIntegerExact()", CompKind.Function, "numeric"),
             }
             : Array.Empty<CompItem>(), numeric);
+        var integerOps = completions.Where(item => item.Label is "mod()" or "rem()")
+            .OrderBy(item => item.Label, StringComparer.Ordinal).ToArray();
+        Assert.Equal(type == "Integer"
+            ? new[]
+            {
+                new CompItem("mod()", CompKind.Function, "Integer"),
+                new CompItem("rem()", CompKind.Function, "Integer"),
+            }
+            : Array.Empty<CompItem>(), integerOps);
     }
 
     private const string TestModule = """

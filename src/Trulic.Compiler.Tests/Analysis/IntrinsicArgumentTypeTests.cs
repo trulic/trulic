@@ -200,8 +200,8 @@ public sealed class IntrinsicArgumentTypeTests
     internal static string Program(string declared, string call) => $$"""
         module Probe.Arguments
 
-        pure F(r: {{declared}}, dur: Duration, i: Integer, d: Decimal, q: Rational, s: String,
-          u: Uuid, at: Instant, dt: LocalDateTime, day: Date, tm: Time): Integer {
+        pure F(r: {{declared}}, dur: Duration, i: Integer, d: Decimal, q: Rational, s: String, u: Uuid, at: Instant, dt: LocalDateTime, day: Date, tm: Time): Integer {
+          if (i == 0) { return 0; }
           let x = r.{{call}};
           return 0;
         }
@@ -363,7 +363,7 @@ public sealed class IntrinsicArgumentTypeTests
             Assert.Equal(signature.Arguments, IntrinsicCallSignatures.ArgumentsOf(kind, member));
             checkedSignatures++;
         }
-        Assert.Equal(7, checkedSignatures);
+        Assert.Equal(9, checkedSignatures);
     }
 
     /// <summary>

@@ -85,7 +85,9 @@ public class CollectionIntrinsicReceiverGridTests
                 .Concat(Trulic.Compiler.Analysis.TemporalMembers.CallNames)
                 .Concat(Trulic.Compiler.Analysis.IntrinsicMemberCalls.All.Where(member =>
                     Trulic.Compiler.Analysis.IntrinsicCallSignatures.Named(member)
-                        .Any(signature => signature.ReceiverKind == Trulic.Compiler.Analysis.IntrinsicReceiverKind.Numeric))),
+                        .Any(signature => signature.ReceiverKind == Trulic.Compiler.Analysis.IntrinsicReceiverKind.Numeric
+                            || (signature.ReceiverKind == Trulic.Compiler.Analysis.IntrinsicReceiverKind.Exact
+                                && signature.ReceiverType == "Integer")))),
             StringComparer.Ordinal);
         // Each alias lowers through the identical emitter branch as the member
         // the axes already carry, so one representative of each family is the

@@ -276,4 +276,68 @@ public class TrulicMathTests
         Assert.Equal(123456.79m, TrulicMath.Round(123456.789m, 2, TrulicRounding.Away));
         Assert.Equal(123456.78m, TrulicMath.Round(123456.789m, 2, TrulicRounding.Floor));
     }
+
+    // ---- Integer Euclidean modulo and truncated remainder (#1484) ----
+
+    [Theory]
+    // All four sign quadrants: 0 <= r < |right|
+    [InlineData(7L, 3L, 1L)]
+    [InlineData(-7L, 3L, 2L)]
+    [InlineData(7L, -3L, 1L)]
+    [InlineData(-7L, -3L, 2L)]
+    // Exact multiples and zero dividend
+    [InlineData(0L, 3L, 0L)]
+    [InlineData(0L, -3L, 0L)]
+    [InlineData(-6L, 3L, 0L)]
+    [InlineData(-6L, -3L, 0L)]
+    // Extreme 64-bit boundaries, including totalized (long.MinValue, -1)
+    [InlineData(long.MinValue, -1L, 0L)]
+    [InlineData(long.MinValue, 1L, 0L)]
+    [InlineData(long.MinValue, 2L, 0L)]
+    [InlineData(long.MinValue, -2L, 0L)]
+    [InlineData(long.MinValue, 3L, 1L)]
+    [InlineData(long.MinValue, -3L, 1L)]
+    [InlineData(-1L, long.MinValue, long.MaxValue)]
+    [InlineData(long.MinValue + 1L, long.MinValue, 1L)]
+    [InlineData(long.MinValue, long.MinValue, 0L)]
+    [InlineData(long.MaxValue, long.MinValue, long.MaxValue)]
+    [InlineData(long.MinValue, long.MaxValue, long.MaxValue - 1L)]
+    public void ModInteger_CoversAllQuadrantsAnd64BitBoundaries(long left, long right, long expected)
+    {
+        Assert.Equal(expected, TrulicMath.ModInteger(left, right));
+    }
+
+    [Theory]
+    // All four sign quadrants: sign of left (C# % semantics)
+    [InlineData(7L, 3L, 1L)]
+    [InlineData(-7L, 3L, -1L)]
+    [InlineData(7L, -3L, 1L)]
+    [InlineData(-7L, -3L, -1L)]
+    // Exact multiples and zero dividend
+    [InlineData(0L, 3L, 0L)]
+    [InlineData(0L, -3L, 0L)]
+    [InlineData(-6L, 3L, 0L)]
+    [InlineData(-6L, -3L, 0L)]
+    // Extreme 64-bit boundaries, including totalized (long.MinValue, -1)
+    [InlineData(long.MinValue, -1L, 0L)]
+    [InlineData(long.MinValue, 1L, 0L)]
+    [InlineData(long.MinValue, 2L, 0L)]
+    [InlineData(long.MinValue, -2L, 0L)]
+    [InlineData(long.MinValue, 3L, -2L)]
+    [InlineData(long.MinValue, -3L, -2L)]
+    [InlineData(-1L, long.MinValue, -1L)]
+    [InlineData(long.MinValue, long.MinValue, 0L)]
+    [InlineData(long.MaxValue, long.MinValue, long.MaxValue)]
+    [InlineData(long.MinValue, long.MaxValue, -1L)]
+    public void RemInteger_CoversAllQuadrantsAnd64BitBoundaries(long left, long right, long expected)
+    {
+        Assert.Equal(expected, TrulicMath.RemInteger(left, right));
+    }
+
+    [Fact]
+    public void ModAndRemInteger_ZeroDivisor_ThrowsDivideByZeroException()
+    {
+        Assert.Throws<DivideByZeroException>(() => TrulicMath.ModInteger(7L, 0L));
+        Assert.Throws<DivideByZeroException>(() => TrulicMath.RemInteger(7L, 0L));
+    }
 }

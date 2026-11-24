@@ -113,6 +113,12 @@ the four-state verification model. This ADR records the native re-derivation.
 > shared-fault rule above can establish equality despite a common overflow.
 > The catalog still omits these syntactic no-ops.
 
+> **Amendment 2026-11-24 (#1484).** `ArgumentTransposition` also transposes the
+> receiver and divisor of integer `.mod` and `.rem` (`a.mod(b) -> b.mod(a)`,
+> `a.rem(b) -> b.rem(a)`). When the original receiver is unguarded, `TRULIC2053`
+> classifies the transposed mutant as `DistinguishedByAnalysis`; when both
+> operands are provably nonzero, the mutant measures the specification rows.
+
 > **Amendment 2026-11-11 (#1051).** The catalog removes one operand from each
 > Boolean connective in a `check`. A check with no connective becomes `true`.
 > The edit applies only to check conditions, because a body connective is an

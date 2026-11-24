@@ -677,6 +677,61 @@ public class EmittedCodeExecutionTests
     }
 
     [Fact]
+    public void EmittedIntegerModuloAndRemainder_ExecuteAcrossAllQuadrantsAndBoundaries()
+    {
+        var assembly = LoadAssembly("""
+            module Test.IntModRem
+
+            error MathError { Zero }
+
+            pure ModOp(a: Integer, b: Integer): Integer
+              rejects MathError
+              check b != 0 rejects MathError.Zero
+              verify "quadrants" {
+                (7, 3) == 1
+                (-7, 3) == 2
+                (7, -3) == 1
+                (-7, -3) == 2
+                (7, 0) rejects MathError.Zero
+              }
+            { return a.mod(b); }
+
+            pure RemOp(a: Integer, b: Integer): Integer
+              rejects MathError
+              check b != 0 rejects MathError.Zero
+              verify "quadrants" {
+                (7, 3) == 1
+                (-7, 3) == -1
+                (7, -3) == 1
+                (-7, -3) == -1
+                (7, 0) rejects MathError.Zero
+              }
+            { return a.rem(b); }
+            """);
+        var type = assembly.GetType("Test.IntModRem.IntModRemFunctions")!;
+        var mod = type.GetMethod("ModOp")!;
+        var rem = type.GetMethod("RemOp")!;
+
+        object Unwrap(object? result) => result!.GetType().GetProperty("Value")!.GetValue(result)!;
+
+        Assert.Equal(1L, Unwrap(mod.Invoke(null, [7L, 3L])));
+        Assert.Equal(2L, Unwrap(mod.Invoke(null, [-7L, 3L])));
+        Assert.Equal(1L, Unwrap(mod.Invoke(null, [7L, -3L])));
+        Assert.Equal(2L, Unwrap(mod.Invoke(null, [-7L, -3L])));
+        Assert.Equal(0L, Unwrap(mod.Invoke(null, [long.MinValue, -1L])));
+        Assert.Equal(0L, Unwrap(mod.Invoke(null, [long.MinValue, 2L])));
+        Assert.Equal(long.MaxValue, Unwrap(mod.Invoke(null, [-1L, long.MinValue])));
+
+        Assert.Equal(1L, Unwrap(rem.Invoke(null, [7L, 3L])));
+        Assert.Equal(-1L, Unwrap(rem.Invoke(null, [-7L, 3L])));
+        Assert.Equal(1L, Unwrap(rem.Invoke(null, [7L, -3L])));
+        Assert.Equal(-1L, Unwrap(rem.Invoke(null, [-7L, -3L])));
+        Assert.Equal(0L, Unwrap(rem.Invoke(null, [long.MinValue, -1L])));
+        Assert.Equal(0L, Unwrap(rem.Invoke(null, [long.MinValue, 2L])));
+        Assert.Equal(-1L, Unwrap(rem.Invoke(null, [-1L, long.MinValue])));
+    }
+
+    [Fact]
     public void EmittedFunction_ExecutesAndReturnsExpectedResult()
     {
         var module = TrulicParser.Parse("""
@@ -1993,6 +2048,147 @@ public class EmittedCodeExecutionTests
         // breaking, and it is invisible to a compile-only test.
         Assert.Equal(false, safe.Invoke(null, new object[] { 4.0m, 0.0m }));
         Assert.Equal(true, safeOr.Invoke(null, new object[] { 4.0m, 0.0m }));
+    }
+
+    [Fact]
+    public void EmittedAliasOverShapeDeclaringValueField_CompilesAndExecutesModCalls()
+    {
+        var assembly = LoadAssembly("""
+            module Test.AliasDeclaredValueEmit
+
+            error BoxError { Bad }
+
+            shape Payload { Amount: Integer }
+            shape Box { Value: Integer, Amount: Integer }
+            type Quantity: Box
+
+            shape OuterSingleHop {
+              Q: Quantity
+              check Q.Value.mod(3) == 0 && Q.Amount.mod(2) == 1 rejects BoxError.Bad
+            }
+
+            shape DeepBox { Value: Payload, Amount: Integer }
+            type DeepOnce: DeepBox
+            type DeepTwice: DeepOnce
+
+            shape OuterTwoHop {
+              Q: DeepTwice
+              check Q.Value.Amount.mod(3) == 0 && Q.Amount == 1 rejects BoxError.Bad
+            }
+
+            pure CheckSingleHop(v: Integer, a: Integer): Boolean
+              rejects BoxError
+              verify "aligned passes" {
+                (6, 5) == true
+                (5, 5) rejects BoxError.Bad
+              }
+            {
+              let box = OuterSingleHop { Q: Quantity(Box { Value: v, Amount: a }) };
+              return box.Q.Value.mod(3) == 0;
+            }
+            """);
+
+        Assert.NotNull(assembly.GetType("Test.AliasDeclaredValueEmit.OuterSingleHop"));
+        Assert.NotNull(assembly.GetType("Test.AliasDeclaredValueEmit.OuterTwoHop"));
+        var fn = assembly.GetType("Test.AliasDeclaredValueEmit.AliasDeclaredValueEmitFunctions")!
+            .GetMethod("CheckSingleHop", BindingFlags.Public | BindingFlags.Static)!;
+        var ok = fn.Invoke(null, [6L, 5L])!;
+        Assert.Equal(true, ok.GetType().GetProperty("IsOk")!.GetValue(ok));
+        Assert.Equal(true, ok.GetType().GetProperty("Value")!.GetValue(ok));
+        var badValue = fn.Invoke(null, [5L, 5L])!;
+        Assert.Equal(false, badValue.GetType().GetProperty("IsOk")!.GetValue(badValue));
+        var badAmount = fn.Invoke(null, [6L, 4L])!;
+        Assert.Equal(false, badAmount.GetType().GetProperty("IsOk")!.GetValue(badAmount));
+    }
+
+    [Fact]
+    public void EmittedQualifiedBuiltInPrefixSegments_EmitAndRunForModCalls()
+    {
+        var assembly = LoadAssembly("""
+            module Test.QualifiedPrefixMod
+
+            error E { Bad }
+
+            type Tag: String
+            type Items1: List<Integer>
+            type Items2: Items1
+
+            shape OddName {
+              Name: String
+              check Name.Length.mod(2) == 1 rejects E.Bad
+            }
+
+            shape EvenTag {
+              Name: Tag
+              check Name.Length.mod(2) == 0 rejects E.Bad
+            }
+
+            shape Inner {
+              Items: Items2
+            }
+
+            shape OuterItems {
+              Inner: Inner
+              check Inner.Items.Length.mod(2) == 0 rejects E.Bad
+            }
+
+            pure MakeOddName(s: String): Boolean
+              rejects E
+              verify "bmp and non-bmp" {
+                ("a") == true
+                ("ab") rejects E.Bad
+              }
+            {
+              let x = OddName { Name: s };
+              return x.Name.Length.mod(2) == 1;
+            }
+
+            pure MakeEvenTag(s: String): Boolean
+              rejects E
+              verify "even tag" {
+                ("ab") == true
+                ("a") rejects E.Bad
+              }
+            {
+              let x = EvenTag { Name: Tag(s) };
+              return x.Name.Length.mod(2) == 0;
+            }
+
+            pure MakeOuterItems(xs: List<Integer>): Boolean
+              rejects E
+              verify "even list" {
+                ([1, 2]) == true
+                ([1]) rejects E.Bad
+              }
+            {
+              let x = OuterItems { Inner: Inner { Items: Items2(Items1(xs)) } };
+              return x.Inner.Items.Length.mod(2) == 0;
+            }
+            """);
+
+        var functions = assembly.GetType("Test.QualifiedPrefixMod.QualifiedPrefixModFunctions")!;
+
+        // Non-BMP emoji is 1 Unicode scalar (code point), NOT 2 UTF-16 code units.
+        var makeOddName = functions.GetMethod("MakeOddName", BindingFlags.Public | BindingFlags.Static)!;
+        var emoji = makeOddName.Invoke(null, ["😀"])!;
+        Assert.Equal(true, emoji.GetType().GetProperty("IsOk")!.GetValue(emoji));
+        Assert.Equal(true, emoji.GetType().GetProperty("Value")!.GetValue(emoji));
+        var twoAscii = makeOddName.Invoke(null, ["ab"])!;
+        Assert.Equal(false, twoAscii.GetType().GetProperty("IsOk")!.GetValue(twoAscii));
+
+        var makeEvenTag = functions.GetMethod("MakeEvenTag", BindingFlags.Public | BindingFlags.Static)!;
+        var evenTagOk = makeEvenTag.Invoke(null, ["ab"])!;
+        Assert.Equal(true, evenTagOk.GetType().GetProperty("IsOk")!.GetValue(evenTagOk));
+        Assert.Equal(true, evenTagOk.GetType().GetProperty("Value")!.GetValue(evenTagOk));
+        var evenTagEmoji = makeEvenTag.Invoke(null, ["😀"])!;
+        Assert.Equal(false, evenTagEmoji.GetType().GetProperty("IsOk")!.GetValue(evenTagEmoji));
+
+        var makeOuterItems = functions.GetMethod("MakeOuterItems", BindingFlags.Public | BindingFlags.Static)!;
+        var itemsOk = makeOuterItems.Invoke(null, [Trulic.Runtime.TrulicList.Of(1L, 2L)])!;
+        Assert.Equal(true, itemsOk.GetType().GetProperty("IsOk")!.GetValue(itemsOk));
+        Assert.Equal(true, itemsOk.GetType().GetProperty("Value")!.GetValue(itemsOk));
+        var itemsOdd = makeOuterItems.Invoke(null, [Trulic.Runtime.TrulicList.Of(1L)])!;
+        Assert.Equal(false, itemsOdd.GetType().GetProperty("IsOk")!.GetValue(itemsOdd));
     }
 
     private static MethodInfo LoadFunction(string source, string functionsTypeName, string methodName)

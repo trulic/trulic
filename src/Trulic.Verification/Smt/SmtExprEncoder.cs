@@ -905,16 +905,67 @@ internal sealed class SmtExprEncoder
         }
     }
 
-    private static AstNode? ConversionReceiver(CallExpr call)
+    private static bool IsConversionCall(CallExpr call) =>
+        call.Arguments.Count == 0
+        && CalleeNameOf(call) is ("toDecimalExact" or "toIntegerExact")
+        && HasMemberCallReceiver(call);
+
+    private static string? RemainderCallName(CallExpr call) =>
+        call.Arguments.Count == 1
+        && CalleeNameOf(call) is ("mod" or "rem") and var name
+        && HasMemberCallReceiver(call)
+            ? name
+            : null;
+
+    private static bool HasMemberCallReceiver(CallExpr call) => call.Target is
+        MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: >= 2 };
+
+    private Expr EncodeMemberCallReceiver(CallExpr call, IReadOnlyDictionary<string, Expr> env) => call.Target switch
     {
-        if (call.Arguments.Count != 0 || CalleeNameOf(call) is not ("toDecimalExact" or "toIntegerExact")) return null;
-        return call.Target switch
+        MemberAccessExpr member => Encode(member.Object, env),
+        QualifiedIdentifierExpr { Parts.Count: >= 2 } path => EncodeQualifiedProjection(path, env, path.Parts.Count - 1),
+        _ => throw new EncoderUnknownException($"call target `{call.Target.GetType().Name}` has no receiver"),
+    };
+
+    private ArithExpr EncodeRemainder(string name, CallExpr call, IReadOnlyDictionary<string, Expr> env)
+    {
+        var dividend = EncodeMemberCallReceiver(call, env);
+        var divisor = Encode(call.Arguments[0], env);
+        if (dividend is not IntExpr intDividend || divisor is not IntExpr intDivisor)
+            throw new EncoderUnknownException($"call to `{name}` is not encoded by the SMT expression encoder");
+        if (intDivisor.Simplify() is not IntNum constantDivisor)
+            throw new EncoderRefusalException(
+                $"call to `{name}` with a non-constant divisor is not encoded by the SMT expression encoder",
+                VerificationFailureReason.RefusedOperator);
+
+        if (constantDivisor.BigInteger.IsZero)
         {
-            MemberAccessExpr member => member.Object,
-            QualifiedIdentifierExpr { Parts.Count: 2 } path => new IdentifierExpr(path.Parts[0], path.Location),
-            QualifiedIdentifierExpr path when path.Parts.Count > 2 => new QualifiedIdentifierExpr([.. path.Parts.Take(path.Parts.Count - 1)], path.Location),
-            _ => null,
-        };
+            var nonzero = _ctx.MkNot(_ctx.MkEq(intDivisor, _ctx.MkInt(0)));
+            _overflowObligations.Add(new OverflowObligation(intDivisor, new RuntimeRange(0, 0, "divisor"),
+                CurrentPathGuard(), Condition: nonzero, Kind: DefectKind.DivisionByZero, CheckRange: false));
+        }
+
+        var euclidean = _ctx.MkMod(intDividend, constantDivisor);
+        ArithExpr result;
+        if (name == "mod")
+        {
+            result = euclidean;
+        }
+        else
+        {
+            // Z3's MkRem follows the divisor's sign; Trulic `.rem` is C# truncated
+            // remainder (sign of dividend), derived here in LIA from Euclidean mod.
+            var absDivisor = _ctx.MkInt(System.Numerics.BigInteger.Abs(constantDivisor.BigInteger)
+                .ToString(CultureInfo.InvariantCulture));
+            result = (ArithExpr)_ctx.MkITE(
+                _ctx.MkOr(_ctx.MkGe(intDividend, _ctx.MkInt(0)), _ctx.MkEq(euclidean, _ctx.MkInt(0))),
+                euclidean,
+                _ctx.MkSub(euclidean, absDivisor));
+        }
+
+        SeedIntWidth(result, IntWidth.Bits64);
+        SeedBaseType(result, "Integer");
+        return result;
     }
 
     private Expr EncodeTerm(AstNode node, IReadOnlyDictionary<string, Expr> env, string? expectedBaseType)
@@ -930,9 +981,9 @@ internal sealed class SmtExprEncoder
         }
         switch (node)
         {
-            case CallExpr conversion when ConversionReceiver(conversion) is { } receiver:
+            case CallExpr conversion when IsConversionCall(conversion):
             {
-                var operand = ToArith(Encode(receiver, env));
+                var operand = ToArith(EncodeMemberCallReceiver(conversion, env));
                 var real = operand is IntExpr integer ? _ctx.MkInt2Real(integer) : (RealExpr)operand;
                 var decimalTarget = CalleeNameOf(conversion) == "toDecimalExact";
                 var range = decimalTarget ? DecimalRange : RangeFor(IntWidth.Bits64);
@@ -943,6 +994,8 @@ internal sealed class SmtExprEncoder
                 SeedBaseType(result, decimalTarget ? "Decimal" : "Integer");
                 return result;
             }
+            case CallExpr remainder when RemainderCallName(remainder) is { } remainderName:
+                return EncodeRemainder(remainderName, remainder, env);
             case LiteralExpr lit:
                 return EncodeLiteral(lit, expectedBaseType
                     ?? TableBase?.Invoke(lit));
@@ -1699,8 +1752,9 @@ internal sealed class SmtExprEncoder
         + "other, and this tier encodes no common sort for the two";
 
     private Expr EncodeQualifiedProjection(
-        QualifiedIdentifierExpr qualified, IReadOnlyDictionary<string, Expr> env)
+        QualifiedIdentifierExpr qualified, IReadOnlyDictionary<string, Expr> env, int? partCount = null)
     {
+        var count = partCount ?? qualified.Parts.Count;
         // A dotted name such as `order.Rate` or `outer.Inner.Rate` is a member
         // projection only when its head is a bound value (a field / parameter /
         // forall binding). The atom parser folds a bare `head.member` chain into
@@ -1715,13 +1769,14 @@ internal sealed class SmtExprEncoder
         // honest instead of inventing a value for it.
         // A case the binder reads as one is the case, though its head also
         // names a bound value: `Phase.Open` beside a field `Phase: Phase`.
-        if (!env.TryGetValue(qualified.Parts[0], out var current) || ReadsVariant?.Invoke(qualified) == true)
+        if (!env.TryGetValue(qualified.Parts[0], out var current)
+            || (count == qualified.Parts.Count && ReadsVariant?.Invoke(qualified) == true))
         {
-            if (TryEncodeVariantValue(qualified) is { } variantValue) return variantValue;
+            if (count == qualified.Parts.Count && TryEncodeVariantValue(qualified) is { } variantValue) return variantValue;
             throw new EncoderUnknownException(
-                $"qualified name `{string.Join(".", qualified.Parts)}` is not a bound value projection");
+                $"qualified name `{string.Join(".", qualified.Parts.Take(count))}` is not a bound value projection");
         }
-        for (int i = 1; i < qualified.Parts.Count; i++)
+        for (int i = 1; i < count; i++)
         {
             if (ReadsAliasValue?.Invoke(qualified, i) == true)
                 continue;

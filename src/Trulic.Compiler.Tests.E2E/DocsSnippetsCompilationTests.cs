@@ -137,6 +137,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.OptionGuard",
         "docs/language-reference.md#Docs.OptionOrder",
         "docs/language-reference.md#Docs.OptionPayload",
+        "docs/language-reference.md#Docs.PackModulo",
         "docs/language-reference.md#Docs.Propagation",
         "docs/language-reference.md#Docs.ReadModel",
         "docs/language-reference.md#Docs.RejectsRows",
@@ -396,6 +397,7 @@ public class DocsSnippetsCompilationTests
         ("docs/language-reference.md#Docs.OptionGuard", 2),
         ("docs/language-reference.md#Docs.OptionOrder", 3),
         ("docs/language-reference.md#Docs.OptionPayload", 1),
+        ("docs/language-reference.md#Docs.PackModulo", 3),
         // §7.4 (#1374): a caller emits its callee's events in order.
         ("docs/language-reference.md#Docs.Propagation", 2),
         ("docs/language-reference.md#Docs.ReadModel", 2),
@@ -598,8 +600,8 @@ public class DocsSnippetsCompilationTests
         // with §6.8's alias example: `WeightKg` adds `vc.check.WeightKg`.
         // 19 -> 20 with §7.2's example (#1374): `AddItem`'s rejection adds
         // `vc.reject.AddItem.TooManyItems`.
-        Assert.Equal(19, claims.Count(x => x.Result.State == VerificationState.Verified));
-        Assert.Equal(20, claims.Count);
+        Assert.Equal(20, claims.Count(x => x.Result.State == VerificationState.Verified));
+        Assert.Equal(21, claims.Count);
     }
 
     [Fact]

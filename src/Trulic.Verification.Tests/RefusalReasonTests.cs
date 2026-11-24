@@ -424,7 +424,7 @@ public class RefusalReasonTests : IDisposable
                 // built case's or record's field value of a form this tier does
                 // not encode (#744, recheck R5); 18 -> 19: a capability-bearing
                 // row is refused before any supplied input disappears (#748).
-                ("RefusedOperator", 17),
+                ("RefusedOperator", 18),
             },
             byReason.OrderBy(kv => kv.Key, StringComparer.Ordinal)
                 .Select(kv => (kv.Key, kv.Value))

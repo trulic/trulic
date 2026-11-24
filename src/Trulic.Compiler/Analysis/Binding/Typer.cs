@@ -2791,9 +2791,13 @@ internal sealed partial class Typer
             for (var count = path.Parts.Count - 1; count >= 2; count--)
             {
                 var prefix = new QualifiedIdentifierExpr([.. path.Parts.Take(count)], path.Location);
-                if (typer.ResolvePath(prefix.Parts, env, _current) is Symbol.Member member
-                    && SymbolType(member, prefix) is { } type)
-                    _typed.RecordPathPrefix(path.Location, count, type);
+                if (typer.ResolvePath(prefix.Parts, env, _current) is Symbol.Member member)
+                {
+                    if (count == 2 && member.Owner is { } headType)
+                        _typed.RecordPathPrefix(path.Location, 1, headType);
+                    if (SymbolType(member, prefix) is { } type)
+                        _typed.RecordPathPrefix(path.Location, count, type);
+                }
             }
         }
 
@@ -3235,9 +3239,12 @@ internal sealed partial class Typer
                     if (typer.ResolveCallee(target, env, _current, expected) is { } symbol)
                     {
                         _typed.RecordSymbol(target, symbol);
-                        if (target is QualifiedIdentifierExpr path && symbol is Symbol.Member
-                            && env.TryGetValue(path.Parts[0], out var head))
-                            _typed.RecordPathHead(path, head);
+                        if (target is QualifiedIdentifierExpr path && symbol is Symbol.Member)
+                        {
+                            PathPrefixes(path, env);
+                            if (env.TryGetValue(path.Parts[0], out var head))
+                                _typed.RecordPathHead(path, head);
+                        }
                     }
                     else
                         Hole(target, typer._rejectionTargets.Contains(target)

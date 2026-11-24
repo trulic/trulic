@@ -232,11 +232,11 @@ public sealed class IntrinsicCallAnalyzerTests
         Assert.Equal(
             [
                 "TRULIC2122|12:11|'Keys' is not a member of 'String'. 'String' carries Length, Reverse, Trim, all, any, contains and 18 more (the reference lists them).",
-                "TRULIC2122|13:11|'Keys' is not a member of 'Integer'. 'Integer' carries toDecimalExact, toIntegerExact.",
+                "TRULIC2122|13:11|'Keys' is not a member of 'Integer'. 'Integer' carries mod, rem, toDecimalExact, toIntegerExact.",
                 "TRULIC2122|14:11|'Keys' is not a member of 'Option'. 'Option' carries no intrinsic member; every value carries 'Text'.",
                 "TRULIC2122|15:11|'Keys' is not a member of 'Boolean'. 'Boolean' carries no intrinsic member; every value carries 'Text'.",
                 "TRULIC2122|16:11|'Keys' is not a member of 'Date'. 'Date' carries Day, DayOfWeek, DayOfYear, DaysInMonth, EndOfMonth, Month and 6 more (the reference lists them).",
-                "TRULIC2122|17:25|'Length' is not a member of 'Integer'. 'Integer' carries toDecimalExact, toIntegerExact.",
+                "TRULIC2122|17:25|'Length' is not a member of 'Integer'. 'Integer' carries mod, rem, toDecimalExact, toIntegerExact.",
             ],
             errors);
     }
@@ -456,7 +456,7 @@ public sealed class IntrinsicCallAnalyzerTests
                 // member, so the fault is TRULIC2122 alone (#1133).
                 Assert.Equal("TRULIC2122", receiver.Code);
                 Assert.Equal(
-                    "'startsWith' is not a member of 'Integer'. 'Integer' carries toDecimalExact, toIntegerExact.",
+                    "'startsWith' is not a member of 'Integer'. 'Integer' carries mod, rem, toDecimalExact, toIntegerExact.",
                     receiver.Message);
                 Assert.Equal(new Ast.SourceLocation(6, 11), receiver.Location);
                 Assert.Equal(1, receiver.Length);
@@ -518,7 +518,7 @@ public sealed class IntrinsicCallAnalyzerTests
             {
                 Assert.Equal("TRULIC2122", diagnostic.Code);
                 Assert.Equal(
-                    "'startsWith' is not a member of 'Integer'. 'Integer' carries toDecimalExact, toIntegerExact.",
+                    "'startsWith' is not a member of 'Integer'. 'Integer' carries mod, rem, toDecimalExact, toIntegerExact.",
                     diagnostic.Message);
                 Assert.Equal(6, diagnostic.Location.Line);
                 Assert.Equal(10, diagnostic.Location.Column);
@@ -589,7 +589,7 @@ public sealed class IntrinsicCallAnalyzerTests
             {
                 Assert.Equal("TRULIC2122", diagnostic.Code);
                 Assert.Equal(
-                    "'Trim' is not a member of 'Integer'. 'Integer' carries toDecimalExact, toIntegerExact.",
+                    "'Trim' is not a member of 'Integer'. 'Integer' carries mod, rem, toDecimalExact, toIntegerExact. Did you mean 'rem'?",
                     diagnostic.Message);
                 Assert.Equal(36, diagnostic.Location.Line);
                 Assert.Equal(10, diagnostic.Location.Column);
@@ -973,7 +973,7 @@ public sealed class IntrinsicCallAnalyzerTests
                 // The receiver rule owns a kind that does not carry the
                 // member, so the fault is TRULIC2122 alone (#1133).
                 Assert.Equal("TRULIC2122", indexed.Code);
-                Assert.Equal("'Last' is not a member of 'Integer'. 'Integer' carries toDecimalExact, toIntegerExact.", indexed.Message);
+                Assert.Equal("'Last' is not a member of 'Integer'. 'Integer' carries mod, rem, toDecimalExact, toIntegerExact.", indexed.Message);
                 Assert.Equal(new Ast.SourceLocation(6, 10), indexed.Location);
                 Assert.Equal(1, indexed.Length);
             });

@@ -768,4 +768,68 @@ public class MutationCatalogV2Tests
         Assert.Equal(["Pending when days > 30 -> Pending"], Edits(variants, MutationOp.GuardDeletion));
         Assert.Empty(Errors(variants.Single(v => v.Op == MutationOp.GuardDeletion)));
     }
+
+    // ---- Integer modulo and remainder mutations (#1484) -------------------------
+
+    [Fact]
+    public void ModAndRem_SwapWithEachOtherAndTransposeOperands_NeverSwapToDivision()
+    {
+        var variants = Generate("""
+            module Probe.ModRemMutation
+
+            error MathError { Zero }
+
+            pure PairOps(a: Integer, b: Integer): Integer
+              rejects MathError
+              check a != 0 rejects MathError.Zero
+              check b != 0 rejects MathError.Zero
+              verify "pair" {
+                (7, 3) == 2
+                (-7, 3) == 1
+                (0, 3) rejects MathError.Zero
+                (7, 0) rejects MathError.Zero
+              }
+            {
+              return a.mod(b) + a.rem(b) + a.mod(a);
+            }
+            """);
+
+        Assert.Equal(
+            ["a.mod(b) -> a.rem(b)", "a.rem(b) -> a.mod(b)", "a.mod(a) -> a.rem(a)"],
+            Edits(variants, MutationOp.IntrinsicCallReplacement));
+        Assert.Equal(
+            ["a.mod(b) -> b.mod(a)", "a.rem(b) -> b.rem(a)"],
+            Edits(variants, MutationOp.ArgumentTransposition));
+        Assert.DoesNotContain(variants, v => v.Replacement.Contains('/', StringComparison.Ordinal));
+        Assert.All(
+            variants.Where(v => v.Op is MutationOp.IntrinsicCallReplacement or MutationOp.ArgumentTransposition),
+            v => Assert.Empty(Errors(v)));
+    }
+
+    [Fact]
+    public void RemainderTransposition_ParenthesizesCompoundDivisorReceiver()
+    {
+        var variants = Generate("""
+            module Test.RemTransposeParens
+
+            error MathError { Zero }
+
+            pure Ops(a: Integer, b: Integer): Integer
+              rejects MathError
+              check a != 0 rejects MathError.Zero
+              check b + 1 != 0 rejects MathError.Zero
+              verify "pair" {
+                (7, 2) == 2
+                (0, 2) rejects MathError.Zero
+                (7, -1) rejects MathError.Zero
+              }
+            {
+              return a.mod(-3) + a.mod(b + 1);
+            }
+            """);
+
+        Assert.Equal(
+            ["a.mod(-3) -> (-3).mod(a)", "a.mod(b + 1) -> (b + 1).mod(a)"],
+            Edits(variants, MutationOp.ArgumentTransposition));
+    }
 }

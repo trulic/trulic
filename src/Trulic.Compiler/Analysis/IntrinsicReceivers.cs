@@ -135,6 +135,12 @@ public static class IntrinsicReceivers
         .Where(signature => signature.ReceiverKind == IntrinsicReceiverKind.Numeric)
         .Select(signature => signature.Name).Distinct(StringComparer.Ordinal).ToArray();
 
+    private static string[] ExactCallsFor(string receiver) => IntrinsicMemberCalls.All
+        .SelectMany(IntrinsicCallSignatures.Named)
+        .Where(signature => signature.ReceiverKind == IntrinsicReceiverKind.Exact
+                            && string.Equals(signature.ReceiverType, receiver, StringComparison.Ordinal))
+        .Select(signature => signature.Name).Distinct(StringComparer.Ordinal).ToArray();
+
     private static readonly (string Receiver, string[] Members)[] Owned =
     [
         ("String", ["Length", "split", "startsWith", "endsWith", "slice", "toLower", "toUpper",
@@ -155,7 +161,8 @@ public static class IntrinsicReceivers
         ("Time", ["add"]),
         ("Duration", ["add"]),
         .. SymbolTable.BuiltInTypeNames.Where(ConversionLattice.IsNumeric)
-            .OrderBy(name => name, StringComparer.Ordinal).Select(name => (name, NumericCalls)),
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .Select(name => (name, (string[])[.. NumericCalls, .. ExactCallsFor(name)])),
     ];
 
     private static readonly Dictionary<string, HashSet<string>> OwnedByReceiver =
@@ -202,6 +209,8 @@ public static class IntrinsicReceivers
         {
             ["toDecimalExact"] = [new(0, "()")],
             ["toIntegerExact"] = [new(0, "()")],
+            ["mod"] = [new(1, "(1)")],
+            ["rem"] = [new(1, "(1)")],
             ["add"] = [new(1, "(1)"), new(1, "(dur)")],
             ["contains"] = [new(1, "(1)"), new(1, "(\"a\")")],
             ["containsKey"] = [new(1, "(\"a\")")],
