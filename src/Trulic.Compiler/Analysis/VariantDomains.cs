@@ -362,9 +362,9 @@ internal sealed class ImportBindings
     /// a function of the module it names, into the importing module: the
     /// import's list admits it and another module may call it (#1247). Every
     /// index and resolver of a call reads this, so another module's private
-    /// function is no callee, and its name yields to whatever else the module
-    /// reaches: a public function, an alias's conversion, a case, an intrinsic
-    /// member.
+    /// function is no callee, and its name yields to another imported
+    /// module's public function, alias conversion or case, and to an
+    /// intrinsic member.
     /// </summary>
     internal static bool Brings(ImportDecl import, FunctionDecl function) =>
         Admits(import, function) && function.Visibility.IsImportable();

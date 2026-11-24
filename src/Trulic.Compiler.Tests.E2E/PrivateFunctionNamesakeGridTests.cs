@@ -117,9 +117,8 @@ public sealed class PrivateFunctionNamesakeGridTests
 
     /// <summary>
     /// Every legal cell, compiled together and run. Each row's state is
-    /// pinned: the rows that read <c>B</c>'s <c>F</c> verify, and the row that
-    /// reads the private one's answer fails, so a row cannot pass whatever
-    /// arrives. <c>A</c>'s own rows run too: its public function reaches its
+    /// pinned: the rows that read <c>B</c>'s <c>F</c> verify, and a row that
+    /// expects another answer fails, so a row cannot pass whatever arrives. <c>A</c>'s own rows run too: its public function reaches its
     /// private <c>F</c>.
     /// </summary>
     [Fact]
