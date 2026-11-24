@@ -233,7 +233,7 @@ public static partial class ExpressionEmitter
         && RejectionForms.Resolve(head) is { Owner: not null } form
         && RejectionHeads.JudgeUnclosed(form, scope)
             is { Verdict: HeadVerdict.Resolved, Kind: { Group.IsAliasRejection: true } kind }
-            ? $"{OwnerTypeName(kind.Group, null)}.{CommonEmitter.EscapeCSharpIdentifier(kind.Variant.Name)}"
+            ? OwnedValue(kind)
             : null;
 
     /// <summary>The C# types of the rejections a landing at

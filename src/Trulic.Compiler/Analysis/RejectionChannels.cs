@@ -215,20 +215,13 @@ internal static class AliasRejectionKinds
     /// </summary>
     public static RejectionKind? KindOf(
         CheckClause check, string declaringModule, TypeAliasDecl alias, RejectionScope ownerScope) =>
-        KindOf(check, declaringModule, alias.Name, alias.Checks, ownerScope);
+        KindOf(check.RejectsExpr, declaringModule, alias.Name, alias.Checks, ownerScope);
 
     /// <summary>The rejection a check of a checked type (an alias, a shape or
     /// an entity) names, as for an alias.</summary>
     public static RejectionKind? KindOf(
         CheckClause check, string declaringModule, CheckedType type, RejectionScope ownerScope) =>
-        KindOf(check, declaringModule, type.Name, type.Checks, ownerScope);
-
-    /// <summary>The rejection a check of <paramref name="owner"/> (an alias,
-    /// a shape or an entity) names, as for an alias.</summary>
-    public static RejectionKind? KindOf(
-        CheckClause check, string declaringModule, string owner, IReadOnlyList<CheckClause> checks,
-        RejectionScope ownerScope) =>
-        KindOf(check.RejectsExpr, declaringModule, owner, checks, ownerScope);
+        KindOf(check.RejectsExpr, declaringModule, type.Name, type.Checks, ownerScope);
 
     /// <summary>The rejection <paramref name="head"/> names in a check or a
     /// verify row of <paramref name="owner"/>: a bare name its own inline
