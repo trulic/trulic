@@ -25,7 +25,7 @@ internal static class TrulicExpressionFormatter
         UnaryExpr un => FormatUnary(un),
         RoundedExpr rounded => FormatRounded(rounded),
         CallExpr call => FormatCall(call),
-        MemberAccessExpr ma => $"{Format(ma.Object)}.{ma.MemberName}",
+        MemberAccessExpr ma => $"{FormatMemberObject(ma.Object)}.{ma.MemberName}",
         IndexExpr idx => $"{Format(idx.Collection)}[{Format(idx.Index)}]",
         WithExpr with => FormatWith(with),
         ConstructExpr ctor => FormatConstruct(ctor),
@@ -50,6 +50,12 @@ internal static class TrulicExpressionFormatter
             : $"{string.Join(".", fa.Path)}: {Format(fa.Value)}",
         IndexedFieldAssignment ifa => FormatIndexedFieldAssignment(ifa),
         _ => $"<{node.GetType().Name}>",
+    };
+
+    private static string FormatMemberObject(AstNode obj) => obj switch
+    {
+        BinaryExpr or UnaryExpr or RoundedExpr or WithExpr or LambdaExpr => $"({Format(obj)})",
+        _ => Format(obj),
     };
 
     /// <summary>

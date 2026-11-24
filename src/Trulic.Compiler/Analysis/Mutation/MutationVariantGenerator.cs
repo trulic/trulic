@@ -442,15 +442,40 @@ internal static class MutationVariantGenerator
                     UnwrapReceiver(other, otherBase.AliasHops), site.Node.Location),
             _ => null,
         };
-        if (replacement is null) return;
-        Emit(
-            ctx,
-            site.Node,
-            replacement,
-            MutationOp.IntrinsicCallReplacement,
-            targetFqn,
-            TrulicExpressionFormatter.Format(site.Node),
-            TrulicExpressionFormatter.Format(replacement));
+        if (replacement is not null)
+        {
+            Emit(
+                ctx,
+                site.Node,
+                replacement,
+                MutationOp.IntrinsicCallReplacement,
+                targetFqn,
+                TrulicExpressionFormatter.Format(site.Node),
+                TrulicExpressionFormatter.Format(replacement));
+        }
+
+        // Same-typed argument transposition for binary integer remainder intrinsics
+        // (`a.mod(b)` -> `b.mod(a)`, `a.rem(b)` -> `b.rem(a)`), never swapping to `/`.
+        if (signature.Name is "mod" or "rem"
+            && site.Node is CallExpr { Arguments: [var divisor] } remainderCall
+            && !string.Equals(
+                LogicHasher.NormalForm(member.Object), LogicHasher.NormalForm(divisor),
+                StringComparison.Ordinal))
+        {
+            var transposed = remainderCall with
+            {
+                Target = new MemberAccessExpr(divisor, member.MemberName, member.Location),
+                Arguments = [member.Object],
+            };
+            Emit(
+                ctx,
+                remainderCall,
+                transposed,
+                MutationOp.ArgumentTransposition,
+                targetFqn,
+                TrulicExpressionFormatter.Format(remainderCall),
+                TrulicExpressionFormatter.Format(transposed));
+        }
     }
 
     private static AstNode? RenameMember(AstNode node, string replacement) => node switch

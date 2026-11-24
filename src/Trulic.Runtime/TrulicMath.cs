@@ -40,6 +40,20 @@ public static class TrulicMath
     public static long SubtractInteger(long left, long right) => checked(left - right);
     public static long MultiplyInteger(long left, long right) => checked(left * right);
 
+    /// <summary>Euclidean modulo with result in [0, |right|); totalizes right == -1 to 0.</summary>
+    public static long ModInteger(long left, long right)
+    {
+        if (right == -1) return 0;
+        var remainder = left % right;
+        if (remainder < 0)
+            remainder = right > 0 ? remainder + right : remainder - right;
+        return remainder;
+    }
+
+    /// <summary>Truncated remainder (sign of left); totalizes right == -1 to 0.</summary>
+    public static long RemInteger(long left, long right) =>
+        right == -1 ? 0 : left % right;
+
     /// <summary>Selects a point on the 1/10^decimals grid without narrowing the result.</summary>
     public static Rational Round(Rational value, int decimals, TrulicRounding mode)
     {

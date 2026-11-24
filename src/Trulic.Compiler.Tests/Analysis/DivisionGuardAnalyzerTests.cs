@@ -2074,4 +2074,146 @@ public class DivisionGuardAnalyzerTests
         var rebuilt = func with { Body = body with { Statements = new AstNode[] { respelled } } };
         return module with { Declarations = new AstNode[] { rebuilt } };
     }
+
+    // ---- Integer `.mod` and `.rem` divisor guards (#1484) ----
+
+    [Theory]
+    [InlineData("mod")]
+    [InlineData("rem")]
+    public void RemainderCall_UnguardedDivisor_IsError(string op)
+    {
+        var diags = Analyze($$"""
+            module Test.RemDiv
+            pure Bucket(a: Integer, d: Integer): Integer
+            { return a.{{op}}(d); }
+            """);
+
+        var d = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, d.Code);
+        Assert.Contains("`d`", d.Message);
+    }
+
+    [Theory]
+    [InlineData("mod")]
+    [InlineData("rem")]
+    public void RemainderCall_ExpressionAndQualifiedReceiver_UnguardedDivisor_IsError(string op)
+    {
+        var diags = Analyze($$"""
+            module Test.RemDivShapes
+            shape Pair { X: Integer, Y: Integer }
+            pure Both(p: Pair, d: Integer): Integer
+            {
+              let a = (p.X + 1).{{op}}(d);
+              return p.Y.{{op}}(d);
+            }
+            """);
+
+        Assert.Equal(2, diags.Count);
+        Assert.All(diags, d => Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, d.Code));
+    }
+
+    [Theory]
+    [InlineData("mod")]
+    [InlineData("rem")]
+    public void RemainderCall_LiteralZero_IsError(string op)
+    {
+        var diags = Analyze($$"""
+            module Test.RemZero
+            pure Bad(a: Integer): Integer
+            { return a.{{op}}(0); }
+            """);
+
+        var d = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, d.Code);
+    }
+
+    [Theory]
+    [InlineData("mod")]
+    [InlineData("rem")]
+    public void RemainderCall_GuardedOrNonZeroLiteral_IsAccepted(string op)
+    {
+        Assert.Empty(Analyze($$"""
+            module Test.RemGuarded
+            error MathError { Zero }
+            type NonZero: Integer check value != 0 rejects MathError.Zero
+            pure Lit(a: Integer): Integer
+            { return a.{{op}}(-3); }
+            pure Checked(a: Integer, d: Integer): Integer
+              rejects MathError
+              check d != 0 rejects MathError.Zero
+            { return a.{{op}}(d); }
+            pure Aliased(a: Integer, d: NonZero): Integer
+            { return a.{{op}}(d); }
+            """));
+    }
+
+    [Theory]
+    [InlineData("mod")]
+    [InlineData("rem")]
+    public void RemainderCall_OnRefusedReceiverOrDivisor_DoesNotStackTrulic2053(string op)
+    {
+        static IReadOnlyList<Diagnostic> ErrorsOf(string source) =>
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+                .Where(d => d.Severity == DiagnosticSeverity.Error
+                    && d.Code != DiagnosticCodes.MissingHappyPathVerification)
+                .ToList();
+
+        var onDecimal = Assert.Single(ErrorsOf($$"""
+            module Test.RemBadDecimal
+            pure Bad(x: Decimal, d: Integer): Integer
+            { return x.{{op}}(d); }
+            """));
+        Assert.Equal(DiagnosticCodes.IntrinsicMemberReceiver, onDecimal.Code);
+
+        var onBytes = Assert.Single(ErrorsOf($$"""
+            module Test.RemBadBytes
+            pure Bad(x: Bytes, d: Integer): Integer
+            { return x.{{op}}(d); }
+            """));
+        Assert.Equal(DiagnosticCodes.BytesMemberReceiver, onBytes.Code);
+
+        var onShape = Assert.Single(ErrorsOf($$"""
+            module Test.RemBadShape
+            shape Box { Value: Integer }
+            pure Bad(x: Box, d: Integer): Integer
+            { return x.{{op}}(d); }
+            """));
+        Assert.Equal(DiagnosticCodes.IntrinsicCallTypeMismatch, onShape.Code);
+
+        var onStringDivisor = Assert.Single(ErrorsOf($$"""
+            module Test.RemBadStrDiv
+            pure Bad(a: Integer): Integer
+            { return a.{{op}}("a"); }
+            """));
+        Assert.Equal(DiagnosticCodes.IntrinsicArgumentType, onStringDivisor.Code);
+
+        var onDecimalDivisor = Assert.Single(ErrorsOf($$"""
+            module Test.RemBadDecDiv
+            pure Bad(a: Integer, d: Decimal): Integer
+            { return a.{{op}}(d); }
+            """));
+        Assert.Equal(DiagnosticCodes.IntrinsicArgumentType, onDecimalDivisor.Code);
+
+        var onBranchBoolDivisor = Assert.Single(ErrorsOf($$"""
+            module Test.RemBadBranchBool
+            pure Bad(a: Integer, b: Boolean): Integer
+            { return a.{{op}}(if (b) { true } else { 1 }); }
+            """));
+        Assert.Equal(DiagnosticCodes.IntrinsicArgumentType, onBranchBoolDivisor.Code);
+
+        var onBranchStringDivisor = Assert.Single(ErrorsOf($$"""
+            module Test.RemBadBranchStr
+            pure Bad(a: Integer, b: Boolean): Integer
+            { return a.{{op}}(if (b) { 1 } else { "a" }); }
+            """));
+        Assert.Equal(DiagnosticCodes.IntrinsicArgumentType, onBranchStringDivisor.Code);
+
+        // Positive control: a branching Integer divisor that may be zero still requires TRULIC2053.
+        var onBranchZeroDivisor = Assert.Single(ErrorsOf($$"""
+            module Test.RemBranchZero
+            pure Bad(a: Integer, b: Boolean): Integer
+            { return a.{{op}}(if (b) { 0 } else { 1 }); }
+            """));
+        Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, onBranchZeroDivisor.Code);
+    }
 }

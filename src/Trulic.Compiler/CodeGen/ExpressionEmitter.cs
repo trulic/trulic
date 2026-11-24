@@ -2609,7 +2609,11 @@ public static partial class ExpressionEmitter
             QualifiedIdentifierExpr intrinsicQualified
                 when IntrinsicOperationOf(intrinsicQualified) is { } operation
                      && IntrinsicReceiverOf(intrinsicQualified) is { } receiver
-                => EmitIntrinsicOperation(operation, intrinsicQualified, receiver, []),
+                => EmitIntrinsicOperation(
+                    operation, intrinsicQualified, receiver, [],
+                    emittedReceiver: intrinsicQualified.Parts.Count > 2
+                        ? EmitPath(intrinsicQualified, intrinsicQualified.Parts.Count - 1)
+                        : null),
             QualifiedIdentifierExpr qid when GenericUnionSpelling(qid, qid) is { } instance => $"{instance}.{qid.Parts[^1]}",
             QualifiedIdentifierExpr qid => EmitQualifiedIdentifier(qid),
             BinaryExpr bin => EmitBinary(bin),
@@ -3480,30 +3484,33 @@ public static partial class ExpressionEmitter
             return FormatTemporal(bytesShape, receiver);
         }
         var segment = path.Parts[index];
+        var ownerType = SourceTypeOf(path, index) ?? _typeAnalysis?.Typed.PathPrefixTypeOf(path.Location, index);
         // A segment read off a type (a case, an example, a static member) or
         // one the receiver declares is that member, whatever it is spelled:
         // `ScalarClass.Text` is a case, not the rendering of a type (#1249).
         if (staticMember
-            || SourceTypeOf(path, index) is { } owner && _typeAnalysis?.DeclaresMember(owner, segment) == true)
-            return DeclaredMember(UnwrapAliasOfADeclaration(SourceTypeOf(path, index), segment, receiver), segment, declared: true);
+            || ownerType is not null && _typeAnalysis?.DeclaresMember(ownerType, segment) == true)
+            return DeclaredMember(UnwrapAliasOfADeclaration(ownerType, segment, receiver), segment, declared: true);
         if (Analysis.IntrinsicMemberCalls.IsReserved(segment))
-            receiver = UnwrapMemberReceiver(path, index, receiver);
+            receiver = ownerType is not null && _typeAnalysis?.ResolveBaseType(ownerType) is { } resolved
+                ? UnwrapAlias(receiver, resolved.AliasHops)
+                : UnwrapMemberReceiver(path, index, receiver);
         return segment switch
         {
-            "Length" => EmitLength(receiver, SourceTypeOf(path, index)),
-            "Text" => EmitTextProjection(receiver, SourceTypeOf(path, index)),
+            "Length" => EmitLength(receiver, ownerType),
+            "Text" => EmitTextProjection(receiver, ownerType),
             _ when Analysis.IntrinsicMemberCalls.ZeroArgument(segment)
                 => TryEmitMemberIntrinsic($"{receiver}.{segment}", static () => "", [], default,
                        IntrinsicTypesOf(
                            path,
-                           SourceTypeOf(path, index) ?? _typeAnalysis?.Typed.PathPrefixTypeOf(path.Location, index),
+                           ownerType,
                            [],
                            index == path.Parts.Count - 1
                                ? _typeAnalysis?.Typed.TypeOf(path)
                                : _typeAnalysis?.Typed.PathPrefixTypeOf(path.Location, index + 1),
                            segment: true))
                    ?? $"{receiver}.{CommonEmitter.EscapeCSharpIdentifier(segment)}",
-            _ => DeclaredMember(UnwrapAliasOfADeclaration(SourceTypeOf(path, index), segment, receiver), segment),
+            _ => DeclaredMember(UnwrapAliasOfADeclaration(ownerType, segment, receiver), segment),
         };
     }
 
@@ -4488,6 +4495,8 @@ public static partial class ExpressionEmitter
         new(".Last", ".Last", MemberLoweringRoute.Option, MemberContractOwner.IntrinsicSignature),
         new(".toDecimalExact", ".ToDecimalExact", MemberLoweringRoute.Native, MemberContractOwner.IntrinsicSignature),
         new(".toIntegerExact", ".ToIntegerExact", MemberLoweringRoute.Native, MemberContractOwner.IntrinsicSignature),
+        new(".mod", ".ModInteger", MemberLoweringRoute.Native, MemberContractOwner.IntrinsicSignature),
+        new(".rem", ".RemInteger", MemberLoweringRoute.Native, MemberContractOwner.IntrinsicSignature),
         new(".toLower", "ToLower", MemberLoweringRoute.Case, MemberContractOwner.Other),
         new(".toUpper", "ToUpper", MemberLoweringRoute.Case, MemberContractOwner.Other),
         new(".split", null, MemberLoweringRoute.Split, MemberContractOwner.CollectionOperation),
@@ -4763,7 +4772,10 @@ public static partial class ExpressionEmitter
         if (IntrinsicOperationOf(call) is { } operation
             && IntrinsicReceiverOf(call.Target) is { } intrinsicReceiver)
         {
-            return EmitIntrinsicOperation(operation, call, intrinsicReceiver, call.Arguments, slots);
+            var emittedReceiver = call.Target is QualifiedIdentifierExpr { Parts.Count: > 2 } qualifiedReceiver
+                ? EmitPath(qualifiedReceiver, qualifiedReceiver.Parts.Count - 1)
+                : null;
+            return EmitIntrinsicOperation(operation, call, intrinsicReceiver, call.Arguments, slots, emittedReceiver);
         }
 
         // `at.in(zone)` — the one projection that takes a zone (#795,
@@ -4955,12 +4967,13 @@ public static partial class ExpressionEmitter
         AstNode site,
         AstNode receiver,
         IReadOnlyList<AstNode> arguments,
-        IntrinsicCallSlots slots = default)
+        IntrinsicCallSlots slots = default,
+        string? emittedReceiver = null)
     {
         if (!operation.HasCompletePlan)
             throw new InvalidOperationException(
                 $"Intrinsic '{operation.Name}' has no complete conversion plan.");
-        var value = UnwrapAlias(EmitReceiver(receiver), operation.AliasHops);
+        var value = UnwrapAlias(emittedReceiver ?? EmitReceiver(receiver), operation.AliasHops);
         var types = IntrinsicTypesOf(site, operation.Receiver?.Base ?? operation.CollectionReceiver?.Base, arguments);
         if (operation.Signature is null)
         {
@@ -4976,6 +4989,8 @@ public static partial class ExpressionEmitter
         {
             "toDecimalExact" => $"((global::Trulic.Runtime.Rational)({value})).ToDecimalExact()",
             "toIntegerExact" => $"((global::Trulic.Runtime.Rational)({value})).ToIntegerExact()",
+            "mod" => $"{EmittedTypeNames.TrulicMath}.ModInteger({value}, {args[0]})",
+            "rem" => $"{EmittedTypeNames.TrulicMath}.RemInteger({value}, {args[0]})",
             "startsWith" => $"{EmittedTypeNames.TrulicString}.StartsWith({value}, {args[0]})",
             "endsWith" => $"{EmittedTypeNames.TrulicString}.EndsWith({value}, {args[0]})",
             "slice" => $"{EmittedTypeNames.TrulicString}.Slice({value}, {args[0]}, {args[1]})",
