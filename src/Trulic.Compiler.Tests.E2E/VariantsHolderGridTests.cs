@@ -527,7 +527,10 @@ public class VariantsHolderGridTests
     /// arm that bears the error's name is a kind: a namesake of the error in
     /// another module is a kind of the wrong owner (<c>j1</c>, <c>j3</c>, TRULIC2098),
     /// and an unknown case through it or through a local alias of it is a kind
-    /// the error lacks (<c>j2</c>, <c>j4</c>, TRULIC2100). The success arm is
+    /// the error lacks (<c>j2</c>, <c>j4</c>, TRULIC2100). A shared base counts
+    /// only where it has cases: a local alias of <c>Integer</c> named like the
+    /// error, over a call that returns another alias of <c>Integer</c>, is a kind of
+    /// the wrong owner (<c>k1</c>, TRULIC2098). The success arm is
     /// analysis-clean; the host fails it as it fails any success case a
     /// handling arm names (<c>probes/1374-a-handling-arm-names-a-success-case</c>).
     /// </summary>
@@ -540,6 +543,9 @@ public class VariantsHolderGridTests
         + "'Gq.App.Fault' — the declared union of match subject 'Parse(s)'. The arm can never match; " + R5Namesake
         + "'Gq.App.Fault' or remove it. ()")]
     [InlineData("j4-local-alias-nope", "refused TRULIC2100@20:5: " + R5Nope)]
+    [InlineData("k1-scalar-base", "refused TRULIC2098@20:5: Pattern 'Big' is a variant of 'Gq.App.Code', not of "
+        + "'Gq.Lib.Code' — the declared union of match subject 'Make(i)'. The arm can never match; " + R5Namesake
+        + "'Gq.Lib.Code' or remove it. ()")]
     [InlineData("i4-two-hop", "clean")]
     public void AHandlingArmThroughANamesakeOrAnAlias_HasItsReading(string name, string expected)
     {
@@ -553,6 +559,34 @@ public class VariantsHolderGridTests
         }
         Assert.Equal(expected, Outcome(library!, app));
     }
+
+    private const string R6ScalarCodeLibrary =
+        """
+        module Gq.Lib
+
+        /// A code.
+        type Code: Integer
+          check value > 0 rejects Low
+          verify "code" {
+            (1) == 1
+            (0) rejects Low
+          }
+
+        /// A count.
+        type Count: Integer
+
+        /// Makes a count.
+        pure Make(i: Integer): Count
+          rejects Code.Low
+          check i > 0 rejects Code.Low
+          verify "makes" {
+            (1) == Count(1)
+            (0) rejects Code.Low
+          }
+        {
+          return Count(i);
+        }
+        """;
 
     private const string R5RemoteFaultLibrary =
         """
@@ -1861,6 +1895,32 @@ public class VariantsHolderGridTests
               return match Parse(s) {
                 L.Alias2.Other => "ok"
                 _ => "fallback"
+              };
+            }
+            """),
+        ["k1-scalar-base"] = (R6ScalarCodeLibrary,
+            """
+            module Gq.App
+
+            import Gq.Lib as L { Make }
+
+            /// A local code.
+            type Code: Integer
+              check value < 5 rejects Big
+              verify "code" {
+                (1) == 1
+                (5) rejects Big
+              }
+
+            /// The host.
+            pure Host(i: Integer): Integer
+              verify "v" {
+                (1) == 1
+              }
+            {
+              return match Make(i) {
+                Code.Big => -2
+                _ => 1
               };
             }
             """),
