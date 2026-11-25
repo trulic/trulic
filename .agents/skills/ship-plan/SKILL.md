@@ -274,9 +274,13 @@ Ask once for the plan, not per PR. When the block starts during the run, ask
 then. Record the answers in `state.md`; they hold until the block ends. The
 stand-in reviews the approved head before the gate, as
 [Expected review sources](references/review.md#expected-review-sources)
-defines. Still report the blocked Copilot review on the PR. On a PR that
-merges on local evidence, comment which CI jobs did not run. Never bypass a
-branch rule.
+defines. Still report the blocked Copilot review on the PR.
+
+With a yes, the full local CI gate on the exact merge head stands in for
+required CI. No CI runs the rest, so any edit or rebase after the gate reruns
+the whole gate on the new head. Jobs that this machine cannot run stay named
+gaps in the PR body. On a PR that merges on local evidence, comment which CI
+jobs did not run. Never bypass a branch rule.
 
 ### Agree the acceptance criteria
 

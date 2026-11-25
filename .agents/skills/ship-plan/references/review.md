@@ -343,7 +343,10 @@ Optional sources follow the unavailable-source rule; all received findings have
 dispositions. No introduced bug or failed criterion is left unfixed; only
 prepared decision issues and residuals stay open.
 Required CI, mandatory approvals, branch rules, and mergeability must hold on
-the actual current head and current base.
+the actual current head and current base. Under a recorded answer to merge on
+local evidence, the full local gate on that exact head stands in for required
+CI, as [When GitHub Actions is blocked](../SKILL.md#when-github-actions-is-blocked)
+defines.
 
 Fixes after publication are the PR's next round and go out in one
 push. Validate and review changed behavior and refresh any evidence invalidated
