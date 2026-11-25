@@ -1184,12 +1184,19 @@ a literal or constant arithmetic such as `255 + 0`, so `[n]` over a parameter
 or a `let` is `TRULIC2142` too; build such a value with `Bytes.FromHex` or
 `Bytes.FromString`.
 
-A list the binder types fills only a `List` slot of the same element: a
-`List<Integer>` at a `List<Decimal>` slot, or the reverse, is `TRULIC2115`,
-because a list converts none of its elements, also through the `Option` and
-`List` layers inside it (a `List<Option<Integer>>` at a
-`List<Option<Decimal>>`); a list literal, a `List.Repeat`, a constant `map`
-callback and a `fold` seed take the slot's element instead. A scalar fills no
+A list the binder types fills only a `List` slot of the same element, and a
+map only a `Map` slot of the same key and value: a `List<Integer>` at a
+`List<Decimal>` slot, a `Map<String, Integer>` at a `Map<String, Decimal>`, a
+`Map<Integer, String>` at a `Map<Decimal, String>`, or the reverse of each, is
+`TRULIC2115`, because a stored list or map converts none of its parts, also
+through the `Option`, `List` and `Map` layers inside it (a
+`List<Option<Integer>>` at a `List<Option<Decimal>>`, a
+`List<Map<String, Integer>>` at a `List<Map<String, Decimal>>`). A part of an
+alias type converts to the alias's own base and to nothing else: with
+`type Count: Integer`, a `Map<String, Count>` fills a `Map<String, Integer>`
+and is `TRULIC2115` at a `Map<String, Decimal>`. A list literal, a map
+literal, a `List.Repeat`, a constant `map` callback and a `fold` seed take
+the slot's element instead. A scalar fills no
 `List` slot and a list literal fills no scalar slot, so `xs.map(x => true)` at a
 `List<List<Integer>>` and `xs.map(x => [1])` at a `List<Integer>` are
 `TRULIC2115`; a `map` callback at a list element takes that element as its
