@@ -2838,14 +2838,18 @@ public static class NumericNarrowingAnalyzer
             return;
         var valuePayload = valueType;
         var slotPayload = slotType;
-        var peeled = new HashSet<string>(StringComparer.Ordinal);
+        var peeled = new List<(BoundType Value, BoundType Slot)>();
         while (OptionPayload(ctx.Analysis!.ResolveBaseType(valuePayload)?.Base ?? valuePayload) is { } innerValue
                && OptionPayload(ctx.Analysis!.ResolveBaseType(slotPayload)?.Base ?? slotPayload) is { } innerSlot)
         {
             // An alias over an option of itself (`type A: Option<A>`) never
-            // reaches a payload; it is refused as itself elsewhere.
-            if (!peeled.Add(valuePayload.Type.Format() + " at " + slotPayload.Type.Format()))
+            // reaches a payload; it is refused as itself elsewhere. A pair
+            // repeats only by bound identity: two aliases of one spelling from
+            // two modules are two layers.
+            if (peeled.Any(pair => ModuleAnalysis.SameType(pair.Value, valuePayload)
+                                   && ModuleAnalysis.SameType(pair.Slot, slotPayload)))
                 return;
+            peeled.Add((valuePayload, slotPayload));
             valuePayload = innerValue;
             slotPayload = innerSlot;
         }

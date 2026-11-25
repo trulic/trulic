@@ -423,6 +423,82 @@ public sealed class StoredContainerScalarGridTests
             refusal.Message);
     }
 
+    /// <summary>The modules of a finite chain of option aliases on each side,
+    /// where <c>B</c> and <c>A</c> are spelled again in other modules:
+    /// <c>Option&lt;B&gt;</c> to <c>Option&lt;A&gt;</c> to <c>Option&lt;B&gt;</c>
+    /// to <c>Option&lt;Map&lt;String, …&gt;&gt;</c>.</summary>
+    private static string[] ImportedOptionChain(string slotTop) =>
+    [
+        "module Test.ValueBottom\ntype B: Option<Map<String, Integer>>\n",
+        "module Test.ValueMid\nimport Test.ValueBottom { B }\ntype A: Option<B>\n",
+        "module Test.ValueUpper\nimport Test.ValueMid { A }\ntype B: Option<A>\n",
+        "module Test.ValueTop\nimport Test.ValueUpper { B }\ntype ValueType: Option<B>\n",
+        "module Test.SlotBottom\ntype B: Option<Map<String, Decimal>>\n",
+        "module Test.SlotMid\nimport Test.SlotBottom { B }\ntype A: Option<B>\n",
+        "module Test.SlotUpper\nimport Test.SlotMid { A }\ntype B: Option<A>\n",
+        "module Test.SlotTop\nimport Test.SlotUpper { B }\ntype SlotType: Option<B>\n",
+        $$"""
+        module Test.App
+        import Test.ValueTop { ValueType }
+        import Test.SlotTop { SlotType }
+        pure F(x: ValueType): {{slotTop}}
+          verify "row" { (None) == None }
+        {
+          return x;
+        }
+        """,
+    ];
+
+    /// <summary>
+    /// The walk through option layers ends on a layer it has met, by bound
+    /// identity: a chain that spells <c>B</c> twice in two modules is four
+    /// layers deep and reaches its maps, so the map of another number is
+    /// refused. A walk keyed by spelling stopped at the second <c>B</c> and
+    /// said nothing.
+    /// </summary>
+    [Fact]
+    public void AFiniteChainOfImportedOptionAliases_IsRefusedAtItsMaps()
+    {
+        var refusal = Assert.Single(
+            SemanticAnalyzer.Analyze([.. ImportedOptionChain("SlotType").Select(TrulicParser.Parse)]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, refusal.Code);
+        Assert.Equal((7, 10), (refusal.Location.Line, refusal.Location.Column));
+        Assert.Equal(
+            "A value of type `ValueType` cannot fill the `SlotType` slot required here: a map converts none of its "
+            + "values, and an `Integer` value is not a `Decimal` one. Declare the value as `SlotType` (a `let` takes "
+            + "an annotation), or declare the slot as `ValueType`.",
+            refusal.Message);
+    }
+
+    /// <summary>The same chain at its own type draws nothing.</summary>
+    [Fact]
+    public void AFiniteChainOfImportedOptionAliases_FillsItsOwnType() =>
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze([.. ImportedOptionChain("ValueType").Select(TrulicParser.Parse)]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+
+    /// <summary>An alias over an option of itself, on one side or both, ends
+    /// the walk: analysis returns.</summary>
+    [Theory]
+    [InlineData("A", "Option<A>")]
+    [InlineData("Option<A>", "A")]
+    [InlineData("A", "Option<Map<String, Decimal>>")]
+    public async Task ARecursiveOptionAlias_EndsTheLayerWalk(string value, string slot)
+    {
+        var walk = Task.Run(() => SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
+            module Grid.Recursive
+            type A: Option<A>
+            pure F(x: {{value}}): {{slot}}
+              verify "row" { (None) == None }
+            {
+              return x;
+            }
+            """)]).Diagnostics);
+        Assert.Same(walk, await Task.WhenAny(walk, Task.Delay(TimeSpan.FromSeconds(60))));
+        Assert.NotEmpty(await walk);
+    }
+
     /// <summary>A <c>let</c> that states no type holds a builder at the
     /// builder's own type, so a later read of it is a stored container: the
     /// map is refused as the list is. The map form was the host's CS1503.</summary>
