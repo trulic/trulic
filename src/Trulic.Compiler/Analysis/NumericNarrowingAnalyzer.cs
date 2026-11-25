@@ -693,9 +693,6 @@ public static class NumericNarrowingAnalyzer
             case ConstructExpr { Type: { Name: "Map", TypeArgs.Count: 0 } } map
                 when ListSlotOf(requiredType, ctx) is
                     { Identity: BoundTypeIdentity.BuiltIn { Name: "Map" }, TypeArguments: [var keyType, var entryType] }:
-                // A map literal builds the map of its slot as a list literal
-                // does its list: the emitter writes each key at the slot's key
-                // and each value at its value, so each is judged there.
                 foreach (var entry in map.Assignments.Where(a => a.IsMapEntry))
                 {
                     CheckValue(entry.Key!, keyType.Type, ctx, source);
@@ -2144,7 +2141,7 @@ public static class NumericNarrowingAnalyzer
     private static TypeRef? InstantiatedFieldSlot(
         AstNode value, FieldDecl field, IReadOnlyList<string> typeParams, BoundType? instance, Context ctx)
     {
-        if (typeParams.Count == 0 || !NamesAny(field.Type, typeParams) || ctx.Analysis is not { } analysis)
+        if (!NamesAny(field.Type, typeParams) || ctx.Analysis is not { } analysis)
             return null;
         if ((analysis.Typed.MisfitSlotAt(value) ?? analysis.Typed.SlotAt(value)) is { } slot
             && !NamesAny(slot.Type, typeParams))
@@ -2749,17 +2746,9 @@ public static class NumericNarrowingAnalyzer
             value.Location));
     }
 
-    /// <summary>Why a stored list or map fills a slot of its own container
-    /// only where the emitter converts it, as the sentence a refusal quotes:
-    /// the first pair of built-in scalars where the two differ, read through
-    /// every <c>List</c>, <c>Option</c> and <c>Map</c> layer and alias on both
-    /// sides (#1218). A stored container converts none of its parts, so an
-    /// <c>Option&lt;Integer&gt;</c> element no more widens to an
-    /// <c>Option&lt;Decimal&gt;</c> one than an <c>Integer</c> does. Each
-    /// scalar must positively be a governed built-in, and a pair the emitter
-    /// converts (<see cref="ConversionLattice.StoredLands"/>), such as an
-    /// alias element at its own base, is no mismatch. Null for any other
-    /// pair.</summary>
+    /// <summary>The first scalar mismatch inside a stored list or map, as
+    /// diagnostic prose. Pairs the emitter converts through
+    /// <see cref="ConversionLattice.StoredLands"/> are not mismatches.</summary>
     private static string? StoredScalars(BoundType value, BoundType slot, Context ctx)
     {
         if (ctx.Analysis!.ResolveBaseType(value)?.Base is not
@@ -2849,18 +2838,13 @@ public static class NumericNarrowingAnalyzer
             return;
         var valuePayload = valueType;
         var slotPayload = slotType;
-        // Each layer is read through its alias, so an alias over the option
-        // on either side reaches its payload as the spelled option does.
         while (OptionPayload(ctx.Analysis!.ResolveBaseType(valuePayload)?.Base ?? valuePayload) is { } innerValue
                && OptionPayload(ctx.Analysis!.ResolveBaseType(slotPayload)?.Base ?? slotPayload) is { } innerSlot)
         {
             valuePayload = innerValue;
             slotPayload = innerSlot;
         }
-        // A stored list or map inside the layers converts none of its parts,
-        // as a bare one does (ReportIfStoredElementMismatch): an
-        // `Option<List<Integer>>` at an `Option<List<Decimal>>` was the host's
-        // CS0029 in both directions.
+        // Stored containers follow the same rule beneath Option layers.
         if (StoredScalars(valuePayload, slotPayload, ctx) is { } stored)
         {
             ctx.Diagnostics.Add(new Diagnostic(
