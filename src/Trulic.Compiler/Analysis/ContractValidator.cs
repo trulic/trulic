@@ -462,7 +462,7 @@ public sealed class ContractValidator
             var head = reject.Error;
             if (head is ConstructExpr
                 || TransitionRejections.ReadsAValue(head, analysis.Typed)
-                || head is CallExpr { Target: IdentifierExpr target } && analysis.Typed.SymbolOf(target) is Binding.Symbol.Declaration
+                || RejectionHeads.CallsADeclaration(head, analysis.Typed)
                 || RejectionHeads.UnclosedHead(head, analysis.BareFunctionNames) is not { Owner: null } form)
                 continue;
             var judged = RejectionHeads.JudgeUnclosed(form, scope);

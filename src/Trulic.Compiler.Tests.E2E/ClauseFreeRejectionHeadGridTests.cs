@@ -501,6 +501,42 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
             Assert.Equal("Unexpected rejection: Bad", Assert.Single(run.Results, r => r.State != VerificationState.Verified).Message);
     }
 
+    /// <summary>
+    /// A constructor named like an alias's rejection: <c>type Worse: E</c>
+    /// beside <c>Code</c>'s <c>rejects Worse</c>, local or imported. A
+    /// clause-free <c>reject Worse(e);</c> is the call the binder resolves, so
+    /// it throws the error value it builds. A clause-free check's head keeps
+    /// the alias's rejection (#1497).
+    /// </summary>
+    [Theory]
+    [InlineData("reject", false, "Bad")]
+    [InlineData("reject", true, "Bad")]
+    [InlineData("check", false, "Worse")]
+    [InlineData("check", true, "Worse")]
+    public void AConstructorNamedLikeAnAliasRejection_IsTheCallInAReject(string site, bool imported, string thrown)
+    {
+        var header = "module Test.Grid\n\n";
+        if (imported)
+        {
+            File.WriteAllText(Path.Combine(_root, "Lib.trulic"), "module Test.Lib\n\n" + AliasCode + "\n");
+            header += "import Test.Lib\n\n";
+        }
+        else
+            header += AliasCode + "\n\n";
+        var source = header + "error E {\n  Bad\n}\n\ntype Worse: E\n\npure Pick(n: Integer, e: E): Integer\n"
+            + (site == "check" ? "  check n != 7 rejects Worse(e)\n" : "")
+            + "  verify \"pick\" {\n    (1, E.Bad) == 1\n    (7, E.Bad) == 7\n  }\n"
+            + (site == "check" ? "{\n  return n;\n}\n" : "{\n  if (n == 7) {\n    reject Worse(e);\n  }\n  return n;\n}\n");
+        File.WriteAllText(Path.Combine(_root, "Grid.trulic"), source);
+
+        var run = VerifyRunner.Run(_root);
+
+        var untaken = site == "check" ? Position(source, "check n != 7", "check ".Length) : Position(source, "if (n == 7) {", "if (n == 7) ".Length);
+        Assert.Equal([$"{DiagnosticCodes.UntakenOutcome}@{untaken}"],
+            run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => $"{d.Code}@{d.Location.Line}:{d.Location.Column}"));
+        Assert.Equal($"Unexpected rejection: {thrown}", Assert.Single(run.Results, r => r.State != VerificationState.Verified).Message);
+    }
+
     /// <summary>A bare call head that names only another module's private
     /// function is TRULIC2176 at the head, in a <c>reject</c> as in a check
     /// (#1497), and nothing else: the call is refused, not a missing

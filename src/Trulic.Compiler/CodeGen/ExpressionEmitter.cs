@@ -3052,9 +3052,12 @@ public static partial class ExpressionEmitter
                 // With no Result context the fallback is a thrown exception;
                 // `throw` is a statement here, never the operand of `return`
                 // (which emitted the invalid `return throw …`). A function with
-                // no `rejects` clause throws what the head names, as its check does.
+                // no `rejects` clause throws what the head names, as its check
+                // does, but a call the binder resolves throws the value it returns.
                 if (resultReturnType is not null && resultErrorType is not null)
                     sb.AppendLine($"{indent}return {ReturnOperand(EmitResultError(rej.Error, resultReturnType, resultErrorType))};");
+                else if (_typeAnalysis is { } typed && Analysis.RejectionHeads.CallsADeclaration(rej.Error, typed.Typed))
+                    sb.AppendLine($"{indent}{Unexpected(Emit(rej.Error))};");
                 else
                     sb.AppendLine($"{indent}{EmitUnclosedRejection(rej.Error)};");
                 break;

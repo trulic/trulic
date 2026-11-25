@@ -582,6 +582,13 @@ internal static class RejectionHeads
                 yield return (check.RejectsExpr, form);
     }
 
+    /// <summary>Whether <paramref name="head"/> is a call whose target the
+    /// binder resolves to a declaration, a function or an alias's constructor:
+    /// a clause-free <c>reject</c> throws the value that call returns, whatever
+    /// rejection shares the name.</summary>
+    public static bool CallsADeclaration(AstNode head, Binding.TypedModule typed) =>
+        head is CallExpr { Target: IdentifierExpr target } && typed.SymbolOf(target) is Binding.Symbol.Declaration;
+
     /// <summary>The form of one head that no clause closes, or null when it is
     /// a bare function call or not a rejection form.</summary>
     public static RejectionForm? UnclosedHead(AstNode head, ISet<string> bareFunctionNames)
