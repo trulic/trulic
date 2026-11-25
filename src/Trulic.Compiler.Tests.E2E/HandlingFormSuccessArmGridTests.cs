@@ -40,7 +40,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// local error of the success error's name names that local error, so the
 /// call never rejects with it (TRULIC2100). A case nested in the payload of a
 /// generic union fails in the host as it does over a plain <c>match</c>
-/// (<c>probes/1374-a-nested-case-in-a-generic-payload</c>).
+/// (<c>probes/1508-a-nested-case-in-a-generic-payload</c>); each such cell
+/// carries the issue that tracks it.
 /// </para>
 /// <para>
 /// The axes are hand-kept: nothing enumerates the spellings of a success arm.
@@ -57,6 +58,14 @@ public sealed class HandlingFormSuccessArmGridTests
     internal static readonly string[] Errors = ["local", "imported", "module namesake", "success error namesake"];
 
     internal static readonly string[] Orders = ["first", "after the error", "after the binding"];
+
+    /// <summary>The issue a host failure of the grid is tracked by: a case
+    /// nested in the payload of a generic union.</summary>
+    private const string GenericPayloadIssue = "#1508";
+
+    /// <summary>A cell's outcome, and the issue that tracks it where the host
+    /// refuses the program.</summary>
+    private sealed record CellOutcome(string Outcome, string? Issue = null);
 
     /// <summary>The spelling and the success type are the core; the error and
     /// the order are contexts.</summary>
@@ -92,7 +101,7 @@ public sealed class HandlingFormSuccessArmGridTests
     public void TheOutcomes_AreTheseByKind()
     {
         var byKind = AllCells()
-            .Select(cell => Expected((string)cell[0], (string)cell[1], (string)cell[2], (string)cell[3]).Split(' ')[0])
+            .Select(cell => Expected((string)cell[0], (string)cell[1], (string)cell[2], (string)cell[3]).Outcome.Split(' ')[0])
             .GroupBy(kind => kind)
             .ToDictionary(group => group.Key, group => group.Count());
         Assert.Equal(
@@ -100,11 +109,30 @@ public sealed class HandlingFormSuccessArmGridTests
             byKind.OrderBy(p => p.Key));
     }
 
+    /// <summary>
+    /// Every cell the host refuses names the issue that tracks it, and no other
+    /// cell names one; the issue's probe reproduces the defect under that number.
+    /// </summary>
+    [Fact]
+    public void EveryHostCell_NamesItsIssue()
+    {
+        var expected = AllCells()
+            .Select(cell => Expected((string)cell[0], (string)cell[1], (string)cell[2], (string)cell[3]))
+            .ToList();
+        Assert.All(expected, outcome => Assert.Equal(
+            outcome.Outcome.StartsWith("host ", StringComparison.Ordinal) ? GenericPayloadIssue : null,
+            outcome.Issue));
+        var probe = Path.Combine(
+            GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E", "probes",
+            $"{GenericPayloadIssue.TrimStart('#')}-a-nested-case-in-a-generic-payload", "expected.txt");
+        Assert.Contains($"issue: {GenericPayloadIssue}", File.ReadAllLines(probe));
+    }
+
     [Theory, MemberData(nameof(Cells))]
     public void EveryCell_HasItsOutcome(string spelling, string success, string error, string order)
     {
         var (library, app) = Program(spelling, success, error, order);
-        Assert.Equal(Expected(spelling, success, error, order), Outcome(library, app));
+        Assert.Equal(Expected(spelling, success, error, order).Outcome, Outcome(library, app));
     }
 
     /// <summary>
@@ -559,7 +587,7 @@ public sealed class HandlingFormSuccessArmGridTests
         _ => "Fault.Bad",
     };
 
-    private static string Expected(string spelling, string success, string error, string order)
+    private static CellOutcome Expected(string spelling, string success, string error, string order)
     {
         var type = TypeOf(success);
         var arm = SuccessArm(spelling, type);
@@ -570,22 +598,22 @@ public sealed class HandlingFormSuccessArmGridTests
         {
             var (line, column) = Position(lines, refused.Arm);
             var named = spelling == "record" ? "Full" : "Empty";
-            return $"refused TRULIC2100@{line}:{column}: Pattern '{named}' is not a variant of 'Fault' — the declared "
-                   + "union of match subject 'Risky(s)'. The arm can never match; check the spelling or name a "
-                   + "variant of 'Fault'.";
+            return new($"refused TRULIC2100@{line}:{column}: Pattern '{named}' is not a variant of 'Fault' — the declared "
+                       + "union of match subject 'Risky(s)'. The arm can never match; check the spelling or name a "
+                       + "variant of 'Fault'.");
         }
         if (spelling == "nested" && success == "generic union" && order != "after the binding")
-            return "host CS9135";
+            return new("host CS9135", GenericPayloadIssue);
         var inputs = Values(success).Count;
         // The maker, the callee's two rows, and the host's inputs plus its rejection.
         var rows = inputs + 2 + inputs + 1;
         if (arm is { } unreachable && order == "after the binding")
         {
             var (line, column) = Position(lines, unreachable.Arm);
-            return $"run {rows} TRULIC2049@{line}:{column}: Match arm 3 is unreachable because arm 2 binds the "
-                   + "success value of 'Risky(s)', so it matches every value the call returns";
+            return new($"run {rows} TRULIC2049@{line}:{column}: Match arm 3 is unreachable because arm 2 binds the "
+                       + "success value of 'Risky(s)', so it matches every value the call returns");
         }
-        return $"run {rows}";
+        return new($"run {rows}");
     }
 
     private static (int Line, int Column) Position(string[] lines, string arm)
