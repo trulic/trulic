@@ -2162,7 +2162,7 @@ public static class NumericNarrowingAnalyzer
         static TypeRef Substituted(TypeRef type, Dictionary<string, TypeRef> arguments) =>
             type.TypeArgs.Count == 0 && arguments.TryGetValue(type.Name, out var argument)
                 ? argument
-                : type with { TypeArgs = [.. type.TypeArgs.Select(arg => Substituted(arg, arguments))] };
+                : new TypeRef(type.Name, [.. type.TypeArgs.Select(arg => Substituted(arg, arguments))], type.Location);
     }
 
     private static IReadOnlyList<string> TypeParamsOf(AstNode? declaration) => declaration switch
