@@ -3603,15 +3603,6 @@ public static partial class ExpressionEmitter
     }
 
     /// <summary>
-    /// An owner-qualified case, called or as a value (<c>Status.Held(x)</c>,
-    /// <c>L.Status.Empty</c>, <c>L.LColor.Red</c>), whose owner as written
-    /// names no visible union or enum here, or another one: an import list
-    /// leaving it out, an alias (<c>L.LStatus.Held</c>), or a local namesake of
-    /// a module-qualified union. The binder resolved the owner, so the target is that owner,
-    /// spelled by its declaring module (at its instance for a generic one).
-    /// Null for every other target, which <see cref="Emit"/> spells as written.
-    /// </summary>
-    /// <summary>
     /// The first <paramref name="count"/> segments of a dotted name (all of
     /// them by default) that read an alias's or a record's inline rejection
     /// through another owner, spelled by the owner that declares it, which
@@ -3630,6 +3621,15 @@ public static partial class ExpressionEmitter
                + CommonEmitter.EscapeCSharpIdentifier(qualified.Parts[prefix.Parts - 1]);
     }
 
+    /// <summary>
+    /// An owner-qualified case, called or as a value (<c>Status.Held(x)</c>,
+    /// <c>L.Status.Empty</c>, <c>L.LColor.Red</c>), whose owner as written
+    /// names no visible union or enum here, or another one: an import list
+    /// leaving it out, an alias (<c>L.LStatus.Held</c>), or a local namesake of
+    /// a module-qualified union. The binder resolved the owner, so the target is that owner,
+    /// spelled by its declaring module (at its instance for a generic one).
+    /// Null for every other target, which <see cref="Emit"/> spells as written.
+    /// </summary>
     private static string? HiddenOwnerVariantTarget(AstNode target, int? count = null, Analysis.Binding.Symbol.Variant? prefixCase = null)
     {
         if (target is not QualifiedIdentifierExpr { Parts.Count: >= 2 } qualified || _typeAnalysis is not { } analysis)
