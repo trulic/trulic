@@ -274,7 +274,9 @@ Ask once for the plan, not per PR. When the block starts during the run, ask
 then. Record the answers in `state.md`; they hold until the block ends. The
 stand-in reviews the approved head before the gate, as
 [Expected review sources](references/review.md#expected-review-sources)
-defines. Still report the blocked Copilot review on the PR.
+defines. Still request Copilot once on each PR's validated head, as
+[AGENTS.md](../../../AGENTS.md#pull-requests) requires, and report the block
+on the PR.
 
 With a yes, the full local CI gate on the exact merge head stands in for
 required CI. No CI runs the rest, so any edit or rebase after the gate reruns
@@ -889,8 +891,9 @@ for information or pauses the work:
 - Simplification checked: run any review that stands in for Copilot, such as
   the [stand-in](#when-github-actions-is-blocked) while the Actions budget
   blocks Copilot, and fix its findings as the next round. It needs no PR, so
-  its fixes land before the gate. Then rebase, run the local CI gate, open the draft, and request
-  Copilot unless a stand-in already reviewed.
+  its fixes land before the gate. Then rebase, run the local CI gate, open the
+  draft, and request Copilot. When the block stops Copilot, the stand-in's
+  review covers it.
 - Copilot review complete: fix its findings as the next round if needed,
   then apply publication checks and publish.
 - Published reviews and required CI complete: apply merge checks. In drive to
