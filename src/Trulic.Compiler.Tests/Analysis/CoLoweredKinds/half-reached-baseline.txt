@@ -21,7 +21,6 @@ ExternTaintAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr Quali
 GenericTypeArgumentSpellingAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches QualifiedIdentifierExpr | #1036
 GenericTypeArgumentSpellingAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr | reaches QualifiedIdentifierExpr | #1036
 IntrinsicReceiverAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
-MemberSurfaceAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
 RecursionAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
 TemporalMemberAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
 TransitionGraphAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches QualifiedIdentifierExpr | #1036

@@ -450,14 +450,14 @@ public class ScalarEqualityAnalyzerTests
     }
 
     [Fact]
-    public void NonCodeRoots_DoNotExpandAliasCallArgumentChecks()
+    public void TagValues_RefuseSiblingDeclaredArguments()
     {
         var diagnostics = Diagnostics("""
             module Test.NonCodeAliasCall
             type A: String
             type B: String
-            pure Left(): A { return "x"; }
-            pure Consume(value: B): Boolean { return true; }
+            private pure Left(): A { return "x"; }
+            private pure Consume(value: B): Boolean { return true; }
             tag Mark { Flag: Boolean }
             shape Sample {
               @Mark(Flag: Consume(Left()))
@@ -465,7 +465,9 @@ public class ScalarEqualityAnalyzerTests
             }
             """);
 
-        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.DistinctAliasMixing);
+        Assert.Equal([new Diagnostic(DiagnosticCodes.DistinctAliasMixing,
+            "`Left()` cannot land at `B`: sibling aliases `A` and `B` never coerce to each other",
+            DiagnosticSeverity.Error, new Ast.SourceLocation(8, 23))], diagnostics);
     }
 
     [Theory]

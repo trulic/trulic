@@ -740,18 +740,11 @@ public class ScalarSlotFitTests
             + "arithmetic expression is a widening guess, so this rule must decline on one.");
     }
 
-    /// <summary>
-    /// An ALIAS-typed slot is checked: a `Sku` (a `String`) at a `Quantity`
-    /// (an `Integer`) slot is one TRULIC2115 at the value (#1241). This rule
-    /// still declines on an alias, because <c>BaseTypeName</c> answers in the
-    /// CONSUMING module's scope (<c>probes/602-alias-chain-intermediate-collision</c>);
-    /// the typing pass reads each alias in the module that declares it, so it
-    /// answers here and the host never sees the program.
-    /// </summary>
+    /// <summary>Aliases over different bases keep the scalar mismatch.</summary>
     [Fact]
     public void AnAliasTypedSlot_IsRefusedByTheTypingPass()
     {
-        var outcome = InvariantClassifier.ClassifySources([("Cell.trulic", """
+        const string source = """
             module Test.AliasSlot
 
             type Sku: String
@@ -764,10 +757,11 @@ public class ScalarSlotFitTests
             {
               return s;
             }
-            """)]);
-
-        Assert.True(outcome.Render() == "rejected [TRULIC2115]",
-            $"An alias-typed slot is '{outcome.Render()}'.\n" + outcome.Detail);
+            """;
+        Assert.Equal([new Diagnostic(DiagnosticCodes.ScalarSlotTypeMismatch,
+            "`s` is `Sku`, and this slot is `Quantity`, which it does not convert to",
+            DiagnosticSeverity.Error, new Ast.SourceLocation(11, 10))],
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
     }
 
     /// <summary>

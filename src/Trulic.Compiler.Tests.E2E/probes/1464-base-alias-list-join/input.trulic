@@ -1,0 +1,13 @@
+module Claim
+type Id: Integer
+type UserId: Id
+type ChildId: UserId
+type OtherId: Integer
+enum Pick { A, B, C }
+private pure Flag(): Boolean { return true; }
+private pure Other(): List<Integer> { return [1]; }
+private pure Valid(): List<UserId> { return [1]; }
+shape Box { Items: List<List<UserId>> }
+union Held { Items(Value: List<List<UserId>>) }
+private pure Identity(x: List<List<UserId>>): List<List<UserId>> { return x; }
+pure Same(): List<List<UserId>> verify "cell" { () == [[1], [1]] } { let x = [Other(), Valid()]; return x; }

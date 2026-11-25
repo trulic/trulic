@@ -2427,7 +2427,7 @@ the type system keeps aliases apart even when they share a base.
   alias. A landing is a call that can reject: it rejects the function where
   the function's `rejects` clause carries the rejection, and throws elsewhere
   (§3.3).
-- **Sibling aliases never mix.** Two distinct aliases — even over the same
+- **Distinct aliases keep their identities.** Two distinct aliases — even over the same
   base — are not comparable with `==`/`!=` (TRULIC2093), and a function-call
   argument whose alias differs from the parameter's declared alias is
   refused (TRULIC2093). `type A: B` is *not* a sibling of `B`: `A` widens
@@ -2439,7 +2439,7 @@ the type system keeps aliases apart even when they share a base.
   (`let raw: String = email;`).
 - **The element of a container is judged too** (#1151). The element type of a
   `List`, the payload type of an `Option`, and the key and value types of a
-  `Map` meet as two operands do, at any depth: `List<Price> == List<Money>`
+  `Map`, and both payload types of a `Result` meet as two operands do, at any depth: `List<Price> == List<Money>`
   and `Some(p) == Some(m)` are TRULIC2093, and `Option<Price> ==
   Option<Decimal>` is TRULIC2094. An alias over a container compared with a
   non-alias container of the same kind reports an element-level clash first.
@@ -2479,18 +2479,79 @@ an alias subject in `match` arms and decision-table cells likewise keep
 implicit base-domain equality. Only `==`/`!=` demands the explicit unwrap.
 
 **Enforcement scope.** TRULIC2093/2094 cover typed `==`/`!=` operands in every
-expression root. A synthesized row reports TRULIC2093 for sibling aliases in
-all claim tiers. A forall row also reports TRULIC2094 for a
-nonliteral alias/base pair (§6.9.1, §6.10). A concrete `verify` expectation is
-a landing value and converts to the result type before comparison. Direct
-function-call arguments are checked only in executable roots with a resolvable
-callee. An operand the compiler cannot type stays silent. Constructor fields
-and other landing positions validate at their own seam.
+expression root. A forall row reports TRULIC2094 for a nonliteral alias/base
+pair (§6.9.1, §6.10). An operand the compiler cannot type stays silent.
+
+A stored or contextual value lands at its target type element by element.
+Equal types, raw or base values, and aliases on one chain can land. A narrowing
+runs the target alias's checks. Two sibling aliases cannot land at each other,
+including inside List, Option, Map keys and values, either Result arm, and
+nested containers. This applies to concrete expected values, fields, case
+payloads, alias constructors, call arguments, row inputs, `rejects`/`emits`
+payloads and function bodies. The rule looks through these built-in
+containers only. A user-declared generic such as `Box<T>` is judged by its own
+construction evidence, not structurally: `Box<UserId>` beside `Box<OrderId>`
+keeps the ordinary rules for a generic instance (#1493).
+
+Sibling aliases reach the same fully bound base type, and neither occurs on
+the other's alias chain. Aliases over different bases keep the ordinary
+mismatch rules.
+
+Where a contextual target types a branch or literal, each result lands
+separately at that target. A union that lists both aliases as type cases
+accepts each in its own case. The same rule applies inside containers and
+at argument slots. A sibling of the target alias is refused at its slot.
+The target is written at the merge: a `let` annotation, a parameter, field,
+return or argument slot, an annotated container or union literal, or a row's
+declared result type. The type an unannotated `let` takes from a later read
+is not a target, so a sibling merge or repeated generic evidence typed at it
+reports TRULIC2093, as does a merge whose operand a later read types
+(`let us = [];`). Nor is a type that one field of a construction or variant
+infers for another, or that a fold's seed infers for its step: in
+`Pair { A: Pair { A: 1, B: 1 }, B: Pair { A: u, B: o } }` the inner pair
+reports TRULIC2093 at `o`, in either field order. A type written at an `add`
+or `set` call (an annotated `let`, a parameter or return slot, a fixed field)
+is the added item's target whenever the receiver's type equals it, whatever the
+receiver is. Without a written slot, the receiver is a target only when its
+type is declared: a parameter, an annotated `let`, a function's return (called
+as `F(x)` or `x.F()`), a field declared at a fixed type or read off a declared
+value, or what an element-keeping or element-taking call (`filter`, `drop`,
+`take`, `sort`, `add`, `set`, `reduce`, `get`, `max`), an unannotated `let`, a
+`match` binder, a callback or a fold takes from one. Any other receiver is
+typed by its own items and is no target: a literal or a chain on one, an `if`
+or `match` join, a `map` result, `List.Repeat`, an accumulator its seed infers,
+a callback's element or a binder of such a value, or a field of an unannotated
+construction. So, unread or read later,
+`[Pair { A: 1, B: 1 }].filter(p => true).add(Pair { A: u, B: o })` and
+`[1].fold([Pair { A: 1, B: 1 }], acc => x => acc.add(Pair { A: u, B: o }))`
+report TRULIC2093 at `o`; under `let x: List<Pair<Integer>> = …`, or over a
+parameter `ps: List<Pair<Integer>>` as `ps.filter(p => true).add(…)`, each
+leaf lands.
+
+Without a contextual target, an inference merge of sibling results has no
+common type and reports TRULIC2093 at the branch or element expression.
+This includes branches, inferred literal elements and bindings, repeated
+generic evidence and fold results. Widen each source with a base-annotated
+`let` before the merge; scalar aliases can also use `.Value`.
+A join of an alias with its base or a raw value widens to the base. A later
+landing of that base value into any alias validates it and runs the target's
+checks. For example, `UserId(if (c) { o } else { 2 })` is legal when
+`o: OrderId` and both aliases have base `Integer`: the branch produces an
+`Integer`, then `UserId` validates it. Only a join of two different sibling
+aliases is refused by the sibling rule. Equal types and aliases on one chain
+keep their widening rules.
+
+Each refused sibling pair has one diagnostic owner. Joins, a row's own comparison and
+direct function arguments report TRULIC2093. Slots and separately typed builder
+elements report TRULIC2147. A child refusal blocks the enclosing conversion
+without another diagnostic. Ordinary alias/base equality keeps TRULIC2094.
+These rules do not define the field comparison emitted by an `is { … }` row.
 
 If an alias check refuses a concrete expected value, the verification row
 compares the raw written value instead of treating the refusal as an execution
-failure. This applies through alias chains and to alias-typed fields in a
-construct expectation, so a false claim reports `Failed` with both raw values.
+failure. This applies through the expected value's alias chains and to
+alias-typed fields in a construct expectation, so a false claim reports
+`Failed` with both raw values.
 
 ## 3.4 Standard Library and Boundary Types
 
@@ -3015,7 +3076,7 @@ The typing pass ([§3.15](#315-type-inference)) types every shape value; a shape
 - **The run-time guard**: The record a shape or an entity with checks emits as runs them, fail-fast. Its positional constructor throws `Trulic.Runtime.RecordValidationException` naming the first check that fails, with that check's typed rejection (`Rejection`) and identity (`RejectionKind`), so a Trulic record literal, an example, a host `new` and System.Text.Json each build only a valid value. `Create` takes the same fields and returns the record or the first failing check's rejection, as an alias's `Create` does. A Trulic `with`, in a body or in a `transitions` arrow, re-runs every check. `Parse` still reports every failure, and `ParseDraft` still builds a draft whose cross-field checks have not run. A host C# `with` copies the record without running a check, so every generated entry re-checks the records it receives: each public function and each transition entry (`Name`, `Can<Name>`, `Apply`, `Replay`, `IsTerminal`) runs the checks of every record argument, the state included, before it runs, fail-fast and deep (a field's record, an `Option`, a `Result`, each item of a `List`, a `Set` or a `Map`, a union case's payload, a generic record's type argument). A generic owner's entries (`BoxTransitions.Clear<Account>`) walk what its type argument holds as the host's instantiation has it: each generated value whose type holds a record with checks implements `Trulic.Runtime.IRechecked`, and the entry walks the state and each argument of the type parameter through it at run time. A function whose `rejects` clause carries the failing check's rejection returns it; any other entry throws `RecordValidationException`. An extern's result is a host entry too: the host body may build it with a C# `with`, so the extern's wrapper re-checks every record the result holds, as deep, before Trulic reads it, and a failed check is the extern's `ExternFault.Unexpected` (§4.1). A call from Trulic skips the re-check, since every record Trulic builds passed the guard. The record has no `Validate()`.
 - **Valid by Construction**: Shapes represent canonical domain states. When multiple lifecycle states are needed, model them explicitly (distinct shapes or a state union field with `transitions`).
 - **Nominal**: A value of a declared type fills only a slot of that declaration. A shape, entity, union, enum, error or trait value at a slot of a different shape, entity, union, enum or error is `TRULIC2147`, even when the fields match: an argument, a verify-row input, a return, a field, a `fold` step against its seed (each result of an `if`, `match` or `table` step, read in its own scope; a literal seed is taken at the slot the fold fills), and inside an `Option` or a `List` on both sides at any depth (`Some(a)` at an `Option<B>`, a `List<A>` at a `List<B>`, a `List<Option<A>>` at a `List<Option<B>>`, and each result of an `if`, `match` or `table` inside a `Some` or a list literal in one, or in a `map` callback). A fold nested in a fold's step accumulates at the slot the outer fold fills. An `==` between two such values is the same refusal, and an operand that branches is each of its results, also when both operands branch. An alias over the slot's type fills it in both directions, and a variant fills its own union; a variant of another union written by its qualified name at a union, enum or error slot is `TRULIC2099`, and any other qualified value, such as an enum member at a shape slot or an imported call named like a variant, takes this rule. An alias that names itself through a list, directly or through another alias, fills its own slot. A slot declared in another module is judged against the declaration it names there (§3.15.5): an imported function's `Item` parameter, where the caller declares its own `Item`, takes only the imported `Item`, and the message names both by module (`Lib.Items.Item` and `App.Cross.Item`). The same holds for the value an imported function returns.
-- **Branches no slot types**: Where a slot types an `if`, `match` or `table`, each result is judged at that slot, so two shapes that declare one trait join at a slot of the trait. Where nothing does (the value of a `let` that states no type, an operand of `==` or `!=` beside one that types as nothing, the receiver of an intrinsic member such as `.Length`, and a branch inside a `Some`, a list literal, a `List.Repeat` item or a `map` callback there), the results must share a type (#1216). Two results of different declarations are `TRULIC2147` at the first result that disagrees, naming both types; two instantiations of one generic shape or entity are `TRULIC2146`; and two shapes of one trait are `TRULIC2147` too, until a slot of the trait is stated (`let v: Totalled = if (p) { bill } else { card };`) or a result is a value of the trait: the results are judged as one set, so `bill`, `card` and a `t: Totalled` join at `Totalled` in any order and at any depth of nested `if`. A list, an option or a map of a shape beside one of its trait (`[bill]` beside `[t]`) has no common type, since no container converts to one of another element. An alias over a shape, entity, union, enum or error and the declaration it names (or two such aliases) agree at any depth of `Option`, `List` and `Map` (as a key or a value) and join at that declaration, so `let v = if (p) { ba } else { b }` is a `B` and `v.Total` reads; a stored `List<BA>`, `Option<BA>` or `Map<String, BA>` lands at `List<B>`, `Option<B>` or `Map<String, B>` element by element or entry by entry, there and at any slot of the base's container, in either direction. The direction into an alias with checks lands only where each element's checks are proved; the encoder refuses that landing with `TRULIC3020` (§3.10), for a map as for a list. A slot of an alias over the container is a landing of the whole value too (§3.3). Built-in results that the host joins to no one type are `TRULIC2115` at the first result that disagrees: two scalar kinds (`if (p) { 1 } else { "s" }`), or a `List`, `Option` or `Map` of two such kinds (`ints` beside `texts`, `Some(1)` beside `Some("s")`; two maps part at the key where the keys differ, else at the value), at any of those positions. Numeric scalars meet at their exact numeric join (§4.8). LocalDateTime and Instant remain distinct; no host conversion invents a zone. Otherwise the results join at one type that every result lands at, layer by layer, and the compiler lands each one there: a list literal, `Some`, `List.Repeat` or added item lands each part at the element, so `[n]` beside `decs` is a `List<Decimal>`, and a map literal lands each key and value, so `Map { "a": 1 }` beside `Map { "a": 1.5 }` is a `Map<String, Rational>`; a stored `Option` of a number widens its payload; a stored list converts element by element only through aliases, so two stored lists of different numbers (a `List<Integer>` beside a `List<Decimal>`), and a builder of one (`Some(ints)` beside `Some(decs)`), have no common type. A constant takes part by its own type, so `Some(1.5)` beside `Some(n)` is an `Option<Rational>` that keeps `1.5`, and `1.5` beside a stored `List<Option<Integer>>` is refused rather than cut. An alias and its base join at the base at any depth: over a built-in (a `Count` beside an `Integer`, which also widens to a `Decimal`; a `List<Money>` beside a `List<Decimal>`), over an instantiation (`type IB: Box<Integer>` beside a `Box<Integer>`), and over a list or an option itself (`type Bs: List<BA>` beside a `List<B>`). The variants of one union, `None` beside `Some(x)`, an empty list beside a list that types (also as a `let` value), and a shape beside a trait it declares agree as before. An item added to a list that types is that list's element, so each result of a branching item that does not fit it is `TRULIC2132`; a constant result fits only an element it spells, as an integer literal does a `Decimal`. A receiver that a slot types, such as `[if (p) { bill } else { card }].add(t)` returned as a `List<Totalled>`, takes that slot.
+- **Branches no slot types**: Where a slot types an `if`, `match` or `table`, each result is judged at that slot, so two shapes that declare one trait join at a slot of the trait. Where nothing does (the value of a `let` that states no type, an operand of `==` or `!=` beside one that types as nothing, the receiver of an intrinsic member such as `.Length`, and a branch inside a `Some`, a list literal, a `List.Repeat` item or a `map` callback there), the results must share a type (#1216). Two results of different declarations are `TRULIC2147` at the first result that disagrees, naming both types; two instantiations of one generic shape or entity are `TRULIC2146`; and two shapes of one trait are `TRULIC2147` too, until a slot of the trait is stated (`let v: Totalled = if (p) { bill } else { card };`) or a result is a value of the trait: the results are judged as one set, so `bill`, `card` and a `t: Totalled` join at `Totalled` in any order and at any depth of nested `if`. A list, an option or a map of a shape beside one of its trait (`[bill]` beside `[t]`) has no common type, since no container converts to one of another element. An alias over a shape, entity, union, enum or error and the declaration it names agree at any depth of `Option`, `List` and `Map` (as a key or a value) and join at that declaration, so `let v = if (p) { ba } else { b }` is a `B` and `v.Total` reads; sibling aliases follow [§3.3.1](#331-coercion-lattice-nominal-isolation), and a stored `List<BA>`, `Option<BA>` or `Map<String, BA>` lands at `List<B>`, `Option<B>` or `Map<String, B>` element by element or entry by entry, there and at any slot of the base's container, in either direction. The direction into an alias with checks lands only where each element's checks are proved; the encoder refuses that landing with `TRULIC3020` (§3.10), for a map as for a list. A slot of an alias over the container is a landing of the whole value too (§3.3). Built-in results that the host joins to no one type are `TRULIC2115` at the first result that disagrees: two scalar kinds (`if (p) { 1 } else { "s" }`), or a `List`, `Option` or `Map` of two such kinds (`ints` beside `texts`, `Some(1)` beside `Some("s")`; two maps part at the key where the keys differ, else at the value), at any of those positions. Numeric scalars meet at their exact numeric join (§4.8). LocalDateTime and Instant remain distinct; no host conversion invents a zone. Otherwise the results join at one type that every result lands at, layer by layer, and the compiler lands each one there: a list literal, `Some`, `List.Repeat` or added item lands each part at the element, so `[n]` beside `decs` is a `List<Decimal>`, and a map literal lands each key and value, so `Map { "a": 1 }` beside `Map { "a": 1.5 }` is a `Map<String, Rational>`; a stored `Option` of a number widens its payload; a stored list converts element by element only through aliases, so two stored lists of different numbers (a `List<Integer>` beside a `List<Decimal>`), and a builder of one (`Some(ints)` beside `Some(decs)`), have no common type. A constant takes part by its own type, so `Some(1.5)` beside `Some(n)` is an `Option<Rational>` that keeps `1.5`, and `1.5` beside a stored `List<Option<Integer>>` is refused rather than cut. An alias and its base join at the base at any depth: over a built-in (a `Count` beside an `Integer`, which also widens to a `Decimal`; a `List<Money>` beside a `List<Decimal>`), over an instantiation (`type IB: Box<Integer>` beside a `Box<Integer>`), and over a list or an option itself (`type Bs: List<BA>` beside a `List<B>`). The variants of one union, `None` beside `Some(x)`, an empty list beside a list that types (also as a `let` value), and a shape beside a trait it declares agree as before. An item added to a list that types is that list's element, so each result of a branching item that does not fit it is `TRULIC2132`; a constant result fits only an element it spells, as an integer literal does a `Decimal`. A receiver that a slot types, such as `[if (p) { bill } else { card }].add(t)` returned as a `List<Totalled>`, takes that slot.
 
 ```trulic ignore
 // A canonical shape with strict invariants

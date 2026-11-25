@@ -1,0 +1,7 @@
+module P
+type UserId: Integer
+type OrderId: Integer
+shape Cart { Ids: List<UserId> }
+pure Make(os: List<OrderId>): Cart
+verify "e" { ([1]) == Cart { Ids: [1] } }
+{ return Cart { Ids: os }; }

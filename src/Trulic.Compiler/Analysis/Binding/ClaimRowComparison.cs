@@ -38,17 +38,10 @@ internal static class ClaimRowComparison
 
     public static bool DispatchesAliasOwner(
         VerifyAssertion assertion,
-        bool forall,
-        IReadOnlyDictionary<string, string> scope,
-        ExpressionTypes.SiteTypes site,
         ModuleAnalysis analysis)
     {
         if (HasTargetTypedLiteralComparand(assertion, analysis)) return false;
-        if (forall) return true;
-        var comparison = Lower(assertion);
-        var left = ExpressionTypes.Read(comparison.Left, scope, site.Types, site.BoundTypes, analysis, site.Binders);
-        var right = ExpressionTypes.Read(comparison.Right, scope, site.Types, site.BoundTypes, analysis, site.Binders);
-        return AliasMixingAnalyzer.OwnsDistinctAliasComparison(left, right, analysis);
+        return true;
     }
 
     /// <summary>

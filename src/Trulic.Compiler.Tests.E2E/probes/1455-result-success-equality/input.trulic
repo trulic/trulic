@@ -1,0 +1,2 @@
+module CaseStudy
+private pure Eq(x: List<Result<Integer, String>>, y: List<Result<String, String>>): Boolean { return x == y; }

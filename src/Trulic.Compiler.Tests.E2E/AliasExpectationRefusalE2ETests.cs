@@ -61,6 +61,442 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class AliasExpectationRefusalE2ETests
 {
+    [Theory]
+    [InlineData("bou")]
+    [InlineData("buo")]
+    [InlineData("obu")]
+    [InlineData("oub")]
+    [InlineData("ubo")]
+    [InlineData("uob")]
+    public void GenericEvidence_KeepsBaseAndSameChainLandingsInEveryOrder(string order)
+    {
+        var values = order.Select(item => item switch { 'b' => "1", 'o' => "Wide()", _ => "Narrow()" }).ToArray();
+        var source = "module GenericLanding\ntype Id: Integer check value > 0 rejects Bad(\"positive\")\n"
+            + "type UserId: Id check value < 100 rejects Bad(\"small\")\nshape Triple<T> { A: T, B: T, C: T }\n"
+            + "private pure Wide(): Id { return 1; }\nprivate pure Narrow(): UserId { return 1; }\n"
+            + $"pure Same(): Integer verify \"landing\" {{ () == 1 }} "
+            + $"{{ let x = Triple {{ A: {values[0]}, B: {values[1]}, C: {values[2]} }}; return 1; }}";
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        Assert.Equal(new[] { ("landing", VerifyOutcome.Pass) },
+            CompileManifest(source).Select(entry => (entry.Block, Run(entry).Outcome)));
+    }
+
+    public static IEnumerable<object[]> ConstructorLandingCases()
+    {
+        foreach (var shape in new[] { "{0}", "List<{0}>", "Option<{0}>", "Map<{0}, String>",
+                     "Map<String, {0}>", "List<Option<{0}>>", "Option<Map<String, List<{0}>>>" })
+        foreach (var source in new[] { "raw", "Integer", "Id", "UserId", "SubId" })
+            yield return [shape, source];
+    }
+
+    [Theory]
+    [MemberData(nameof(ConstructorLandingCases))]
+    public void AliasConstructors_KeepValidatingRawBaseAndChainLandings(string shape, string sourceType)
+    {
+        string Type(string element) => string.Format(System.Globalization.CultureInfo.InvariantCulture, shape, element);
+        var literal = shape switch
+        {
+            "{0}" => "1",
+            "Option<{0}>" => "Some(1)",
+            "Map<{0}, String>" => "Map { 1: \"one\" }",
+            "Map<String, {0}>" => "Map { \"one\": 1 }",
+            "List<Option<{0}>>" => "[Some(1)]",
+            "Option<Map<String, List<{0}>>>" => "Some(Map { \"one\": [1] })",
+            _ => "[1]",
+        };
+        var constructor = shape == "{0}" ? "UserId" : "Landing";
+        var source = "module ConstructorLanding\ntype Id: Integer check value > 0 rejects Bad(\"positive\")\n"
+            + "type UserId: Id check value < 100 rejects Bad(\"small\")\ntype SubId: UserId check value < 10 rejects Bad(\"smaller\")\n"
+            + (shape == "{0}" ? "" : $"type Landing: {Type("UserId")}\n")
+            + $"private pure Base(): {Type(sourceType == "raw" ? "Integer" : sourceType)} {{ return {literal}; }}\n"
+            + $"pure Same(): {constructor} verify \"landing\" {{ () == {literal} }} "
+            + $"{{ return {constructor}({(sourceType == "raw" ? literal : "Base()")}); }}";
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        Assert.Equal(new[] { ("landing", VerifyOutcome.Pass) },
+            CompileManifest(source).Select(entry => (entry.Block, Run(entry).Outcome)));
+    }
+
+    [Theory]
+    [InlineData("20")]
+    [InlineData("Base()")]
+    [InlineData("Wide()")]
+    public void AnAuthoredAliasConstructor_StillRunsItsNarrowingCheck(string argument)
+    {
+        var source = "module ConstructorCheck\ntype Id: Integer check value > 0 rejects Bad(\"positive\")\n"
+            + "type UserId: Id check value < 10 rejects Bad(\"small\")\n"
+            + "private pure Base(): Integer { return 20; }\nprivate pure Wide(): Id { return 20; }\n"
+            + $"pure Same(): UserId verify \"check\" {{ () == UserId({argument}) }} {{ return 1; }}";
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        Assert.Equal(new[] { ("check", VerifyOutcome.Unverified) },
+            CompileManifest(source).Select(entry => (entry.Block, Run(entry).Outcome)));
+    }
+
+    /// <summary>
+    /// `[[1]]` infers its element from its own items, so it is no target for an appended
+    /// callback's results (§3.3.1): the sibling branch is TRULIC2093 at its second result.
+    /// </summary>
+    [Fact]
+    public void AReceiverItsItemsInfer_IsNoTargetForSiblingCallbackResults()
+    {
+        const string source = """
+            module Probe
+            type UserId: Integer
+            type OrderId: Integer
+            private pure Order(): OrderId { return 1; }
+            private pure User(): UserId { return 1; }
+            pure Same(): List<List<UserId>>
+            verify "mixed" { () == [[1]].add([1].map(i => if (i > 0) { Order() } else { User() })) }
+            { return [[1], [1]]; }
+            """;
+        var at = source.LastIndexOf("User() })", StringComparison.Ordinal);
+        Assert.Equal([new Compiler.Diagnostics.Diagnostic(DiagnosticCodes.DistinctAliasMixing,
+            "sibling aliases `OrderId` and `UserId` have no common type; widen each source with a base-annotated `let` before joining them",
+            Compiler.Diagnostics.DiagnosticSeverity.Error,
+            new(source[..at].Count(c => c == '\n') + 1, at - source.LastIndexOf('\n', at)))],
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+    }
+
+    /// <summary>A receiver whose type is declared is a target: each callback result widens to its
+    /// base element and the appended list runs.</summary>
+    [Fact]
+    public void ADeclaredBaseReceiver_WidensSiblingCallbackResultsAndRuns()
+    {
+        const string source = """
+            module Probe
+            type UserId: Integer
+            type OrderId: Integer
+            private pure Order(): OrderId { return 1; }
+            private pure User(): UserId { return 2; }
+            pure Same(): List<List<Integer>>
+            verify "declared" { () == [[1], [1]] }
+            { let base: List<List<Integer>> = [[1]]; return base.add([1].map(i => if (i > 0) { Order() } else { User() })); }
+            """;
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        Assert.Equal(new[] { ("declared", VerifyOutcome.Pass) },
+            CompileManifest(source).Select(entry => (entry.Block, Run(entry).Outcome)));
+    }
+
+    /// <summary>A function's return is declared in either call spelling: behind <c>dl.Ident()</c>
+    /// each leaf of the added pair lands at the declared element, read or unread, and the program
+    /// builds and runs (the UFCS rewrite spells the call <c>Ident(dl)</c>).</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AFunctionsReturnCalledOnItsArgument_IsADeclaredReceiverAndRuns(bool read)
+    {
+        var (returns, expected, body) = read
+            ? ("List<Pair<Integer>>", "[Pair { A: 1, B: 1 }, Pair { A: 2, B: 1 }]", "return x;")
+            : ("Integer", "1", "return 1;");
+        var source = "module Probe\ntype UserId: Integer\ntype OrderId: Integer\nshape Pair<T> { A: T, B: T }\n"
+            + "private pure Ident(xs: List<Pair<Integer>>): List<Pair<Integer>> { return xs; }\n"
+            + "private pure Order(): OrderId { return 1; }\nprivate pure User(): UserId { return 2; }\n"
+            + $"pure Same(dl: List<Pair<Integer>>): {returns}\nverify \"declared\" {{ ([Pair {{ A: 1, B: 1 }}]) == {expected} }}\n"
+            + $"{{ let x = dl.Ident().add(Pair {{ A: User(), B: Order() }}); {body} }}";
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        Assert.Equal(new[] { ("declared", VerifyOutcome.Pass) },
+            CompileManifest(source).Select(entry => (entry.Block, Run(entry).Outcome)));
+    }
+
+    /// <summary>A function's first parameter is a written slot in either spelling: `x.F()` types
+    /// its receiver there as `F(x)` types its argument, so a sibling join or an `add` item at the
+    /// receiver lands, builds and runs (§3.3.1).</summary>
+    [Theory]
+    [InlineData("(if (c) { u } else { o }).Int1()", "Integer", "(true, 3, 4) == 3", "(false, 3, 4) == 4")]
+    [InlineData("Int1(if (c) { u } else { o })", "Integer", "(true, 3, 4) == 3", "(false, 3, 4) == 4")]
+    [InlineData("[u, o].Ints()", "List<Integer>", "(true, 3, 4) == [3, 4]", "(false, 3, 4) == [3, 4]")]
+    [InlineData("Ints([u, o])", "List<Integer>", "(true, 3, 4) == [3, 4]", "(false, 3, 4) == [3, 4]")]
+    [InlineData("[Pair { A: 1, B: 1 }].add(Pair { A: u, B: o }).Ident()", "List<Pair<Integer>>",
+        "(true, 3, 4) == [Pair { A: 1, B: 1 }, Pair { A: 3, B: 4 }]", "(false, 3, 4) == [Pair { A: 1, B: 1 }, Pair { A: 3, B: 4 }]")]
+    [InlineData("Ident([Pair { A: 1, B: 1 }].add(Pair { A: u, B: o }))", "List<Pair<Integer>>",
+        "(true, 3, 4) == [Pair { A: 1, B: 1 }, Pair { A: 3, B: 4 }]", "(false, 3, 4) == [Pair { A: 1, B: 1 }, Pair { A: 3, B: 4 }]")]
+    public void AReceiverAtAFunctionsFirstParameter_LandsAndRunsInEitherSpelling(string value, string returns, string first, string second)
+    {
+        var source = "module Probe\ntype UserId: Integer\ntype OrderId: Integer\nshape Pair<T> { A: T, B: T }\n"
+            + "private pure Ident(xs: List<Pair<Integer>>): List<Pair<Integer>> { return xs; }\n"
+            + "private pure Ints(xs: List<Integer>): List<Integer> { return xs; }\n"
+            + "private pure Int1(x: Integer): Integer { return x; }\n"
+            + $"pure Same(c: Boolean, u: UserId, o: OrderId): {returns}\nverify \"slot\" {{\n {first}\n {second}\n}}\n"
+            + $"{{ let x = {value}; return x; }}";
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        Assert.Equal(new[] { ("slot", VerifyOutcome.Pass), ("slot", VerifyOutcome.Pass) },
+            CompileManifest(source).Select(entry => (entry.Block, Run(entry).Outcome)));
+    }
+
+    /// <summary>`[[Valid()]]` infers its element from its own items, and the outer union target
+    /// does not retype it, so the appended callback's branch is a context-free join.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnOuterUnionTarget_DoesNotTypeAnAppendReceiverItsItemsInfer(bool reverse)
+    {
+        var receiver = reverse ? "Other" : "Valid";
+        var value = reverse ? "Valid" : "Other";
+        var first = reverse ? "UserId" : "OtherId";
+        var second = reverse ? "OtherId" : "UserId";
+        var source = "module ReceiverSlot\ntype UserId: Integer\ntype OtherId: Integer\nunion Choice(UserId, OtherId)\n"
+            + "private pure Valid(): List<UserId> { return [1]; }\nprivate pure Other(): List<OtherId> { return [2]; }\n"
+            + "pure Same(): List<List<List<Choice>>> verify \"slot\" { () == [] }\n"
+            + $"{{ return [[{receiver}()]].add([1].map(i => if (i > 0) {{ {value}() }} else {{ {receiver}() }})); }}";
+        var at = source.LastIndexOf(receiver + "()", StringComparison.Ordinal);
+        Assert.Equal([new Compiler.Diagnostics.Diagnostic(DiagnosticCodes.DistinctAliasMixing,
+            $"sibling aliases `{first}` and `{second}` have no common type; widen each source with a base-annotated `let` before joining them",
+            Compiler.Diagnostics.DiagnosticSeverity.Error,
+            new(source[..at].Count(c => c == '\n') + 1, at - source.LastIndexOf('\n', at)))],
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+    }
+
+    // Omitted route: a stored `List<UserId>` element of a `List<List<Id>>` literal. It fails the
+    // same way on main and here (scalar aliases stop in the host with CS1503, shape aliases are
+    // TRULIC2147), so it is a pre-existing gap of stored-list landings, not a sibling join.
+    public static IEnumerable<object[]> ContextualUnionJoinCells() =>
+        from route in new[] { "let-if", "let-match", "list", "annotated-add-map", "map", "map-explicit", "argument-if", "argument-match", "some" }
+        from reverse in new[] { false, true }
+        from shapeAliases in new[] { false, true }
+        from includeBaseCase in new[] { false, true }
+        from aliasChain in new[] { false, true }
+        select new object[] { route, reverse, shapeAliases, includeBaseCase, aliasChain };
+
+    [Theory]
+    [MemberData(nameof(ContextualUnionJoinCells))]
+    public void AContextualUnionJoin_KeepsBothAliasCases(string route, bool reverse, bool shapeAliases, bool includeBaseCase, bool aliasChain)
+    {
+        var first = reverse ? "o" : "u";
+        var second = reverse ? "u" : "o";
+        var branch = $"if (c) {{ {first} }} else {{ {second} }}";
+        var match = $"match c {{ true => {first}\n false => {second} }}";
+        var body = route switch
+        {
+            "let-if" => $"let x: Id = {branch}; return Take(x);",
+            "let-match" => $"let x: Id = {match}; return Take(x);",
+            "list" => $"let xs: List<Id> = [{first}, {second}]; return match xs.get(if (c) {{ 0 }} else {{ 1 }}) {{ Some(x) => Take(x)\n None => 0 }};",
+            "annotated-add-map" => $"let xs: List<List<Id>> = [[{first}]]; let ys = xs.add([1].map(i => {branch})); return match ys.get(1) {{ Some(zs) => match zs.get(0) {{ Some(x) => Take(x)\n None => 0 }}\n None => 0 }};",
+            "map" => $"let m: Map<String, Id> = Map {{ \"a\": {first}, \"b\": {second} }}; return match m.get(if (c) {{ \"a\" }} else {{ \"b\" }}) {{ Some(x) => Take(x)\n None => 0 }};",
+            "map-explicit" => $"let m = Map<String, Id> {{ \"a\": {first}, \"b\": {second} }}; return match m.get(if (c) {{ \"a\" }} else {{ \"b\" }}) {{ Some(x) => Take(x)\n None => 0 }};",
+            "argument-if" => $"return Take({branch});",
+            "argument-match" => $"return Take({match});",
+            "some" => $"let x: Option<Id> = Some({branch}); return Take(x.Value);",
+            _ => throw new ArgumentOutOfRangeException(nameof(route)),
+        };
+        var underlying = shapeAliases ? "B" : "Integer";
+        var aliases = (shapeAliases ? "shape B { Total: Integer }\n" : "")
+            + (aliasChain ? $"type Root: {underlying}\ntype UserId: Root\n" : $"type UserId: {underlying}\n")
+            + $"type OrderId: {underlying}\n";
+        var user = shapeAliases ? "B { Total: 1 }" : "1";
+        var order = shapeAliases ? "B { Total: 2 }" : "2";
+        var baseType = shapeAliases ? "B" : "Integer";
+        var cases = "union Id(UserId, OrderId" + (includeBaseCase ? ", " + baseType : "") + ")\n";
+        var baseArm = includeBaseCase ? "\n " + baseType + " raw => 3" : "";
+        var source = "module ContextualJoin\n" + aliases + cases
+            + "private pure Take(x: Id): Integer { return match x { UserId a => 1\n OrderId b => 2" + baseArm + " }; }\n"
+            + "pure F(c: Boolean, u: UserId, o: OrderId): Integer\n"
+            + $"verify \"each\" {{ (true, {user}, {order}) == {(reverse ? 2 : 1)}\n(false, {user}, {order}) == {(reverse ? 1 : 2)} }}\n"
+            + $"{{ {body} }}";
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        Assert.Equal(new[] { VerifyOutcome.Pass, VerifyOutcome.Pass },
+            CompileManifest(source).Select(entry => Run(entry).Outcome));
+    }
+
+    /// <summary>
+    /// The union lists both aliases AND their shared shape. A callback result that lands in it
+    /// keeps its alias case; before, the alias was unwrapped first and every result took the
+    /// <c>B</c> case. <c>Take</c> numbers each case, so a row's value names the case it reached,
+    /// and the raw-<c>B</c> control shows that the same route still reaches the base case.
+    /// </summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void AnAnnotatedAppendReceiver_LandsEachCallbackAliasAtItsOwnCase(bool reverse, bool aliasChain)
+    {
+        var branch = reverse ? "if (c) { o } else { u }" : "if (c) { u } else { o }";
+        var source = "module CaseTag\nshape B { Total: Integer }\n"
+            + (aliasChain ? "type Root: B\ntype UserId: Root\n" : "type UserId: B\n")
+            + "type OrderId: B\nunion Id(UserId, OrderId, B)\n"
+            + "private pure Take(x: Id): Integer { return match x { UserId a => 1\n OrderId b => 2\n B raw => 3 }; }\n"
+            + "private pure Second(ys: List<List<Id>>): Integer { return match ys.get(1) { Some(zs) => match zs.get(0) { Some(x) => Take(x)\n None => 0 }\n None => 0 }; }\n"
+            + "pure F(c: Boolean, u: UserId, o: OrderId): Integer\n"
+            + $"verify \"alias case\" {{ (true, B {{ Total: 1 }}, B {{ Total: 2 }}) == {(reverse ? 2 : 1)}\n(false, B {{ Total: 1 }}, B {{ Total: 2 }}) == {(reverse ? 1 : 2)} }}\n"
+            + $"{{ let xs: List<List<Id>> = [[u]]; let ys = xs.add([1].map(i => {branch})); return Second(ys); }}\n"
+            + "pure Raw(b: B): Integer\nverify \"base case\" { (B { Total: 3 }) == 3 }\n"
+            + "{ let xs: List<List<Id>> = [[b]]; let ys = xs.add([1].map(i => b)); return Second(ys); }";
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        Assert.Equal(new[] { ("alias case", VerifyOutcome.Pass), ("alias case", VerifyOutcome.Pass), ("base case", VerifyOutcome.Pass) },
+            CompileManifest(source).Select(entry => (entry.Block, Run(entry).Outcome)));
+    }
+
+    /// <summary>
+    /// A generic construction's field declared at a fixed type is a slot written at the merge,
+    /// also when the construction takes its instance from a reader (<c>V: []</c> decides
+    /// nothing). Each branch result lands in its own case of <c>Id</c>; <c>K</c> numbers them.
+    /// </summary>
+    [Theory]
+    [InlineData("shape")]
+    [InlineData("positional-variant")]
+    public void AFixedFieldOfAReaderTypedConstruction_KeepsEachCase(string form)
+    {
+        var (declaration, value, slot, read) = form switch
+        {
+            "shape" => ("shape Tagged<T> { V: T, Tag: Id }\n", "Tagged { V: [], Tag: if (c) { u } else { o } }",
+                "Tagged<List<Integer>>", "return K(n.Tag);"),
+            _ => ("union R<T> {\n Val(V: T)\n Code(Tag: Id)\n}\n", "R.Code(if (c) { u } else { o })",
+                "R<Integer>", "return match n { Code(g) => K(g)\n Val(v) => 0 };"),
+        };
+        var source = "module FixedField\ntype UserId: Integer\ntype OrderId: Integer\nunion Id(UserId, OrderId)\n" + declaration
+            + "private pure K(x: Id): Integer { return match x { UserId a => 1\n OrderId b => 2 }; }\n"
+            + "pure F(c: Boolean, u: UserId, o: OrderId): Integer\nverify \"cases\" { (true, 1, 2) == 1\n(false, 1, 2) == 2 }\n"
+            + $"{{ let t = {value}; let n: {slot} = t; {read} }}";
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        Assert.Equal(new[] { VerifyOutcome.Pass, VerifyOutcome.Pass }, CompileManifest(source).Select(entry => Run(entry).Outcome));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AMapExpectation_LandsEachAliasAtItsOwnUnionCase(bool reverse)
+    {
+        var first = reverse ? "OrderId(1)" : "UserId(1)";
+        var second = reverse ? "UserId(1)" : "OrderId(1)";
+        var map = $"Map {{ \"a\": {first}, \"b\": {second} }}";
+        var source = "module UnionMap\ntype UserId: Integer\ntype OrderId: Integer\nunion Id(UserId, OrderId)\n"
+            + $"pure F(): Map<String, Id> verify \"cases\" {{ () == {map} }} {{ return {map}; }}";
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        Assert.Equal([VerifyOutcome.Pass], CompileManifest(source).Select(entry => Run(entry).Outcome));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DifferentNumericAliasBases_KeepTheirDecimalLanding(bool reverse)
+    {
+        var branch = reverse ? "if (c) { m } else { n }" : "if (c) { n } else { m }";
+        var source = "module NumericBases\ntype Count: Integer\ntype Money: Decimal\n"
+            + "pure F(c: Boolean, n: Count, m: Money): Decimal\n"
+            + $"verify \"each\" {{ (true, 2, 3.0) == {(reverse ? "3.0" : "2.0")}\n(false, 2, 3.0) == {(reverse ? "2.0" : "3.0")} }}\n"
+            + $"{{ return {branch}; }}";
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        Assert.Equal(new[] { VerifyOutcome.Pass, VerifyOutcome.Pass }, CompileManifest(source).Select(entry => Run(entry).Outcome));
+    }
+
+    [Fact]
+    public void ABaseJoin_WidensAndRunsTheLaterAliasCheck()
+    {
+        const string source = "module BaseJoin\ntype UserId: Integer check value > 0 rejects Bad(\"positive\")\ntype OrderId: Integer\n"
+            + "pure F(c: Boolean, o: OrderId): UserId\nverify \"valid\" { (true, 2) == 2\n(false, 0) == 2 }\n"
+            + "verify \"checked\" { (true, 0) == 0 }\n{ return UserId(if (c) { o } else { 2 }); }";
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        Assert.Equal(new[] { ("valid", VerifyOutcome.Pass), ("valid", VerifyOutcome.Pass), ("checked", VerifyOutcome.Unverified) },
+            CompileManifest(source).Select(entry => (entry.Block, Run(entry).Outcome)));
+    }
+
+    [Fact]
+    public void AnExplicitlyUnwrappedSibling_CanEnterAnAliasConstructor()
+    {
+        const string source = "module ExplicitConstructor\ntype UserId: Integer\ntype OrderId: Integer\n"
+            + "pure Same(o: OrderId): UserId verify \"explicit\" { (1) == 1 } { return UserId(o.Value); }";
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        Assert.Equal(new[] { ("explicit", VerifyOutcome.Pass) },
+            CompileManifest(source).Select(entry => (entry.Block, Run(entry).Outcome)));
+    }
+
+    public static IEnumerable<object[]> FlowLandingCases()
+    {
+        foreach (var route in Trulic.Compiler.Tests.Testing.AliasResultFlowCases.Routes)
+        foreach (var sourceType in new[] { "Integer", "Id", "UserId", "SubId" })
+        foreach (var op in new[] { "==", "!=" })
+        {
+            // A block cannot be written at a row equality; the semantic grid covers its AST route.
+            if (route == "block") continue;
+            yield return [route, sourceType, op];
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(FlowLandingCases))]
+    public void ResultFlowRoutes_LandValidValues(string route, string sourceType, string op)
+    {
+        var (target, expected, literal) = Trulic.Compiler.Tests.Testing.AliasResultFlowCases.Wrap(
+            route, "List<UserId>", "Other()", "Valid()", "Flag()", "[1]");
+        var source = $$"""
+            module FlowLanding
+            type Id: Integer check value > 0 rejects Bad("positive")
+            type UserId: Id check value < 100 rejects Bad("small")
+            type SubId: UserId check value < 10 rejects Bad("smaller")
+            enum Pick { A, B, C }
+            private pure Flag(): Boolean { return true; }
+            private pure Base(): List<{{sourceType}}> { return [1]; }
+            private pure Other(): List<{{sourceType}}> { return [1]; }
+            private pure Valid(): List<{{sourceType}}> { return [1]; }
+            pure Same(): {{target}}
+            verify "landing" { () {{op}} {{expected}} }
+            { return {{(op == "==" ? literal : literal.Replace("1", "2", StringComparison.Ordinal))}}; }
+            """;
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        Assert.Equal(new[] { ("landing", VerifyOutcome.Pass) },
+            CompileManifest(source).Select(entry => (entry.Block, Run(entry).Outcome)));
+    }
+
+    public static IEnumerable<object[]> ConditionalExpectationCases()
+    {
+        foreach (var flag in new[] { false, true })
+        foreach (var op in new[] { "==", "!=" })
+        foreach (var pick in new[] { "A", "B", "C" })
+            yield return [flag, op, pick];
+    }
+
+    [Theory]
+    [MemberData(nameof(ConditionalExpectationCases))]
+    public void ConditionalExpectations_LandRawBaseAndChainValues(bool flag, string op, string pick)
+    {
+        var source = $$"""
+            module BranchLanding
+            type Id: Integer check value > 0 rejects Bad("positive")
+            type UserId: Id check value < 100 rejects Bad("small")
+            type SubId: UserId check value < 10 rejects Bad("smaller")
+            enum Pick { A, B, C }
+            private pure Flag(): Boolean { return {{(flag ? "true" : "false")}}; }
+            private pure Chosen(): Pick { return Pick.{{pick}}; }
+            private pure Base(): List<Integer> { return [1]; }
+            private pure Wide(): List<Id> { return [1]; }
+            private pure Narrow(): List<SubId> { return [1]; }
+            pure Same(): List<UserId>
+            verify "base" { () {{op}} if (Flag()) { Base() } else { Wide() } }
+            verify "narrow" { () {{op}} if (Flag()) { Narrow() } else { [1] } }
+            verify "nested" { () {{op}} if (Flag()) { if (Flag()) { Wide() } else { Narrow() } } else { [1] } }
+            verify "match" { () {{op}} match Chosen() { A => Base(), B => Wide(), C => Narrow() } }
+            { return [{{(op == "==" ? "1" : "2")}}]; }
+            """;
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        var entries = CompileManifest(source);
+        Assert.Equal(new[] { ("base", VerifyOutcome.Pass), ("narrow", VerifyOutcome.Pass),
+            ("nested", VerifyOutcome.Pass), ("match", VerifyOutcome.Pass) },
+            entries.Select(entry => (entry.Block, Run(entry).Outcome)));
+    }
+
+    [Theory]
+    [InlineData("List<UserId>", "List<Integer>", "[1]")]
+    [InlineData("Option<UserId>", "Option<Integer>", "Some(1)")]
+    [InlineData("Map<UserId, String>", "Map<Integer, String>", "Map { 1: \"one\" }")]
+    [InlineData("Map<String, UserId>", "Map<String, Integer>", "Map { \"one\": 1 }")]
+    [InlineData("List<Option<UserId>>", "List<Option<Integer>>", "[Some(1)]")]
+    [InlineData("List<Result<UserId, String>>", "List<Result<UserId, String>>", "[]")]
+    [InlineData("List<Result<String, UserId>>", "List<Result<String, UserId>>", "[]")]
+    public void ConcreteContainerExpectations_LandRawAndBaseValues(string result, string baseType, string literal)
+    {
+        var entries = CompileManifest($$"""
+            module Landing
+            type UserId: Integer
+            type Answer: {{result}}
+            private pure Base(): {{baseType}} { return {{literal}}; }
+            pure Same(): Answer
+            verify "raw" { () == {{literal}} }
+            verify "base" { () == Base() }
+            { return {{literal}}; }
+            """);
+        Assert.Equal(2, entries.Count);
+        Assert.Equal(new[] { VerifyOutcome.Pass, VerifyOutcome.Pass }, entries.Select(entry => Run(entry).Outcome));
+    }
+
     private const string AliasRows = """
         module Probe.AliasRows
 

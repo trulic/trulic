@@ -133,7 +133,7 @@ public static class ScalarEqualityAnalyzer
             CheckBinary(
                 ClaimRowComparison.Lower(assertion), scope, analysis, diagnostics, subject,
                 checkAliasOwner: ClaimRowComparison.DispatchesAliasOwner(
-                    assertion, forall, scope, subject, analysis));
+                    assertion, analysis), landing: !forall);
         }
     }
 
@@ -174,8 +174,15 @@ public static class ScalarEqualityAnalyzer
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics,
         ExpressionTypes.SiteTypes site,
-        bool checkAliasOwner = false)
+        bool checkAliasOwner = false,
+        bool landing = false)
     {
+        if (analysis.Typed.HasChildSiblingRefusal(node.Left, analysis) || analysis.Typed.HasChildSiblingRefusal(node.Right, analysis)) return;
+        if (analysis.Typed.JoinAt(node.Left)?.RefusedSiblings == true
+            || analysis.Typed.JoinAt(node.Right)?.RefusedSiblings == true
+            || analysis.Typed.DisagreementsBelow(node.Left).Any(disagreement => analysis.Typed.JoinAt(disagreement.Branch)?.RefusedSiblings == true)
+            || analysis.Typed.DisagreementsBelow(node.Right).Any(disagreement => analysis.Typed.JoinAt(disagreement.Branch)?.RefusedSiblings == true))
+            return;
         if (NumberBesideARoundedOrDividedValue(node, scope, site, analysis))
             return;
         // The bound types a `Some(<literal>)` payload is read against (#970):
@@ -211,9 +218,16 @@ public static class ScalarEqualityAnalyzer
                 AliasMixingAnalyzer.CheckComparison(node, scope, site, analysis, diagnostics);
             return;
         }
+        if (leftDeclared is not null && rightDeclared is not null
+            && ConversionLattice.Siblings(leftDeclared, rightDeclared, analysis) is not null)
+        {
+            if (checkAliasOwner)
+                AliasMixingAnalyzer.CheckComparison(node, scope, site, analysis, diagnostics, landing);
+            return;
+        }
         var beforeAlias = diagnostics.Count;
         if (checkAliasOwner)
-            AliasMixingAnalyzer.CheckComparison(node, scope, site, analysis, diagnostics);
+            AliasMixingAnalyzer.CheckComparison(node, scope, site, analysis, diagnostics, landing);
         if (diagnostics.Count != beforeAlias)
             return;
         var before = diagnostics.Count;
@@ -282,10 +296,13 @@ public static class ScalarEqualityAnalyzer
         var operand = left is null ? node.Left : node.Right;
         foreach (var result in analysis.Typed.ResultsAt(operand, typed, analysis))
         {
+            if (analysis.Typed.HasSiblingRefusalBelow(result.Node, analysis)) continue;
             if (result.Type is not { } resultType || ReferenceEquals(result.Node, operand))
                 continue;
             var (resultSide, slotSide) = (resultType, result.Slot);
             var (leftType, rightType) = left is null ? (resultSide, slotSide) : (slotSide, resultSide);
+            if (AliasMixingAnalyzer.CheckBoundSiblingComparison(node, leftType, rightType, analysis, diagnostics))
+                return;
             var before = diagnostics.Count;
             ReportIfDeclarationsDiffer(leftType, rightType, node.Operator, result.Node.Location, analysis, diagnostics);
             if (diagnostics.Count == before)
@@ -666,6 +683,8 @@ public static class ScalarEqualityAnalyzer
         // One type has one equality; this also ends the walk through a
         // recursive alias (`type A: Option<A>`).
         if (ModuleAnalysis.SameType(left, right))
+            return null;
+        if (ConversionLattice.Siblings(left, right, analysis) is not null)
             return null;
         var l = analysis.ResolveBaseType(left)?.Base;
         var r = analysis.ResolveBaseType(right)?.Base;
