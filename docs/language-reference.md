@@ -1196,8 +1196,8 @@ alias type converts to the alias's own base and to nothing else: with
 `type Count: Integer`, a `Map<String, Count>` fills a `Map<String, Integer>`
 and is `TRULIC2115` at a `Map<String, Decimal>`. A list literal, a
 `List.Repeat`, a constant `map` callback and a `fold` seed take the slot's
-element instead, and a map literal gives each key the slot's key and each
-value its value, so `Map { "a": m }` with `m: Map<String, Integer>` is
+element instead, and an untyped map literal gives each key the slot's key
+and each value its value, so `Map { "a": m }` with `m: Map<String, Integer>` is
 `TRULIC2115` at a `Map<String, Map<String, Decimal>>`. A field of a generic
 record takes the slot its instance gives it: `Box { V: m }` at a
 `Box<Map<String, Decimal>>` is judged at `Map<String, Decimal>`. A scalar fills
