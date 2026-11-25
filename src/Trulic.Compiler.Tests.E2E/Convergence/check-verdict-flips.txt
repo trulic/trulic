@@ -348,3 +348,5 @@
 + probe:1496-option-equality-payload-type	Error TRULIC2116 4:18 # equality owns the refusal for an incompatible option payload (#1496)
 + probe:1496-option-inequality-payload-type	Error TRULIC2116 3:18 # inequality owns the refusal for an incompatible option payload (#1496)
 + probe:1496-option-boolean-payload-type	Error TRULIC2115 4:29 # the slot refuses an incompatible Boolean payload in an option comparison (#1496)
++ probe:1374-reject-in-a-function-with-no-rejects-clause	Error TRULIC3004 13:12 # a bare `reject` in a function with no `rejects` clause names a member no channel carries (§4.2) (#1374)
++ probe:1374-a-qualified-message-reject-in-a-function-with-no-rejects-clause	Info TRULIC6001 15:3 # a new probe: a clause-free `reject Code.Worse("x");` builds and throws `Worse`, with only the precondition suggestion (#1374)

@@ -1048,12 +1048,17 @@ public static class UndefinedReferenceAnalyzer
     /// conventionally allows it bare and undeclared (`rejects
     /// InvalidMoney("…")` with no error declaration appears in the repo's own
     /// examples and stdlib) — so the head is never validated here; only the
-    /// payload arguments are ordinary value references.
+    /// payload arguments are ordinary value references. A call on a value
+    /// (<c>n.Worse()</c>) names no error form: it is the call it spells, judged
+    /// as the same call in a body is.
     /// </summary>
     private static void WalkRejection(AstNode rejects, HashSet<string> scope, Context context)
     {
         switch (rejects)
         {
+            case CallExpr { Target: MemberAccessExpr }:
+                Walk(rejects, scope, context);
+                break;
             case CallExpr call:
                 foreach (var argument in call.Arguments)
                     Walk(argument, scope, context);

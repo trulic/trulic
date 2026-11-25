@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Analysis.Binding;
@@ -241,6 +242,15 @@ internal sealed class ModuleAnalysis
 
     /// <summary>The modules this module's names can reach, itself included.</summary>
     internal IEnumerable<ModuleDecl> VisibleModules => _moduleLookup.Values;
+
+    private readonly ConditionalWeakTable<AstNode, ClauseFreeRejectReading> _clauseFreeRejects = new();
+
+    /// <summary>The reading of the head of a <c>reject</c> in a function with
+    /// no <c>rejects</c> clause (<see cref="RejectionHeads.ReadClauseFreeReject"/>),
+    /// made once for each head. The contract rule, the visibility walk and the
+    /// emitter read it; none of them classifies the spelling again.</summary>
+    internal ClauseFreeRejectReading ClauseFreeReject(AstNode head) =>
+        _clauseFreeRejects.GetValue(head, h => RejectionHeads.ReadClauseFreeReject(h, this));
 
     private HashSet<string>? _bareFunctionNames;
 

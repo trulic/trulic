@@ -542,6 +542,10 @@ internal static class GateProvenanceAudit
                 StatedUnowned, "TheGrid_HasItsDeclaredSize",
                 "the clause-shape, position and form axes are hand-kept, and the class states that a "
                 + "clause shape the language adds is not crossed until a row names it"),
+            ["ClauseFreeRejectionHeadGridTests"] = new(
+                StatedUnowned, "TheGrid_HasItsDeclaredSize",
+                "the owner, head and declaration axes are hand-kept, and the class states that an owner "
+                + "kind, a spelling or a declaration the language adds is not crossed until a row names it"),
             ["BareVariantValueTests"] = new(
                 StatedUnowned, "TheGrid_HasItsDeclaredSize",
                 "the spelling, slot-route and outcome axes are hand-kept, and the class states "
