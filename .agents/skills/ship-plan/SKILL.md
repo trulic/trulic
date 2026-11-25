@@ -336,7 +336,9 @@ contract, or existing design invariant. A preference, speculative risk, or
 new behavior is not a bug. Honor explicit exclusions and narrower user scope.
 
 Run the same input on the pinned base, and sort each confirmed bug by what
-that shows:
+that shows. The pinned base is the commit that the PR's branch starts from.
+After each rebase or merge of `main`, pin the new base in `state.md` and
+publish a base CLI for it:
 
 - **Introduced:** the head behaves worse than the base on that input. It
   refuses what the base accepted, accepts what the base refused, fails where
@@ -973,7 +975,8 @@ holds:
 - `$ship-plan`, its role as the PR thread, and the plan thread's ID and link;
 - the item ID, issues, agreed criteria verbatim, non-goals, rule boundary,
   expected subsystems, and dependencies;
-- the plan's models, efforts, run modes, authorization, and pinned base;
+- the plan's models, efforts, run modes, and authorization, and its own
+  pinned base: the commit its worktree starts from;
 - the plan artifacts path and the reporting rules below.
 
 A PR thread skips intake and every question that the plan answered. It runs
