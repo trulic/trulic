@@ -229,7 +229,7 @@ public static class ForeignVariantPatternAnalyzer
                 var cased = ExpressionTypes.CaseOf(pattern);
                 if (MatchArmSubsumption.VariantName(cased) is not { } variant)
                     return;
-                if (ExpressionTypes.PatternUnionOwner(cased) is null && !union.Declares(variant))
+                if (ExpressionTypes.PatternUnionOwner(cased, analysis) is null && !union.Declares(variant))
                     return;
                 var binders = new HashSet<string>(
                     TransitionPatterns.Binders(pattern).Select(binder => binder.Name), StringComparer.Ordinal);
@@ -280,7 +280,7 @@ public static class ForeignVariantPatternAnalyzer
                 foreach (var arm in match.Arms)
                 {
                     if (ExpressionTypes.IsWildcard(arm.Pattern)) continue;
-                    if (!RejectionSites.IsValueArm(handling, arm.Pattern))
+                    if (!RejectionSites.IsValueArm(handling, arm.Pattern, analysis))
                     {
                         // Over a call of several owners, each arm answers to
                         // the owner its qualifier names (#751). A bare name
@@ -495,6 +495,11 @@ public static class ForeignVariantPatternAnalyzer
             if (slot.Node is QualifiedIdentifierExpr ambiguous
                 && !binders.Contains(ambiguous.Parts[0])
                 && analysis.HasTwoExampleRoots(ambiguous.Parts))
+                continue;
+            // An enum member through a holder has its own refusal, the one
+            // mistake (UndefinedReferenceAnalyzer, TRULIC2002).
+            if (slot.Node is QualifiedIdentifierExpr holder
+                && analysis.EnumReadThroughAHolder(holder.Parts, at.Slot ?? analysis.Typed.PatternSlotOf(holder)) is not null)
                 continue;
             if (slot.Node is LiteralExpr literal)
             {
@@ -1158,7 +1163,7 @@ public static class ForeignVariantPatternAnalyzer
             // A Silent verdict also covers a qualifier that names nothing; its
             // payload is then not the subject's, so the descent waits for a bare
             // head or one the rewriter would re-root onto this union.
-            var namesSubjectUnion = ExpressionTypes.PatternUnionOwner(pattern) is null
+            var namesSubjectUnion = ExpressionTypes.PatternUnionOwner(pattern, analysis) is null
                 || analysis.PatternQualifierNames(pattern, subjectUnion.Name, subjectUnion.DeclaringModule);
             if (namesSubjectUnion && subjectUnion.PayloadOf(variant) is { } payload)
                 CheckSubPatterns(
@@ -1202,7 +1207,9 @@ public static class ForeignVariantPatternAnalyzer
                 $"union of {subjectText}. " +
                 (cause?.For(pattern, analysis) is { } why
                     ? $"The {siteNoun} can never match. {why}"
-                    : $"The {siteNoun} can never match; {fix} or remove it."),
+                    : subjectUnion.Declares(variant) && analysis.ModuleAliasRemedy(pattern, subjectUnion.Name, variant) is { } alias
+                        ? $"The {siteNoun} can never match. {alias}."
+                        : $"The {siteNoun} can never match; {fix} or remove it."),
                 DiagnosticSeverity.Error,
                 pattern.Location));
             return;
@@ -1461,7 +1468,7 @@ public static class ForeignVariantPatternAnalyzer
         // `ExtendWithArmBindings` uses to type the arm's payload bindings, so
         // this refuses exactly the patterns that tier would otherwise type from
         // the wrong union — the defect #597 reports.
-        var qualifier = ExpressionTypes.PatternUnionOwner(pattern);
+        var qualifier = ExpressionTypes.PatternUnionOwner(pattern, analysis);
         if (qualifier is not null)
         {
             // The prefix and the owner are ONE question, answered in this

@@ -1478,12 +1478,9 @@ public class RejectingCallHandlingFormE2ETests
                 Environment.NewLine, errors.Select(d => $"  {d.Code} {d.Location}: {d.Message}")));
 
         var emitted = CodeGenPipeline.EmitProject(modules, paths, config: null).ToList();
-        var compilation = CSharpCompilation.Create(
-            "RejectingCallHandlingForm_" + Guid.NewGuid().ToString("N"),
+        var compilation = RoslynReferences.CreateCompilation(
             emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName))
-                .Concat(hostSources.Select((source, i) => CSharpSyntaxTree.ParseText(source, path: $"Host{i}.cs"))),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+                .Concat(hostSources.Select((source, i) => CSharpSyntaxTree.ParseText(source, path: $"Host{i}.cs"))));
 
         var roslyn = compilation.GetDiagnostics()
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)

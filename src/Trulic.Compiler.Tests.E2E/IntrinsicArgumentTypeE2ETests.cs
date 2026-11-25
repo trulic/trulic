@@ -135,6 +135,7 @@ public sealed class IntrinsicArgumentTypeE2ETests
             module Probe.Fitting
 
             pure F(r: {{declared}}, {{Parameters}}): Integer {
+              if (i == 0) { return 0; }
             {{string.Join("\n", calls)}}
               return 0;
             }

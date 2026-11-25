@@ -15,10 +15,10 @@ Use the user's existing decisions and authorization. State the defaults once
 and proceed. Questions follow the [models](#choose-the-models)
 and the [run modes](#choose-the-run-modes).
 
-A request to ship covers the necessary branch pushes, PR creation, and
-publication. Merge depends on the drive mode. An implementation-only request
-ends at local completion unless external work is also authorized. Respect any
-narrower user instruction.
+A request to ship covers the [issue status update](#build), necessary branch
+pushes, and PR creation and publication. Merge depends on the drive mode.
+An implementation-only request ends at local completion unless external work
+is also authorized. Respect any narrower user instruction.
 Explicit invocation authorizes the local-review line in the PR body required
 by the [review procedure](references/review.md). Other review requests and
 comments follow the existing messaging authorization; prepare their concrete
@@ -53,6 +53,8 @@ head that CI only confirms.
 Read the named issues, their comments, and the umbrella's acceptance criteria.
 Follow references only when they settle a requirement, decision, or dependency;
 record unresolved references instead of treating unread assumptions as settled.
+Check [which work is already in progress](#check-for-work-in-progress) before
+intake proceeds.
 Then ask the [model](#choose-the-models) questions. The
 decision agent does the grouping below, and the coordinator records it.
 Group the plan by cause before you sequence it. A list of issues is a list of
@@ -72,6 +74,27 @@ decision, builder, and reviewer models with their efforts, and every run mode.
 A named umbrella covers all its subtasks and extra acceptance criteria unless
 the user narrows the scope. Map every requirement to a work item or a plan-level
 completion check in `state.md`; a PR milestone does not narrow that scope.
+When the user selects specific descendants, treat those selections as the
+targets. Leave the enclosing umbrella's status and closure to the full plan.
+
+### Check for work in progress
+
+Check native status and open PRs for the named targets, their ancestors, and
+their open descendants. Use the shared
+[rules for work already underway](../../../docs/agents/issue-tracker.md#work-already-underway).
+Recheck the issues and their umbrellas before starting each new work item.
+
+- For a named target already underway elsewhere, stop intake or build for that
+  target. Ask whether to adopt the existing work, wait, or leave it out. Give
+  the issue link and the existing work link if available. This
+  question applies in either checkpoint mode. Work already recorded as this
+  plan's own, or covered by a PR the user explicitly asks to adopt, can proceed.
+- If the named target is an umbrella, exclude descendants already underway
+  elsewhere from builder assignments. An excluded nested umbrella keeps its
+  subtree out of the build. Record the exclusions in `state.md` and report
+  them at handoff. Continue with eligible work in plan order. Keep dependencies
+  and the umbrella's "Done means" checks in scope, and close the umbrella only
+  once those checks hold.
 
 ### Choose the models
 
@@ -345,6 +368,15 @@ approves, an independent agent checks this again under
 For a single PR, the current agent can build when it runs the builder model
 and effort, and later delegate its independent review. For several items,
 coordinate a resumable builder per active item.
+
+When a builder starts implementation, the coordinator marks the work item's
+issues [In progress](../../../docs/agents/issue-tracker.md#issue-status).
+Set an umbrella's status when its first build starts and the plan owns its
+full scope. A plan limited to selected descendants updates those issues as
+they start. Apply the same rule when the coordinator builds in its own
+checkout. Record the issues and umbrellas this plan takes on in `state.md`.
+Apply status updates with tracker writes authorized.
+
 Editing agents use separate worktrees. Each worker brief includes:
 
 - Its role, assigned worktree and branch, pinned base and head, and state-file
@@ -391,10 +423,25 @@ report; do not copy logs or the work narrative into coordinator messages.
 
 Follow repository testing requirements, including demonstrated failing
 regressions. Validate the affected behavior and its failure cases before the
-first review. Read [Validation and command output](references/validation.md)
+first review with focused checks. The full suite runs once, in the local CI
+gate after every review. Read [Validation and command output](references/validation.md)
 before running checks. It defines compact results, the shared evidence record,
 and when changes invalidate earlier checks. Reviewers use that record and run
 additional tests only to resolve a concrete concern.
+
+Give reviewers a probe CLI, so that they do not build a copy of the
+repository. Before a review or verification round, publish one Release CLI
+for each pinned SHA that has none yet. Use a detached worktree outside the
+plan's checkouts, and remove it after the publish:
+
+```
+git worktree add --detach <tmp> <sha>
+dotnet publish <tmp>/src/Trulic.Cli -c Release -p:UseSharedCompilation=false -o <plan artifacts>/cli/<short sha>
+git worktree remove <tmp>
+```
+
+Every reviewer, verifier, and council seat on that SHA uses the same CLI. Give
+its absolute path in the brief.
 
 For Trulic changes, use AGENTS.md for required documentation, schema, extension,
 dogfooding, and mutation coverage. Determine those obligations from the planned
@@ -575,7 +622,8 @@ authorization, and remaining user budget. Verify larger Copilot findings under
 [Verify findings](#verify-findings) first. Record the reason, change, and
 validation before editing, then have the reviewer check only the delta. This
 allowance is shared across all phases and is consumed once, even if its
-verification fails.
+verification fails. Validate the batch with the checks it affects, not a
+second full local gate; required CI on the published head runs the rest.
 
 ### Mechanical follow-through
 
@@ -597,8 +645,10 @@ Batch the remaining mechanical edits, record their source of truth and exact
 scope in `state.md`, and apply them without another permission question. Run the
 checks affected by the edit. Have the existing reviewer verify the exact delta
 as completion of the current finding, without consuming another review round,
-requesting another bot review, or resetting spent allowances. Preserve mandatory
-review obligations and any explicit user spending limit.
+requesting another bot review, or resetting spent allowances. A mechanical fix
+for a local CI gate failure needs no reviewer; the
+[gate rule](references/validation.md#local-ci-gate) says how to check it.
+Preserve mandatory review obligations and any explicit user spending limit.
 
 If verification exposes a semantic change, an uncertain result, a failed
 mechanism, or broader work, stop treating it as mechanical and use the checkpoint
@@ -647,8 +697,11 @@ for information or pauses the work:
   [Question the direction](#question-the-direction) first.
 - Loop approved: start the simplifier under
   [Simplify after approval](#simplify-after-approval), or record its skip.
-- Simplification checked: rebase, run the local CI gate, open the draft, and
-  request Copilot.
+- Simplification checked: run any review that stands in for Copilot, such as
+  an owner-approved model review while the Actions budget blocks Copilot, and
+  apply its correction batch. It needs no PR, so its fixes land before the
+  gate. Then rebase, run the local CI gate, open the draft, and request
+  Copilot unless a stand-in already reviewed.
 - Copilot review complete: apply one correction batch if needed, then apply
   publication checks and publish.
 - Published reviews and required CI complete: apply merge checks. In drive to
@@ -705,7 +758,8 @@ the worker limits and the loop's stops bound overhead without an intake budget q
 
 Before opening the draft, rebase locally onto the current `origin/main`, then
 run the [local CI gate](references/validation.md#local-ci-gate) on the rebased
-head. This avoids a rebase push after publication. Apply the procedure's
+head. This avoids a rebase push after publication. Run the gate once; its rule
+says what a failure, a later edit, or a moved base reruns. Apply the procedure's
 publication checks, publish the draft, then activate its published-phase review
 sources and obtain green required CI on the current head. Apply the separate merge checks after those sources complete.
 
@@ -726,6 +780,12 @@ In drive to ready, before the handoff, fetch and check each live PR's head,
 base, checks, reviews, and mergeability. Report each as ready to merge, waiting
 for a required approval, or blocked with the cause and what it needs. Unwatch
 open PRs before the handoff.
+
+When a PR merges or closes, remove its builder worktree with
+`git worktree remove`. Do this only when the worktree is clean and its HEAD is
+the PR's final head. Delete each probe CLI that no open PR pins, and each
+scratch path that a reply reported as `kept`. In drive to ready, name the
+worktrees that remain in the handoff.
 
 Hand off once when all work items reach their drive-mode milestones and all
 plan-level acceptance criteria pass, or when a specific prerequisite prevents

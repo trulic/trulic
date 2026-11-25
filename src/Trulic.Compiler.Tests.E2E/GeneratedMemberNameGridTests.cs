@@ -91,9 +91,7 @@ public sealed class GeneratedMemberNameGridTests
         return data;
     }
 
-    [Theory]
-    [MemberData(nameof(HostUses))]
-    public void EachMemberName_OfAGeneratedClass_NamesATypeOfTheModule(string host, string use)
+    internal static void EachMemberName_OfAGeneratedClass_NamesATypeOfTheModule(string host, string use)
     {
         var control = Cell(host, use, ControlName, 0);
         var controlAnalysis = Analyse(control);
@@ -2095,12 +2093,7 @@ public sealed class GeneratedMemberNameGridTests
             foreach (var (file, text) in cell.Files.Where(f => f.File.EndsWith(".cs", StringComparison.Ordinal)))
                 trees.Add(CSharpSyntaxTree.ParseText(text, path: file));
         }
-        var compilation = CSharpCompilation.Create(
-            "GeneratedMemberName_" + Guid.NewGuid().ToString("N"),
-            trees,
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
-                .WithSpecificDiagnosticOptions([new("CS0108", ReportDiagnostic.Error), new("CS0114", ReportDiagnostic.Error)]));
+        var compilation = RoslynReferences.CreateCompilationWithHiddenMemberErrors(trees);
         using var stream = new MemoryStream();
         var result = compilation.Emit(stream);
         if (!result.Success)
@@ -2122,4 +2115,40 @@ public sealed class GeneratedMemberNameGridTests
     private static List<Ast.ModuleDecl> Modules(CellSource cell) =>
         cell.Files.Where(f => f.File.EndsWith(".trulic", StringComparison.Ordinal))
             .Select(f => TrulicParser.Parse(f.Text)).ToList();
+
+    [GridPart]
+    public sealed class EachMemberName_OfAGeneratedClass_NamesATypeOfTheModule_Part0
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(GeneratedMemberNameGridTests.HostUses(), 0);
+        [Theory, MemberData(nameof(Cells))]
+        public void EachMemberName_OfAGeneratedClass_NamesATypeOfTheModule(string host, string use) =>
+            GeneratedMemberNameGridTests.EachMemberName_OfAGeneratedClass_NamesATypeOfTheModule(host, use);
+    }
+
+    [GridPart]
+    public sealed class EachMemberName_OfAGeneratedClass_NamesATypeOfTheModule_Part1
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(GeneratedMemberNameGridTests.HostUses(), 1);
+        [Theory, MemberData(nameof(Cells))]
+        public void EachMemberName_OfAGeneratedClass_NamesATypeOfTheModule(string host, string use) =>
+            GeneratedMemberNameGridTests.EachMemberName_OfAGeneratedClass_NamesATypeOfTheModule(host, use);
+    }
+
+    [GridPart]
+    public sealed class EachMemberName_OfAGeneratedClass_NamesATypeOfTheModule_Part2
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(GeneratedMemberNameGridTests.HostUses(), 2);
+        [Theory, MemberData(nameof(Cells))]
+        public void EachMemberName_OfAGeneratedClass_NamesATypeOfTheModule(string host, string use) =>
+            GeneratedMemberNameGridTests.EachMemberName_OfAGeneratedClass_NamesATypeOfTheModule(host, use);
+    }
+
+    [GridPart]
+    public sealed class EachMemberName_OfAGeneratedClass_NamesATypeOfTheModule_Part3
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(GeneratedMemberNameGridTests.HostUses(), 3);
+        [Theory, MemberData(nameof(Cells))]
+        public void EachMemberName_OfAGeneratedClass_NamesATypeOfTheModule(string host, string use) =>
+            GeneratedMemberNameGridTests.EachMemberName_OfAGeneratedClass_NamesATypeOfTheModule(host, use);
+    }
 }

@@ -46,7 +46,7 @@ public static partial class LogicHasher
     }
 
     private static void CollectBoundReferences(object? value, ModuleAnalysis analysis, HashSet<string> references,
-        Func<Type, PropertyInfo[]> propertiesOf)
+        Func<Type, PropAccessor[]> propertiesOf)
     {
         if (value is AstNode node)
         {
@@ -74,7 +74,7 @@ public static partial class LogicHasher
                     case Symbol.Member member: AddType(member.Owner); break;
                 }
             foreach (var property in propertiesOf(node.GetType()))
-                CollectBoundReferences(property.GetValue(node), analysis, references, propertiesOf);
+                CollectBoundReferences(property.Get(node), analysis, references, propertiesOf);
         }
         else if (value is IEnumerable items && value is not string)
             foreach (var item in items) CollectBoundReferences(item, analysis, references, propertiesOf);

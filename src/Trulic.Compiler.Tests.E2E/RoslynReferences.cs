@@ -1,5 +1,10 @@
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.Loader;
+using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
@@ -29,6 +34,71 @@ internal static class RoslynReferences
         new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
             .WithNullableContextOptions(NullableContextOptions.Enable)
             .WithSpecificDiagnosticOptions(NullableWarningsAsErrors());
+
+    // Keeping the assembly name fixed lets Roslyn reuse its ReferenceManager
+    // across thousands of test compilations; disabling concurrentBuild avoids
+    // thread-pool oversubscription when xUnit runs test classes in parallel.
+    private static readonly Lazy<CSharpCompilation> DefaultBase = new(() =>
+        CSharpCompilation.Create(
+            "TrulicE2ETestAssembly",
+            references: Shared,
+            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+                .WithConcurrentBuild(false)),
+        LazyThreadSafetyMode.ExecutionAndPublication);
+
+    private static readonly Lazy<CSharpCompilation> NrtStrictBase = new(() =>
+        CSharpCompilation.Create(
+            "TrulicE2ETestAssemblyNrt",
+            references: Shared,
+            options: NrtStrictOptions.WithConcurrentBuild(false)),
+        LazyThreadSafetyMode.ExecutionAndPublication);
+
+    private static readonly Lazy<CSharpCompilation> HiddenMemberErrorsBase = new(() =>
+        CSharpCompilation.Create(
+            "TrulicE2ETestAssemblyHiddenMemberErrors",
+            references: Shared,
+            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+                .WithConcurrentBuild(false)
+                .WithSpecificDiagnosticOptions([new("CS0108", ReportDiagnostic.Error), new("CS0114", ReportDiagnostic.Error)])),
+        LazyThreadSafetyMode.ExecutionAndPublication);
+
+    internal static CSharpCompilation CreateCompilation(
+        IEnumerable<SyntaxTree> trees, bool nrtStrict = false) =>
+        (nrtStrict ? NrtStrictBase : DefaultBase).Value.AddSyntaxTrees(trees);
+
+    internal static CSharpCompilation CreateCompilationWithHiddenMemberErrors(
+        IEnumerable<SyntaxTree> trees) =>
+        HiddenMemberErrorsBase.Value.AddSyntaxTrees(trees);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static T RunInCollectible<T>(MemoryStream peStream, Func<Assembly, T> invoke)
+    {
+        peStream.Position = 0;
+        var alc = new AssemblyLoadContext("TrulicE2E", isCollectible: true);
+        try
+        {
+            return invoke(alc.LoadFromStream(peStream));
+        }
+        finally
+        {
+            alc.Unload();
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static void RunInCollectible(MemoryStream peStream, Action<Assembly> invoke)
+    {
+        peStream.Position = 0;
+        var alc = new AssemblyLoadContext("TrulicE2E", isCollectible: true);
+        try
+        {
+            invoke(alc.LoadFromStream(peStream));
+        }
+        finally
+        {
+            alc.Unload();
+        }
+    }
 
     private static IEnumerable<KeyValuePair<string, ReportDiagnostic>> NullableWarningsAsErrors() =>
         Enumerable.Range(8600, 56)

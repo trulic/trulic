@@ -872,6 +872,19 @@ internal static class GateProvenanceAudit
                 "the case-spelling, payload-form and row-kind axes are hand-kept enums, and the "
                 + "class states that a spelling the language adds is not crossed until an axis "
                 + "names it"),
+            ["EmitStatementGridTests"] = new(
+                StatedUnowned, "TheGrid_HasEveryCell",
+                "the emit-spelling, payload-form, union-shape and emitter axes are hand-kept enums, "
+                + "and the class states that a spelling the language adds is not crossed until an "
+                + "axis names it"),
+            ["EmitsValueGridTests"] = new(
+                StatedUnowned, "TheGrid_HasEveryCell",
+                "the value-kind and row-kind axes are hand-kept enums, and the class states that a "
+                + "kind the language adds is not crossed until an axis names it"),
+            ["ImportedEmitterPropagationTests"] = new(
+                NoClaim, "",
+                "five programs across a module boundary, run through their rows: three import "
+                + "spellings, three levels across two modules, and a non-emitting control"),
             ["UnionTransitionsExecutionTests"] = new(
                 NoClaim, "",
                 "one union machine, run through its entries and its verify rows, with one wrong "
@@ -926,6 +939,18 @@ internal static class GateProvenanceAudit
                 "the position, held-type, identity and contribution axes are hand-kept, with three "
                 + "named exclusions; the class states that the other forms and heads are named facts, "
                 + "and a new rejection position needs an explicit addition to the axes"),
+            ["RejectionOwnerSiteGridTests"] = new(
+                StatedUnowned, "TheGrid_HasItsDeclaredSize",
+                "the owner, form, function-shape and site axes are hand-kept, and the class states that an "
+                + "owner kind or a site the language adds is not crossed until a row names it"),
+            ["PrivateNamesakeOwnerGridTests"] = new(
+                StatedUnowned, "Population_IsComplete",
+                "the namesake-kind, import-shape and site axes are hand-kept with no exclusion; the class "
+                + "states that the fact, refusal and reported-module cases are named theories"),
+            ["PrivateFunctionNamesakeGridTests"] = new(
+                StatedUnowned, "Population_IsComplete",
+                "the private-kind, public-side, call-shape, import-shape and file-order axes are hand-kept "
+                + "with no exclusion; the class states which cells are refused and why"),
             ["CustomFactFixture"] = new(
                 NoClaim, "",
                 "the fixture that separates asking xunit from matching a name. Its one fact "
@@ -1577,6 +1602,22 @@ internal static class GateProvenanceAudit
                 + "are their product less the one sub-cube the class names, and the class says so "
                 + "beside the grid. Nothing enumerates the qualifiers an import binds or the "
                 + "positions that spell a case"),
+            ["VariantsHolderGridTests"] = new(
+                StatedUnowned, "TheGrid_HasEveryCellLessTheEnumPayloadOnes",
+                "the owner, spelling and position axes are hand-kept and the cells are their "
+                + "product less the one sub-cube the class names, and the class says so beside the "
+                + "grid. Nothing enumerates the positions that spell a case or the owners a case "
+                + "may be written through"),
+            ["TimeTextJsonBoundaryGridTests"] = new(
+                StatedUnowned, "TheGrid_HasEveryCell",
+                "the time-type, position and text axes are hand-kept, and the class names them "
+                + "beside the grid; the expected side is Parse on the same text, and the machine "
+                + "zone is the CI timezone job's axis, not an in-process one"),
+            ["GenericTypeCaseBoundaryGridTests"] = new(
+                StatedUnowned, "TheGrid_HasEveryCell",
+                "the payload, union and module axes are hand-kept, and the class says so beside "
+                + "the grid: they are the spellings BoundaryParserTypeAnalyzer tells apart for a "
+                + "type case, and nothing enumerates them"),
             ["RemainingSlotRegressionTests"] = new(
                 StatedUnowned, "AListLiteralInsideSome_TakesEveryNestedListSlot",
                 "the slot-position axes are hand-kept, and the class states that another route "

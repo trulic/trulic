@@ -469,11 +469,8 @@ public class QualifiedPatternHeadIdentityE2ETests
     {
         var modules = sources.Select(TrulicParser.Parse).ToList();
         var emitted = modules.SelectMany(m => CSharpEmitter.Emit(m, modules)).ToList();
-        var compilation = CSharpCompilation.Create(
-            "QualifiedHead_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         using var pe = new MemoryStream();
         RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted,
             "A qualified pattern head emitted C# that does not compile");

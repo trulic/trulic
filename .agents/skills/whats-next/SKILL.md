@@ -13,14 +13,14 @@ This skill reads and recommends. It changes nothing on the tracker unless the us
 
 - No argument: rank the earliest open milestone that has open issues, and name the next unit in it.
 - A milestone title (`v0.4`): rank that milestone.
-- An issue number: if it is an umbrella, give its next item; otherwise say where the issue stands in the ranking and what blocks it.
+- An issue number: if it is an umbrella, give its next item or report it as in flight; otherwise say where the issue stands in the ranking and what blocks it.
 - `triage`: do the default ranking, then sort the unplaced issues (see "Triage").
 
 ## Words
 
 - **Unit**: the thing you rank. A unit is an open issue with no open parent: a **top-level umbrella**, or a **standalone issue**. Rank units against units. A child never ranks against a unit. It moves with its top-level umbrella, also when the child is itself an umbrella (an umbrella can be the child of another umbrella).
 - **Items** of a unit: for a standalone issue, the issue itself. For an umbrella, every open descendant that is not an umbrella, at every depth, except a stray child and its subtree: they form their own unit, and no work counts twice. An item that is in flight is not an item: the work is already under way. Rules 3 to 6 under "Rank" read the items.
-- **In flight**: an open pull request, draft or not, works on the issue or on one of its ancestors. An open PR on an umbrella puts every descendant of that umbrella in flight. A unit whose top-level umbrella is in flight is in flight as a whole.
+- **In flight**: the issue has [work already underway](../../../docs/agents/issue-tracker.md#work-already-underway). An in-flight child leaves the umbrella and its other children eligible.
 - **Stray child**: a child, at any depth, whose milestone differs from its top-level umbrella's milestone. As the one exception to the rule above, rank it as a unit in its own milestone, together with its own descendants, and report it under "Drift".
 - **Next item** of a unit: for a standalone issue, the issue itself. For an umbrella, walk its sub-issue list in order and take the first child that passes. Skip a closed child, an assigned child, a child that is in flight, a child with an open blocker, and a stray child. When the child is an umbrella, walk its sub-issue list the same way: if the walk finds an item, that item is the next item; if not, go on to the parent's next child. The umbrella body gives the build order and the reason, and the sub-issue list holds the same order.
 - **Class** of an issue, from the first rule that matches:
@@ -44,22 +44,22 @@ gh api --paginate --slurp 'repos/trulic/trulic/milestones?state=open&per_page=10
   | jq -r 'add | sort_by(.title | ltrimstr("v") | split(".") | map(tonumber? // 0)) | .[] | "\(.number) \(.title) open=\(.open_issues)\n\(.description)\n"'
 
 # Every open issue in one milestone (use milestone=none for the unplaced ones)
-gh api --paginate 'repos/trulic/trulic/issues?milestone=<n>&state=open&per_page=100' \
+gh api -H 'X-GitHub-Api-Version: 2026-03-10' --paginate 'repos/trulic/trulic/issues?milestone=<n>&state=open&per_page=100' \
   --jq '.[] | select(.pull_request | not) | {n: .number, title, type: .type.name,
         prio: ([.issue_field_values[]? | select(.issue_field_name == "Priority") | .single_select_option.name][0]),
         parent: (.parent_issue_url // "" | split("/") | last), blocked: .issue_dependencies_summary.blocked_by,
-        blocking: .issue_dependencies_summary.blocking, who: [.assignees[].login]}'
+        blocking: .issue_dependencies_summary.blocking, who: [.assignees[].login], status}'
 
 # An umbrella's children, in sub-issue order
-gh api --paginate 'repos/trulic/trulic/issues/<umbrella>/sub_issues?per_page=100' \
-  --jq '.[] | "#\(.number) \(.state) \(.type.name) blocked=\(.issue_dependencies_summary.blocked_by) who=\([.assignees[].login] | join(","))"'
+gh api -H 'X-GitHub-Api-Version: 2026-03-10' --paginate 'repos/trulic/trulic/issues/<umbrella>/sub_issues?per_page=100' \
+  --jq '.[] | "#\(.number) \(.state) \(.type.name) blocked=\(.issue_dependencies_summary.blocked_by) who=\([.assignees[].login] | join(",")) status=\(.status.name) category=\(.status.category)"'
 
 # What blocks an issue, and what it blocks
 gh api repos/trulic/trulic/issues/<n>/dependencies/blocked_by --jq '.[] | "#\(.number) \(.state) \(.title)"'
 gh api repos/trulic/trulic/issues/<n>/dependencies/blocking --jq '.[] | "#\(.number) \(.state) \(.title)"'
 ```
 
-**Find the work in flight.** Read every open pull request and the issues it works on:
+**Find the work in flight.** Check native status and read every open pull request. Match PRs to issues with the [shared rules](../../../docs/agents/issue-tracker.md#work-already-underway).
 
 ```sh
 # Open PRs: the issues each one closes, and every issue its title or body names
@@ -73,8 +73,6 @@ gh api graphql --paginate --slurp -f query='query($endCursor: String) {
       | "PR #\(.number) draft=\(.isDraft) \(.headRefName) closes=\([.closingIssuesReferences.nodes[].number] | join(","))"
         + " names=\([(.title + " " + (.body // "")) | scan("(?:#|/issues/)([0-9]+)") | .[0]] | unique | join(","))"'
 ```
-
-A closing reference (`Closes #<n>`, `Fixes #<n>`, or a link in the PR sidebar) puts the issue in flight. A PR that names an issue without a closing keyword (`Part of #<n>`, `Refs #<n>`) puts it in flight only when the PR does that issue's work. Read the PR to decide: "see #<n>" for context is not work on #<n>. When an issue in scope has no PR in this list but its branch name holds its number, read that branch's PR the same way.
 
 **Check that you can see Priority.** The Priority field is visible to organization members only. A token without that access reads every value as empty, and the ranking is then wrong with no error. Count the in-scope issues that show a Priority value. If the count is zero, stop. Tell the user that either the token cannot see the field or no issue in scope has one, and do not rank until they confirm which. Where the GitHub MCP `list_issue_fields` tool is available and lists `Priority`, the field is visible.
 
@@ -138,6 +136,7 @@ Open decisions, in rank order:
 
 In flight:
 - PR #<n> — works on #<n>[, #<n>]; takes <unit> out of the ranking | takes #<n> out of <unit>
+- #<n> <title> — <native status>, where the PR list does not account for the issue
 
 Drift:
 - <one line per mismatch>
@@ -145,6 +144,6 @@ Drift:
 
 **Name the unit, not the child.** "Next" is always a unit. When the unit is an umbrella, name its top-level umbrella, also when a child decided the rank: a child with Priority `Urgent` or `High`, or a class A child. Name that child in "Why", and give the umbrella's next item in "Start with". Take the umbrella as a whole, because its body holds the cause, the build order and "Done means" that the child needs. A stray child is a unit of its own, so name it and not its umbrella.
 
-**Check "Next" against the open PRs once more.** Before you report, confirm that no open PR works on the unit you name, on its next item, on the item that decided its rank, or on any ancestor of these. If one does, the run missed it: mark the work in flight, rank again, and list the PR under "In flight".
+**Check "Next" for work in flight once more.** Before you report, recheck the status and open PRs for the unit you name, its next item, the item that decided its rank, and their ancestors. If you find work in flight, rank again and list the evidence under "In flight".
 
 When the next item is a decision, give the options its body lists in one line each, so the owner can decide at once. Name each unit by its number and title the first time. Do not invent names for groups. When two units are equal under every rule, say so and give both.

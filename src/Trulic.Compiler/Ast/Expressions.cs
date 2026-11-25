@@ -377,6 +377,12 @@ public record ConstructExpr(
     /// path: no source writes it, so a rule that judges the fields as written
     /// reads the record pattern's <see cref="WrittenAssignments"/> instead.</summary>
     internal bool FromPath { get; init; }
+
+    /// <summary>Whether the rewriter wrote the <c>Variants</c> holder into
+    /// <see cref="Type"/> (<c>Owner.Variants.Case</c>), so the segment is
+    /// the holder whatever a type named <c>Variants</c> here would read as
+    /// (<see cref="Analysis.Binding.ExpressionTypes.PatternUnionOwner"/>).</summary>
+    internal bool HolderWrittenByTheRewrite { get; init; }
 }
 
 // ---------------------------------------------------------------------------

@@ -533,11 +533,12 @@ public static class DiagnosticCodes
     public const string ExamplesImportRestriction = "TRULIC2051";
 
     /// <summary>
-    /// A field is typed as a generic instantiation of a user shape/entity/union
-    /// whose type argument is not composable as a boundary-parser element parser
-    /// — a container (<c>List</c>/<c>Map</c>/<c>Option</c>) or type parameter,
-    /// e.g. <c>Page&lt;List&lt;Order&gt;&gt;</c>. Caught here as a Trulic error
-    /// with a precise field location rather than as an opaque downstream C#
+    /// A field, an alias base or a union's type case is typed as a generic
+    /// instantiation of a user shape/entity/union whose type argument is not
+    /// composable as a boundary-parser element parser — a container
+    /// (<c>List</c>/<c>Map</c>/<c>Option</c>), a type parameter, a trait or an
+    /// error, e.g. <c>Page&lt;List&lt;Order&gt;&gt;</c>. Caught here as a Trulic
+    /// error with a precise location rather than as an opaque downstream C#
     /// <c>#error</c> from the generated parser.
     /// </summary>
     public const string BoundaryParserUnsupportedType = "TRULIC2052";
@@ -2391,6 +2392,20 @@ public static class DiagnosticCodes
     /// the row proves nothing.
     /// </summary>
     public const string SelfComparison = "TRULIC2188";
+
+    /// <summary>
+    /// A value that is not an event where Trulic takes one (§7.5, #1374):
+    /// an <c>emit</c> whose value is not of a union (a number, a record, a
+    /// type case's value written alone, or an error's case), and an
+    /// <c>emits</c> expectation of a function's row that is no case of an
+    /// event union written through its union. An <c>emit</c> marks the union
+    /// of its value as an event union, so any value of a union is an event
+    /// there. A call of a function in an expectation stays legal, and its row
+    /// is unverified. Hard error, band-2 non-overridable: the host refuses a
+    /// value of no event union in the intent list, and the run has nothing
+    /// to compare an expectation with.
+    /// </summary>
+    public const string NotAnEvent = "TRULIC2189";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";

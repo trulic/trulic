@@ -252,103 +252,20 @@ public class EmittedCaseRowGridTests
     }
 
     /// <summary>
-    /// A type case's value written alone takes no union (§3.5.3), so the run
-    /// does not compare it, and its reason names the event union that holds
-    /// the type. An alias call is a value of no case.
+    /// A value that is no case of an event union is refused at the value
+    /// (TRULIC2189), in place of the row the run left unverified. A type
+    /// case's value written alone takes no union (§3.5.3), so the refusal
+    /// names the event union that holds its type; an alias call is a value of
+    /// the alias.
     /// </summary>
     [Theory]
-    [InlineData("1", TypeCaseReason)]
-    [InlineData("Card { Number: 1 }", TypeCaseReason)]
-    [InlineData("Count(1)", "names no case")]
-    public void AValueNoCaseIsWrittenFor_IsUnverifiedWithItsReason(string expectation, string reason)
-    {
-        var outcomes = ListSlotElementGridTests.RunRows([$$"""
-            module Grid.TypeCases
-
-            {{TypeCases}}
-
-            /// Emits one event.
-            pure Emit(n: Integer): Integer
-              verify "cell" {
-                (1) == 0 emits [{{expectation}}]
-              }
-            {
-              emit Ev.Integer(n);
-              return 0;
-            }
-            """], withActual: false, fullNames: true);
-        Assert.Equal(
-            [$"Emit_cell: Unverified the `emits` expectation 1 {reason}"],
-            outcomes.Where(outcome => outcome.StartsWith("Emit_cell", StringComparison.Ordinal)));
-    }
-
-    /// <summary>
-    /// The union a type case's value belongs to is found by the case's type,
-    /// not its name: a record that only shares the name of another module's
-    /// type case names no case, and a holder in another module is named with
-    /// its module.
-    /// </summary>
-    [Theory]
-    [InlineData("Card { Number: 1 }", "emit Local.Seen(n);", "names no case")]
-    [InlineData("L.Card { Number: 1 }", "emit L.Ev.Card(L.Card { Number: n });",
-        "is a value of a type case of 'Grid.Lib.Ev', which the run does not compare: write the case through its union")]
-    public void ATypeCaseHolder_IsFoundByTheCasesType(string expectation, string emit, string reason)
-    {
-        const string Library = """
-            module Grid.Lib
-
-            /// A card.
-            shape Card {
-              Number: Integer
-            }
-
-            /// An event with a type case.
-            union Ev(Card) {
-              Seen(N: Integer)
-            }
-
-            /// Emits the inline case.
-            pure EmitLib(n: Integer): Integer
-              verify "lib" {
-                (1) == 0 emits [Ev.Seen(1)]
-              }
-            {
-              emit Ev.Seen(n);
-              return 0;
-            }
-            """;
-        var imported = expectation.StartsWith("L.", StringComparison.Ordinal);
-        var main = $$"""
-            module Grid.Main
-            {{(imported ? "\nimport Grid.Lib as L\n" : "")}}
-            /// A local event.
-            union Local {
-              Seen(N: Integer)
-            }
-            {{(imported ? "" : "\n/// A card of this module.\nshape Card {\n  Number: Integer\n}\n")}}
-            /// Emits one event.
-            pure Emit(n: Integer): Integer
-              verify "cell" {
-                (1) == 0 emits [{{expectation}}]
-              }
-            {
-              {{emit}}
-              return 0;
-            }
-            """;
-        var outcomes = ListSlotElementGridTests.RunRows([Library, main], withActual: false, fullNames: true);
-        Assert.Equal(
-            [$"Emit_cell: Unverified the `emits` expectation 1 {reason}"],
-            outcomes.Where(outcome => outcome.StartsWith("Emit_cell", StringComparison.Ordinal)));
-    }
-
-    private const string TypeCaseReason =
-        "is a value of a type case of 'Ev', which the run does not compare: write the case through its union";
-
-    /// <summary>A union called as a constructor in an <c>emits</c> list is
-    /// refused by analysis (TRULIC2157), so it never reaches the run.</summary>
-    [Fact]
-    public void AUnionCalledAsAConstructor_IsRefused()
+    [InlineData("1", "`1` in an `emits` list is a value of `Integer`, not an event: write the case through "
+        + "its union, as `Ev.Integer(…)`")]
+    [InlineData("Card { Number: 1 }", "`Card { Number: 1 }` in an `emits` list is a value of `Card`, not an "
+        + "event: write the case through its union, as `Ev.Card(…)`")]
+    [InlineData("Count(1)", "`Count(1)` in an `emits` list is a value of `Count`, not an event: an event is a "
+        + "case of a union that a function emits")]
+    public void AValueNoCaseIsWrittenFor_IsRefused(string expectation, string message)
     {
         var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
             module Grid.TypeCases
@@ -358,7 +275,7 @@ public class EmittedCaseRowGridTests
             /// Emits one event.
             pure Emit(n: Integer): Integer
               verify "cell" {
-                (1) == 0 emits [Ev(1)]
+                (1) == 0 emits [{{expectation}}]
               }
             {
               emit Ev.Integer(n);
@@ -366,26 +283,29 @@ public class EmittedCaseRowGridTests
             }
             """)]);
         var error = Assert.Single(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        Assert.Equal(DiagnosticCodes.TypeNotInferred, error.Code);
+        Assert.Equal(DiagnosticCodes.NotAnEvent, error.Code);
+        Assert.Equal(message, error.Message);
+        Assert.Equal((32, 21), (error.Location.Line, error.Location.Column));
     }
 
     /// <summary>
-    /// Analysis accepts a value of no event union in an <c>emits</c> list,
-    /// and the manifest has no case to compare it with, so the row is
-    /// unverified with the reason: no case at all, or a case of a union no
-    /// function emits. A literal or a record passed on the event count alone
-    /// before, and a case of a union no run emits stopped in the host (CS8121).
+    /// A literal, a record and a case of a union no function emits, written
+    /// in every spelling, are refused at the value (TRULIC2189). A literal or
+    /// a record passed on the event count alone before #1462, which left
+    /// them unverified, and a case of a union no run emits stopped in the
+    /// host (CS8121).
     /// </summary>
     [Theory]
-    [InlineData("1", "names no case")]
-    [InlineData("\"x\"", "names no case")]
-    [InlineData("S { N: 1 }", "names no case")]
-    [InlineData("Audit.Logged { N: 1 }", AuditReason)]
-    [InlineData("Audit.Logged(1)", AuditReason)]
-    [InlineData("Logged { N: 1 }", AuditReason)]
-    public void AValueOfNoEventUnion_LeavesTheRowUnverified(string expectation, string reason)
+    [InlineData("\"x\"", "`\"x\"` in an `emits` list is a value of `String`, not an event: an event is a case "
+        + "of a union that a function emits")]
+    [InlineData("S { N: 1 }", "`S { N: 1 }` in an `emits` list is a value of `S`, not an event: an event is a "
+        + "case of a union that a function emits")]
+    [InlineData("Audit.Logged { N: 1 }", AuditRefusal)]
+    [InlineData("Audit.Logged(1)", AuditRefusal)]
+    [InlineData("Logged { N: 1 }", AuditRefusal)]
+    public void AValueOfNoEventUnion_IsRefused(string expectation, string message)
     {
-        var outcomes = ListSlotElementGridTests.RunRows([$$"""
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
             module Grid.NotAnEvent
 
             /// An event.
@@ -412,13 +332,39 @@ public class EmittedCaseRowGridTests
               emit Ev.Seen(n);
               return 0;
             }
-            """], withActual: false, fullNames: true);
-        Assert.Equal(
-            [$"Emit_cell: Unverified the `emits` expectation 1 {reason}"],
-            outcomes.Where(outcome => outcome.StartsWith("Emit_cell", StringComparison.Ordinal)));
+            """)]);
+        var error = Assert.Single(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.NotAnEvent, error.Code);
+        Assert.Equal(message.Replace("{0}", expectation, StringComparison.Ordinal), error.Message);
+        Assert.Equal((21, 21), (error.Location.Line, error.Location.Column));
     }
 
-    private const string AuditReason = "names a case of 'Audit', which no function emits";
+    private const string AuditRefusal =
+        "`{0}` in an `emits` list names a case of `Audit`, which no function emits, so no event can match it";
+
+    /// <summary>A union called as a constructor in an <c>emits</c> list is
+    /// refused by analysis (TRULIC2157), so it never reaches the run.</summary>
+    [Fact]
+    public void AUnionCalledAsAConstructor_IsRefused()
+    {
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
+            module Grid.TypeCases
+
+            {{TypeCases}}
+
+            /// Emits one event.
+            pure Emit(n: Integer): Integer
+              verify "cell" {
+                (1) == 0 emits [Ev(1)]
+              }
+            {
+              emit Ev.Integer(n);
+              return 0;
+            }
+            """)]);
+        var error = Assert.Single(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.TypeNotInferred, error.Code);
+    }
 
     /// <summary>
     /// A function of a case's name outranks the bare case, so

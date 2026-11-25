@@ -317,7 +317,11 @@ internal sealed partial class Typer
             // A function's or an alias's row compares by `==` or `!=`, which
             // the equality rule judges (ScalarEqualityAnalyzer), not a slot.
             if (comparedByEquality && expected.ComparisonOp is "==" or "!=")
+            {
                 _equalityComparisons.Add(expected.EqualityValue);
+                for (var operand = expected.EqualityValue; operand is SomeExpr some; operand = some.Value)
+                    _rowComparisons.Add(some.Value);
+            }
             Own(expected.EqualityValue);
         }
         if (expected.RejectsValue is not null)
@@ -416,10 +420,10 @@ internal sealed partial class Typer
 
     /// <summary>The slot of a check's head that no clause closes: the union or
     /// error <see cref="RejectionHeads.JudgeUnclosed"/> resolves it to, which
-    /// the emitter builds. A head it leaves unresolved is an opaque rejection.
-    /// <see cref="RejectionHeads.UnclosedHead"/> leaves out an alias's own rejection.</summary>
+    /// the emitter builds. A head it leaves unresolved, or resolves to an
+    /// alias's or a record's rejection, is an opaque rejection.</summary>
     private BoundType? UnclosedCase(AstNode form) =>
-        RejectionHeads.UnclosedHead(form, _analysis.BareFunctionNames, _analysis.RejectionDomains) is { } unclosed
+        RejectionHeads.UnclosedHead(form, _analysis.BareFunctionNames) is { } unclosed
         && RejectionHeads.JudgeUnclosed(unclosed, _analysis.RejectionScope)
             is { Verdict: HeadVerdict.Resolved, Kind.Group: { IsAliasRejection: false } group }
             ? _analysis.BindTypeIn(TypeRef.Simple(group.Name), group.DeclaringModule)
@@ -648,7 +652,7 @@ internal sealed partial class Typer
             {
                 // A sequence of facts (#744) folds from the seed into the
                 // state, or into its group's rejection.
-                var group = TransitionFacts.GroupOf(transitions, sequence, TransitionFacts.UnionsIn(_analysis));
+                var group = TransitionFacts.GroupOf(transitions, sequence, _analysis, TransitionFacts.UnionsIn(_analysis));
                 var events = group is null ? null : _analysis.BindType(group.Union);
                 // The sequence is a list of the group's union, so a type
                 // case's value stands in it as itself (#1241, D8).
@@ -3093,9 +3097,10 @@ internal sealed partial class Typer
                 _ => false,
             };
 
-        /// <summary>The function a call names, wherever it is declared.</summary>
+        /// <summary>The function a call names, wherever it is declared, less
+        /// another module's private one, whose call has no type.</summary>
         private FunctionDecl? CalledFunction(CallExpr call) =>
-            _typed.SymbolOf(call.Target) is Symbol.Declaration declaration
+            _typed.SymbolOf(call.Target) is Symbol.Declaration declaration && !typer.NamesAHiddenFunction(declaration)
                 ? typer.FunctionNamed(declaration.Module, declaration.Name)
                 : null;
 
@@ -3107,9 +3112,13 @@ internal sealed partial class Typer
             for (var count = path.Parts.Count - 1; count >= 2; count--)
             {
                 var prefix = new QualifiedIdentifierExpr([.. path.Parts.Take(count)], path.Location);
-                if (typer.ResolvePath(prefix.Parts, env, _current) is Symbol.Member member
-                    && SymbolType(member, prefix) is { } type)
-                    _typed.RecordPathPrefix(path.Location, count, type);
+                if (typer.ResolvePath(prefix.Parts, env, _current) is Symbol.Member member)
+                {
+                    if (count == 2 && member.Owner is { } headType)
+                        _typed.RecordPathPrefix(path.Location, 1, headType);
+                    if (SymbolType(member, prefix) is { } type)
+                        _typed.RecordPathPrefix(path.Location, count, type);
+                }
             }
         }
 
@@ -3745,9 +3754,12 @@ internal sealed partial class Typer
                     if (typer.ResolveCallee(target, env, _current, expected) is { } symbol)
                     {
                         _typed.RecordSymbol(target, symbol);
-                        if (target is QualifiedIdentifierExpr path && symbol is Symbol.Member
-                            && env.TryGetValue(path.Parts[0], out var head))
-                            _typed.RecordPathHead(path, head);
+                        if (target is QualifiedIdentifierExpr path && symbol is Symbol.Member)
+                        {
+                            PathPrefixes(path, env);
+                            if (env.TryGetValue(path.Parts[0], out var head))
+                                _typed.RecordPathHead(path, head);
+                        }
                     }
                     else
                         Hole(target, typer._rejectionTargets.Contains(target)
@@ -4182,7 +4194,7 @@ internal sealed partial class Typer
                 _patternEnv = env;
                 var armSubject = form is not null && errors is not null
                     && arm.Pattern is not IdentifierExpr { Name: "_" }
-                    && !RejectionSites.IsValueArm(form, arm.Pattern)
+                    && !RejectionSites.IsValueArm(form, arm.Pattern, _analysis)
                         ? errors
                         : subject;
                 var start = _holes.Count;
@@ -4357,8 +4369,8 @@ internal sealed partial class Typer
         /// null.</summary>
         private RejectionHandling? _kindArmOf;
 
-        private static RejectionHandling? KindArm(RejectionHandling? form, MatchArm arm) =>
-            form is not null && arm.Pattern is not IdentifierExpr { Name: "_" } && !RejectionSites.IsValueArm(form, arm.Pattern)
+        private RejectionHandling? KindArm(RejectionHandling? form, MatchArm arm) =>
+            form is not null && arm.Pattern is not IdentifierExpr { Name: "_" } && !RejectionSites.IsValueArm(form, arm.Pattern, _analysis)
                 ? form
                 : null;
 
@@ -4511,7 +4523,10 @@ internal sealed partial class Typer
                         _typed.RecordSymbol(pattern, symbol);
                         _typed.RecordType(pattern, symbol is Symbol.Variant variant ? variant.Owner : subject);
                     }
-                    else
+                    // An enum member through a holder has its own refusal
+                    // (UndefinedReferenceAnalyzer, TRULIC2002).
+                    else if (pattern is not QualifiedIdentifierExpr holder
+                             || _analysis.EnumReadThroughAHolder(holder.Parts, subject) is null)
                         Hole(pattern, $"`{TrulicExpressionFormatter.Format(pattern)}` names nothing here");
                     return;
                 case LiteralExpr literal:
@@ -4643,6 +4658,9 @@ internal sealed partial class Typer
                         : typer.ResolvePattern(
                             construct.Type.Name.Contains('.')
                                 ? new QualifiedIdentifierExpr(construct.Type.Name.Split('.'), construct.Type.Location)
+                                {
+                                    ReRootedOnTheSubjectUnion = construct.HolderWrittenByTheRewrite,
+                                }
                                 : new IdentifierExpr(construct.Type.Name, construct.Type.Location),
                             subject) as Symbol.Variant;
                     var variantHead = _analysis.ConstructType(construct.Type) is null
@@ -4845,14 +4863,20 @@ internal sealed partial class Typer
         {
             if (type.TypeArguments.Count > 0 || slot.TypeArguments.Count > 0
                 || _analysis.ResolveBaseType(type)?.Base is not { Identity: BoundTypeIdentity.BuiltIn value, TypeArguments.Count: 0 } valueBase
-                || _analysis.ResolveBaseType(slot)?.Base is not { Identity: BoundTypeIdentity.BuiltIn held, TypeArguments.Count: 0 } slotBase
-                || !IsScalar(value.Name) || !IsScalar(held.Name))
+                || _analysis.ResolveBaseType(slot)?.Base is not { Identity: BoundTypeIdentity.BuiltIn held, TypeArguments.Count: 0 } slotBase)
+                return null;
+            var numeric = ConversionLattice.IsNumeric(value.Name);
+            var numericSlot = ConversionLattice.IsNumeric(held.Name);
+            var rowChecksScalarPair = IsScalar(value.Name) && IsScalar(held.Name);
+            if (!rowChecksScalarPair && !((numeric || value.Name == "Boolean")
+                    && ConversionLattice.Governs(value.Name, held.Name)))
                 return null;
             if (typer._rowComparisons.Contains(node)
-                && ConversionLattice.IsNumeric(value.Name) && ConversionLattice.IsNumeric(held.Name))
+                && (ReferenceEquals(node, typer._root)
+                    ? !rowChecksScalarPair || numeric && numericSlot
+                    : numeric && !rowChecksScalarPair))
                 return null;
-            if (typer._rowSlots.Contains(node)
-                && !(ConversionLattice.IsNumeric(value.Name) && ConversionLattice.IsNumeric(held.Name)))
+            if (rowChecksScalarPair && typer._rowSlots.Contains(node) && !(numeric && numericSlot))
                 return null;
             var spelled = TrulicExpressionFormatter.Format(node);
             if (ConversionLattice.Between(valueBase, slotBase, _analysis) is not null)
@@ -4873,7 +4897,7 @@ internal sealed partial class Typer
                     + "use `.toIntegerExact()` after selecting any required rounding grid")
                 : (DiagnosticCodes.ScalarSlotTypeMismatch,
                     $"`{spelled}` is `{type.Type.Format()}`, and this slot is `{slot.Type.Format()}`, which it does not convert to"
-                    + (ConversionLattice.IsNumeric(value.Name) && ConversionLattice.IsNumeric(held.Name)
+                    + (numeric && numericSlot
                         ? ": " + TypeProse.Remedy(value.Name, held.Name) : ""));
         }
 
@@ -5181,6 +5205,9 @@ internal sealed partial class Typer
                 CallExpr call => call.Target,
                 ConstructExpr construct => construct.Type.Name.Contains('.')
                     ? new QualifiedIdentifierExpr(construct.Type.Name.Split('.'), construct.Type.Location)
+                    {
+                        ReRootedOnTheSubjectUnion = construct.HolderWrittenByTheRewrite,
+                    }
                     : new IdentifierExpr(construct.Type.Name, construct.Type.Location),
                 _ => matched,
             };
@@ -5272,7 +5299,7 @@ internal sealed partial class Typer
                 if (VariantOf(id.Name, expected) is { } variant) return variant;
                 return DeclarationNamed(id.Name);
             case QualifiedIdentifierExpr path:
-                return Spelled(path, OwnerQualifiedVariant(path.Parts, expected)
+                return Spelled(path, OwnerQualifiedVariant(path, expected)
                     ?? SlotVariant(path.Parts, ValueHead(path.Parts, env, site) ? null : expected)
                     ?? ColorColorStatic(path.Parts, site) ?? ResolvePath(path.Parts, env, site));
             default:
@@ -5303,9 +5330,10 @@ internal sealed partial class Typer
             IdentifierExpr id when expected is not null && FunctionSymbol(id.Name) is null
                 && VariantOf(id.Name, expected) is Symbol.Variant slotted && !IsTypeCase(slotted) => slotted,
             IdentifierExpr id => FunctionSymbol(id.Name) ?? DeclarationNamed(id.Name) ?? VariantOf(id.Name, null),
-            QualifiedIdentifierExpr path => Spelled(path, OwnerQualifiedVariant(path.Parts, expected)
+            QualifiedIdentifierExpr path => Spelled(path, OwnerQualifiedVariant(path, expected)
                 ?? SlotVariant(path.Parts, ValueHead(path.Parts, env, site) ? null : expected)
-                ?? ColorColorStatic(path.Parts, site) ?? ResolvePath(path.Parts, env, site)),
+                ?? ColorColorStatic(path.Parts, site) ?? ResolvePath(path.Parts, env, site))
+                ?? HiddenQualifiedFunction(path.Parts),
             _ => null,
         };
 
@@ -5347,7 +5375,7 @@ internal sealed partial class Typer
         {
             IdentifierExpr { Name: "Some" } => new Symbol.BuiltIn("Some"),
             IdentifierExpr id => VariantOf(id.Name, subject) ?? DeclarationNamed(id.Name),
-            QualifiedIdentifierExpr path => AtSubjectInstance(Spelled(path, OwnerQualifiedVariant(path.Parts, subject)
+            QualifiedIdentifierExpr path => AtSubjectInstance(Spelled(path, OwnerQualifiedVariant(path, subject)
                 ?? SlotVariant(path.Parts, subject) ?? ResolvePath(path.Parts, ImmutableDictionary<string, Symbol>.Empty, null)), subject),
             _ => null,
         };
@@ -5366,15 +5394,25 @@ internal sealed partial class Typer
             ? new Symbol.Variant(instance, variant.Name)
             : symbol;
 
-    /// <summary>The owner-qualified spelling <c>Owner.Variants.Variant</c>
-    /// the name rewrite writes: the variant of <c>Owner</c>.</summary>
-    private Symbol.Variant? OwnerQualifiedVariant(IReadOnlyList<string> parts, BoundType? slot)
+    /// <summary>The owner-qualified spelling <c>Owner.Variants.Variant</c>:
+    /// the variant of <c>Owner</c>. A holder the name rewrite wrote
+    /// (<see cref="QualifiedIdentifierExpr.ReRootedOnTheSubjectUnion"/>) is
+    /// always the holder. An author's spelling that names a case as written
+    /// (<see cref="ModuleAnalysis.NamesCaseAsWritten"/>) keeps that reading,
+    /// and an enum holds no <c>Variants</c>.</summary>
+    private Symbol.Variant? OwnerQualifiedVariant(QualifiedIdentifierExpr path, BoundType? slot)
     {
-        if (parts.Count < 3 || !string.Equals(parts[^2], "Variants", StringComparison.Ordinal))
+        var parts = path.Parts;
+        var rewritten = path.ReRootedOnTheSubjectUnion;
+        if (parts.Count < 3 || !string.Equals(parts[^2], "Variants", StringComparison.Ordinal)
+            || !rewritten && _analysis.NamesCaseAsWritten(parts))
             return null;
         IReadOnlyList<string> spelled = [.. parts.Take(parts.Count - 2), parts[^1]];
-        return SlotVariant(spelled, slot)
-            ?? ResolvePath(spelled, ImmutableDictionary<string, Symbol>.Empty, null) as Symbol.Variant;
+        return (SlotVariant(spelled, slot)
+                ?? ResolvePath(spelled, ImmutableDictionary<string, Symbol>.Empty, null) as Symbol.Variant)
+            is { } variant && (rewritten || _analysis.VariantDomainOf(variant.Owner, InjectionScope)?.IsEnum != true)
+            ? variant
+            : null;
     }
 
     /// <summary><c>Owner.Variant</c> where the slot's type is the owner, or
@@ -5540,7 +5578,7 @@ internal sealed partial class Typer
     }
 
     /// <summary>The function a bare call names: this module's own, else the
-    /// one visible module's that declares it.</summary>
+    /// one an import brings in (<see cref="ImportBindings.Brings"/>).</summary>
     private Symbol.Declaration? FunctionSymbol(string name)
     {
         if (!Functions.TryGetValue(name, out var candidates)) return null;
@@ -5548,13 +5586,23 @@ internal sealed partial class Typer
         if (own.Function is not null) return new Symbol.Declaration(own.Module, name);
         var imported = candidates.Where(c => _module.Imports.Any(import =>
             string.Equals(import.ModulePath, c.Module, StringComparison.Ordinal)
-            && (import.TypeList.Count == 0 || import.TypeList.Contains(name)))).ToList();
+            && ImportBindings.Brings(import, c.Function))).ToList();
         // A function no import reaches names nothing here: an import can make
         // code an error, never give it a meaning its absence does not (D15).
         return imported.Count == 1 ? new Symbol.Declaration(imported[0].Module, name) : null;
     }
 
+    /// <summary>Whether <paramref name="declaration"/> names another module's
+    /// private function: a call of it is refused (TRULIC2176) and has no
+    /// type.</summary>
+    private bool NamesAHiddenFunction(Symbol.Declaration declaration) =>
+        !string.Equals(declaration.Module, _module.Name, StringComparison.Ordinal)
+        && FunctionNamed(declaration.Module, declaration.Name) is { } function
+        && !function.Visibility.IsImportable();
+
     private Dictionary<string, string?>? _qualifiedFunctions;
+
+    private Dictionary<string, string>? _hiddenQualifiedFunctions;
 
     /// <summary>The module each qualified function spelling reaches: every
     /// qualifier of each import (<see cref="ImportBindings.QualifiersOf"/>)
@@ -5575,6 +5623,7 @@ internal sealed partial class Typer
                 }
                 index[key] = module;
             }
+            var hidden = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var function in _module.Declarations.OfType<FunctionDecl>())
                 Offer(_module.Name + "." + function.Name, _module.Name);
             foreach (var import in _module.Imports)
@@ -5587,15 +5636,35 @@ internal sealed partial class Typer
                 {
                     // A selective name binds the type where the module
                     // declares one by that name, and not the function.
-                    if (import.TypeList.Count > 0
-                        && (!import.TypeList.Contains(function.Name) || types.Contains(function.Name)))
+                    if (import.TypeList.Count > 0 && types.Contains(function.Name))
                         continue;
                     foreach (var qualifier in ImportBindings.QualifiersOf(import))
-                        Offer(qualifier + "." + function.Name, source.Name);
+                    {
+                        if (ImportBindings.Brings(import, function))
+                            Offer(qualifier + "." + function.Name, source.Name);
+                        else if (ImportBindings.Hides(import, function) && !hidden.ContainsKey(qualifier + "." + function.Name))
+                            hidden[qualifier + "." + function.Name] = source.Name;
+                    }
                 }
             }
+            foreach (var key in index.Keys)
+                hidden.Remove(key);
+            _hiddenQualifiedFunctions = hidden;
             return _qualifiedFunctions = index;
         }
+    }
+
+    /// <summary>The private function of another module a qualified call
+    /// names where nothing else answers the spelling
+    /// (<see cref="ImportBindings.Hides"/>), so the call is refused as private
+    /// (TRULIC2176). A bare call that names only one is refused by the
+    /// symbol table (<see cref="SymbolTable.PrivateDeclarationSpelled"/>).</summary>
+    private Symbol.Declaration? HiddenQualifiedFunction(IReadOnlyList<string> parts)
+    {
+        _ = QualifiedFunctions;
+        return _hiddenQualifiedFunctions!.TryGetValue(string.Join(".", parts), out var module)
+            ? new Symbol.Declaration(module, parts[^1])
+            : null;
     }
 
     /// <summary>The function <paramref name="name"/> that
@@ -5705,7 +5774,16 @@ internal sealed partial class Typer
                         ErrorDecl error => error.Name,
                         _ => null,
                     };
+                    // Another module's private union or error answers only the
+                    // cases the module's case candidates keep
+                    // (VariantDomainIndex.CaseCandidates).
+                    var foreignPrivate = !string.Equals(visible.Name, _module.Name, StringComparison.Ordinal)
+                        && !VisibilityRules.IsImportable(declaration);
+                    // A private name that binds to another declaration (#1459)
+                    // is that declaration's, which its own turn indexes.
                     if (owner is null || _analysis.BindType(TypeRef.Simple(owner)) is not { } type
+                        || foreignPrivate && type.Identity is BoundTypeIdentity.Declared { ModuleName: var boundModule }
+                            && !string.Equals(boundModule, visible.Name, StringComparison.Ordinal)
                         || !seen.Add(type.Identity)
                         || _analysis.VariantDomainOf(type, InjectionScope) is not { } domain)
                         continue;
@@ -5714,7 +5792,9 @@ internal sealed partial class Typer
                     // enters the case only at a slot of its union, which
                     // VariantOf reads before this index (#1241, D8).
                     foreach (var name in domain.EffectiveVariants
-                                 .Where(v => UnionCases.TypeOf(v) is null).Select(v => v.Name))
+                                 .Where(v => UnionCases.TypeOf(v) is null).Select(v => v.Name)
+                                 .Where(name => !foreignPrivate || _analysis.RejectionDomains.CaseCandidates(name).Domains
+                                     .Any(candidate => candidate.DeclaringModule == visible.Name && candidate.Name == owner)))
                     {
                         if (!_variantOwners.TryGetValue(name, out var owners))
                             _variantOwners[name] = owners = [];

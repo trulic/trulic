@@ -209,6 +209,7 @@
 | TRULIC2186 | UnwrapRefused |
 | TRULIC2187 | SubjectMemberOrVariant |
 | TRULIC2188 | SelfComparison |
+| TRULIC2189 | NotAnEvent |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 

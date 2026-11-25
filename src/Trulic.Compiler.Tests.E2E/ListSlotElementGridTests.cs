@@ -26,7 +26,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// writes the codes of the list as decimal digits. So the digest of
 /// <c>[v, w]</c> is 12, and a list that holds <c>[v, v]</c>,
 /// <c>[w, v]</c> or a <c>Some(0)</c> for a <c>None</c> gives another number.
-/// The verify expectation and construct expectation positions compare two
+/// The verify, construct and field expectation positions compare two
 /// lists, so their <c>wrong</c> row pins the outcome only.
 /// </para>
 /// <para>
@@ -233,6 +233,13 @@ public sealed class ListSlotElementGridTests
                   return H { Xs: {{list}} };
                 }
                 """),
+            ["field-expectation"] = (false, (_, x, row, list, compared, _) => $$"""
+                pure F{{x}}(n: Integer): H
+                  verify "{{row}}" { (0) is { Xs: {{compared}} } }
+                {
+                  return H { Xs: {{list}} };
+                }
+                """),
         };
 
     /// <summary>
@@ -258,9 +265,9 @@ public sealed class ListSlotElementGridTests
     {
         Assert.Equal(["Decimal", "Integer", "Rational"], Numerics);
         Assert.Equal(5, Spellings.Count);
-        Assert.Equal(14, Positions.Count);
+        Assert.Equal(15, Positions.Count);
         Assert.Equal(2 * (Numerics.Length + 4), Elements.Count);
-        Assert.Equal(5 * 14 * 14 * 2, Cells().Count);
+        Assert.Equal(5 * 15 * 14 * 2, Cells().Count);
     }
 
     internal static void ACell_PassesAndItsCounterpartFails(string spelling, string position, string element, string slot)
@@ -784,11 +791,8 @@ public sealed class ListSlotElementGridTests
         var emitted = CodeGenPipeline
             .EmitProject(analysis.Modules, [.. analysis.Modules.Select(m => m.Name + ".trulic")], config: null)
             .ToList();
-        var compilation = CSharpCompilation.Create(
-            "ListSlotGrid_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         return [.. compilation.GetDiagnostics()
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
             .Select(d => $"{d.Id}: {d.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}")
@@ -808,29 +812,27 @@ public sealed class ListSlotElementGridTests
         var emitted = CodeGenPipeline
             .EmitProject(analysis.Modules, [.. analysis.Modules.Select(m => m.Name + ".trulic")], config: null)
             .ToList();
-        var compilation = CSharpCompilation.Create(
-            "ListSlotGrid_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         using var peStream = new MemoryStream();
         RoslynCompilationAssert.EmitOrFail(compilation, peStream, emitted, "The cell did not compile");
 
-        return EmittedManifest.EntriesIn(Assembly.Load(peStream.ToArray()))
-            .Select(entry =>
-            {
-                var context = new RecordingRunContext();
-                entry.Run(context);
-                var row = fullNames ? entry.Name : entry.Name.Split('_')[^1];
-                return context.Outcome switch
+        return RoslynReferences.RunInCollectible(peStream, assembly =>
+            EmittedManifest.EntriesIn(assembly)
+                .Select(entry =>
                 {
-                    VerifyOutcome.Pass => $"{row}: Pass",
-                    VerifyOutcome.Fail when withActual => $"{row}: Fail {context.Actual}",
-                    VerifyOutcome.Fail => $"{row}: Fail",
-                    _ => $"{row}: {context.Outcome} {context.Message}",
-                };
-            })
-            .ToList();
+                    var context = new RecordingRunContext();
+                    entry.Run(context);
+                    var row = fullNames ? entry.Name : entry.Name.Split('_')[^1];
+                    return context.Outcome switch
+                    {
+                        VerifyOutcome.Pass => $"{row}: Pass",
+                        VerifyOutcome.Fail when withActual => $"{row}: Fail {context.Actual}",
+                        VerifyOutcome.Fail => $"{row}: Fail",
+                        _ => $"{row}: {context.Outcome} {context.Message}",
+                    };
+                })
+                .ToList());
     }
 
     [GridPart]

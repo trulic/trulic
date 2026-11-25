@@ -82,7 +82,7 @@ public class GateProvenanceAuditTests
     /// newlines. One value, and it duplicates no key.
     /// </summary>
     private const string CensusDigest =
-        "a8abf0ffb0f680e8a856c4985d70534138e5dc57c86c56539460fb1abd531dca";
+        "d0e31b57287070b55c14131199af6cbbb3ca1ec5b918d1476229baa93ab3cf8d";
 
     /// <summary>
     /// Every test class has a row, and every row names a test class.
@@ -244,9 +244,11 @@ public class GateProvenanceAuditTests
                 continue;
             }
 
-            var carriesAFact = type
-                .GetMethods(BindingFlags.Public | BindingFlags.NonPublic
-                    | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            var carriesAFact = type.GetNestedTypes(BindingFlags.Public)
+                .Where(nested => nested.IsDefined(typeof(GridPartAttribute), inherit: false))
+                .Prepend(type)
+                .SelectMany(ownerType => ownerType.GetMethods(BindingFlags.Public | BindingFlags.NonPublic
+                    | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly))
                 .Where(candidate => string.Equals(candidate.Name, method, StringComparison.Ordinal))
                 .Any(candidate =>
                     candidate.GetCustomAttributes(typeof(FactAttribute), inherit: true).Length > 0);
@@ -329,10 +331,10 @@ public class GateProvenanceAuditTests
 
         var expected = new SortedDictionary<GateProvenance, int>
         {
-            [GateProvenance.NoClaim] = 122,
+            [GateProvenance.NoClaim] = 123,
             [GateProvenance.Derived] = 49,
             [GateProvenance.Closed] = 26,
-            [GateProvenance.StatedUnowned] = 70,
+            [GateProvenance.StatedUnowned] = 78,
             [GateProvenance.Unowned] = 27,
         };
 
@@ -340,7 +342,7 @@ public class GateProvenanceAuditTests
         foreach (var state in expected.Keys) actual[state] = census.GetValueOrDefault(state);
 
         Assert.Equal(expected, actual);
-        Assert.Equal(294, GateProvenanceAudit.Rows.Count);
+        Assert.Equal(303, GateProvenanceAudit.Rows.Count);
         Assert.Equal(GateProvenanceAudit.Rows.Count, census.Values.Sum());
     }
 

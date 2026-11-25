@@ -384,7 +384,7 @@ public sealed class PayloadCaseGridTests
                 + $"'E' and 'F' each declare it; write the union: 'E.{name}' or 'F.{name}'."],
             AnalysisErrors(UnclosedConsumer("two", head)));
         Assert.Equal(
-            [$"TRULIC2001 {At("hidden")} Rejection '{name}' in function 'G' names no visible union or error: "
+            [$"TRULIC2001 {At("hidden")} Rejection '{name}' in function 'G' names no visible declaration: "
                 + "'Probe.Lib.E' declares it, and no import brings it in by name."],
             AnalysisErrors(UnclosedLib, UnclosedConsumer("hidden", head)));
         Assert.Equal(
@@ -407,17 +407,22 @@ public sealed class PayloadCaseGridTests
             AnalysisErrors(consumer, "module Probe.Sibling\n\nerror SE {\n  NotPositive\n}\n"));
     }
 
-    /// <summary>The name of a constrained alias's own rejection keeps its
-    /// spelling in a check no clause closes (#751): the unclosed judgment
-    /// leaves it out for the typing pass and the refusals alike.</summary>
+    /// <summary>The name of a constrained alias's own rejection, in a check no
+    /// clause closes, names that rejection (language reference §4.2), and the
+    /// emitter spells it under its alias. <c>RejectionOwnerSiteGridTests</c>
+    /// crosses it with the other owners, forms and sites.</summary>
     [Fact]
-    public void AnUnclosedHead_NamingAnAliasRejection_IsNotJudgedAsACase()
+    public void AnUnclosedHead_NamingAnAliasRejection_CompilesAndRuns()
     {
         var source = """
             module Probe.Wire
 
             type WireId: Integer
               check value >= 0 rejects OutOfRange("a wire id is not negative")
+              verify "w" {
+                (1) == 1
+                (-1) rejects OutOfRange
+              }
 
             pure G(n: Integer): Integer
               check n > 0 rejects OutOfRange
@@ -429,8 +434,7 @@ public sealed class PayloadCaseGridTests
             }
 
             """;
-        Assert.DoesNotContain(AnalysisErrors(source),
-            error => error.StartsWith("TRULIC2001", StringComparison.Ordinal) || error.StartsWith("TRULIC2133", StringComparison.Ordinal));
+        CompilesAndRuns(["TRULIC3005 G"], ("Wire.trulic", source));
     }
 
     private const string ShapeRect = """

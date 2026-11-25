@@ -54,12 +54,6 @@ public class VariantOwnershipRatchetTests
                     + "are in scope (own + direct selective imports); their variant domains route through "
                     + "VariantDomains (#613). Ratcheted 4 -> 2 in #353: VisibleUnions yields unions and "
                     + "enums through one declaration-kind filter instead of two typed enumerations"),
-            ["src/Trulic.Compiler/Analysis/IntentInferrer.cs"] =
-                (1, "raw is right: resolves which unions are event unions from emit statements — a union-NAME "
-                    + "question over declared unions; errors are not event-eligible and variants are not read. "
-                    + "Ratcheted 3 -> 1 in #602 review round 24: InferEmits now reads its visible declarations "
-                    + "through UfcsRewriter.VisibleDeclarations and asks VariantDomains whether a dotted target "
-                    + "is a construction, so two raw reads went away"),
             ["src/Trulic.Compiler/CodeGen/CSharpEmitter.cs"] =
                 (2, "raw is right: emits the declared shape; error emission already routes through the effective set"),
             ["src/Trulic.Compiler/Analysis/SemanticAnalyzer.cs"] =
@@ -113,6 +107,9 @@ public class VariantOwnershipRatchetTests
             // not match the signature.
 
             // Raw is right — author-facing validation and rendering (#613 table 1).
+            ["src/Trulic.Compiler/Analysis/BoundaryParserTypeAnalyzer.cs"] =
+                (1, "reads no error's variants: the one `.Variants` read is a union's inline cases, whose "
+                    + "fields it checks, and `ErrorDecl` is only a kind test that words the TRULIC2052 message"),
             ["src/Trulic.Compiler/Analysis/SymbolTable.cs"] =
                 (2, "raw is right: remembers the author-declared cases of a hidden private declaration "
                     + "to report its visibility diagnostic; injected extern faults have no private source declaration"),
@@ -138,8 +135,9 @@ public class VariantOwnershipRatchetTests
             // absent: it routes every membership/payload lookup through the
             // VariantDomains owner and carries no countable .Variants read.
             ["src/Trulic.Compiler/CodeGen/UnionEmitter.cs"] =
-                (7, "raw is right: emits the declared shape, a type union's inline cases among them (#1241, D8), "
-                    + "and names its own cases as members of the classes it emits"),
+                (8, "raw is right: emits the declared shape, a type union's inline cases among them (#1241, D8), "
+                    + "and names its own cases as members of the classes it emits; an error's case records get their "
+                    + "JSON converters from the effective declaration it is handed, injected faults included (#1374)"),
             ["src/Trulic.Compiler/Formatting/DocBuilder.Declarations.cs"] =
                 (3, "raw is right: prints source, and a union of type cases alone prints no brace (#1241, D8)"),
             ["src/Trulic.Compiler/CodeGen/DocTaggedFields.cs"] =
@@ -148,7 +146,8 @@ public class VariantOwnershipRatchetTests
             ["src/Trulic.Compiler/CodeGen/GovernanceViews.cs"] =
                 (2, "raw is right: tag applications attach to declared variants"),
             ["src/Trulic.Compiler/CodeGen/CSharpEmitter.cs"] =
-                (2, "raw is right: emits the declared shape; error emission routes through the effective set"),
+                (3, "raw is right: emits the declared shape; error emission routes through the effective set, "
+                    + "whose case fields decide the shared JSON helpers the module needs (#1374)"),
             ["src/Trulic.Compiler/Docs/DocSystemBuilder.cs"] =
                 (4, "raw is right: the doc model records what the author wrote (uses the effective helper "
                     + "where faults matter); a union's `cases` list its declared inline cases after its type "

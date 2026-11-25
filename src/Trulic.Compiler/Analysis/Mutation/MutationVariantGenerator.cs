@@ -442,15 +442,40 @@ internal static class MutationVariantGenerator
                     UnwrapReceiver(other, otherBase.AliasHops), site.Node.Location),
             _ => null,
         };
-        if (replacement is null) return;
-        Emit(
-            ctx,
-            site.Node,
-            replacement,
-            MutationOp.IntrinsicCallReplacement,
-            targetFqn,
-            TrulicExpressionFormatter.Format(site.Node),
-            TrulicExpressionFormatter.Format(replacement));
+        if (replacement is not null)
+        {
+            Emit(
+                ctx,
+                site.Node,
+                replacement,
+                MutationOp.IntrinsicCallReplacement,
+                targetFqn,
+                TrulicExpressionFormatter.Format(site.Node),
+                TrulicExpressionFormatter.Format(replacement));
+        }
+
+        // Same-typed argument transposition for binary integer remainder intrinsics
+        // (`a.mod(b)` -> `b.mod(a)`, `a.rem(b)` -> `b.rem(a)`), never swapping to `/`.
+        if (signature.Name is "mod" or "rem"
+            && site.Node is CallExpr { Arguments: [var divisor] } remainderCall
+            && !string.Equals(
+                LogicHasher.NormalForm(member.Object), LogicHasher.NormalForm(divisor),
+                StringComparison.Ordinal))
+        {
+            var transposed = remainderCall with
+            {
+                Target = new MemberAccessExpr(divisor, member.MemberName, member.Location),
+                Arguments = [member.Object],
+            };
+            Emit(
+                ctx,
+                remainderCall,
+                transposed,
+                MutationOp.ArgumentTransposition,
+                targetFqn,
+                TrulicExpressionFormatter.Format(remainderCall),
+                TrulicExpressionFormatter.Format(transposed));
+        }
     }
 
     private static AstNode? RenameMember(AstNode node, string replacement) => node switch
@@ -1088,7 +1113,7 @@ internal static class MutationVariantGenerator
         {
             case QualifiedIdentifierExpr q when q.Parts.Count >= 2:
                 head = q.Parts[0];
-                ownerName = ExpressionTypes.PatternUnionOwner(q);
+                ownerName = ExpressionTypes.PatternUnionOwner(q, ctx.Analysis);
                 variantName = q.Parts[q.Parts.Count - 1];
                 shape = ReferenceShape.ValueOnly;
                 break;
@@ -1106,7 +1131,7 @@ internal static class MutationVariantGenerator
                 break;
             case CallExpr { Target: QualifiedIdentifierExpr qt } call when qt.Parts.Count >= 2:
                 head = qt.Parts[0];
-                ownerName = ExpressionTypes.PatternUnionOwner(call);
+                ownerName = ExpressionTypes.PatternUnionOwner(call, ctx.Analysis);
                 variantName = qt.Parts[qt.Parts.Count - 1];
                 shape = ReferenceShape.Positional;
                 break;
@@ -1115,7 +1140,7 @@ internal static class MutationVariantGenerator
                 var parts = ctor.Type.Name.Split('.');
                 if (parts.Length < 2) return null; // a bare construction names a shape, not a variant
                 head = parts[0];
-                ownerName = ExpressionTypes.PatternUnionOwner(ctor);
+                ownerName = ExpressionTypes.PatternUnionOwner(ctor, ctx.Analysis);
                 variantName = parts[parts.Length - 1];
                 shape = ReferenceShape.Named;
                 break;
@@ -1127,7 +1152,7 @@ internal static class MutationVariantGenerator
         // A module-prefixed spelling (`Lib.Errors.E.Kind`) re-resolves its
         // owner segment in THIS module's scope, which may be a different
         // declaration from the one the author spelled — decline.
-        if (ExpressionTypes.PatternOwnerPrefix(node) is not null) return null;
+        if (ExpressionTypes.PatternOwnerPrefix(node, ctx.Analysis) is not null) return null;
 
         // A dotted name is a member path exactly when its head is a value, and
         // a bare name may BE a value or a visible function call — decline on
@@ -1169,7 +1194,7 @@ internal static class MutationVariantGenerator
     private static VariantDomain? SingleDomainNamed(Context ctx, string ownerName)
     {
         VariantDomain? found = null;
-        foreach (var domain in ctx.Domains.Domains)
+        foreach (var domain in ctx.Domains.Visible)
         {
             if (!string.Equals(domain.Name, ownerName, StringComparison.Ordinal)) continue;
             if (found is not null) return null; // ambiguous — decline
@@ -1184,9 +1209,9 @@ internal static class MutationVariantGenerator
         VariantDomain? found = null;
         // An alias's own rejections are a domain too (#751): `reject
         // OutOfRange;` swaps within the alias's rejection set.
-        foreach (var domain in ctx.Domains.Domains.Concat(ctx.Domains.AliasRejections))
+        var (caseDomains, caseRejections) = ctx.Domains.CaseCandidates(variantName);
+        foreach (var domain in caseDomains.Concat(caseRejections))
         {
-            if (!domain.Declares(variantName)) continue;
             if (found is not null) return null; // ambiguous — decline
             found = domain;
         }

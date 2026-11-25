@@ -89,7 +89,7 @@ public static class NumericNarrowingAnalyzer
                     // in it is still refused as a mixed list (probe 989).
                     var unions = ctx.Analysis is { } groups ? TransitionFacts.UnionsIn(groups) : null;
                     if (TransitionFacts.SequenceOf(assertion) is { } sequence
-                        && TransitionFacts.GroupOf(transitions, sequence, unions) is { } group
+                        && TransitionFacts.GroupOf(transitions, sequence, ctx.Analysis, unions) is { } group
                         && unions?.Invoke(group.Union.Name) is { TypeCases.Count: > 0 })
                         TargetExpectedLists(sequence, new TypeRef("List", [group.Union], sequence.Location), ctx);
                     // The state a row of facts names to fold from (#744) is
@@ -195,6 +195,9 @@ public static class NumericNarrowingAnalyzer
             if (claimNodes.Contains(root.Node))
                 continue;
             if (root.PayloadOnly) ctx.NotCalls.Add(root.Node);
+            if (root is { Expectation: true, Node: FieldAssignment field }
+                && analysis.Typed.SlotAt(field.Value) is { } fieldSlot)
+                TargetExpectedLists(field.Value, fieldSlot.Type, ctx);
             WalkValueSites(root.Node, ctx with { Scope = root.Scope });
             WalkPatternSites(root.Node, root.Scope, ctx);
         }
@@ -1955,7 +1958,7 @@ public static class NumericNarrowingAnalyzer
                     {
                         if (handling is not null
                             && !ExpressionTypes.IsWildcard(arm.Pattern)
-                            && !RejectionSites.IsValueArm(handling, arm.Pattern))
+                            && !RejectionSites.IsValueArm(handling, arm.Pattern, ctx.Analysis))
                         {
                             if (ctx.ModuleLookup is { } lookup
                                 && RejectionSites.ErrorDomainOf(handling, lookup) is { } errors)
@@ -2056,7 +2059,7 @@ public static class NumericNarrowingAnalyzer
             return null;
         if (call.Target is not QualifiedIdentifierExpr qualified || qualified.Parts.Count < 2)
             return null;
-        if (ExpressionTypes.PatternOwnerSpelling(call.Target) is not { } owner)
+        if (ExpressionTypes.PatternOwnerSpelling(call.Target, analysis) is not { } owner)
             return null;
 
         // The SCOPE condition, asked here for the same reason the pattern door

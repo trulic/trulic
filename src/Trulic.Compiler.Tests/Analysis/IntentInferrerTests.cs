@@ -27,6 +27,35 @@ public class IntentInferrerTests
         Assert.Equal("OrderEvent", result["Process"]);
     }
 
+    /// <summary>
+    /// A function emits whatever its <c>emit</c> spells: a bare case, a
+    /// fieldless bare case and a value of a union, as well as a case written
+    /// through its union (#1374). None of the three marked it before, so its
+    /// body wrote to an intent list it never declared (CS0103).
+    /// </summary>
+    [Theory]
+    [InlineData("emit Created(id);")]
+    [InlineData("emit Closed;")]
+    [InlineData("let e = OrderEvent.Created(id);\n  emit e;")]
+    public void Function_WithAnEmitThatSpellsNoUnion_Emits(string emit)
+    {
+        var module = ParseModule($$"""
+            module Test.Infer
+            union OrderEvent {
+              Created(Id: String)
+              Closed
+            }
+            pure Process(id: String): String {
+              {{emit}}
+              return id;
+            }
+            """);
+
+        var result = IntentInferrer.InferEmits(module);
+
+        Assert.Equal("", Assert.Single(result, entry => entry.Key == "Process").Value);
+    }
+
     [Fact]
     public void Function_WithoutEmitStatement_NoInferredEmits()
     {
@@ -555,14 +584,15 @@ public class IntentInferrerTests
     }
 
     [Fact]
-    public void TransitiveViaEmitStatementArg_InfersEmitType()
+    public void AnEmitOfACall_MakesItsFunctionEmit_NamingNoUnion()
     {
-        // emit statement wrapping a call — FindCallTargets should traverse into it
+        // An `emit` makes its function emit whatever its event is spelled as
+        // (#1374). This one spells no union, so the map names none for it.
         var body = MakeBlock(
             new EmitStatement(EmitterCall(), Loc),
             new ReturnStatement(new LiteralExpr(LiteralKind.String, "ok", Loc), Loc));
         var result = IntentInferrer.InferEmits(MakeModuleWith(body));
-        Assert.Equal("OrderEvent", result["Caller"]);
+        Assert.Equal("", result["Caller"]);
     }
 
     [Fact]

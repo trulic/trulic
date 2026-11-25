@@ -63,7 +63,7 @@ public static class ModuleVcGenerator
         // halves compose to the original whole-module behaviour, so callers of
         // Run see byte-identical results (#311).
         var output = Discharge(
-            CollectSubjects(modules, modulePaths, limitToModules, landingCache, cancellationToken),
+            CollectSubjects(modules, modulePaths, limitToModules, landingCache, cancellationToken: cancellationToken),
             verifiedProofs, witnessedVariants, maxParallelSmt, cancellationToken);
         landingCache?.Commit();
         return output;
@@ -92,6 +92,15 @@ public static class ModuleVcGenerator
         IReadOnlyList<string> modulePaths,
         IReadOnlySet<string>? limitToModules = null,
         LandingProofCache? landingCache = null,
+        CancellationToken cancellationToken = default) =>
+        CollectSubjects(modules, modulePaths, limitToModules, landingCache, claimFilter: null, cancellationToken);
+
+    internal static IReadOnlyList<ModuleVcSubject> CollectSubjects(
+        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<string> modulePaths,
+        IReadOnlySet<string>? limitToModules,
+        LandingProofCache? landingCache,
+        IReadOnlySet<ModuleVcClaim>? claimFilter,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(modules);
@@ -101,6 +110,8 @@ public static class ModuleVcGenerator
             throw new ArgumentException(
                 "modules and modulePaths must have identical length.", nameof(modulePaths));
         }
+
+        bool Wants(ModuleVcClaim claim) => claimFilter is null || claimFilter.Contains(claim);
 
         var subjects = new List<ModuleVcSubject>();
         // Build the first-wins module-name lookup ONCE and reuse it across every
@@ -138,63 +149,27 @@ public static class ModuleVcGenerator
             // encoders fall back to an uninterpreted sort and refuse.
             var analysis = ModuleAnalysis.Build(module, modules);
 
-            var analysisGate = new object();
-
             // Order preserved from the original per-module Run so composed
             // output stays byte-identical: check-sat, rejection, match,
             // invariant, then decision tables (#394).
-            AddWithAnalysisGate(
-                subjects,
-                CheckSatisfiabilityGenerator.CollectSubjects(module, sourceFile, analysis),
-                analysisGate);
-            AddWithAnalysisGate(
-                subjects,
-                RejectionCompletenessGenerator.CollectSubjects(module, sourceFile, analysis),
-                analysisGate);
-            AddWithAnalysisGate(
-                subjects,
-                MatchExhaustivenessGenerator.CollectSubjects(module, sourceFile, analysis),
-                analysisGate);
-            AddWithAnalysisGate(
-                subjects,
-                InvariantPreservationGenerator.CollectSubjects(module, sourceFile, analysis),
-                analysisGate);
-            AddWithAnalysisGate(
-                subjects,
-                DecisionTableGenerator.CollectSubjects(module, sourceFile, analysis),
-                analysisGate);
-            AddWithAnalysisGate(
-                subjects,
-                TransitionChainGenerator.CollectSubjects(module, sourceFile, analysis),
-                analysisGate);
+            if (Wants(ModuleVcClaim.CheckSatisfiability))
+                subjects.AddRange(CheckSatisfiabilityGenerator.CollectSubjects(module, sourceFile, analysis));
+            if (Wants(ModuleVcClaim.RejectionCompleteness))
+                subjects.AddRange(RejectionCompletenessGenerator.CollectSubjects(module, sourceFile, analysis));
+            if (Wants(ModuleVcClaim.MatchExhaustivenessUnderGuards))
+                subjects.AddRange(MatchExhaustivenessGenerator.CollectSubjects(module, sourceFile, analysis));
+            if (Wants(ModuleVcClaim.InvariantPreservation))
+                subjects.AddRange(InvariantPreservationGenerator.CollectSubjects(module, sourceFile, analysis));
+            if (Wants(ModuleVcClaim.DecisionTableCoverage) || Wants(ModuleVcClaim.DecisionTableReachability))
+                subjects.AddRange(DecisionTableGenerator.CollectSubjects(module, sourceFile, analysis));
+            if (Wants(ModuleVcClaim.TransitionArrowReachability) || Wants(ModuleVcClaim.TransitionFallthrough))
+                subjects.AddRange(TransitionChainGenerator.CollectSubjects(module, sourceFile, analysis));
             // The landing proof gate (#751): last, so the families before it
             // keep their order.
-            AddWithAnalysisGate(
-                subjects,
-                LandingProofGenerator.CollectSubjects(module, sourceFile, analysis, landingCache),
-                analysisGate);
+            if (Wants(ModuleVcClaim.AliasLanding))
+                subjects.AddRange(LandingProofGenerator.CollectSubjects(module, sourceFile, analysis, landingCache));
         }
         return subjects;
-    }
-
-    private static void AddWithAnalysisGate(
-        List<ModuleVcSubject> target,
-        IReadOnlyList<ModuleVcSubject> source,
-        object analysisGate)
-    {
-        foreach (var subject in source)
-        {
-            target.Add(subject with
-            {
-                Discharge = (capturedSubject, ctx) =>
-                {
-                    lock (analysisGate)
-                    {
-                        return subject.Discharge(capturedSubject, ctx);
-                    }
-                }
-            });
-        }
     }
 
     /// <summary>

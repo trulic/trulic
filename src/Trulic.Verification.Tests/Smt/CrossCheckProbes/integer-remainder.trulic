@@ -1,0 +1,191 @@
+module Probes.CrossCheck.IntegerRemainder
+
+/// Euclidean modulo by a positive constant across positive and negative dividends.
+pure ModByThree(n: Integer): Integer
+  verify "quadrants (+,+) and (-,+)" {
+    (7) == 1
+    (-7) == 2
+  }
+  verify "holds: positive dividend with positive divisor stays in 0..2" forall (n) where n >= 0 && n <= 1000 {
+    (n) >= 0
+    (n) < 3
+  }
+  verify "holds: exact positive dividend mod 3" forall (n) where n == 7 {
+    (n) == 1
+  }
+  verify "holds: negative dividend with positive divisor stays in 0..2" forall (n) where n >= -1000 && n < 0 {
+    (n) >= 0
+    (n) < 3
+  }
+  verify "holds: exact negative dividend mod 3" forall (n) where n == -7 {
+    (n) == 2
+  }
+  verify "fails: negative dividend mod 3 is not always 0" forall (n) where n >= -100 && n < 0 {
+    (n) == 0
+  }
+{
+  return n.mod(3);
+}
+
+/// Euclidean modulo by a negative constant across positive and negative dividends.
+pure ModByNegThree(n: Integer): Integer
+  verify "quadrants (+,-) and (-,-)" {
+    (7) == 1
+    (-7) == 2
+  }
+  verify "holds: positive dividend with negative divisor stays in 0..2" forall (n) where n >= 0 && n <= 1000 {
+    (n) >= 0
+    (n) < 3
+  }
+  verify "holds: exact positive dividend mod neg 3" forall (n) where n == 7 {
+    (n) == 1
+  }
+  verify "holds: negative dividend with negative divisor stays in 0..2" forall (n) where n >= -1000 && n < 0 {
+    (n) >= 0
+    (n) < 3
+  }
+  verify "holds: exact negative dividend mod neg 3" forall (n) where n == -7 {
+    (n) == 2
+  }
+  verify "fails: negative dividend mod -3 is never negative" forall (n) where n >= -100 && n < 0 {
+    (n) < 0
+  }
+{
+  return n.mod(-3);
+}
+
+/// Truncated remainder by a positive constant across positive and negative dividends.
+pure RemByThree(n: Integer): Integer
+  verify "quadrants (+,+) and (-,+)" {
+    (7) == 1
+    (-7) == -1
+  }
+  verify "holds: positive dividend rem 3 stays in 0..2" forall (n) where n >= 0 && n <= 1000 {
+    (n) >= 0
+    (n) < 3
+  }
+  verify "holds: exact positive dividend rem 3" forall (n) where n == 7 {
+    (n) == 1
+  }
+  verify "holds: negative dividend rem 3 stays in -2..0" forall (n) where n >= -1000 && n < 0 {
+    (n) > -3
+    (n) <= 0
+  }
+  verify "holds: exact negative dividend rem 3" forall (n) where n == -7 {
+    (n) == -1
+  }
+  verify "fails: negative dividend rem 3 is not always non-negative" forall (n) where n >= -100 && n < 0 {
+    (n) >= 0
+  }
+{
+  return n.rem(3);
+}
+
+/// Truncated remainder by a negative constant across positive and negative dividends.
+pure RemByNegThree(n: Integer): Integer
+  verify "quadrants (+,-) and (-,-)" {
+    (7) == 1
+    (-7) == -1
+  }
+  verify "holds: positive dividend rem -3 stays in 0..2" forall (n) where n >= 0 && n <= 1000 {
+    (n) >= 0
+    (n) < 3
+  }
+  verify "holds: exact positive dividend rem neg 3" forall (n) where n == 7 {
+    (n) == 1
+  }
+  verify "holds: negative dividend rem -3 stays in -2..0" forall (n) where n >= -1000 && n < 0 {
+    (n) > -3
+    (n) <= 0
+  }
+  verify "holds: exact negative dividend rem neg 3" forall (n) where n == -7 {
+    (n) == -1
+  }
+  verify "fails: positive dividend rem -3 is not always non-positive" forall (n) where n > 0 && n <= 100 {
+    (n) <= 0
+  }
+{
+  return n.rem(-3);
+}
+
+/// Totalized divisor -1 across the full Integer range, including long.MinValue.
+pure ModByNegOne(n: Integer): Integer
+  verify "min value and ordinary values" {
+    (-9223372036854775808) == 0
+    (7) == 0
+  }
+  verify "holds: mod(-1) is always 0 including long.MinValue" forall (n) {
+    (n) == 0
+  }
+  verify "holds: mod(-1) at long.MinValue is 0" forall (n) where n == -9223372036854775808 {
+    (n) == 0
+  }
+{
+  return n.mod(-1);
+}
+
+/// Totalized divisor -1 for truncated remainder across the full Integer range.
+pure RemByNegOne(n: Integer): Integer
+  verify "min value and ordinary values" {
+    (-9223372036854775808) == 0
+    (-7) == 0
+  }
+  verify "holds: rem(-1) is always 0 including long.MinValue" forall (n) {
+    (n) == 0
+  }
+  verify "holds: rem(-1) at long.MinValue is 0" forall (n) where n == -9223372036854775808 {
+    (n) == 0
+  }
+{
+  return n.rem(-1);
+}
+
+/// Parity at long.MinValue for both Euclidean modulo and truncated remainder.
+pure ModByTwo(n: Integer): Integer
+  verify "min value parity" {
+    (-9223372036854775808) == 0
+    (-3) == 1
+  }
+  verify "holds: long.MinValue mod 2 is 0" forall (n) where n == -9223372036854775808 {
+    (n) == 0
+  }
+{
+  return n.mod(2);
+}
+
+pure RemByTwo(n: Integer): Integer
+  verify "min value parity" {
+    (-9223372036854775808) == 0
+    (-3) == -1
+  }
+  verify "holds: long.MinValue rem 2 is 0" forall (n) where n == -9223372036854775808 {
+    (n) == 0
+  }
+{
+  return n.rem(2);
+}
+
+/// long.MinValue as constant divisor exercises BigInteger.Abs in Z3 against TrulicMath.
+pure ModByMinValue(n: Integer): Integer
+  verify "min value divisor" {
+    (-1) == 9223372036854775807
+    (0) == 0
+  }
+  verify "holds: -1 mod long.MinValue is long.MaxValue" forall (n) where n == -1 {
+    (n) == 9223372036854775807
+  }
+{
+  return n.mod(-9223372036854775808);
+}
+
+pure RemByMinValue(n: Integer): Integer
+  verify "min value divisor" {
+    (-1) == -1
+    (0) == 0
+  }
+  verify "holds: -1 rem long.MinValue is -1" forall (n) where n == -1 {
+    (n) == -1
+  }
+{
+  return n.rem(-9223372036854775808);
+}

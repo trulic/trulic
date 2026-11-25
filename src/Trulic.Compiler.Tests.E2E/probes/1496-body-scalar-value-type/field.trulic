@@ -1,0 +1,10 @@
+module Probe.Body2
+type Ref: Uuid
+shape Rec {
+  Id: Ref
+}
+pure Construct(): Rec
+  verify "ok" { () is { Id: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb" } }
+{
+  return Rec { Id: 1 };
+}

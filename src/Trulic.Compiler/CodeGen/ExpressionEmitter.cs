@@ -65,6 +65,10 @@ public static partial class ExpressionEmitter
     /// <summary>Ends the project-wide branch-id session.</summary>
     public static void EndBranchIdSession() => _branchIdSessionActive = false;
 
+    internal static int GetBranchIdCounter() => _branchIdCounter;
+
+    internal static void SetBranchIdCounter(int value) => _branchIdCounter = value;
+
     /// <summary>Enables / disables branch-tracking emission.</summary>
     public static void SetBranchTrackingEnabled(bool enabled) => _emitBranchTracking = enabled;
 
@@ -630,12 +634,13 @@ public static partial class ExpressionEmitter
         Analysis.VariantDomainIndex index) =>
         index.Domains
             .Concat(index.AliasRejections)
-            .GroupBy(domain => domain.Name, StringComparer.Ordinal)
+            .Select(domain => domain.Name)
+            .Distinct(StringComparer.Ordinal)
             .ToDictionary(
-                group => group.Key,
-                group => group.First().DeclaringModule is { } declaringModule
-                    ? CommonEmitter.ResolveEmissionTypeName(declaringModule, group.Key)
-                    : CommonEmitter.ResolveTypeName(group.Key),
+                name => name,
+                name => (index.DomainOf(name) ?? index.AliasRejectionsOf(name))?.DeclaringModule is { } declaringModule
+                    ? CommonEmitter.ResolveEmissionTypeName(declaringModule, name)
+                    : CommonEmitter.ResolveTypeName(name),
                 StringComparer.Ordinal);
 
     [System.ThreadStatic]
@@ -1527,7 +1532,7 @@ public static partial class ExpressionEmitter
             }
         }
         SetVariantFactories(factories);
-        _variantCalls = Analysis.VariantConstructionAnalyzer.BuildCallResolver(callScope);
+        _variantCalls = Analysis.VariantConstructionAnalyzer.BuildCallResolver(index.Module, callScope);
         return index;
     }
 
@@ -1564,7 +1569,7 @@ public static partial class ExpressionEmitter
             else if (!string.Equals(existing.OwnerName, owner, StringComparison.Ordinal))
                 ambiguous.Add(v.Name);
         }
-        foreach (var domain in index.Domains)
+        foreach (var domain in index.Visible)
             foreach (var v in domain.EffectiveVariants)
                 Add(domain.Name, v);
         _ambiguousBareVariantNames = ambiguous;
@@ -2604,7 +2609,11 @@ public static partial class ExpressionEmitter
             QualifiedIdentifierExpr intrinsicQualified
                 when IntrinsicOperationOf(intrinsicQualified) is { } operation
                      && IntrinsicReceiverOf(intrinsicQualified) is { } receiver
-                => EmitIntrinsicOperation(operation, intrinsicQualified, receiver, []),
+                => EmitIntrinsicOperation(
+                    operation, intrinsicQualified, receiver, [],
+                    emittedReceiver: intrinsicQualified.Parts.Count > 2
+                        ? EmitPath(intrinsicQualified, intrinsicQualified.Parts.Count - 1)
+                        : null),
             QualifiedIdentifierExpr qid when GenericUnionSpelling(qid, qid) is { } instance => $"{instance}.{qid.Parts[^1]}",
             QualifiedIdentifierExpr qid => EmitQualifiedIdentifier(qid),
             BinaryExpr bin => EmitBinary(bin),
@@ -3054,7 +3063,9 @@ public static partial class ExpressionEmitter
                 break;
 
             case EmitStatement emit:
-                sb.AppendLine($"{indent}__intents.Add({Emit(emit.Event)});");
+                // The event union is the base of an alias the value is
+                // typed by (#1374), so the list takes the union's value.
+                sb.AppendLine($"{indent}__intents.Add({EmitResolvedReceiver(emit.Event)});");
                 break;
 
             case IfStatement ifs:
@@ -3303,11 +3314,20 @@ public static partial class ExpressionEmitter
         var error = AliasRejectionValue(errorExpr) ?? Emit(errorExpr);
         if (resultReturnType is not null && resultErrorType is not null)
             return $"{EmittedTypeNames.Result}.Error<{resultReturnType}, {resultErrorType}>({error})";
-        // Reject/check statements should only appear in functions with a rejects clause,
+        // A reject statement should only appear in a function with a rejects clause,
         // so resultReturnType/resultErrorType should always be set. Emit a throw as a
         // safeguard in case codegen is invoked without the Result context.
-        return $"throw new {EmittedFrameworkTypeNames.InvalidOperationException}(\"Unexpected rejection: \" + {error})";
+        return Unexpected(error);
     }
+
+    /// <summary>The throw the check of a function with no <c>rejects</c>
+    /// clause runs when it fails: the head names an alias's or a record's
+    /// rejection under its owner (<see cref="UnclosedAliasRejectionValue"/>).</summary>
+    internal static string EmitUnclosedCheckRejection(AstNode head) =>
+        Unexpected(UnclosedAliasRejectionValue(head) ?? Emit(head));
+
+    private static string Unexpected(string error) =>
+        $"throw new {EmittedFrameworkTypeNames.InvalidOperationException}(\"Unexpected rejection: \" + {error})";
 
     private static string EmitLiteral(LiteralExpr lit) => lit.Kind switch
     {
@@ -3473,30 +3493,33 @@ public static partial class ExpressionEmitter
             return FormatTemporal(bytesShape, receiver);
         }
         var segment = path.Parts[index];
+        var ownerType = SourceTypeOf(path, index) ?? _typeAnalysis?.Typed.PathPrefixTypeOf(path.Location, index);
         // A segment read off a type (a case, an example, a static member) or
         // one the receiver declares is that member, whatever it is spelled:
         // `ScalarClass.Text` is a case, not the rendering of a type (#1249).
         if (staticMember
-            || SourceTypeOf(path, index) is { } owner && _typeAnalysis?.DeclaresMember(owner, segment) == true)
-            return DeclaredMember(UnwrapAliasOfADeclaration(SourceTypeOf(path, index), segment, receiver), segment, declared: true);
+            || ownerType is not null && _typeAnalysis?.DeclaresMember(ownerType, segment) == true)
+            return DeclaredMember(UnwrapAliasOfADeclaration(ownerType, segment, receiver), segment, declared: true);
         if (Analysis.IntrinsicMemberCalls.IsReserved(segment))
-            receiver = UnwrapMemberReceiver(path, index, receiver);
+            receiver = ownerType is not null && _typeAnalysis?.ResolveBaseType(ownerType) is { } resolved
+                ? UnwrapAlias(receiver, resolved.AliasHops)
+                : UnwrapMemberReceiver(path, index, receiver);
         return segment switch
         {
-            "Length" => EmitLength(receiver, SourceTypeOf(path, index)),
-            "Text" => EmitTextProjection(receiver, SourceTypeOf(path, index)),
+            "Length" => EmitLength(receiver, ownerType),
+            "Text" => EmitTextProjection(receiver, ownerType),
             _ when Analysis.IntrinsicMemberCalls.ZeroArgument(segment)
                 => TryEmitMemberIntrinsic($"{receiver}.{segment}", static () => "", [], default,
                        IntrinsicTypesOf(
                            path,
-                           SourceTypeOf(path, index) ?? _typeAnalysis?.Typed.PathPrefixTypeOf(path.Location, index),
+                           ownerType,
                            [],
                            index == path.Parts.Count - 1
                                ? _typeAnalysis?.Typed.TypeOf(path)
                                : _typeAnalysis?.Typed.PathPrefixTypeOf(path.Location, index + 1),
                            segment: true))
                    ?? $"{receiver}.{CommonEmitter.EscapeCSharpIdentifier(segment)}",
-            _ => DeclaredMember(UnwrapAliasOfADeclaration(SourceTypeOf(path, index), segment, receiver), segment),
+            _ => DeclaredMember(UnwrapAliasOfADeclaration(ownerType, segment, receiver), segment),
         };
     }
 
@@ -3587,7 +3610,7 @@ public static partial class ExpressionEmitter
             // type, never a value, so it is always spelled by the union.
             || qualified.Parts[^2] != "Variants"
                && _variantOwnerCSharpNames.TryGetValue(
-                   Analysis.Binding.ExpressionTypes.QualifiedOwner(qualified.Parts) ?? qualified.Parts[0], out var visible)
+                   Analysis.Binding.ExpressionTypes.QualifiedOwner(qualified.Parts, analysis) ?? qualified.Parts[0], out var visible)
                && string.Equals(visible, CommonEmitter.ResolveEmissionTypeName(module, domain.Name), StringComparison.Ordinal))
             return null;
         var spelled = owner.TypeArguments.Count > 0
@@ -4481,6 +4504,8 @@ public static partial class ExpressionEmitter
         new(".Last", ".Last", MemberLoweringRoute.Option, MemberContractOwner.IntrinsicSignature),
         new(".toDecimalExact", ".ToDecimalExact", MemberLoweringRoute.Native, MemberContractOwner.IntrinsicSignature),
         new(".toIntegerExact", ".ToIntegerExact", MemberLoweringRoute.Native, MemberContractOwner.IntrinsicSignature),
+        new(".mod", ".ModInteger", MemberLoweringRoute.Native, MemberContractOwner.IntrinsicSignature),
+        new(".rem", ".RemInteger", MemberLoweringRoute.Native, MemberContractOwner.IntrinsicSignature),
         new(".toLower", "ToLower", MemberLoweringRoute.Case, MemberContractOwner.Other),
         new(".toUpper", "ToUpper", MemberLoweringRoute.Case, MemberContractOwner.Other),
         new(".split", null, MemberLoweringRoute.Split, MemberContractOwner.CollectionOperation),
@@ -4756,7 +4781,10 @@ public static partial class ExpressionEmitter
         if (IntrinsicOperationOf(call) is { } operation
             && IntrinsicReceiverOf(call.Target) is { } intrinsicReceiver)
         {
-            return EmitIntrinsicOperation(operation, call, intrinsicReceiver, call.Arguments, slots);
+            var emittedReceiver = call.Target is QualifiedIdentifierExpr { Parts.Count: > 2 } qualifiedReceiver
+                ? EmitPath(qualifiedReceiver, qualifiedReceiver.Parts.Count - 1)
+                : null;
+            return EmitIntrinsicOperation(operation, call, intrinsicReceiver, call.Arguments, slots, emittedReceiver);
         }
 
         // `at.in(zone)` — the one projection that takes a zone (#795,
@@ -4948,12 +4976,13 @@ public static partial class ExpressionEmitter
         AstNode site,
         AstNode receiver,
         IReadOnlyList<AstNode> arguments,
-        IntrinsicCallSlots slots = default)
+        IntrinsicCallSlots slots = default,
+        string? emittedReceiver = null)
     {
         if (!operation.HasCompletePlan)
             throw new InvalidOperationException(
                 $"Intrinsic '{operation.Name}' has no complete conversion plan.");
-        var value = UnwrapAlias(EmitReceiver(receiver), operation.AliasHops);
+        var value = UnwrapAlias(emittedReceiver ?? EmitReceiver(receiver), operation.AliasHops);
         var types = IntrinsicTypesOf(site, operation.Receiver?.Base ?? operation.CollectionReceiver?.Base, arguments);
         if (operation.Signature is null)
         {
@@ -4969,6 +4998,8 @@ public static partial class ExpressionEmitter
         {
             "toDecimalExact" => $"((global::Trulic.Runtime.Rational)({value})).ToDecimalExact()",
             "toIntegerExact" => $"((global::Trulic.Runtime.Rational)({value})).ToIntegerExact()",
+            "mod" => $"{EmittedTypeNames.TrulicMath}.ModInteger({value}, {args[0]})",
+            "rem" => $"{EmittedTypeNames.TrulicMath}.RemInteger({value}, {args[0]})",
             "startsWith" => $"{EmittedTypeNames.TrulicString}.StartsWith({value}, {args[0]})",
             "endsWith" => $"{EmittedTypeNames.TrulicString}.EndsWith({value}, {args[0]})",
             "slice" => $"{EmittedTypeNames.TrulicString}.Slice({value}, {args[0]}, {args[1]})",
@@ -6527,7 +6558,7 @@ public static partial class ExpressionEmitter
             return $"{{ IsError: false, Value: {BinderPattern(binding, CommonEmitter.EscapeCSharpIdentifier(binding.Name))} }}";
         // A call of several owners returns a union that wraps each owner's
         // value in its Kind (#751).
-        if (!Analysis.RejectionSites.IsValueArm(handling, pattern))
+        if (!Analysis.RejectionSites.IsValueArm(handling, pattern, _typeAnalysis))
             return handling.Owners is null
                 ? $"{{ IsError: true, Error: {EmitPattern(pattern)} }}"
                 : $"{{ IsError: true, Error: {{ Kind: {EmitPattern(pattern)} }} }}";
@@ -6939,7 +6970,7 @@ public static partial class ExpressionEmitter
         // guessed. `Analysis.Binding.ExpressionTypes.PatternUnionOwner` is the
         // binder's own reader for that shape; reusing it means one place decides
         // what a qualified pattern owner is.
-        var owner = Analysis.Binding.ExpressionTypes.PatternUnionOwner(call.Target);
+        var owner = Analysis.Binding.ExpressionTypes.PatternUnionOwner(call.Target, _typeAnalysis);
         var variant = owner is not null
             ? ResolveVariantFactory($"{owner}.{simpleName}")
             // Unqualified: the subject's union was not resolvable (an extern or

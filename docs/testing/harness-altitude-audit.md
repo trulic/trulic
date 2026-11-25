@@ -98,6 +98,7 @@ remediation guidance below is where it is named.
 | `ExactRationalRegressionTests` | 1 | named | low | Retained independent Rational cases execute production arithmetic; allocation parses, analyzes, emits and executes patterns/money.trulic through its owning test class |
 | `ListSequenceSortTests` | 2 | named | high | Asserts `Verified` against `Refused` per encoder member (#729, ADR-0028) on legacy ungated fixtures; the added exact-numeric boundary fixture is analyzed — the outcome pair production computes from analyzed modules |
 | `IntrinsicProofRefusalTests` | 1 | named | high | Gates its seven-intrinsic fixture with `SemanticAnalyzer` before asserting the exact `Refused` outcomes |
+| `IntegerRemainderVerificationTests` | 2 | named | high | Gates all legal `.mod`/`.rem` proof and sampling fixtures with `SemanticAnalyzer` via `RunDispatch`; the three `requireClean: false` / direct-sampler zero-divisor controls deliberately bypass `TRULIC2053` to pin Z3's `DivisionByZero` obligation under `CurrentPathGuard()` and the sampler's zero-divisor counterexample |
 | `ClaimScopeTierAgreementTests` | 7 | named | medium | Runs each discharge tier and asserts which names resolved; the retyped-shadow fixtures are analysis-clean, while the older fixtures have no gate |
 | `ModuleVcEnumerationConsistencyTests` | 6 | none | medium | Enumeration-count invariants asserted on ungated fixtures; a count proven on a program analysis refuses pins nothing reachable |
 | `EntityIdentityProjectionTests` | 6 | none | medium | Identity projection over raw entity decls |

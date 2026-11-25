@@ -372,7 +372,7 @@ public sealed class SymbolTable
     /// <summary>Whether another module may import the entry's declaration:
     /// any but a <c>private</c> one (#1247).</summary>
     internal static bool IsImportable(SymbolEntry entry) =>
-        VisibilityRules.Of(entry.Declaration)?.IsImportable() ?? true;
+        VisibilityRules.IsImportable(entry.Declaration);
 
     /// <summary>TRULIC2176 for an import list that names a private
     /// declaration, at the import.</summary>

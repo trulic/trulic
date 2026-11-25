@@ -120,11 +120,8 @@ public class ScalarAliasHeadPatternGridTests
 
         var emitted = CodeGenPipeline.EmitProject(
             analysis.Modules, ["AliasScalarHeads.trulic"], null, out var branchTables);
-        var compilation = CSharpCompilation.Create(
-            "ScalarAliasHeadPatternGrid_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)));
         Assert.DoesNotContain(compilation.GetDiagnostics(), diagnostic =>
             diagnostic.Severity is Microsoft.CodeAnalysis.DiagnosticSeverity.Warning
                 or Microsoft.CodeAnalysis.DiagnosticSeverity.Error);

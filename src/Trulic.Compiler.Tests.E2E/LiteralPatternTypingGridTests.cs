@@ -168,11 +168,8 @@ public class LiteralPatternTypingGridTests
         var emitted = CSharpEmitter.Emit(module).ToList();
         Assert.NotEmpty(emitted);
 
-        var compilation = CSharpCompilation.Create(
-            "Grid_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
 
         using var peStream = new MemoryStream();
         var result = compilation.Emit(peStream);

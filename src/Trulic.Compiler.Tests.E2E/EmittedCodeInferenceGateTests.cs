@@ -176,11 +176,7 @@ public class EmittedCodeInferenceGateTests
                 public static Bag<long> M() => new Bag<long>(new List<T>());
             }
             """;
-        var compilation = CSharpCompilation.Create(
-            "OpenTypeParameter",
-            [CSharpSyntaxTree.ParseText(source)],
-            RoslynReferences.Shared,
-            RoslynReferences.NrtStrictOptions);
+        var compilation = RoslynReferences.CreateCompilation([CSharpSyntaxTree.ParseText(source)], nrtStrict: true);
         Assert.Equal(HostInferenceOracle.Violations(compilation), HostInference.Violations(compilation));
         var violation = Assert.Single(HostInference.Violations(compilation));
         Assert.Equal("open-type-parameter", violation.Kind);
@@ -244,19 +240,14 @@ public class EmittedCodeInferenceGateTests
     public void Operations_RejectAnUncoveredExecutableRoot(string argument, string kind)
     {
         var tree = CSharpSyntaxTree.ParseText($"class C(int x) : B({argument}) {{}} class B(int x) {{}}");
-        var compilation = CSharpCompilation.Create("Uncovered", [tree], RoslynReferences.Shared,
-            RoslynReferences.NrtStrictOptions);
+        var compilation = RoslynReferences.CreateCompilation([tree], nrtStrict: true);
         var error = Assert.Throws<InvalidOperationException>(() => HostInference.Violations(compilation));
         Assert.Equal($"Uncovered executable syntax: {kind}", error.Message);
     }
 
     private static CSharpCompilation Compile(string source)
     {
-        var compilation = CSharpCompilation.Create(
-            "InferenceWalker",
-            [CSharpSyntaxTree.ParseText(source)],
-            RoslynReferences.Shared,
-            RoslynReferences.NrtStrictOptions);
+        var compilation = RoslynReferences.CreateCompilation([CSharpSyntaxTree.ParseText(source)], nrtStrict: true);
         Assert.Empty(compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
         Assert.Equal(HostInferenceOracle.Violations(compilation), HostInference.Violations(compilation));
         return compilation;
@@ -469,8 +460,7 @@ internal static class EmittedProgramCorpus
                 trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(file), path: HostInference.HostImplementationPrefix + impl));
             }
         }
-        var compilation = CSharpCompilation.Create(
-            "InferenceGate", trees, RoslynReferences.Shared, RoslynReferences.NrtStrictOptions);
+        var compilation = RoslynReferences.CreateCompilation(trees, nrtStrict: true);
         // The walk classifies a generic call and a conversion by their bound
         // symbols, so a program the host refuses would hide both (review N5).
         var errors = compilation.GetDiagnostics()

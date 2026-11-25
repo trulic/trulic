@@ -383,7 +383,7 @@ public sealed class EntryFieldRuleGridTests
         "narrowing TRULIC2115: a `Decimal` cannot fill the `Integer` slot required here by parameter 'n' "
             + "of function 'Narrow': a `Decimal` holds values an `Integer` cannot. Narrowing is never implicit "
             + "here. Write `.toIntegerExact()` to check exact representability, or widen the slot.",
-        "receiver-rule TRULIC2122: 'Keys' is not a member of 'Integer'. 'Integer' carries toDecimalExact, toIntegerExact.",
+        "receiver-rule TRULIC2122: 'Keys' is not a member of 'Integer'. 'Integer' carries mod, rem, toDecimalExact, toIntegerExact.",
         "rejection-plus TRULIC2027: Function 'F' calls `.plus(CalendarDuration)` on a `Date`, which "
             + "rejects 'CalendarShiftFault', but 'F' does not declare a rejects clause. "
             + "`.plusClamping(CalendarDuration)` is total",
@@ -622,16 +622,14 @@ public sealed class EntryFieldRuleGridTests
     private static bool RunOf(IReadOnlyList<Trulic.Compiler.Ast.ModuleDecl> modules, string name)
     {
         var emitted = modules.SelectMany(module => CSharpEmitter.Emit(module, modules)).ToList();
-        var compilation = CSharpCompilation.Create(
-            "EntryField_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         using var pe = new MemoryStream();
         RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, $"Probe.{name} does not compile");
-        return (bool)Assembly.Load(pe.ToArray())
-            .GetType($"Probe.{name}.{name}Functions")!
-            .GetMethod("Run", BindingFlags.Public | BindingFlags.Static)!
-            .Invoke(null, [])!;
+        return RoslynReferences.RunInCollectible(pe, assembly =>
+            (bool)assembly
+                .GetType($"Probe.{name}.{name}Functions")!
+                .GetMethod("Run", BindingFlags.Public | BindingFlags.Static)!
+                .Invoke(null, [])!);
     }
 }

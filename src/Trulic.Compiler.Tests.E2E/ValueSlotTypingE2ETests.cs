@@ -56,6 +56,98 @@ public partial class ValueSlotTypingE2ETests
             Assert.Equal(location, (refusal.Location.Line, refusal.Location.Column));
     }
 
+    [Fact]
+    public void ConcreteFieldExpectationsCompareListsAtTheFieldType()
+    {
+        const string source = """
+            module Test.FieldLists
+            type UserId: Integer
+            shape Cart {
+              Ids: List<UserId>
+              Backup: List<UserId>
+            }
+            pure Same(): Cart
+              verify "equal" { () is { Ids: [1], Backup: [2] } }
+              verify "different" { () is { Ids: [1], Backup: [3] } }
+            {
+              return Cart { Ids: [1], Backup: [2] };
+            }
+            """;
+
+        Assert.Equal(["equal: Pass", "different: Fail mismatch at Backup"],
+            ListSlotElementGridTests.RunRows([source], withActual: true));
+    }
+
+    [Fact]
+    public void AConcreteFieldExpectationRefusesSiblingAliases()
+    {
+        const string source = """
+            module Test.FieldLists
+            type UserId: Integer
+            type OrderId: Integer
+            type Orders: List<OrderId>
+            shape Cart { Ids: List<UserId> }
+            pure Same(): Cart
+              verify "sibling" { () is { Ids: Orders([1]).Value } }
+            {
+              return Cart { Ids: [1] };
+            }
+            """;
+
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
+        var refusal = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.DistinctAliasMixing, refusal.Code);
+        Assert.Equal(DiagnosticSeverity.Error, refusal.Severity);
+        Assert.Equal(
+            "operator `==` mixes distinct constrained aliases `UserId` and `OrderId` inside its operands — "
+            + "sibling aliases are nominally distinct even when they share a base type, so comparing them defeats "
+            + "the distinction the aliases exist to create",
+            refusal.Message);
+        Assert.Equal("unwrap the contained alias chains to their raw bases before comparing the containers", refusal.Help);
+        Assert.Equal((7, 30), (refusal.Location.Line, refusal.Location.Column));
+    }
+
+    [Fact]
+    public void AConcreteFieldExpectationTypesAListOfOptions()
+    {
+        var source = File.ReadAllText(Path.Combine(
+            Trulic.Testing.GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E", "probes",
+            "1496-field-list-option-target", "field.trulic"));
+
+        Assert.Equal(["field: Pass"], ListSlotElementGridTests.RunRows([source], withActual: true));
+    }
+
+    [Theory]
+    [InlineData("1496-body-scalar-value-type", 9, 20)]
+    [InlineData("1496-field-list-element-type", 7, 72)]
+    [InlineData("1496-field-scalar-value-type", 7, 30)]
+    [InlineData("1496-whole-list-option-payload-type", 4, 76)]
+    public void AUuidSlotRefusesANumber(string probe, int line, int column)
+    {
+        AssertRefused(
+            ReadSlotProbe(probe), DiagnosticCodes.ScalarSlotTypeMismatch,
+            "`1` is `Integer`, and this slot is `Ref`, which it does not convert to", (line, column));
+    }
+
+    [Theory]
+    [InlineData("1496-field-boolean-value-type", 7, 30)]
+    [InlineData("1496-option-boolean-payload-type", 4, 29)]
+    public void AUuidSlotRefusesABoolean(string probe, int line, int column) =>
+        AssertRefused(
+            ReadSlotProbe(probe), DiagnosticCodes.ScalarSlotTypeMismatch,
+            "`true` is `Boolean`, and this slot is `Ref`, which it does not convert to", (line, column));
+
+    [Theory]
+    [InlineData("1496-option-equality-payload-type", "`Uuid == Integer` is not an equality this language defines. "
+        + "A `Uuid` is not an `Integer`, and this language defines no conversion between them.", 4)]
+    [InlineData("1496-option-inequality-payload-type", "`Date != Integer` is not an equality this language defines. "
+        + "A `Date` and an `Integer` denote different things, and this language defines no conversion between them.", 3)]
+    public void AnOptionComparisonReportsOneErrorForAnIncompatiblePayload(string probe, string message, int line) =>
+        AssertRefused(ReadSlotProbe(probe), DiagnosticCodes.MismatchedScalarEquality, message, (line, 18));
+
+    private static string ReadSlotProbe(string probe) => File.ReadAllText(Path.Combine(
+        Trulic.Testing.GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E", "probes", probe, "field.trulic"));
+
     // ---------------------------------------------------------------- #888
 
     /// <summary>The two spellings of one program agree: a <c>Decimal</c> row

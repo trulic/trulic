@@ -1848,9 +1848,8 @@ public sealed partial class ConjectureSampler
                 case QualifiedIdentifierExpr q when VariantValueOf(q, env) is { } variant:
                     return variant;
                 case QualifiedIdentifierExpr { Parts.Count: >= 2 } path
-                    when env.TryGetValue(path.Parts[0], out var head):
-                    return path.Parts.Skip(1).Aggregate(head, (value, part) => Member(value, part)
-                        ?? throw new InterpreterUnknownException($"member `{part}` of `{path.Parts[0]}`"));
+                    when env.ContainsKey(path.Parts[0]):
+                    return EvalQualifiedPath(path, env, path.Parts.Count);
                 default:
                     throw new InterpreterUnknownException($"expression form `{node.GetType().Name}`");
             }
@@ -2287,21 +2286,52 @@ public sealed partial class ConjectureSampler
             };
         }
 
+        private object EvalQualifiedPath(QualifiedIdentifierExpr path, Dictionary<string, object> env, int partCount)
+        {
+            if (!env.TryGetValue(path.Parts[0], out var current))
+                throw new InterpreterUnknownException($"unbound `{path.Parts[0]}`");
+            for (var i = 1; i < partCount; i++)
+            {
+                if (_readsAliasValue?.Invoke(path, i) == true)
+                    continue;
+                current = Member(current, path.Parts[i])
+                    ?? throw new InterpreterUnknownException($"member `{path.Parts[i]}` of `{path.Parts[0]}`");
+            }
+            return current;
+        }
+
+        private object EvalMemberCallReceiver(CallExpr call, Dictionary<string, object> env) => call.Target switch
+        {
+            MemberAccessExpr access => Eval(access.Object, env),
+            QualifiedIdentifierExpr { Parts.Count: >= 2 } path => EvalQualifiedPath(path, env, path.Parts.Count - 1),
+            _ => throw new InterpreterUnknownException("call target has no receiver"),
+        };
+
         private object EvalCall(CallExpr call, Dictionary<string, object> env)
         {
-            var conversion = call.Target switch
+            var intrinsicName = call.Target switch
             {
-                MemberAccessExpr access => (Name: access.MemberName, Receiver: access.Object),
-                QualifiedIdentifierExpr { Parts.Count: >= 2 } path =>
-                    (Name: path.Parts[^1], Receiver: (AstNode)(path.Parts.Count == 2
-                        ? new IdentifierExpr(path.Parts[0], path.Location)
-                        : new QualifiedIdentifierExpr([.. path.Parts.Take(path.Parts.Count - 1)], path.Location))),
-                _ => (Name: "", Receiver: (AstNode?)null),
+                MemberAccessExpr access => access.MemberName,
+                QualifiedIdentifierExpr { Parts.Count: >= 2 } path => path.Parts[^1],
+                _ => null,
             };
-            if (call.Arguments.Count == 0 && conversion.Receiver is not null
-                && conversion.Name is "toDecimalExact" or "toIntegerExact")
+            if (call.Arguments.Count == 0 && intrinsicName is "toDecimalExact" or "toIntegerExact")
             {
-                return ExactRepresentation(ToRational(Eval(conversion.Receiver, env)), conversion.Name == "toDecimalExact");
+                return ExactRepresentation(ToRational(EvalMemberCallReceiver(call, env)), intrinsicName == "toDecimalExact");
+            }
+            if (call.Arguments.Count == 1 && intrinsicName is "mod" or "rem")
+            {
+                var left = EvalMemberCallReceiver(call, env);
+                var right = Eval(call.Arguments[0], env);
+                if (left is not BigInteger bl || right is not BigInteger br)
+                    throw new InterpreterUnknownException($"non-integer `{intrinsicName}` operand");
+                if (br.IsZero)
+                    throw new DefectException(DefectKind.DivisionByZero, "divisor is zero");
+                if (bl < long.MinValue || bl > long.MaxValue || br < long.MinValue || br > long.MaxValue)
+                    throw new InterpreterUnknownException($"`{intrinsicName}` operand out of Integer range");
+                return new BigInteger(intrinsicName == "mod"
+                    ? Trulic.Runtime.TrulicMath.ModInteger((long)bl, (long)br)
+                    : Trulic.Runtime.TrulicMath.RemInteger((long)bl, (long)br));
             }
 
             if (call.Target is MemberAccessExpr { MemberName: "sort" } member)

@@ -1,0 +1,10 @@
+module Probe.MalRef
+type Ref: Uuid
+shape Rec {
+  Ids: List<Ref>
+}
+pure Field(): Rec
+  verify "bad" { () is { Ids: ["bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", 1] } }
+{
+  return Rec { Ids: [] };
+}

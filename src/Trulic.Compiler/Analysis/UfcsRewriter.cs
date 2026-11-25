@@ -473,17 +473,73 @@ internal static class UfcsRewriter
         IReadOnlyDictionary<SourceLocation, string>? bareConstructions = null,
         IReadOnlyDictionary<SourceLocation, GuardedPaths.Expansion>? guardedPaths = null)
     {
+        var canCacheDefault = symbols is null
+            && !csharpEmission
+            && importedFunctionClasses is null
+            && aliasQualifiedFunctionClasses is null
+            && declaringNamespaces is null
+            && bareVariantValues is null
+            && bareConstructions is null
+            && guardedPaths is null
+            && (allModules is not null || moduleLookup is null);
+        if (canCacheDefault)
+        {
+            return PreRewriteCache.GetOrAddDefaultRewrite(module, allModules, moduleLookup, () =>
+            {
+                var pre = PreRewriteCache.Resolve(module, allModules, moduleLookup, calleeEmits);
+                return ExecuteRewrite(
+                    module, symbols: null, allModules, moduleLookup,
+                    importedFunctionClasses: null, aliasQualifiedFunctionClasses: null,
+                    declaringNamespaces: null, csharpEmission: false, calleeEmits,
+                    pre.BareVariants, pre.BareConstructions, pre.GuardedPaths);
+            });
+        }
+
         // Resolved before this rewrite's thread state is set: the resolution
         // runs the analysis rewrite itself. The analysis path passes its own.
-        var bareVariants = bareVariantValues ?? (symbols is null
-            ? BareVariants.Resolve(module, allModules, moduleLookup, calleeEmits)
-            : null);
-        var bareConstructs = bareConstructions ?? (symbols is null
-            ? BareConstructions.Resolve(module, allModules, moduleLookup, calleeEmits, bareVariants)
-            : null);
-        var guarded = guardedPaths ?? (symbols is null
-            ? GuardedPaths.Resolve(module, allModules, moduleLookup, calleeEmits)
-            : null);
+        IReadOnlyDictionary<SourceLocation, BareVariantValue>? bareVariants;
+        IReadOnlyDictionary<SourceLocation, string>? bareConstructs;
+        IReadOnlyDictionary<SourceLocation, GuardedPaths.Expansion>? guarded;
+        if (symbols is null && bareVariantValues is null && bareConstructions is null && guardedPaths is null)
+        {
+            var pre = PreRewriteCache.Resolve(module, allModules, moduleLookup, calleeEmits);
+            bareVariants = pre.BareVariants;
+            bareConstructs = pre.BareConstructions;
+            guarded = pre.GuardedPaths;
+        }
+        else
+        {
+            bareVariants = bareVariantValues ?? (symbols is null
+                ? BareVariants.Resolve(module, allModules, moduleLookup, calleeEmits)
+                : null);
+            bareConstructs = bareConstructions ?? (symbols is null
+                ? BareConstructions.Resolve(module, allModules, moduleLookup, calleeEmits, bareVariants)
+                : null);
+            guarded = guardedPaths ?? (symbols is null
+                ? GuardedPaths.Resolve(module, allModules, moduleLookup, calleeEmits)
+                : null);
+        }
+        return ExecuteRewrite(
+            module, symbols, allModules, moduleLookup,
+            importedFunctionClasses, aliasQualifiedFunctionClasses,
+            declaringNamespaces, csharpEmission, calleeEmits,
+            bareVariants, bareConstructs, guarded);
+    }
+
+    private static ModuleDecl ExecuteRewrite(
+        ModuleDecl module,
+        SymbolTable? symbols,
+        IReadOnlyList<ModuleDecl>? allModules,
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
+        IReadOnlyDictionary<string, string>? importedFunctionClasses,
+        IReadOnlyDictionary<(string Alias, string Function), string>? aliasQualifiedFunctionClasses,
+        IReadOnlyDictionary<string, string>? declaringNamespaces,
+        bool csharpEmission,
+        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits,
+        IReadOnlyDictionary<SourceLocation, BareVariantValue>? bareVariants,
+        IReadOnlyDictionary<SourceLocation, string>? bareConstructs,
+        IReadOnlyDictionary<SourceLocation, GuardedPaths.Expansion>? guarded)
+    {
         _bareVariantValues = bareVariants;
         _bareConstructions = bareConstructs;
         _guardedPaths = guarded;
@@ -750,12 +806,15 @@ internal static class UfcsRewriter
             // EFFECTIVE error variants (with the extern
             // faults), so a match on an error-typed subject qualifies
             // its arms exactly like a union subject's.
+            // Each name's cases come from the domain that owns the name here,
+            // the owner ResolveVariantDomain pairs them with: an imported
+            // private namesake never lends its cases to a public type.
             var unionVariants = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
             foreach (var domain in variantDomains.Domains)
             {
-                if (!unionVariants.ContainsKey(domain.Name))
+                if (!unionVariants.ContainsKey(domain.Name) && variantDomains.DomainOf(domain.Name) is { } owner)
                     unionVariants[domain.Name] = new HashSet<string>(
-                        domain.EffectiveVariants.Select(v => v.Name), StringComparer.Ordinal);
+                        owner.EffectiveVariants.Select(v => v.Name), StringComparer.Ordinal);
             }
             _unionVariants = unionVariants;
         }
@@ -2121,6 +2180,9 @@ internal static class UfcsRewriter
                             Name = $"{EmittedUnionName(aliasVariantDomain.UnionName, aliasVariantDomain.DeclaringModule)}"
                                 + $".Variants.{typeParts[1]}",
                         },
+                    HolderWrittenByTheRewrite = !(bareConstructUnion is not null && IsBareRejectionHead(construct))
+                        && (bareConstructUnion is not null || aliasVariantDomain is not null)
+                        || construct.HolderWrittenByTheRewrite,
                     Assignments = construct.Assignments
                         .Select(a => (FieldAssignment)RewriteExpr(a, scope, functionsByName, typeFieldsByName))
                         .ToList(),
@@ -3079,7 +3141,7 @@ internal static class UfcsRewriter
     private static IReadOnlyList<FieldDecl>? VariantFieldsFor(AstNode pattern, TypeRef? type)
     {
         var variant = MatchArmSubsumption.VariantName(pattern);
-        var owner = ExpressionTypes.PatternUnionOwner(pattern) ?? type?.Name;
+        var owner = ExpressionTypes.PatternUnionOwner(pattern, _moduleAnalysis) ?? type?.Name;
         return owner is null || variant is null ? null : LookupVariantFields(owner, variant);
     }
 
@@ -3228,9 +3290,14 @@ internal static class UfcsRewriter
         // a Trulic-level name with no C# counterpart, so it is dropped and the
         // emitted owner is qualified to its resolved namespace. Any other
         // qualifier is a different union, or nothing, and stays verbatim.
-        // `Union.Variants.Variant` is left alone, so the rewrite is idempotent.
+        // A holder the author writes (`L.Status.Variants.Ready`) is re-rooted
+        // too; a pattern already rooted at the emitted union is left alone, so
+        // the rewrite is idempotent. An enum holds no `Variants` (§3.5.2), so
+        // a holder after one is never dropped: analysis refuses it.
         if (pattern is QualifiedIdentifierExpr { Parts.Count: >= 2 } qid
-            && qid.Parts[^2] != "Variants"
+            && (qid.Parts[^2] != "Variants"
+                || !isEnum && !(qid.ReRootedOnTheSubjectUnion || qid.Parts.Count == 3 && qid.Parts[0] == emittedUnion)
+                || isEnum && _moduleAnalysis?.NamesCaseAsWritten(qid.Parts) == true)
             && variants.Contains(qid.Parts[^1])
             && QualifierNamesOwner(qid, domain))
             return isEnum
@@ -3248,9 +3315,9 @@ internal static class UfcsRewriter
         {
             var parts = ctor.Type.Name.Split('.');
             var variant = parts[^1];
-            var alreadyQualified = NamesVariantOf(ctor, domain);
+            var alreadyQualified = ctor.Type.Name.StartsWith($"{emittedUnion}.Variants.", StringComparison.Ordinal);
             var ownerMatches = alreadyQualified || parts.Length < 2
-                || (parts[^2] != "Variants" && QualifierNamesOwner(ctor, domain));
+                || QualifierNamesOwner(ctor, domain);
             if (ownerMatches && variants.Contains(variant))
             {
                 var payload = domain.Owner?.PayloadOf(variant);
@@ -3259,6 +3326,7 @@ internal static class UfcsRewriter
                     Type = alreadyQualified
                         ? ctor.Type
                         : ctor.Type with { Name = $"{emittedUnion}.Variants.{variant}" },
+                    HolderWrittenByTheRewrite = !alreadyQualified || ctor.HolderWrittenByTheRewrite,
                     Assignments = ctor.Assignments
                         .Select(a => a.Path.Count == 1
                             ? a with
@@ -3946,7 +4014,9 @@ internal static class UfcsRewriter
             && qid.Parts[1] == "Variants",
         ConstructExpr ctor =>
             ctor.Type.Name.StartsWith($"{unionName}.Variants.", StringComparison.Ordinal)
-            || ctor.Type.Name.IndexOf($".{unionName}.Variants.", StringComparison.Ordinal) >= 0,
+            // Only the rewrite writes a dotted owner, and it spells it globally.
+            || ctor.Type.Name.StartsWith("global::", StringComparison.Ordinal)
+               && ctor.Type.Name.IndexOf($".{unionName}.Variants.", StringComparison.Ordinal) >= 0,
         CallExpr call => NamesVariantOf(call.Target, unionName),
         _ => false,
     };
@@ -4506,7 +4576,8 @@ internal static class UfcsRewriter
                 ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
                 : null;
             foreach (var decl in imported.Declarations)
-                if (filter is null || filter.Contains(DeclaredName(decl) ?? string.Empty))
+                if ((filter is null || filter.Contains(DeclaredName(decl) ?? string.Empty))
+                    && VisibilityRules.IsImportable(decl))
                     yield return (decl, imported);
         }
     }

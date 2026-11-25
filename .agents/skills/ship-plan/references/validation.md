@@ -51,8 +51,14 @@ relevant failures or proving that a gate completed.
 
 ## Local CI gate
 
-Run the gate on the exact head that the PR will publish, after the local loop
-approves and after the rebase onto `origin/main`. Run local checks on the
+The gate is the plan's one full local run per PR. During the build and the
+review rounds, run only the focused checks for the change and its demonstrated
+failing regressions, not the whole suite. Run the gate on the exact head that
+the PR will publish, last before the draft: after the local loop approves,
+after the simplification check, after any review that stands in for Copilot
+and needs no PR, and after the rebase onto `origin/main`. Do not start the gate
+while a review, verifier, or delta check of the same PR is pending; a finding
+would discard the run. Run local checks on the
 current operating system. GitHub CI owns validation on other operating systems;
 do not provision, start, repair or restart WSL, VMs, containers or remote hosts
 solely to reproduce those jobs unless the user explicitly requests it.
@@ -83,5 +89,20 @@ gap in the PR body. An authorized gap remains unrun locally; it is not a pass.
 A failed runnable job blocks advancement. Required CI must pass on the current
 head before merge, including jobs that could not run locally.
 
-When a later edit invalidates part of the gate, rerun the affected part before
-the push and refresh any authorization for remaining non-OS machine gaps.
+When the gate fails, fix the cause and rerun the failed test projects in full
+and the checks whose inputs the fix touches. Do not rerun other passing jobs.
+A fix that is [mechanical](../SKILL.md#mechanical-follow-through), such as a
+snapshot refreshed from reviewed code, a renamed scratch input, or a corrected
+path, needs no reviewer: the coordinator reads its delta and records it in
+`state.md`. A fix that changes production behavior, a test assertion or an
+expected outcome, or that needed an investigation, goes to the existing
+reviewer as one delta check before the draft. It uses the correction batch.
+
+The same rule covers a later edit: rerun the test projects and checks it
+affects, not the whole gate, and refresh any authorization for remaining
+non-OS machine gaps.
+
+Do not repeat the gate because `origin/main` moved after the rebase. Integrate
+the new base before the draft only for a conflict, or when its new commits
+touch this PR's files or the code it depends on. Then run the checks that the
+integration affects. Required CI on the published head covers the rest.

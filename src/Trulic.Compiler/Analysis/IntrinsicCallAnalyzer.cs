@@ -414,6 +414,41 @@ public static class IntrinsicCallAnalyzer
     }
 
     /// <summary>
+    /// Yields each branching result of <paramref name="argument"/> that does not
+    /// fit <paramref name="slot"/>, sharing the exact branch-judging rule between
+    /// <c>TRULIC2132</c> reporting and <see cref="DivisionGuardAnalyzer"/>.
+    /// </summary>
+    internal static IEnumerable<(AstNode Node, BoundType Type, BoundType Slot, BoundType OuterSlot)>
+        BranchArgumentMismatches(AstNode argument, BoundType slot, ModuleAnalysis analysis)
+    {
+        if (!ResultFlow.Branches(argument)) yield break;
+        foreach (var result in analysis.Typed.ResultsAt(argument, slot, analysis))
+        {
+            // A constant fits only a slot it spells, as a whole
+            // argument does (an integer literal at a `Decimal`).
+            var resultNode = result.Node;
+            var resultSlot = result.Slot;
+            // A `Some` of a constant types as nothing on its own, so
+            // its payload is judged at the slot's payload.
+            while (resultNode is SomeExpr { Value: var payload }
+                   && analysis.ResolveBaseType(resultSlot)?.Base is
+                       { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var payloadSlot] }
+                   && NumericNarrowingAnalyzer.IsConstant(payload))
+            {
+                (resultNode, resultSlot) = (payload, payloadSlot);
+            }
+            var judged = ReferenceEquals(resultSlot, result.Slot) ? result.Type : analysis.Typed.TypeOf(resultNode);
+            if (judged is not { } resultType
+                || analysis.ValueFitsSlot(resultType, resultSlot)
+                || IntrinsicCallSignatures.ConstantSpellsSlot(resultNode, resultSlot, analysis))
+            {
+                continue;
+            }
+            yield return (resultNode, resultType, resultSlot, result.Slot);
+        }
+    }
+
+    /// <summary>
     /// Judges the arguments of a call against the policy row keyed by the
     /// receiver's kind and the member (<see cref="IntrinsicCallSignatures.ArgumentsOf"/>).
     /// Another argument count is TRULIC2120. An argument that does not fit its
@@ -472,38 +507,18 @@ public static class IntrinsicCallAnalyzer
                 // parameter, so a result that does not fit it is refused
                 // where it stands. The table types a branch at its slot
                 // (#1241), so the results are judged even when it does.
-                foreach (var result in analysis.Typed.ResultsAt(call.Arguments[i], slot, analysis))
+                foreach (var (resultNode, resultType, resultSlot, outerSlot) in BranchArgumentMismatches(call.Arguments[i], slot, analysis))
                 {
-                    // A constant fits only a slot it spells, as a whole
-                    // argument does (an integer literal at a `Decimal`).
-                    var resultNode = result.Node;
-                    var resultSlot = result.Slot;
-                    // A `Some` of a constant types as nothing on its own, so
-                    // its payload is judged at the slot's payload.
-                    while (resultNode is SomeExpr { Value: var payload }
-                           && analysis.ResolveBaseType(resultSlot)?.Base is
-                               { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var payloadSlot] }
-                           && NumericNarrowingAnalyzer.IsConstant(payload))
-                    {
-                        (resultNode, resultSlot) = (payload, payloadSlot);
-                    }
-                    var judged = ReferenceEquals(resultSlot, result.Slot) ? result.Type : analysis.Typed.TypeOf(resultNode);
-                    if (judged is not { } resultType
-                        || analysis.ValueFitsSlot(resultType, resultSlot)
-                        || IntrinsicCallSignatures.ConstantSpellsSlot(resultNode, resultSlot, analysis))
-                    {
-                        continue;
-                    }
                     var resultEnd = resultNode.End;
                     var (resultName, resultSlotName) = TypeProse.Spellings(resultType, resultSlot);
-                    var outerSlotName = ReferenceEquals(resultSlot, result.Slot) ? resultSlotName : result.Slot.Type.Format();
+                    var outerSlotName = ReferenceEquals(resultSlot, outerSlot) ? resultSlotName : outerSlot.Type.Format();
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.IntrinsicArgumentType,
                         $"`{member.MemberName}` on {TypeProse.Describe(kind)} takes "
                             + (expected[i].Kind == IntrinsicArgumentKind.Element
                                 ? $"an element of type `{outerSlotName}`"
                                 : $"a `{outerSlotName}` argument")
-                            + (ReferenceEquals(resultSlot, result.Slot) ? "" : $" (a `{resultSlotName}` inside its `Some`)")
+                            + (ReferenceEquals(resultSlot, outerSlot) ? "" : $" (a `{resultSlotName}` inside its `Some`)")
                             + $", and the result `{TrulicExpressionFormatter.Format(resultNode)}` of its argument "
                             + $"{MapEntry.TypeClause(resultType, resultName)}.",
                         DiagnosticSeverity.Error,

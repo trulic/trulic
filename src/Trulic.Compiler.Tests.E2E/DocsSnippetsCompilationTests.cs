@@ -121,6 +121,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.ContextualVerification",
         "docs/language-reference.md#Docs.DecimalDivision",
         "docs/language-reference.md#Docs.DecoratedMachine",
+        "docs/language-reference.md#Docs.Events",
         "docs/language-reference.md#Docs.ExactSettlement",
         "docs/language-reference.md#Docs.Facts",
         "docs/language-reference.md#Docs.GenericExample",
@@ -136,6 +137,8 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.OptionGuard",
         "docs/language-reference.md#Docs.OptionOrder",
         "docs/language-reference.md#Docs.OptionPayload",
+        "docs/language-reference.md#Docs.PackModulo",
+        "docs/language-reference.md#Docs.Propagation",
         "docs/language-reference.md#Docs.ReadModel",
         "docs/language-reference.md#Docs.RejectsRows",
         "docs/language-reference.md#Docs.Rounding",
@@ -277,19 +280,23 @@ public class DocsSnippetsCompilationTests
         // generated code was not. A block that claims to be a complete,
         // copy-pasteable module is held to the stronger contract.
         var root = GoldenFile.RepoRoot();
-        var failures = new StringBuilder();
+        var snippets = AllSnippets(root).Where(s => s.RequiresEmit).ToList();
+        var slotFailures = new string?[snippets.Count];
 
-        foreach (var snippet in AllSnippets(root).Where(s => s.RequiresEmit))
+        Parallel.For(0, snippets.Count, index =>
         {
+            var snippet = snippets[index];
             var where = $"{snippet.RelativePath}: block #{snippet.BlockIndex} (opens at line {snippet.StartLine})";
+            var sb = new StringBuilder();
 
             var fatal = DocSnippetChecker.Check(snippet.Code);
             if (fatal.Count > 0)
             {
-                failures.AppendLine($"{where} — failed analysis:");
+                sb.AppendLine($"{where} — failed analysis:");
                 foreach (var d in fatal)
-                    failures.AppendLine($"    {d.Code} @ {d.Location.Line}:{d.Location.Column}: {d.Message}");
-                continue;
+                    sb.AppendLine($"    {d.Code} @ {d.Location.Line}:{d.Location.Column}: {d.Message}");
+                slotFailures[index] = sb.ToString();
+                return;
             }
 
             // Parse the SAME source the checker just validated. Parsing
@@ -299,29 +306,35 @@ public class DocsSnippetsCompilationTests
             var (module, _) = TrulicParser.TryParse(DocSnippetChecker.Prepare(snippet.Code));
             if (module is null)
             {
-                failures.AppendLine($"{where} — could not be parsed for emission.");
-                continue;
+                sb.AppendLine($"{where} — could not be parsed for emission.");
+                slotFailures[index] = sb.ToString();
+                return;
             }
             // Host code and the verification manifest form one compilation: the
             // manifest's Run delegates reference the emitted functions and types.
             var emitted = CSharpEmitter.Emit(module)
                 .Concat(ManifestEmitter.Emit(module))
                 .ToList();
-            var compilation = CSharpCompilation.Create(
-                "DocsSnippetAssembly_" + Guid.NewGuid().ToString("N"),
-                emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-                RoslynReferences.Shared,
-                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+            var compilation = RoslynReferences.CreateCompilation(
+                emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
 
             var errors = compilation.GetDiagnostics()
                 .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
                 .ToList();
             if (errors.Count == 0)
-                continue;
+                return;
 
-            failures.AppendLine($"{where} — emitted C# does not compile:");
+            sb.AppendLine($"{where} — emitted C# does not compile:");
             foreach (var e in errors)
-                failures.AppendLine($"    {e.Id}: {e.GetMessage()}");
+                sb.AppendLine($"    {e.Id}: {e.GetMessage()}");
+            slotFailures[index] = sb.ToString();
+        });
+
+        var failures = new StringBuilder();
+        foreach (var entry in slotFailures)
+        {
+            if (entry is not null)
+                failures.Append(entry);
         }
 
         Assert.True(failures.Length == 0,
@@ -363,6 +376,8 @@ public class DocsSnippetsCompilationTests
         // rows a run produces rather than as prose nothing re-takes.
         ("docs/language-reference.md#Docs.DecimalDivision", 2),
         ("docs/language-reference.md#Docs.DecoratedMachine", 5),
+        // §7.2 (#1374): an emitted event, and a rejection that discards one.
+        ("docs/language-reference.md#Docs.Events", 2),
         ("docs/language-reference.md#Docs.ExactSettlement", 3),
         ("docs/language-reference.md#Docs.Facts", 4),
         ("docs/language-reference.md#Docs.GenericExample", 1),
@@ -382,6 +397,9 @@ public class DocsSnippetsCompilationTests
         ("docs/language-reference.md#Docs.OptionGuard", 2),
         ("docs/language-reference.md#Docs.OptionOrder", 3),
         ("docs/language-reference.md#Docs.OptionPayload", 1),
+        ("docs/language-reference.md#Docs.PackModulo", 3),
+        // §7.4 (#1374): a caller emits its callee's events in order.
+        ("docs/language-reference.md#Docs.Propagation", 2),
         ("docs/language-reference.md#Docs.ReadModel", 2),
         ("docs/language-reference.md#Docs.RejectsRows", 7),
         ("docs/language-reference.md#Docs.Rounding", 5),
@@ -580,8 +598,10 @@ public class DocsSnippetsCompilationTests
         // asks whether that landing fails on every path. It does not.
         // 14 -> 16 with §3.6.1's type cases (#744 with #1241, D8). 18 -> 19
         // with §6.8's alias example: `WeightKg` adds `vc.check.WeightKg`.
-        Assert.Equal(18, claims.Count(x => x.Result.State == VerificationState.Verified));
-        Assert.Equal(19, claims.Count);
+        // 19 -> 20 with §7.2's example (#1374): `AddItem`'s rejection adds
+        // `vc.reject.AddItem.TooManyItems`.
+        Assert.Equal(20, claims.Count(x => x.Result.State == VerificationState.Verified));
+        Assert.Equal(21, claims.Count);
     }
 
     [Fact]
@@ -687,9 +707,17 @@ public class DocsSnippetsCompilationTests
     /// pipeline, and the tests above ask different questions of the same run.
     /// </summary>
     private static readonly Lazy<IReadOnlyList<(DocSnippet Snippet, VerifyRun Run)>> ExecutedRuns =
-        new(() => ExecutedSnippets(GoldenFile.RepoRoot())
-            .Select(snippet => (snippet, RunSnippet(DocSnippetChecker.Prepare(snippet.Code))))
-            .ToList());
+        new(() =>
+        {
+            var snippets = ExecutedSnippets(GoldenFile.RepoRoot()).ToList();
+            var runs = new (DocSnippet Snippet, VerifyRun Run)[snippets.Count];
+            Parallel.For(0, snippets.Count, index =>
+            {
+                var snippet = snippets[index];
+                runs[index] = (snippet, RunSnippet(DocSnippetChecker.Prepare(snippet.Code)));
+            });
+            return runs;
+        });
 
     /// <summary>
     /// One snippet through the shipped <c>trulic compile</c> pipeline. The

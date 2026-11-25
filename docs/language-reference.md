@@ -76,7 +76,10 @@ A pure, contract-driven specification language designed for narrative readabilit
 
 Write `private` before `type`, `trait`, `union`, `enum`, `error`, `shape`,
 `entity`, `pure` or `contextual`. Imports cannot expose a private declaration,
-including qualified and member spellings (`TRULIC2176`). A public declaration
+including qualified and member spellings (`TRULIC2176`). An imported module's
+private type or function takes no name from a public declaration of another
+imported module, or from an intrinsic member: the name means that function,
+alias conversion, case or member. A public declaration
 cannot expose a private type in its signature, fields, cases or rejection
 contract (`TRULIC2177`). A public shape may fulfil a private trait. Private
 declarations emit as internal C# declarations and have no host facade.
@@ -165,6 +168,15 @@ named like the type changes nothing: beside a local `union Fig`, `L.Fig.Circle(n
 still builds, matches and compares the library's `Fig`. A local `Fig` beside an
 import that makes the library's `Fig` visible bare is `TRULIC2003` at the import
 (`QualifiedCaseNamesakeGridTests`).
+
+A case may be written through the `Variants` holder of its union:
+`Status.Variants.Full(n)`, `L.Status.Variants.Full(n)` and
+`LStatus.Variants.Empty`, over `type LStatus: Status`, build and match as
+`Status.Full(n)`, `L.Status.Full(n)` and `LStatus.Empty` do. The path is read
+as written first, and the holder is dropped only where that names no case, so a type named
+`Variants` keeps its own reading: over a library's `type Variants: Status`,
+`L.Variants.Full(v) =>` matches that alias's case. An enum holds no `Variants`
+(§3.5.2) (`VariantsHolderGridTests`).
 
 A rejection owner is the one exception. In a function's `rejects` clause, a
 `check … rejects`, a `reject`, an `otherwise rejects`, a fact's check and a
@@ -2082,7 +2094,13 @@ not a payload, so a row, an arm or a `rejects` clause that writes it is an error
 (§6.1.4). A check that names a declared error member, such as
 `rejects OrderError.InvalidMoney`, raises that member, and so does a check
 that names another alias's or record's rejection, such as
-`rejects WireId.OutOfRange`.
+`rejects WireId.OutOfRange`. Such a rejection carries no fields. A check, a
+`reject`, or a function's verify row whose clause carries it, that writes
+braces on it, bare or under its owner (`rejects WireId.OutOfRange { … }`,
+`reject OutOfRange {}`), is **`TRULIC2172`**. An alias's verify row takes no
+payload at all, so braces there are **`TRULIC2004`**, and a function's row
+that names a rejection outside its clause keeps the field rule
+(**`TRULIC2070`**).
 
 A function names an alias rejection in its `rejects` clause as it names a member
 of a declared error: `rejects WireId.OutOfRange`. The bare name `OutOfRange` is
@@ -2749,6 +2767,10 @@ enum Channel {
   `Channel.Web {}`, is `TRULIC2138`; the value is written `Channel.Web`.
 - **Not self-named.** A member with the enum's own name is `TRULIC2061`, as a
   union variant named after its union is.
+- **No `Variants` holder.** A member written through one, `Channel.Variants.Web`,
+  is `TRULIC2002`; write `Channel.Web`. A member may be named `Variants`: it is
+  then a value, and `Channel.Variants.Web` reads a member `Web` of that value,
+  which it does not carry (`TRULIC2123`).
 - **Not orderable.** `<` and `>` over enum values are refused as they are over
   unions; compare with `==` or `match`.
 - **Not a transition subject.** A `transitions on Field` block (§3.6.1) still
@@ -2915,7 +2937,7 @@ type (`union Pair<T>(List<T>, List<Integer>)`, and
 `union Held<T>(Map<T, T>, Map<Integer, String>)`, since a parameter written
 twice stands for one type, while `Map<T, T>` beside `Map<Integer, Integer>` is
 refused; no parameter stands for a type that contains it, so
-`union Knot<T, U>(Pair<T, List<T>>, Pair<List<U>, U>)` is legal), and two cases one of which
+`union Knot<T, U>(Map<T, List<T>>, Map<List<U>, U>)` is legal), and two cases one of which
 is a subtype of the other. The subtypes are a shape or an entity beside a
 trait it declares (`union Pay(Card, Totalled)` with
 `shape Card : Totalled`, in either order, and `Box<Integer>` beside
@@ -3028,6 +3050,19 @@ type argument. A case whose type is a trait has no JSON form of its own:
 its parser takes only a host value of the trait, and its writer writes the
 value as the host does.
 
+A case's type follows the rule a field's type follows (§4.6): a generic
+declaration whose type argument is a type parameter or a container has no
+parser for that argument, so `union Loaded<T>(Pair<T>, Card)` over
+`shape Pair<T>`, and a case `Pair<List<Integer>>`, fail the build with
+`TRULIC2052` at the case, as a field `P: Pair<T>` does. A container over
+the parameter, `List<T>`, is a case, and so is a generic declaration at a
+scalar the parser reads, or at a declared shape, entity, union, enum or
+alias whose own arguments follow the same rule: `Pair<Integer>`, an alias
+over it, and `Pair<Pair<Card>>` (`GenericTypeCaseBoundaryGridTests`). The
+message names the innermost argument that has no parser and says why: a
+type parameter, a container, a trait, an error, or a built-in type the
+parser does not read.
+
 ## 3.6 Shapes (Domain Records)
 
 Shapes define invariants via `check` statements that establish domain constraints. Validation is deep, recursive, and fail-fast in the domain core.
@@ -3036,7 +3071,7 @@ The typing pass ([§3.15](#315-type-inference)) types every shape value; a shape
 - **Equality**: Structural — two shapes are equal when all fields are equal, each field compared by its own declared equality (an entity-typed field by identity; see §3.7.5 for the full composition algebra).
 - **Fail-Fast Validation**: Checks execute in order and stop at the first failure. Only one error is reported. This design choice reflects that domain types answer "is this valid?" rather than "what are all the things wrong with it?" Accumulating multiple failures is a UX concern for form validation, not a domain guarantee.
 - **Naming**: Shape property names are PascalCase (C#-style properties). A shape may not take the name of a member of the record it emits as (`Equals`, `GetHashCode`, `ToString`, `PrintMembers`, `EqualityContract`, `Deconstruct`, `Parse`, `ParseDraft`, `ParseAt`, `Create`), nor may one of its fields (whose whole rule is in §2.3), nor a field the shape's own name, nor `Command` when its `transitions` block generates the nested `Command` union; each is `TRULIC2169` (§2.3). The same holds for an entity (§3.7).
-- **Host Mapping (Proposed)**: Map to host-language record/struct types. A field whose type holds a `Map` carries a JSON converter, so the host's `JsonSerializer` writes and reads it in the form `Parse` reads (§3.9.6) rather than as the host's array of `{ "Key": …, "Value": … }` objects.
+- **Host Mapping (Proposed)**: Map to host-language record/struct types. A field whose type holds a `Map` carries a JSON converter, so the host's `JsonSerializer` writes and reads it in the form `Parse` reads (§3.9.6) rather than as the host's array of `{ "Key": …, "Value": … }` objects. So does a field whose type holds a time value (`Instant`, `LocalDateTime`, `Duration`, `Date`, `Time`): in a shape or an entity, and in an inline case, an error case or a transition's `Command` record where the field's parser reads the time and can be built (any other field of those records keeps the host's form, and a generic union's case field of type `T` reads a time argument by the rule of `Parse` and any other with the host's own options). An alias whose base holds a time value its parser reads carries one on its own struct. Three limits: an alias over an `Option`, reached directly, through an alias, a container or a type argument, gets no converter for its time and keeps the form it had, since its parser takes only a host value (a converter a field had for a map or an exact number stays); a generic union's case field of `Option<T>`, `List<T>` or `Map<K, T>` is left as it was, and the host cannot read it (`JsonException`, `NotSupportedException`); and a field holding a generic record instantiated at a time type, where the record holds such an alias directly or through another record (`W: WithMaybe<Instant>`, `F: Two<Instant, Holder>`), gets a converter that writes that alias and cannot read it back, as it does at a number. `JsonSerializer` reads the text by the rule `Parse` applies, so an `Instant` without an offset is refused rather than given the machine's (§3.1, host instants), reads and writes such an alias as its base value, and writes an `Instant` in UTC. A known limit: each module's support class keeps the options it derives for each options instance the serializer hands it, up to two per module, for as long as that instance lives, and System.Text.Json shares metadata across options through 64 process-wide slots, so a host that loads more than about 32 modules against one long-lived options instance fills them.
 - **Validation**: Tooling is expected to provide deep recursive validation and optional accumulated validation helpers for host UX.
 - **The run-time guard**: The record a shape or an entity with checks emits as runs them, fail-fast. Its positional constructor throws `Trulic.Runtime.RecordValidationException` naming the first check that fails, with that check's typed rejection (`Rejection`) and identity (`RejectionKind`), so a Trulic record literal, an example, a host `new` and System.Text.Json each build only a valid value. `Create` takes the same fields and returns the record or the first failing check's rejection, as an alias's `Create` does. A Trulic `with`, in a body or in a `transitions` arrow, re-runs every check. `Parse` still reports every failure, and `ParseDraft` still builds a draft whose cross-field checks have not run. A host C# `with` copies the record without running a check, so every generated entry re-checks the records it receives: each public function and each transition entry (`Name`, `Can<Name>`, `Apply`, `Replay`, `IsTerminal`) runs the checks of every record argument, the state included, before it runs, fail-fast and deep (a field's record, an `Option`, a `Result`, each item of a `List`, a `Set` or a `Map`, a union case's payload, a generic record's type argument). A generic owner's entries (`BoxTransitions.Clear<Account>`) walk what its type argument holds as the host's instantiation has it: each generated value whose type holds a record with checks implements `Trulic.Runtime.IRechecked`, and the entry walks the state and each argument of the type parameter through it at run time. A function whose `rejects` clause carries the failing check's rejection returns it; any other entry throws `RecordValidationException`. An extern's result is a host entry too: the host body may build it with a C# `with`, so the extern's wrapper re-checks every record the result holds, as deep, before Trulic reads it, and a failed check is the extern's `ExternFault.Unexpected` (§4.1). A call from Trulic skips the re-check, since every record Trulic builds passed the guard. The record has no `Validate()`.
 - **Valid by Construction**: Shapes represent canonical domain states. When multiple lifecycle states are needed, model them explicitly (distinct shapes or a state union field with `transitions`).
@@ -4304,7 +4339,10 @@ each value in the form its parser reads, and read back through the field's
 parser, so `JsonSerializer` and `Parse` agree on it. A generic shape's or
 entity's map field is written in the same form: a value of a type parameter
 (`Map<String, T>`) is written and read as the host's `JsonSerializer` writes
-and reads the type argument, as it does a field of type `T`, and `Parse` reads
+and reads the type argument, as it does a field of type `T`, except that a
+number is read exactly and a type argument that is a time value, or an
+`Option`, a `List` or a `Map` of time values and plain scalars, by the text rule
+of `Parse`; a host type keeps the host's rule for the times it holds; `Parse` reads
 it with the parser the caller passes for `T`. A type parameter is never a key,
 since it orders nothing (`TRULIC2125`).
 
@@ -4806,9 +4844,11 @@ judged over that `Option`.
 | `map` | List / Map | Transform each element → `List<R>` of the results |
 | `max` | List / Map | The first element with the highest key → `Option<T>` over a `List`, an `Option` of an entry over a `Map`; `None` when empty, and the key orders as a `sort` key does (§3.12) |
 | `min` | List / Map | The first element with the lowest key → `Option<T>` over a `List`, an `Option` of an entry over a `Map`; `None` when empty, and the key orders as a `sort` key does (§3.12) |
+| `mod` | Integer | Euclidean modulo in `0 <= r < abs(d)` → `Integer`; requires a provably nonzero divisor (`TRULIC2053`), totalizes `d == -1` to `0` (§4.8) |
 | `plus` | Date / LocalDateTime | The calendar day a `CalendarDuration` shifts the receiver to → the receiver's own type; months first and days after, and it REJECTS `NoSuchDayInMonth` when the shifted month is shorter than the day the receiver names (ADR-0029) |
 | `plusClamping` | Date / LocalDateTime | The same shift with a missing day taken back to the last day the shifted month has → the receiver's own type; total, so 31 January plus one month is 28 or 29 February (ADR-0029) |
 | `reduce` | List / Map / String | Left fold without a seed → an element (an entry over a `Map`) |
+| `rem` | Integer | Truncated remainder with the sign of the dividend → `Integer`; requires a provably nonzero divisor (`TRULIC2053`), totalizes `d == -1` to `0` (§4.8) |
 | `remove` | Map | Remove a key from a new map; an absent key returns an equal map and remaining keys keep ascending order |
 | `replace` | String | Replace every ordinal occurrence of `old` with `new`, left to right and without overlap → `String`; an empty `old` returns the receiver unchanged (§3.1.2) |
 | `set` | List / Map | Replace at an index / key, returning a new collection — a List index must exist (out-of-range throws, §3.11); an absent Map key inserts |
@@ -5783,7 +5823,7 @@ of a member it inherits from `object`, such as `GetType`, compiles.
 | Position | The bare head names | Refused |
 | --- | --- | --- |
 | A function's `check`, and a `reject` in its body | the member of the one channel of the `rejects` clause that carries it | two channels carry it: **`TRULIC2170`**; none: **`TRULIC3004`**; a call whose name is also a function's: **`TRULIC2003`** |
-| The `check` of a function with no `rejects` clause | the case of the one visible union or error that declares it, which the emitter builds from that case, written bare, as a call or with braces | two declare it: **`TRULIC2133`**; only a declaration an import list leaves out: **`TRULIC2001`**; none declares it: **`TRULIC2001`** |
+| The `check` of a function with no `rejects` clause | the case of the one visible union or error that declares it, which the emitter builds from that case, written bare, as a call or with braces; where no union or error declares it, the rejection of the one visible alias or record that does (§3.3) | two unions or errors declare it: **`TRULIC2133`**; two aliases or records: **`TRULIC2170`**; an owner private to another module: **`TRULIC2176`**; only a declaration an import list leaves out: **`TRULIC2001`**; none declares it: **`TRULIC2001`** |
 | An extern's `check` | the member of the type its `Result<T, E>` names | that type does not carry it, written bare or under another type: **`TRULIC3004`**; a call whose name is also a function's: **`TRULIC2003`** |
 | A command's `check` or `otherwise rejects`, and a fact's `check` | nothing, whatever the name: a transitions block declares no channel, because its channel is the one its checks name. In each of them, a name a value in scope binds, such as a field or a parameter, is that value ("Qualified names") | **`TRULIC2095`** |
 | A constrained alias's or a record's `check` | a rejection of its own (§3.3) | the name of a declared member: **`TRULIC2003`** |
@@ -5801,7 +5841,8 @@ rejection (§3.3).
 A qualified head (`E.Zero`, `L.Fault.Zero`) names the owner its qualifier and
 type resolve to together, in the module that writes it, as a row does
 (§6.1.3): beside a local `E`, `L.E.Zero` is never the local `E.Zero`. An owner
-outside the clause is `TRULIC3004`, naming both owners; an owner the qualifier
+outside the clause is `TRULIC3004`, naming both owners, unless it is private to
+another module, which is `TRULIC2176` (§2); an owner the qualifier
 does not bring in, such as a type its import list leaves out, is `TRULIC2001`
 at the head. Where no clause closes the set, in a command's `check` or
 `otherwise rejects`, a decorating block's `check`, an alias's or a record's
@@ -6218,9 +6259,9 @@ imports — use the **accumulating parsers** (`Parse` / `ParseDraft`). `Parse`
 returns `ParseResult<T>`. `ParseDraft` returns `ParseResult<Draft<T>>` and
 defers required-field and cross-field checks as described in the usage guide.
 `Draft<T>.Validate()` invokes the full parser. Both entry points report
-structured `ParseError`s with dot-and-indexer paths and `@PII` subtree redaction. A shape
-or alias whose base type cannot be composed into an element parser fails the
-build with `TRULIC2052`. That `ParseError` / `ParseResult` shape is a versioned
+structured `ParseError`s with dot-and-indexer paths and `@PII` subtree redaction. A field,
+an alias base or a union's type case (§3.5.3) whose type cannot be composed into an
+element parser fails the build with `TRULIC2052`. That `ParseError` / `ParseResult` shape is a versioned
 contract: see `docs/spec/parse-result.schema.json`, `docs/parse-codes.md`, and the
 "Accumulating boundary validation" section of the usage guide.
 
@@ -6854,7 +6895,7 @@ Numeric result comparisons widen both values to their exact common representatio
 
 ### 4.8.3 Divisor guards (no division by zero)
 
-A divisor must be provably nonzero. Nonzero literals, refined aliases, function checks, enclosing conditions, early returns and short-circuit conditions can establish that fact. The rule reaches every expression root, including rows, checks, examples, tag arguments and transition seeds. Shape and alias checks run independently, since the boundary parser runs every one of them; one does not guard another. Division by zero is a defect, not a rejection.
+A divisor must be provably nonzero. Nonzero literals, refined aliases, function checks, enclosing conditions, early returns and short-circuit conditions can establish that fact. The rule reaches every expression root, including rows, checks, examples, tag arguments and transition seeds, and governs `/`, `.mod(d)` and `.rem(d)`. Shape and alias checks run independently, since the boundary parser runs every one of them; one does not guard another. Division by zero is a defect, not a rejection.
 
 ```trulic emit
 module Docs.GuardedSplit
@@ -6984,6 +7025,33 @@ The runtime has no mathematical Rational bit cap. Allocation, cancellation, solv
 An aborted outcome query reports the module claim `OutcomeReachability`, state `Unverified`, and reason `OperationalResourceFailure`. The outcome query that credits a proven claim reports on that claim instead (§6.9.7). Checked owners retain their `check:Module.Type` identity. The loss does not turn passing concrete rows into failed rows or exclude a changed declaration from mutation analysis. A suggestion query that exhausts its encoding budget supplies no row and leaves the missing-outcome obligation intact. The editor does not cache that loss as a negative suggestion answer.
 
 Sampling is finite evidence. Rational fixed samples include signed thirds and denominator 1000003. Random samples currently use numerators [-1024,1024] and denominators [1,1000003]. These bounds describe a distribution, not the domain. Reports retain the seed, count, skips and loss. Suggested fraction rows preserve exact numerator/denominator text and compile through the emitted host.
+
+### 4.8.9 Integer modulo and remainder (`.mod` and `.rem`)
+
+Trulic has no infix `%` operator (the lexer rejects `%` with `TRULIC1006`). Two `Integer` members express integer remainder without widening to `Rational` or triggering the single-division rule:
+
+- `a.mod(d)` is **Euclidean modulo**: the unique `Integer` result `r` satisfying `0 <= r < |d|` and `a = q * d + r`.
+- `a.rem(d)` is **truncated remainder** (sign of the dividend `a`, matching C# `%`): `r = a - trunc(a / d) * d`, with `|r| < |d|`.
+
+Both require an `Integer` receiver (`Integer` type aliases inherit both operations; other receivers follow the intrinsic receiver rules in §3.12 — for example, `Decimal` or `Rational` and their aliases report `TRULIC2122`, `Bytes` and its aliases report `TRULIC2118`, and user-declared shapes, unions, or enums report `TRULIC2120`), an `Integer` divisor (`TRULIC2132`), and a provably nonzero divisor (`TRULIC2053`, §4.8.3). Postfix `.` binds tighter than unary `-`, so `-7.mod(3)` parses as `-(7.mod(3))` (`-1`), while `(-7).mod(3)` is `2`. Both totalize `d == -1` to `0` so `(-9223372036854775808).mod(-1)` and `(-9223372036854775808).rem(-1)` return `0` without throwing. In `verify … forall` claims, Z3 encodes constant nonzero divisors in linear integer arithmetic and refuses non-constant divisors to the sampler (`TRULIC3006`).
+
+```trulic emit
+module Docs.PackModulo
+
+error PackError { ZeroPack }
+
+pure RemainderInPack(quantity: Integer, packSize: Integer): Integer
+  rejects PackError
+  check packSize != 0 rejects PackError.ZeroPack
+  verify "Euclidean modulo stays non-negative" {
+    (quantity: 17, packSize: 5) == 2
+    (quantity: -7, packSize: 3) == 2
+    (quantity: 17, packSize: 0) rejects PackError.ZeroPack
+  }
+{
+  return quantity.mod(packSize);
+}
+```
 
 ## 5. With Expressions & Immutable Updates
 
@@ -7804,6 +7872,11 @@ pure Bill(amount: Decimal): Receipt
   return Receipt { Total: amount };
 }
 ```
+
+In a concrete row, a field value expectation uses the same comparison
+conversion as a whole-result expectation (§3.3.1). The comparison reports
+`TRULIC2093` when the two values mix sibling aliases, including aliases
+inside containers.
 
 The rule in one sentence: *about one field → colon; about the subject as a whole
 → a bare boolean expression* (e.g. `Items.contains(x)`). A colon-less field
@@ -8774,7 +8847,7 @@ The build also writes an editor projection to `.trulic/mutation-results.json`. H
 
 ## 7. Domain Events (First-Class Event Emission)
 
-Trulic provides first-class support for **Domain Events** via the `emits` contract. This feature allows functions and state transitions to produce side-outputs (events) without compromising purity, requiring explicit "Emitter" capabilities, or forcing manual tuple return management.
+Trulic provides first-class support for **Domain Events** through the `emit` statement. A function produces side-outputs (events) without compromising purity, requiring explicit "Emitter" capabilities, or forcing manual tuple return management.
 
 This implements the **Writer Monad pattern** directly into the language semantics, treating events as accumulated data outputs rather than side effects.
 
@@ -8784,37 +8857,60 @@ Domain events capture significant business occurrences as first-class outputs.
 
 Trulic treats events as **mandatory output data** that is automatically aggregated by the tooling/runtime, maintaining the "Correct by Construction" philosophy while keeping signatures clean.
 
-## 7.2 The `emits` Contract
+## 7.2 Emitting Events
 
-Functions can declare an output stream of events using the `emits` keyword. Inside the body, the `emit` statement appends to this stream.
+A function emits an event with the `emit` statement, which appends the event
+to the function's output stream. Emission is inferred, not declared: a
+function emits when its body holds an `emit`, or when it calls a function
+that emits (§7.4). A signature names no events, and the grammar has no
+`emits` clause on a function: `emits OrderEvent` after a signature is
+TRULIC1001. In a `verify` row, `emits [...]` states the events a call
+emits (§7.5).
 
-```trulic ignore
+```trulic emit
+module Docs.Events
+
+/// What happened to an order.
 union OrderEvent {
-  ItemAdded(Sku: Sku)
+  ItemAdded(Sku: String)
   LimitExceeded
 }
 
-// Pure function, but produces events
-pure AddItem(order: Order, item: LineItem): Order
+/// Why an order refuses an item.
+error OrderError {
+  TooManyItems
+}
+
+/// Adds an item to an order of `count` items, and records what happened.
+pure AddItem(count: Integer, sku: String): Integer
   rejects OrderError
-  emits OrderEvent  // <--- Contract
+  verify "add" {
+    (1, "A-1") == 2 emits [OrderEvent.ItemAdded("A-1")]
+    (10, "A-1") rejects OrderError.TooManyItems
+  }
 {
-  if (order.Items.Length > 10) {
-    emit OrderEvent.LimitExceeded; // <--- Imperative emission
+  if (count >= 10) {
+    emit OrderEvent.LimitExceeded;
     reject OrderError.TooManyItems;
   }
-
-  emit OrderEvent.ItemAdded(item.Sku);
-  return order with { Items: order.Items.add(item) };
+  emit OrderEvent.ItemAdded(sku);
+  return count + 1;
 }
 ```
 
+The rejection discards `LimitExceeded`, so the second row states no event
+(§7.2.1).
+
 **Key Points:**
 
-- Functions remain **pure** - events are treated as mandatory output data, not side effects
-- Events are part of the function's contract and must be declared explicitly
-- The `emit` statement appends events to the function's output stream
+- Functions remain **pure**: an event is output data, not a side effect
 - Multiple `emit` statements accumulate events in order
+- An `emit` takes a value of a union, and that union becomes an **event
+  union**. A case may name its union in any spelling: bare
+  (`emit Seen(n)`, the one visible union that declares it, §3.5.1), through
+  the union, through an alias of the union or through an import qualifier
+  (`EmitStatementGridTests`). A value of no union, a type case's value
+  written alone and an error's case are **TRULIC2189** at the value
 
 ### 7.2.1 Event Ordering, Duplication, and Rejection (Normative)
 
@@ -8832,86 +8928,64 @@ The emitted event stream is the **write-side output** of the domain — hosts co
 
 These guarantees are pinned by executing round-trip tests (`EmitsContractTests`): emitted code is compiled, run, and its resulting intent list asserted for exact order, exact multiplicity, emptiness on the `reject` path, and emptiness on the failing-`check` path.
 
-## 7.3 Declarative Transitions with Events
+## 7.3 Transitions and Events
 
-The `transitions` block supports an `emits` clause. This binds specific events to specific state changes, ensuring the event cannot be forgotten if the transition succeeds.
+A transition does not emit. An arrow takes no `emit` statement and no
+`emits` clause: an `emits` after an arrow is a parse error (TRULIC1001). An
+arrow's `with` update, its `check` and its target payload lower as values
+with no intent list, so a call there to a function that emits is
+**TRULIC2141** at the call (§4.3), whichever spelling the function's `emit`
+uses (`EmitStatementGridTests`). A function emits the events of a change,
+and a read model folds them as facts (§3.6.1).
 
-```trulic ignore
-union OrderStatus {
-  Draft
-  Submitted
+## 7.4 Automatic Propagation
 
-  transitions {
-    using [Moment] // Capabilities available for payload construction
+A call to a function that emits makes its caller emit too, and the caller's
+caller, up the call graph and across modules (`ImportedEmitterPropagationTests`).
+The caller writes no `emit`
+and declares nothing: the run merges the callee's events into the caller's
+stream at the call, in execution order (§7.2.1). The host sees it in the
+signature: every function that emits returns `DomainOutcome<T>` (§7.6).
 
-    Submit(user: User): Draft => Submitted
-      // Event is emitted automatically upon successful transition
-      emits OrderEvent.Submitted(Moment, user)
+```trulic emit
+module Docs.Propagation
+
+/// What happened to an order.
+union OrderEvent {
+  ItemAdded(Sku: String)
+}
+
+/// Adds one item to an order of `count` items.
+pure AddItem(count: Integer, sku: String): Integer
+  verify "one" {
+    (0, "A") == 1 emits [OrderEvent.ItemAdded("A")]
   }
-}
-```
-
-**Benefits:**
-
-- Events are structurally tied to state transitions
-- Impossible to forget to emit an event when a transition succeeds
-- Declarative rather than imperative event emission
-- Events can access capabilities (Moment, CauseId, etc.) for payload construction
-
-## 7.4 Automatic Aggregation & Checked Propagation
-
-Trulic handles the "plumbing" of moving events up the stack while enforcing **Explicit Contracts** to prevent hidden side effects.
-
-**Runtime Behavior (The "Writer" Monad):**
-
-When a function is invoked, the tooling/runtime automatically captures any emitted events and merges them into the caller's event list.
-
-**Compile-Time Rule (Checked Propagation):**
-
-If `ParentFunction` calls `ChildFunction`, and `ChildFunction` has an `emits ChildEvent` contract, then `ParentFunction` MUST also declare `emits` in its signature (either `ChildEvent` or a Union containing it).
-
-This check requires whole-program call-graph analysis with transitive event propagation. Recursive and mutually-recursive functions are validated by fixed-point analysis over strongly connected call components.
-
-The ergonomics are similar to checked exceptions: event unions can widen at each call level unless explicitly curated.
-
-**Prototyping shorthand:** Tooling MAY support `emits *` to mean "propagate all events from callees" during early iteration. This is a temporary convenience for fast modeling and SHOULD be replaced with explicit event unions as the model stabilizes.
-
-- **Error:** Calling an emitter from a function that claims to emit nothing.
-- **Fix:** Add `emits` to the parent signature.
-
-This guarantees that a developer can trust the signature of any function. If it doesn't say `emits`, it is guaranteed to be side-effect free, all the way down the call stack.
-
-```trulic ignore
-// ✅ Valid: Parent declares it emits the union of events
-pure Parent(order: Order): Order
-  emits OrderEvent
 {
-  // Tooling automatically merges Child's events into Parent's stream
-  return Child(order);
+  emit OrderEvent.ItemAdded(sku);
+  return count + 1;
 }
 
-// ❌ Compile Error: Child emits events, but Parent signature hides them
-pure SilentParent(order: Order): Order {
-  return Child(order); // Error: Unhandled event emission from Child
-}
-```
-
-**Example: Automatic Event Merging**
-
-```trulic ignore
-/// Processes multiple items, demonstrating automatic event aggregation
-pure AddMultipleItems(
-  order: Order,
-  items: List<LineItem>
-): Order
-  rejects OrderError
-  emits OrderEvent  // MUST declare emits because AddItem emits events
+/// Adds two items. It writes no `emit`, and emits through its calls.
+pure AddTwo(count: Integer, first: String, second: String): Integer
+  verify "two" {
+    (count: 0, first: "A", second: "B") == 2
+      emits [OrderEvent.ItemAdded("A"), OrderEvent.ItemAdded("B")]
+  }
 {
-  // Fold over items, accumulating the updated order
-  // The tooling automatically merges events from each AddItem call
-  return items.fold(order, (acc, item) => AddItem(acc, item));
+  let once = AddItem(count, first);
+  return AddItem(once, second);
 }
 ```
+
+A position that lowers as a value with no output stream cannot carry the
+call's events, so a call there to a function that emits is **TRULIC2141**
+(§4.3): a `check`, a transition's `with` update or target payload, a fact,
+a block's `init`, a `verify` row and an `example` value. A call that runs
+only on some paths (an `if` or `match` expression branch, a guard, the right
+operand of `&&` or `||`, a lambda body or a decision-table row) is
+**TRULIC2139** (§4.3): write the statement form of `if` or `match`, or a
+`let` before the expression. Whether a function emits is read from its body
+and its calls, not from its signature.
 
 ## 7.5 Verification Syntax
 
@@ -8973,14 +9047,16 @@ verify "Order Submission" {
   named like a case outranks it, so `emits [Seen(1)]` calls the function
 - **Type Cases**: a type case holds one value (§3.5.3), so its expectation states the
   value whole through its union, `emits [Ev.Integer(1)]` or
-  `emits [Pay.Card(Card { Number: 1 })]`, compared under the type's equality
-- **Unverified Values**: an event union is a union some function `emit`s. An `emits`
-  value that names no case of an event union (`emits [1]` over a union with no
-  `Integer` case, a record, or a case of a union nothing emits), a call of a function,
-  or a type case's value written alone (`emits [1]` over `union Ev(Integer)`, which
-  takes no union) gives the run nothing to compare: the row is unverified, and its
-  reason says which. An unverified row fails the build under the default
-  `verify.failOn`
+  `emits [Pay.Card(Card { Number: 1 })]`, compared under the type's equality.
+  The value written alone (`emits [1]` over `union Ev(Integer)`) is a value of its
+  type, which takes no union, and is **TRULIC2189**, naming the union to write it
+  through
+- **Events Only**: an event union is a union some function `emit`s. An `emits`
+  value that is no case of an event union is **TRULIC2189** at the value: a literal,
+  a record, a type case's value written alone, an `if` or a `match`, an error's
+  case, or a case of a union no function emits (`EmitsValueGridTests`). A call of a
+  function gives the run nothing to compare, so its row is unverified with that
+  reason, and an unverified row fails the build under the default `verify.failOn`
 - **Partial Matching**: Omit properties you don't need to verify. An expectation
   states which fields must match, so it owes no field it does not name — the
   rule §3.5.1 states and a `rejects` payload follows too (§6.1.3). Each field it
@@ -8996,14 +9072,18 @@ verify "Order Submission" {
 
 ## 7.6 Tooling Strategy (Proposed)
 
-Tooling performs **Operator Lifting** to transform `emits` functions into host methods returning a `DomainOutcome<T>` — a flat bag of `IDomainIntent` side-outputs paired with the function's result. Events implement `IDomainEvent : IDomainIntent` so hosts can filter via `outcome.Events` or `Intents.OfType<IDomainEvent>()`. Functions that also reject nest as `Result<DomainOutcome<T>, E>`; the reject path carries no intents.
+Tooling performs **Operator Lifting** to transform each function that emits (§7.4) into a host method returning a `DomainOutcome<T>` — a flat bag of `IDomainIntent` side-outputs paired with the function's result. Events implement `IDomainEvent : IDomainIntent` so hosts can filter via `outcome.Events` or `Intents.OfType<IDomainEvent>()`. Functions that also reject nest as `Result<DomainOutcome<T>, E>`; the reject path carries no intents.
 
 **Trulic Source:**
 
 ```trulic ignore
 pure DoWork(): Data
   rejects Error
-  emits Event
+{
+  // ... logic ...
+  emit Event.Something;
+  return data;
+}
 ```
 
 **Illustrative Host Output (C# Example):**
@@ -9027,9 +9107,9 @@ The flat `Intents` bag is forward-compatible: new intent kinds (request, schedul
 
 1. **Clean Signatures**: No infrastructure concerns (`Emitter<T>`, per-kind lists) pollute function signatures
 2. **Automatic Aggregation**: Tooling merges events from nested function calls automatically
-3. **Type Safety**: Events are part of the contract and checked at compile time
+3. **Type Safety**: An emitted value is a case of a union, checked at compile time (TRULIC2189)
 4. **Maintained Purity**: Functions remain pure — events are data outputs, not side effects
-5. **Explicit Propagation**: Checked propagation prevents hidden event emission
+5. **Automatic Propagation**: A caller emits its callees' events without restating them
 6. **Verification Integration**: Events can be verified alongside business logic
 7. **Forward Compatibility**: `DomainOutcome<T>` lets new intent kinds land without changing the host-facing signature
 

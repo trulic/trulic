@@ -650,16 +650,16 @@ public static class FunctionEmitter
             if (recordsCall && clause > 0)
                 guards.AppendLine($"{indent}__stage = {clause};");
             var condition = ExpressionEmitter.EmitCheckCondition(check.Condition);
-            var rejectExpr = ExpressionEmitter.EmitResultError(check.RejectsExpr, guardReturnType, resultErrorType);
             guards.AppendLine($"{indent}if (!({condition}))");
             guards.AppendLine($"{indent}{{");
             if (resultReturnType is null)
             {
-                // No rejects clause: EmitResultError returns a throw expression; emit it as a statement.
-                guards.AppendLine($"{indent}    {rejectExpr};");
+                // No rejects clause: the check throws the rejection it names.
+                guards.AppendLine($"{indent}    {ExpressionEmitter.EmitUnclosedCheckRejection(check.RejectsExpr)};");
             }
             else
             {
+                var rejectExpr = ExpressionEmitter.EmitResultError(check.RejectsExpr, guardReturnType, resultErrorType);
                 guards.AppendLine($"{indent}    return {Leave(rejectExpr)};");
             }
             guards.AppendLine($"{indent}}}");

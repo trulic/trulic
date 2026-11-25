@@ -38,10 +38,15 @@ better-fitting approach exists. Mark a defect in unchanged base code
 "pre-existing". Give a trigger a caller can reach, not a guess from a name.
 When a finding is one instance of a pattern, name the pattern and list every
 instance in the diff under that one ID.
+Probes: run them with the CLIs in <abs cli dir>. Do not build in Repo. Build
+from `git archive <sha>` only when a probe needs a test project. Use one
+scratch folder and delete it before you reply. Save each probe that you cite,
+and its output, in <abs plan artifacts>/probes/<reply id>/.
 Reply:
 VERDICT: APPROVE or CHANGES
 R1 [blocker|should|nit|direction] <file>:<line> <claim>. Consequence: <...>.
 Evidence: <reproduction or missing evidence>. Fix: <suggestion>
+Scratch: none | deleted <path> | kept <path>: <reason>
 ```
 
 Use stable IDs across rounds. Each later round gets the round-1 brief, the
@@ -52,7 +57,8 @@ and the change since the last reviewed SHA. The reviewer marks each old ID
 A clean result is valid. The reviewer returns a file with findings and the
 verdict to the builder; use the main skill's completion-message format for the
 coordinator. Link shared validation records instead of repeating their results.
-Do not launch nested review agents.
+Do not launch nested review agents. After each round, the coordinator deletes
+each `kept` scratch path whose finding is resolved.
 
 Larger findings go to the verifier first under
 [Verify findings](../SKILL.md#verify-findings). The builder checks each
@@ -90,11 +96,16 @@ confirmed = a reachable trigger exists. unreachable = no caller, requirement,
 contract, or guarantee admits the trigger. pre-existing = the defect is in
 base code the diff neither changes nor relies on. out-of-scope = a
 preference, new behavior, or an exclusion above. refuted = the claim is false.
+Probes: run them with the CLIs in <abs cli dir>. Do not build in Repo. Build
+from `git archive <sha>` only when a probe needs a test project. Use one
+scratch folder and delete it before you reply. Save each probe that you cite,
+and its output, in <abs plan artifacts>/probes/<reply id>/.
 Findings:
 <ID> <file>:<line> <claim>. Consequence: <...>. Evidence: <...>
 Reply, one line per finding, then the proof:
 <ID> <confirmed|unreachable|pre-existing|out-of-scope|refuted>
 [blocker|should|nit] Proof: <file:line chain, or command and output>
+Scratch: none | deleted <path> | kept <path>: <reason>
 ```
 
 ## Simplifier brief
@@ -194,7 +205,10 @@ loop approved and that meets the
 Collect its review before the
 correction batch. Record the request and reviewed SHA in `state.md`. The local
 reviewer verifies the fixes for its findings; do not request Copilot again
-unless a mandatory rule requires it.
+unless a mandatory rule requires it. A stand-in that the owner approves when
+Copilot cannot run needs no PR, so it reviews before the local CI gate and
+its fixes land before that run. Record it in the registry as the
+substitution.
 Add other manual bot requests only when requested or required and authorized.
 Request each at its recorded trigger, once on the validated head. Re-request
 only when a mandatory rule requires it or an unresolved finding needs that
@@ -281,11 +295,12 @@ The coordinator verifies the evidence without repeating the code review:
 - Each larger finding has a verification verdict or a recorded skip. The
   simplification pass ran on the approved head and its delta check passed, or
   its skip is recorded. Each direction concern has a recorded result.
-- The head is rebased on the current `origin/main`, and the
-  exact head meets the
-  [local CI gate's advancement conditions](validation.md#local-ci-gate).
-- Copilot reviewed the approved head, and each of its findings is fixed or
-  declined with a written reason.
+- The head was rebased on `origin/main` before the gate, any later base
+  commits are integrated under the
+  [gate's base rule](validation.md#local-ci-gate), and the exact head meets
+  the gate's advancement conditions.
+- Copilot, or a recorded stand-in for it, reviewed the approved head, and
+  each of its findings is fixed or declined with a written reason.
 - Every required draft-phase source completed its obligation for the head,
   with any authorized substitution or waiver recorded in the registry.
   Optional sources have a recorded result or unavailability disposition.

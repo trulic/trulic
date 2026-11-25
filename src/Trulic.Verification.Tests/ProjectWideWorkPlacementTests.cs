@@ -292,6 +292,7 @@ public class ProjectWideWorkPlacementTests
                 "CSharpEmitter.BuildCrossModuleFunctionContext",
                 "CSharpEmitter.Emit",
                 "CSharpEmitter.EmitCore",
+                "CSharpEmitter.Prepare",
                 // Resolves each callee's error channel in ITS module's domain
                 // index (#634), so it takes the lookup for the same reason the
                 // others do: one per owner module, never one per callee.
@@ -300,13 +301,18 @@ public class ProjectWideWorkPlacementTests
                 // rewrite and types it, as BareConstructions does.
                 "GuardedPaths.Resolve",
                 "IntentInferrer.InferEmits",
+                // The pass behind InferEmits' per-call answer cache (#1374): it
+                // hands the lookup to each imported module's answer.
+                "IntentInferrer.InferEmitsCore",
                 "ManifestEmitter.Emit",
                 "ManifestEmitter.EmitCore",
+                "PreRewriteCache.Resolve",
                 // The bare-variant candidate gate (#1116) reads the
                 // variant-domain index, so it takes the lookup for the same
                 // reason RewriteModule does.
                 "TypeChecker.HasBareVariantCandidate",
                 "UfcsRewriter.BuildVisibleAliasIndex",
+                "UfcsRewriter.ExecuteRewrite",
                 "UfcsRewriter.RewriteModule",
                 "UfcsRewriter.RewriteModuleCore",
                 // The capability map both CSharpEmitter and ModuleAnalysis read

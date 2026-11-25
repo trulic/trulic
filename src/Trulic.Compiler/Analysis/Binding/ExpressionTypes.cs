@@ -334,7 +334,7 @@ internal static class ExpressionTypes
                    ?? (construct.Type.Name.Split('.') is { Length: >= 3 } constructParts
                        && !scope.ContainsKey(constructParts[0])
                        && binders?.Contains(constructParts[0]) != true
-                           ? VariantValueBoundType(constructParts, analysis, node.Location)
+                           ? VariantValueBoundType(constructParts, analysis, node.Location, construct.HolderWrittenByTheRewrite)
                            : null);
 
         // `Some(e)` is an `Option` of the type of `e` (#1131). A constant
@@ -596,9 +596,11 @@ internal static class ExpressionTypes
     /// result of the one before it, as it does for <c>xs.Head</c>.
     /// </summary>
     private static MemberAccessExpr? LastSegmentAsMember(QualifiedIdentifierExpr path) =>
-        path.Parts.Count >= 3 && path.Parts.Skip(1).Any(IntrinsicMemberCalls.IsReserved)
+        path.Parts.Count >= 2 && path.Parts.Skip(1).Any(IntrinsicMemberCalls.IsReserved)
             ? new MemberAccessExpr(
-                path.Prefix(path.Parts.Count - 1),
+                path.Parts.Count == 2
+                    ? new IdentifierExpr(path.Parts[0], path.Location)
+                    : path.Prefix(path.Parts.Count - 1),
                 path.Parts[^1],
                 path.Location) { End = path.End, MemberSpan = path.PartSpan(path.Parts.Count - 1) }
             : null;
@@ -1583,14 +1585,14 @@ internal static class ExpressionTypes
         if (head is null
             || scope.ContainsKey(head)
             || MatchArmSubsumption.VariantName(value) is not { } variant
-            || PatternUnionOwner(value) is not { } owner
+            || PatternUnionOwner(value, analysis) is not { } owner
             || value is CallExpr { Target: QualifiedIdentifierExpr callee } && analysis.CallReturnTypeName(callee) is not null)
         {
             return null;
         }
         // A module prefix (`Right.Box.Full`) binds the owner in its module.
         return VariantValueBoundType(
-            PatternOwnerPrefix(value) is { } prefix ? [.. prefix.Split('.'), owner, variant] : [owner, variant],
+            PatternOwnerPrefix(value, analysis) is { } prefix ? [.. prefix.Split('.'), owner, variant] : [owner, variant],
             analysis, value.Location);
     }
 
@@ -1598,14 +1600,20 @@ internal static class ExpressionTypes
     /// names none and a <c>Variants</c> holder follows the owner, read as the
     /// same reference without it (<c>LStatus.Variants.Full</c> is
     /// <c>LStatus.Full</c>). Read as written first, so a type named
-    /// <c>Variants</c> (<c>L.Variants.Full</c>) keeps its own reading.</summary>
+    /// <c>Variants</c> (<c>L.Variants.Full</c>) keeps its own reading. An enum
+    /// holds no <c>Variants</c>, so <c>Color.Variants.Red</c> names none. A
+    /// holder the rewrite wrote (<paramref name="holderWritten"/>) is the
+    /// holder.</summary>
     private static BoundType? VariantValueBoundType(
         IReadOnlyList<string> parts,
         ModuleAnalysis analysis,
-        SourceLocation location) =>
-        WrittenVariantValueBoundType(parts, analysis, location)
+        SourceLocation location,
+        bool holderWritten = false) =>
+        (holderWritten ? null : WrittenVariantValueBoundType(parts, analysis, location))
         ?? (parts.Count >= 3 && parts[^2] == "Variants"
-            ? WrittenVariantValueBoundType([.. parts.Take(parts.Count - 2), parts[^1]], analysis, location)
+            && WrittenVariantValueBoundType([.. parts.Take(parts.Count - 2), parts[^1]], analysis, location) is { } held
+            && (holderWritten || analysis.VariantDomainOf(held, analysis.VariantInjectionScope())?.IsEnum != true)
+            ? held
             : null);
 
     private static BoundType? WrittenVariantValueBoundType(
@@ -1735,7 +1743,7 @@ internal static class ExpressionTypes
     /// the union declares no such case.</summary>
     private static IReadOnlyList<FieldDecl>? SubjectUnionPayload(
         AstNode pattern, string? variant, BoundType? subjectUnion, ModuleAnalysis? analysis) =>
-        subjectUnion is null || variant is null || analysis is null || PatternOwnerSpelling(pattern) is not null
+        subjectUnion is null || variant is null || analysis is null || PatternOwnerSpelling(pattern, analysis) is not null
             ? null
             : analysis.VariantDomainOf(subjectUnion, analysis.VariantInjectionScope())?.PayloadOf(variant);
 
@@ -2781,7 +2789,7 @@ internal static class ExpressionTypes
         // A pattern that names its owner reads that owner's payload or none:
         // the bare case name may be a local namesake's (`LStatus.Full(v)`
         // where `LStatus` names nothing, beside a local `Status.Full`).
-        var spelledOwner = PatternOwnerSpelling(pattern);
+        var spelledOwner = PatternOwnerSpelling(pattern, analysis);
         var owner = spelledOwner ?? subjectOwner;
         // A bare pattern over a subject whose union its name misses reads
         // that union's payload through the declared occurrences above, and
@@ -2879,7 +2887,7 @@ internal static class ExpressionTypes
         }
 
         var variant = MatchArmSubsumption.VariantName(pattern);
-        var spelledOwner = PatternOwnerSpelling(pattern);
+        var spelledOwner = PatternOwnerSpelling(pattern, analysis);
         if (spelledOwner is null && subjectUnion is not null)
         {
             if (SubjectUnionPayload(pattern, variant, subjectUnion, analysis) is not { } payload) yield break;
@@ -3009,14 +3017,20 @@ internal static class ExpressionTypes
     /// The union owner a match pattern names, or null when unqualified. The
     /// rewriter emits <c>Union.Variants.Variant</c>; an unrewritten qualified
     /// pattern is <c>Union.Variant</c>. Reads the owner from the segment before
-    /// the variant (skipping the <c>Variants</c> holder).
+    /// the variant, skipping a <c>Variants</c> holder where
+    /// <paramref name="analysis"/> reads one (<see cref="ModuleAnalysis.ReadsTheHolder"/>):
+    /// not where the segment is a type that declares the case, nor after an
+    /// enum. A holder the rewrite wrote (<c>ReRootedOnTheSubjectUnion</c>,
+    /// <c>HolderWrittenByTheRewrite</c>) is always the holder: only an author's
+    /// spelling is read as written first. With no analysis, every
+    /// <c>Variants</c> segment is the holder.
     /// </summary>
-    public static string? PatternUnionOwner(AstNode pattern) => pattern switch
+    public static string? PatternUnionOwner(AstNode pattern, ModuleAnalysis? analysis) => pattern switch
     {
-        BindingPattern binding => PatternUnionOwner(binding.Case),
-        CallExpr { Target: { } target } => PatternUnionOwner(target),
-        ConstructExpr ctor => QualifiedOwner(ctor.Type.Name.Split('.')),
-        QualifiedIdentifierExpr q => QualifiedOwner(q.Parts),
+        BindingPattern binding => PatternUnionOwner(binding.Case, analysis),
+        CallExpr { Target: { } target } => PatternUnionOwner(target, analysis),
+        ConstructExpr ctor => QualifiedOwner(ctor.Type.Name.Split('.'), ctor.HolderWrittenByTheRewrite ? null : analysis),
+        QualifiedIdentifierExpr q => QualifiedOwner(q.Parts, q.ReRootedOnTheSubjectUnion ? null : analysis),
         _ => null,
     };
 
@@ -3039,12 +3053,12 @@ internal static class ExpressionTypes
     /// so the two stay in step.
     /// </para>
     /// </summary>
-    public static string? PatternOwnerPrefix(AstNode pattern) => pattern switch
+    public static string? PatternOwnerPrefix(AstNode pattern, ModuleAnalysis? analysis) => pattern switch
     {
-        BindingPattern binding => PatternOwnerPrefix(binding.Case),
-        CallExpr { Target: { } target } => PatternOwnerPrefix(target),
-        ConstructExpr ctor => QualifiedPrefix(ctor.Type.Name.Split('.')),
-        QualifiedIdentifierExpr q => QualifiedPrefix(q.Parts),
+        BindingPattern binding => PatternOwnerPrefix(binding.Case, analysis),
+        CallExpr { Target: { } target } => PatternOwnerPrefix(target, analysis),
+        ConstructExpr ctor => QualifiedPrefix(ctor.Type.Name.Split('.'), ctor.HolderWrittenByTheRewrite ? null : analysis),
+        QualifiedIdentifierExpr q => QualifiedPrefix(q.Parts, q.ReRootedOnTheSubjectUnion ? null : analysis),
         _ => null,
     };
 
@@ -3053,10 +3067,10 @@ internal static class ExpressionTypes
     /// <c>L.Status.Full</c>), for a consumer that claims something about the
     /// owner: <c>ModuleAnalysis.VariantPayloadTypeRef</c> resolves such a
     /// spelling as a pair. Null for an unqualified pattern.</summary>
-    public static string? PatternOwnerSpelling(AstNode pattern) =>
-        PatternUnionOwner(pattern) is not { } owner
+    public static string? PatternOwnerSpelling(AstNode pattern, ModuleAnalysis? analysis) =>
+        PatternUnionOwner(pattern, analysis) is not { } owner
             ? null
-            : PatternOwnerPrefix(pattern) is { } prefix ? prefix + "." + owner : owner;
+            : PatternOwnerPrefix(pattern, analysis) is { } prefix ? prefix + "." + owner : owner;
 
     /// <summary>
     /// The owner segment of a dotted SPELLING — the same split
@@ -3068,25 +3082,26 @@ internal static class ExpressionTypes
     /// spelling must split it exactly where the door that answers for it does,
     /// or the two disagree about which spellings are the constructor's.
     /// </summary>
-    internal static string? QualifiedOwner(IReadOnlyList<string> parts)
+    internal static string? QualifiedOwner(IReadOnlyList<string> parts, ModuleAnalysis? analysis)
     {
-        var index = OwnerIndex(parts);
+        var index = OwnerIndex(parts, analysis);
         return index < 0 ? null : parts[index];
     }
 
-    private static string? QualifiedPrefix(IReadOnlyList<string> parts)
+    private static string? QualifiedPrefix(IReadOnlyList<string> parts, ModuleAnalysis? analysis)
     {
-        var index = OwnerIndex(parts);
+        var index = OwnerIndex(parts, analysis);
         return index <= 0 ? null : string.Join(".", parts.Take(index));
     }
 
     /// <summary>The index of the owner segment, or -1 when the pattern names
     /// none. Shared so the owner and its prefix can never disagree about where
-    /// the split is.</summary>
-    private static int OwnerIndex(IReadOnlyList<string> parts)
+    /// the split is. Read as written first, as a case value is
+    /// (<see cref="VariantValueBoundType"/>).</summary>
+    private static int OwnerIndex(IReadOnlyList<string> parts, ModuleAnalysis? analysis)
     {
         if (parts.Count < 2) return -1;
-        if (parts[parts.Count - 2] == "Variants")
+        if (parts[parts.Count - 2] == "Variants" && analysis?.ReadsTheHolder(parts) != false)
             return parts.Count >= 3 ? parts.Count - 3 : -1;
         return parts.Count - 2;
     }

@@ -189,7 +189,7 @@ public static class ManifestEmitter
         // of the lowering is `SubjectApplicationLowerer`; nothing downstream
         // lowers `it` a second time.
         _authoredPredicates = AuthoredPredicates(module);
-        _emittedCases = EmittedCases(module, sourceAnalysis, rewriteScope ?? [module]);
+        _emittedCases = EmittedCases(module, sourceAnalysis);
         module = UfcsRewriter.RewriteModule(
             SubjectApplicationLowerer.LowerModuleForEmission(module, functionsClass),
             allModules: rewriteScope,
@@ -356,7 +356,7 @@ public static class ManifestEmitter
         // extern faults) resolve like declared ones.
         var variantIndex = ExpressionEmitter.SetVariantScope(
             VariantDomains.BuildIndex(module, rewriteScope ?? [module], importLookup),
-            VariantDomains.BuildIndex(rewriteScope ?? [module]),
+            VariantDomains.BuildIndex(rewriteScope ?? [module], owner: null),
             [module, .. emissionImports]);
         ExpressionEmitter.SetVariantOwnerCSharpNames(
             ExpressionEmitter.BuildVariantOwnerCSharpNames(variantIndex));
@@ -696,7 +696,7 @@ public static class ManifestEmitter
         ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
     {
         var sequence = TransitionFacts.SequenceOf(assertion)!;
-        var group = TransitionFacts.GroupOf(transitions, sequence, TransitionFacts.UnionsIn(module, importedModules))!;
+        var group = TransitionFacts.GroupOf(transitions, sequence, _aliases, TransitionFacts.UnionsIn(module, importedModules))!;
         var transitionsType = CommonEmitter.ResolveDeclaredTypeName(module.Name, EmittedTypeNames.ForTransitions(declName));
         var eventType = ResolveDomainType(group.Union);
         var stateCs = CommonEmitter.ResolveTypeName(declName);
@@ -1635,14 +1635,16 @@ public static class ManifestEmitter
     }
 
     private static string EmitComparisonActual(
-        StringBuilder sb, string actual, TypeRef declaredType, Expectation expectation)
+        StringBuilder sb, string actual, TypeRef? declaredType, Expectation expectation,
+        string local = "__comparisonActual")
     {
-        if (expectation.ComparisonType is not { } comparison || _aliases?.BindType(declaredType) is not { } actualType)
+        if (expectation.ComparisonType is not { } comparison || declaredType is null
+            || _aliases?.BindType(declaredType) is not { } actualType)
             return actual;
         var converted = ExpressionEmitter.ConvertComparisonValue(actual, actualType, comparison)
             ?? throw new InvalidOperationException("The numeric comparison join has no exact operand conversion.");
-        sb.AppendLine($"                    {CommonEmitter.ResolveType(comparison)} __comparisonActual = {converted};");
-        return "__comparisonActual";
+        sb.AppendLine($"                    {CommonEmitter.ResolveType(comparison)} {local} = {converted};");
+        return local;
     }
 
     /// <summary>
@@ -2017,7 +2019,6 @@ public static class ManifestEmitter
         string subjectVar, TypeRef subjectType,
         ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
     {
-        var subjectTypeName = subjectType.Name;
         // Same-module functions are emitted into a separate static class, so a
         // bare call inside a predicate (`IsPositive(...)`) must be qualified to
         // resolve in the manifest. Imported-function calls are already qualified
@@ -2041,11 +2042,7 @@ public static class ManifestEmitter
                 var access = EmitPatternAccess(
                     subjectVar, subjectType, field, analysis);
                 var label = string.Join(".", field.Path);
-                // Resolve the declared field type (walking through nested paths
-                // like Result.Items.Length) so string literals coerce correctly
-                // into LocalDateTime/Uuid/etc. — matches what the equality check
-                // does at the top level.
-                var fieldType = ResolvePathType(module, subjectTypeName, field.Path);
+                var fieldType = analysis.Typed.ComparisonSlotAt(field.Value)?.Type;
                 var expectation = ExpectationOf(
                     field.Value, fieldType, $"__patExp{itemIndex}Input");
                 var expectedCode = expectation.Raw;
@@ -2055,19 +2052,22 @@ public static class ManifestEmitter
                     expectedCode = $"__patExp{itemIndex}";
                     patternRefused = EmitExpectationLocal(sb, expectedCode, expectation);
                 }
-                var castType = LiteralCastType(field.Value, fieldType);
+                var actual = EmitComparisonActual(sb, access, fieldType, expectation, $"__patActual{itemIndex}");
+                var declaredType = expectation.ComparisonType?.Type ?? fieldType;
+                var castType = expectation.ComparisonType is { } common
+                    ? CommonEmitter.ResolveType(common) : LiteralCastType(field.Value, fieldType);
                 string actualCast, expectedCast;
                 if (castType is not null)
                 {
-                    actualCast = $"({castType})({ExpressionEmitter.EmitAliasHopsDown(access, fieldType)})";
+                    actualCast = $"({castType})({ExpressionEmitter.EmitAliasHopsDown(actual, declaredType)})";
                     expectedCast = OrRaw(
                         patternRefused,
-                        $"({castType})({ExpressionEmitter.EmitAliasHopsDown(expectedCode, fieldType)})",
+                        $"({castType})({ExpressionEmitter.EmitAliasHopsDown(expectedCode, declaredType)})",
                         $"({castType})({expectedCode}Raw)");
                 }
                 else
                 {
-                    actualCast = $"(object?){access}";
+                    actualCast = $"(object?){actual}";
                     expectedCast = OrRaw(
                         patternRefused, $"(object?){expectedCode}", $"(object?){expectedCode}Raw");
                 }
@@ -2383,10 +2383,11 @@ public static class ManifestEmitter
     /// the event (#1374). The union is the event's type, so an alias
     /// resolves to its union, a bare case takes the union the binder gave it,
     /// and a generic union keeps its instance. An event the run cannot compare
-    /// carries why instead of a case: the table types it as no case, it calls
-    /// a function rather than a case (a function of the name outranks a bare
-    /// case), its union is no event union, whose cases no run emits, or it is a
-    /// bare value of a type case, to which no slot gives a union.
+    /// carries why instead of a case: it calls a function rather than a case
+    /// (a function of the name outranks a bare case), or, in a module analysis
+    /// did not accept, it names no case. Whether the union is an event union
+    /// is not asked here: <see cref="EventValueAnalyzer"/> refuses a case of
+    /// any other union, so no accepted row reaches the run with one.
     /// </summary>
     [System.ThreadStatic]
     private static Dictionary<SourceLocation, EmittedEvent>? _emittedCases;
@@ -2402,13 +2403,10 @@ public static class ManifestEmitter
     /// compare it.</summary>
     private sealed record EmittedEvent(EmittedCase? Case, string? Declined);
 
-    private static Dictionary<SourceLocation, EmittedEvent> EmittedCases(
-        ModuleDecl module, ModuleAnalysis analysis, IReadOnlyList<ModuleDecl> scopeModules)
+    private static Dictionary<SourceLocation, EmittedEvent> EmittedCases(ModuleDecl module, ModuleAnalysis analysis)
     {
         var cases = new Dictionary<SourceLocation, EmittedEvent>();
         var scope = analysis.VariantInjectionScope();
-        var eventUnions = IntentInferrer.InferEventUnionNames(scopeModules);
-        var domains = VariantDomains.BuildIndex(scopeModules).Domains;
         foreach (var emitted in module.Declarations.OfType<FunctionDecl>()
                      .SelectMany(function => function.VerifyBlocks)
                      .SelectMany(block => block.Assertions)
@@ -2420,49 +2418,15 @@ public static class ManifestEmitter
                     $"calls the function '{function.Name}', whose value the run does not compare with an event");
                 continue;
             }
-            var caseName = emitted switch
-            {
-                ConstructExpr construct => construct.Type.Name.Split('.')[^1],
-                CallExpr { Target: var head } => (analysis.Typed.SymbolOf(head) as Analysis.Binding.Symbol.Variant)?.Name,
-                IdentifierExpr head => head.Name,
-                QualifiedIdentifierExpr head => head.Parts[^1],
-                _ => null,
-            };
+            var caseName = EventValueAnalyzer.CaseNameOf(emitted, analysis.Typed);
             var type = analysis.Typed.TypeOf(emitted);
             if (caseName is null
                 || type is null
                 || analysis.ResolveBaseType(type)?.Base is not { } union
-                || analysis.VariantDomainOf(union, scope) is not { DeclaringModule: { } owner } domain
+                || analysis.VariantDomainOf(union, scope) is not { DeclaringModule: not null } domain
                 || domain.PayloadOf(caseName) is not { } fields)
             {
-                // A type case's value written alone takes no union (§3.5.3).
-                // A holder's case is the value's type by identity, not by name,
-                // and a holder from another module is named with its module.
-                var holders = type is null
-                    ? []
-                    : domains
-                        .Where(candidate => candidate.DeclaringModule is { } declaring
-                            && eventUnions.Contains($"{declaring}.{candidate.Name}")
-                            && candidate.TypeCaseOf(Analysis.UnionCases.NameOf(type.Type)) is not null
-                            && analysis.CaseTypeOf(
-                                new BoundType(TypeRef.Simple(candidate.Name),
-                                    new BoundTypeIdentity.Declared(declaring, candidate.Name), []),
-                                Analysis.UnionCases.NameOf(type.Type), scope) is { } held
-                            && ModuleAnalysis.SameType(held, type))
-                        .Select(candidate => string.Equals(candidate.DeclaringModule, module.Name, StringComparison.Ordinal)
-                            ? $"'{candidate.Name}'"
-                            : $"'{candidate.DeclaringModule}.{candidate.Name}'")
-                        .ToList();
-                cases[emitted.Location] = new EmittedEvent(null, holders.Count == 0
-                    ? "names no case"
-                    : $"is a value of a type case of {string.Join(" and ", holders)}, which the run does not "
-                      + "compare: write the case through its union");
-                continue;
-            }
-            if (!eventUnions.Contains($"{owner}.{domain.Name}"))
-            {
-                cases[emitted.Location] = new EmittedEvent(null,
-                    $"names a case of '{domain.Name}', which no function emits");
+                cases[emitted.Location] = new EmittedEvent(null, "names no case");
                 continue;
             }
             // As `ExpressionEmitter.FieldTypeAt` reads a generic union's payload.
@@ -2733,43 +2697,6 @@ public static class ManifestEmitter
         return ExpressionEmitter.Emit(path);
     }
 
-    /// <summary>Resolves a shape or entity field's declared type within the module.</summary>
-    private static TypeRef? ResolveFieldType(ModuleDecl module, string typeName, string fieldName)
-    {
-        foreach (var decl in module.Declarations)
-        {
-            var fields = decl switch
-            {
-                ShapeDecl s when s.Name == typeName => s.Fields,
-                EntityDecl e when e.Name == typeName => e.Fields,
-                TraitDecl t when t.Name == typeName => t.Fields,
-                _ => null,
-            };
-            if (fields is not null)
-                return fields.FirstOrDefault(f => f.Name == fieldName)?.Type;
-        }
-        return null;
-    }
-
-    /// <summary>
-    /// Resolves the type of a (possibly nested) field path against a root
-    /// shape/entity. Each segment must resolve; if any segment fails the
-    /// caller falls back to uncoerced emission.
-    /// </summary>
-    private static TypeRef? ResolvePathType(
-        ModuleDecl module, string rootTypeName, IReadOnlyList<string> path)
-    {
-        var currentType = rootTypeName;
-        TypeRef? lastResolved = null;
-        foreach (var segment in path)
-        {
-            lastResolved = ResolveFieldType(module, currentType, segment);
-            if (lastResolved is null) return null;
-            currentType = lastResolved.Name;
-        }
-        return lastResolved;
-    }
-
     /// <summary>
     /// Escapes a string for safe embedding in a C# string literal.
     /// Delegates to <see cref="CommonEmitter.EscapeStringLiteral"/> so
@@ -2829,7 +2756,7 @@ public static class ManifestEmitter
     {
         // Via the variant-domain owner (#613): module first, then imports in
         // order (first owner wins), with effective error variants included.
-        foreach (var domain in VariantDomains.BuildIndex([module, .. importedModules]).Domains)
+        foreach (var domain in VariantDomains.BuildIndex([module, .. importedModules], module).Visible)
             if (string.Equals(domain.Name, unionName, System.StringComparison.Ordinal)
                 && domain.Variant(variantName) is { } variant)
                 return variant;

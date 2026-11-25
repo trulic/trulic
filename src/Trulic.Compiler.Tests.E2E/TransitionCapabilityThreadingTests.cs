@@ -64,9 +64,8 @@ public class TransitionCapabilityThreadingTests
         Assert.DoesNotContain(SemanticAnalyzer.Analyze(modules).Diagnostics,
             d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
         var emitted = CodeGenPipeline.EmitProject(modules, ["App.trulic"], config: null).ToList();
-        var compilation = CSharpCompilation.Create("TransitionRuntime_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         using var pe = new MemoryStream();
         RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, host);
         var assembly = System.Reflection.Assembly.Load(pe.ToArray());
@@ -192,9 +191,8 @@ public class TransitionCapabilityThreadingTests
         Assert.Empty(errors);
         var emitted = CodeGenPipeline.EmitProject(modules,
             modules.Select(m => m.Name + ".trulic").ToArray(), config: null).ToList();
-        var compilation = CSharpCompilation.Create("TransitionCapabilities_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
         using var pe = new MemoryStream();
         RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, $"{host}/{position}/{relation}/{spelling}");
     }

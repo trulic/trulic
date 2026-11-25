@@ -598,7 +598,7 @@ public class BindingWalkConvergenceTests
     }
 
     private static bool IsDivision(AstNode node) =>
-        node is BinaryExpr { Operator: "/" };
+        DivisionGuardAnalyzer.TryGetDivisor(node, out _, out _);
 
     /// <summary>
     /// An early exit narrows what follows it as an explicit <c>else</c> does

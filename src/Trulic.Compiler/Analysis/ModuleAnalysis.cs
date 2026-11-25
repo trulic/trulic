@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Analysis.Binding;
 
@@ -204,8 +206,7 @@ internal sealed class ModuleAnalysis
     private void AdoptBoundTypes(IReadOnlyCollection<BoundType> boundTypes)
     {
         foreach (var bound in boundTypes)
-            if (!_boundTypes.ContainsKey(bound.Type))
-                _boundTypes[bound.Type] = bound;
+            _boundTypes.TryAdd(bound.Type, bound);
     }
 
     /// <summary>The modules this analysis was built over, in order.</summary>
@@ -243,12 +244,18 @@ internal sealed class ModuleAnalysis
 
     private HashSet<string>? _bareFunctionNames;
 
-    /// <summary>The functions this module calls by their bare name: its own,
-    /// and those of a module it imports without an alias. One answer for the
-    /// typer's rejection slot and the type checker's name clashes
-    /// (TRULIC2003).</summary>
+    /// <summary>The functions this module calls by their bare name
+    /// (<see cref="InlineRejectionClash.BareFunctionNames"/>). One answer for
+    /// the typer's rejection slot, a clause-free check's head, the emitter
+    /// and the type checker's name clashes (TRULIC2003).</summary>
     internal HashSet<string> BareFunctionNames =>
-        _bareFunctionNames ??= InlineRejectionClash.BareFunctionNames(_module, VisibleModules.ToList());
+        Volatile.Read(ref _bareFunctionNames) ?? InitializeBareFunctionNames();
+
+    private HashSet<string> InitializeBareFunctionNames()
+    {
+        var built = InlineRejectionClash.BareFunctionNames(_module, VisibleModules.ToList());
+        return Interlocked.CompareExchange(ref _bareFunctionNames, built, null) ?? built;
+    }
 
     private VariantDomainIndex? _rejectionDomains;
 
@@ -256,7 +263,13 @@ internal sealed class ModuleAnalysis
     /// alias's inline rejections included: the scope a <c>rejects</c> clause
     /// resolves in (#751).</summary>
     internal VariantDomainIndex RejectionDomains =>
-        _rejectionDomains ??= VariantDomains.BuildIndex(_module, _moduleLookup.Values.ToList(), _moduleLookup);
+        Volatile.Read(ref _rejectionDomains) ?? InitializeRejectionDomains();
+
+    private VariantDomainIndex InitializeRejectionDomains()
+    {
+        var built = VariantDomains.BuildIndex(_module, _moduleLookup.Values.ToList(), _moduleLookup);
+        return Interlocked.CompareExchange(ref _rejectionDomains, built, null) ?? built;
+    }
 
     /// <summary>Every module this analysis sees, by name.</summary>
     internal IReadOnlyDictionary<string, ModuleDecl> ModuleLookup => _moduleLookup;
@@ -289,16 +302,25 @@ internal sealed class ModuleAnalysis
     private readonly IReadOnlyDictionary<string, ModuleDecl> _moduleLookup;
     private ImportBindings? _importBindings;
 
-    private RejectionScope? _rejectionScope;
-
     /// <summary>The scope this module resolves a written rejection owner in:
     /// its domains and the module prefixes it binds, as a pair
     /// (<see cref="RejectionHeads"/>).</summary>
-    internal RejectionScope RejectionScope =>
-        _rejectionScope ??= new RejectionScope(RejectionDomains, _importBindings ??= ImportBindings.For(_module, _moduleLookup));
+    internal RejectionScope RejectionScope
+    {
+        get
+        {
+            var bindings = Volatile.Read(ref _importBindings);
+            if (bindings is null)
+            {
+                var builtBindings = ImportBindings.For(_module, _moduleLookup);
+                bindings = Interlocked.CompareExchange(ref _importBindings, builtBindings, null) ?? builtBindings;
+            }
+            return new RejectionScope(RejectionDomains, bindings);
+        }
+    }
     private readonly IReadOnlyDictionary<TypeRef, ModuleDecl> _typeScopes;
     private readonly IReadOnlyDictionary<TypeRef, BoundTypeIdentity.TypeParameter> _typeParameters;
-    private readonly Dictionary<TypeRef, BoundType> _boundTypes =
+    private readonly ConcurrentDictionary<TypeRef, BoundType> _boundTypes =
         new(TypeRefReferenceComparer.Instance);
     public IReadOnlyDictionary<string, FunctionDecl> FunctionsByName { get; }
     public IReadOnlyDictionary<string, TypeAliasDecl> AliasesByName { get; }
@@ -536,7 +558,7 @@ internal sealed class ModuleAnalysis
             var selected = import.TypeList.Count > 0
                 ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
                 : null; // bare import → all of the source's own unions
-            foreach (var u in source.Declarations.Where(IsUnionOrEnum))
+            foreach (var u in source.Declarations.Where(IsUnionOrEnum).Where(VisibilityRules.IsImportable))
                 if (selected is null || selected.Contains(VariantDomains.DeclaredTypeName(u)!))
                     yield return u;
         }
@@ -565,7 +587,7 @@ internal sealed class ModuleAnalysis
             var selected = import.TypeList.Count > 0
                 ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
                 : null; // bare import → all of the source's own errors
-            foreach (var e in source.Declarations.OfType<ErrorDecl>())
+            foreach (var e in source.Declarations.OfType<ErrorDecl>().Where(VisibilityRules.IsImportable))
                 if (selected is null || selected.Contains(e.Name))
                     yield return (import.ModulePath, e);
         }
@@ -1086,6 +1108,7 @@ internal sealed class ModuleAnalysis
             BuildAliasCalls(module, byName))
         {
             _callSpellings = callSignatures.Spellings,
+            _hiddenCallSpellings = callSignatures.HiddenSpellings,
             _declaredCallParameters = callSignatures.DeclaredSlots,
             _declaredCallReturnTypes = callReturnTypes.Declared ?? noReturnTypes,
             BuiltOver = allModules.ToArray(),
@@ -1251,6 +1274,11 @@ internal sealed class ModuleAnalysis
 
     private IReadOnlyCollection<string> _callSpellings = Array.Empty<string>();
 
+    /// <summary>The spellings only another module's private function answers
+    /// (<see cref="ImportBindings.Hides"/>), none of which a visible function
+    /// claims.</summary>
+    private IReadOnlyCollection<string> _hiddenCallSpellings = Array.Empty<string>();
+
     private IReadOnlyCollection<string> _receiverCallees = Array.Empty<string>();
 
     /// <summary>
@@ -1298,6 +1326,12 @@ internal sealed class ModuleAnalysis
     /// </summary>
     internal bool NamesAFunction(QualifiedIdentifierExpr target) =>
         target is not null && _callSpellings.Contains(string.Join(".", target.Parts));
+
+    /// <summary>Whether only another module's private function answers this
+    /// spelling: the call names it, and is refused as private (TRULIC2176),
+    /// not as a name with no function.</summary>
+    internal bool NamesOnlyAPrivateFunction(QualifiedIdentifierExpr target) =>
+        target is not null && _hiddenCallSpellings.Contains(string.Join(".", target.Parts));
 
     /// <summary>
     /// The parameters of the function a MEMBER-ACCESS call target names, with
@@ -1374,10 +1408,12 @@ internal sealed class ModuleAnalysis
     private static (Dictionary<string, IReadOnlyList<ParamDecl?>> Slots,
                     Dictionary<string, IReadOnlyList<ParamDecl?>> DeclaredSlots,
                     Dictionary<string, IReadOnlyList<string>> Capabilities,
-                    HashSet<string> Spellings)
+                    HashSet<string> Spellings,
+                    HashSet<string> HiddenSpellings)
         BuildCallSignatures(ModuleDecl module, Dictionary<string, ModuleDecl> byName)
     {
         var spellings = new HashSet<string>(StringComparer.Ordinal);
+        var hidden = new HashSet<string>(StringComparer.Ordinal);
         var slots = new Dictionary<string, IReadOnlyList<ParamDecl?>>(StringComparer.Ordinal);
         var poisoned = new HashSet<string>(StringComparer.Ordinal);
         // Every slot as declared, drifted names kept (#1208).
@@ -1475,18 +1511,25 @@ internal sealed class ModuleAnalysis
             {
                 continue;
             }
-            var selected = import.TypeList.Count > 0
-                ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
-                : null;
             foreach (var fn in source.Declarations.OfType<FunctionDecl>())
             {
-                if (selected is not null && !selected.Contains(fn.Name))
+                // Another module's private function lends no spelling and no
+                // slot; its spellings are kept apart, so a call that names
+                // only it is found and refused (TRULIC2176).
+                if (ImportBindings.Hides(import, fn))
+                {
+                    hidden.Add(fn.Name);
+                    foreach (var qualifier in ImportBindings.QualifiersOf(import))
+                        hidden.Add(qualifier + "." + fn.Name);
+                }
+                if (!ImportBindings.Brings(import, fn))
                     continue;
                 Offer(fn.Name, fn, source);
                 foreach (var qualifier in ImportBindings.QualifiersOf(import))
                     Offer(qualifier + "." + fn.Name, fn, source);
             }
         }
+        hidden.ExceptWith(spellings);
 
         // NOTHING is poisoned here for sharing a spelling with a constructor
         // form. What makes that safe is the VISIBILITY DISCIPLINE this index
@@ -1530,7 +1573,7 @@ internal sealed class ModuleAnalysis
             capabilities.Remove(key);
         foreach (var key in poisonedCapabilities)
             capabilities.Remove(key);
-        return (slots, declaredSlots, capabilities, spellings);
+        return (slots, declaredSlots, capabilities, spellings, hidden);
     }
 
     /// <summary>Whether two offers of one spelling declare the same slots. A
@@ -1586,12 +1629,9 @@ internal sealed class ModuleAnalysis
                 continue;
             }
             var sourceEmits = IntentInferrer.InferEmits(source, allModules, byName);
-            var selected = import.TypeList.Count > 0
-                ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
-                : null;
             foreach (var fn in source.Declarations.OfType<FunctionDecl>())
             {
-                if (selected is not null && !selected.Contains(fn.Name))
+                if (!ImportBindings.Brings(import, fn))
                     continue;
                 if (!sourceEmits.ContainsKey(fn.Name))
                     continue;
@@ -1704,19 +1744,14 @@ internal sealed class ModuleAnalysis
             {
                 continue;
             }
-            // A selective import list is a visibility filter for FUNCTIONS
-            // exactly as for types (`SymbolTable.ImportFrom` partitions the
-            // list; `UfcsRewriter` applies the same filter). A function the
-            // list does not name is not visible under ANY spelling, so it must
-            // neither answer for a call nor poison a spelling a visible
-            // function (the consumer's own, say) legitimately claims — hidden
-            // poison would silently un-type a LOCAL call.
-            var selected = import.TypeList.Count > 0
-                ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
-                : null;
+            // A function the import does not bring in, one its list leaves
+            // out or another module's private one, is not visible under ANY
+            // spelling, so it must neither answer for a call nor poison a
+            // spelling a visible function legitimately claims: hidden poison
+            // would silently un-type the visible function's call.
             foreach (var fn in source.Declarations.OfType<FunctionDecl>())
             {
-                if (selected is not null && !selected.Contains(fn.Name))
+                if (!ImportBindings.Brings(import, fn))
                     continue;
                 Offer(fn.Name, fn, source);
                 // The qualified spellings come from the ONE owner, so this map
@@ -1935,12 +1970,12 @@ internal sealed class ModuleAnalysis
     {
         if (parts.Length != 2)
             return null;
-        return VariantDomains.BuildIndex([_module])
+        return VariantDomains.BuildIndex([_module], _module)
             .DomainOf(parts[0])?
             .Variant(parts[1]);
     }
 
-    private readonly Dictionary<AstNode, BoundType> _foldSlots = new(RejectionSites.ReferenceComparer<AstNode>.Instance);
+    private readonly ConcurrentDictionary<AstNode, BoundType> _foldSlots = new(RejectionSites.ReferenceComparer<AstNode>.Instance);
 
     /// <summary>
     /// Records the slot a <c>fold</c> accumulates at because the slot owner
@@ -1955,18 +1990,18 @@ internal sealed class ModuleAnalysis
     /// the fold accumulates at its seed's own type.</summary>
     internal BoundType? FoldSlotOf(AstNode fold) => _foldSlots.TryGetValue(fold, out var slot) ? slot : null;
 
-    private readonly HashSet<AstNode> _foldStepItems = new(RejectionSites.ReferenceComparer<AstNode>.Instance);
+    private readonly ConcurrentDictionary<AstNode, byte> _foldStepItems = new(RejectionSites.ReferenceComparer<AstNode>.Instance);
 
     /// <summary>
     /// Records an item a fold's step adds to its accumulator where the slot
     /// owner judges it at the slot's element (<c>NumericNarrowingAnalyzer</c>),
     /// so the call owner does not judge it again (#1241).
     /// </summary>
-    internal void PublishFoldStepItem(AstNode item) => _foldStepItems.Add(item);
+    internal void PublishFoldStepItem(AstNode item) => _foldStepItems[item] = 0;
 
     /// <summary>Whether <see cref="PublishFoldStepItem"/> recorded
     /// <paramref name="item"/>.</summary>
-    internal bool IsFoldStepItem(AstNode item) => _foldStepItems.Contains(item);
+    internal bool IsFoldStepItem(AstNode item) => _foldStepItems.ContainsKey(item);
 
     /// <summary>
     /// The type parameters of the generic union that <paramref name="union"/>
@@ -2156,7 +2191,8 @@ internal sealed class ModuleAnalysis
     /// </summary>
     internal ModuleDecl? ForeignCheckOwner(AstNode node)
     {
-        if (_foreignCheckNodes is null)
+        var map = Volatile.Read(ref _foreignCheckNodes);
+        if (map is null)
         {
             var nodes = new Dictionary<AstNode, ModuleDecl>(NodeIdentity.Instance);
             void Collect(AstNode at, ModuleDecl owner)
@@ -2184,9 +2220,9 @@ internal sealed class ModuleAnalysis
                         Collect(check.Condition, module);
                 }
             }
-            _foreignCheckNodes = nodes;
+            map = Interlocked.CompareExchange(ref _foreignCheckNodes, nodes, null) ?? nodes;
         }
-        return _foreignCheckNodes.TryGetValue(node, out var found) ? found : null;
+        return map.TryGetValue(node, out var found) ? found : null;
     }
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<ModuleDecl, ModuleAnalysis> _foreignAnalyses =
@@ -2287,8 +2323,12 @@ internal sealed class ModuleAnalysis
     internal (VariantDomain Owner, string Kind)? RerootedKind(RejectionHandling handling, AstNode pattern) =>
         RejectionSites.RerootedKind(handling, pattern, _moduleLookup);
 
-    internal VariantDomains.InjectionScope VariantInjectionScope() =>
-        _variantInjectionScope ??= VariantDomains.InjectionScope.Build([.. _moduleLookup.Values]);
+    internal VariantDomains.InjectionScope VariantInjectionScope()
+    {
+        if (Volatile.Read(ref _variantInjectionScope) is { } cached) return cached;
+        var built = VariantDomains.InjectionScope.Build([.. _moduleLookup.Values]);
+        return Interlocked.CompareExchange(ref _variantInjectionScope, built, null) ?? built;
+    }
 
     private VariantDomains.InjectionScope? _variantInjectionScope;
 
@@ -2442,21 +2482,129 @@ internal sealed class ModuleAnalysis
     /// prefix, in this module's own scope. Null for an unqualified pattern
     /// and for a spelling that binds nothing here.
     /// </summary>
-    public BoundType? BindPatternQualifier(AstNode pattern)
+    public BoundType? BindPatternQualifier(AstNode pattern) =>
+        Binding.ExpressionTypes.PatternUnionOwner(pattern, this) is not { } owner
+            ? null
+            : BindQualifier(Binding.ExpressionTypes.PatternOwnerPrefix(pattern, this), TypeRef.Simple(owner, pattern.Location));
+
+    /// <summary>The type an owner segment names, bound in the module its
+    /// prefix binds or, with no prefix, here. Null when it binds nothing.</summary>
+    private BoundType? BindQualifier(string? prefix, TypeRef owner)
     {
-        if (Binding.ExpressionTypes.PatternUnionOwner(pattern) is not { } owner)
-            return null;
         var scope = _module;
-        if (Binding.ExpressionTypes.PatternOwnerPrefix(pattern) is { } prefix)
+        if (prefix is not null)
         {
             _importBindings ??= ImportBindings.For(_module, _moduleLookup);
-            if (_importBindings.Bind(prefix, owner) is not { } declaring
+            if (_importBindings.Bind(prefix, owner.Name) is not { } declaring
                 || !_moduleLookup.TryGetValue(declaring, out scope))
             {
                 return null;
             }
         }
-        return BindType(TypeRef.Simple(owner, pattern.Location), scope, _module);
+        return BindType(owner, scope, _module);
+    }
+
+    /// <summary>
+    /// Whether a dotted case spelling whose owner segment is written
+    /// <c>Variants</c> names a case as written: that segment, bound as
+    /// <see cref="BindPatternQualifier"/> binds an owner, is a type that
+    /// declares the last segment (<c>L.Variants.Full</c> over a library's
+    /// <c>type Variants: Status</c>). Then <c>Variants</c> is the type's own
+    /// name, not the host's holder of a union's cases.
+    /// </summary>
+    public bool NamesCaseAsWritten(IReadOnlyList<string> parts) =>
+        parts.Count >= 2
+        && string.Equals(parts[^2], "Variants", StringComparison.Ordinal)
+        && BindQualifier(parts.Count > 2 ? string.Join(".", parts.Take(parts.Count - 2)) : null, TypeRef.Simple(parts[^2]))
+            is { } owner
+        && VariantDomainOf(owner, VariantInjectionScope())?.Declares(parts[^1]) == true;
+
+    /// <summary>
+    /// Whether the owner segment of a dotted case spelling is followed by the
+    /// <c>Variants</c> holder of its union: the segment before the case is
+    /// written <c>Variants</c>, and the path names no case as written
+    /// (<see cref="NamesCaseAsWritten"/>). Where only the written
+    /// <c>Variants</c> binds a type with cases and nothing before it binds a
+    /// type, the path is read as written too, the case unknown
+    /// (<c>L.Variants.Nope</c> over a library's <c>type Variants: Fault</c>).
+    /// The owner before it is no enum that declares the case: an enum holds no
+    /// <c>Variants</c> (§3.5.2).
+    /// </summary>
+    public bool ReadsTheHolder(IReadOnlyList<string> parts) =>
+        parts.Count >= 2
+        && string.Equals(parts[^2], "Variants", StringComparison.Ordinal)
+        && !NamesCaseAsWritten(parts)
+        && !(BindQualifier(parts.Count > 2 ? string.Join(".", parts.Take(parts.Count - 2)) : null, TypeRef.Simple(parts[^2]))
+                 is { } written
+             && VariantDomainOf(written, VariantInjectionScope()) is not null
+             && (parts.Count < 3
+                 || BindQualifier(parts.Count > 3 ? string.Join(".", parts.Take(parts.Count - 3)) : null, TypeRef.Simple(parts[^3]))
+                     is null))
+        && (parts.Count < 3
+            || HolderOwner(parts, parts.Count - 2, subject: null) is not { IsEnum: true } owner
+            || !owner.Declares(parts[^1]));
+
+    /// <summary>
+    /// The remedy where a case's module prefix is spelled like the union its
+    /// position takes (<c>L.Variants.Full</c> over a local <c>union L</c>,
+    /// under <c>import Gq.Lib as L</c>): the prefix names the module, so the
+    /// path reads that module's type. Null where the prefix is no module
+    /// qualifier, or is spelled otherwise.
+    /// </summary>
+    internal string? ModuleAliasRemedy(AstNode spelled, string unionName, string variant)
+    {
+        if (Binding.ExpressionTypes.PatternOwnerPrefix(spelled, this) is not { } prefix
+            || !string.Equals(prefix, unionName, StringComparison.Ordinal)
+            || Binding.ExpressionTypes.PatternUnionOwner(spelled, this) is not { } owner)
+            return null;
+        _importBindings ??= ImportBindings.For(_module, _moduleLookup);
+        return _importBindings.ModuleOf(prefix) is { } module
+            ? $"'{prefix}.{owner}' names '{module}.{owner}' through the module alias '{prefix}'; "
+              + $"write '{unionName}.{variant}' or '{variant}'"
+            : null;
+    }
+
+    /// <summary>
+    /// Where a dotted spelling reads an enum member through a <c>Variants</c>
+    /// holder: the first <c>Owner.Variants.Member</c> in it whose owner is an
+    /// enum declaring the member (<c>Color.Variants.Red</c>, also followed by
+    /// a member such as <c>.Text</c>, under a module prefix, or through an
+    /// alias of the enum). An enum holds no <c>Variants</c> (§3.5.2). Where
+    /// the owner binds nothing here and has no prefix, the enum is the
+    /// <paramref name="subject"/> a pattern matches, when its name agrees, as
+    /// <see cref="PatternQualifierNames"/> reads such an owner. Null where the
+    /// spelling names a case as written (<see cref="NamesCaseAsWritten"/>) or
+    /// the enum lacks the member, which the case rules judge.
+    /// </summary>
+    internal EnumHolder? EnumReadThroughAHolder(IReadOnlyList<string> parts, BoundType? subject = null)
+    {
+        for (var index = 1; index + 1 < parts.Count; index++)
+        {
+            if (!string.Equals(parts[index], "Variants", StringComparison.Ordinal)
+                || NamesCaseAsWritten([.. parts.Take(index + 2)]))
+                continue;
+            if (HolderOwner(parts, index, subject) is { IsEnum: true } domain && domain.Declares(parts[index + 1]))
+                return new EnumHolder(domain, index, domain.Declares("Variants"));
+        }
+        return null;
+    }
+
+    /// <summary>The domain of the owner segment before the holder at
+    /// <paramref name="holder"/>, bound as <see cref="BindPatternQualifier"/>
+    /// binds an owner; an owner with no prefix that binds nothing here is the
+    /// <paramref name="subject"/>'s when the names agree.</summary>
+    private VariantDomain? HolderOwner(IReadOnlyList<string> parts, int holder, BoundType? subject)
+    {
+        var owner = parts[holder - 1];
+        var prefix = holder > 1 ? string.Join(".", parts.Take(holder - 1)) : null;
+        if (BindQualifier(prefix, TypeRef.Simple(owner)) is { } bound)
+            return VariantDomainOf(bound, VariantInjectionScope());
+        return prefix is null && subject is not null
+               && VariantDomainOf(subject, VariantInjectionScope()) is { } domain
+               && (string.Equals(domain.Name, owner, StringComparison.Ordinal)
+                   || string.Equals(subject.Type.Name, owner, StringComparison.Ordinal))
+            ? domain
+            : null;
     }
 
     /// <summary>
@@ -2477,9 +2625,9 @@ internal sealed class ModuleAnalysis
     {
         if (BindPatternQualifier(pattern) is not { } qualifier)
         {
-            return Binding.ExpressionTypes.PatternOwnerPrefix(pattern) is null
+            return Binding.ExpressionTypes.PatternOwnerPrefix(pattern, this) is null
                    && string.Equals(
-                       Binding.ExpressionTypes.PatternUnionOwner(pattern), unionName, StringComparison.Ordinal);
+                       Binding.ExpressionTypes.PatternUnionOwner(pattern, this), unionName, StringComparison.Ordinal);
         }
         // An alias names its own rejections (#751): `WireId.OutOfRange` is
         // qualified by the alias itself, not by the type it wraps.
@@ -2518,9 +2666,9 @@ internal sealed class ModuleAnalysis
         if (PatternQualifierNames(pattern, unionName, declaringModule))
             return true;
         if (declaringModule is null
-            || Binding.ExpressionTypes.PatternOwnerPrefix(pattern) is not { } prefix
+            || Binding.ExpressionTypes.PatternOwnerPrefix(pattern, this) is not { } prefix
             || !string.Equals(
-                Binding.ExpressionTypes.PatternUnionOwner(pattern), unionName, StringComparison.Ordinal))
+                Binding.ExpressionTypes.PatternUnionOwner(pattern, this), unionName, StringComparison.Ordinal))
             return false;
         if (string.Equals(prefix, _module.Name, StringComparison.Ordinal))
             return string.Equals(declaringModule, _module.Name, StringComparison.Ordinal);
@@ -2737,29 +2885,27 @@ internal sealed class ModuleAnalysis
     /// </summary>
     private Dictionary<(string Type, string Field), TypeRef> FieldTypesByIdentity()
     {
+        if (Volatile.Read(ref _fieldTypesByIdentity) is { } built)
+            return built;
+        var index = new Dictionary<(string Type, string Field), TypeRef>();
+        foreach (var module in VisibleModules.Concat(BuiltOver))
         {
-            if (_fieldTypesByIdentity is { } built)
-                return built;
-            var index = new Dictionary<(string Type, string Field), TypeRef>();
-            foreach (var module in VisibleModules.Concat(BuiltOver))
+            foreach (var declaration in module.Declarations)
             {
-                foreach (var declaration in module.Declarations)
+                var (name, fields) = declaration switch
                 {
-                    var (name, fields) = declaration switch
-                    {
-                        ShapeDecl shape => (shape.Name, shape.Fields),
-                        EntityDecl entity => (entity.Name, entity.Fields),
-                        _ => ((string?)null, (IReadOnlyList<FieldDecl>?)null),
-                    };
-                    if (name is null || fields is null)
-                        continue;
-                    foreach (var member in fields)
-                        if (!index.ContainsKey((QualifiedTypeName(module.Name, name), member.Name)))
-                            index[(QualifiedTypeName(module.Name, name), member.Name)] = member.Type;
-                }
+                    ShapeDecl shape => (shape.Name, shape.Fields),
+                    EntityDecl entity => (entity.Name, entity.Fields),
+                    _ => ((string?)null, (IReadOnlyList<FieldDecl>?)null),
+                };
+                if (name is null || fields is null)
+                    continue;
+                foreach (var member in fields)
+                    if (!index.ContainsKey((QualifiedTypeName(module.Name, name), member.Name)))
+                        index[(QualifiedTypeName(module.Name, name), member.Name)] = member.Type;
             }
-            return _fieldTypesByIdentity = index;
         }
+        return Interlocked.CompareExchange(ref _fieldTypesByIdentity, index, null) ?? index;
     }
 
     private string? FieldOwnerKey(string name)
@@ -2771,7 +2917,7 @@ internal sealed class ModuleAnalysis
     }
 
     private Dictionary<(string Type, string Field), TypeRef>? _fieldTypesByIdentity;
-    private readonly Dictionary<(TypeRef Type, bool ThroughAliases), string?> _typeNamesHere = new();
+    private readonly ConcurrentDictionary<(TypeRef Type, bool ThroughAliases), string?> _typeNamesHere = new();
 
     private static string QualifiedTypeName(string module, string name) => $"{module}.{name}";
 
@@ -2876,7 +3022,7 @@ internal sealed class ModuleAnalysis
         && scope.Imports.Where(i => i.TypeList.Count == 0 || i.TypeList.Contains(name))
             .Where(i => _moduleLookup.ContainsKey(i.ModulePath))
             .SelectMany(i => _moduleLookup[i.ModulePath].Declarations.OfType<TypeAliasDecl>())
-            .Where(a => a.Name == name && (!accessibleOnly || (VisibilityRules.Of(a)?.IsImportable() ?? true)))
+            .Where(a => a.Name == name && (!accessibleOnly || VisibilityRules.IsImportable(a)))
             .Select(a => a.BaseType.Name).Distinct(StringComparer.Ordinal).Skip(1).Any();
 
     /// <summary>
@@ -3567,7 +3713,7 @@ internal sealed class ModuleAnalysis
                         break;
                 }
         var byName = modules.ToDictionary(module => module.Name, StringComparer.Ordinal);
-        foreach (var domain in VariantDomains.BuildIndex(modules).Domains)
+        foreach (var domain in VariantDomains.BuildIndex(modules, owner: null).Domains)
             if (domain.DeclaringModule is { } owner && byName.TryGetValue(owner, out var scope))
             {
                 foreach (var variant in domain.EffectiveVariants)
@@ -3669,7 +3815,7 @@ internal sealed class ModuleAnalysis
         return false;
     }
 
-    private readonly Dictionary<string, BoundType?> _typesByName = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, BoundType?> _typesByName = new(StringComparer.Ordinal);
 
     /// <summary>
     /// The type a name read here binds to (Codex round 3 on #1286): the type
@@ -3739,3 +3885,9 @@ internal sealed class ModuleAnalysis
         return result;
     }
 }
+
+/// <summary>An enum member read through a <c>Variants</c> holder
+/// (<see cref="ModuleAnalysis.EnumReadThroughAHolder"/>): the enum, the index
+/// of the <c>Variants</c> segment, and whether the enum declares a member
+/// named <c>Variants</c>, so that the segment is that member, a value.</summary>
+internal readonly record struct EnumHolder(VariantDomain Enum, int Holder, bool MemberNamedVariants);

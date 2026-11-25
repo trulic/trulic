@@ -73,7 +73,7 @@ public sealed class CallGraph
     public IReadOnlyDictionary<string, string> ExternJustifications { get; }
 
     private readonly HashSet<string> _externNodes;
-    private readonly Dictionary<string, List<string>> _byShortName;
+    private readonly Dictionary<string, List<FunctionOwner>> _byShortName;
     private readonly Dictionary<string, ModuleImports> _importsByModule;
 
     private CallGraph(
@@ -84,7 +84,7 @@ public sealed class CallGraph
         Dictionary<string, string> modules,
         HashSet<string> externNodes,
         Dictionary<string, string> externJustifications,
-        Dictionary<string, List<string>> byShortName,
+        Dictionary<string, List<FunctionOwner>> byShortName,
         Dictionary<string, ModuleImports> importsByModule)
     {
         Edges = edges;
@@ -103,48 +103,34 @@ public sealed class CallGraph
         Dictionary<string, List<Claimant>> Aliases,
         Dictionary<string, string> TypeQualifiers);
 
+    /// <summary>A function node's declaring module and declaration.</summary>
+    private readonly record struct FunctionOwner(string Module, FunctionDecl Function);
+
     /// <summary>
-    /// One import a written prefix can name: the module it names, and the names
-    /// that import ADMITS — empty for an unfiltered import, which admits all.
+    /// One import a written prefix can name: the module it names, and the
+    /// imports of it the module writes.
     /// <para>
-    /// The admitted set travels with the module because a prefix may be claimed
-    /// by several imports, and a selective list is what separates them. Asking
-    /// only which module DECLARES a name answers for an import that does not
-    /// bring it in.
+    /// The imports travel with the module because a prefix may be claimed by
+    /// several imports, and what each brings in
+    /// (<see cref="ImportBindings.Brings"/>: its list, less another module's
+    /// private functions) is what separates them. Asking only which module
+    /// DECLARES a name answers for an import that does not bring it in.
     /// </para>
     /// </summary>
-    private readonly record struct Claimant(
-        string Module, bool AdmitsEverything, IReadOnlyList<string> Admitted)
+    private readonly record struct Claimant(string Module, IReadOnlyList<ImportDecl> Imports)
     {
-        public bool Offers(string name) =>
-            AdmitsEverything || Admitted.Contains(name, StringComparer.Ordinal);
-
         /// <summary>
-        /// One module imported twice admits the UNION of the two lists, and an
-        /// unfiltered import admits everything — which is what
-        /// <c>SymbolTable.ImportFrom</c> arrives at by registering each import
-        /// separately. Keeping only the first list dropped names the second one
-        /// brought in.
-        /// <para>
-        /// No clean program reaches the unfiltered branch: pairing an unfiltered
-        /// import with a selective one re-binds a bare name the selective import
-        /// already bound, which is TRULIC2003. It stays because it takes the
-        /// over-approximate side and matches what <c>ImportFrom</c> would do.
-        /// </para>
+        /// Whether one of the imports brings <paramref name="function"/> in.
+        /// One module imported twice brings in what either import does, which
+        /// is what <c>SymbolTable.ImportFrom</c> arrives at by registering each
+        /// import separately.
         /// </summary>
-        public Claimant Merge(ImportDecl import) =>
-            import.TypeList.Count == 0
-                ? this with { AdmitsEverything = true }
-                : this with
-                {
-                    Admitted = Admitted
-                        .Concat(import.TypeList)
-                        .Distinct(StringComparer.Ordinal)
-                        .ToList(),
-                };
+        public bool Brings(FunctionDecl function) =>
+            Imports.Any(import => ImportBindings.Brings(import, function));
 
-        public static Claimant Of(ImportDecl import) =>
-            new(import.ModulePath, import.TypeList.Count == 0, import.TypeList);
+        public Claimant Merge(ImportDecl import) => this with { Imports = [.. Imports, import] };
+
+        public static Claimant Of(ImportDecl import) => new(import.ModulePath, [import]);
     }
 
     /// <summary>Whether the given FQN is an <c>extern</c> declaration node.</summary>
@@ -194,7 +180,7 @@ public sealed class CallGraph
         // pure/contextual) is still a sink (it contributes no edges) but must
         // not seed extern taint, so callers of one classify as out-of-module
         // rather than being mislabelled as crossing the extern boundary.
-        var byShortName = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        var byShortName = new Dictionary<string, List<FunctionOwner>>(StringComparer.Ordinal);
         // Constrained types (aliases / shapes / entities with `check` clauses)
         // get a synthetic "check node": constructing the type re-runs its
         // checks, so a check that (transitively) constructs the type is a real
@@ -223,7 +209,7 @@ public sealed class CallGraph
                     owners = [];
                     byShortName[func.Name] = owners;
                 }
-                owners.Add(module.Name);
+                owners.Add(new FunctionOwner(module.Name, func));
             }
 
             foreach (var decl in module.Declarations)
@@ -353,7 +339,7 @@ public sealed class CallGraph
         string callerModule,
         HashSet<string> importedModules,
         Dictionary<string, List<Claimant>> importAliases,
-        Dictionary<string, List<string>> byShortName,
+        Dictionary<string, List<FunctionOwner>> byShortName,
         Dictionary<string, HashSet<string>> graph,
         Dictionary<string, HashSet<string>> bodyGraph)
     {
@@ -524,7 +510,7 @@ public sealed class CallGraph
         string callerModule,
         HashSet<string> importedModules,
         Dictionary<string, List<Claimant>> importAliases,
-        Dictionary<string, List<string>> byShortName,
+        Dictionary<string, List<FunctionOwner>> byShortName,
         Dictionary<string, HashSet<string>> graph,
         Dictionary<string, HashSet<string>>? alsoInto)
     {
@@ -551,7 +537,7 @@ public sealed class CallGraph
         string callerModule,
         HashSet<string> importedModules,
         Dictionary<string, List<Claimant>> importAliases,
-        Dictionary<string, List<string>> byShortName)
+        Dictionary<string, List<FunctionOwner>> byShortName)
     {
         if (qualifier is not null)
         {
@@ -567,8 +553,9 @@ public sealed class CallGraph
                 // the question two ways is what let a merged list go unnoticed.
                 byShortName.TryGetValue(shortName, out var declaring);
                 foreach (var candidate in claimed)
-                    if (candidate.Offers(shortName)
-                        && declaring is not null && declaring.Contains(candidate.Module))
+                    if (declaring?.FirstOrDefault(owner => string.Equals(owner.Module, candidate.Module, StringComparison.Ordinal))
+                            is { Function: { } function }
+                        && candidate.Brings(function))
                     {
                         return candidate.Module + "." + shortName;
                     }
@@ -594,15 +581,20 @@ public sealed class CallGraph
         if (!byShortName.TryGetValue(shortName, out var owners) || owners.Count == 0)
             return null;
 
-        if (owners.Contains(callerModule))
+        if (owners.Any(owner => string.Equals(owner.Module, callerModule, StringComparison.Ordinal)))
             return callerModule + "." + shortName;
 
-        // First-wins across imports. Safe in well-formed code because
-        // SymbolTable.ImportFrom rejects short-name conflicts upstream with
-        // TRULIC2003 (DuplicateDeclaration).
+        // The one function an import brings in. First-wins is safe in
+        // well-formed code because SymbolTable.ImportFrom rejects short-name
+        // conflicts upstream with TRULIC2003 (DuplicateDeclaration); another
+        // module's private function is no candidate, so it never takes the
+        // name a public one answers. An import's full path is one of its
+        // qualifiers, so its claimant is found under that key.
         foreach (var owner in owners)
-            if (importedModules.Contains(owner))
-                return owner + "." + shortName;
+            if (importAliases.TryGetValue(owner.Module, out var claimed)
+                && claimed.Any(candidate => string.Equals(candidate.Module, owner.Module, StringComparison.Ordinal)
+                    && candidate.Brings(owner.Function)))
+                return owner.Module + "." + shortName;
 
         return null;
     }
