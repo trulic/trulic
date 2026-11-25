@@ -191,9 +191,11 @@ form"). A decision on whether the two should follow one rule is prepared.
 
 The segments after the head are a type, a variant, or a member, each resolved by
 its own rules; a head that resolves to nothing at all is `TRULIC2002`. A
-segment after a type with cases (a union, an enum or an error, or an alias of
-one) that is none of its cases, nested types, functions or examples names
-nothing: `Color.Nope.Red` is `TRULIC2157`
+segment after a declared type names something only where it is one of the
+type's cases, nested types, functions or examples, or a rejection the type's
+alias or record checks declare (`Code.Low`, read further as a case is). Any
+other segment names nothing, whatever follows it: `Color.Nope.Red`,
+`Point.Nope.Text` and `Point.Text`, over `shape Point`, are `TRULIC2157`
 (§3.15.2), in a value and in a pattern alike. A segment after a case reads a
 member of the case's value, and one the value does not declare is `TRULIC2123`
 at that segment, in a pattern too: `Color.Red.Nope =>` and

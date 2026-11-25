@@ -92,11 +92,19 @@ internal static class MemberSurfaceAnalyzer
     }
 
     /// <summary>Whether a refusal in <paramref name="reported"/> stands at
-    /// <paramref name="at"/> or anywhere on <paramref name="node"/>.</summary>
+    /// <paramref name="at"/> or on another segment of the dotted path the
+    /// site refuses (the site itself, or a call's target): never in a receiver
+    /// or an argument, whose refusal is another mistake.</summary>
     private static bool StandsOn(ISet<SourceLocation> reported, AstNode node, SourceLocation at) =>
         reported.Contains(at)
-        || node.End is { } end && reported.Any(place =>
-            (place.Line, place.Column).CompareTo((node.Location.Line, node.Location.Column)) >= 0
+        || node switch
+        {
+            QualifiedIdentifierExpr path => path,
+            CallExpr { Target: QualifiedIdentifierExpr target } => target,
+            _ => null,
+        } is { End: { } end } refused
+        && reported.Any(place =>
+            (place.Line, place.Column).CompareTo((refused.Location.Line, refused.Location.Column)) >= 0
             && (place.Line, place.Column).CompareTo((end.Line, end.Column)) < 0);
 
     /// <summary>The words for the receiver of the refused

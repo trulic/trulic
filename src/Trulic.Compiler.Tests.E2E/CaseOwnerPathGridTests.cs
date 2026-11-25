@@ -563,6 +563,158 @@ public class CaseOwnerPathGridTests
         Assert.Equal("refused " + expected, Outcome(app));
     }
 
+    private const string NonCaseDeclarations = """
+        /// A point.
+        shape Point {
+          X: Integer
+        }
+
+        /// A holder.
+        entity Holder {
+          Id: Integer
+          Count: Integer
+        }
+
+        /// A point under another name.
+        type LPoint: Point
+
+        /// A code.
+        type Code: Integer
+          check value > 0 rejects Low
+          verify "codes" {
+            (1) == 1
+            (0) rejects Low
+          }
+
+        /// A status.
+        union Status {
+          Full(N: String)
+          Empty
+        }
+
+        /// A color.
+        enum Color {
+          Red
+          Blue
+        }
+
+        /// Wraps a number.
+        pure Wrap(n: Integer): Point
+          verify "wraps" {
+            (1) == Point { X: 1 }
+          }
+        {
+          return Point { X: n };
+        }
+
+        /// Echoes a number.
+        pure Echo(n: Integer): Integer
+          verify "echoes" {
+            (1) == 1
+          }
+        {
+          return n;
+        }
+        """;
+
+    /// <summary>The owners with no cases: a shape, an entity, an alias of a
+    /// shape, an alias of a scalar whose check declares a rejection, and a
+    /// shape under a module qualifier.</summary>
+    internal static readonly string[] NonCaseOwners = ["shape", "entity", "shapeAlias", "scalarAlias", "moduleShape"];
+
+    internal static readonly string[] NonCaseShapes = ["nopeText", "text", "nopeCount", "rejectionText", "rejectionNopeText"];
+    internal static readonly string[] NonCasePositions = ["let", "return", "arm", "tableRow"];
+
+    public static IEnumerable<object[]> NonCaseCells() =>
+        from owner in NonCaseOwners
+        from shape in NonCaseShapes
+        from position in NonCasePositions
+        where owner == "scalarAlias" || !shape.StartsWith("rejection", StringComparison.Ordinal)
+        select new object[] { owner, shape, position };
+
+    /// <summary>5 owners, 3 shapes and 4 positions, plus the 2 rejection
+    /// shapes the scalar alias alone declares in the 4 positions.</summary>
+    [Fact]
+    public void TheNonCaseGrid_HasEveryCell() => Assert.Equal(5 * 3 * 4 + 2 * 4, NonCaseCells().Count());
+
+    /// <summary>
+    /// After a type with no cases, a segment names something only where it is
+    /// a nested type, a function, an example, or a rejection the type's alias
+    /// or record checks declare ("Qualified names"). Any other segment names
+    /// nothing, TRULIC2157, whatever follows it: <c>Point.Nope.Text</c> and
+    /// <c>Point.Text</c> as a value, and <c>Holder.Nope.Count =&gt;</c> over a
+    /// union subject. Each failed in the host at 55c40e1ea (and at base).
+    /// <c>Code.Low.Text</c> runs as a value and is a value, TRULIC2131, as a
+    /// pattern; a member read after the rejection that its value lacks is
+    /// TRULIC2123 there, as after a case.
+    /// </summary>
+    [Theory, MemberData(nameof(NonCaseCells))]
+    public void ANonCaseOwnerPath_HasItsOutcome(string owner, string shape, string position)
+    {
+        var o = owner switch
+        {
+            "shape" => "Point",
+            "entity" => "Holder",
+            "shapeAlias" => "LPoint",
+            "scalarAlias" => "Code",
+            _ => "L.Point",
+        };
+        var path = shape switch
+        {
+            "nopeText" => $"{o}.Nope.Text",
+            "text" => $"{o}.Text",
+            "nopeCount" => $"{o}.Nope.Count",
+            "rejectionText" => $"{o}.Low.Text",
+            _ => $"{o}.Low.Nope.Text",
+        };
+        var host = position switch
+        {
+            "let" => $"pure Host(s: String): String\n  verify \"answers\" {{\n    (\"a\") == \"a\"\n  }}\n{{\n  let v = {path};\n  return s;\n}}",
+            "return" => $"pure Host(s: String): String\n  verify \"answers\" {{\n    (\"a\") == \"Low\"\n  }}\n{{\n  return {path};\n}}",
+            "arm" => $"pure Host(c: Status): String\n  verify \"answers\" {{\n    (Status.Empty) == \"a\"\n  }}\n{{\n  return match c {{\n    {path} => \"-\"\n    _ => \"a\"\n  }};\n}}",
+            _ => $"pure Host(c: Status): String\n  verify \"answers\" {{\n    (Status.Empty) == \"a\"\n  }}\n{{\n  return table (c) {{\n    ({path}) => \"-\"\n    (_) => \"a\"\n  }};\n}}",
+        };
+        string[] sources = owner == "moduleShape"
+            ? [$"module Gq.Lib\n\n{NonCaseDeclarations}\n", $"module Gq.App\n\nimport Gq.Lib as L {{ Status, Wrap, Echo }}\n\n/// The host.\n{host}\n"]
+            : [$"module Gq.App\n\n{NonCaseDeclarations}\n\n/// The host.\n{host}\n"];
+        var lines = sources[^1].Split('\n');
+        var line = Array.FindIndex(lines, l => l.Contains(path, StringComparison.Ordinal)) + 1;
+        var column = lines[line - 1].IndexOf(path, StringComparison.Ordinal) + 1;
+        var pattern = position is "arm" or "tableRow";
+        var can = position == "arm" ? "arm" : "row";
+        var expected = shape switch
+        {
+            "rejectionText" when !pattern => "run 5",
+            "rejectionText" => $"refused TRULIC2131@{line}:{column}: Pattern '{path}' is a value, not a variant of the "
+                + (position == "arm" ? "match subject 'c'" : "table input 'c'")
+                + ", whose type 'Status' has variants. A pattern over a value of type 'Status' is a variant of 'Status' or `_`; "
+                + "compare with a value in an `if` instead. ()",
+            "rejectionNopeText" => $"refused TRULIC2123@{line}:{column + o.Length + 5}: Member 'Nope' is not declared for this value ()",
+            "text" when pattern && owner == "scalarAlias" => $"refused TRULIC2100@{line}:{column}: Pattern 'Text' is not a variant of "
+                + $"'Code', the type the pattern names. The {can} can never match; check the spelling or name a variant of 'Code'. ()",
+            "text" when pattern => $"refused TRULIC2100@{line}:{column}: Pattern '{path}' is not a variant of 'Status': qualifier "
+                + $"'{o.Split('.')[^1]}' names a type with no variants. The {can} can never match; name a variant of 'Status'. ()",
+            _ => $"refused TRULIC2157@{line}:{column}: `{path}` names nothing here ()",
+        };
+        Assert.Equal(expected, Outcome(sources));
+    }
+
+    /// <summary>
+    /// A refused case member in a receiver or an argument is its own mistake:
+    /// the member read off the result, or the call on the receiver, keeps its
+    /// own refusal beside it. At 55c40e1ea the second was dropped.
+    /// </summary>
+    [Theory]
+    [InlineData("pure Host(s: String): Integer\n  verify \"answers\" {\n    (\"a\") == 1\n  }\n{\n  return Wrap(Color.Red.Nope).Bad;\n}",
+        "refused TRULIC2123@61:25: Member 'Nope' is not declared for this value () | "
+        + "TRULIC2123@61:31: Member 'Bad' is not declared for this value ()")]
+    [InlineData("pure Host(s: String): Integer\n  verify \"answers\" {\n    (\"a\") == 1\n  }\n{\n  return s.Echo(Color.Red.Nope);\n}",
+        "refused TRULIC2123@61:12: Member 'Echo' is not declared for this value () | "
+        + "TRULIC2123@61:27: Member 'Nope' is not declared for this value () | "
+        + "TRULIC2128@61:10: 'Echo' takes 1 argument, and this call passes 2. A receiver written before the name is the first argument. ()")]
+    public void ARefusedCaseMember_InAReceiverOrAnArgument_KeepsTheOtherRefusal(string host, string expected) =>
+        Assert.Equal(expected, Outcome($"module Gq.App\n\n{NonCaseDeclarations}\n\n/// The host.\n{host}\n"));
+
     private const string EnumAliasLibrary = """
         module Gq.Hue
 

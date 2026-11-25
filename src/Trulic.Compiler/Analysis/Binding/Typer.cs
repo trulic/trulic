@@ -5549,7 +5549,7 @@ internal sealed partial class Typer
     private (string? Message, int? Lacks)? CaseMemberRefusal(QualifiedIdentifierExpr path)
     {
         if (_typed.PathPrefixCaseOf(path.Location) is not { } binderCase)
-            return null;
+            return InlineRejectionMemberRefusal(path);
         var read = _analysis.CaseMembersOf(path.Parts, binderCase.Parts - 1, binderCase.Case.Owner);
         if (read.Lacks is { } lacks)
             return (null, lacks);
@@ -5563,6 +5563,27 @@ internal sealed partial class Typer
                 + $"for `{string.Join(".", path.Parts.Take(prefix.Parts))}`: nothing here pins it. "
                 + $"Write `{generic.Name}<{string.Join(", ", generic.Parameters.Select(_ => "…"))}>.{prefix.Case.Name}`, "
                 + "or use the value where a slot states its type", null);
+        return null;
+    }
+
+    /// <summary>The members read after an alias's or a record's inline
+    /// rejection (<c>Code.Low.Text</c>), judged over its owner's value as the
+    /// members after a case are: a member it lacks, or an intrinsic that does
+    /// not type before another member, refuses the value.</summary>
+    private (string? Message, int? Lacks)? InlineRejectionMemberRefusal(QualifiedIdentifierExpr path)
+    {
+        for (var index = 1; index + 1 < path.Parts.Count; index++)
+        {
+            if (_analysis.ConstructType(TypeRef.Simple(string.Join(".", path.Parts.Take(index)))) is not { } owner
+                || !_analysis.DeclaresInlineRejection(owner, path.Parts[index]))
+                continue;
+            var read = _analysis.CaseMembersOf(path.Parts, index, owner);
+            if (read.Lacks is { } lacks)
+                return (null, lacks);
+            if (read.Untyped is { } untyped && untyped + 1 < path.Parts.Count)
+                return ($"the type of `{string.Join(".", path.Parts.Take(untyped + 1))}` cannot be inferred here", null);
+            return null;
+        }
         return null;
     }
 
@@ -5642,15 +5663,20 @@ internal sealed partial class Typer
             return new Symbol.BuiltIn(string.Join(".", parts));
         if (Capabilities.Resolve(string.Join(".", parts)) is { } capability)
             return new Symbol.Capability(capability);
-        // A segment after a type with cases (a union, an enum or an error, or
-        // an alias of one) is one of its cases, nested types, functions or
-        // examples, which a branch above reads; any other names nothing
-        // (`Color.Nope.Red`), as a value and as a pattern. Another type's
-        // segment may name its inline rejection (`Code.Low`).
-        if (parts.Count >= 2
-            && !(_analysis.ConstructType(TypeRef.Simple(prefix)) is { } segmentOwner
-                 && _analysis.VariantDomainOf(segmentOwner, InjectionScope) is { IsAliasRejection: false })
-            && ResolvePath([.. parts.Take(parts.Count - 1)], env, site) is not null)
+        // A segment after a declared type names something only where it is
+        // one of the type's cases, nested types, functions or examples, which
+        // a branch above reads, or a rejection its alias or record checks
+        // declare (`Code.Low`); any other names nothing (`Color.Nope.Red`,
+        // `Point.Nope`), as a value and as a pattern, whatever follows it.
+        if (parts.Count >= 2 && _analysis.ConstructType(TypeRef.Simple(prefix)) is { } segmentOwner)
+            return _analysis.DeclaresInlineRejection(segmentOwner, last) ? new Symbol.Member(null, last) : null;
+        // The rewrite writes an alias's rejection through the holder in a
+        // handling arm (`Code.Variants.Low`), which names that rejection.
+        if (parts.Count >= 3 && string.Equals(parts[^2], "Variants", StringComparison.Ordinal)
+            && _analysis.ConstructType(TypeRef.Simple(string.Join(".", parts.Take(parts.Count - 2)))) is { } holderOwner
+            && _analysis.DeclaresInlineRejection(holderOwner, last))
+            return new Symbol.Member(null, last);
+        if (parts.Count >= 2 && ResolvePath([.. parts.Take(parts.Count - 1)], env, site) is not null)
             return new Symbol.Member(null, last);
         return null;
     }

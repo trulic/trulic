@@ -2600,6 +2600,20 @@ internal sealed class ModuleAnalysis
     }
 
     /// <summary>
+    /// Whether <paramref name="type"/>, or an alias along its chain, is an
+    /// alias or a record whose checks declare the rejection
+    /// <paramref name="name"/> (<c>Code.Low</c> beside
+    /// <c>type Code: Integer  check value &gt; 0 rejects Low</c>), read in the
+    /// module that declares it.
+    /// </summary>
+    internal bool DeclaresInlineRejection(BoundType type, string name) =>
+        (ResolveBaseType(type) is { } resolved ? resolved.AliasPath.Append(resolved.Base) : [type])
+        .Any(step => step.Identity is BoundTypeIdentity.Declared { ModuleName: { } module } declared
+                     && DomainsOfModule(module)?.AliasRejectionsOf(declared.Name) is { } rejections
+                     && string.Equals(rejections.DeclaringModule, module, StringComparison.Ordinal)
+                     && rejections.Declares(name));
+
+    /// <summary>
     /// Where a dotted spelling reads a member off a case its owner declares
     /// (<c>Color.Red.Text</c>, <c>L.Status.Empty.Nope</c>): the index of the
     /// case segment, and the index of the first member the value read so far
@@ -2611,7 +2625,8 @@ internal sealed class ModuleAnalysis
     /// no <c>Value</c>. An intrinsic such as <c>Text</c> types as a value reads
     /// it, and one that does not type there (<c>Color.Red.Length</c>) is the
     /// untyped index, after which no member is judged. Null where the
-    /// spelling names a case itself or reads no case.
+    /// spelling names a case itself or reads no case. An alias's or a
+    /// record's inline rejection (<c>Code.Low</c>) is read as a case here.
     /// </summary>
     internal CaseMemberRead? CaseMemberReadOf(IReadOnlyList<string> parts)
     {
@@ -2619,7 +2634,8 @@ internal sealed class ModuleAnalysis
         {
             var prefix = index > 1 ? string.Join(".", parts.Take(index - 1)) : null;
             if (BindQualifier(prefix, TypeRef.Simple(parts[index - 1])) is not { } owner
-                || VariantDomainOf(owner, VariantInjectionScope())?.Declares(parts[index]) != true)
+                || VariantDomainOf(owner, VariantInjectionScope())?.Declares(parts[index]) != true
+                && !DeclaresInlineRejection(owner, parts[index]))
                 continue;
             return index + 1 == parts.Count ? null : CaseMembersOf(parts, index, owner);
         }
