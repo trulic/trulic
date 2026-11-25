@@ -1,0 +1,6 @@
+module Landing
+type UserId: Integer
+private pure Base(): List<Result<Integer, String>> { return []; }
+pure Same(): List<Result<UserId, String>>
+verify "base" { () == Base() }
+{ return []; }

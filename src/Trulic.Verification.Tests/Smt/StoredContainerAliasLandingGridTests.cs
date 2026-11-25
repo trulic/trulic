@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
 using Xunit;
 
 namespace Trulic.Verification.Tests.Smt;
@@ -215,7 +217,9 @@ public class StoredContainerAliasLandingGridTests
     /// <summary>
     /// The shapes the main grid holds fixed, over a list: an alias over a
     /// container as an element of another, a chain whose two aliases each
-    /// check, an aliased source, a sibling alias over the same container, the
+    /// check, an alias over the base container (its own base differs from
+    /// `Gate`'s, so it is no sibling and lands), an explicit read of a
+    /// sibling source's value, the
     /// results of a branch, an argument in a lambda, and a row input.
     /// </summary>
     private static string ShapesModule(Dictionary<string, Cell> shapes)
@@ -272,7 +276,7 @@ public class StoredContainerAliasLandingGridTests
             "return m;", "return m;");
         Add("AliasSource", "(m: Loose): Gate", $"    ({two}) == {two}", "return m;", "return m;");
         Add("Sibling", "(m: Other): Gate",
-            "    ([BA(B { N: 1 }), BA(B { N: 2 })]) == [BA(B { N: 1 }), BA(B { N: 2 })]", "return m;", "return m;");
+            "    ([BA(B { N: 1 }), BA(B { N: 2 })]) == [BA(B { N: 1 }), BA(B { N: 2 })]", "return m.Value;", "return m.Value;");
         Add("Branch", "(m: List<B>, flag: Boolean): Gate",
             $"    ({two}, true) == {two}\n    ({two}, false) == {two}",
             "return if (flag) { m } else { m };", "{ m } else");
@@ -1113,7 +1117,7 @@ public class StoredContainerAliasLandingGridTests
         },
         { "TwoChecksCarried", [] },
         { "AliasSource", ["`m` may not be a valid Gate: Z3 found it can be (as seq.empty (Seq __trulic_sort_ListElement)), which fails `value.Length > 1` (E.Bad)."] },
-        { "Sibling", ["`m` may not be a valid Gate: Z3 found it can be (as seq.empty (Seq __trulic_sort_ListElement)), which fails `value.Length > 1` (E.Bad)."] },
+        { "Sibling", ["`m.Value` may not be a valid Gate: Z3 found it can be (as seq.empty (Seq __trulic_sort_ListElement)), which fails `value.Length > 1` (E.Bad)."] },
         { "Lambda", ["`m` may not be a valid Gate: Z3 found it can be (as seq.empty (Seq __trulic_sort_ListElement)), which fails `value.Length > 1` (E.Bad)."] },
         { "RowInput", [] },
         { "FoldSlotSeed", [] },
@@ -1143,6 +1147,21 @@ public class StoredContainerAliasLandingGridTests
         var results = ResultsOf(grid, cell);
         Assert.Equal(messages.Length, results.Count(r => r.Claim == ModuleVcClaim.AliasLanding && r.State != VerificationState.Verified));
         Assert.All(results.Where(r => r.Claim != ModuleVcClaim.AliasLanding), r => Assert.Equal(VerificationState.Verified, r.State));
+    }
+
+    // `Other` shares `Gate`'s base `List<BA>`, so it is a sibling. `Loose` is over
+    // `List<B>`, a different base; the `AliasSource` cell pins that it lands and
+    // owes the landing proof.
+    [Fact]
+    public void AnImplicitSiblingSource_IsRefusedBeforeItsLandingProof()
+    {
+        const string source = "module RejectedAliases\nshape B { N: Integer }\ntype BA: B\n"
+            + "type Gate: List<BA>\ntype Loose: List<B>\ntype Other: List<BA>\n"
+            + "private pure F(m: Other): Gate\n{ return m; }";
+        Assert.Equal([new Diagnostic(DiagnosticCodes.DeclaredTypeMismatch,
+            "`m` cannot land at `Gate`: sibling aliases `Other` and `Gate` never coerce to each other",
+            DiagnosticSeverity.Error, new Trulic.Compiler.Ast.SourceLocation(8, 10))],
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
     }
 
     [Fact]

@@ -1,0 +1,14 @@
+module P
+type UserId: Integer
+type OrderId: Integer
+type Orders: List<OrderId>
+error Err { Bad(Ids: List<UserId>) }
+pure Ok(n: Integer): Integer rejects Err
+verify "ok" {
+  (1) == 1
+  (0) rejects Bad(Orders([1]).Value)
+}
+{
+  if (n == 0) { reject Err.Bad([1]); }
+  return n;
+}

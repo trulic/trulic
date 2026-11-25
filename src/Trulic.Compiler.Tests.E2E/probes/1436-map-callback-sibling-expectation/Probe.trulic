@@ -1,0 +1,8 @@
+module Claim
+type UserId: Integer
+type OrderId: Integer
+private pure Other(): List<OrderId> { return [1]; }
+private pure Valid(): List<UserId> { return [1]; }
+pure Same(): List<List<UserId>>
+verify "mixed" { () == [1].map(i => if (true) { Other() } else { Valid() }) }
+{ return [[1]]; }

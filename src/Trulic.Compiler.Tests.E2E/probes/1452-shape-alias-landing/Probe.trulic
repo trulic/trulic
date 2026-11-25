@@ -1,0 +1,9 @@
+module ShapeLanding
+shape B { Total: Integer }
+type BA: B
+type BB: B
+shape Box { Item: BB }
+private pure Other(): BA { return B { Total: 1 }; }
+pure Same(): Box
+verify "cell" { () == Box { Item: B { Total: 1 } } }
+{ return Box { Item: Other() }; }

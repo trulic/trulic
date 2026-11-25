@@ -1,0 +1,7 @@
+module P
+type UserId: Integer
+type OrderId: Integer
+type Orders: List<OrderId>
+pure Count(xs: List<UserId>): Integer
+verify "input" { (Orders([1]).Value) == 1 }
+{ return xs.Length; }

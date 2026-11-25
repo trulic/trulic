@@ -147,7 +147,40 @@ internal sealed class TypedModule
     /// typed it.</summary>
     internal Hole? HoleAt(AstNode node) => _holeNodes.TryGetValue(node, out var hole) ? hole : null;
 
-    internal void RecordHole(AstNode node, Hole hole) => _holeNodes[node] = hole;
+    internal LetStatement? LetReadBy(AstNode node) =>
+        (SymbolOf(node) as Symbol.Let
+            ?? (node is QualifiedIdentifierExpr path ? PathHeadSymbolOf(path) as Symbol.Let : null))?.Statement;
+
+    internal bool HasSiblingRefusalBelow(AstNode node, ModuleAnalysis analysis) =>
+        HasSiblingRefusalBelow(node, analysis, new HashSet<AstNode>(ByReference.Instance));
+
+    private bool HasSiblingRefusalBelow(AstNode node, ModuleAnalysis analysis, HashSet<AstNode> seen)
+    {
+        if (!seen.Add(node)) return false;
+        var binding = LetReadBy(node);
+        return JoinAt(node)?.RefusedSiblings == true
+        || HoleAt(node) is not null && TypeOf(node) is { } source
+            && (MisfitSlotAt(node) ?? SlotAt(node)) is { } slot
+            && ConversionLattice.Siblings(source, slot, analysis) is not null
+        || binding is not null && HasSiblingRefusalBelow(binding.Value, analysis, seen)
+        || AstWalk.EvaluatedChildren(node).Any(child => HasSiblingRefusalBelow(child, analysis, seen));
+    }
+
+    internal bool HasChildSiblingRefusal(AstNode node, ModuleAnalysis analysis) =>
+        AstWalk.EvaluatedChildren(node).Any(child => HasSiblingRefusalBelow(child, analysis));
+
+    internal void RecordHole(AstNode node, Hole hole)
+    {
+        _holeNodes[node] = hole;
+        _holesAt[SiteKey.Of(node)] = hole;
+    }
+
+    private readonly Dictionary<SiteKey, Hole> _holesAt = new();
+
+    /// <summary>The hole at <paramref name="node"/>'s place: a reader that
+    /// holds a rewritten copy of the node (the emitter) finds it there.</summary>
+    internal Hole? HoleAtPlace(AstNode node) =>
+        HoleAt(node) ?? (_holesAt.TryGetValue(SiteKey.Of(node), out var hole) ? hole : null);
 
     /// <summary>
     /// The record whose field <paramref name="field"/> names, where no

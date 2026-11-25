@@ -203,6 +203,12 @@ internal sealed partial class Typer
                 continue;
             }
             _typed.RecordUsedAtTwoTypes(binding);
+            if (SiblingJoin(uses.Select(use => (use.Site, use.Type)).ToList(), _analysis) is { } refusal)
+            {
+                _typed.ReportHole(new Diagnostic(DiagnosticCodes.DistinctAliasMixing,
+                    SiblingJoinMessage(refusal.Pair), DiagnosticSeverity.Error, refusal.Other.Location), binding, [binding]);
+                continue;
+            }
             _typed.ReportHole(TypeNotInferred(binding,
                 $"`{binding.Name}` is used as " + string.Join(" and as ", distinct.Take(2).Select(use =>
                     $"`{use.Type.Type.Format()}` at {use.Site.Location.Line}:{use.Site.Location.Column}"))
@@ -1006,8 +1012,8 @@ internal sealed partial class Typer
         return null;
     }
 
-    private static bool Holds(AstNode holder, AstNode node, int depth) =>
-        depth < 16 && HeldParts(holder).Any(part => ReferenceEquals(part, node) || Holds(part, node, depth + 1));
+    private static bool Holds(AstNode holder, AstNode node, int depth, int limit = 16) =>
+        depth < limit && HeldParts(holder).Any(part => ReferenceEquals(part, node) || Holds(part, node, depth + 1, limit));
 
     private static IEnumerable<AstNode> HeldParts(AstNode holder) => holder switch
     {
@@ -1046,6 +1052,15 @@ internal sealed partial class Typer
     /// <summary>The <c>Option</c> type of each read narrowed to its payload,
     /// for the next round of a root (#1360).</summary>
     private readonly Dictionary<AstNode, BoundType> _narrowedFrom = new(ByReference.Instance);
+
+    /// <summary>The sibling merges a round refused with no slot at all, and
+    /// the generic constructions whose own evidence a round refused (no slot
+    /// gave their instance). A pin can reach either again through any route
+    /// that re-types the value (a receiver of <c>add</c>/<c>set</c>, a fold's
+    /// accumulator, <c>List.Repeat</c>, a wrapper or a branch), and a reader's
+    /// type is no target there either (§3.3.1), so each stays refused while a
+    /// pinned value is typed, whatever the route.</summary>
+    private readonly HashSet<AstNode> _contextFreeMerges = new(ByReference.Instance);
 
     private LetStatement? _unannotated;
 
@@ -1302,8 +1317,196 @@ internal sealed partial class Typer
         /// <summary>The slot each value was checked against.</summary>
         private readonly Dictionary<AstNode, BoundType> _expectedAt = new(ByReference.Instance);
 
+        private readonly HashSet<AstNode> _functionArguments = new(ByReference.Instance);
+
         /// <summary>Lets that state no type and whose value has none of its own.</summary>
         private readonly List<LetStatement> _unfinishedLets = [];
+
+        /// <summary>
+        /// The values whose slot is inherited from a reader's pin (§3.3.1):
+        /// an unannotated <c>let</c>'s value typed at the type a later read
+        /// gives it (#1241), and every part that type reaches unchanged (a
+        /// branch result, a list element, an open map entry, a <c>Some</c>
+        /// payload, a generic construction's or variant's field, a <c>map</c>
+        /// callback's result, a fold's seed and step). A slot written at the
+        /// merge ends it. Such a slot is no contextual target: a sibling merge
+        /// and repeated generic evidence there are judged as with none.
+        /// </summary>
+        private readonly HashSet<AstNode> _inherited = new(ByReference.Instance);
+
+        /// <summary>The depth of the values being typed at a reader's pin.</summary>
+        private int _pinnedValues;
+
+        private void Inherit(AstNode node)
+        {
+            if (!_inherited.Add(node)) return;
+            IEnumerable<AstNode> parts = node switch
+            {
+                IfExpr or MatchExpr or TableExpr or Block or ExprStatement => ResultFlow.Leaves(node).Where(leaf => !ReferenceEquals(leaf, node)),
+                ListExpr list => list.Elements,
+                ConstructExpr map when OpenMap(map) => map.Assignments.SelectMany(entry => new[] { entry.Key!, entry.Value }),
+                ConstructExpr open when OpenGeneric(open) is not null =>
+                    ParameterisedFields(open.Assignments, _analysis.ConstructFields(open.Type)),
+                ConstructExpr brace when GenericBraceVariant(brace, null) is { } variant =>
+                    ParameterisedFields(brace.Assignments, GenericPayloadOf(variant)),
+                SomeExpr some => [some.Value],
+                CallExpr call when GenericVariant(call) is { } positional =>
+                    call.Arguments.Where((argument, i) => GenericPayloadOf(positional) is { } payload && i < payload.Count
+                        && _analysis.BindType(payload[i].Type) is { } declared && MentionsTypeParameter(declared)),
+                // An open builder (`[]`, `Map {}`) takes its element from the pin,
+                // so an `add`/`set` item on it does too; so does a repeated item.
+                CallExpr { Target: MemberAccessExpr { Object: var receiver } } builder
+                    when CalledMember(builder.Target) is "add" or "set" && OpenBuilder(receiver) =>
+                    builder.Arguments.Prepend(receiver),
+                CallExpr { Target: QualifiedIdentifierExpr { Parts: ["List", "Repeat"] }, Arguments: [var repeated, _] } => [repeated],
+                CallExpr { Arguments: [var seed, LambdaExpr { Body: LambdaExpr step }] } fold
+                    when CalledMember(fold.Target) == "fold" => [seed, step.Body],
+                CallExpr { Arguments: [LambdaExpr callback] } mapped when CalledMember(mapped.Target) == "map" => [callback.Body],
+                _ => [],
+            };
+            foreach (var part in parts) Inherit(part);
+        }
+
+        /// <summary>The field values whose declared type mentions a type
+        /// parameter: only those take their slot from the instance. A field
+        /// declared at a fixed type (<c>Tag: Id</c>) is a slot written at the
+        /// merge (§3.3.1).</summary>
+        private IEnumerable<AstNode> ParameterisedFields(IEnumerable<FieldAssignment> assignments, IReadOnlyList<FieldDecl>? fields) =>
+            assignments.Where(assignment => assignment.Path.Count == 1
+                && fields?.FirstOrDefault(field => field.Name == assignment.Path[0]) is { } field
+                && _analysis.BindType(field.Type) is { } declared && MentionsTypeParameter(declared))
+                .Select(assignment => assignment.Value);
+
+        private IReadOnlyList<FieldDecl>? GenericPayloadOf(Symbol.Variant variant) =>
+            _analysis.VariantDomainOf(_analysis.ResolveBaseType(variant.Owner)?.Base ?? variant.Owner, typer.InjectionScope)
+                ?.PayloadOf(variant.Name);
+
+        /// <summary>Whether a receiver's type is declared (§3.3.1): a
+        /// parameter, an annotated <c>let</c>, a function's return, a field
+        /// declared at a fixed type or read off a declared value, or what an
+        /// element-keeping operation (<c>filter</c>, <c>drop</c>, <c>add</c>,
+        /// …) or an unannotated <c>let</c> takes from one. A callback's or a
+        /// fold's parameter is declared when its source is. Any other receiver
+        /// (a literal, a join, a <c>map</c> result, <c>List.Repeat</c>, an
+        /// accumulator its seed infers) is typed by its own items, and is no
+        /// target for an added item.</summary>
+        private bool DeclaredReceiver(AstNode receiver, ImmutableDictionary<string, Symbol> env) => receiver switch
+        {
+            IdentifierExpr id => DeclaredName(_typed.SymbolOf(id) ?? env.GetValueOrDefault(id.Name), id, env),
+            QualifiedIdentifierExpr path => DeclaredPath(path.Parts, path, env),
+            MemberAccessExpr field => !ParameterisedMember(_typed.TypeOf(field.Object), field.MemberName)
+                || DeclaredReceiver(field.Object, env),
+            CallExpr call when CallsAFunction(call) => true,
+            CallExpr call when TakesFromReceiver(call) && ReceiverOf(call.Target) is { } inner => DeclaredReceiver(inner, env),
+            _ => false,
+        };
+
+        /// <summary>A call of a user function, spelled <c>F(x)</c> or
+        /// <c>x.F()</c>: its return is declared. The UFCS rewrite spells the
+        /// second as the first, so both readings must agree.</summary>
+        private bool CallsAFunction(CallExpr call) =>
+            CalledFunction(call) is not null
+            || call.Target is MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: > 1 }
+               && CalledMember(call.Target) is { } name
+               && IntrinsicCallSignatures.CollectionOperation(name) is null
+               && _typed.SymbolOf(call.Target) is not Symbol.Variant and not Symbol.BuiltIn
+               && typer.FunctionSymbol(name) is not null;
+
+        /// <summary>An intrinsic call on a value whose result its receiver's
+        /// element types: one that keeps the element (<c>filter</c>,
+        /// <c>add</c>), takes one (<c>reduce</c>, <c>max</c>, <c>get</c>), or
+        /// reads the keys or values; not <c>map</c>, <c>fold</c> or a
+        /// string split, whose result a callback, a seed or the call types.</summary>
+        private bool TakesFromReceiver(CallExpr call) =>
+            CalledFunction(call) is null && IntrinsicMember(call.Target) is { Name: var name, Receiver: not null }
+            && _typed.SymbolOf(call.Target) is not Symbol.BuiltIn
+            && IntrinsicCallSignatures.CollectionOperation(name)?.ResultKind is null
+                or CollectionResultKind.Receiver or CollectionResultKind.Walk or CollectionResultKind.ReduceElement
+                or CollectionResultKind.ElementOption or CollectionResultKind.MapKeys or CollectionResultKind.MapValues;
+
+        /// <summary>The subject each arm binder reads: a binder is declared
+        /// when its subject is (§3.3.1).</summary>
+        private readonly Dictionary<AstNode, AstNode> _binderSubjects = new(ByReference.Instance);
+
+        private bool DeclaredName(Symbol? symbol, AstNode node, ImmutableDictionary<string, Symbol> env) => symbol switch
+        {
+            Symbol.Let { Statement: { TypeAnnotation: null } let } =>
+                !ReferenceEquals(let.Value, node) && DeclaredReceiver(let.Value, env),
+            Symbol.LambdaParam { Lambda: var lambda } => !_inferredParameters.Contains(lambda),
+            Symbol.ArmBinder { Binder: var binder } =>
+                !_binderSubjects.TryGetValue(binder, out var subject) || DeclaredReceiver(subject, env),
+            _ => true,
+        };
+
+        /// <summary>A path's last field is declared where its declared type
+        /// names no type parameter, or where the value it is read off is.</summary>
+        private bool DeclaredPath(IReadOnlyList<string> parts, AstNode node, ImmutableDictionary<string, Symbol> env)
+        {
+            if (parts.Count == 1) return DeclaredName(env.GetValueOrDefault(parts[0]), node, env);
+            if (!ValueHead(parts, env, _current) || !env.TryGetValue(parts[0], out var head)) return true;
+            var owner = parts.Count == 2
+                ? SymbolType(head, node)
+                : typer.ResolvePath([.. parts.Take(parts.Count - 1)], env, _current) is { } prefix ? SymbolType(prefix, node) : null;
+            return !ParameterisedMember(owner, parts[^1]) || DeclaredPath([.. parts.Take(parts.Count - 1)], node, env);
+        }
+
+        /// <summary>Whether a field's declared type names a type parameter of
+        /// its owner; unknown when the owner is not a declared shape.</summary>
+        private bool ParameterisedMember(BoundType? owner, string member)
+        {
+            if (owner is null || _analysis.ResolveBaseType(owner)?.Base is not { } resolved) return true;
+            var (fields, parameters) = _analysis.DeclarationOf(resolved)?.Declaration switch
+            {
+                ShapeDecl shape => (shape.Fields, shape.TypeParams),
+                EntityDecl entity => (entity.Fields, entity.TypeParams),
+                _ => (null, null),
+            };
+            if (fields is null || parameters is null) return true;
+            return parameters.Count > 0
+                && (fields.FirstOrDefault(field => field.Name == member) is not { } declared || NamesAny(declared.Type, parameters));
+        }
+
+        private static bool NamesAny(TypeRef type, IReadOnlyList<string> names) =>
+            names.Contains(type.Name, StringComparer.Ordinal) || type.TypeArgs.Any(argument => NamesAny(argument, names));
+
+        /// <summary>A collection operation whose result keeps the receiver's
+        /// element: <c>add</c>, <c>set</c>, <c>filter</c>, <c>drop</c>, …</summary>
+        private bool KeepsElement(CallExpr call) =>
+            CalledFunction(call) is null && IntrinsicMember(call.Target) is { Name: var name, Receiver: not null }
+            && IntrinsicCallSignatures.CollectionOperation(name) is
+                { ResultKind: CollectionResultKind.Receiver or CollectionResultKind.Walk };
+
+        /// <summary>The receiver of a member call: the object of
+        /// <c>(…).add</c>, or the path before the member of <c>r.add</c>.</summary>
+        private static AstNode? ReceiverOf(AstNode target) => target switch
+        {
+            MemberAccessExpr member => member.Object,
+            QualifiedIdentifierExpr { Parts.Count: 2 } path => new IdentifierExpr(path.Parts[0], path.Location),
+            QualifiedIdentifierExpr { Parts.Count: > 2 } path =>
+                new QualifiedIdentifierExpr([.. path.Parts.Take(path.Parts.Count - 1)], path.Location),
+            _ => null,
+        };
+
+        /// <summary>The callbacks whose parameter takes its type from a source
+        /// typed by its own items (§3.3.1).</summary>
+        private readonly HashSet<LambdaExpr> _inferredParameters = new(ByReference.Instance);
+
+        private void Parameterised(LambdaExpr callback, bool declared)
+        {
+            if (declared) _inferredParameters.Remove(callback);
+            else _inferredParameters.Add(callback);
+        }
+
+        /// <summary>A builder whose element no value states: <c>[]</c>,
+        /// <c>Map {}</c>, or an <c>add</c>/<c>set</c> on one.</summary>
+        private static bool OpenBuilder(AstNode receiver) => receiver switch
+        {
+            ListExpr { Elements.Count: 0 } => true,
+            ConstructExpr map when OpenMap(map) && map.Assignments.Count == 0 => true,
+            CallExpr { Target: MemberAccessExpr { Object: var inner } } call
+                when CalledMember(call.Target) is "add" or "set" => OpenBuilder(inner),
+            _ => false,
+        };
 
         /// <summary>
         /// Pins each unfinished <c>let</c> at the one type its uses give: a
@@ -1357,6 +1560,14 @@ internal sealed partial class Typer
                 }
                 var at = _holes.FindIndex(hole => ReferenceEquals(hole.Node, origin.Value));
                 if (at >= 0) Retract(at, at + 1);
+                if (SiblingJoin(list.Select(use => (use.Site, use.Type)).ToList(), _analysis) is { } refusal)
+                {
+                    var previous = _holes.FindIndex(hole => ReferenceEquals(hole.Node, refusal.Other));
+                    if (previous >= 0) Retract(previous, previous + 1);
+                    Hole(refusal.Other, SiblingJoinMessage(refusal.Pair), DiagnosticCodes.DistinctAliasMixing);
+                    Hole(origin.Value, null);
+                    continue;
+                }
                 Hole(origin.Value, $"`{TrulicExpressionFormatter.Format(origin.Value)}` is used as "
                     + string.Join(" and as ", distinct.Take(2).Select(use =>
                         $"`{use.Type.Type.Format()}` at {use.Site.Location.Line}:{use.Site.Location.Column}"))
@@ -1550,6 +1761,33 @@ internal sealed partial class Typer
                 Hole(node, message, DiagnosticCodes.TypeMismatch);
         }
 
+        /// <summary>As <see cref="UnpinnedNotesFollow"/>, for the elements
+        /// (or map values) <paramref name="elements"/> of one join.</summary>
+        private void UnpinnedNotesWithin(IReadOnlyList<AstNode> elements)
+        {
+            for (var i = 0; i < _holes.Count; i++)
+                if (_holes[i].Message is { } message && _unpinnedVariants.TryGetValue(_holes[i].Node, out var note) && message == note
+                    && elements.Any(element => ReferenceEquals(element, _holes[i].Node) || Holds(element, _holes[i].Node, 0, int.MaxValue)))
+                {
+                    _holes[i] = (_holes[i].Node, null, _holes[i].Code);
+                    _followers.Add(_holes[i].Node);
+                }
+        }
+
+        /// <summary>A field's sibling refusal leaves its construction's
+        /// instance unpinned, so a peer field's variant that nothing else pins
+        /// (<c>One.Nada</c>) follows from that pair's one diagnostic (§3.3.1):
+        /// its TRULIC2157 since <paramref name="start"/> becomes a cascade.</summary>
+        private void UnpinnedNotesFollow(int start)
+        {
+            for (var i = start; i < _holes.Count; i++)
+                if (_holes[i].Message is { } message && _unpinnedVariants.TryGetValue(_holes[i].Node, out var note) && message == note)
+                {
+                    _holes[i] = (_holes[i].Node, null, _holes[i].Code);
+                    _followers.Add(_holes[i].Node);
+                }
+        }
+
         /// <summary>Takes back the holes raised from <paramref name="start"/>
         /// up to <paramref name="end"/>: a result walked again at the join of
         /// its branch's results.</summary>
@@ -1574,7 +1812,7 @@ internal sealed partial class Typer
 
         /// <summary>Whether a name's type is missing because its binding's is:
         /// the binding is the cause.</summary>
-        private bool Follows(AstNode node) => _typed.SymbolOf(node) switch
+        private bool Follows(AstNode node) => _typed.HasSiblingRefusalBelow(node, _analysis) || (_typed.SymbolOf(node) switch
         {
             Symbol.Let let => _holeNodes.Contains(let.Statement.Value) || _holeNodes.Contains(let.Statement),
             Symbol.ArmBinder binder => _holeNodes.Contains(binder.Binder) || _followers.Contains(binder.Binder),
@@ -1587,7 +1825,7 @@ internal sealed partial class Typer
             Symbol.Field { Name: var field } => _current is { } fieldSite
                 && fieldSite.Types.TryGetValue(field, out var fieldType) && _analysis.BindType(fieldType) is null,
             _ => false,
-        };
+        });
 
         /// <summary>Whether a bare name stands for a type where a value goes.</summary>
         private bool NamesAType(AstNode node) =>
@@ -1713,7 +1951,10 @@ internal sealed partial class Typer
                     }
                     var pin = annotation is null && pins.TryGetValue(let, out var pinned) ? pinned : null;
                     if (pin is not null) _typed.RecordPin(let, pin);
-                    var value = Value(let.Value, env, annotation ?? pin);
+                    if (pin is not null) { Inherit(let.Value); _pinnedValues++; }
+                    BoundType? value;
+                    try { value = Value(let.Value, env, annotation ?? pin); }
+                    finally { if (pin is not null) _pinnedValues--; }
                     _typed.RecordType(let, annotation ?? value ?? pin);
                     if (annotation is null && pin is null && (value is null || Unfinished(value))
                         && let.Value is not ConstructExpr { Bare: true })
@@ -1756,7 +1997,8 @@ internal sealed partial class Typer
             }
         }
 
-        private BoundType? Value(AstNode node, ImmutableDictionary<string, Symbol> env, BoundType? expected)
+        private BoundType? Value(AstNode node, ImmutableDictionary<string, Symbol> env, BoundType? expected,
+            BoundType? constructedAlias = null)
         {
             if (node is Block or LetStatement or ReturnStatement or RejectStatement or EmitStatement
                 or IfStatement or ExprStatement)
@@ -1845,6 +2087,29 @@ internal sealed partial class Typer
                     if (node is CallExpr call && type is not null && GenericVariant(call) is { Owner.TypeArguments.Count: 0 } inferred)
                         RecheckPayload(call, inferred, type);
                 }
+                if ((expected is null || _inherited.Contains(node)
+                        || _pinnedValues > 0 && typer._contextFreeMerges.Contains(node))
+                    && RefuseSiblingMerge(node))
+                {
+                    if (expected is null) typer._contextFreeMerges.Add(node);
+                    type = null;
+                }
+                else if (type is not null
+                         && (_inherited.Contains(node) || _pinnedValues > 0 && typer._contextFreeMerges.Contains(node))
+                         && RefuseInheritedEvidence(node))
+                    type = null;
+                // A list or map whose element holds a refused pair: a fieldless
+                // case beside it that nothing else pins follows from that pair.
+                if (node switch
+                    {
+                        ListExpr list => list.Elements,
+                        ConstructExpr entries when OpenMap(entries) => entries.Assignments.Select(entry => entry.Value).ToList(),
+                        _ => null,
+                    } is { } elements && elements.Any(element => _typed.HasSiblingRefusalBelow(element, _analysis)))
+                    UnpinnedNotesWithin(elements);
+                if (_typed.LetReadBy(node) is { } binding && _typed.TypeOf(binding) is null
+                    && _typed.HasSiblingRefusalBelow(binding.Value, _analysis))
+                    type = null;
                 // A guarded `Option` read where its payload is wanted is the
                 // payload (#1360).
                 // A later round reads the read's recorded type, which is
@@ -1880,7 +2145,7 @@ internal sealed partial class Typer
                     // would stand beneath it and hide it.
                     if (!typer._unpinnedRowValues.Contains(node))
                         Hole(node, typer._rejectionTargets.Contains(node) && !typer._unclosedHeads.Contains(node)
-                            || typer._unpinnedRowValues.Contains(typer._root!) ? null : unpinned);
+                            || typer._unpinnedRowValues.Contains(typer._root!) || _followers.Contains(node) ? null : unpinned);
                 }
                 // A refused path's value has its slot as context only (BuildSlot).
                 else if (typer._pathValues.Contains(node) && type is not null)
@@ -1888,6 +2153,12 @@ internal sealed partial class Typer
                 }
                 else if (type is not null && expected is not null && AmbiguousCase(type, expected) is { } ambiguous)
                     Hole(node, ambiguous, DiagnosticCodes.AmbiguousUnionCase);
+                else if (type is not null && (constructedAlias ?? expected) is { } landing
+                    && SiblingSlotMisfit(type, landing, node, constructedAlias is not null) is { } sibling)
+                {
+                    Hole(node, sibling.Message, sibling.Code);
+                    if (constructedAlias is not null) _typed.RecordMisfit(node, constructedAlias);
+                }
                 else if (type is not null && expected is not null && ScalarSlotMisfit(type, expected, node) is { } misfit)
                     Hole(node, misfit.Message, misfit.Code);
                 else if (type is not null && expected is not null && DeclaredSlotMisfit(type, expected, node) is { } declared)
@@ -1945,6 +2216,10 @@ internal sealed partial class Typer
                     typer._keepsOption.Add(read);
             }
         }
+
+        /// <summary><paramref name="node"/> and every node beneath it.</summary>
+        private static IEnumerable<AstNode> WithinReceiver(AstNode node) =>
+            AstWalk.Children(node).SelectMany(WithinReceiver).Prepend(node);
 
         /// <summary>The type of <paramref name="node"/> without recording it,
         /// for a choice that depends on it.</summary>
@@ -2085,9 +2360,12 @@ internal sealed partial class Typer
             BoundType? expected)
         {
             var start = _holes.Count;
-            Children(construct, env, null, expected);
-            var bindings = new Dictionary<string, BoundType>(StringComparer.Ordinal);
             var fields = _analysis.ConstructFields(construct.Type);
+            // A field at a type parameter has no written slot while the fields
+            // infer the instance, nor after one of them does (§3.3.1).
+            foreach (var value in ParameterisedFields(construct.Assignments, fields)) Inherit(value);
+            Children(construct, env, null, expected);
+            var bindings = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
             foreach (var assignment in construct.Assignments)
             {
                 if (assignment.Path.Count == 1
@@ -2095,21 +2373,36 @@ internal sealed partial class Typer
                     && _analysis.BindType(field.Type) is { } fieldType
                     && _typed.TypeOf(assignment.Value) is { } value)
                 {
-                    ModuleAnalysis.BindTypeParameters(fieldType, value, generic.Module, generic.Name, bindings);
+                    if (!BindEvidence(fieldType, value, generic.Module, generic.Name, bindings, assignment.Value))
+                    {
+                        typer._contextFreeMerges.Add(construct);
+                        return null;
+                    }
                 }
             }
             // A field walked against its declared type types a hole as the
             // parameter itself (`None` at `Option<T>`), which pins nothing.
-            foreach (var parameter in bindings.Where(binding => MentionsAParameter(binding.Value)).Select(binding => binding.Key).ToList())
+            foreach (var parameter in bindings.Where(binding => MentionsAParameter(binding.Value[0])).Select(binding => binding.Key).ToList())
                 bindings.Remove(parameter);
+            // A sibling refusal in a field is that pair's one diagnostic: with no
+            // instance pinned, the construction adds no TRULIC2157 of its own.
+            if (!generic.Parameters.All(bindings.ContainsKey)
+                && construct.Assignments.Any(assignment => _typed.HasSiblingRefusalBelow(assignment.Value, _analysis)))
+            {
+                UnpinnedNotesFollow(start);
+                return null;
+            }
             for (var i = start; i < _holes.Count; i++)
                 _followers.Add(_holes[i].Node);
             Retract(start, _holes.Count);
             if (generic.Parameters.All(bindings.ContainsKey))
             {
                 var instance = _analysis.Relocate(
-                    generic.Owner with { TypeArguments = [.. generic.Parameters.Select(parameter => bindings[parameter])] },
+                    generic.Owner with { TypeArguments = [.. generic.Parameters.Select(parameter => bindings[parameter][0])] },
                     construct.Location);
+                // The instance one field infers is no target for its peers
+                // (§3.3.1): the fields marked above are judged again as with no
+                // slot, so a merge or repeated evidence there stays refused.
                 Children(construct, env, instance, expected);
                 return instance;
             }
@@ -2223,16 +2516,31 @@ internal sealed partial class Typer
             if (instance is null)
             {
                 var start = _holes.Count;
+                // A payload field at a type parameter has no written slot while
+                // the fields infer the instance, nor after (§3.3.1).
+                foreach (var value in ParameterisedFields(construct.Assignments, payload)) Inherit(value);
                 BraceVariantFields(construct, env, payload, null);
-                var bindings = new Dictionary<string, BoundType>(StringComparer.Ordinal);
+                var bindings = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
                 foreach (var assignment in construct.Assignments)
                     if (assignment.Path.Count == 1
                         && payload?.FirstOrDefault(field => field.Name == assignment.Path[0]) is { } field
                         && _analysis.BindType(field.Type) is { } fieldType
                         && _typed.TypeOf(assignment.Value) is { } value)
-                        ModuleAnalysis.BindTypeParameters(fieldType, value, module, union, bindings);
-                foreach (var parameter in bindings.Where(binding => MentionsAParameter(binding.Value)).Select(binding => binding.Key).ToList())
+                        if (!BindEvidence(fieldType, value, module, union, bindings, assignment.Value))
+                        {
+                            typer._contextFreeMerges.Add(construct);
+                            return null;
+                        }
+                foreach (var parameter in bindings.Where(binding => MentionsAParameter(binding.Value[0])).Select(binding => binding.Key).ToList())
                     bindings.Remove(parameter);
+                // As for a construction: a field's sibling refusal stands alone.
+                if (!parameters.All(bindings.ContainsKey)
+                    && construct.Assignments.Any(assignment => _typed.HasSiblingRefusalBelow(assignment.Value, _analysis)))
+                {
+                    UnpinnedNotesFollow(start);
+                    _typed.RecordType(construct.Type, null);
+                    return null;
+                }
                 for (var i = start; i < _holes.Count; i++)
                     _followers.Add(_holes[i].Node);
                 Retract(start, _holes.Count);
@@ -2247,7 +2555,7 @@ internal sealed partial class Typer
                     _typed.RecordType(construct.Type, null);
                     return null;
                 }
-                instance = owner with { TypeArguments = [.. parameters.Select(parameter => bindings[parameter])] };
+                instance = owner with { TypeArguments = [.. parameters.Select(parameter => bindings[parameter][0])] };
             }
             instance = _analysis.Relocate(instance, construct.Location);
             BraceVariantFields(construct, env, payload, instance);
@@ -2332,17 +2640,23 @@ internal sealed partial class Typer
             if (expected is not null && _analysis.ResolveBaseType(expected)?.Base is { } slot
                 && slot.Identity == owner.Identity && slot.TypeArguments.Count == parameters.Count)
                 return _analysis.Relocate(slot, node.Location);
-            var bindings = new Dictionary<string, BoundType>(StringComparer.Ordinal);
+            var bindings = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
             if (node is CallExpr call
                 && _analysis.VariantDomainOf(owner, typer.InjectionScope)?.PayloadOf(variant.Name) is { } fields)
             {
                 for (var i = 0; i < call.Arguments.Count && i < fields.Count; i++)
                     if (_analysis.BindType(fields[i].Type) is { } field && _typed.TypeOf(call.Arguments[i]) is { } argument)
-                        ModuleAnalysis.BindTypeParameters(field, argument, module, union, bindings);
+                        if (!BindEvidence(field, argument, module, union, bindings, call.Arguments[i]))
+                        {
+                            typer._contextFreeMerges.Add(node);
+                            return null;
+                        }
             }
             if (parameters.All(bindings.ContainsKey))
                 return _analysis.Relocate(
-                    owner with { TypeArguments = [.. parameters.Select(parameter => bindings[parameter])] }, node.Location);
+                    owner with { TypeArguments = [.. parameters.Select(parameter => bindings[parameter][0])] }, node.Location);
+            if (node is CallExpr { Arguments: var given } && given.Any(argument => _typed.HasSiblingRefusalBelow(argument, _analysis)))
+                return null;
             var missing = parameters.Where(parameter => !bindings.ContainsKey(parameter)).ToList();
             var written = TrulicExpressionFormatter.Format(node is CallExpr { Target: var target } ? target : node);
             _unpinnedVariants[node] =
@@ -2594,6 +2908,8 @@ internal sealed partial class Typer
                     return null;
                 types.Add(result.Whole(type, _analysis));
             }
+            if (SiblingJoin(types.Select(type => (branch, type)).ToList(), _analysis) is not null)
+                return null;
             if (ExpressionTypes.CommonType(types, _analysis) is { } common) return common;
             BoundType? join = null;
             foreach (var type in types)
@@ -2869,6 +3185,10 @@ internal sealed partial class Typer
                    || _analysis.ResolveBaseType(type)?.Base is { TypeArguments.Count: 0 } resolved
                       && _analysis.DeclarationOf(resolved) is { Arity: > 0, Declaration: ShapeDecl or EntityDecl });
 
+        /// <summary>Whether any part of <paramref name="type"/> is unfinished
+        /// (<c>List&lt;Pair&gt;</c> holds an open <c>Pair</c>).</summary>
+        private bool UnfinishedWithin(BoundType type) => Unfinished(type) || type.TypeArguments.Any(UnfinishedWithin);
+
         private static bool MentionsTypeParameter(BoundType type) =>
             type.Identity is BoundTypeIdentity.TypeParameter || type.TypeArguments.Any(MentionsTypeParameter);
 
@@ -2960,6 +3280,132 @@ internal sealed partial class Typer
 
         private BoundType? ElementJoin(ListExpr list) => Results(list.Elements, list);
 
+        private bool BindEvidence(BoundType pattern, BoundType actual, string module, string declaration,
+            Dictionary<string, List<BoundType>> bindings, AstNode at)
+        {
+            var agrees = true;
+            ModuleAnalysis.BindTypeParameters(pattern, actual, module, declaration, bindings, (earlier, other) =>
+            {
+                var results = new List<(AstNode Leaf, BoundType Type)> { (at, earlier), (at, other) };
+                if (!agrees || SiblingJoin(results, _analysis) is not { } refusal) return;
+                Hole(at, SiblingJoinMessage(refusal.Pair), DiagnosticCodes.DistinctAliasMixing);
+                _typed.RecordJoin(at, new BranchJoin(false, null, false, results) { RefusedSiblings = true }, null);
+                agrees = false;
+            });
+            return agrees;
+        }
+
+        /// <summary>
+        /// Repeated generic evidence at an inherited slot (§3.3.1): a generic
+        /// construction or variant there took its instance from a reader's
+        /// pin, which is no target, so its fields' own types are read as
+        /// evidence, as with no slot. A sibling pair among them is TRULIC2093
+        /// at the later field, and the field's slot refusal is withdrawn, so
+        /// the pair has one diagnostic. Evidence that agrees, or that cannot
+        /// decide a parameter (<c>[]</c>), keeps the pin's instance (#1241).
+        /// </summary>
+        private bool RefuseInheritedEvidence(AstNode node)
+        {
+            string module, declaration;
+            var fields = new List<(BoundType Pattern, AstNode Value)>();
+            if (node is ConstructExpr open && OpenGeneric(open) is { } generic)
+            {
+                (module, declaration) = (generic.Module, generic.Name);
+                var declared = _analysis.ConstructFields(open.Type);
+                foreach (var assignment in open.Assignments)
+                    if (assignment.Path.Count == 1 && declared?.FirstOrDefault(f => f.Name == assignment.Path[0]) is { } field
+                        && _analysis.BindType(field.Type) is { } pattern)
+                        fields.Add((pattern, assignment.Value));
+            }
+            else if (node is ConstructExpr brace && GenericBraceVariant(brace, null) is { } variant)
+            {
+                var (unionModule, union, _) = _analysis.GenericUnionOf(variant.Owner)!.Value;
+                (module, declaration) = (unionModule, union);
+                var owner = _analysis.ResolveBaseType(variant.Owner)?.Base ?? variant.Owner;
+                var payload = _analysis.VariantDomainOf(owner, typer.InjectionScope)?.PayloadOf(variant.Name);
+                foreach (var assignment in brace.Assignments)
+                    if (assignment.Path.Count == 1 && payload?.FirstOrDefault(f => f.Name == assignment.Path[0]) is { } field
+                        && _analysis.BindType(field.Type) is { } pattern)
+                        fields.Add((pattern, assignment.Value));
+            }
+            else
+                return false;
+            var bindings = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
+            // A field's slot refusal stands aside while the evidence is judged:
+            // a node holds one hole, so the pair's TRULIC2093 would otherwise be
+            // dropped beside it. It comes back when the evidence agrees.
+            var withdrawn = new List<((AstNode Node, string? Message, string Code) Hole, bool Declaration)>();
+            for (var index = _holes.Count - 1; index >= 0; index--)
+            {
+                var hole = _holes[index];
+                if (hole.Code == DiagnosticCodes.DeclaredTypeMismatch
+                    && fields.Any(part => ReferenceEquals(part.Value, hole.Node) || Holds(part.Value, hole.Node, 0, int.MaxValue)))
+                {
+                    withdrawn.Add((hole, _declarationHoles.Contains(hole.Node)));
+                    Retract(index, index + 1);
+                }
+            }
+            foreach (var (pattern, value) in fields)
+            {
+                if (_typed.TypeOf(value) is not { } actual || BindEvidence(pattern, actual, module, declaration, bindings, value))
+                    continue;
+                Hole(node, null);
+                return true;
+            }
+            for (var i = withdrawn.Count - 1; i >= 0; i--)
+            {
+                var (hole, declarationHole) = withdrawn[i];
+                Hole(hole.Node, hole.Message, hole.Code);
+                if (declarationHole) _declarationHoles.Add(hole.Node);
+            }
+            return false;
+        }
+
+        private bool RefuseSiblingMerge(AstNode node)
+        {
+            IEnumerable<IEnumerable<AstNode>> groups = node switch
+            {
+                IfExpr or MatchExpr or TableExpr => [ResultFlow.Leaves(node)],
+                ListExpr list => [list.Elements],
+                ConstructExpr map when OpenMap(map) =>
+                    [map.Assignments.Select(entry => entry.Key!), map.Assignments.Select(entry => entry.Value)],
+                CallExpr { Arguments: [var seed, LambdaExpr { Body: LambdaExpr step }] } call
+                    when CalledMember(call.Target) == "fold" => [[seed, step.Body]],
+                _ => [],
+            };
+            var refused = false;
+            foreach (var group in groups)
+            {
+                var results = group.SelectMany(ResultFlow.Leaves)
+                    .Select(result => (Leaf: result, Type: _typed.TypeOf(result)))
+                    .Where(result => result.Type is not null).Select(result => (result.Leaf, result.Type!)).ToList();
+                if (SiblingJoin(results, _analysis) is not { } refusal)
+                    continue;
+                for (var index = _holes.Count - 1; index >= 0; index--)
+                {
+                    var hole = _holes[index];
+                    if (hole.Code is not (DiagnosticCodes.DeclaredTypeMismatch or DiagnosticCodes.DistinctAliasMixing)
+                        || !new[] { refusal.Earlier, refusal.Other }.Any(part => ReferenceEquals(part, hole.Node)
+                            || Holds(part, hole.Node, 0, int.MaxValue))
+                        || !_expectedAt.TryGetValue(hole.Node, out var slot)
+                        || _typed.TypeOf(hole.Node) is not { } source
+                        || ConversionLattice.Siblings(source, slot, _analysis) is not { } pair)
+                        continue;
+                    if (ModuleAnalysis.SameType(pair.Value, refusal.Pair.Value) && ModuleAnalysis.SameType(pair.Slot, refusal.Pair.Slot)
+                        || ModuleAnalysis.SameType(pair.Value, refusal.Pair.Slot) && ModuleAnalysis.SameType(pair.Slot, refusal.Pair.Value))
+                        Retract(index, index + 1);
+                }
+                Hole(refusal.Other, SiblingJoinMessage(refusal.Pair), DiagnosticCodes.DistinctAliasMixing);
+                if (!refused)
+                    _typed.RecordJoin(node, new BranchJoin(false, null, false, results) { RefusedSiblings = true },
+                        new BranchDisagreement(node, refusal.Other, refusal.Pair.Value, refusal.Pair.Slot,
+                            ConversionLattice.Judge(refusal.Pair.Value, refusal.Pair.Slot, _analysis)));
+                refused = true;
+            }
+            if (refused) Hole(node, null);
+            return refused;
+        }
+
         private void Children(AstNode node, ImmutableDictionary<string, Symbol> env, BoundType? type, BoundType? expected)
         {
             switch (node)
@@ -2993,12 +3439,51 @@ internal sealed partial class Typer
                     if (_typed.SymbolOf(call.Target) is Symbol.Declaration called)
                         _typed.RecordSymbol(call, called);
                     var slots = CallSlots(call, expected);
+                    // A positional generic variant the inherited walk reached: its
+                    // symbol is known only now, so its arguments at a type
+                    // parameter take their missing written slot from here (§3.3.1).
+                    if (_inherited.Contains(call) && GenericVariant(call) is { } inheritedVariant
+                        && GenericPayloadOf(inheritedVariant) is { } inheritedPayload)
+                        for (var i = 0; i < call.Arguments.Count && i < inheritedPayload.Count; i++)
+                            if (_analysis.BindType(inheritedPayload[i].Type) is { } declaredPayload && MentionsTypeParameter(declaredPayload))
+                                Inherit(call.Arguments[i]);
+                    // An added item's target is a declared receiver, or a type
+                    // written at the call that the receiver's type equals; any
+                    // other receiver is typed by its own items (§3.3.1).
+                    if (CalledMember(call.Target) is "add" or "set" && KeepsElement(call)
+                        && ReceiverOf(call.Target) is { } built && !DeclaredReceiver(built, env)
+                        && !(expected is not null && !_inherited.Contains(call)
+                             && IntrinsicMember(call.Target)?.Receiver is { } receiverType
+                             && ModuleAnalysis.SameType(receiverType, expected)))
+                        foreach (var item in call.Arguments) Inherit(item);
+                    var alias = _analysis.AliasCall(call.Target, _current?.Binders);
+                    if (CalledFunction(call) is not null)
+                        foreach (var argument in call.Arguments) _functionArguments.Add(argument);
                     var intrinsic = IntrinsicMember(call.Target);
+                    if (call.Target is MemberAccessExpr { Object: var dependency } && HoleBeneath(dependency)
+                        && _typed.HasSiblingRefusalBelow(dependency, _analysis))
+                    {
+                        foreach (var lambda in call.Arguments.OfType<LambdaExpr>()) _followers.Add(lambda);
+                        // The receiver's element comes from the refused value, so
+                        // an item takes no instance from it; the pair keeps its one
+                        // diagnostic at the receiver (§3.3.1).
+                        if (CalledMember(call.Target) is "add" or "set")
+                            foreach (var item in call.Arguments) _followers.Add(item);
+                    }
                     if (intrinsic is { Receiver: { } receiver })
                         _typed.RecordReceiver(call, receiver);
                     var seedIndex = intrinsic is { Name: "fold" } && call.Arguments.Count == 2 ? 0 : -1;
                     for (var i = 0; i < call.Arguments.Count; i++)
                     {
+                        // A seed refused for its sibling evidence leaves the
+                        // accumulator unknown; the pair has its one diagnostic.
+                        if (i == seedIndex + 1 && seedIndex >= 0 && call.Arguments[i] is LambdaExpr seeded
+                            && _typed.TypeOf(call.Arguments[seedIndex]) is null
+                            && _typed.HasSiblingRefusalBelow(call.Arguments[seedIndex], _analysis))
+                        {
+                            _followers.Add(seeded);
+                            if (seeded.Body is LambdaExpr inner) _followers.Add(inner);
+                        }
                         if (i == seedIndex + 1 && seedIndex >= 0 && call.Arguments[i] is LambdaExpr step
                             && FoldAccumulator(call, call.Arguments[seedIndex], expected, intrinsic?.Receiver) is { } accumulator)
                         {
@@ -3012,6 +3497,9 @@ internal sealed partial class Typer
                             {
                                 _lambdaResults[next] = accumulator;
                                 typer.Source(next.Body, "the seed of 'fold'");
+                                // An accumulator the seed infers is no target for
+                                // the step's result (§3.3.1); a written one is.
+                                if (expected is null || _inherited.Contains(call)) Inherit(next.Body);
                             }
                         }
                         // A `map` callback's result is an element of the slot.
@@ -3054,7 +3542,29 @@ internal sealed partial class Typer
                         // (`ExpressionEmitter.IsFoldSeededAtItsSlot`).
                         if (i == seedIndex && !NumericNarrowingAnalyzer.SeedTakesTheSlot(call.Arguments[i]))
                             _typed.RecordOwnTypeSeed(call.Arguments[i]);
-                        Value(call.Arguments[i], env, slot);
+                        // A callback's parameter is declared only when its source
+                        // is: the receiver for an element, the seed (or a written
+                        // result) for a fold's accumulator (§3.3.1).
+                        if (call.Arguments[i] is LambdaExpr callback && intrinsic is { Name: var operation }
+                            && IntrinsicCallSignatures.CollectionOperation(operation) is { } contract
+                            && ReceiverOf(call.Target) is { } source)
+                        {
+                            var sourceDeclared = DeclaredReceiver(source, env);
+                            if (contract.CallbackKind == CollectionCallbackKind.Element && contract.CallbackArgumentIndex == i)
+                                Parameterised(callback, sourceDeclared);
+                            else if (contract.CallbackKind == CollectionCallbackKind.Fold && i == seedIndex + 1 && seedIndex >= 0)
+                            {
+                                Parameterised(callback, DeclaredReceiver(call.Arguments[seedIndex], env)
+                                    || expected is not null && !_inherited.Contains(call));
+                                if (callback.Body is LambdaExpr folded) Parameterised(folded, sourceDeclared);
+                            }
+                            else if (contract.CallbackKind == CollectionCallbackKind.Reduce)
+                            {
+                                Parameterised(callback, sourceDeclared);
+                                if (callback.Body is LambdaExpr combined) Parameterised(combined, sourceDeclared);
+                            }
+                        }
+                        Value(call.Arguments[i], env, slot, i == 0 ? alias?.AliasType : null);
                     }
                     return;
                 }
@@ -3267,15 +3777,47 @@ internal sealed partial class Typer
                     // payload (#1360); a function that takes a receiver
                     // types it at its own parameter.
                     if (!_analysis.TakesAReceiver(member.MemberName)) typer._wantsPayload.Add(member.Object);
-                    Value(member.Object, env,
-                        expected is not null
+                    var receiverExpected = expected is not null
                         && (IsBuiltIn(expected, "Map")
                             || IsBuiltIn(expected, "List") && member.MemberName == "add"
                                && ListBuilders.Leaves(member.Object).Any())
                         && IntrinsicCallSignatures.CollectionOperation(member.MemberName) is
                             { ResultKind: CollectionResultKind.Receiver }
                             ? expected
-                            : EmptyListAtItsContract(member));
+                            : EmptyListAtItsContract(member);
+                    // `x.F()` types `x` at `F`'s first parameter, as `F(x)`
+                    // types its argument: the UFCS rewrite spells it so, and
+                    // both readings must give one verdict (§3.3.1, a parameter
+                    // slot is written). A receiver whose own type does not fill
+                    // the parameter names no such call, as before.
+                    if (receiverExpected is not null
+                        || _analysis.ReceiverCallParameterSlots(member) is not [{ } receiverParameter, ..]
+                        || _analysis.BindType(receiverParameter.Type) is not { } receiverSlot)
+                    {
+                        Value(member.Object, env, receiverExpected);
+                        return;
+                    }
+                    var start = _holes.Count;
+                    var merges = new HashSet<AstNode>(typer._contextFreeMerges, ByReference.Instance);
+                    var inherited = new HashSet<AstNode>(_inherited, ByReference.Instance);
+                    var followers = new HashSet<AstNode>(_followers, ByReference.Instance);
+                    Value(member.Object, env, null);
+                    // Typed alone, the receiver was refused for a sibling pair the
+                    // slot may type, or it has a type that fills the parameter
+                    // (or one still open): type it again at the parameter.
+                    if (_typed.TypeOf(member.Object) is not { } own
+                            ? _typed.HasSiblingRefusalBelow(member.Object, _analysis)
+                            : UnfinishedWithin(own) || ConversionLattice.Between(own, receiverSlot, _analysis) is not null)
+                    {
+                        Retract(start, _holes.Count);
+                        typer._contextFreeMerges.RemoveWhere(node => !merges.Contains(node));
+                        _inherited.RemoveWhere(node => !inherited.Contains(node));
+                        _followers.RemoveWhere(node => !followers.Contains(node));
+                        foreach (var node in WithinReceiver(member.Object)) _typed.ForgetJoin(node);
+                        typer.Source(member.Object, $"parameter '{receiverParameter.Name}' of "
+                            + CalleeSpelled(new IdentifierExpr(member.MemberName, member.Location), "function"));
+                        Value(member.Object, env, receiverSlot);
+                    }
                     return;
                 default:
                     Value(target, env, null);
@@ -3299,9 +3841,9 @@ internal sealed partial class Typer
                 .Select(a => (BoundTypeIdentity.TypeParameter)a.Identity)
                 .ToList();
             var (module, declaration) = (parameters[0].ModuleName, parameters[0].DeclarationName);
-            var bindings = new Dictionary<string, BoundType>(StringComparer.Ordinal);
+            var bindings = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
             BoundType? Instance() => parameters.All(p => bindings.ContainsKey(p.Name))
-                ? generic with { TypeArguments = [.. parameters.Select(p => bindings[p.Name])] }
+                ? generic with { TypeArguments = [.. parameters.Select(p => bindings[p.Name][0])] }
                 : null;
 
             AstNode? receiver = null;
@@ -3324,7 +3866,7 @@ internal sealed partial class Typer
                     continue;
                 }
                 if (Value(argument, env, null) is { } actual)
-                    ModuleAnalysis.BindTypeParameters(slot, actual, module, declaration, bindings);
+                    if (!BindEvidence(slot, actual, module, declaration, bindings, argument)) return;
             }
             if (receiver is not null)
             {
@@ -3336,7 +3878,7 @@ internal sealed partial class Typer
                     // leaves the row unpinned, which the row reports below.
                     typer._unpinnedRowValues.Add(receiver);
                     if (Value(receiver, env, null) is { } actual && SameDeclaration(actual, generic))
-                        ModuleAnalysis.BindTypeParameters(generic, actual, module, declaration, bindings);
+                        if (!BindEvidence(generic, actual, module, declaration, bindings, receiver)) return;
                 }
             }
 
@@ -3597,7 +4139,7 @@ internal sealed partial class Typer
             var parameter = _lambdaHints.TryGetValue(lambda, out var hint) && hint is not null ? hint : LambdaSiteType(lambda);
             _typed.RecordLambdaParameter(lambda, parameter);
             if (parameter is null)
-                Hole(lambda, $"the type of the lambda parameter `{lambda.Parameter}` cannot be inferred here");
+                Hole(lambda, _followers.Contains(lambda) ? null : $"the type of the lambda parameter `{lambda.Parameter}` cannot be inferred here");
             Value(lambda.Body, env.SetItem(lambda.Parameter, new Symbol.LambdaParam(lambda.Parameter, lambda)),
                 _lambdaResults.TryGetValue(lambda, out var result) ? result : null);
         }
@@ -3644,7 +4186,10 @@ internal sealed partial class Typer
                     ExpressionTypes.ArmBindingIdentifiers(arm.Pattern, form), ByReference.Instance);
                 var armEnv = env;
                 foreach (var binder in binders.OfType<IdentifierExpr>())
+                {
                     armEnv = armEnv.SetItem(binder.Name, new Symbol.ArmBinder(binder.Name, binder));
+                    _binderSubjects[binder] = match.Subject;
+                }
                 var bodySite = sites.Find(arm.Body) ?? (arm.Guard is null ? null : sites.Find(arm.Guard));
                 _patternEnv = env;
                 var armSubject = form is not null && errors is not null
@@ -4294,6 +4839,26 @@ internal sealed partial class Typer
         /// that reports it first in the root stays its owner
         /// (<see cref="TypedModule.DiagnosticsBeside"/>).
         /// </summary>
+        private (string Code, string Message)? SiblingSlotMisfit(BoundType type, BoundType slot, AstNode node,
+            bool aliasConstructor = false)
+        {
+            if (_typed.IsOperand(node) || typer._equalityComparisons.Contains(node)
+                || node is SomeExpr or IfExpr or MatchExpr or TableExpr or Block || ListBuilders.Builds(node)
+                || ConversionLattice.Siblings(type, slot, _analysis) is not { } pair)
+                return null;
+            if (!aliasConstructor && !_functionArguments.Contains(node)
+                && _analysis.ResolveBaseType(type)?.Base is { TypeArguments.Count: 0 } sourceBase
+                && _analysis.ResolveBaseType(slot)?.Base is { TypeArguments.Count: 0 } targetBase
+                && ConversionLattice.IsNumeric(sourceBase.Type.Name) && ConversionLattice.IsNumeric(targetBase.Type.Name)
+                && ConversionLattice.Between(sourceBase, targetBase, _analysis) is not null)
+                return null;
+            var (_, targetName) = TypeProse.Spellings(type, slot);
+            var (sourceAlias, targetAlias) = TypeProse.Spellings(pair.Value, pair.Slot);
+            return (_functionArguments.Contains(node) ? DiagnosticCodes.DistinctAliasMixing : DiagnosticCodes.DeclaredTypeMismatch,
+                $"`{TrulicExpressionFormatter.Format(node)}` cannot land at `{targetName}`: sibling aliases "
+                + $"`{sourceAlias}` and `{targetAlias}` never coerce to each other");
+        }
+
         private (string Code, string Message)? ScalarSlotMisfit(BoundType type, BoundType slot, AstNode node)
         {
             if (type.TypeArguments.Count > 0 || slot.TypeArguments.Count > 0

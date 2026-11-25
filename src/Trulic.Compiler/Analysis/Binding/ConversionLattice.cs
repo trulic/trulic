@@ -27,6 +27,8 @@ internal static partial class ConversionLattice
     /// </summary>
     public static Conversion? Between(BoundType value, BoundType slot, ModuleAnalysis analysis)
     {
+        if (Siblings(value, slot, analysis) is not null)
+            return null;
         // A value at a union that lists types as its cases fills the case
         // D8b picks: its own type, else the one it converts to (#1241).
         if (!ModuleAnalysis.SameType(value, slot) && TypeCaseFit(value, slot, analysis) is { } fit)

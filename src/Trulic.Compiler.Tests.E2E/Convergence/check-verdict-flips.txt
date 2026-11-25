@@ -301,6 +301,31 @@
 + probe:1425-container-chain	Error TRULIC2094 8:10 # #1425: a chain-related element does not bypass the outer container alias
 + probe:979-a-contextual-call-in-a-verify-row	Error TRULIC2119 14:24 # #1374: a verify row holds no capability, so a capability call on its expected side is TRULIC2119 at the call
 + probe:979-a-contextual-call-in-an-example-value	Error TRULIC2119 17:8 # #1374: an example value holds no capability, so a capability call there is TRULIC2119 at the call
++ probe:1436-sibling-alias-in-concrete-row	Error TRULIC2093 6:18 # #1436: new probe refuses typed sibling elements in a concrete expectation
++ probe:1437-sibling-container-diagnostic	Error TRULIC2093 6:10 # #1437: keep the ordinary distinct-alias comparison
++ probe:1437-sibling-container-diagnostic	Error TRULIC2116 6:10 # #1437: different-base aliases retain the ordinary scalar mismatch
++ probe:1436-conditional-sibling-expectation	Error TRULIC2147 6:36 # the contextual slot refuses its sibling alias (#1436)
++ probe:1436-builder-slot-ownership	Error TRULIC2147 5:25 # #1436: the slot rule owns a builder element's sibling refusal
+
++ probe:1436-add-receiver-sibling-expectation	Error TRULIC2147 7:38 # the contextual slot refuses its sibling alias (#1436)
++ probe:1436-map-callback-sibling-expectation	Error TRULIC2147 7:49 # the contextual slot refuses its sibling alias (#1436)
+
++ probe:1452-case-slot	Error TRULIC2147 7:32 # #1452: the typed landing owner refuses the sibling value
++ probe:1436-filtered-map-join	Error TRULIC2093 7:67 # #1436: sibling results have no join; the later result owns the refusal
++ probe:1452-call-argument	Error TRULIC2093 9:27 # #1452: the typed landing owner refuses the sibling value
++ probe:1452-record-slot	Error TRULIC2147 7:35 # #1452: the typed landing owner refuses the sibling value
++ probe:1452-reject-braces	Error TRULIC2147 9:26 # #1452: the typed landing owner refuses the sibling value
++ probe:1452-reject-braces	Info TRULIC6001 12:3 # #1452: new captured probe records the existing body suggestion
++ probe:1452-body-call	Error TRULIC2093 9:16 # #1452: the typed landing owner refuses the sibling value
++ probe:1452-body-record	Error TRULIC2147 7:22 # #1452: the typed landing owner refuses the sibling value
++ probe:1452-reject-payload	Error TRULIC2147 9:19 # #1452: the typed landing owner refuses the sibling value
++ probe:1452-reject-payload	Info TRULIC6001 12:3 # #1452: new captured probe records the existing body suggestion
++ probe:1452-event-braces	Error TRULIC2147 7:45 # #1452: the typed landing owner refuses the sibling value
++ probe:1452-row-input	Error TRULIC2147 6:19 # #1452: the typed landing owner refuses the sibling value
++ probe:1436-mapped-base-equality	Error TRULIC2094 3:56 # #1436: captured regression probe keeps the ordinary alias/base equality diagnostic
++ probe:1452-event-payload	Error TRULIC2147 7:38 # #1452: the typed landing owner refuses the sibling value
++ probe:1436-generic-evidence-after-base	Error TRULIC2093 8:42 # every original generic argument participates in sibling inference, including those after a base binding (#1436)
++ probe:1452-alias-constructor	Error TRULIC2147 6:17 # the constructed alias judges the original argument before its base conversion (#1452)
 + probe:1374-clone-names-a-record-member	Error TRULIC2169 7:3 # a field named `Clone` is a record member C# does not allow (CS8859); it passed analysis and failed in the host (#1374)
 + probe:1374-clone-names-an-inline-rejection	Error TRULIC2003 7:30 # the rejection is a static member of the record, which may not be named `Clone` (CS8859) (#1374)
 + probe:1374-union-case-names-its-own-record-member	Error TRULIC2169 6:3 # the case emits as a record `Equals`, which declares `Equals` (CS0542) (#1374)
@@ -309,6 +334,9 @@
 + probe:1374-union-case-declared-twice	Error TRULIC2003 7:3 # a second case of one name declared its record and member twice (CS0102) (#1374)
 + probe:1374-transition-names-its-own-record-member	Error TRULIC2169 11:5 # the transition emits as a `Command` record `ToString`, which declares `ToString` (CS0542) (#1374)
 + probe:1374-facts-transition-named-apply	Error TRULIC2104 20:5 # a block with facts emits `Apply(state, fact)` without commands; a transition `Apply(e: Ev)` took its signature and failed in the host (CS0111) (#1374, review R1)
++ probe:1436-context-free-scalar-join	Error TRULIC2093 7:36 # sibling isolation at the inferred join or declared slot (#1436)
++ probe:1436-context-free-shape-join	Error TRULIC2093 8:36 # sibling isolation at the inferred join or declared slot (#1436)
++ probe:1452-shape-alias-landing	Error TRULIC2147 9:22 # sibling isolation at the inferred join or declared slot (#1452)
 + probe:1374-a-type-case-over-a-generic-shape-at-its-parameter	Error TRULIC2052 15:17 # a type case over a generic shape at the union's own parameter has no element parser; it passed analysis and stopped in the host at the parser's #error (#1374)
 + probe:1374-an-imported-type-case-over-a-generic-shape	Error TRULIC2052 9:14 # the library's type case over a generic shape at its own parameter has no element parser; it passed analysis and stopped in the host at the parser's #error (#1374)
 + probe:1374-reject-in-a-function-with-no-rejects-clause	Info TRULIC6001 12:3 # a new probe: a `reject` in a function with no `rejects` clause passes analysis (only the precondition suggestion) and stops in the host (CS0103) (#1374)

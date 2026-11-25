@@ -1,0 +1,2 @@
+status: invariant-violation CS0029
+issue: #1465

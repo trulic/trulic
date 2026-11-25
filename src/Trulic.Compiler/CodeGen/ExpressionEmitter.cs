@@ -7298,6 +7298,15 @@ public static partial class ExpressionEmitter
             && instance.Identity == resolvedConstruct.Identity
                 ? instance
                 : null;
+        // A generic construction the typing pass refused (a hole at it) and
+        // gave no instance must not reach the host as an open type: that is
+        // a missing diagnostic, not a program (§3.3.1).
+        if (inferred is null && ctor.Type.TypeArgs.Count == 0 && resolvedConstruct is not null
+            && _typeAnalysis?.DeclarationOf(resolvedConstruct) is { Arity: > 0 }
+            && _typeAnalysis.Typed.HoleAtPlace(ctor) is not null)
+            throw new InvalidOperationException(
+                $"ExpressionEmitter reached `{TrulicExpressionFormatter.Format(ctor)}` with no type instance, "
+                + "which the typing pass refused without a diagnostic");
         var typeName = inferred is not null
             ? CommonEmitter.SpellBoundType(inferred, BoundTypeNamespace)
             : resolvedConstruct is not null && ctor.Type.Name.Contains('.')

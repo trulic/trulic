@@ -1,4 +1,5 @@
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.Analysis;
@@ -900,11 +901,9 @@ public sealed class IntrinsicCallAnalyzerTests
             }
             """);
 
-        var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("TRULIC2132", diagnostic.Code);
-        Assert.Equal("`remove` on a value of type `Map` takes a key of type `CustomerId`, and `key` has type `OrderId`.", diagnostic.Message);
-        Assert.Equal(new Ast.SourceLocation(18, 24), diagnostic.Location);
-        Assert.Equal(3, diagnostic.Length);
+        Assert.Equal([new Diagnostic(DiagnosticCodes.DeclaredTypeMismatch,
+            "`key` cannot land at `CustomerId`: sibling aliases `OrderId` and `CustomerId` never coerce to each other",
+            DiagnosticSeverity.Error, new Ast.SourceLocation(18, 24))], diagnostics);
     }
 
     [Fact]
@@ -1019,24 +1018,13 @@ public sealed class IntrinsicCallAnalyzerTests
             }
             """);
 
-        Assert.Collection(
-            diagnostics,
-            equality =>
-            {
-                Assert.Equal("TRULIC2120", equality.Code);
-                Assert.Equal("`Distinct` requires an element type with declared equality, and `Auditable` has none.", equality.Message);
-                Assert.Equal(new Ast.SourceLocation(9, 10), equality.Location);
-                Assert.Equal(13, equality.Length);
-            },
-            identity =>
-            {
-                Assert.Equal("TRULIC2132", identity.Code);
-                Assert.Equal(
-                    "`remove` on a value of type `Map` takes a key of type `Test.Library.Key`, and `key` has type `Test.Consumer.Key`.",
-                    identity.Message);
-                Assert.Equal(new Ast.SourceLocation(15, 24), identity.Location);
-                Assert.Equal(3, identity.Length);
-            });
+        Assert.Equal([
+            new Diagnostic("TRULIC2120",
+                "`Distinct` requires an element type with declared equality, and `Auditable` has none.",
+                DiagnosticSeverity.Error, new Ast.SourceLocation(9, 10)) { Length = 13 },
+            new Diagnostic(DiagnosticCodes.IntrinsicArgumentType,
+                "`remove` on a value of type `Map` takes a key of type `Test.Library.Key`, and `key` has type `Test.Consumer.Key`.",
+                DiagnosticSeverity.Error, new Ast.SourceLocation(15, 24)) { Length = 3 }], diagnostics);
     }
 
     [Fact]

@@ -112,7 +112,6 @@ public class NumericNarrowingAnalyzerTests
 
         Assert.Collection(
             diagnostics,
-            first => AssertListCompatibilityDiagnostic(first, 6, 15, "First", "Second"),
             second => AssertListCompatibilityDiagnostic(
                 second, 9, 17, "List<Integer>", "List<Decimal>"),
             third => AssertListCompatibilityDiagnostic(third, 12, 8, "Integer", "String"));
