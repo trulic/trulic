@@ -23,36 +23,45 @@ checks in the brief. The round-1 brief contains:
 ```
 Review only. Do not edit, commit, push, comment on PRs, or start subagents.
 Repo: <abs worktree path> Base: <sha> Head: <sha>
-Requirements: <IDs and one line each> Out of scope: <exclusions>
+Criteria: <agreed IDs and text> Non-goals: <...> Rule boundary: <...>
+Other requirements: <IDs and one line each> Out of scope: <exclusions>
 Validation: <validation.md record IDs and results>
 Rules: docs/agents/review.md; <AGENTS.md sections and guides that apply>
 See: git diff <base> [-- <paths>]; git status --short (read untracked).
-Read surrounding code. Find bugs, broken callers, requirement gaps, missing
-regression tests, and broken Trulic guarantees. Skip style unless it hides a
-bug. Hold to the smallest change; flag code, tests, or guards the requirements
-do not need. Ask whether the change solves its problem and fits the system.
-blocker = a requirement or Trulic guarantee fails, or a required standard is
-broken. should = a real bug that callers will hit, in scope. nit = the rest.
-direction = the change may not be needed, or a clearly smaller or
-better-fitting approach exists. Mark a defect in unchanged base code
-"pre-existing". Give a trigger a caller can reach, not a guess from a name.
+Read surrounding code. Find criteria the change fails, regressions against
+the base, broken callers, missing regression tests, and Trulic guarantees the
+change weakens. Skip style unless it hides a bug. Hold to the smallest change;
+flag code, tests, or guards the criteria do not need. Ask whether the change
+solves its problem and fits the system. No findings is a good result.
+blocker = an agreed criterion fails, the change weakens a Trulic guarantee,
+or it breaks a required standard. should = a regression: the head behaves
+worse than the base on an input a caller can write. nit = the rest.
+pre-existing = the base shows the same defect on the same input, and no
+criterion covers it; it does not block. direction = the change may not be
+needed, or a clearly smaller or better-fitting approach exists. Give a
+trigger a caller can reach, not a guess from a name, and run it on the base.
 When a finding is one instance of a pattern, name the pattern and list every
 instance in the diff under that one ID.
-Probes: run them with the CLIs in <abs cli dir>. Do not build in Repo. Build
-from `git archive <sha>` only when a probe needs a test project. Use one
-scratch folder and delete it before you reply. Save each probe that you cite,
-and its output, in <abs plan artifacts>/probes/<reply id>/.
+Probes: run them with the CLIs in <abs cli dir>; the base CLI is <abs path>.
+Widen a probe set only to test a criterion or a suspected regression. Do not
+build in Repo. Build from `git archive <sha>` only when a probe needs a test
+project. Use one scratch folder and delete it before you reply. Save each
+probe that you cite, and its output, in <abs plan artifacts>/probes/<reply id>/.
 Reply:
 VERDICT: APPROVE or CHANGES
-R1 [blocker|should|nit|direction] <file>:<line> <claim>. Consequence: <...>.
-Evidence: <reproduction or missing evidence>. Fix: <suggestion>
+R1 [blocker|should|nit|pre-existing|direction] <file>:<line> <claim>.
+Consequence: <...>. Evidence: <reproduction or missing evidence>.
+Base: same | differs: <base output>. Fix: <suggestion>
 Scratch: none | deleted <path> | kept <path>: <reason>
 ```
 
 Use stable IDs across rounds. Each later round gets the round-1 brief, the
-ledger (`fixed:`, `disagree:`, `declined:` with evidence), the same base diff,
-and the change since the last reviewed SHA. The reviewer marks each old ID
-`resolved` or `still open: <reason>` and reviews only open IDs and changed code.
+ledger (`fixed:`, `disagree:`, `declined:`, `residual:` with evidence), the
+same base diff, and the change since the last reviewed SHA. The reviewer marks
+each old ID `resolved` or `still open: <reason>`, then reviews only the open
+IDs and the delta: regressions that the delta causes against the previous head
+and the base. It does not search unchanged code for new cases. A
+pre-existing finding is recorded as a residual and is not reviewed again.
 
 A clean result is valid. The reviewer returns a file with findings and the
 verdict to the builder; use the main skill's completion-message format for the
@@ -65,12 +74,14 @@ Larger findings go to the verifier first under
 finding and its severity against the code. Classify a
 finding by its consequence, not by the source's headline, the round count, or
 the remaining allowance. Rarity, an alternate path, or a small repair cost does not make a
-confirmed bug a nit. A required standard can block even when it does not
-change runtime behavior.
+confirmed bug a nit; the base's behavior on the same input decides whether it
+blocks. A required standard can block even when it does not change runtime
+behavior.
 
 Keep the ledger in the plan's review file: ID, round, severity, verification
 (a verdict from [the verifier](#verifier-brief), or `skipped: <reason>`),
-outcome (`fixed`, `disagree`, `declined`, `moved: <work item>`, `open`),
+outcome (`fixed`, `disagree`, `declined`, `moved: <work item>`, `residual`,
+`open`),
 evidence, and reviewed SHA. Record reviewer usage only when the host reports
 it; never estimate it as reported.
 
@@ -82,7 +93,8 @@ findings go here. Send one brief per round with all of them:
 ```
 Verify only. Do not edit, commit, push, comment on PRs, or start subagents.
 Repo: <abs worktree path> Base: <sha> Head: <sha>
-Requirements: <IDs and one line each> Out of scope: <exclusions>
+Criteria: <agreed IDs and text> Non-goals: <...>
+Other requirements: <IDs and one line each> Out of scope: <exclusions>
 Rules: <AGENTS.md sections that apply>; "Keep scope stable" in
 .agents/skills/ship-plan/SKILL.md
 See: git diff <base> <head> [-- <paths>]; read files only with
@@ -92,11 +104,14 @@ it only with a concrete trigger: an input, call path, or configuration that a
 caller, a requirement, a documented contract, or a Trulic guarantee admits.
 Trace it to file:line, or show a command and its output. Rarity alone does
 not refute a reachable trigger.
-confirmed = a reachable trigger exists. unreachable = no caller, requirement,
-contract, or guarantee admits the trigger. pre-existing = the defect is in
-base code the diff neither changes nor relies on. out-of-scope = a
+Run each trigger on the base too.
+confirmed = a reachable trigger exists, and the head is worse than the base on
+it or an agreed criterion fails. unreachable = no caller, requirement,
+contract, or guarantee admits the trigger. pre-existing = the base shows the
+same defect on the same input, and no criterion covers it. out-of-scope = a
 preference, new behavior, or an exclusion above. refuted = the claim is false.
-Probes: run them with the CLIs in <abs cli dir>. Do not build in Repo. Build
+Probes: run them with the CLIs in <abs cli dir>; the base CLI is <abs path>.
+Do not build in Repo. Build
 from `git archive <sha>` only when a probe needs a test project. Use one
 scratch folder and delete it before you reply. Save each probe that you cite,
 and its output, in <abs plan artifacts>/probes/<reply id>/.
@@ -224,7 +239,7 @@ in the PR body, above the closing references:
 Count every round of every attempt, and name any restart. Name the effort
 only when the host confirms it. Below it, put one line that counts the
 ledger outcomes, so that the PR history shows which sources find real bugs:
-`Findings: <N> raised; <F> fixed, <V> declined by the verifier, <D> declined otherwise, <M> moved. By source (raised/fixed): <source> <n>/<n>, ...`
+`Findings: <N> raised; <F> fixed, <V> declined by the verifier, <D> declined otherwise, <M> moved, <R> residuals. By source (raised/fixed): <source> <n>/<n>, ...`
 Name each source that raised a finding: reviewer, council, personas,
 simplifier, or Copilot. Update both lines when the correction batch changes
 the counts, the round count, or the verdict, in the same push as the fix.
@@ -258,8 +273,9 @@ main skill's monitoring fallback to required sources.
 ## Repair batches
 
 The builder triages each distinct finding against the code. Combine duplicates.
-Apply [Keep scope stable](../SKILL.md#keep-scope-stable) to confirmed bugs,
-including pre-existing bugs outside the original issue. Decline false positives
+Apply [Keep scope stable](../SKILL.md#keep-scope-stable) to confirmed bugs:
+fix introduced bugs and failed criteria, and record bugs that the base shares
+as residuals. Decline false positives
 with evidence. A reviewer preference does not become a new feature. A small
 nonblocking change still needs validation.
 
@@ -287,11 +303,11 @@ checkpoint. Do not constrain the reviewer into missing an introduced regression.
 
 The coordinator verifies the evidence without repeating the code review:
 
-- Every requirement is satisfied; any reduced scope has a decision under the
-  checkpoint mode.
+- Every agreed criterion and requirement is satisfied, with evidence; any
+  reduced scope has a decision under the checkpoint mode.
 - The local loop approved, and its rounds plus the reviewed correction delta
-  cover the final head. No `blocker` or `should` is open, and every confirmed
-  bug is fixed in this plan.
+  cover the final head. No `blocker` or `should` is open, every introduced bug
+  and failed criterion is fixed, and every residual is recorded.
 - Each larger finding has a verification verdict or a recorded skip. The
   simplification pass ran on the approved head and its delta check passed, or
   its skip is recorded. Each direction concern has a recorded result.
@@ -321,8 +337,8 @@ Verify that requirements, validation, review coverage, and finding dispositions
 still hold on the current head. Every required published-phase source must have
 completed its obligation or have an authorized substitution or waiver recorded.
 Optional sources follow the unavailable-source rule; all received findings have
-dispositions. No confirmed bug is left unfixed; only prepared decision issues
-stay open.
+dispositions. No introduced bug or failed criterion is left unfixed; only
+prepared decision issues and residuals stay open.
 Required CI, mandatory approvals, branch rules, and mergeability must hold on
 the actual current head and current base.
 

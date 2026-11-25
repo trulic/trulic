@@ -1,13 +1,14 @@
 ---
 name: ship-plan
-description: Deliver an issue plan or existing PRs through implementation, local review, CI, and merge. Use when the user wants a plan shipped with few GitHub Actions minutes, controlled spending, and every confirmed bug fixed.
+description: Deliver an issue plan or existing PRs through implementation, local review, CI, and merge. Use when the user wants a plan shipped against agreed acceptance criteria, with few GitHub Actions minutes, controlled spending, and no regressions.
 ---
 
 # Ship a plan
 
-Complete the agreed requirements with tests, documentation, independent review,
-and green CI. Bound the coordination and review work. A spending limit changes
-whether work continues; it never makes an unresolved defect safe to merge.
+Complete the agreed acceptance criteria with tests, documentation, independent
+review, and green CI. Bound the coordination and review work. A spending limit
+changes whether work continues; it never makes an unresolved defect safe to
+merge.
 
 ## Set the contract
 
@@ -39,10 +40,13 @@ head that CI only confirms.
   [Simplify after approval](#simplify-after-approval) define them.
 - Per PR: a local review loop before the PR exists. Local rounds cost no
   Actions minutes, so the loop runs while it converges, not to a fixed count.
-  **Review** below defines the rounds, when they stop converging, one bounded
-  correction batch after the loop, and mechanical follow-through. Sources
-  reviewing unchanged code share a round; a round is one reviewed code
-  revision, not one reviewer.
+  Every round judges the change against the
+  [agreed acceptance criteria](#agree-the-acceptance-criteria) and the pinned
+  base. **Review** below defines the rounds, the cause analysis at round 3,
+  the [grill at the threshold](#grill-at-the-threshold), one bounded
+  correction batch after the loop, and mechanical follow-through. A round is
+  one reviewed code revision, not one reviewer; sources reviewing the same
+  revision share it. One round count per PR covers every phase.
 - Per PR: one Copilot request and one full CI run after publication are the
   expected case. Publish only a head that you expect the bots to pass. Another
   post-publication push needs a reason recorded in `state.md`.
@@ -64,9 +68,11 @@ item one cause, and record the issues it closes. Check each cause against the
 owning code. Items that resist grouping stay separate. An umbrella arrives
 grouped, so only check its cause; when the code disagrees, put that question
 in the run-modes dialog. Prefer one PR per work item; stack only under [Stacked PRs](#stacked-prs). Respect
-the plan's build order and sequence changes to shared files.
+the plan's build order and sequence changes to shared files. After the
+run-mode questions, [agree the acceptance criteria](#agree-the-acceptance-criteria)
+with the user before any build starts.
 
-Record each PR's observable requirements, exclusions, expected subsystems,
+Record each PR's agreed criteria, exclusions, expected subsystems,
 validation commands, review sources, and completion criteria in
 `artifacts/ship-plan-<id>/state.md`. Include the pinned base SHA, existing PR
 branch when adopting one, authorization for push and review requests, the
@@ -143,11 +149,12 @@ judgment work of the plan, and only that:
 
 - the intake: grouping the issues by cause and checking each cause against
   the owning code;
+- the draft of the [acceptance criteria](#agree-the-acceptance-criteria);
 - the [direction questions](#question-the-direction), before each item and
   whenever new information asks them again;
 - each checkpoint's evidence, options, and recommendation; and
 - the analysis of [rounds that do not converge](#rounds-that-do-not-converge),
-  and the choice to split, re-scope, or redo.
+  and the brief for the [grill at the threshold](#grill-at-the-threshold).
 
 It returns its verdict with the evidence. The coordinator records the verdict,
 asks the user when the checkpoint mode says so, and acts on the answer. The
@@ -183,10 +190,10 @@ plan, its PRs, and any planned stack in the dialog.
 - **Ask me:** stop at a checkpoint and ask with the question tool. Put the PR
   link, the blocker, and the options with the recommendation first in the
   question itself. Continue other ready work while the question waits.
-- **Decide yourself:** never ask. At each checkpoint, take the recommended
-  option, including a scope extension or a public-contract change, and record
-  the decision with its reason in `state.md`, the PR body, and the final
-  report.
+- **Decide yourself:** never ask, except to agree or widen the acceptance
+  criteria. At each checkpoint, take the recommended option, including a
+  public-contract change, and record the decision with its reason in
+  `state.md`, the PR body, and the final report.
 
 **Drive mode, after the review loop:**
 
@@ -199,7 +206,8 @@ plan, its PRs, and any planned stack in the dialog.
   Hand off under [Publish and finish](#publish-and-finish).
 
 Both drive modes ask nothing. After a PR's loop approves, that PR's checkpoints
-use decide yourself, whatever the checkpoint mode.
+use decide yourself, whatever the checkpoint mode, except the
+[grill at the threshold](#grill-at-the-threshold).
 
 **Extra review, a single choice:**
 
@@ -229,10 +237,45 @@ neither, and make each checkpoint a handoff. Record every mode in `state.md`;
 they hold for every PR in the plan and survive resumption.
 
 Decide yourself still stops for an explicit user spending limit, an action
-outside the authorization, a second extension of the same PR's correction
-allowance, and dropping a work item without a replacement. Then mark that PR blocked, record the cause and the smallest next step,
+outside the authorization, widening the agreed acceptance criteria, a second
+extension of the same PR's correction allowance, and dropping a work item
+without a replacement. Then mark that PR blocked, record the cause and the smallest next step,
 continue other items, and report it in the final handoff. A blocked PR is not
 filed as an issue.
+
+### Agree the acceptance criteria
+
+The criteria are the plan's goal, and the user owns them. Reviews measure the
+change against them and against the pinned base, not against every behavior a
+reviewer can construct. Agree them after the run modes and before the first
+build.
+
+The decision agent drafts them from the issues, their comments, the umbrella's
+"Done means", and the owning code. For each work item:
+
+- **Criteria:** numbered and observable. Each names an input, such as a
+  module, a command, or a page, and its expected result, and cites the issue
+  text it comes from. A criterion can cover a defect that `main` has; that
+  defect is then the work.
+- **Non-goals:** nearby behavior that the item leaves as it is, including
+  gaps that `main` shares. Name the ones intake already found.
+- **Rule boundary:** when the item adds or changes a rule, the forms that the
+  rule covers. The change's documentation claims only these forms.
+
+Show the whole draft to the user, then settle it in the
+[grilling](../grilling/SKILL.md) format with the question tool: one question
+per work item, with keep, change, and delete options and the recommendation
+first. Ask in both checkpoint modes. Without a question tool, record the draft
+as agreed and say so at handoff. Record the agreed text verbatim in
+`state.md`. Every builder, reviewer, and verifier brief carries it. The
+repository obligations, such as tests, documentation, mutation coverage, and
+the local CI gate, apply on top of the criteria.
+
+Narrowing or rewording a criterion follows the checkpoint mode. Adding or
+widening a criterion, or making a non-goal or a residual into one, needs the
+user in both modes. A checkpoint option that makes the change's rule cover
+more forms widens the criteria. From round 3 on, recommend the narrower option
+and offer the wider rule as its own work item.
 
 ## Keep scope stable
 
@@ -241,20 +284,48 @@ toolchain changes in the same PR. Prefer a small shared fix to repeated patches.
 Required work stays required even when it crosses another file or project.
 
 A confirmed bug has a reproducible violation of a requirement, documented
-contract, or existing design invariant, including a pre-existing bug outside
-the original issue. A preference, speculative risk, or new behavior is not a
-bug. Honor explicit exclusions and narrower user scope.
+contract, or existing design invariant. A preference, speculative risk, or
+new behavior is not a bug. Honor explicit exclusions and narrower user scope.
 
-Add each admitted bug to the requirements in `state.md`, with its evidence,
-expected behavior, affected owner, and validation plan. Announce the scope
-change and proceed; a bug fix needs no permission question. When the cause is
-not yet understood, investigate it. Fix at the owner and audit consumers of
-the same wrong assumption. A small diff alone does not establish small risk.
+Run the same input on the pinned base, and sort each confirmed bug by what
+that shows:
 
-Fix every confirmed bug that the work finds, in this plan. Large work is not
-a reason to defer: put an independent fix in its own PR in the plan, and keep
-dependent fixes in the same PR. Do not file an issue for a bug, a review
-finding, a CI failure, or a gap in tests or documentation. Fix it.
+- **Introduced:** the head behaves worse than the base on that input. It
+  refuses what the base accepted, accepts what the base refused, fails where
+  the base worked, or loses or misplaces a diagnostic that the base gave.
+  This is a regression. Fix it in this PR, whatever its size, and whether or
+  not the diff touches the code where it shows.
+- **In the criteria:** an agreed criterion fails, even if the base fails the
+  same way. That is the work. Fix it in this PR.
+- **Shared with main:** the base shows the same defect, and no criterion
+  covers it. It is a residual. Do not fix it in this PR and do not add it to
+  the plan, even when the diff touches its code or a stricter rule would
+  reach it.
+
+Fix at the owner. Audit the consumers that the change reaches; a consumer
+outside the change with the same wrong assumption holds a residual. A small
+diff alone does not establish small risk. When the change's documentation
+claims more than the code does, narrow the claim to the code and the agreed
+rule boundary. Do not extend the code to meet a claim that no criterion makes.
+
+Record each residual in `residuals.md` under the plan's artifacts: the
+smallest reproduction, its output on the base and on the head, the base SHA,
+and the work item that found it. Save the probe so that the residual meets the
+evidence rule for a deferred defect in
+[AGENTS.md](../../../AGENTS.md#testing-guidelines); the agreed criteria are the
+human decision that defers it. File each residual as a `Bug` issue when
+tracker writes are authorized; otherwise prepare it. A residual comes into
+scope only when the user makes it a criterion or a work item: at a
+[grill](#grill-at-the-threshold), at handoff, or on request.
+
+Add each introduced bug and failed criterion to the requirements in
+`state.md`, with its evidence, expected behavior, affected owner, and
+validation plan. Announce it and proceed; it needs no permission question.
+When the cause is not yet understood, investigate it. Large work is not a
+reason to defer it: put an independent fix in its own PR in the plan, and
+keep dependent fixes in the same PR. Do not file an issue for a regression, a
+review finding against the change, a CI failure, or a gap in the change's
+tests or documentation. Fix it.
 
 Only an actual decision leaves the plan unresolved. A decision is a choice that
 the code, the issues, and the documentation do not settle: the intended
@@ -276,7 +347,8 @@ evidence. Preferences do not become required fixes, and they are not filed.
 
 Keep `state.md` current: each admitted fix with its owner PR and acceptance
 criteria, and each open decision with its checkpoint or prepared issue.
-`deferred.md` lists only prepared decision issues.
+`deferred.md` lists only prepared decision issues; `residuals.md` lists the
+residuals.
 
 ## Question the direction
 
@@ -314,7 +386,7 @@ remain from here, not by the work done. Act on the result:
   decision agent's recommendation, with no question to the user. Reshape
   in place or redo from a fresh branch, and record the reason in `state.md`.
   A redo starts at round 1, as
-  [Rounds that do not converge](#rounds-that-do-not-converge) defines.
+  [Grill at the threshold](#grill-at-the-threshold) defines.
 - **The requirements change, or the item leaves the plan:** go to the
   checkpoint with the evidence, the options (narrow and close among them), and
   the recommendation. A published PR can close too; close it with one line
@@ -381,7 +453,8 @@ Editing agents use separate worktrees. Each worker brief includes:
 
 - Its role, assigned worktree and branch, pinned base and head, and state-file
   path. Preserve an adopted PR's existing branch.
-- Requirement IDs, scope, validation commands or evidence, authorized actions,
+- The agreed criteria with their IDs, the non-goals and rule boundary, other
+  requirement IDs, scope, validation commands or evidence, authorized actions,
   spent review rounds, the ledger, correction allowance, and any user budget.
 - Links to the applicable instructions. Every worker reads **Set the contract**,
   **Keep scope stable**, **Question the direction**,
@@ -431,7 +504,8 @@ additional tests only to resolve a concrete concern.
 
 Give reviewers a probe CLI, so that they do not build a copy of the
 repository. Before a review or verification round, publish one Release CLI
-for each pinned SHA that has none yet. Use a detached worktree outside the
+for the pinned base and for each reviewed head that has none yet. Reviewers
+show base behavior with the base CLI. Use a detached worktree outside the
 plan's checkouts, and remove it after the publish:
 
 ```
@@ -465,15 +539,27 @@ cadence, dispositions, and final checks.
 Review before the PR exists. Do not push to a PR during the loop.
 
 - Round 1 covers the complete diff against the pinned base and the agreed
-  requirements. Later rounds check only changed code, affected behavior, and
-  open findings.
+  acceptance criteria.
+- Later rounds review the delta since the last reviewed SHA. They confirm
+  that each open finding is fixed and look for regressions that the delta
+  causes against the previous head and the base. They do not search unchanged
+  code for new cases. A regression found anywhere in the change still counts.
+- Only an introduced bug, a failed criterion, a broken required standard, or
+  a Trulic guarantee that the change weakens is a `blocker` or `should`. A bug
+  shared with main is a residual under [Keep scope stable](#keep-scope-stable)
+  and does not count.
 - The loop has no fixed round count. A round converges when it returns fewer
-  open `blocker` and `should` findings than the round before, and none of its
-  new ones lie outside the code that the last fix changed. Count findings
-  after triage: a finding declined, or moved to another work item, does not
-  count. A finding whose verification was skipped stays open until it is fixed.
-  [Rounds that do not converge](#rounds-that-do-not-converge) defines the
-  analysis at round 3 and when the loop stops.
+  open `blocker` and `should` findings than the round before, and the last
+  fix introduced none of them. Count findings after triage: a finding
+  declined, moved to another work item, or recorded as a residual does not
+  count. A finding whose verification was skipped stays open until it is
+  fixed. [Rounds that do not converge](#rounds-that-do-not-converge) defines
+  the analysis at round 3, and [Grill at the threshold](#grill-at-the-threshold)
+  when the fixes stop.
+- One round count per PR covers every phase. Each review of a new revision is
+  the next round: in the loop, in the correction batch and its extensions, and
+  a review that stands in for Copilot. Simplification checks and mechanical
+  follow-through count in the PR body but not toward the thresholds.
 - Verify the round's larger findings under [Verify findings](#verify-findings).
   Batch each round's fixes, validate them, then start the next round. Stop
   early when a round returns only nits. Declined nits need no new round.
@@ -525,10 +611,10 @@ each verdict:
   caller, requirement, documented contract, or Trulic guarantee admits.
   Decline it; a guard for it is speculative. A rare trigger that a caller can
   reach is confirmed, not unreachable.
-- **Pre-existing:** the defect is in base code that the diff neither changes
-  nor relies on for its requirements. Add it to the plan as its own work item
-  under [Keep scope stable](#keep-scope-stable). A defect that the diff makes
-  reachable stays in this PR.
+- **Pre-existing:** the base shows the same defect for the same input, and no
+  agreed criterion covers it. Record it as a residual under
+  [Keep scope stable](#keep-scope-stable). A defect that is worse on the head
+  than on the base is confirmed, not pre-existing.
 - **Out of scope:** a preference, new behavior, or an explicit exclusion.
   Decline it in one line.
 - **Refuted:** the claim is false. Decline it with the verifier's evidence.
@@ -543,8 +629,8 @@ the builder's reply.
 When round 3 still returns a `blocker` or `should`, the rounds probably
 describe one wrong decision from several angles. Hold that round's fixes,
 and the coordinator gives the analysis to the decision agent, not the
-checkpoint's specialist. Give it the ledger, each fix, and what each fix changed. It answers
-two questions:
+checkpoint's specialist. Give it the agreed criteria, the ledger, each fix,
+and what each fix changed. It answers four questions:
 
 - **The cause:** the single decision, in the diff or in the code under it,
   that produces the findings. It shows the chain to each finding and names the
@@ -553,16 +639,23 @@ two questions:
   threads, `docs/adr/`, `CONTEXT.md`, and `docs/language-reference.md` that
   describe this defect or settle the decision. "None found" names the queries
   and paths searched.
+- **The classes:** which open findings the last fix introduced, which are
+  earlier regressions, which are failed criteria, and which are shared with
+  main and move to the residuals.
+- **The cost of continuing:** what the next two rounds would buy, and one
+  trajectory: keep going, narrow, split, re-scope, redo, or ship the last good
+  head.
 
 Act on the verdict:
 
 - **Cause in the diff:** one fix at the cause replaces that round's fixes.
 - **Cause under the diff:** fix it in this PR under
-  [Keep scope stable](#keep-scope-stable) when its link to the diff is stated.
-  An unlinked cause gets its own PR in the plan, and this PR's findings that
-  it explains close as `declined` with a link to that work item. When this PR
-  depends on that fix, that PR comes first. A feature-sized cause goes to the
-  checkpoint.
+  [Keep scope stable](#keep-scope-stable) when it produces a regression or a
+  failed criterion. When every finding that it explains is shared with main,
+  it is a residual, and those findings close as `residual`. When a criterion
+  needs a fix that is independent of this PR, it gets its own PR in the plan,
+  and that PR comes first if this one depends on it. A feature-sized cause
+  goes to the checkpoint.
 - **Already settled:** decline the findings that argue against the settled
   decision without new evidence, with the link. New evidence against it goes
   to the checkpoint.
@@ -577,13 +670,52 @@ a round that stops the loop gets no new analysis.
 
 After the first analysis, two rounds in a row that do not converge, or a
 `blocker` or `should` at round 6, mean that the shape of the change is wrong.
-Stop the fixes and choose one: split the PR along the seams where the findings
-cluster, re-scope it to the slice that converged, or redo it from a fresh
-branch. A re-scope makes the rest its own work item in the plan. Each choice
-starts again at round 1, with the round-1 brief plus the analysis verdicts,
-every open finding, and what the last attempt got wrong. The analysis at round
-3 and the stop count only the new attempt's rounds. The decision agent
-recommends one, and the coordinator takes it without asking. Removing work from the plan goes to the checkpoint.
+Stop the fixes and go to [Grill at the threshold](#grill-at-the-threshold).
+
+### Grill at the threshold
+
+The threshold stops the fixes and puts the PR's goal back in front of the
+user. The stop above reaches it, in any phase. Nothing replaces it: a "final
+batch" or a "short close check" after the stop is another round. When the
+answer is to continue, the next threshold comes three rounds later.
+
+The decision agent prepares the brief from the ledger, `state.md`, and the
+latest analysis:
+
+- each agreed criterion, met or failed, with its evidence;
+- the open findings by class: introduced by the last fix, earlier
+  regressions, and failed criteria;
+- the residuals that this PR's reviews recorded;
+- the last good head: the newest reviewed head where every criterion holds
+  and no regression against the base is open, or "none";
+- the diff size against the expected size in `state.md`, and the cost of
+  continuing.
+
+It recommends one option:
+
+- **Ship the last good head.** Reset the branch to it, keep the later commits
+  on a backup branch, and record the open findings that the base shares as
+  residuals. Recommend this when the criteria held at that head and the open
+  findings came from later fixes.
+- **One narrow round.** Fix the named regressions only, with the smallest
+  change, such as a refusal or a local guard, then one review that blocks
+  only on regressions.
+- **Split** the PR along the seams where the findings cluster, **re-scope** it
+  to the slice that converged, or **redo** it from a fresh branch. A re-scope
+  makes the rest its own work item in the plan. Each choice starts again at
+  round 1, with the round-1 brief plus the analysis verdicts, every open
+  finding, and what the last attempt got wrong. The analysis at round 3 and
+  the threshold count only the new attempt's rounds.
+- **Amend the criteria** when they ask for something that the code cannot
+  deliver cleanly, or when a residual turns out to be required.
+- **Continue** for at most three more rounds.
+
+Show the whole brief to the user, then ask in the
+[grilling](../grilling/SKILL.md) format with the question tool, one decision at
+a time. Ask in ask me mode, also after the PR's loop approves. In decide
+yourself mode, take the recommendation and record it, unless it widens the
+criteria or removes work from the plan; those go to the user in both modes.
+Record the answer and the last good head in `state.md`.
 
 ### Simplify after approval
 
@@ -624,6 +756,7 @@ validation before editing, then have the reviewer check only the delta. This
 allowance is shared across all phases and is consumed once, even if its
 verification fails. Validate the batch with the checks it affects, not a
 second full local gate; required CI on the published head runs the rest.
+Its delta check is the PR's next round, so the threshold still applies.
 
 ### Mechanical follow-through
 
@@ -664,14 +797,16 @@ For other work, distinguish a known localized correction from a failed repair,
 an uncertain cause, or design expansion. Stop that PR's repair loop and
 present the exact remaining defect, evidence, spent allowance, and smallest
 repair plus validation and review needed. For a spent correction allowance,
-recommend a bounded extension for a known fix, and record it with its limit in
-`state.md`. Propose investigation for an uncertain cause. Do not stop with only
+recommend a bounded extension for a known regression fix, and record it with
+its limit in `state.md`. When the remaining findings are residuals, or came
+from the previous fixes, recommend shipping the last good head instead.
+Propose investigation for an uncertain cause. Do not stop with only
 "review allowance exhausted" or defer the defect to a report. Use at most one
 specialist for an unresolved question. Get the decision on additional work under the checkpoint mode before
 restarting; unaffected items can proceed. Replacing an agent or starting a
 fresh session preserves spent review rounds, the correction allowance, and any
 user budget. A split, a re-scope, or a redo starts again at round 1, as
-[Rounds that do not converge](#rounds-that-do-not-converge) defines.
+[Grill at the threshold](#grill-at-the-threshold) defines.
 In ask me mode, ask with the question tool so the thread shows that it waits.
 In decide yourself mode, and after the PR's loop approves, take the
 recommendation instead and record it.
@@ -688,12 +823,13 @@ for information or pauses the work:
 
 - Build complete: start the next local review round, with the personas
   panel when it shares that round.
-- Round complete, once every source sharing the round has returned: send a
+- Round complete, once every source sharing the round has returned: record
+  findings that the base shares as residuals, and send a
   finding still disputed after two replies to the checkpoint. Start the
   verifier for the larger findings under [Verify findings](#verify-findings).
   Send the other open findings, and then the confirmed ones, to the builder,
   unless [Rounds that do not converge](#rounds-that-do-not-converge) holds
-  them for the analysis or stops the loop. A direction concern goes to
+  them for the analysis or the threshold stops the fixes. A direction concern goes to
   [Question the direction](#question-the-direction) first.
 - Loop approved: start the simplifier under
   [Simplify after approval](#simplify-after-approval), or record its skip.
@@ -738,7 +874,8 @@ prerequisite, its owner, completion evidence to collect, and the next action.
 Say explicitly whether monitoring is active, what can wake it, and what needs
 manual resumption. Never promise an automatic wakeup the host cannot deliver.
 
-Keep `state.md` to current requirements, item stages, SHAs, worker IDs, expected
+Keep `state.md` to the agreed criteria, current requirements, item stages,
+SHAs, each PR's last good head, worker IDs, expected
 review sources by phase, spent rounds, the finding ledger, correction allowance,
 post-publication pushes with their reasons, evidence links, blockers, and the
 next event. Link validation records instead of duplicating
@@ -794,7 +931,8 @@ further progress under
 Include every unfinished item and unmet criterion with its prerequisite and
 next action. For stacks, apply [Stacked PRs](#stacked-prs).
 
-Report delivered work, fixes added during the work, prepared decision issues, validation,
+Report delivered work, each agreed criterion's status, fixes added during the
+work, the residuals with their issues, prepared decision issues, validation,
 review rounds and model, the decision and builder models with their efforts, post-publication
 pushes and CI runs, and available usage.
 Release, publish, or other external actions need their own existing authority;
