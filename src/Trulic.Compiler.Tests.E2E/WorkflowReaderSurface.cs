@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
@@ -28,20 +27,16 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <para>
 /// This asks the reader about itself, so both sides of the comparison come
 /// from one file. A key GitHub defines and the reader never mentions produces
-/// no member, and so no missing row. <c>KeysOnGatedJobs</c> in the test class
-/// is the other side, and it takes its keys from the committed workflows.
+/// no member, and so no missing row.
 /// </para>
 /// <para>
 /// The reader is parsed, not searched. A gate whose lesson is that text
 /// matching loses to structure must not read its own source as text.
 /// </para>
 /// <para>
-/// <b>What it still cannot do, unchanged by the widening.</b> It cannot make a
-/// row correct. It bounds which members must be answered for; whether the tests
-/// a row names actually exercise the member it names is not something anything
-/// here re-takes, and
-/// <c>WorkflowCrashDumpTests.EveryPinnedRowNamesTestsThatExist</c> checks only
-/// that those tests exist.
+/// <b>What it still cannot do.</b> It cannot make a row correct. It bounds
+/// which members must be answered for; whether the tests a row names actually
+/// exercise the member it names is not something anything here re-takes.
 /// </para>
 /// </remarks>
 internal static class WorkflowReaderSurface
@@ -250,35 +245,17 @@ internal static class WorkflowReaderSurface
             File.ReadAllText(path), options).GetCompilationUnitRoot());
     });
 
-    /// <summary>Every member name the given reader declares.</summary>
-    public static IReadOnlyList<string> DeclaredMembers(Type reader) =>
-        DeclaredMembers(File.ReadAllText(SourceOf(reader)));
-
-    /// <summary>Every method, property and field name the reader declares.</summary>
-    public static IReadOnlyList<string> DeclaredMembers(string source) =>
-        Members(source).Keys.OrderBy(name => name, StringComparer.Ordinal).ToList();
-
-    /// <summary>
-    /// The member's own text, with runs of whitespace collapsed. A doc comment
-    /// is leading trivia, so rewording one does not change this.
-    /// </summary>
-    public static string? BodyOf(string source, string name) =>
-        Members(source).TryGetValue(name, out var text) ? text : null;
-
-    private static Dictionary<string, string> Members(string source)
+    /// <summary>Every method, property and field name the given reader declares.</summary>
+    public static IReadOnlyList<string> DeclaredMembers(Type reader)
     {
+        var source = File.ReadAllText(SourceOf(reader));
         var root = CSharpSyntaxTree.ParseText(source, ProjectSources.ParseOptions()).GetRoot();
-        var members = new Dictionary<string, string>(StringComparer.Ordinal);
 
-        foreach (var member in root.DescendantNodes().OfType<MemberDeclarationSyntax>())
-        {
-            foreach (var name in NamesOf(member))
-            {
-                members[name] = Regex.Replace(member.ToString(), @"\s+", " ").Trim();
-            }
-        }
-
-        return members;
+        return root.DescendantNodes().OfType<MemberDeclarationSyntax>()
+            .SelectMany(NamesOf)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
     }
 
     /// <summary>

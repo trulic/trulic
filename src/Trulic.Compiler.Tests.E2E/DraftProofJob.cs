@@ -18,10 +18,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// carries a disposition table — <see cref="RecognizedKeys"/> for the YAML keys,
 /// <see cref="RecognizedArguments"/> for the words of a <c>dotnet test</c>
 /// command — where every entry is <c>Read</c> or <c>Dismissed</c> with a reason,
-/// and anything absent refuses by name. <c>WorkflowCrashDumps.RecognizedKeys</c>
-/// is the same shape over the same files, and it is the reason a
-/// <c>continue-on-error</c> planted on the gates step is caught while a
-/// <c>step:if</c> was not.
+/// and anything absent refuses by name.
 /// <para>
 /// <b>The three readings.</b> A guard is split on <c>&amp;&amp;</c> and each
 /// conjunct classified for what it does to two questions — does the job run on a
@@ -193,8 +190,8 @@ internal static class DraftProofJob
     /// <b>The cost, stated.</b> A property added to the project or to
     /// <c>src/Directory.Build.props</c> — which every project shares — reddens
     /// this gate until it is answered here. That is the same contract
-    /// <c>WorkflowCrashDumps.RecognizedKeys</c> holds over workflow keys, and it
-    /// is the price of not guessing which names matter.
+    /// <see cref="RecognizedKeys"/> holds over workflow keys, and it is the
+    /// price of not guessing which names matter.
     /// </para>
     /// <para>
     /// <b>What stays outside.</b> A property arriving from the runner image's
@@ -370,19 +367,12 @@ internal static class DraftProofJob
         bool OnDraft, bool OnReady, bool ContinuesPastSkippedNeeds, List<string> Needs);
 
     /// <summary>
-    /// The committed workflows, read through the one enumerator this assembly
-    /// has for that directory.
+    /// The committed workflows, read through
+    /// <see cref="WorkflowYaml.ReadWorkflows"/>.
     /// </summary>
-    /// <remarks>
-    /// <c>WorkflowCrashDumps.ReadWorkflows</c> already answers "which files are
-    /// the workflows", and it answers it for both extensions GitHub loads. A
-    /// second, narrower enumerator here would be two readers disagreeing about
-    /// one population, with the narrower one making the claim — which is the
-    /// defect <see cref="WorkflowYaml"/> exists to prevent.
-    /// </remarks>
     public static Reading Committed()
     {
-        var reading = Of(WorkflowCrashDumps.ReadWorkflows(GoldenFile.RepoRoot()));
+        var reading = Of(WorkflowYaml.ReadWorkflows(GoldenFile.RepoRoot()));
         var refusals = reading.Refusals.ToList();
 
         foreach (var selection in reading.Selections.Where(selection => selection.Project.Length > 0))

@@ -81,4 +81,16 @@ internal static class WorkflowYaml
 
     public static string? Scalar(YamlNode? node, string key) =>
         Child(node, key) is YamlScalarNode scalar ? scalar.Value : null;
+
+    /// <summary>
+    /// Every workflow file in <c>.github/workflows/</c> under the repo root, in
+    /// both extensions GitHub loads.
+    /// </summary>
+    public static IReadOnlyList<(string Workflow, string Yaml)> ReadWorkflows(string repoRoot) =>
+        Directory
+            .EnumerateFiles(Path.Combine(repoRoot, ".github", "workflows"))
+            .Where(file => Path.GetExtension(file) is ".yml" or ".yaml")
+            .OrderBy(file => file, StringComparer.Ordinal)
+            .Select(file => (Path.GetFileName(file), File.ReadAllText(file, System.Text.Encoding.UTF8)))
+            .ToList();
 }

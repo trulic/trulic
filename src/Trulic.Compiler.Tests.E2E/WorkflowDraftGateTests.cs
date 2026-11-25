@@ -217,14 +217,48 @@ public class WorkflowDraftGateTests
     {
         var data = new TheoryData<string>();
 
-        foreach (var key in WorkflowSchema.DeclaredKeys()
-            .Where(key => key.StartsWith("job:", StringComparison.Ordinal)
-                || key.StartsWith("step:", StringComparison.Ordinal)))
+        foreach (var key in WorkflowSchema.DeclaredKeys())
         {
             data.Add(key);
         }
 
         return data;
+    }
+
+    /// <summary>
+    /// The schema copy on disk is the one that was reviewed. A hand edit to it
+    /// fails here, which keeps it from becoming a kept list.
+    /// </summary>
+    [Fact]
+    public void TheVendoredSchema_IsTheCopyThatWasReviewed()
+    {
+        Assert.Equal(WorkflowSchema.Digest, WorkflowSchema.DigestOnDisk());
+    }
+
+    /// <summary>
+    /// Nothing here fetches the live schema, so the recorded fetch date is the
+    /// only thing that can notice the copy has stopped being current.
+    /// </summary>
+    [Fact]
+    public void TheVendoredSchema_HasNotGoneStale()
+    {
+        var age = WorkflowSchema.AgeInDays();
+
+        // A future date makes the copy young forever.
+        Assert.True(
+            age >= 0,
+            "The vendored workflow schema records a fetch date " + -age + " days in the "
+                + "future. Set WorkflowSchema.FetchedOn to the day it was fetched.");
+
+        Assert.True(
+            age <= WorkflowSchema.StaleAfterDays,
+            "The vendored workflow schema was fetched " + age + " days ago, and it may "
+                + "no longer be what SchemaStore publishes. Refresh it:\n"
+                + "  curl -sSL " + WorkflowSchema.SourceUrl
+                + " -o src/Trulic.Compiler.Tests.E2E/WorkflowSchema/github-workflow.json\n"
+                + "  sha256sum src/Trulic.Compiler.Tests.E2E/WorkflowSchema/github-workflow.json\n"
+                + "Then set WorkflowSchema.FetchedOn and WorkflowSchema.Digest, and answer "
+                + "whatever " + nameof(EverySchemaKey_IsAnsweredOrRefused) + " names.");
     }
 
     /// <summary>

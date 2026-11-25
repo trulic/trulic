@@ -73,7 +73,6 @@ public class GateProvenanceAuditTests
         "TargetTypeResolutionMatrixTests",
         "TemporalArithmeticGridTests",
         "VariantOwnershipRatchetTests",
-        "WorkflowCrashDumpTests",
         "ZoneSurfaceRefusalTests",
     ];
 
@@ -82,7 +81,7 @@ public class GateProvenanceAuditTests
     /// newlines. One value, and it duplicates no key.
     /// </summary>
     private const string CensusDigest =
-        "92d8eb3d0be2044e2629610217bd8167b3fc5c93eb7836f3108e4addda141533";
+        "d7cf0f2d53f7393ed5b47ca68eaf315e4b1b28efc702f34cbd1209a2d7508dc4";
 
     /// <summary>
     /// Every test class has a row, and every row names a test class.
@@ -203,10 +202,8 @@ public class GateProvenanceAuditTests
     /// <remarks>
     /// The linkage a hand-kept audit gives up. A row whose claim was renamed
     /// away is a judgement about an assertion nothing makes, and it reads as
-    /// coverage — the same cost
-    /// <c>WorkflowCrashDumpTests.EveryPinnedRowNamesTestsThatExist</c> pays one
-    /// altitude up. What no gate here re-takes is whether the named test makes
-    /// the claim the row says it makes.
+    /// coverage. What no gate here re-takes is whether the named test makes the
+    /// claim the row says it makes.
     /// </remarks>
     [Fact]
     public void EveryJudgedRow_NamesAClaimThatExists()
@@ -335,14 +332,14 @@ public class GateProvenanceAuditTests
             [GateProvenance.Derived] = 49,
             [GateProvenance.Closed] = 26,
             [GateProvenance.StatedUnowned] = 81,
-            [GateProvenance.Unowned] = 27,
+            [GateProvenance.Unowned] = 26,
         };
 
         var actual = new SortedDictionary<GateProvenance, int>();
         foreach (var state in expected.Keys) actual[state] = census.GetValueOrDefault(state);
 
         Assert.Equal(expected, actual);
-        Assert.Equal(306, GateProvenanceAudit.Rows.Count);
+        Assert.Equal(305, GateProvenanceAudit.Rows.Count);
         Assert.Equal(GateProvenanceAudit.Rows.Count, census.Values.Sum());
     }
 

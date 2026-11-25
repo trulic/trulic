@@ -23,7 +23,6 @@ env:
   # fault, which otherwise dies with no stack (exit 139, #524, ADR-0043).
   # createdump handles SIGSEGV when this is set, so a native crash yields a
   # dump. Type 2 is a Heap dump (1=Mini, 2=Heap, 3=Triage, 4=Full).
-  # WorkflowCrashDumpTests gates the mitigation.
   DOTNET_DbgEnableMiniDump: '1'
   DOTNET_DbgMiniDumpType: '2'
   DOTNET_DbgMiniDumpName: '${{ github.workspace }}/dumps/coredump.%p.dmp'

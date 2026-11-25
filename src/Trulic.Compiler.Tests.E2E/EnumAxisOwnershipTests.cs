@@ -124,10 +124,8 @@ public class EnumAxisOwnershipTests
     /// not this assembly.
     /// </summary>
     /// <remarks>
-    /// A row naming a test which does not exist pins nothing, which is the cost
-    /// <c>WorkflowCrashDumpTests.EveryPinnedRowNamesTestsThatExist</c> already
-    /// pays one altitude up. What no gate here re-takes is whether the named
-    /// test actually crosses the named owner — the same limit
+    /// A row naming a test which does not exist pins nothing. What no gate here
+    /// re-takes is whether the named test actually crosses the named owner — the same limit
     /// <see cref="WorkflowReaderSurface"/> states about a pinned row, and it
     /// carries over unchanged.
     /// </remarks>

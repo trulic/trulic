@@ -1105,7 +1105,7 @@ jobs:
   # one real result rests on: the job guards, the `needs` closure, and the
   # commands this step runs. It refuses a shape it has not proven it reads —
   # and refuses on the SET OF THINGS READ as well as on their values, through a
-  # disposition table in the shape of WorkflowCrashDumps.RecognizedKeys. So an
+  # disposition table (DraftProofJob.RecognizedKeys). So an
   # `if:` on this step, a `--settings` beside the filter, an exclusion clause,
   # a one-line `needs:`, or a key nobody has classified fails by name instead
   # of leaving this job green over a run that selected something else.
