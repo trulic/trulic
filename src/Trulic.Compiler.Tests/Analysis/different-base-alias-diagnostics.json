@@ -281,6 +281,16 @@
         "Column": 84
       },
       "Expected": []
+    },
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<String, OrderId>` cannot fill the `Map<String, UserId>` slot required here by parameter 'value' of function 'Landing': a map converts none of its values, and a `String` value is not an `Integer` one. Declare the value as a `Map<String, UserId>` (a `let` takes an annotation), or declare the slot as a `Map<String, OrderId>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 71
+      },
+      "Expected": []
     }
   ],
   "constructor-member|Map<String, {0}>|False|True": [
@@ -291,6 +301,16 @@
       "Location": {
         "Line": 4,
         "Column": 84
+      },
+      "Expected": []
+    },
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<String, OrderId>` cannot fill the `Map<String, UserId>` slot required here by parameter 'value' of function 'Landing': a map converts none of its values, and a `String` value is not an `Integer` one. Declare the value as a `Map<String, UserId>` (a `let` takes an annotation), or declare the slot as a `Map<String, OrderId>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 71
       },
       "Expected": []
     }
@@ -305,6 +325,16 @@
         "Column": 83
       },
       "Expected": []
+    },
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<String, UserId>` cannot fill the `Map<String, OrderId>` slot required here by parameter 'value' of function 'Landing': a map converts none of its values, and an `Integer` value is not a `String` one. Declare the value as a `Map<String, OrderId>` (a `let` takes an annotation), or declare the slot as a `Map<String, UserId>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 70
+      },
+      "Expected": []
     }
   ],
   "constructor-member|Map<String, {0}>|True|True": [
@@ -315,6 +345,16 @@
       "Location": {
         "Line": 4,
         "Column": 83
+      },
+      "Expected": []
+    },
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<String, UserId>` cannot fill the `Map<String, OrderId>` slot required here by parameter 'value' of function 'Landing': a map converts none of its values, and an `Integer` value is not a `String` one. Declare the value as a `Map<String, OrderId>` (a `let` takes an annotation), or declare the slot as a `Map<String, UserId>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 70
       },
       "Expected": []
     }
@@ -329,6 +369,16 @@
         "Column": 84
       },
       "Expected": []
+    },
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<OrderId, String>` cannot fill the `Map<UserId, String>` slot required here by parameter 'value' of function 'Landing': a map converts none of its keys, and a `String` key is not an `Integer` one. Declare the value as a `Map<UserId, String>` (a `let` takes an annotation), or declare the slot as a `Map<OrderId, String>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 71
+      },
+      "Expected": []
     }
   ],
   "constructor-member|Map<{0}, String>|False|True": [
@@ -339,6 +389,16 @@
       "Location": {
         "Line": 4,
         "Column": 84
+      },
+      "Expected": []
+    },
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<OrderId, String>` cannot fill the `Map<UserId, String>` slot required here by parameter 'value' of function 'Landing': a map converts none of its keys, and a `String` key is not an `Integer` one. Declare the value as a `Map<UserId, String>` (a `let` takes an annotation), or declare the slot as a `Map<OrderId, String>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 71
       },
       "Expected": []
     }
@@ -353,6 +413,16 @@
         "Column": 83
       },
       "Expected": []
+    },
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<UserId, String>` cannot fill the `Map<OrderId, String>` slot required here by parameter 'value' of function 'Landing': a map converts none of its keys, and an `Integer` key is not a `String` one. Declare the value as a `Map<OrderId, String>` (a `let` takes an annotation), or declare the slot as a `Map<UserId, String>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 70
+      },
+      "Expected": []
     }
   ],
   "constructor-member|Map<{0}, String>|True|True": [
@@ -363,6 +433,16 @@
       "Location": {
         "Line": 4,
         "Column": 83
+      },
+      "Expected": []
+    },
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<UserId, String>` cannot fill the `Map<OrderId, String>` slot required here by parameter 'value' of function 'Landing': a map converts none of its keys, and an `Integer` key is not a `String` one. Declare the value as a `Map<OrderId, String>` (a `let` takes an annotation), or declare the slot as a `Map<UserId, String>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 70
       },
       "Expected": []
     }
@@ -377,6 +457,16 @@
         "Column": 98
       },
       "Expected": []
+    },
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Option<Map<String, List<OrderId>>>` cannot fill the `Option<Map<String, List<UserId>>>` slot required here by parameter 'value' of function 'Landing': a map converts none of its values, and a `String` value is not an `Integer` one. Declare the value as `Option<Map<String, List<UserId>>>` (a `let` takes an annotation), or declare the slot as `Option<Map<String, List<OrderId>>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 85
+      },
+      "Expected": []
     }
   ],
   "constructor-member|Option<Map<String, List<{0}>>>|False|True": [
@@ -387,6 +477,16 @@
       "Location": {
         "Line": 4,
         "Column": 98
+      },
+      "Expected": []
+    },
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Option<Map<String, List<OrderId>>>` cannot fill the `Option<Map<String, List<UserId>>>` slot required here by parameter 'value' of function 'Landing': a map converts none of its values, and a `String` value is not an `Integer` one. Declare the value as `Option<Map<String, List<UserId>>>` (a `let` takes an annotation), or declare the slot as `Option<Map<String, List<OrderId>>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 85
       },
       "Expected": []
     }
@@ -401,6 +501,16 @@
         "Column": 97
       },
       "Expected": []
+    },
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Option<Map<String, List<UserId>>>` cannot fill the `Option<Map<String, List<OrderId>>>` slot required here by parameter 'value' of function 'Landing': a map converts none of its values, and an `Integer` value is not a `String` one. Declare the value as `Option<Map<String, List<OrderId>>>` (a `let` takes an annotation), or declare the slot as `Option<Map<String, List<UserId>>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 84
+      },
+      "Expected": []
     }
   ],
   "constructor-member|Option<Map<String, List<{0}>>>|True|True": [
@@ -411,6 +521,16 @@
       "Location": {
         "Line": 4,
         "Column": 97
+      },
+      "Expected": []
+    },
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Option<Map<String, List<UserId>>>` cannot fill the `Option<Map<String, List<OrderId>>>` slot required here by parameter 'value' of function 'Landing': a map converts none of its values, and an `Integer` value is not a `String` one. Declare the value as `Option<Map<String, List<OrderId>>>` (a `let` takes an annotation), or declare the slot as `Option<Map<String, List<UserId>>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 84
       },
       "Expected": []
     }
@@ -655,18 +775,150 @@
       "Expected": []
     }
   ],
-  "constructor|Map<String, {0}>|False|False": [],
-  "constructor|Map<String, {0}>|False|True": [],
-  "constructor|Map<String, {0}>|True|False": [],
-  "constructor|Map<String, {0}>|True|True": [],
-  "constructor|Map<{0}, String>|False|False": [],
-  "constructor|Map<{0}, String>|False|True": [],
-  "constructor|Map<{0}, String>|True|False": [],
-  "constructor|Map<{0}, String>|True|True": [],
-  "constructor|Option<Map<String, List<{0}>>>|False|False": [],
-  "constructor|Option<Map<String, List<{0}>>>|False|True": [],
-  "constructor|Option<Map<String, List<{0}>>>|True|False": [],
-  "constructor|Option<Map<String, List<{0}>>>|True|True": [],
+  "constructor|Map<String, {0}>|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<String, OrderId>` cannot fill the `Map<String, UserId>` slot required here by parameter 'value' of function 'Landing': a map converts none of its values, and a `String` value is not an `Integer` one. Declare the value as a `Map<String, UserId>` (a `let` takes an annotation), or declare the slot as a `Map<String, OrderId>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 71
+      },
+      "Expected": []
+    }
+  ],
+  "constructor|Map<String, {0}>|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<String, OrderId>` cannot fill the `Map<String, UserId>` slot required here by parameter 'value' of function 'Landing': a map converts none of its values, and a `String` value is not an `Integer` one. Declare the value as a `Map<String, UserId>` (a `let` takes an annotation), or declare the slot as a `Map<String, OrderId>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 71
+      },
+      "Expected": []
+    }
+  ],
+  "constructor|Map<String, {0}>|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<String, UserId>` cannot fill the `Map<String, OrderId>` slot required here by parameter 'value' of function 'Landing': a map converts none of its values, and an `Integer` value is not a `String` one. Declare the value as a `Map<String, OrderId>` (a `let` takes an annotation), or declare the slot as a `Map<String, UserId>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 70
+      },
+      "Expected": []
+    }
+  ],
+  "constructor|Map<String, {0}>|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<String, UserId>` cannot fill the `Map<String, OrderId>` slot required here by parameter 'value' of function 'Landing': a map converts none of its values, and an `Integer` value is not a `String` one. Declare the value as a `Map<String, OrderId>` (a `let` takes an annotation), or declare the slot as a `Map<String, UserId>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 70
+      },
+      "Expected": []
+    }
+  ],
+  "constructor|Map<{0}, String>|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<OrderId, String>` cannot fill the `Map<UserId, String>` slot required here by parameter 'value' of function 'Landing': a map converts none of its keys, and a `String` key is not an `Integer` one. Declare the value as a `Map<UserId, String>` (a `let` takes an annotation), or declare the slot as a `Map<OrderId, String>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 71
+      },
+      "Expected": []
+    }
+  ],
+  "constructor|Map<{0}, String>|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<OrderId, String>` cannot fill the `Map<UserId, String>` slot required here by parameter 'value' of function 'Landing': a map converts none of its keys, and a `String` key is not an `Integer` one. Declare the value as a `Map<UserId, String>` (a `let` takes an annotation), or declare the slot as a `Map<OrderId, String>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 71
+      },
+      "Expected": []
+    }
+  ],
+  "constructor|Map<{0}, String>|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<UserId, String>` cannot fill the `Map<OrderId, String>` slot required here by parameter 'value' of function 'Landing': a map converts none of its keys, and an `Integer` key is not a `String` one. Declare the value as a `Map<OrderId, String>` (a `let` takes an annotation), or declare the slot as a `Map<UserId, String>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 70
+      },
+      "Expected": []
+    }
+  ],
+  "constructor|Map<{0}, String>|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<UserId, String>` cannot fill the `Map<OrderId, String>` slot required here by parameter 'value' of function 'Landing': a map converts none of its keys, and an `Integer` key is not a `String` one. Declare the value as a `Map<OrderId, String>` (a `let` takes an annotation), or declare the slot as a `Map<UserId, String>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 70
+      },
+      "Expected": []
+    }
+  ],
+  "constructor|Option<Map<String, List<{0}>>>|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Option<Map<String, List<OrderId>>>` cannot fill the `Option<Map<String, List<UserId>>>` slot required here by parameter 'value' of function 'Landing': a map converts none of its values, and a `String` value is not an `Integer` one. Declare the value as `Option<Map<String, List<UserId>>>` (a `let` takes an annotation), or declare the slot as `Option<Map<String, List<OrderId>>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 85
+      },
+      "Expected": []
+    }
+  ],
+  "constructor|Option<Map<String, List<{0}>>>|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Option<Map<String, List<OrderId>>>` cannot fill the `Option<Map<String, List<UserId>>>` slot required here by parameter 'value' of function 'Landing': a map converts none of its values, and a `String` value is not an `Integer` one. Declare the value as `Option<Map<String, List<UserId>>>` (a `let` takes an annotation), or declare the slot as `Option<Map<String, List<OrderId>>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 85
+      },
+      "Expected": []
+    }
+  ],
+  "constructor|Option<Map<String, List<{0}>>>|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Option<Map<String, List<UserId>>>` cannot fill the `Option<Map<String, List<OrderId>>>` slot required here by parameter 'value' of function 'Landing': a map converts none of its values, and an `Integer` value is not a `String` one. Declare the value as `Option<Map<String, List<OrderId>>>` (a `let` takes an annotation), or declare the slot as `Option<Map<String, List<UserId>>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 84
+      },
+      "Expected": []
+    }
+  ],
+  "constructor|Option<Map<String, List<{0}>>>|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Option<Map<String, List<UserId>>>` cannot fill the `Option<Map<String, List<OrderId>>>` slot required here by parameter 'value' of function 'Landing': a map converts none of its values, and an `Integer` value is not a `String` one. Declare the value as `Option<Map<String, List<OrderId>>>` (a `let` takes an annotation), or declare the slot as `Option<Map<String, List<UserId>>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 84
+      },
+      "Expected": []
+    }
+  ],
   "constructor|Option<{0}>|False|False": [],
   "constructor|Option<{0}>|False|True": [],
   "constructor|Option<{0}>|True|False": [],
@@ -1447,90 +1699,1014 @@
       "Expected": []
     }
   ],
-  "slot|Map<String, {0}>|argument|False|False": [],
-  "slot|Map<String, {0}>|argument|False|True": [],
-  "slot|Map<String, {0}>|argument|True|False": [],
-  "slot|Map<String, {0}>|argument|True|True": [],
-  "slot|Map<String, {0}>|case|False|False": [],
-  "slot|Map<String, {0}>|case|False|True": [],
-  "slot|Map<String, {0}>|case|True|False": [],
-  "slot|Map<String, {0}>|case|True|True": [],
-  "slot|Map<String, {0}>|emits|False|False": [],
-  "slot|Map<String, {0}>|emits|False|True": [],
-  "slot|Map<String, {0}>|emits|True|False": [],
-  "slot|Map<String, {0}>|emits|True|True": [],
-  "slot|Map<String, {0}>|field|False|False": [],
-  "slot|Map<String, {0}>|field|False|True": [],
-  "slot|Map<String, {0}>|field|True|False": [],
-  "slot|Map<String, {0}>|field|True|True": [],
-  "slot|Map<String, {0}>|input|False|False": [],
-  "slot|Map<String, {0}>|input|False|True": [],
-  "slot|Map<String, {0}>|input|True|False": [],
-  "slot|Map<String, {0}>|input|True|True": [],
-  "slot|Map<String, {0}>|rejects|False|False": [],
-  "slot|Map<String, {0}>|rejects|False|True": [],
-  "slot|Map<String, {0}>|rejects|True|False": [],
-  "slot|Map<String, {0}>|rejects|True|True": [],
-  "slot|Map<String, {0}>|return|False|False": [],
-  "slot|Map<String, {0}>|return|False|True": [],
-  "slot|Map<String, {0}>|return|True|False": [],
-  "slot|Map<String, {0}>|return|True|True": [],
-  "slot|Map<{0}, String>|argument|False|False": [],
-  "slot|Map<{0}, String>|argument|False|True": [],
-  "slot|Map<{0}, String>|argument|True|False": [],
-  "slot|Map<{0}, String>|argument|True|True": [],
-  "slot|Map<{0}, String>|case|False|False": [],
-  "slot|Map<{0}, String>|case|False|True": [],
-  "slot|Map<{0}, String>|case|True|False": [],
-  "slot|Map<{0}, String>|case|True|True": [],
-  "slot|Map<{0}, String>|emits|False|False": [],
-  "slot|Map<{0}, String>|emits|False|True": [],
-  "slot|Map<{0}, String>|emits|True|False": [],
-  "slot|Map<{0}, String>|emits|True|True": [],
-  "slot|Map<{0}, String>|field|False|False": [],
-  "slot|Map<{0}, String>|field|False|True": [],
-  "slot|Map<{0}, String>|field|True|False": [],
-  "slot|Map<{0}, String>|field|True|True": [],
-  "slot|Map<{0}, String>|input|False|False": [],
-  "slot|Map<{0}, String>|input|False|True": [],
-  "slot|Map<{0}, String>|input|True|False": [],
-  "slot|Map<{0}, String>|input|True|True": [],
-  "slot|Map<{0}, String>|rejects|False|False": [],
-  "slot|Map<{0}, String>|rejects|False|True": [],
-  "slot|Map<{0}, String>|rejects|True|False": [],
-  "slot|Map<{0}, String>|rejects|True|True": [],
-  "slot|Map<{0}, String>|return|False|False": [],
-  "slot|Map<{0}, String>|return|False|True": [],
-  "slot|Map<{0}, String>|return|True|False": [],
-  "slot|Map<{0}, String>|return|True|True": [],
-  "slot|Option<Map<String, List<{0}>>>|argument|False|False": [],
-  "slot|Option<Map<String, List<{0}>>>|argument|False|True": [],
-  "slot|Option<Map<String, List<{0}>>>|argument|True|False": [],
-  "slot|Option<Map<String, List<{0}>>>|argument|True|True": [],
-  "slot|Option<Map<String, List<{0}>>>|case|False|False": [],
-  "slot|Option<Map<String, List<{0}>>>|case|False|True": [],
-  "slot|Option<Map<String, List<{0}>>>|case|True|False": [],
-  "slot|Option<Map<String, List<{0}>>>|case|True|True": [],
-  "slot|Option<Map<String, List<{0}>>>|emits|False|False": [],
-  "slot|Option<Map<String, List<{0}>>>|emits|False|True": [],
-  "slot|Option<Map<String, List<{0}>>>|emits|True|False": [],
-  "slot|Option<Map<String, List<{0}>>>|emits|True|True": [],
-  "slot|Option<Map<String, List<{0}>>>|field|False|False": [],
-  "slot|Option<Map<String, List<{0}>>>|field|False|True": [],
-  "slot|Option<Map<String, List<{0}>>>|field|True|False": [],
-  "slot|Option<Map<String, List<{0}>>>|field|True|True": [],
-  "slot|Option<Map<String, List<{0}>>>|input|False|False": [],
-  "slot|Option<Map<String, List<{0}>>>|input|False|True": [],
-  "slot|Option<Map<String, List<{0}>>>|input|True|False": [],
-  "slot|Option<Map<String, List<{0}>>>|input|True|True": [],
-  "slot|Option<Map<String, List<{0}>>>|rejects|False|False": [],
-  "slot|Option<Map<String, List<{0}>>>|rejects|False|True": [],
-  "slot|Option<Map<String, List<{0}>>>|rejects|True|False": [],
-  "slot|Option<Map<String, List<{0}>>>|rejects|True|True": [],
-  "slot|Option<Map<String, List<{0}>>>|return|False|False": [],
-  "slot|Option<Map<String, List<{0}>>>|return|False|True": [],
-  "slot|Option<Map<String, List<{0}>>>|return|True|False": [],
-  "slot|Option<Map<String, List<{0}>>>|return|True|True": [],
+  "slot|Map<String, {0}>|argument|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<String, OrderId>` cannot fill the `Map<String, UserId>` slot required here by parameter 'x' of function 'Identity': a map converts none of its values, and a `String` value is not an `Integer` one. Declare the value as a `Map<String, UserId>` (a `let` takes an annotation), or declare the slot as a `Map<String, OrderId>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 65
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<String, {0}>|argument|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<String, OrderId>` cannot fill the `Map<String, UserId>` slot required here by parameter 'x' of function 'Identity': a map converts none of its values, and a `String` value is not an `Integer` one. Declare the value as a `Map<String, UserId>` (a `let` takes an annotation), or declare the slot as a `Map<String, OrderId>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 65
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<String, {0}>|argument|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<String, UserId>` cannot fill the `Map<String, OrderId>` slot required here by parameter 'x' of function 'Identity': a map converts none of its values, and an `Integer` value is not a `String` one. Declare the value as a `Map<String, OrderId>` (a `let` takes an annotation), or declare the slot as a `Map<String, UserId>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 66
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<String, {0}>|argument|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<String, UserId>` cannot fill the `Map<String, OrderId>` slot required here by parameter 'x' of function 'Identity': a map converts none of its values, and an `Integer` value is not a `String` one. Declare the value as a `Map<String, OrderId>` (a `let` takes an annotation), or declare the slot as a `Map<String, UserId>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 66
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<String, {0}>|case|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<String, OrderId>` cannot fill the `Map<String, UserId>` slot required here by payload 1 of variant 'Held.Items': a map converts none of its values, and a `String` value is not an `Integer` one. Declare the value as a `Map<String, UserId>` (a `let` takes an annotation), or declare the slot as a `Map<String, OrderId>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 52
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<String, {0}>|case|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<String, OrderId>` cannot fill the `Map<String, UserId>` slot required here by payload 1 of variant 'Held.Items': a map converts none of its values, and a `String` value is not an `Integer` one. Declare the value as a `Map<String, UserId>` (a `let` takes an annotation), or declare the slot as a `Map<String, OrderId>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 52
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<String, {0}>|case|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<String, UserId>` cannot fill the `Map<String, OrderId>` slot required here by payload 1 of variant 'Held.Items': a map converts none of its values, and an `Integer` value is not a `String` one. Declare the value as a `Map<String, OrderId>` (a `let` takes an annotation), or declare the slot as a `Map<String, UserId>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 52
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<String, {0}>|case|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<String, UserId>` cannot fill the `Map<String, OrderId>` slot required here by payload 1 of variant 'Held.Items': a map converts none of its values, and an `Integer` value is not a `String` one. Declare the value as a `Map<String, OrderId>` (a `let` takes an annotation), or declare the slot as a `Map<String, UserId>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 52
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<String, {0}>|emits|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<String, OrderId>` cannot fill the `Map<String, UserId>` slot required here by payload 1 of variant 'Event.Seen': a map converts none of its values, and a `String` value is not an `Integer` one. Declare the value as a `Map<String, UserId>` (a `let` takes an annotation), or declare the slot as a `Map<String, OrderId>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 64
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<String, {0}>|emits|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<String, OrderId>` cannot fill the `Map<String, UserId>` slot required here by payload 1 of variant 'Event.Seen': a map converts none of its values, and a `String` value is not an `Integer` one. Declare the value as a `Map<String, UserId>` (a `let` takes an annotation), or declare the slot as a `Map<String, OrderId>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 64
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<String, {0}>|emits|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<String, UserId>` cannot fill the `Map<String, OrderId>` slot required here by payload 1 of variant 'Event.Seen': a map converts none of its values, and an `Integer` value is not a `String` one. Declare the value as a `Map<String, OrderId>` (a `let` takes an annotation), or declare the slot as a `Map<String, UserId>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 64
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<String, {0}>|emits|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<String, UserId>` cannot fill the `Map<String, OrderId>` slot required here by payload 1 of variant 'Event.Seen': a map converts none of its values, and an `Integer` value is not a `String` one. Declare the value as a `Map<String, OrderId>` (a `let` takes an annotation), or declare the slot as a `Map<String, UserId>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 64
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<String, {0}>|field|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<String, OrderId>` cannot fill the `Map<String, UserId>` slot required here by field 'Items' of 'Box': a map converts none of its values, and a `String` value is not an `Integer` one. Declare the value as a `Map<String, UserId>` (a `let` takes an annotation), or declare the slot as a `Map<String, OrderId>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 53
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<String, {0}>|field|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<String, OrderId>` cannot fill the `Map<String, UserId>` slot required here by field 'Items' of 'Box': a map converts none of its values, and a `String` value is not an `Integer` one. Declare the value as a `Map<String, UserId>` (a `let` takes an annotation), or declare the slot as a `Map<String, OrderId>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 53
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<String, {0}>|field|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<String, UserId>` cannot fill the `Map<String, OrderId>` slot required here by field 'Items' of 'Box': a map converts none of its values, and an `Integer` value is not a `String` one. Declare the value as a `Map<String, OrderId>` (a `let` takes an annotation), or declare the slot as a `Map<String, UserId>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 53
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<String, {0}>|field|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<String, UserId>` cannot fill the `Map<String, OrderId>` slot required here by field 'Items' of 'Box': a map converts none of its values, and an `Integer` value is not a `String` one. Declare the value as a `Map<String, OrderId>` (a `let` takes an annotation), or declare the slot as a `Map<String, UserId>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 53
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<String, {0}>|input|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<String, OrderId>` cannot fill the `Map<String, UserId>` slot required here by parameter 'x' of function 'Same': a map converts none of its values, and a `String` value is not an `Integer` one. Declare the value as a `Map<String, UserId>` (a `let` takes an annotation), or declare the slot as a `Map<String, OrderId>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 61
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<String, {0}>|input|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<String, OrderId>` cannot fill the `Map<String, UserId>` slot required here by parameter 'x' of function 'Same': a map converts none of its values, and a `String` value is not an `Integer` one. Declare the value as a `Map<String, UserId>` (a `let` takes an annotation), or declare the slot as a `Map<String, OrderId>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 61
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<String, {0}>|input|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<String, UserId>` cannot fill the `Map<String, OrderId>` slot required here by parameter 'x' of function 'Same': a map converts none of its values, and an `Integer` value is not a `String` one. Declare the value as a `Map<String, OrderId>` (a `let` takes an annotation), or declare the slot as a `Map<String, UserId>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 62
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<String, {0}>|input|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<String, UserId>` cannot fill the `Map<String, OrderId>` slot required here by parameter 'x' of function 'Same': a map converts none of its values, and an `Integer` value is not a `String` one. Declare the value as a `Map<String, OrderId>` (a `let` takes an annotation), or declare the slot as a `Map<String, UserId>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 62
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<String, {0}>|rejects|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<String, OrderId>` cannot fill the `Map<String, UserId>` slot required here by payload 1 of variant 'E.Bad': a map converts none of its values, and a `String` value is not an `Integer` one. Declare the value as a `Map<String, UserId>` (a `let` takes an annotation), or declare the slot as a `Map<String, OrderId>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 120
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<String, {0}>|rejects|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<String, OrderId>` cannot fill the `Map<String, UserId>` slot required here by payload 1 of variant 'E.Bad': a map converts none of its values, and a `String` value is not an `Integer` one. Declare the value as a `Map<String, UserId>` (a `let` takes an annotation), or declare the slot as a `Map<String, OrderId>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 120
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<String, {0}>|rejects|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<String, UserId>` cannot fill the `Map<String, OrderId>` slot required here by payload 1 of variant 'E.Bad': a map converts none of its values, and an `Integer` value is not a `String` one. Declare the value as a `Map<String, OrderId>` (a `let` takes an annotation), or declare the slot as a `Map<String, UserId>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 124
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<String, {0}>|rejects|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<String, UserId>` cannot fill the `Map<String, OrderId>` slot required here by payload 1 of variant 'E.Bad': a map converts none of its values, and an `Integer` value is not a `String` one. Declare the value as a `Map<String, OrderId>` (a `let` takes an annotation), or declare the slot as a `Map<String, UserId>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 124
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<String, {0}>|return|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<String, OrderId>` cannot fill the `Map<String, UserId>` slot required here: a map converts none of its values, and a `String` value is not an `Integer` one. Declare the value as a `Map<String, UserId>` (a `let` takes an annotation), or declare the slot as a `Map<String, OrderId>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 84
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<String, {0}>|return|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<String, OrderId>` cannot fill the `Map<String, UserId>` slot required here: a map converts none of its values, and a `String` value is not an `Integer` one. Declare the value as a `Map<String, UserId>` (a `let` takes an annotation), or declare the slot as a `Map<String, OrderId>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 84
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<String, {0}>|return|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<String, UserId>` cannot fill the `Map<String, OrderId>` slot required here: a map converts none of its values, and an `Integer` value is not a `String` one. Declare the value as a `Map<String, OrderId>` (a `let` takes an annotation), or declare the slot as a `Map<String, UserId>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 89
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<String, {0}>|return|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<String, UserId>` cannot fill the `Map<String, OrderId>` slot required here: a map converts none of its values, and an `Integer` value is not a `String` one. Declare the value as a `Map<String, OrderId>` (a `let` takes an annotation), or declare the slot as a `Map<String, UserId>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 89
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<{0}, String>|argument|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<OrderId, String>` cannot fill the `Map<UserId, String>` slot required here by parameter 'x' of function 'Identity': a map converts none of its keys, and a `String` key is not an `Integer` one. Declare the value as a `Map<UserId, String>` (a `let` takes an annotation), or declare the slot as a `Map<OrderId, String>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 65
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<{0}, String>|argument|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<OrderId, String>` cannot fill the `Map<UserId, String>` slot required here by parameter 'x' of function 'Identity': a map converts none of its keys, and a `String` key is not an `Integer` one. Declare the value as a `Map<UserId, String>` (a `let` takes an annotation), or declare the slot as a `Map<OrderId, String>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 65
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<{0}, String>|argument|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<UserId, String>` cannot fill the `Map<OrderId, String>` slot required here by parameter 'x' of function 'Identity': a map converts none of its keys, and an `Integer` key is not a `String` one. Declare the value as a `Map<OrderId, String>` (a `let` takes an annotation), or declare the slot as a `Map<UserId, String>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 66
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<{0}, String>|argument|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<UserId, String>` cannot fill the `Map<OrderId, String>` slot required here by parameter 'x' of function 'Identity': a map converts none of its keys, and an `Integer` key is not a `String` one. Declare the value as a `Map<OrderId, String>` (a `let` takes an annotation), or declare the slot as a `Map<UserId, String>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 66
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<{0}, String>|case|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<OrderId, String>` cannot fill the `Map<UserId, String>` slot required here by payload 1 of variant 'Held.Items': a map converts none of its keys, and a `String` key is not an `Integer` one. Declare the value as a `Map<UserId, String>` (a `let` takes an annotation), or declare the slot as a `Map<OrderId, String>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 52
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<{0}, String>|case|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<OrderId, String>` cannot fill the `Map<UserId, String>` slot required here by payload 1 of variant 'Held.Items': a map converts none of its keys, and a `String` key is not an `Integer` one. Declare the value as a `Map<UserId, String>` (a `let` takes an annotation), or declare the slot as a `Map<OrderId, String>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 52
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<{0}, String>|case|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<UserId, String>` cannot fill the `Map<OrderId, String>` slot required here by payload 1 of variant 'Held.Items': a map converts none of its keys, and an `Integer` key is not a `String` one. Declare the value as a `Map<OrderId, String>` (a `let` takes an annotation), or declare the slot as a `Map<UserId, String>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 52
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<{0}, String>|case|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<UserId, String>` cannot fill the `Map<OrderId, String>` slot required here by payload 1 of variant 'Held.Items': a map converts none of its keys, and an `Integer` key is not a `String` one. Declare the value as a `Map<OrderId, String>` (a `let` takes an annotation), or declare the slot as a `Map<UserId, String>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 52
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<{0}, String>|emits|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<OrderId, String>` cannot fill the `Map<UserId, String>` slot required here by payload 1 of variant 'Event.Seen': a map converts none of its keys, and a `String` key is not an `Integer` one. Declare the value as a `Map<UserId, String>` (a `let` takes an annotation), or declare the slot as a `Map<OrderId, String>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 64
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<{0}, String>|emits|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<OrderId, String>` cannot fill the `Map<UserId, String>` slot required here by payload 1 of variant 'Event.Seen': a map converts none of its keys, and a `String` key is not an `Integer` one. Declare the value as a `Map<UserId, String>` (a `let` takes an annotation), or declare the slot as a `Map<OrderId, String>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 64
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<{0}, String>|emits|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<UserId, String>` cannot fill the `Map<OrderId, String>` slot required here by payload 1 of variant 'Event.Seen': a map converts none of its keys, and an `Integer` key is not a `String` one. Declare the value as a `Map<OrderId, String>` (a `let` takes an annotation), or declare the slot as a `Map<UserId, String>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 64
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<{0}, String>|emits|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<UserId, String>` cannot fill the `Map<OrderId, String>` slot required here by payload 1 of variant 'Event.Seen': a map converts none of its keys, and an `Integer` key is not a `String` one. Declare the value as a `Map<OrderId, String>` (a `let` takes an annotation), or declare the slot as a `Map<UserId, String>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 64
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<{0}, String>|field|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<OrderId, String>` cannot fill the `Map<UserId, String>` slot required here by field 'Items' of 'Box': a map converts none of its keys, and a `String` key is not an `Integer` one. Declare the value as a `Map<UserId, String>` (a `let` takes an annotation), or declare the slot as a `Map<OrderId, String>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 53
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<{0}, String>|field|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<OrderId, String>` cannot fill the `Map<UserId, String>` slot required here by field 'Items' of 'Box': a map converts none of its keys, and a `String` key is not an `Integer` one. Declare the value as a `Map<UserId, String>` (a `let` takes an annotation), or declare the slot as a `Map<OrderId, String>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 53
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<{0}, String>|field|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<UserId, String>` cannot fill the `Map<OrderId, String>` slot required here by field 'Items' of 'Box': a map converts none of its keys, and an `Integer` key is not a `String` one. Declare the value as a `Map<OrderId, String>` (a `let` takes an annotation), or declare the slot as a `Map<UserId, String>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 53
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<{0}, String>|field|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<UserId, String>` cannot fill the `Map<OrderId, String>` slot required here by field 'Items' of 'Box': a map converts none of its keys, and an `Integer` key is not a `String` one. Declare the value as a `Map<OrderId, String>` (a `let` takes an annotation), or declare the slot as a `Map<UserId, String>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 53
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<{0}, String>|input|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<OrderId, String>` cannot fill the `Map<UserId, String>` slot required here by parameter 'x' of function 'Same': a map converts none of its keys, and a `String` key is not an `Integer` one. Declare the value as a `Map<UserId, String>` (a `let` takes an annotation), or declare the slot as a `Map<OrderId, String>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 61
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<{0}, String>|input|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<OrderId, String>` cannot fill the `Map<UserId, String>` slot required here by parameter 'x' of function 'Same': a map converts none of its keys, and a `String` key is not an `Integer` one. Declare the value as a `Map<UserId, String>` (a `let` takes an annotation), or declare the slot as a `Map<OrderId, String>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 61
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<{0}, String>|input|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<UserId, String>` cannot fill the `Map<OrderId, String>` slot required here by parameter 'x' of function 'Same': a map converts none of its keys, and an `Integer` key is not a `String` one. Declare the value as a `Map<OrderId, String>` (a `let` takes an annotation), or declare the slot as a `Map<UserId, String>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 62
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<{0}, String>|input|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<UserId, String>` cannot fill the `Map<OrderId, String>` slot required here by parameter 'x' of function 'Same': a map converts none of its keys, and an `Integer` key is not a `String` one. Declare the value as a `Map<OrderId, String>` (a `let` takes an annotation), or declare the slot as a `Map<UserId, String>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 62
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<{0}, String>|rejects|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<OrderId, String>` cannot fill the `Map<UserId, String>` slot required here by payload 1 of variant 'E.Bad': a map converts none of its keys, and a `String` key is not an `Integer` one. Declare the value as a `Map<UserId, String>` (a `let` takes an annotation), or declare the slot as a `Map<OrderId, String>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 120
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<{0}, String>|rejects|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<OrderId, String>` cannot fill the `Map<UserId, String>` slot required here by payload 1 of variant 'E.Bad': a map converts none of its keys, and a `String` key is not an `Integer` one. Declare the value as a `Map<UserId, String>` (a `let` takes an annotation), or declare the slot as a `Map<OrderId, String>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 120
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<{0}, String>|rejects|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<UserId, String>` cannot fill the `Map<OrderId, String>` slot required here by payload 1 of variant 'E.Bad': a map converts none of its keys, and an `Integer` key is not a `String` one. Declare the value as a `Map<OrderId, String>` (a `let` takes an annotation), or declare the slot as a `Map<UserId, String>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 124
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<{0}, String>|rejects|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<UserId, String>` cannot fill the `Map<OrderId, String>` slot required here by payload 1 of variant 'E.Bad': a map converts none of its keys, and an `Integer` key is not a `String` one. Declare the value as a `Map<OrderId, String>` (a `let` takes an annotation), or declare the slot as a `Map<UserId, String>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 124
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<{0}, String>|return|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<OrderId, String>` cannot fill the `Map<UserId, String>` slot required here: a map converts none of its keys, and a `String` key is not an `Integer` one. Declare the value as a `Map<UserId, String>` (a `let` takes an annotation), or declare the slot as a `Map<OrderId, String>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 84
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<{0}, String>|return|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<OrderId, String>` cannot fill the `Map<UserId, String>` slot required here: a map converts none of its keys, and a `String` key is not an `Integer` one. Declare the value as a `Map<UserId, String>` (a `let` takes an annotation), or declare the slot as a `Map<OrderId, String>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 84
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<{0}, String>|return|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<UserId, String>` cannot fill the `Map<OrderId, String>` slot required here: a map converts none of its keys, and an `Integer` key is not a `String` one. Declare the value as a `Map<OrderId, String>` (a `let` takes an annotation), or declare the slot as a `Map<UserId, String>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 89
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Map<{0}, String>|return|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Map<UserId, String>` cannot fill the `Map<OrderId, String>` slot required here: a map converts none of its keys, and an `Integer` key is not a `String` one. Declare the value as a `Map<OrderId, String>` (a `let` takes an annotation), or declare the slot as a `Map<UserId, String>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 89
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Option<Map<String, List<{0}>>>|argument|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Option<Map<String, List<OrderId>>>` cannot fill the `Option<Map<String, List<UserId>>>` slot required here by parameter 'x' of function 'Identity': a map converts none of its values, and a `String` value is not an `Integer` one. Declare the value as `Option<Map<String, List<UserId>>>` (a `let` takes an annotation), or declare the slot as `Option<Map<String, List<OrderId>>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 79
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Option<Map<String, List<{0}>>>|argument|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Option<Map<String, List<OrderId>>>` cannot fill the `Option<Map<String, List<UserId>>>` slot required here by parameter 'x' of function 'Identity': a map converts none of its values, and a `String` value is not an `Integer` one. Declare the value as `Option<Map<String, List<UserId>>>` (a `let` takes an annotation), or declare the slot as `Option<Map<String, List<OrderId>>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 79
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Option<Map<String, List<{0}>>>|argument|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Option<Map<String, List<UserId>>>` cannot fill the `Option<Map<String, List<OrderId>>>` slot required here by parameter 'x' of function 'Identity': a map converts none of its values, and an `Integer` value is not a `String` one. Declare the value as `Option<Map<String, List<OrderId>>>` (a `let` takes an annotation), or declare the slot as `Option<Map<String, List<UserId>>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 80
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Option<Map<String, List<{0}>>>|argument|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Option<Map<String, List<UserId>>>` cannot fill the `Option<Map<String, List<OrderId>>>` slot required here by parameter 'x' of function 'Identity': a map converts none of its values, and an `Integer` value is not a `String` one. Declare the value as `Option<Map<String, List<OrderId>>>` (a `let` takes an annotation), or declare the slot as `Option<Map<String, List<UserId>>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 80
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Option<Map<String, List<{0}>>>|case|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Option<Map<String, List<OrderId>>>` cannot fill the `Option<Map<String, List<UserId>>>` slot required here by payload 1 of variant 'Held.Items': a map converts none of its values, and a `String` value is not an `Integer` one. Declare the value as `Option<Map<String, List<UserId>>>` (a `let` takes an annotation), or declare the slot as `Option<Map<String, List<OrderId>>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 52
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Option<Map<String, List<{0}>>>|case|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Option<Map<String, List<OrderId>>>` cannot fill the `Option<Map<String, List<UserId>>>` slot required here by payload 1 of variant 'Held.Items': a map converts none of its values, and a `String` value is not an `Integer` one. Declare the value as `Option<Map<String, List<UserId>>>` (a `let` takes an annotation), or declare the slot as `Option<Map<String, List<OrderId>>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 52
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Option<Map<String, List<{0}>>>|case|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Option<Map<String, List<UserId>>>` cannot fill the `Option<Map<String, List<OrderId>>>` slot required here by payload 1 of variant 'Held.Items': a map converts none of its values, and an `Integer` value is not a `String` one. Declare the value as `Option<Map<String, List<OrderId>>>` (a `let` takes an annotation), or declare the slot as `Option<Map<String, List<UserId>>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 52
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Option<Map<String, List<{0}>>>|case|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Option<Map<String, List<UserId>>>` cannot fill the `Option<Map<String, List<OrderId>>>` slot required here by payload 1 of variant 'Held.Items': a map converts none of its values, and an `Integer` value is not a `String` one. Declare the value as `Option<Map<String, List<OrderId>>>` (a `let` takes an annotation), or declare the slot as `Option<Map<String, List<UserId>>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 52
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Option<Map<String, List<{0}>>>|emits|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Option<Map<String, List<OrderId>>>` cannot fill the `Option<Map<String, List<UserId>>>` slot required here by payload 1 of variant 'Event.Seen': a map converts none of its values, and a `String` value is not an `Integer` one. Declare the value as `Option<Map<String, List<UserId>>>` (a `let` takes an annotation), or declare the slot as `Option<Map<String, List<OrderId>>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 64
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Option<Map<String, List<{0}>>>|emits|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Option<Map<String, List<OrderId>>>` cannot fill the `Option<Map<String, List<UserId>>>` slot required here by payload 1 of variant 'Event.Seen': a map converts none of its values, and a `String` value is not an `Integer` one. Declare the value as `Option<Map<String, List<UserId>>>` (a `let` takes an annotation), or declare the slot as `Option<Map<String, List<OrderId>>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 64
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Option<Map<String, List<{0}>>>|emits|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Option<Map<String, List<UserId>>>` cannot fill the `Option<Map<String, List<OrderId>>>` slot required here by payload 1 of variant 'Event.Seen': a map converts none of its values, and an `Integer` value is not a `String` one. Declare the value as `Option<Map<String, List<OrderId>>>` (a `let` takes an annotation), or declare the slot as `Option<Map<String, List<UserId>>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 64
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Option<Map<String, List<{0}>>>|emits|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Option<Map<String, List<UserId>>>` cannot fill the `Option<Map<String, List<OrderId>>>` slot required here by payload 1 of variant 'Event.Seen': a map converts none of its values, and an `Integer` value is not a `String` one. Declare the value as `Option<Map<String, List<OrderId>>>` (a `let` takes an annotation), or declare the slot as `Option<Map<String, List<UserId>>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 64
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Option<Map<String, List<{0}>>>|field|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Option<Map<String, List<OrderId>>>` cannot fill the `Option<Map<String, List<UserId>>>` slot required here by field 'Items' of 'Box': a map converts none of its values, and a `String` value is not an `Integer` one. Declare the value as `Option<Map<String, List<UserId>>>` (a `let` takes an annotation), or declare the slot as `Option<Map<String, List<OrderId>>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 53
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Option<Map<String, List<{0}>>>|field|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Option<Map<String, List<OrderId>>>` cannot fill the `Option<Map<String, List<UserId>>>` slot required here by field 'Items' of 'Box': a map converts none of its values, and a `String` value is not an `Integer` one. Declare the value as `Option<Map<String, List<UserId>>>` (a `let` takes an annotation), or declare the slot as `Option<Map<String, List<OrderId>>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 53
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Option<Map<String, List<{0}>>>|field|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Option<Map<String, List<UserId>>>` cannot fill the `Option<Map<String, List<OrderId>>>` slot required here by field 'Items' of 'Box': a map converts none of its values, and an `Integer` value is not a `String` one. Declare the value as `Option<Map<String, List<OrderId>>>` (a `let` takes an annotation), or declare the slot as `Option<Map<String, List<UserId>>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 53
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Option<Map<String, List<{0}>>>|field|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Option<Map<String, List<UserId>>>` cannot fill the `Option<Map<String, List<OrderId>>>` slot required here by field 'Items' of 'Box': a map converts none of its values, and an `Integer` value is not a `String` one. Declare the value as `Option<Map<String, List<OrderId>>>` (a `let` takes an annotation), or declare the slot as `Option<Map<String, List<UserId>>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 53
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Option<Map<String, List<{0}>>>|input|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Option<Map<String, List<OrderId>>>` cannot fill the `Option<Map<String, List<UserId>>>` slot required here by parameter 'x' of function 'Same': a map converts none of its values, and a `String` value is not an `Integer` one. Declare the value as `Option<Map<String, List<UserId>>>` (a `let` takes an annotation), or declare the slot as `Option<Map<String, List<OrderId>>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 75
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Option<Map<String, List<{0}>>>|input|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Option<Map<String, List<OrderId>>>` cannot fill the `Option<Map<String, List<UserId>>>` slot required here by parameter 'x' of function 'Same': a map converts none of its values, and a `String` value is not an `Integer` one. Declare the value as `Option<Map<String, List<UserId>>>` (a `let` takes an annotation), or declare the slot as `Option<Map<String, List<OrderId>>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 75
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Option<Map<String, List<{0}>>>|input|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Option<Map<String, List<UserId>>>` cannot fill the `Option<Map<String, List<OrderId>>>` slot required here by parameter 'x' of function 'Same': a map converts none of its values, and an `Integer` value is not a `String` one. Declare the value as `Option<Map<String, List<OrderId>>>` (a `let` takes an annotation), or declare the slot as `Option<Map<String, List<UserId>>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 76
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Option<Map<String, List<{0}>>>|input|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Option<Map<String, List<UserId>>>` cannot fill the `Option<Map<String, List<OrderId>>>` slot required here by parameter 'x' of function 'Same': a map converts none of its values, and an `Integer` value is not a `String` one. Declare the value as `Option<Map<String, List<OrderId>>>` (a `let` takes an annotation), or declare the slot as `Option<Map<String, List<UserId>>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 76
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Option<Map<String, List<{0}>>>|rejects|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Option<Map<String, List<OrderId>>>` cannot fill the `Option<Map<String, List<UserId>>>` slot required here by payload 1 of variant 'E.Bad': a map converts none of its values, and a `String` value is not an `Integer` one. Declare the value as `Option<Map<String, List<UserId>>>` (a `let` takes an annotation), or declare the slot as `Option<Map<String, List<OrderId>>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 128
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Option<Map<String, List<{0}>>>|rejects|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Option<Map<String, List<OrderId>>>` cannot fill the `Option<Map<String, List<UserId>>>` slot required here by payload 1 of variant 'E.Bad': a map converts none of its values, and a `String` value is not an `Integer` one. Declare the value as `Option<Map<String, List<UserId>>>` (a `let` takes an annotation), or declare the slot as `Option<Map<String, List<OrderId>>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 128
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Option<Map<String, List<{0}>>>|rejects|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Option<Map<String, List<UserId>>>` cannot fill the `Option<Map<String, List<OrderId>>>` slot required here by payload 1 of variant 'E.Bad': a map converts none of its values, and an `Integer` value is not a `String` one. Declare the value as `Option<Map<String, List<OrderId>>>` (a `let` takes an annotation), or declare the slot as `Option<Map<String, List<UserId>>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 132
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Option<Map<String, List<{0}>>>|rejects|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Option<Map<String, List<UserId>>>` cannot fill the `Option<Map<String, List<OrderId>>>` slot required here by payload 1 of variant 'E.Bad': a map converts none of its values, and an `Integer` value is not a `String` one. Declare the value as `Option<Map<String, List<OrderId>>>` (a `let` takes an annotation), or declare the slot as `Option<Map<String, List<UserId>>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 132
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Option<Map<String, List<{0}>>>|return|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Option<Map<String, List<OrderId>>>` cannot fill the `Option<Map<String, List<UserId>>>` slot required here: a map converts none of its values, and a `String` value is not an `Integer` one. Declare the value as `Option<Map<String, List<UserId>>>` (a `let` takes an annotation), or declare the slot as `Option<Map<String, List<OrderId>>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 106
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Option<Map<String, List<{0}>>>|return|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Option<Map<String, List<OrderId>>>` cannot fill the `Option<Map<String, List<UserId>>>` slot required here: a map converts none of its values, and a `String` value is not an `Integer` one. Declare the value as `Option<Map<String, List<UserId>>>` (a `let` takes an annotation), or declare the slot as `Option<Map<String, List<OrderId>>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 106
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Option<Map<String, List<{0}>>>|return|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Option<Map<String, List<UserId>>>` cannot fill the `Option<Map<String, List<OrderId>>>` slot required here: a map converts none of its values, and an `Integer` value is not a `String` one. Declare the value as `Option<Map<String, List<OrderId>>>` (a `let` takes an annotation), or declare the slot as `Option<Map<String, List<UserId>>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 111
+      },
+      "Expected": []
+    }
+  ],
+  "slot|Option<Map<String, List<{0}>>>|return|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `Option<Map<String, List<UserId>>>` cannot fill the `Option<Map<String, List<OrderId>>>` slot required here: a map converts none of its values, and an `Integer` value is not a `String` one. Declare the value as `Option<Map<String, List<OrderId>>>` (a `let` takes an annotation), or declare the slot as `Option<Map<String, List<UserId>>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 111
+      },
+      "Expected": []
+    }
+  ],
   "slot|Option<{0}>|argument|False|False": [],
   "slot|Option<{0}>|argument|False|True": [],
   "slot|Option<{0}>|argument|True|False": [],

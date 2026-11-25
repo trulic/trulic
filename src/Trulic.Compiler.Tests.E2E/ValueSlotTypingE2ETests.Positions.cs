@@ -174,9 +174,6 @@ public partial class ValueSlotTypingE2ETests
     /// <summary>The positions the emitter types and the analysis does not, each with why.</summary>
     private static readonly Dictionary<string, string> TypedOnlyByEmitter = new(StringComparer.Ordinal)
     {
-        ["FieldAssignment.Key"] = "a `Map` literal's key: the emitter coerces it to the map's key type, "
-            + "the typing pass judges its declaration (DeclaredSlotCompatibilityGridTests), and CheckValue "
-            + "compares no key against that type",
         ["IndexedFieldAssignment.Value"] = "the value of an indexed path in a `with` update: the emitter "
             + "coerces it to the element it replaces, the typing pass judges its declaration "
             + "(DeclaredSlotCompatibilityGridTests), and CheckValue checks only single-segment paths",

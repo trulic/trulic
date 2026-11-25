@@ -1,0 +1,529 @@
+using System.Globalization;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>
+/// A stored container converts none of its elements (§3.6): a value the host
+/// already holds as a list, a map or an option of one scalar fills a slot of
+/// another scalar only where the emitter converts it. A <c>Map&lt;String,
+/// Integer&gt;</c> parameter returned as a <c>Map&lt;String, Decimal&gt;</c>
+/// passed analysis and was the host's CS0029 before. Each refused cell is one
+/// diagnostic at its value; each legal cell compiles and its rows pass.
+/// <para>
+/// The grid crosses the container, the pair of scalars (the value's and the
+/// slot's), the position of the slot, and an alias around the whole value
+/// type or the whole slot type. A legal cell is a pair of one base (the same
+/// scalar, or an alias at its own base, which the emitter converts element by
+/// element), a scalar <c>Option</c> payload that widens, which the emitter
+/// converts as a whole value (#1147), or a row expectation of two numbers,
+/// which the row compares after it converts each element. Every other cell is
+/// refused: <c>TRULIC2115</c> at a slot, and the equality rule's
+/// <c>TRULIC2116</c> at a row expectation. The axes are hand-kept: a
+/// container, a pair, a position or an alias the language adds is not crossed
+/// until an axis here names it, and <see cref="TheGrid_CrossesEveryAxis"/>
+/// pins each axis's size.
+/// </para>
+/// </summary>
+public sealed class StoredContainerScalarGridTests
+{
+    /// <summary>The containers: the type over a scalar <c>{0}</c>, a value of
+    /// it over a scalar literal <c>{0}</c>, the part a slot refusal names (of
+    /// the outer list or map, inside any <c>Option</c>), and the part a row
+    /// refusal names (of the outer container).</summary>
+    private static readonly Dictionary<string, (string Type, string Value, string Part, string RowPart)> Containers =
+        new(StringComparer.Ordinal)
+        {
+            ["list"] = ("List<{0}>", "[{0}]", "element", "element"),
+            ["map-value"] = ("Map<String, {0}>", "Map {{ \"a\": {0} }}", "value", "value"),
+            ["map-key"] = ("Map<{0}, String>", "Map {{ {0}: \"a\" }}", "key", "key"),
+            ["option"] = ("Option<{0}>", "Some({0})", "payload", "payload"),
+            ["list-of-map"] = ("List<Map<String, {0}>>", "[Map {{ \"a\": {0} }}]", "element", "element"),
+            ["option-of-map"] = ("Option<Map<String, {0}>>", "Some(Map {{ \"a\": {0} }})", "value", "payload"),
+        };
+
+    /// <summary>The scalar pairs: the value's scalar and the slot's.
+    /// <c>Count</c> is an alias over <c>Integer</c>.</summary>
+    private static readonly (string Value, string Slot)[] Pairs =
+    [
+        ("Integer", "Decimal"),
+        ("Integer", "String"),
+        ("Count", "Decimal"),
+        ("Decimal", "Integer"),
+        ("Integer", "Integer"),
+        ("Count", "Integer"),
+    ];
+
+    /// <summary>Where an alias stands: nowhere, around the whole slot type
+    /// (<c>type SlotAlias: …</c>), or around the whole value type
+    /// (<c>type ValueAlias: …</c>).</summary>
+    private static readonly string[] Aliases = ["none", "slot", "value"];
+
+    /// <summary>The base of each scalar the pairs name.</summary>
+    private static readonly Dictionary<string, string> Bases = new(StringComparer.Ordinal)
+    {
+        ["Integer"] = "Integer",
+        ["Count"] = "Integer",
+        ["Decimal"] = "Decimal",
+        ["String"] = "String",
+    };
+
+    /// <summary>A literal of each scalar. A legal cell writes <c>1</c> on
+    /// both sides, so its rows pass.</summary>
+    private static readonly Dictionary<string, string> Literals = new(StringComparer.Ordinal)
+    {
+        ["Integer"] = "1",
+        ["Count"] = "1",
+        ["Decimal"] = "1.5",
+        ["String"] = "\"1\"",
+    };
+
+    /// <summary>The prose name of each base, written down here so that the
+    /// expected message does not come from the compiler's own table.</summary>
+    private static readonly Dictionary<string, string> Described = new(StringComparer.Ordinal)
+    {
+        ["Integer"] = "an `Integer`",
+        ["Decimal"] = "a `Decimal`",
+        ["String"] = "a `String`",
+    };
+
+    /// <summary>
+    /// The positions. Each writes the function <c>F</c> from the value type
+    /// <c>V</c>, the slot type <c>S</c>, a value literal <c>v</c> and a slot
+    /// literal <c>s</c>, and gives the source the message names. <c>@</c>
+    /// marks where a refusal points: the stored value, or the row whose
+    /// expectation it is. <c>Box</c> has a field <c>V: S</c>, <c>Holder</c> a
+    /// case <c>Hold(V: S)</c>, and <c>Gen&lt;T&gt;</c> a field <c>V: T</c>.
+    /// </summary>
+    internal static readonly Dictionary<string, (Func<string, string, string, string, string> Function, string Source)> Positions =
+        new(StringComparer.Ordinal)
+        {
+            ["return"] = ((v, s, value, slot) => $$"""
+                pure F(src: {{v}}): {{s}}
+                  verify "cell" { ({{value}}) == {{slot}} }
+                {
+                  return @src;
+                }
+                """, ""),
+            ["argument"] = ((v, s, value, slot) => $$"""
+                pure F(src: {{v}}): Integer
+                  verify "cell" { ({{value}}) == 1 }
+                {
+                  return Take(@src);
+                }
+                """, " by parameter 'v' of function 'Take'"),
+            ["field"] = ((v, s, value, slot) => $$"""
+                pure F(src: {{v}}): Box
+                  verify "cell" { ({{value}}) == Box { V: {{slot}} } }
+                {
+                  return Box { V: @src };
+                }
+                """, " by field 'V' of 'Box'"),
+            ["generic-field"] = ((v, s, value, slot) => $$"""
+                pure F(src: {{v}}): Gen<{{s}}>
+                  verify "cell" { ({{value}}) == Gen { V: {{slot}} } }
+                {
+                  return Gen { V: @src };
+                }
+                """, " by field 'V' of 'Gen'"),
+            ["with"] = ((v, s, value, slot) => $$"""
+                pure F(src: {{v}}, b: Box): Box
+                  verify "cell" { ({{value}}, Box { V: {{slot}} }) == Box { V: {{slot}} } }
+                {
+                  return b with { V: @src };
+                }
+                """, " by field 'V' of 'Box'"),
+            ["generic-with"] = ((v, s, value, slot) => $$"""
+                pure F(src: {{v}}, g: Gen<{{s}}>): Gen<{{s}}>
+                  verify "cell" { ({{value}}, Gen { V: {{slot}} }) == Gen { V: {{slot}} } }
+                {
+                  return g with { V: @src };
+                }
+                """, " by field 'V' of 'Gen'"),
+            ["case-payload"] = ((v, s, value, slot) => $$"""
+                pure F(src: {{v}}): Holder
+                  verify "cell" { ({{value}}) == Holder.Hold({{slot}}) }
+                {
+                  return Holder.Hold(@src);
+                }
+                """, " by payload 1 of variant 'Holder.Hold'"),
+            ["typed-let"] = ((v, s, value, slot) => $$"""
+                pure F(src: {{v}}): {{s}}
+                  verify "cell" { ({{value}}) == {{slot}} }
+                {
+                  let held: {{s}} = @src;
+                  return held;
+                }
+                """, ""),
+            ["map-entry"] = ((v, s, value, slot) => $$"""
+                pure F(src: {{v}}): Map<String, {{s}}>
+                  verify "cell" { ({{value}}) == Map { "k": {{slot}} } }
+                {
+                  return Map { "k": @src };
+                }
+                """, ""),
+            ["row-input"] = ((v, s, value, slot) => $$"""
+                pure F(x: {{s}}): Integer
+                  verify "cell" { (@Src()) == 1 }
+                {
+                  return 1;
+                }
+                """, " by parameter 'x' of function 'F'"),
+            ["row-expectation"] = ((v, s, value, slot) => $$"""
+                pure F(): {{s}}
+                  verify "cell" { @() == Src() }
+                {
+                  return {{slot}};
+                }
+                """, ""),
+        };
+
+    public static TheoryData<string, string, string, string, string> Cells()
+    {
+        var data = new TheoryData<string, string, string, string, string>();
+        foreach (var container in Containers.Keys)
+            foreach (var (value, slot) in Pairs)
+                foreach (var position in Positions.Keys)
+                    foreach (var alias in Aliases)
+                        data.Add(container, value, slot, position, alias);
+        return data;
+    }
+
+    [Fact]
+    public void TheGrid_CrossesEveryAxis()
+    {
+        Assert.Equal(6, Containers.Count);
+        Assert.Equal(6, Pairs.Length);
+        Assert.Equal(11, Positions.Count);
+        Assert.Equal(3, Aliases.Length);
+        Assert.Equal(6 * 6 * 11 * 3, Cells().Count);
+        // One base: 2 pairs in every container and position. A widened
+        // option payload: 2 pairs at the other 10 positions. A row
+        // expectation of two numbers: 3 more pairs in every container. Each
+        // under every alias.
+        Assert.Equal((6 * 2 * 11 + 2 * 10 + 6 * 3) * 3,
+            Cells().Count(cell => IsLegal((string)cell[0], (string)cell[1], (string)cell[2], (string)cell[3])));
+    }
+
+    private static bool IsLegal(string container, string value, string slot, string position) =>
+        Bases[value] == Bases[slot]
+        || container == "option" && Bases[value] == "Integer" && slot == "Decimal"
+        || position == "row-expectation" && Bases[value] != "String" && Bases[slot] != "String";
+
+    /// <summary>The module of a cell, with <c>@</c> still in it.</summary>
+    internal static string Marked(string valueType, string slotType, string valueLiteral, string slotLiteral, string position, string alias)
+    {
+        var aliases = alias switch
+        {
+            "slot" => $"type SlotAlias: {slotType}\n",
+            "value" => $"type ValueAlias: {valueType}\n",
+            _ => "",
+        };
+        var v = alias == "value" ? "ValueAlias" : valueType;
+        var s = alias == "slot" ? "SlotAlias" : slotType;
+        return $$"""
+            module Grid.Stored
+            type Count: Integer
+            {{aliases}}shape Box {
+              V: {{s}}
+            }
+            shape Gen<T> {
+              V: T
+            }
+            union Holder {
+              Empty
+              Hold(V: {{s}})
+            }
+            pure Take(v: {{s}}): Integer
+              verify "take" { ({{slotLiteral}}) == 1 }
+            {
+              return 1;
+            }
+            pure Src(): {{v}}
+              verify "src" { () == {{valueLiteral}} }
+            {
+              return {{valueLiteral}};
+            }
+            {{Positions[position].Function(v, s, valueLiteral, slotLiteral)}}
+            """.Replace("\r\n", "\n", StringComparison.Ordinal);
+    }
+
+    /// <summary>The line and column of <c>@</c>, and the module without it.</summary>
+    internal static (int Line, int Column, string Module) Unmark(string marked)
+    {
+        var at = marked.IndexOf('@', StringComparison.Ordinal);
+        return (marked[..at].Count(c => c == '\n') + 1, at - marked.LastIndexOf('\n', at - 1), marked.Remove(at, 1));
+    }
+
+    [Theory]
+    [MemberData(nameof(Cells))]
+    public void ACell_IsRefusedAtTheValueOrRuns(string container, string value, string slot, string position, string alias)
+    {
+        var (containerType, containerValue, part, rowPart) = Containers[container];
+        var legal = IsLegal(container, value, slot, position);
+        var valueType = string.Format(CultureInfo.InvariantCulture, containerType, value);
+        var slotType = string.Format(CultureInfo.InvariantCulture, containerType, slot);
+        var valueLiteral = string.Format(CultureInfo.InvariantCulture, containerValue, legal ? "1" : Literals[value]);
+        var slotLiteral = string.Format(CultureInfo.InvariantCulture, containerValue, legal ? "1" : Literals[slot]);
+        var (line, column, module) = Unmark(Marked(valueType, slotType, valueLiteral, slotLiteral, position, alias));
+
+        if (legal)
+        {
+            Assert.Equal(["take: Pass", "src: Pass", "cell: Pass"], ListSlotElementGridTests.RunRows([module], withActual: true));
+            return;
+        }
+
+        var refusal = Assert.Single(
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(module)]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal((line, column), (refusal.Location.Line, refusal.Location.Column));
+        var valueSpelled = alias == "value" ? "ValueAlias" : valueType;
+        var slotSpelled = alias == "slot" ? "SlotAlias" : slotType;
+        if (position == "row-expectation")
+        {
+            Assert.Equal(DiagnosticCodes.MismatchedScalarEquality, refusal.Code);
+            Assert.Equal(
+                $"`{slotSpelled} == {valueSpelled}` is not an equality this language defines. Its {rowPart} equality "
+                + $"`{Bases[slot]} == {Bases[value]}` is not defined. Bring both {rowPart} values to one type first, then compare.",
+                refusal.Message);
+            return;
+        }
+        Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, refusal.Code);
+        var position_ = position == "map-entry" ? "" : Positions[position].Source;
+        Assert.Equal(
+            Message(container, part, valueSpelled, slotSpelled, slotType, Bases[value], Bases[slot], position_),
+            refusal.Message);
+    }
+
+    /// <summary>The refusal: a stored list or map names the part of the outer
+    /// container that does not convert; a scalar option payload names the
+    /// scalar pair. The bare remedy names the container the slot is.</summary>
+    private static string Message(
+        string container, string part, string valueSpelled, string slotSpelled, string slotType,
+        string valueBase, string slotBase, string source)
+    {
+        var head = $"A value of type `{valueSpelled}` cannot fill the `{slotSpelled}` slot required here{source}: ";
+        return container switch
+        {
+            "option" => head + (valueBase, slotBase) switch
+            {
+                ("Integer", "String") => "an `Integer` is not a `String`, and this language defines no conversion between them.",
+                ("Decimal", "Integer") => "a `Decimal` holds values an `Integer` cannot. Narrowing is never implicit here. "
+                    + "Write `.toIntegerExact()` to check exact representability, or widen the slot.",
+                _ => throw new InvalidOperationException($"no option message for {valueBase} at {slotBase}"),
+            },
+            "option-of-map" => head + $"a map converts none of its {part}s, and {Described[valueBase]} {part} is not "
+                + $"{Described[slotBase]} one. Declare the value as `{slotSpelled}` (a `let` takes an annotation), "
+                + $"or declare the slot as `{valueSpelled}`.",
+            _ => head + $"a {(container.StartsWith("map", StringComparison.Ordinal) ? "map" : "list")} converts none of "
+                + $"its {part}s, and {Described[valueBase]} {part} is not {Described[slotBase]} one. "
+                + $"Declare the value as a `{slotType}` (a `let` takes an annotation), or declare the slot as a `{valueSpelled}`.",
+        };
+    }
+
+    /// <summary>The containers a scalar is crossed with: the slot type over
+    /// <c>Integer</c>, a literal of it, and the container a refusal names.</summary>
+    private static readonly Dictionary<string, (string Slot, string Literal, string Noun)> ScalarSlots =
+        new(StringComparer.Ordinal)
+        {
+            ["list"] = ("List<Integer>", "[1]", "list"),
+            ["map-value"] = ("Map<String, Integer>", "Map { \"a\": 1 }", "map"),
+            ["map-key"] = ("Map<Integer, String>", "Map { 1: \"a\" }", "map"),
+        };
+
+    public static TheoryData<string, string, string> ScalarCells()
+    {
+        var data = new TheoryData<string, string, string>();
+        foreach (var container in ScalarSlots.Keys)
+            foreach (var position in Positions.Keys.Where(p => p != "row-expectation"))
+                foreach (var alias in new[] { "none", "slot" })
+                    data.Add(container, position, alias);
+        return data;
+    }
+
+    /// <summary>
+    /// A scalar fills no list and no map: an <c>Integer</c> at a
+    /// <c>Map&lt;String, Integer&gt;</c> slot was the host's CS1503, where the
+    /// list form was already refused. Each slot position, under an alias
+    /// around the slot or none.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(ScalarCells))]
+    public void AScalarAtAContainerSlot_IsRefusedAtTheValue(string container, string position, string alias)
+    {
+        var (slotType, literal, noun) = ScalarSlots[container];
+        var (line, column, module) = Unmark(Marked("Integer", slotType, "1", literal, position, alias));
+        var refusal = Assert.Single(
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(module)]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, refusal.Code);
+        Assert.Equal((line, column), (refusal.Location.Line, refusal.Location.Column));
+        var source = position == "map-entry" ? "" : Positions[position].Source;
+        Assert.Equal(
+            $"An `Integer` cannot fill the `{(alias == "slot" ? "SlotAlias" : slotType)}` slot required here{source}: "
+            + $"an `Integer` is not a {noun}, and this language defines no conversion between them. "
+            + $"Write a {noun}, or declare the slot as an `Integer`.",
+            refusal.Message);
+    }
+
+    /// <summary>
+    /// A container the value builds takes the slot's element, so the stored
+    /// rule leaves it alone: a map literal, a list or <c>Some</c> of one, a
+    /// branch whose stored result has the slot's own type, and a map literal
+    /// whose entry is a stored map of an alias at its own base, which the
+    /// emitter converts.
+    /// </summary>
+    [Theory]
+    [InlineData("Map<String, Decimal>", "return Map { \"a\": 1 };", "Map { \"a\": 1 }")]
+    [InlineData("Map<Decimal, String>", "return Map { 1: \"a\" };", "Map { 1: \"a\" }")]
+    [InlineData("List<Map<String, Decimal>>", "return [Map { \"a\": 1 }];", "[Map { \"a\": 1 }]")]
+    [InlineData("Option<Map<String, Decimal>>", "return Some(Map { \"a\": 1 });", "Some(Map { \"a\": 1 })")]
+    [InlineData("Map<String, Decimal>", "return if (n > 0) { Map { \"a\": 1 } } else { Map { \"a\": 1.5 } };", "Map { \"a\": 1 }")]
+    [InlineData("Map<String, Decimal>", "let m: Map<String, Decimal> = Map { \"a\": 1 };\n  return if (n > 0) { m } else { Map { \"b\": 2 } };", "Map { \"a\": 1 }")]
+    [InlineData("Map<String, Map<String, Integer>>", "let m: Map<String, Count> = Map { \"a\": 1 };\n  return Map { \"k\": m };", "Map { \"k\": Map { \"a\": 1 } }")]
+    [InlineData("Map<String, Decimal>", "return Map { \"a\": n };", "Map { \"a\": 1 }")]
+    public void ABuilderAtAStoredSlot_TakesTheSlotAndRuns(string slot, string body, string expected)
+    {
+        var module = $$"""
+            module Grid.Built
+            type Count: Integer
+            pure F(n: Integer): {{slot}}
+              verify "cell" { (1) == {{expected}} }
+            {
+              {{body}}
+            }
+            """;
+        Assert.Equal(["cell: Pass"], ListSlotElementGridTests.RunRows([module], withActual: true));
+    }
+
+    /// <summary>An alias over a <c>Map</c> takes the map's rule, and the
+    /// remedy names the map the alias is.</summary>
+    [Fact]
+    public void AStoredMapAtAnAliasOverAMap_IsRefusedAtTheValue()
+    {
+        var refusal = Assert.Single(
+            SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+                module Grid.Alias
+                type Prices: Map<String, Decimal>
+                pure F(m: Map<String, Integer>): Prices
+                  verify "cell" { (Map { "a": 1 }) == Map { "a": 1 } }
+                {
+                  return m;
+                }
+                """)]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, refusal.Code);
+        Assert.Equal((6, 10), (refusal.Location.Line, refusal.Location.Column));
+        Assert.Equal(
+            "A value of type `Map<String, Integer>` cannot fill the `Prices` slot required here: a map converts none "
+            + "of its values, and an `Integer` value is not a `Decimal` one. Declare the value as a `Map<String, Decimal>` "
+            + "(a `let` takes an annotation), or declare the slot as a `Map<String, Integer>`.",
+            refusal.Message);
+    }
+
+    /// <summary>The modules of a finite chain of option aliases on each side,
+    /// where <c>B</c> and <c>A</c> are spelled again in other modules:
+    /// <c>Option&lt;B&gt;</c> to <c>Option&lt;A&gt;</c> to <c>Option&lt;B&gt;</c>
+    /// to <c>Option&lt;Map&lt;String, …&gt;&gt;</c>.</summary>
+    private static string[] ImportedOptionChain(string slotTop) =>
+    [
+        "module Test.ValueBottom\ntype B: Option<Map<String, Integer>>\n",
+        "module Test.ValueMid\nimport Test.ValueBottom { B }\ntype A: Option<B>\n",
+        "module Test.ValueUpper\nimport Test.ValueMid { A }\ntype B: Option<A>\n",
+        "module Test.ValueTop\nimport Test.ValueUpper { B }\ntype ValueType: Option<B>\n",
+        "module Test.SlotBottom\ntype B: Option<Map<String, Decimal>>\n",
+        "module Test.SlotMid\nimport Test.SlotBottom { B }\ntype A: Option<B>\n",
+        "module Test.SlotUpper\nimport Test.SlotMid { A }\ntype B: Option<A>\n",
+        "module Test.SlotTop\nimport Test.SlotUpper { B }\ntype SlotType: Option<B>\n",
+        $$"""
+        module Test.App
+        import Test.ValueTop { ValueType }
+        import Test.SlotTop { SlotType }
+        pure F(x: ValueType): {{slotTop}}
+          verify "row" { (None) == None }
+        {
+          return x;
+        }
+        """,
+    ];
+
+    /// <summary>
+    /// The walk through option layers ends on a layer it has met, by bound
+    /// identity: a chain that spells <c>B</c> twice in two modules is four
+    /// layers deep and reaches its maps, so the map of another number is
+    /// refused. A walk keyed by spelling stopped at the second <c>B</c> and
+    /// said nothing.
+    /// </summary>
+    [Fact]
+    public void AFiniteChainOfImportedOptionAliases_IsRefusedAtItsMaps()
+    {
+        var refusal = Assert.Single(
+            SemanticAnalyzer.Analyze([.. ImportedOptionChain("SlotType").Select(TrulicParser.Parse)]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, refusal.Code);
+        Assert.Equal((7, 10), (refusal.Location.Line, refusal.Location.Column));
+        Assert.Equal(
+            "A value of type `ValueType` cannot fill the `SlotType` slot required here: a map converts none of its "
+            + "values, and an `Integer` value is not a `Decimal` one. Declare the value as `SlotType` (a `let` takes "
+            + "an annotation), or declare the slot as `ValueType`.",
+            refusal.Message);
+    }
+
+    /// <summary>The same chain at its own type draws nothing.</summary>
+    [Fact]
+    public void AFiniteChainOfImportedOptionAliases_FillsItsOwnType() =>
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze([.. ImportedOptionChain("ValueType").Select(TrulicParser.Parse)]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+
+    /// <summary>An alias over an option of itself, on one side or both, ends
+    /// the walk: analysis returns.</summary>
+    [Theory]
+    [InlineData("A", "Option<A>")]
+    [InlineData("Option<A>", "A")]
+    [InlineData("A", "Option<Map<String, Decimal>>")]
+    public async Task ARecursiveOptionAlias_EndsTheLayerWalk(string value, string slot)
+    {
+        var walk = Task.Run(() => SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
+            module Grid.Recursive
+            type A: Option<A>
+            pure F(x: {{value}}): {{slot}}
+              verify "row" { (None) == None }
+            {
+              return x;
+            }
+            """)]).Diagnostics);
+        Assert.Same(walk, await Task.WhenAny(walk, Task.Delay(TimeSpan.FromSeconds(60))));
+        Assert.NotEmpty(await walk);
+    }
+
+    /// <summary>A <c>let</c> that states no type holds a builder at the
+    /// builder's own type, so a later read of it is a stored container: the
+    /// map is refused as the list is. The map form was the host's CS1503.</summary>
+    [Theory]
+    [InlineData("List<Decimal>", "[1]", "List<Integer>", "a list converts none of its elements, and an `Integer` element is not a `Decimal` one.")]
+    [InlineData("Map<String, Decimal>", "Map { \"a\": 1 }", "Map<String, Integer>", "a map converts none of its values, and an `Integer` value is not a `Decimal` one.")]
+    [InlineData("Map<Decimal, String>", "Map { 1: \"a\" }", "Map<Integer, String>", "a map converts none of its keys, and an `Integer` key is not a `Decimal` one.")]
+    public void ABuilderHeldByAnUntypedLet_IsAStoredContainer(string slot, string builder, string held, string why)
+    {
+        var refusal = Assert.Single(
+            SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
+                module Grid.Held
+                pure F(n: Integer): {{slot}}
+                  verify "cell" { (1) == {{builder}} }
+                {
+                  let held = {{builder}};
+                  return held;
+                }
+                """)]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, refusal.Code);
+        Assert.Equal((6, 10), (refusal.Location.Line, refusal.Location.Column));
+        Assert.Equal(
+            $"A value of type `{held}` cannot fill the `{slot}` slot required here: {why} "
+            + $"Declare the value as a `{slot}` (a `let` takes an annotation), or declare the slot as a `{held}`.",
+            refusal.Message);
+    }
+}
