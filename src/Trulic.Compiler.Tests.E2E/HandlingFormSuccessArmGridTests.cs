@@ -374,6 +374,149 @@ public sealed class HandlingFormSuccessArmGridTests
         Assert.Equal(handling ? "run 10" : "run 8", Outcome(library, app));
     }
 
+    /// <summary>
+    /// Where the error union declares a kind of the success case's name, the
+    /// bare name is that kind, and the case qualified by the success type, with
+    /// or without the module qualifier, is TRULIC2098 (language reference §4.2).
+    /// </summary>
+    [Theory]
+    [InlineData("Empty")]
+    [InlineData("Status.Empty")]
+    [InlineData("L.Status.Empty")]
+    public void ACaseNamedLikeAKind_IsTheKindBare_AndRefusedQualified(string arm)
+    {
+        const string library = """
+            module Gq.Lib
+
+            /// A tone.
+            union Tone {
+              Loud
+              Soft
+            }
+
+            /// A status.
+            union Status {
+              Full(T: Tone)
+              Empty
+            }
+
+            /// A refusal that shares a case name with the status.
+            error Fault {
+              Empty
+              Bad
+            }
+
+            /// Builds a status, refusing an x or a y.
+            pure Risky(s: String): Status
+              rejects Fault
+              check s != "x" rejects Fault.Bad
+              check s != "y" rejects Fault.Empty
+              verify "builds" {
+                ("") == Status.Empty
+                ("l") == Status.Full(Tone.Loud)
+                ("x") rejects Fault.Bad
+                ("y") rejects Fault.Empty
+              }
+            {
+              if (s == "") {
+                return Status.Empty;
+              }
+              return Status.Full(Tone.Loud);
+            }
+            """;
+        var app = $$"""
+            module Gq.App
+
+            import Gq.Lib as L { Status, Tone, Fault, Risky }
+
+            /// Answers for each outcome of the call.
+            pure Host(s: String): String
+              verify "answers" {
+                ("") == "v"
+                ("l") == "v"
+                ("x") == "bad"
+                ("y") == "kind"
+              }
+            {
+              return match Risky(s) {
+                {{arm}} => "kind"
+                Fault.Bad => "bad"
+                v => "v"
+              };
+            }
+            """;
+        Assert.Equal(
+            arm == "Empty"
+                ? "run 8"
+                : "refused TRULIC2098@15:5: Pattern 'Empty' is a variant of 'Status', not of 'Fault' — the declared "
+                  + "union of match subject 'Risky(s)'. The arm can never match; qualify it with 'Fault' or remove it.",
+            Outcome(library, app));
+    }
+
+    /// <summary>
+    /// A member of an enum success type is a success arm in every spelling: bare
+    /// and under the module qualifier it failed in the host before the rewrite
+    /// qualified success arms against the success type.
+    /// </summary>
+    [Theory]
+    [InlineData("Web")]
+    [InlineData("Channel.Web")]
+    [InlineData("L.Channel.Web")]
+    public void AnEnumMember_RunsAsASuccessArm(string arm)
+    {
+        const string library = """
+            module Gq.Lib
+
+            /// A channel.
+            enum Channel {
+              Web
+              Store
+            }
+
+            /// A refusal.
+            error Fault {
+              Bad
+            }
+
+            /// Picks a channel, refusing an x.
+            pure Pick(s: String): Channel
+              rejects Fault
+              check s != "x" rejects Fault.Bad
+              verify "picks" {
+                ("") == Channel.Web
+                ("s") == Channel.Store
+                ("x") rejects Fault.Bad
+              }
+            {
+              if (s == "") {
+                return Channel.Web;
+              }
+              return Channel.Store;
+            }
+            """;
+        var app = $$"""
+            module Gq.App
+
+            import Gq.Lib as L { Pick, Channel }
+
+            /// Answers for each outcome of the call.
+            pure Host(s: String): String
+              verify "answers" {
+                ("") == "web"
+                ("s") == "other"
+                ("x") == "bad"
+              }
+            {
+              return match Pick(s) {
+                {{arm}} => "web"
+                L.Fault.Bad => "bad"
+                v => "other"
+              };
+            }
+            """;
+        Assert.Equal("run 6", Outcome(library, app));
+    }
+
     private sealed record SuccessType(
         string Written, string Union, string Alias, string Field, bool HasTypeCase, bool InOption = false);
 

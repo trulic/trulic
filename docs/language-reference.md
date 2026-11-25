@@ -5923,7 +5923,9 @@ four kinds:
   value as it would over a subject of the success type. A case takes the
   spellings it takes there: bare, qualified by its union or an alias of it,
   under a module qualifier, through the `Variants` holder, nested in a payload,
-  as a record pattern, or a type case. Where the error union declares a kind
+  as a record pattern, or a type case. A case nested in the payload of a
+  generic union still fails in the host, in any `match`
+  (`probes/1374-a-nested-case-in-a-generic-payload`). Where the error union declares a kind
   of the same name, the bare name is that kind, and the case qualified by the
   success type is refused (**`TRULIC2098`**); a decision on whether the
   qualifier should win is prepared. A success type that renames an error holds
