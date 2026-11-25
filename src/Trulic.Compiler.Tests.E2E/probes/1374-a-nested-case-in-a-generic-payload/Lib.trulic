@@ -1,0 +1,26 @@
+module Gq.Lib
+
+/// A tone.
+union Tone {
+  Loud
+  Soft
+}
+
+/// A box of any value.
+union Box<T> {
+  Full(V: T)
+  Empty
+}
+
+/// Makes a box.
+pure Make(s: String): Box<Tone>
+  verify "makes" {
+    ("") == Box.Empty
+    ("l") == Box.Full(Tone.Loud)
+  }
+{
+  if (s == "") {
+    return Box.Empty;
+  }
+  return Box.Full(Tone.Loud);
+}

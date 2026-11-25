@@ -1,2 +1,2 @@
-status: invariant-violation CS9135
+status: clean
 issue: #1374

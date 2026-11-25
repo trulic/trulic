@@ -1903,8 +1903,23 @@ internal static class UfcsRewriter
                 // A rejecting call is the handling form: its arms name the
                 // kinds of the error union and a binding arm takes the value.
                 var handling = HandlingFormOfSubject(subject, scope, functionsByName, out var handledErrors);
+                // An arm of the success value is qualified as it would be
+                // over a subject of the success type (§4.2, the handling form).
+                BoundType? successBound = null;
+                VariantSubjectDomain? successDomain = null;
                 if (handling is not null)
                 {
+                    successBound = subjectBoundType is
+                    {
+                        Identity: BoundTypeIdentity.BuiltIn { Name: "Result" },
+                        TypeArguments: [var successArgument, _],
+                    }
+                        ? successArgument
+                        : subjectBoundType;
+                    successDomain = (successBound is null
+                            ? null
+                            : ResolveVariantDomain(_moduleAnalysis?.ResolveBaseType(successBound)))
+                        ?? domain;
                     domain = handledErrors;
                     // A literal or comparison arm tests the primitive the
                     // success alias wraps, as over an alias-typed subject.
@@ -1935,7 +1950,15 @@ internal static class UfcsRewriter
                         var subjectBound = subjectBoundType
                             ?? (subjectType is { } typed ? _moduleAnalysis?.BindType(typed) : null);
                         var pattern = arm.Pattern;
-                        var armScope = ArmScope(scope, pattern, domain, subjectType);
+                        var armDomain = domain;
+                        var armSubjectType = subjectType;
+                        if (handling is not null && RejectionSites.IsValueArm(handling, pattern, _moduleAnalysis))
+                        {
+                            armDomain = successDomain;
+                            armSubjectType = handling.Success;
+                            subjectBound = successBound;
+                        }
+                        var armScope = ArmScope(scope, pattern, armDomain, armSubjectType);
                         if (RejectionSites.ValueBinding(handling, pattern) is { } valueBinding)
                         {
                             armScope = CopyScope(scope);
@@ -1945,7 +1968,7 @@ internal static class UfcsRewriter
                         {
                             _patternValueNames = scope;
                             var qualifiedPattern = QualifyPayloadPattern(
-                                QualifyVariantPattern(pattern, domain), domain, subjectBound);
+                                QualifyVariantPattern(pattern, armDomain), armDomain, subjectBound);
                             _patternValueNames = outerPatternValueNames;
                             return arm with
                             {
