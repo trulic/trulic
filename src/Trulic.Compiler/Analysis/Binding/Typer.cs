@@ -3152,16 +3152,19 @@ internal sealed partial class Typer
                 var prefix = new QualifiedIdentifierExpr([.. path.Parts.Take(count)], path.Location);
                 switch (typer.ResolvePath(prefix.Parts, env, _current))
                 {
-                    // A rejection read through an alias, or through an owner
-                    // spelled otherwise than its declaration, is held by the
-                    // declaring owner, which the emitter spells: only where the
-                    // binder reads the prefix as the rejection, never a value's
-                    // field named like the alias.
-                    case Symbol.Member { Owner: null } when !ValueHead(path.Parts, env, _current)
+                    // A rejection read in the prefix is held by its declaring
+                    // owner, which the emitter spells where the path spells
+                    // another owner (an alias), or where the head is a value
+                    // of the owner's name whose type lacks the member (a field
+                    // `Acct: Account`), which the host would read instead. A
+                    // value whose type declares the member is that member.
+                    case Symbol.Member prefixMember
+                        when (prefixMember.Owner is null || ValueHead(path.Parts, env, _current))
                         && _analysis.ConstructType(TypeRef.Simple(string.Join(".", prefix.Parts.Take(count - 1)))) is { } rejectionOwner
                         && !_analysis.NamesAnExample(prefix.Parts, count - 1)
                         && _analysis.InlineRejectionOwner(rejectionOwner, prefix.Parts[^1]) is { } declaringOwner
-                        && rejectionOwner.Identity != declaringOwner:
+                        && !HeadValueDeclares(path.Parts, env)
+                        && (rejectionOwner.Identity != declaringOwner || ValueHead(path.Parts, env, _current)):
                         _typed.RecordPathPrefixRejection(path.Location, count, declaringOwner);
                         break;
                     case Symbol.Member member:
@@ -3177,6 +3180,22 @@ internal sealed partial class Typer
                         break;
                 }
             }
+        }
+
+        /// <summary>Whether the path's head is a value whose type declares the
+        /// segment after it, which reads that member (a field
+        /// <c>Acct: Inner</c> whose <c>Inner</c> has <c>Negative</c>).</summary>
+        private bool HeadValueDeclares(IReadOnlyList<string> parts, ImmutableDictionary<string, Symbol> env)
+        {
+            if (parts.Count < 2 || !ValueHead(parts, env, _current))
+                return false;
+            var headType = (env.TryGetValue(parts[0], out var bound) ? typer.BindingType(bound) : null)
+                ?? (_current is { } here && here.Types.TryGetValue(parts[0], out var declared) ? _analysis.BindType(declared) : null)
+                ?? (_current is { } at
+                    ? ExpressionTypes.Synthesize(new IdentifierExpr(parts[0], new SourceLocation(0, 0)),
+                        at.Scope, at.Types, at.BoundTypes, _analysis, at.Binders)
+                    : null);
+            return headType is null || _analysis.MemberTypeOf(headType, parts[1]) is not null;
         }
 
         private BoundType? SymbolType(Symbol symbol, AstNode node) => symbol switch

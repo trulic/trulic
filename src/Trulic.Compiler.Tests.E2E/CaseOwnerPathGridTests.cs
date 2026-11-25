@@ -930,6 +930,76 @@ public class CaseOwnerPathGridTests
         Assert.Equal($"run {RejectionRows}", Outcome(RejectionLibrary, app));
     }
 
+    public static IEnumerable<object[]> ComparisonOperandCells() =>
+        from path in new[] { "Color.Red.Nope", "Color.Red.Nope.Text", "Color.Red.Text.Nope" }
+        from position in new[] { "arm", "tableRow", "nestedArm" }
+        select new object[] { path, position };
+
+    /// <summary>
+    /// A comparison's operand is a value, so a member its case lacks is
+    /// TRULIC2123 at that member there too: <c>&gt; Color.Red.Nope.Text</c> in an
+    /// arm, a <c>table</c> row and an arm nested in <c>Some(…)</c>. At 9026c75ae
+    /// each passed analysis and failed in the host; base refused them.
+    /// </summary>
+    [Theory, MemberData(nameof(ComparisonOperandCells))]
+    public void AComparisonOperand_ReadsACasesMembersAsAValueDoes(string path, string position)
+    {
+        var body = position switch
+        {
+            "arm" => $"return match s {{\n    > {path} => \"b\"\n    _ => s\n  }};",
+            "tableRow" => $"return table (s) {{\n    (> {path}) => \"b\"\n    (_) => s\n  }};",
+            _ => $"return match Some(s) {{\n    Some(> {path}) => \"b\"\n    _ => s\n  }};",
+        };
+        var app = $"module Gq.App\n\n/// A color.\nenum Color {{\n  Red\n  Blue\n}}\n\n/// The host.\npure Host(s: String): String\n"
+            + $"  verify \"answers\" {{\n    (\"a\") == \"a\"\n  }}\n{{\n  {body}\n}}\n";
+        var lines = app.Split('\n');
+        var line = Array.FindIndex(lines, l => l.Contains(path, StringComparison.Ordinal)) + 1;
+        var column = lines[line - 1].IndexOf(path, StringComparison.Ordinal) + 1 + path.IndexOf(".Nope", StringComparison.Ordinal) + 1;
+        Assert.Equal($"refused TRULIC2123@{line}:{column}: Member 'Nope' is not declared for this value ()", Outcome(app));
+    }
+
+    /// <summary>
+    /// A record's field named like a rejection's owner, or an alias of it,
+    /// whose type lacks the member, reads the rejection in the record's own
+    /// check, as the binder reads it: <c>Acct.Negative.Text</c> over a field
+    /// <c>Acct: Acct</c>, <c>Acct: Account</c> or <c>Account: Account</c>, in a
+    /// shape and in an entity. The host spells it by the declaring owner, type
+    /// qualified, so the field cannot take it. At 9026c75ae each failed in the
+    /// host ("cannot be accessed with an instance reference").
+    /// </summary>
+    [Theory]
+    [InlineData("shape", "Acct", "Acct")]
+    [InlineData("shape", "Acct", "Account")]
+    [InlineData("shape", "Account", "Account")]
+    [InlineData("entity", "Acct", "Acct")]
+    [InlineData("entity", "Acct", "Account")]
+    [InlineData("entity", "Account", "Account")]
+    public void AFieldWhoseTypeLacksTheRejection_ReadsTheRejection(string kind, string field, string type)
+    {
+        var entity = kind == "entity";
+        var app = $$"""
+            module Gq.App
+
+            import Gq.Lib { Acct, Account }
+
+            /// An order.
+            {{kind}} Order {
+            {{(entity ? "  Id: Integer\n" : "")}}  {{field}}: {{type}}
+              check {{field}}.Negative.Text.Length > 3 rejects Short
+            }
+
+            /// Reads an order.
+            pure Get(o: Order): Integer
+              verify "gets" {
+                (Order { {{(entity ? "Id: 1, " : "")}}{{field}}: Account { Balance: 5 } }) == 5
+              }
+            {
+              return o.{{field}}.Balance;
+            }
+            """;
+        Assert.Equal($"run {RejectionRows}", Outcome(RejectionLibrary, app));
+    }
+
     private const string EnumAliasLibrary = """
         module Gq.Hue
 

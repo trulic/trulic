@@ -3617,7 +3617,8 @@ public static partial class ExpressionEmitter
             || prefix.Parts != (count ?? qualified.Parts.Count)
             || prefix.Owner.ModuleName is not { } module)
             return null;
-        return $"{CommonEmitter.ResolveEmissionTypeName(module, prefix.Owner.Name)}."
+        // Type-qualified, so a property of the owner's name cannot take it.
+        return $"{CommonEmitter.ResolveDeclaredTypeName(module, prefix.Owner.Name)}."
                + CommonEmitter.EscapeCSharpIdentifier(qualified.Parts[prefix.Parts - 1]);
     }
 

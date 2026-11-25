@@ -454,6 +454,10 @@ public static class UndefinedReferenceAnalyzer
                     {
                         if (!site.Binders.Contains(path.Parts[0]))
                             RefuseEnumHolder(path, subject: null, inPattern: false, analysis, context, reported);
+                        // A comparison's operand is a value: its member is the
+                        // one the binder refused it for, as in a body.
+                        if (analysis.Typed.CaseMemberLackOf(path.Location) is { } operandLacks)
+                            RefuseMemberACaseLacks(path, new CaseMemberRead(0, operandLacks, null), context, reported);
                         continue;
                     }
                     var slot = analysis.Typed.PatternSlotOf(path) ?? (ReferenceEquals(path, head) ? subject : null);
