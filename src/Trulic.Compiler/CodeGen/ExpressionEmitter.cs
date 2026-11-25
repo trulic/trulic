@@ -3362,7 +3362,7 @@ public static partial class ExpressionEmitter
     /// are not built-in type names.
     /// </summary>
     private static string EmitQualifiedIdentifier(QualifiedIdentifierExpr qid) =>
-        HiddenOwnerVariantTarget(qid) ?? EmitPath(qid, qid.Parts.Count);
+        HiddenOwnerVariantTarget(qid) ?? DeclaringRejectionOwnerTarget(qid) ?? EmitPath(qid, qid.Parts.Count);
 
     /// <summary>
     /// The host spelling of the generic union instance a match subject is,
@@ -3455,6 +3455,15 @@ public static partial class ExpressionEmitter
                         : CommonEmitter.MapType(parts[0]);
             start = stripped + 1;
             typeHeaded = !valueHeaded;
+        }
+        // A rejection read through another owner (`Acct.Negative.Text`) is
+        // held by its declaring owner, the receiver of the members after it.
+        if (_typeAnalysis?.Typed.PathPrefixRejectionOf(qid.Location) is { } prefixRejection && prefixRejection.Parts < count
+            && DeclaringRejectionOwnerTarget(qid, prefixRejection.Parts) is { } spelledRejection)
+        {
+            path = spelledRejection;
+            start = prefixRejection.Parts;
+            typeHeaded = false;
         }
         // A case whose owner as written names no visible union or enum here
         // (`L.LColor.Red.Text`) is the receiver of the members after it.
@@ -3602,6 +3611,25 @@ public static partial class ExpressionEmitter
     /// spelled by its declaring module (at its instance for a generic one).
     /// Null for every other target, which <see cref="Emit"/> spells as written.
     /// </summary>
+    /// <summary>
+    /// The first <paramref name="count"/> segments of a dotted name (all of
+    /// them by default) that read an alias's or a record's inline rejection
+    /// through another owner, spelled by the owner that declares it, which
+    /// holds the rejection in the host (<c>Account.Negative</c> for
+    /// <c>Acct.Negative</c> over <c>type Acct: Account</c>). Null for every
+    /// other target.
+    /// </summary>
+    private static string? DeclaringRejectionOwnerTarget(AstNode target, int? count = null)
+    {
+        if (target is not QualifiedIdentifierExpr { Parts.Count: >= 2 } qualified
+            || _typeAnalysis?.Typed.PathPrefixRejectionOf(qualified.Location) is not { } prefix
+            || prefix.Parts != (count ?? qualified.Parts.Count)
+            || prefix.Owner.ModuleName is not { } module)
+            return null;
+        return $"{CommonEmitter.ResolveEmissionTypeName(module, prefix.Owner.Name)}."
+               + CommonEmitter.EscapeCSharpIdentifier(qualified.Parts[prefix.Parts - 1]);
+    }
+
     private static string? HiddenOwnerVariantTarget(AstNode target, int? count = null, Analysis.Binding.Symbol.Variant? prefixCase = null)
     {
         if (target is not QualifiedIdentifierExpr { Parts.Count: >= 2 } qualified || _typeAnalysis is not { } analysis)

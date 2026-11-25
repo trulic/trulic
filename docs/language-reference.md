@@ -193,7 +193,11 @@ The segments after the head are a type, a variant, or a member, each resolved by
 its own rules; a head that resolves to nothing at all is `TRULIC2002`. A
 segment after a declared type names something only where it is one of the
 type's cases, nested types, functions or examples, or a rejection the type's
-alias or record checks declare (`Code.Low`, read further as a case is). Any
+alias or record checks declare (`Code.Low`, read further as a case is: its
+value carries the `Message` its check states, a `String`, and the intrinsics,
+and through an alias, `Acct.Negative` over `type Acct: Account`, it is the
+declaring owner's rejection). Only a union's cases sit in a `Variants`
+holder, so `Code.Variants.Low` is `TRULIC2002`, as an enum's is. Any
 other segment names nothing, whatever follows it: `Color.Nope.Red`,
 `Point.Nope.Text` and `Point.Text`, over `shape Point`, are `TRULIC2157`
 (§3.15.2), in a value and in a pattern alike. A segment after a case reads a

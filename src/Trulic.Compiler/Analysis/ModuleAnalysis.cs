@@ -2613,12 +2613,51 @@ internal sealed class ModuleAnalysis
     /// module that declares it. An example of the same name reads first
     /// (<see cref="NamesAnExample"/>).
     /// </summary>
-    internal bool DeclaresInlineRejection(BoundType type, string name) =>
+    internal bool DeclaresInlineRejection(BoundType type, string name) => InlineRejectionOwner(type, name) is not null;
+
+    /// <summary>The alias or record along <paramref name="type"/>'s chain
+    /// whose checks declare the rejection <paramref name="name"/>, which the
+    /// host holds it on (<c>Account</c> for <c>Acct.Negative</c> over
+    /// <c>type Acct: Account</c>); null where none does.</summary>
+    internal BoundTypeIdentity.Declared? InlineRejectionOwner(BoundType type, string name) =>
         (ResolveBaseType(type) is { } resolved ? resolved.AliasPath.Append(resolved.Base) : [type])
-        .Any(step => step.Identity is BoundTypeIdentity.Declared { ModuleName: { } module } declared
-                     && DomainsOfModule(module)?.AliasRejectionsOf(declared.Name) is { } rejections
-                     && string.Equals(rejections.DeclaringModule, module, StringComparison.Ordinal)
-                     && rejections.Declares(name));
+        .Select(step => step.Identity)
+        .OfType<BoundTypeIdentity.Declared>()
+        .FirstOrDefault(declared => declared.ModuleName is { } module
+                                    && DomainsOfModule(module)?.AliasRejectionsOf(declared.Name) is { } rejections
+                                    && string.Equals(rejections.DeclaringModule, module, StringComparison.Ordinal)
+                                    && rejections.Declares(name));
+
+    /// <summary>The members a value of the inline rejection
+    /// <paramref name="rejection"/> of <paramref name="owner"/> carries: its
+    /// <c>Message</c>, a <c>String</c>, where the first check that names it
+    /// states one, as the host's record holds it. Every value carries the
+    /// intrinsics as well.</summary>
+    private BoundType? InlineRejectionMemberTypeOf(BoundType owner, string rejection, string member)
+    {
+        if (!string.Equals(member, "Message", StringComparison.Ordinal)
+            || InlineRejectionOwner(owner, rejection) is not { ModuleName: { } module } declaring
+            || !_moduleLookup.TryGetValue(module, out var declaringModule))
+            return null;
+        var checks = declaringModule.Declarations.FirstOrDefault(d => d switch
+        {
+            TypeAliasDecl alias => alias.Name == declaring.Name,
+            ShapeDecl shape => shape.Name == declaring.Name,
+            EntityDecl entity => entity.Name == declaring.Name,
+            _ => false,
+        }) switch
+        {
+            TypeAliasDecl alias => alias.Checks,
+            ShapeDecl shape => shape.Checks,
+            EntityDecl entity => entity.Checks,
+            _ => [],
+        };
+        return checks.FirstOrDefault(check => RejectionForms.Resolve(check.RejectsExpr) is { Owner: null } form
+                                              && string.Equals(form.Variant, rejection, StringComparison.Ordinal)) is { } named
+               && AliasRejectionKinds.MessageOf(named) is not null
+            ? BuiltInType("String", new SourceLocation(0, 0))
+            : null;
+    }
 
     /// <summary>
     /// Where a dotted spelling reads a member off a case its owner declares
@@ -2644,7 +2683,9 @@ internal sealed class ModuleAnalysis
                 || VariantDomainOf(owner, VariantInjectionScope())?.Declares(parts[index]) != true
                 && !(DeclaresInlineRejection(owner, parts[index]) && !NamesAnExample(parts, index)))
                 continue;
-            return index + 1 == parts.Count ? null : CaseMembersOf(parts, index, owner);
+            return index + 1 == parts.Count
+                ? null
+                : CaseMembersOf(parts, index, owner, rejection: VariantDomainOf(owner, VariantInjectionScope())?.Declares(parts[index]) != true);
         }
         return null;
     }
@@ -2654,14 +2695,19 @@ internal sealed class ModuleAnalysis
     /// owner is <paramref name="owner"/>, read over the case's value as
     /// <see cref="CaseMemberReadOf"/> reads them: from a case the caller has
     /// already bound, such as the one the binder reads in a value's path.
+    /// With <paramref name="rejection"/>, the segment is an inline rejection,
+    /// whose value carries a <c>Message</c> and no member of its owner.
     /// </summary>
-    internal CaseMemberRead CaseMembersOf(IReadOnlyList<string> parts, int caseIndex, BoundType owner)
+    internal CaseMemberRead CaseMembersOf(IReadOnlyList<string> parts, int caseIndex, BoundType owner, bool rejection = false)
     {
         BoundType? read = ResolveBaseType(owner)?.Base ?? owner;
         for (var member = caseIndex + 1; member < parts.Count; member++)
         {
             var intrinsic = IntrinsicMemberCalls.IsReserved(parts[member]);
-            read = MemberTypeOf(read, parts[member])
+            // An inline rejection's value is its own record, not its owner's.
+            read = (rejection && member == caseIndex + 1
+                    ? InlineRejectionMemberTypeOf(owner, parts[caseIndex], parts[member])
+                    : MemberTypeOf(read, parts[member]))
                 ?? (intrinsic
                     ? Binding.ExpressionTypes.Read(
                         new QualifiedIdentifierExpr([.. parts.Take(member + 1)], new SourceLocation(0, 0)),
@@ -2671,6 +2717,37 @@ internal sealed class ModuleAnalysis
                 return intrinsic ? new CaseMemberRead(caseIndex, null, member) : new CaseMemberRead(caseIndex, member, null);
         }
         return new CaseMemberRead(caseIndex, null, null);
+    }
+
+    /// <summary>
+    /// Where a dotted spelling reads an alias's or a record's inline rejection
+    /// through a <c>Variants</c> holder (<c>Code.Variants.Low</c>): the index
+    /// of the holder, and the owner and its kind word. Only a union's cases sit
+    /// in a holder; the rewrite's own holder in a handling arm never reaches
+    /// the source this reads. Null where no such holder stands.
+    /// </summary>
+    internal (int Holder, string Owner, string Kind)? RejectionReadThroughAHolder(IReadOnlyList<string> parts)
+    {
+        for (var index = 1; index + 1 < parts.Count; index++)
+        {
+            if (!string.Equals(parts[index], "Variants", StringComparison.Ordinal)
+                || NamesCaseAsWritten([.. parts.Take(index + 2)]))
+                continue;
+            var prefix = index > 1 ? string.Join(".", parts.Take(index - 1)) : null;
+            if (BindQualifier(prefix, TypeRef.Simple(parts[index - 1])) is not { } owner
+                || VariantDomainOf(owner, VariantInjectionScope())?.Declares(parts[index + 1]) == true
+                || InlineRejectionOwner(owner, parts[index + 1]) is null
+                || owner.Identity is not BoundTypeIdentity.Declared declared)
+                continue;
+            var kind = DeclarationOf(owner)?.Declaration switch
+            {
+                ShapeDecl => "shape",
+                EntityDecl => "entity",
+                _ => "alias",
+            };
+            return (index, $"{declared.ModuleName}.{declared.Name}", kind);
+        }
+        return null;
     }
 
     /// <summary>The domain of the owner segment before the holder at

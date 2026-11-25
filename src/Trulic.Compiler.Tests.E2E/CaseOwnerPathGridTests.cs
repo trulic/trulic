@@ -715,6 +715,150 @@ public class CaseOwnerPathGridTests
     public void ARefusedCaseMember_InAReceiverOrAnArgument_KeepsTheOtherRefusal(string host, string expected) =>
         Assert.Equal(expected, Outcome($"module Gq.App\n\n{NonCaseDeclarations}\n\n/// The host.\n{host}\n"));
 
+    private const string RejectionLibrary = """
+        module Gq.Lib
+
+        /// An account.
+        shape Account {
+          Balance: Integer
+          check Balance >= 0 rejects Negative
+        }
+
+        /// A box.
+        shape Box<T> {
+          V: T
+          N: Integer
+          check N >= 0 rejects Neg
+        }
+
+        /// A holder.
+        entity Holder {
+          Id: Integer
+          Count: Integer
+          check Count >= 0 rejects Under
+        }
+
+        /// A point, whose rejection states no message.
+        shape Point {
+          X: Integer
+          check X > 0 rejects Low
+        }
+
+        /// A code, whose rejection states a message.
+        type Code: Integer
+          check value > 0 rejects Low("low")
+          verify "codes" {
+            (1) == 1
+            (0) rejects Low
+          }
+
+        /// A code under another name.
+        type Alias: Code
+
+        /// A stricter code.
+        type Strict: Code
+          check value < 100 rejects High
+          verify "stricter" {
+            (1) == 1
+            (100) rejects High
+          }
+
+        /// An account under another name.
+        type Acct: Account
+
+        /// A box of numbers.
+        type IntBox: Box<Integer>
+
+        /// A holder under another name.
+        type LHolder: Holder
+
+        /// Risks a code.
+        pure Risky(n: Integer): Integer
+          rejects Code.Low
+          verify "risks" {
+            (1) == 1
+            (0) rejects Code.Low
+          }
+        {
+          return Code(n);
+        }
+        """;
+
+    /// <summary>The verify rows of <see cref="RejectionLibrary"/> and the host.</summary>
+    private const int RejectionRows = 7;
+
+    public static IEnumerable<object[]> RejectionThroughAnAliasCells() =>
+        from owner in new[] { "shapeAlias", "genericShapeAlias", "entityAlias", "checkedAlias", "localAliasOfImported", "moduleAlias", "selectiveAlias" }
+        from position in new[] { "let", "return" }
+        select new object[] { owner, position };
+
+    /// <summary>
+    /// A rejection reached through an alias, or through an owner an import
+    /// list hides, is a value of the owner that declares it: <c>Acct.Negative.Text</c>
+    /// over <c>type Acct: Account</c>, <c>IntBox.Neg.Text</c>, <c>LHolder.Under.Text</c>,
+    /// <c>Strict.Low.Text</c> over <c>type Strict: Code</c>, a local <c>MyCode.Low.Text</c>
+    /// over an imported <c>Code</c>, and <c>L.Alias.Low.Text</c>. Each failed in the host
+    /// ("'Acct' does not contain a definition for 'Negative'") at 86434613a and at base.
+    /// </summary>
+    [Theory, MemberData(nameof(RejectionThroughAnAliasCells))]
+    public void ARejectionReadThroughAnAlias_RunsAsAValue(string owner, string position)
+    {
+        var (import, path, rejection) = owner switch
+        {
+            "shapeAlias" => ("import Gq.Lib { Acct }", "Acct.Negative.Text", "Negative"),
+            "genericShapeAlias" => ("import Gq.Lib { IntBox }", "IntBox.Neg.Text", "Neg"),
+            "entityAlias" => ("import Gq.Lib { LHolder }", "LHolder.Under.Text", "Under"),
+            "checkedAlias" => ("import Gq.Lib { Strict }", "Strict.Low.Text", "Low"),
+            "localAliasOfImported" => ("import Gq.Lib { Code }\n\n/// A code of this module.\ntype MyCode: Code", "MyCode.Low.Text", "Low"),
+            "moduleAlias" => ("import Gq.Lib as L { Risky }", "L.Alias.Low.Text", "Low"),
+            _ => ("import Gq.Lib as L { Risky }", "L.Acct.Negative.Text", "Negative"),
+        };
+        var body = position == "let" ? $"let t = {path};\n  return t;" : $"return {path};";
+        var app = $"module Gq.App\n\n{import}\n\n/// The host.\npure Host(s: String): String\n  verify \"answers\" {{\n"
+            + $"    (\"a\") == \"{rejection}\"\n  }}\n{{\n  {body}\n}}\n";
+        Assert.Equal($"run {RejectionRows}", Outcome(RejectionLibrary, app));
+    }
+
+    /// <summary>
+    /// A member read after an inline rejection is one its value carries: the
+    /// <c>Message</c> its check states, a <c>String</c>, and the intrinsics.
+    /// <c>Code.Low.Message.Text</c> runs, as at base, where 86434613a read the
+    /// owner's value and refused it. A rejection whose check states no message
+    /// carries none, and a field of the owner is not one of its members:
+    /// <c>Point.Low.Message.Text</c> and <c>Point.Low.X.Text</c> are TRULIC2123
+    /// at the member, where the second failed in the host.
+    /// </summary>
+    [Theory]
+    [InlineData("Code.Low.Message.Text", "low", "run 7")]
+    [InlineData("Point.Low.Message.Text", "x", "refused TRULIC2123@11:20: Member 'Message' is not declared for this value ()")]
+    [InlineData("Point.Low.X.Text", "x", "refused TRULIC2123@11:20: Member 'X' is not declared for this value ()")]
+    public void AMemberAfterAnInlineRejection_IsOneItsValueCarries(string path, string text, string expected)
+    {
+        var app = $"module Gq.App\n\nimport Gq.Lib {{ Code, Point }}\n\n/// The host.\npure Host(s: String): String\n"
+            + $"  verify \"answers\" {{\n    (\"a\") == \"{text}\"\n  }}\n{{\n  return {path};\n}}\n";
+        Assert.Equal(expected, Outcome(RejectionLibrary, app));
+    }
+
+    /// <summary>
+    /// Only a union's cases sit in a <c>Variants</c> holder: an alias's
+    /// rejection written through one is TRULIC2002, as an enum's member is,
+    /// as a value and in an arm of the handling form. It failed in the host as
+    /// a value at 86434613a and at base. The arm <c>Code.Low</c>, which the
+    /// rewrite writes through the holder, runs.
+    /// </summary>
+    [Theory]
+    [InlineData("return Code.Variants.Low.Text;", "refused TRULIC2002@11:10: Qualified name 'Code.Variants.Low.Text' is not defined: "
+        + "the alias 'Gq.Lib.Code' holds no 'Variants' (Write 'Code.Low.Text'.)")]
+    [InlineData("return match Risky(1) {\n    Code.Variants.Low => \"low\"\n    n => s\n  };", "refused TRULIC2002@12:5: Qualified name "
+        + "'Code.Variants.Low' is not defined: the alias 'Gq.Lib.Code' holds no 'Variants' (Write 'Code.Low'.)")]
+    [InlineData("return match Risky(1) {\n    Code.Low => \"low\"\n    n => s\n  };", "run 7")]
+    public void ARejectionThroughAHolder_IsRefused_AndTheArmTheRewriteWritesRuns(string body, string expected)
+    {
+        var app = $"module Gq.App\n\nimport Gq.Lib {{ Code, Risky }}\n\n/// The host.\npure Host(s: String): String\n"
+            + $"  verify \"answers\" {{\n    (\"a\") == \"a\"\n  }}\n{{\n  {body}\n}}\n";
+        Assert.Equal(expected, Outcome(RejectionLibrary, app));
+    }
+
     private const string EnumAliasLibrary = """
         module Gq.Hue
 

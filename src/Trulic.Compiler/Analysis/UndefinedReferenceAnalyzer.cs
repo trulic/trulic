@@ -458,6 +458,7 @@ public static class UndefinedReferenceAnalyzer
                     }
                     var slot = analysis.Typed.PatternSlotOf(path) ?? (ReferenceEquals(path, head) ? subject : null);
                     RefuseEnumHolder(path, slot, inPattern: true, analysis, context, reported);
+                    RefuseRejectionHolder(path, analysis, context, reported);
                     if (analysis.Typed.SymbolOf(path) is not Binding.Symbol.Variant)
                         RefuseMemberACaseLacks(path, analysis.CaseMemberReadOf(path.Parts), context, reported);
                 }
@@ -471,6 +472,7 @@ public static class UndefinedReferenceAnalyzer
             if (!site.Binders.Contains(path.Parts[0]))
             {
                 RefuseEnumHolder(path, subject: null, inPattern: false, analysis, context, reported);
+                RefuseRejectionHolder(path, analysis, context, reported);
                 // A value's member is the one the binder refused it for.
                 if (analysis.Typed.CaseMemberLackOf(path.Location) is { } lacks)
                     RefuseMemberACaseLacks(path, new CaseMemberRead(0, lacks, null), context, reported);
@@ -496,6 +498,27 @@ public static class UndefinedReferenceAnalyzer
             $"Member '{path.Parts[member]}' is not declared for this value",
             DiagnosticSeverity.Error,
             MemberSpellings.NameLocation(path, member)));
+    }
+
+    /// <summary>TRULIC2002 for an alias's or a record's inline rejection
+    /// written through a <c>Variants</c> holder, <c>Code.Variants.Low</c>,
+    /// as for an enum's member: only a union's cases sit in one
+    /// (<see cref="ModuleAnalysis.RejectionReadThroughAHolder"/>).</summary>
+    private static void RefuseRejectionHolder(
+        QualifiedIdentifierExpr path, ModuleAnalysis analysis, Context context, HashSet<SourceLocation> reported)
+    {
+        if (analysis.RejectionReadThroughAHolder(path.Parts) is not { } holder || !reported.Add(path.Location))
+            return;
+        var written = string.Join(".", path.Parts);
+        var remedy = string.Join(".", path.Parts.Where((_, index) => index != holder.Holder));
+        context.Diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.UndefinedSymbol,
+            $"Qualified name '{written}' is not defined: the {holder.Kind} '{holder.Owner}' holds no 'Variants'",
+            DiagnosticSeverity.Error,
+            path.Location)
+        {
+            Help = $"Write '{remedy}'.",
+        });
     }
 
     private static void RefuseEnumHolder(

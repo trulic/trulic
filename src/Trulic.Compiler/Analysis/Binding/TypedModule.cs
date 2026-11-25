@@ -117,6 +117,7 @@ internal sealed class TypedModule
     private readonly Dictionary<(SourceLocation At, int Parts), BoundType> _pathPrefixes = new();
     private readonly Dictionary<SourceLocation, (int Parts, Symbol.Variant Case)> _pathPrefixCases = new();
     private readonly Dictionary<SourceLocation, int> _caseMemberLacks = new();
+    private readonly Dictionary<SourceLocation, (int Parts, BoundTypeIdentity.Declared Owner)> _pathPrefixRejections = new();
     private readonly Dictionary<AstNode, BoundType> _receivers = new(ByReference.Instance);
     private readonly Dictionary<SiteKey, BoundType> _receiversAt = new();
     private readonly List<(Diagnostic Diagnostic, AstNode Root, IReadOnlyList<AstNode> Causes)> _holes = [];
@@ -734,6 +735,16 @@ internal sealed class TypedModule
 
     internal void RecordCaseMemberLack(SourceLocation at, int member) =>
         _caseMemberLacks[at] = member;
+
+    /// <summary>The owner that declares the inline rejection the first
+    /// segments of the member path at <paramref name="at"/> read through
+    /// another owner (<c>Account</c> for <c>Acct.Negative.Text</c>), and how
+    /// many segments read it; null where none does.</summary>
+    internal (int Parts, BoundTypeIdentity.Declared Owner)? PathPrefixRejectionOf(SourceLocation at) =>
+        _pathPrefixRejections.TryGetValue(at, out var prefix) ? prefix : null;
+
+    internal void RecordPathPrefixRejection(SourceLocation at, int parts, BoundTypeIdentity.Declared owner) =>
+        _pathPrefixRejections[at] = (parts, owner);
 
     internal void RecordLambdaParameter(LambdaExpr lambda, BoundType? type)
     {

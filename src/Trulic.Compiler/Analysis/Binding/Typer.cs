@@ -3150,6 +3150,14 @@ internal sealed partial class Typer
             for (var count = path.Parts.Count - 1; count >= 2; count--)
             {
                 var prefix = new QualifiedIdentifierExpr([.. path.Parts.Take(count)], path.Location);
+                // A rejection read through an alias, or through an owner
+                // spelled otherwise than its declaration, is held by the
+                // declaring owner, which the emitter spells.
+                if (_analysis.ConstructType(TypeRef.Simple(string.Join(".", prefix.Parts.Take(count - 1)))) is { } rejectionOwner
+                    && !_analysis.NamesAnExample(prefix.Parts, count - 1)
+                    && _analysis.InlineRejectionOwner(rejectionOwner, prefix.Parts[^1]) is { } declaringOwner
+                    && rejectionOwner.Identity != declaringOwner)
+                    _typed.RecordPathPrefixRejection(path.Location, count, declaringOwner);
                 switch (typer.ResolvePath(prefix.Parts, env, _current))
                 {
                     case Symbol.Member member:
@@ -5434,9 +5442,22 @@ internal sealed partial class Typer
             IdentifierExpr { Name: "Some" } => new Symbol.BuiltIn("Some"),
             IdentifierExpr id => VariantOf(id.Name, subject) ?? DeclarationNamed(id.Name),
             QualifiedIdentifierExpr path => AtSubjectInstance(Spelled(path, OwnerQualifiedVariant(path, subject)
-                ?? SlotVariant(path.Parts, subject) ?? ResolvePath(path.Parts, ImmutableDictionary<string, Symbol>.Empty, null)), subject),
+                ?? SlotVariant(path.Parts, subject) ?? RewrittenRejectionHolder(path)
+                ?? ResolvePath(path.Parts, ImmutableDictionary<string, Symbol>.Empty, null)), subject),
             _ => null,
         };
+
+    /// <summary>The rewrite writes an alias's or a record's rejection through
+    /// the holder in a handling arm (<c>Code.Variants.Low</c>), which names
+    /// that rejection. An author's holder there names nothing: an alias holds
+    /// no <c>Variants</c> (UndefinedReferenceAnalyzer, TRULIC2002).</summary>
+    private Symbol.Member? RewrittenRejectionHolder(QualifiedIdentifierExpr path) =>
+        path.ReRootedOnTheSubjectUnion && path.Parts.Count >= 3
+        && string.Equals(path.Parts[^2], "Variants", StringComparison.Ordinal)
+        && _analysis.ConstructType(TypeRef.Simple(string.Join(".", path.Parts.Take(path.Parts.Count - 2)))) is { } owner
+        && _analysis.DeclaresInlineRejection(owner, path.Parts[^1])
+            ? new Symbol.Member(null, path.Parts[^1])
+            : null;
 
     /// <summary>A pattern's case of the subject's generic union, read at the
     /// subject's instance, as <see cref="SlotVariant"/> reads a two-part one:
@@ -5578,7 +5599,7 @@ internal sealed partial class Typer
                 || !_analysis.DeclaresInlineRejection(owner, path.Parts[index])
                 || _analysis.NamesAnExample(path.Parts, index))
                 continue;
-            var read = _analysis.CaseMembersOf(path.Parts, index, owner);
+            var read = _analysis.CaseMembersOf(path.Parts, index, owner, rejection: true);
             if (read.Lacks is { } lacks)
                 return (null, lacks);
             if (read.Untyped is { } untyped && untyped + 1 < path.Parts.Count)
@@ -5671,12 +5692,6 @@ internal sealed partial class Typer
         // `Point.Nope`), as a value and as a pattern, whatever follows it.
         if (parts.Count >= 2 && _analysis.ConstructType(TypeRef.Simple(prefix)) is { } segmentOwner)
             return _analysis.DeclaresInlineRejection(segmentOwner, last) ? new Symbol.Member(null, last) : null;
-        // The rewrite writes an alias's rejection through the holder in a
-        // handling arm (`Code.Variants.Low`), which names that rejection.
-        if (parts.Count >= 3 && string.Equals(parts[^2], "Variants", StringComparison.Ordinal)
-            && _analysis.ConstructType(TypeRef.Simple(string.Join(".", parts.Take(parts.Count - 2)))) is { } holderOwner
-            && _analysis.DeclaresInlineRejection(holderOwner, last))
-            return new Symbol.Member(null, last);
         if (parts.Count >= 2 && ResolvePath([.. parts.Take(parts.Count - 1)], env, site) is not null)
             return new Symbol.Member(null, last);
         return null;
