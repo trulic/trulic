@@ -365,8 +365,9 @@ smallest reproduction, its output on the base and on the head, the base SHA,
 and the work item that found it. Save the probe so that the residual meets the
 evidence rule for a filed defect in
 [AGENTS.md](../../../AGENTS.md#testing-guidelines); the agreed criteria are
-what "the request covers" means there. File each residual as a `Bug` issue when
-tracker writes are authorized; otherwise prepare it. A residual comes into
+what "the request covers" means there. Do not file a residual when you find
+it; the handoff files the residuals by cause, under
+[File what does not ship](#file-what-does-not-ship). A residual comes into
 scope only when the user makes it a criterion or a work item: at a
 [grill](#grill-at-the-threshold), at handoff, or on request.
 
@@ -390,16 +391,17 @@ a round count or a large repair is not a decision.
   a subsystem redesign, and an exhausted explicit user budget also go to a
   checkpoint.
 - A decision that the plan does not need keeps the current behavior. Prepare
-  one issue of type `Decision` under the plan's artifacts, with the evidence,
-  the options, the recommendation, and the source SHA. List it in the report;
-  file it only with existing issue authorization.
+  it under the plan's artifacts as one section of the plan's `Decision`
+  issue, with the evidence, the options, the recommendation, and the source
+  SHA. The handoff files that issue under
+  [File what does not ship](#file-what-does-not-ship).
 
 Investigate a suspicion until it is confirmed and fixed, or refuted with
 evidence. Preferences do not become required fixes, and they are not filed.
 
 Keep `state.md` current: each admitted fix with its owner PR and acceptance
 criteria, and each open decision with its checkpoint or prepared issue.
-`deferred.md` lists only prepared decision issues; `residuals.md` lists the
+`deferred.md` lists only the prepared decisions; `residuals.md` lists the
 residuals.
 
 ## Question the direction
@@ -1058,11 +1060,51 @@ Include every unfinished item and unmet criterion with its prerequisite and
 next action. For stacks, apply [Stacked PRs](#stacked-prs).
 
 Report delivered work, each agreed criterion's status, fixes added during the
-work, the residuals with their issues, prepared decision issues, validation,
+work, the issues that [File what does not ship](#file-what-does-not-ship)
+filed or prepared, validation,
 review rounds and model, the decision and builder models with their efforts, post-publication
 pushes and CI runs, and available usage.
 Release, publish, or other external actions need their own existing authority;
 the skill itself grants none.
+
+### File what does not ship
+
+At handoff, file the work that does not ship as a few issues grouped by cause,
+not as one issue per item. This work is the residuals, the work items that no
+build started, the prepared `Task` issues, and the prepared decisions. One
+issue per item gives the owner too many issues to read: plan #1374 ended with
+about 50 such items, and grouped by cause they came to under ten issues. Aim for well under ten
+issues per plan.
+
+- **Re-check on `main`.** Run each form again with a CLI built from the
+  current `origin/main`. Drop a form that `main` now handles.
+- **Search before you file.** Search open and closed issues for each form. Link
+  an existing issue from the group; do not file it again. When an open issue
+  already has the cause of a group, add the forms to it in a comment instead
+  of a new issue. An unbuilt work item keeps its own open issue; link it.
+- **Group bugs by shared cause or failure kind.** Split a group by subsystem
+  when different owners fix it. For example: modules that pass analysis and
+  then fail in the host, split into match arms, stored containers at slots,
+  the JSON boundary against `Parse`, and one-off emission shapes; false
+  errors on legal code from name resolution; wrong rejection heads, verify
+  rows, and messages.
+- **Group `Task` work the same way.** For example, one `Task` for diagnostic
+  wording, generated docs, and editor tooling, and one for local gate and test
+  reliability: flaky timeouts, solver crashes, and environment hazards.
+- **One `Decision` issue holds every open owner question,** one section each,
+  with the evidence, the options, the recommendation, and the source SHA.
+
+Each issue lists every form it covers as a minimal module, with its output on
+`main` and the SHA, the expected result, the work item that found it, and a
+"Done means" line. The forms are the issue's reproduction; keep the rest of
+the issue to one screen. Set the issue type under
+[Issue types](../../../docs/agents/issue-tracker.md#issue-types).
+
+Show the groups to the user before you file: each issue's title, type, and
+forms, and each link to an existing issue. Ask with the question tool in both
+checkpoint modes, and file only on a yes. With no question tool or no answer,
+keep the groups under the plan's artifacts, list them in the handoff, and
+file nothing.
 
 ## Stacked PRs
 

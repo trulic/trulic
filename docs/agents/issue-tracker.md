@@ -36,7 +36,7 @@ A GitHub closing reference or a link in the PR sidebar identifies work on an iss
 
 Every issue gets a GitHub **issue type** — `Bug`, `Feature`, `Task`, `Decision`, or `Umbrella` — set on the issue's type field, not as a label. The type carries the *kind*; triage labels carry only *workflow state* (see [`triage-labels.md`](triage-labels.md)); the remaining labels carry orthogonal axes (`area: *`, `large`, `deferred`/`post-1.0`, `breaking-change`). Priority is an issue field, not a label (see [`triage-labels.md`](triage-labels.md#priority)).
 
-Use `Decision` when the blocker is a call only a human can make, and re-type it to `Bug`/`Feature`/`Task` once decided.
+Use `Decision` when the blocker is a call only a human can make, and re-type it to `Bug`/`Feature`/`Task` once decided. A `Decision` issue with one section per question, such as the one a [ship-plan handoff](../../.agents/skills/ship-plan/SKILL.md#file-what-does-not-ship) files, keeps its type: put each answer's work in its own issue or an existing group, link it from the section, and close the `Decision` issue when every section has an answer.
 
 ### Umbrella issues
 

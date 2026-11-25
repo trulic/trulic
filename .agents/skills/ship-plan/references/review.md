@@ -341,7 +341,7 @@ still hold on the current head. Every required published-phase source must have
 completed its obligation or have an authorized substitution or waiver recorded.
 Optional sources follow the unavailable-source rule; all received findings have
 dispositions. No introduced bug or failed criterion is left unfixed; only
-prepared decision issues and residuals stay open.
+prepared decisions and residuals stay open.
 Required CI, mandatory approvals, branch rules, and mergeability must hold on
 the actual current head and current base. Under a recorded answer to merge on
 local evidence, the full local gate on that exact head stands in for required
