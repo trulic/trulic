@@ -690,6 +690,18 @@ public static class NumericNarrowingAnalyzer
                 foreach (var element in list.Elements)
                     CheckValue(element, elementType, ctx, source);
                 return;
+            case ConstructExpr { Type: { Name: "Map", TypeArgs.Count: 0 } } map
+                when ListSlotOf(requiredType, ctx) is
+                    { Identity: BoundTypeIdentity.BuiltIn { Name: "Map" }, TypeArguments: [var keyType, var entryType] }:
+                // A map literal builds the map of its slot as a list literal
+                // does its list: the emitter writes each key at the slot's key
+                // and each value at its value, so each is judged there.
+                foreach (var entry in map.Assignments.Where(a => a.IsMapEntry))
+                {
+                    CheckValue(entry.Key!, keyType.Type, ctx, source);
+                    CheckValue(entry.Value, entryType.Type, ctx, source);
+                }
+                return;
             case CallExpr map when ElementCallbackBodyOf(map) is { } body
                                    && ListElementTarget(requiredType, ctx) is { } mappedElement
                                    && (IsTargetTypedBody(body)
@@ -1406,9 +1418,13 @@ public static class NumericNarrowingAnalyzer
                     if (assignment.Path.Count == 1
                         && withFields.FirstOrDefault(f => f.Name == assignment.Path[0]) is { } field)
                     {
-                        CheckDeclaredSlot(assignment.Value, field.Type,
-                            ctx.TypeScope.MemberTypeMeansTheSame(baseName, field.Type.Name), ctx,
-                            $"field '{field.Name}' of '{baseName}'");
+                        if (InstantiatedFieldSlot(assignment.Value, field, TypeParamsOf(ctx.Symbols.ResolveType(baseName)?.Declaration),
+                                withAnalysis.Typed.TypeOf(with.Base), ctx) is { } instantiated)
+                            CheckValue(assignment.Value, instantiated, ctx, $"field '{field.Name}' of '{baseName}'");
+                        else
+                            CheckDeclaredSlot(assignment.Value, field.Type,
+                                ctx.TypeScope.MemberTypeMeansTheSame(baseName, field.Type.Name), ctx,
+                                $"field '{field.Name}' of '{baseName}'");
                     }
                 }
                 break;
@@ -1466,6 +1482,12 @@ public static class NumericNarrowingAnalyzer
                         // so it asks their question through the same owner.
                         if (field is null)
                             continue;
+                        if (InstantiatedFieldSlot(assignment.Value, field, TypeParamsOf(constructDeclaration?.Declaration),
+                                ctx.Analysis?.Typed.TypeOf(construct), ctx) is { } instantiated)
+                        {
+                            CheckValue(assignment.Value, instantiated, ctx, $"field '{field.Name}' of '{fieldOwner}'");
+                            continue;
+                        }
                         var meansTheSame = ctx.TypeScope.MemberTypeMeansTheSame(fieldOwner, field.Type.Name);
                         if (!(errorCase && meansTheSame))
                             CheckDeclaredSlot(assignment.Value, field.Type, meansTheSame, ctx,
@@ -2112,6 +2134,44 @@ public static class NumericNarrowingAnalyzer
             ReportIfConstantOutsideRange(Unwrap(leaf), declared, ctx, source);
     }
 
+    /// <summary>
+    /// The slot a field of a generic record is at in the instance a value
+    /// builds or updates: the typed table's slot for the value, else the
+    /// field's declared type with the instance's type arguments put in for
+    /// the owner's type parameters. Null where the field's type names no type
+    /// parameter, so the declared type stays the slot.
+    /// </summary>
+    private static TypeRef? InstantiatedFieldSlot(
+        AstNode value, FieldDecl field, IReadOnlyList<string> typeParams, BoundType? instance, Context ctx)
+    {
+        if (typeParams.Count == 0 || !NamesAny(field.Type, typeParams) || ctx.Analysis is not { } analysis)
+            return null;
+        if ((analysis.Typed.MisfitSlotAt(value) ?? analysis.Typed.SlotAt(value)) is { } slot
+            && !NamesAny(slot.Type, typeParams))
+            return slot.Type;
+        if (instance is null || instance.TypeArguments.Count != typeParams.Count)
+            return null;
+        var arguments = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+        for (var i = 0; i < typeParams.Count; i++)
+            arguments[typeParams[i]] = instance.TypeArguments[i].Type;
+        return Substituted(field.Type, arguments);
+
+        static bool NamesAny(TypeRef type, IReadOnlyList<string> names) =>
+            type.TypeArgs.Count == 0 && names.Contains(type.Name) || type.TypeArgs.Any(arg => NamesAny(arg, names));
+
+        static TypeRef Substituted(TypeRef type, Dictionary<string, TypeRef> arguments) =>
+            type.TypeArgs.Count == 0 && arguments.TryGetValue(type.Name, out var argument)
+                ? argument
+                : type with { TypeArgs = [.. type.TypeArgs.Select(arg => Substituted(arg, arguments))] };
+    }
+
+    private static IReadOnlyList<string> TypeParamsOf(AstNode? declaration) => declaration switch
+    {
+        ShapeDecl shape => shape.TypeParams,
+        EntityDecl entity => entity.TypeParams,
+        _ => [],
+    };
+
     /// <summary>Names the callee for a message. The SPELLING is what the author
     /// wrote and what the owner keyed, so it is what a reader greps.</summary>
     private static string DescribeCallee(AstNode target, string noun = "function") => target switch
@@ -2654,20 +2714,23 @@ public static class NumericNarrowingAnalyzer
             return;
         }
         var where = source is null ? "here" : $"here by {source}";
-        // A scalar fills no list: `true` or `1` at the `List<Integer>` element
-        // of a `List<List<Integer>>` was the host's cast of a `bool` or an
-        // `int` to a `TrulicList<long>`. The slot is any list through its
-        // alias; the value is any governed built-in scalar through its own.
-        if (ctx.Analysis!.ResolveBaseType(slotType)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "List" }
+        // A scalar fills no list and no map: `true` or `1` at the
+        // `List<Integer>` element of a `List<List<Integer>>` was the host's
+        // cast of a `bool` or an `int` to a `TrulicList<long>`, and `n` at a
+        // `Map<String, Integer>` its CS1503. The slot is any list or map
+        // through its alias; the value is any governed built-in scalar
+        // through its own.
+        if (ctx.Analysis!.ResolveBaseType(slotType)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "List" or "Map" } container
             && ctx.Analysis!.ResolveBaseType(valueType)?.Base is
                 { Identity: BoundTypeIdentity.BuiltIn { Name: var scalar }, TypeArguments.Count: 0 }
             && ConversionLattice.Governs(scalar, scalar))
         {
+            var noun = container.Name.ToLowerInvariant();
             ctx.Diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.ScalarSlotTypeMismatch,
                 $"{TypeProse.DescribeCapitalised(valueType.Type.Format())} cannot fill the "
-                + $"`{slotType.Type.Format()}` slot required {where}: {TypeProse.Describe(scalar)} is not a list, "
-                + "and this language defines no conversion between them. Write a list, or declare the slot as "
+                + $"`{slotType.Type.Format()}` slot required {where}: {TypeProse.Describe(scalar)} is not a {noun}, "
+                + $"and this language defines no conversion between them. Write a {noun}, or declare the slot as "
                 + $"{TypeProse.Describe(valueType.Type.Format())}.",
                 DiagnosticSeverity.Error,
                 value.Location));
@@ -2786,7 +2849,10 @@ public static class NumericNarrowingAnalyzer
             return;
         var valuePayload = valueType;
         var slotPayload = slotType;
-        while (OptionPayload(valuePayload) is { } innerValue && OptionPayload(slotPayload) is { } innerSlot)
+        // Each layer is read through its alias, so an alias over the option
+        // on either side reaches its payload as the spelled option does.
+        while (OptionPayload(ctx.Analysis!.ResolveBaseType(valuePayload)?.Base ?? valuePayload) is { } innerValue
+               && OptionPayload(ctx.Analysis!.ResolveBaseType(slotPayload)?.Base ?? slotPayload) is { } innerSlot)
         {
             valuePayload = innerValue;
             slotPayload = innerSlot;

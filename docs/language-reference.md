@@ -1194,17 +1194,23 @@ through the `Option`, `List` and `Map` layers inside it (a
 `List<Map<String, Integer>>` at a `List<Map<String, Decimal>>`). A part of an
 alias type converts to the alias's own base and to nothing else: with
 `type Count: Integer`, a `Map<String, Count>` fills a `Map<String, Integer>`
-and is `TRULIC2115` at a `Map<String, Decimal>`. A list literal, a map
-literal, a `List.Repeat`, a constant `map` callback and a `fold` seed take
-the slot's element instead. A scalar fills no
-`List` slot and a list literal fills no scalar slot, so `xs.map(x => true)` at a
+and is `TRULIC2115` at a `Map<String, Decimal>`. A list literal, a
+`List.Repeat`, a constant `map` callback and a `fold` seed take the slot's
+element instead, and a map literal gives each key the slot's key and each
+value its value, so `Map { "a": m }` with `m: Map<String, Integer>` is
+`TRULIC2115` at a `Map<String, Map<String, Decimal>>`. A field of a generic
+record takes the slot its instance gives it: `Box { V: m }` at a
+`Box<Map<String, Decimal>>` is judged at `Map<String, Decimal>`. A scalar fills
+no `List` or `Map` slot and a list literal fills no scalar slot, so
+`xs.map(x => true)` at a
 `List<List<Integer>>` and `xs.map(x => [1])` at a `List<Integer>` are
 `TRULIC2115`; a `map` callback at a list element takes that element as its
 slot, so `xs.map(x => [1])` at a `List<List<Integer>>` runs. A callback whose
 every result takes its type from the slot (a constant, a `Some`, a `None`, a
 list literal), or whose element is an `Option`, lands at the element the same
 way: `xs.map(x => None)` at a `List<Option<Integer>>` runs. An alias over a
-`List` or an `Option` takes the same rules as the list or `Option` it is. A
+`List`, a `Map` or an `Option`, on the value or on the slot, takes the same
+rules as the list, map or `Option` it is. A
 `Some` at an `Option` of a list or of an `Option` gives its payload the payload
 type as its slot, so `Some(xs.fold([], acc => x => acc.add(x)))` at an
 `Option<List<Integer>>` runs.
