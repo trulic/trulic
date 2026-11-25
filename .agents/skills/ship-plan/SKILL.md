@@ -275,8 +275,9 @@ The decision agent drafts them from the issues, their comments, the umbrella's
 Show the whole draft to the user, then settle it in the
 [grilling](../grilling/SKILL.md) format with the question tool: one question
 per work item, with keep, change, and delete options and the recommendation
-first. Ask in both checkpoint modes. Without a question tool, record the draft
-as agreed and say so at handoff. Record the agreed text verbatim in
+first. Ask in both checkpoint modes. Without a question tool, show the draft
+in a message and hand off; no build starts until the user agrees. Record the
+agreed text verbatim in
 `state.md`. Every builder, reviewer, and verifier brief carries it. The
 repository obligations, such as tests, documentation, mutation coverage, and
 the local CI gate, apply on top of the criteria.
