@@ -644,9 +644,10 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
     /// <summary>
     /// A check head written as a call on a value is the call it spells, also
     /// where the member exists on the emitted C# type and not in Trulic: it is
-    /// TRULIC2002, as <c>let x = n.ToString();</c> is. At c0d9e5c58 the
-    /// function's and the alias's <c>ToString</c> and <c>GetHashCode</c> heads
-    /// built and threw the value's text (BREAKING), and the alias's
+    /// TRULIC2002, as <c>let x = n.ToString();</c> is. At c0d9e5c58 three of
+    /// these built and threw the value's text (BREAKING): the function's
+    /// <c>n.ToString()</c> and <c>n.GetHashCode()</c>, and the alias's
+    /// <c>value.ToString()</c>. The alias's
     /// <c>value.Worse()</c> failed in the host (CS1061). A record's check
     /// already refused a call on its field.
     /// </summary>
