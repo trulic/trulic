@@ -34,9 +34,7 @@ public enum DefectKind
 /// classification needs is gone before this project sees it. A row therefore
 /// reports <c>unverified</c> carrying the host message where a sampled claim
 /// reports <c>failed</c> naming the defect. That divergence is pinned in
-/// <c>DecimalContractPinTests</c> and belongs to #941, which owns one answer
-/// for a defect inside a row across all three surfaces; closing it moves the
-/// catch in <c>ManifestEmitter</c>, not this map.
+/// <c>DecimalContractPinTests</c>.
 /// </para>
 /// <para>
 /// It lives here rather than in the solver tier so that the move is a rewiring

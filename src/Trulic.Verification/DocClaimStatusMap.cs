@@ -127,13 +127,9 @@ public static class DocClaimStatusMap
     /// the map leaves out as <see cref="DocModuleBadge.NoClaims"/>.
     /// </para>
     /// <para>
-    /// The fold is total over the declared claims, so a badge never says more
-    /// than the run established. A module carrying an answered claim AND an
-    /// unanswered one folds the missing outcome in as
-    /// <see cref="VerificationState.Unverified"/>, the only state in the
-    /// four-state model that does not overstate an unanswered claim, so it
-    /// cannot read <c>verified</c> while a
-    /// <see cref="VerificationState.Failed"/> still outranks it.
+    /// The fold applies ADR-0002's four-state model: an unanswered claim
+    /// contributes <see cref="VerificationState.Unverified"/> beside an
+    /// answered claim; <see cref="VerificationState.Failed"/> still outranks it.
     /// </para>
     /// </summary>
     public static IReadOnlyDictionary<string, DocModuleBadge> BuildModuleRollup(
@@ -164,11 +160,6 @@ public static class DocClaimStatusMap
         return answered.ToDictionary(
             e => e.Key,
             e => e.Value is { } v
-                // Unverified is the only one of the four states that does not
-                // overstate here, and a Failed still outranks it. ADR-0002
-                // lists three runner-level causes for it; a claim the runner
-                // never received is a fourth, and widening that row is the
-                // owner's call rather than this fold's.
                 ? ModuleBadge((unanswered.Contains(e.Key) ? Worse(v, VerificationState.Unverified) : v).ToPolicy().DocBadge())
                 : DocModuleBadge.NoResult,
             StringComparer.Ordinal);

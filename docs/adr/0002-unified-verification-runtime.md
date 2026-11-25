@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-05-27
-amended: 2026-11-05
+amended: 2026-11-25
 ---
 
 # Unified verification runtime
@@ -148,10 +148,12 @@ Locked by #200's grilling (2026-05-26):
 |---|---|---|
 | `verified` | Runner executed and assertion held | — / — / — |
 | `failed` | Runner executed and assertion did not hold | error / error / error |
-| `unverified` | Runner timeout, runtime defect inside an assertion body, or undischargeable `proof` | error / error / warning |
+| `unverified` | Runner timeout, runtime defect inside an assertion body, undischargeable `proof`, or a claim the source declares and the run never answers | error / error / warning |
 | `refused` | Encoder or runner deliberately declined (e.g. unsupported quantified Real evidence or an unsampled raw String domain) | warning / warning / warning |
 
 All severities overridable per #194.
+
+A declared claim without a result row contributes `unverified` to the module rollup. A `failed` claim still outranks it. When no declared claim has a result row, the generated index renders `_no result_`; a module without claims renders `_no claims_`. `DocClaimStatusMapTests` checks these distinctions.
 
 ### Cache — `{logicHash, toolchainVersion}`, shared with #207 (amended 2026-09-20)
 
