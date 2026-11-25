@@ -2838,9 +2838,14 @@ public static class NumericNarrowingAnalyzer
             return;
         var valuePayload = valueType;
         var slotPayload = slotType;
+        var peeled = new HashSet<string>(StringComparer.Ordinal);
         while (OptionPayload(ctx.Analysis!.ResolveBaseType(valuePayload)?.Base ?? valuePayload) is { } innerValue
                && OptionPayload(ctx.Analysis!.ResolveBaseType(slotPayload)?.Base ?? slotPayload) is { } innerSlot)
         {
+            // An alias over an option of itself (`type A: Option<A>`) never
+            // reaches a payload; it is refused as itself elsewhere.
+            if (!peeled.Add(valuePayload.Type.Format() + " at " + slotPayload.Type.Format()))
+                return;
             valuePayload = innerValue;
             slotPayload = innerSlot;
         }
