@@ -355,6 +355,7 @@ public sealed class ContractValidator
         if (func.Rejects is null)
         {
             ValidateExternChecks(func);
+            ValidateClauseFreeRejects(func);
             return;
         }
 
@@ -434,6 +435,63 @@ public sealed class ContractValidator
         ValidateClosedRejectionSet(
             RejectionUsesOf(func, _conversions), RejectionChannels.Of(func, _analysis!.RejectionDomains), channel.Name,
             $"function '{func.Name}'", func.Location);
+    }
+
+    /// <summary>
+    /// A <c>reject</c> in a function with no <c>rejects</c> clause has no
+    /// channel to carry a bare member (language reference §4.2), so a bare
+    /// name or a call to a member is TRULIC3004 at the head. A call to a
+    /// declaration the binder resolves (a function, or an alias's constructor)
+    /// is that call, and a name bound to a value is that value. Another
+    /// module's private owner is TRULIC2176 (<see cref="VisibilityAnalyzer"/>),
+    /// and so is a call that names only another module's private function, as
+    /// in a check. A braced head and a head written with its owner build the
+    /// case they name.
+    /// </summary>
+    private void ValidateClauseFreeRejects(FunctionDecl func)
+    {
+        if (func.Body is null || _analysis is not { } analysis)
+            return;
+        var scope = analysis.RejectionScope;
+        foreach (var reject in RejectionSites.FindRejectStatements(func.Body))
+        {
+            var head = reject.Error;
+            if (head is ConstructExpr
+                || analysis.ClauseFreeReject(head) is not { Form: { Owner: null } form, Judged: { } judged })
+                continue;
+            if ((judged.Kind is { } kind ? [kind] : judged.Candidates).Any(k => scope.Domains.IsForeignPrivate(k.Group)))
+                continue;
+            if (judged.Verdict == HeadVerdict.Outside && head is CallExpr
+                && _symbols.PrivateDeclarationSpelled(form.Variant) is { Declaration: FunctionDecl } hidden)
+            {
+                _diagnostics.Add(SymbolTable.PrivateReference(hidden, TypeChecker.BareVariantNameLocation(head)));
+                continue;
+            }
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ClosedRejectionSetViolation,
+                $"Rejection '{form.Variant}' in function '{func.Name}' is carried by no channel: the function declares no `rejects` clause",
+                DiagnosticSeverity.Error,
+                TypeChecker.BareVariantNameLocation(head))
+            {
+                Help = ClauseHelp(judged, form.Variant, analysis),
+            });
+        }
+    }
+
+    /// <summary>The clause that carries the member <paramref name="judged"/>
+    /// names. Where only an owner the module's import list leaves out declares
+    /// it, that clause would not resolve (TRULIC2171), so the help names the
+    /// import to widen first.</summary>
+    private static string ClauseHelp(HeadJudgment judged, string member, ModuleAnalysis analysis)
+    {
+        if (judged is { Verdict: HeadVerdict.Resolved, Kind: { Group: { IsError: true } or { IsAliasRejection: true } } owned })
+            return $"Declare `rejects {owned.Spelling}`.";
+        if (judged.Verdict == HeadVerdict.Outside
+            && TypeChecker.HiddenOwners(analysis.Module, analysis, member) is [var hidden]
+            && (hidden.IsError || hidden.IsAliasRejection)
+            && hidden.DeclaringModule is { } declaring)
+            return $"Add `{hidden.Name}` to the import of `{declaring}`, and declare `rejects {hidden.Name}.{member}`.";
+        return "Declare a `rejects` clause that carries it.";
     }
 
     /// <summary>

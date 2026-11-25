@@ -3051,15 +3051,13 @@ public static partial class ExpressionEmitter
             case RejectStatement rej:
                 // With no Result context the fallback is a thrown exception;
                 // `throw` is a statement here, never the operand of `return`
-                // (which emitted the invalid `return throw …`). No analysed
-                // program reaches this: a body that holds a `reject` declares
-                // the `rejects` contract that supplies the Result context. It
-                // stays as the fail-loud path for codegen invoked without
-                // analysis.
+                // (which emitted the invalid `return throw …`). A function with
+                // no `rejects` clause throws the alias's or record's rejection
+                // the head's one reading names, and any other head's value.
                 if (resultReturnType is not null && resultErrorType is not null)
                     sb.AppendLine($"{indent}return {ReturnOperand(EmitResultError(rej.Error, resultReturnType, resultErrorType))};");
                 else
-                    sb.AppendLine($"{indent}{EmitResultError(rej.Error, resultReturnType, resultErrorType)};");
+                    sb.AppendLine($"{indent}{Unexpected(OwnedValue(_typeAnalysis?.ClauseFreeReject(rej.Error).OwnedRejection) ?? Emit(rej.Error))};");
                 break;
 
             case EmitStatement emit:
@@ -3314,9 +3312,7 @@ public static partial class ExpressionEmitter
         var error = AliasRejectionValue(errorExpr) ?? Emit(errorExpr);
         if (resultReturnType is not null && resultErrorType is not null)
             return $"{EmittedTypeNames.Result}.Error<{resultReturnType}, {resultErrorType}>({error})";
-        // A reject statement should only appear in a function with a rejects clause,
-        // so resultReturnType/resultErrorType should always be set. Emit a throw as a
-        // safeguard in case codegen is invoked without the Result context.
+        // Without a Result context, as where codegen runs without analysis, the rejection is thrown.
         return Unexpected(error);
     }
 
