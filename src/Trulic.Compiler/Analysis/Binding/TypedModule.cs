@@ -117,6 +117,7 @@ internal sealed class TypedModule
     private readonly Dictionary<(SourceLocation At, int Parts), BoundType> _pathPrefixes = new();
     private readonly Dictionary<SourceLocation, (int Parts, Symbol.Variant Case)> _pathPrefixCases = new();
     private readonly Dictionary<SourceLocation, int> _caseMemberLacks = new();
+    private readonly HashSet<SourceLocation> _rejectionHeads = new();
     private readonly Dictionary<SourceLocation, (int Parts, BoundTypeIdentity.Declared Owner)> _pathPrefixRejections = new();
     private readonly Dictionary<AstNode, BoundType> _receivers = new(ByReference.Instance);
     private readonly Dictionary<SiteKey, BoundType> _receiversAt = new();
@@ -735,6 +736,13 @@ internal sealed class TypedModule
 
     internal void RecordCaseMemberLack(SourceLocation at, int member) =>
         _caseMemberLacks[at] = member;
+
+    /// <summary>Whether the binder reads the node at <paramref name="at"/> as
+    /// the rejection a <c>reject</c>, a check or a verify row's <c>rejects</c>
+    /// names, which the rejection rules judge.</summary>
+    internal bool IsRejectionHead(SourceLocation at) => _rejectionHeads.Contains(at);
+
+    internal void RecordRejectionHead(SourceLocation at) => _rejectionHeads.Add(at);
 
     /// <summary>The owner that declares the inline rejection the first
     /// segments of the member path at <paramref name="at"/> read through

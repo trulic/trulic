@@ -1000,6 +1000,26 @@ public class CaseOwnerPathGridTests
         Assert.Equal($"run {RejectionRows}", Outcome(RejectionLibrary, app));
     }
 
+    /// <summary>
+    /// A rejection a verify row or a <c>reject</c> names through a holder is
+    /// the rejection rules' one refusal (TRULIC2001), as at base; the alias
+    /// holder's TRULIC2002 adds none beside it.
+    /// </summary>
+    [Theory]
+    [InlineData("  verify \"risks\" {\n    (1) == 1\n    (0) rejects Code.Variants.Low\n  }\n{\n  return Code(n);\n}",
+        "refused TRULIC2001@16:17: Verify row rejects 'Code.Variants.Low', but 'Code.Variants' is not a declared error type; function "
+        + "'Risky' rejects 'Code.Low'. ('Code' does not bring 'Variants' into scope. A qualifier reaches only the names its import "
+        + "brings in.) | TRULIC3002@12:1: Rejection 'Code.Low' is used in function 'Risky' but has no verification ()")]
+    [InlineData("  verify \"risks\" {\n    (1) == 1\n    (0) rejects Code.Low\n  }\n{\n  if (n < 1) {\n    reject Code.Variants.Low;\n  }\n  return n;\n}",
+        "refused TRULIC2001@20:5: Rejection 'Code.Variants.Low' in function 'Risky' names 'Code.Variants', which is not a declared "
+        + "error type. ('Code' does not bring 'Variants' into scope. A qualifier reaches only the names its import brings in.)")]
+    public void ARejectionHeadThroughAHolder_IsTheRejectionRulesRefusalAlone(string body, string expected)
+    {
+        var app = "module Gq.App\n\n/// A code.\ntype Code: Integer\n  check value > 0 rejects Low(\"low\")\n  verify \"codes\" {\n"
+            + "    (1) == 1\n    (0) rejects Low\n  }\n\n/// Risks a code.\npure Risky(n: Integer): Integer\n  rejects Code.Low\n" + body + "\n";
+        Assert.Equal(expected, Outcome(app));
+    }
+
     private const string EnumAliasLibrary = """
         module Gq.Hue
 

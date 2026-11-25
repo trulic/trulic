@@ -509,7 +509,10 @@ public static class UndefinedReferenceAnalyzer
     private static void RefuseRejectionHolder(
         QualifiedIdentifierExpr path, ModuleAnalysis analysis, Context context, HashSet<SourceLocation> reported)
     {
-        if (analysis.RejectionReadThroughAHolder(path.Parts) is not { } holder || !reported.Add(path.Location))
+        // A rejection a `reject`, a check or a row names is the rejection
+        // rules' (TRULIC2001), the one mistake.
+        if (analysis.Typed.IsRejectionHead(path.Location)
+            || analysis.RejectionReadThroughAHolder(path.Parts) is not { } holder || !reported.Add(path.Location))
             return;
         var written = string.Join(".", path.Parts);
         var remedy = string.Join(".", path.Parts.Where((_, index) => index != holder.Holder));

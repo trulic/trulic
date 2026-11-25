@@ -462,10 +462,12 @@ internal sealed partial class Typer
     private void Target(AstNode form)
     {
         _rejectionTargets.Add(form);
+        _typed.RecordRejectionHead(form.Location);
         switch (form)
         {
             case CallExpr call:
                 _rejectionTargets.Add(call.Target);
+                _typed.RecordRejectionHead(call.Target.Location);
                 break;
             case ConstructExpr construct:
                 _rejectionTargets.Add(construct.Type);
@@ -1979,6 +1981,11 @@ internal sealed partial class Typer
                     var namesAliasRejection = typer.NamesAliasRejection(reject.Error);
                     if (namesAliasRejection)
                         typer.Target(reject.Error);
+                    // Whatever it names, a `reject`'s head is the rejection
+                    // rules' to judge.
+                    _typed.RecordRejectionHead(reject.Error.Location);
+                    if (reject.Error is CallExpr { Target: var rejected })
+                        _typed.RecordRejectionHead(rejected.Location);
                     Value(reject.Error, env, typer.RejectSlot(reject.Error));
                     // With no clause, such a head that types as no value is an
                     // opaque rejection, as a clause-free check's head is.
