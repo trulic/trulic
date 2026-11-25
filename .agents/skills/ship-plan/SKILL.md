@@ -538,9 +538,10 @@ cadence, dispositions, and final checks.
 
 Review before the PR exists. Do not push to a PR during the loop.
 
-- Round 1 covers the complete diff against the pinned base and the agreed
-  acceptance criteria.
-- Later rounds review the delta since the last reviewed SHA. They confirm
+- Rounds 1 and 2 cover the complete diff against the pinned base and the
+  agreed acceptance criteria. Round 2 also confirms that each round-1 finding
+  is fixed.
+- From round 3, rounds review the delta since the last reviewed SHA. They confirm
   that each open finding is fixed and look for regressions that the delta
   causes against the previous head and the base. They do not search unchanged
   code for new cases. A regression found anywhere in the change still counts.

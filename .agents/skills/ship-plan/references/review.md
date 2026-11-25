@@ -58,7 +58,8 @@ Scratch: none | deleted <path> | kept <path>: <reason>
 Use stable IDs across rounds. Each later round gets the round-1 brief, the
 ledger (`fixed:`, `disagree:`, `declined:`, `residual:` with evidence), the
 same base diff, and the change since the last reviewed SHA. The reviewer marks
-each old ID `resolved` or `still open: <reason>`, then reviews only the open
+each old ID `resolved` or `still open: <reason>`. In round 2 it then reviews
+the complete diff again, as in round 1. From round 3 it reviews only the open
 IDs and the delta: regressions that the delta causes against the previous head
 and the base. It does not search unchanged code for new cases. A
 pre-existing finding is recorded as a residual and is not reviewed again.
