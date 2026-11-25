@@ -2142,6 +2142,22 @@ internal sealed partial class Typer
                 // it a second time.
                 var foreign = type is not null && ForeignBareVariant(node, expected);
                 if (foreign) type = null;
+                // A member read off a case types only where each member types
+                // on the value before it, so a later `.Text` hides no member
+                // the case lacks (TRULIC2123, the member rule's), no intrinsic
+                // that does not type, and no type argument nothing pins.
+                // A rejection's head is the rejection rules'.
+                if (node is QualifiedIdentifierExpr casePath && _typed.SymbolOf(casePath) is Symbol.Member
+                    && !ValueHead(casePath.Parts, env, _current)
+                    && !typer._rejectionTargets.Contains(node) && !typer._expectedRejections.Contains(node)
+                    && !typer._opaqueRejections.Contains(node)
+                    && typer.CaseMemberRefusal(casePath) is { } caseRefusal)
+                {
+                    type = null;
+                    Hole(node, caseRefusal.Message);
+                    if (caseRefusal.Lacks is { } lacks)
+                        _typed.RecordCaseMemberLack(casePath.Location, lacks);
+                }
                 _typed.RecordType(node, type);
                 if (_typed.SymbolOf(node) is Symbol.Variant variant && !_callTargets.Contains(node)
                     && !typer._expectedRejections.Contains(node) && !typer._variantTests.Contains(node)
@@ -4667,13 +4683,17 @@ internal sealed partial class Typer
                         else Pattern(call.Arguments[i], field, binders, bodySite);
                     }
                     // A head that names nothing is the one cause: what its
-                    // arguments cannot type follows from it.
+                    // arguments cannot type follows from it, so their holes
+                    // stay, silent, and a name they bind is a binder of a
+                    // refused pattern.
                     if (head is null)
-                    {
                         for (var i = argumentsStart; i < _holes.Count; i++)
+                        {
+                            if (_holes[i].Node is IdentifierExpr refused && binders.Contains(refused))
+                                _typed.RecordRefusedPatternBinder(refused);
                             _followers.Add(_holes[i].Node);
-                        Retract(argumentsStart, _holes.Count);
-                    }
+                            _holes[i] = (_holes[i].Node, null, _holes[i].Code);
+                        }
                     _typed.RecordType(call, subject);
                     return;
                 }
@@ -5515,6 +5535,37 @@ internal sealed partial class Typer
         _ => null,
     };
 
+    /// <summary>
+    /// Why a value path that reads members off a case does not type, or null
+    /// where it does (<see cref="ModuleAnalysis.CaseMemberReadOf"/>). A member
+    /// the case's value lacks has no message here: the member rule reports it
+    /// at the member (TRULIC2123). An intrinsic that does not type on the
+    /// value before it, followed by more members, is the value up to it that
+    /// cannot be inferred, as that value alone is. A case of a generic union
+    /// that names no instance and that nothing pins is the variant's own
+    /// refusal (§3.15). The case is the one the binder reads in the path
+    /// (<see cref="TypedModule.PathPrefixCaseOf"/>).
+    /// </summary>
+    private (string? Message, int? Lacks)? CaseMemberRefusal(QualifiedIdentifierExpr path)
+    {
+        if (_typed.PathPrefixCaseOf(path.Location) is not { } binderCase)
+            return null;
+        var read = _analysis.CaseMembersOf(path.Parts, binderCase.Parts - 1, binderCase.Case.Owner);
+        if (read.Lacks is { } lacks)
+            return (null, lacks);
+        if (read.Untyped is { } untyped && untyped + 1 < path.Parts.Count)
+            return ($"the type of `{string.Join(".", path.Parts.Take(untyped + 1))}` cannot be inferred here", null);
+        if (path.HeadTypeArguments.Count == 0
+            && binderCase is var prefix
+            && _analysis.GenericUnionOf(prefix.Case.Owner) is { } generic
+            && (_analysis.ResolveBaseType(prefix.Case.Owner)?.Base ?? prefix.Case.Owner).TypeArguments.Count != generic.Parameters.Count)
+            return ($"cannot infer {string.Join(" and ", generic.Parameters.Select(parameter => $"`{parameter}`"))} of `{generic.Name}` "
+                + $"for `{string.Join(".", path.Parts.Take(prefix.Parts))}`: nothing here pins it. "
+                + $"Write `{generic.Name}<{string.Join(", ", generic.Parameters.Select(_ => "…"))}>.{prefix.Case.Name}`, "
+                + "or use the value where a slot states its type", null);
+        return null;
+    }
+
     private Symbol? ResolvePath(IReadOnlyList<string> parts, ImmutableDictionary<string, Symbol> env, BoundSite? site)
     {
         if (parts.Count == 0) return null;
@@ -5591,10 +5642,14 @@ internal sealed partial class Typer
             return new Symbol.BuiltIn(string.Join(".", parts));
         if (Capabilities.Resolve(string.Join(".", parts)) is { } capability)
             return new Symbol.Capability(capability);
-        // A segment after a declared type is one of its cases, nested types,
-        // functions or examples, which a branch above reads; any other names
-        // nothing (`Color.Nope.Red`), as a value and as a pattern.
-        if (parts.Count >= 2 && _analysis.ConstructType(TypeRef.Simple(prefix)) is null
+        // A segment after a type with cases (a union, an enum or an error, or
+        // an alias of one) is one of its cases, nested types, functions or
+        // examples, which a branch above reads; any other names nothing
+        // (`Color.Nope.Red`), as a value and as a pattern. Another type's
+        // segment may name its inline rejection (`Code.Low`).
+        if (parts.Count >= 2
+            && !(_analysis.ConstructType(TypeRef.Simple(prefix)) is { } segmentOwner
+                 && _analysis.VariantDomainOf(segmentOwner, InjectionScope) is { IsAliasRejection: false })
             && ResolvePath([.. parts.Take(parts.Count - 1)], env, site) is not null)
             return new Symbol.Member(null, last);
         return null;

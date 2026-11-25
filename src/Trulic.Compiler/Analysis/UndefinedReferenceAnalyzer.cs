@@ -458,10 +458,8 @@ public static class UndefinedReferenceAnalyzer
                     }
                     var slot = analysis.Typed.PatternSlotOf(path) ?? (ReferenceEquals(path, head) ? subject : null);
                     RefuseEnumHolder(path, slot, inPattern: true, analysis, context, reported);
-                    // A call that heads a `table` cell is the member rule's
-                    // (MemberSurfaceAnalyzer, TRULIC2123), which reads it.
-                    if (!(site.Node is TableExpr && ReferenceEquals(path, head) && Binding.ExpressionTypes.CaseOf(pattern) is CallExpr))
-                        RefuseMemberACaseLacks(path, analysis, context, reported);
+                    if (analysis.Typed.SymbolOf(path) is not Binding.Symbol.Variant)
+                        RefuseMemberACaseLacks(path, analysis.CaseMemberReadOf(path.Parts), context, reported);
                 }
             }
         }
@@ -471,21 +469,27 @@ public static class UndefinedReferenceAnalyzer
         {
             var path = (QualifiedIdentifierExpr)site.Node;
             if (!site.Binders.Contains(path.Parts[0]))
+            {
                 RefuseEnumHolder(path, subject: null, inPattern: false, analysis, context, reported);
+                // A value's member is the one the binder refused it for.
+                if (analysis.Typed.CaseMemberLackOf(path.Location) is { } lacks)
+                    RefuseMemberACaseLacks(path, new CaseMemberRead(0, lacks, null), context, reported);
+            }
         }
     }
 
-    /// <summary>TRULIC2123 for a pattern that reads a member off a case,
-    /// which the case's value does not carry (<c>Color.Red.Nope =&gt;</c>,
-    /// <c>Color.Red.Text.Nope =&gt;</c>), at that member, as the value is
-    /// (<see cref="ModuleAnalysis.CaseMemberReadOf"/>). A path the binder
-    /// reads as a case is one.</summary>
+    /// <summary>TRULIC2123 for a path that reads a member off a case, which
+    /// the case's value does not carry (<c>Color.Red.Nope</c>,
+    /// <c>Color.Red.Text.Nope</c>, <c>LColor.Red.Value.Text</c>), at that
+    /// member, in a value and in a pattern alike
+    /// (<see cref="ModuleAnalysis.CaseMemberReadOf"/>). A pattern's case is
+    /// read with the module qualifier first; a value's member is the one the
+    /// binder refused the value for (<see cref="Binding.TypedModule.CaseMemberLackOf"/>). The member rule adds none where this one stands
+    /// (<see cref="MemberSurfaceAnalyzer"/>).</summary>
     private static void RefuseMemberACaseLacks(
-        QualifiedIdentifierExpr path, ModuleAnalysis analysis, Context context, HashSet<SourceLocation> reported)
+        QualifiedIdentifierExpr path, CaseMemberRead? read, Context context, HashSet<SourceLocation> reported)
     {
-        if (analysis.Typed.SymbolOf(path) is Binding.Symbol.Variant
-            || analysis.CaseMemberReadOf(path.Parts) is not { Lacks: { } member }
-            || !reported.Add(path.Location))
+        if (read is not { Lacks: { } member } || !reported.Add(path.Location))
             return;
         context.Diagnostics.Add(new Diagnostic(
             DiagnosticCodes.UndeclaredMember,

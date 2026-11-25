@@ -14,7 +14,8 @@ internal static class MemberSurfaceAnalyzer
         IReadOnlyList<ModuleDecl> allModules,
         ModuleAnalysis analysis,
         ISet<SourceLocation>? refusedHeads = null,
-        Func<AstNode, bool>? followsARefusedPattern = null)
+        Func<AstNode, bool>? followsARefusedPattern = null,
+        ISet<SourceLocation>? reportedMembers = null)
     {
         var diagnostics = new List<Diagnostic>();
         var emitContext = EmitContext.Build(allModules);
@@ -76,6 +77,10 @@ internal static class MemberSurfaceAnalyzer
                     && ReceiverOf(site, "Value", refusal.Value.Location, analysis)?.Base.Identity is
                         BoundTypeIdentity.BuiltIn { Name: "Option" or "Result" })
                     continue;
+                // A member another rule already refused on this path is the
+                // one mistake (UndefinedReferenceAnalyzer, a case's member).
+                if (reportedMembers is not null && StandsOn(reportedMembers, site.Node, refusal.Value.Location))
+                    continue;
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.UndeclaredMember,
                     $"Member '{refusal.Value.Member}' is not declared for this value",
@@ -85,6 +90,14 @@ internal static class MemberSurfaceAnalyzer
         }
         return diagnostics;
     }
+
+    /// <summary>Whether a refusal in <paramref name="reported"/> stands at
+    /// <paramref name="at"/> or anywhere on <paramref name="node"/>.</summary>
+    private static bool StandsOn(ISet<SourceLocation> reported, AstNode node, SourceLocation at) =>
+        reported.Contains(at)
+        || node.End is { } end && reported.Any(place =>
+            (place.Line, place.Column).CompareTo((node.Location.Line, node.Location.Column)) >= 0
+            && (place.Line, place.Column).CompareTo((end.Line, end.Column)) < 0);
 
     /// <summary>The words for the receiver of the refused
     /// <paramref name="member"/> when it is a whole map entry, or null.</summary>

@@ -2606,10 +2606,12 @@ internal sealed class ModuleAnalysis
     /// does not declare (<c>Nope</c>), or null where each member types. The
     /// owner is bound as <see cref="BindPatternQualifier"/> binds one, the
     /// longest owner prefix first, so a module qualifier spelled like a local
-    /// union reads the module's type ("Qualified names"). An intrinsic such
-    /// as <c>Text</c> types as a value reads it, and one that does not type
-    /// there (<c>Color.Red.Length</c>) leaves the member unjudged. Null where
-    /// the spelling names a case itself or reads no case.
+    /// union reads the module's type ("Qualified names"). The case's value is
+    /// its owner's base, so an alias's case carries the base's members and
+    /// no <c>Value</c>. An intrinsic such as <c>Text</c> types as a value reads
+    /// it, and one that does not type there (<c>Color.Red.Length</c>) is the
+    /// untyped index, after which no member is judged. Null where the
+    /// spelling names a case itself or reads no case.
     /// </summary>
     internal CaseMemberRead? CaseMemberReadOf(IReadOnlyList<string> parts)
     {
@@ -2619,24 +2621,33 @@ internal sealed class ModuleAnalysis
             if (BindQualifier(prefix, TypeRef.Simple(parts[index - 1])) is not { } owner
                 || VariantDomainOf(owner, VariantInjectionScope())?.Declares(parts[index]) != true)
                 continue;
-            if (index + 1 == parts.Count)
-                return null;
-            BoundType? read = owner;
-            for (var member = index + 1; member < parts.Count; member++)
-            {
-                var intrinsic = IntrinsicMemberCalls.IsReserved(parts[member]);
-                read = MemberTypeOf(read, parts[member])
-                    ?? (intrinsic
-                        ? Binding.ExpressionTypes.Synthesize(
-                            new QualifiedIdentifierExpr([.. parts.Take(member + 1)], new SourceLocation(0, 0)),
-                            new Dictionary<string, string>(), new Dictionary<string, TypeRef>(), null, this)
-                        : null);
-                if (read is null)
-                    return new CaseMemberRead(index, intrinsic ? null : member);
-            }
-            return new CaseMemberRead(index, null);
+            return index + 1 == parts.Count ? null : CaseMembersOf(parts, index, owner);
         }
         return null;
+    }
+
+    /// <summary>
+    /// The members after the case at <paramref name="caseIndex"/>, whose
+    /// owner is <paramref name="owner"/>, read over the case's value as
+    /// <see cref="CaseMemberReadOf"/> reads them: from a case the caller has
+    /// already bound, such as the one the binder reads in a value's path.
+    /// </summary>
+    internal CaseMemberRead CaseMembersOf(IReadOnlyList<string> parts, int caseIndex, BoundType owner)
+    {
+        BoundType? read = ResolveBaseType(owner)?.Base ?? owner;
+        for (var member = caseIndex + 1; member < parts.Count; member++)
+        {
+            var intrinsic = IntrinsicMemberCalls.IsReserved(parts[member]);
+            read = MemberTypeOf(read, parts[member])
+                ?? (intrinsic
+                    ? Binding.ExpressionTypes.Read(
+                        new QualifiedIdentifierExpr([.. parts.Take(member + 1)], new SourceLocation(0, 0)),
+                        new Dictionary<string, string>(), new Dictionary<string, TypeRef>(), null, this)
+                    : null);
+            if (read is null)
+                return intrinsic ? new CaseMemberRead(caseIndex, null, member) : new CaseMemberRead(caseIndex, member, null);
+        }
+        return new CaseMemberRead(caseIndex, null, null);
     }
 
     /// <summary>The domain of the owner segment before the holder at
@@ -3944,5 +3955,6 @@ internal readonly record struct EnumHolder(VariantDomain Enum, int Holder, bool 
 
 /// <summary>A dotted spelling that reads a member off a case
 /// (<see cref="ModuleAnalysis.CaseMemberReadOf"/>): the index of the case
-/// segment, and of the first member its value lacks, if one does.</summary>
-internal readonly record struct CaseMemberRead(int Case, int? Lacks);
+/// segment, of the first member its value lacks, if one does, and of an
+/// intrinsic that does not type on the value before it, if one does not.</summary>
+internal readonly record struct CaseMemberRead(int Case, int? Lacks, int? Untyped);

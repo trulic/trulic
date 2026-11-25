@@ -1606,6 +1606,12 @@ internal static class GateProvenanceAudit
                 + "are their product less the one sub-cube the class names, and the class says so "
                 + "beside the grid. Nothing enumerates the qualifiers an import binds or the "
                 + "positions that spell a case"),
+            ["CaseOwnerPathGridTests"] = new(
+                StatedUnowned, "TheGrid_HasEveryCellLessTheOmittedSubCubes",
+                "the owner, supply, shape and position axes are hand-kept and the cells are their "
+                + "product less the five sub-cubes the class names, and the class says so beside the "
+                + "grid. Nothing enumerates the positions that spell a case or the owners a case may "
+                + "be written through"),
             ["VariantsHolderGridTests"] = new(
                 StatedUnowned, "TheGrid_HasEveryCellLessTheEnumPayloadOnes",
                 "the owner, spelling and position axes are hand-kept and the cells are their "

@@ -24,21 +24,25 @@ namespace Trulic.Compiler.Tests.E2E;
 /// a selective import), the SHAPE of the path (the legal case, a middle segment
 /// that names nothing, a segment after the case, two middle segments, a
 /// positional payload under a middle segment, an intrinsic that does not type
-/// after the case, a member after an intrinsic, and an intrinsic that types),
-/// and the POSITION (a <c>return</c>, an argument, an annotated
+/// after the case, a member after an intrinsic, an intrinsic that types, a
+/// positional payload after a member nothing declares, and a chain of two
+/// members whose first is <c>Value</c>, a member nothing declares or an
+/// intrinsic that does not type), and the POSITION (a <c>return</c>, an argument, an annotated
 /// <c>let</c>, a <c>verify</c> row's input, a <c>match</c> arm, an arm nested
 /// in <c>Some(…)</c>, a <c>table</c> row, a <c>verify</c> row's <c>is</c>
 /// side, and an arm of the handling form).
 /// </para>
 /// <para>
-/// Four sub-cubes are omitted. An enum member carries no payload, so the
+/// Five sub-cubes are omitted. An enum member carries no payload, so the
 /// enum owners omit the payload shape. Only an error owner is a rejection,
 /// so only it takes the handling arm. A position that writes the owner's type
 /// (<c>return</c>, <c>let</c>, a row's input and an <c>is</c> side) needs the
 /// type visible bare, so the supplies that leave it out omit them. An
 /// intrinsic read off a case is a value of another type than the owner's
-/// slot, so the intrinsic shapes take only the four arm positions;
-/// <see cref="AnEnumCaseText_RunsAsAValue"/> runs <c>.Text</c> as a value.
+/// slot, so the intrinsic shapes and the payload after a member take only the
+/// four arm positions; <see cref="ACaseText_RunsAsAValue"/> runs <c>.Text</c>
+/// as a value. A chain is a value the arm rules judge as the intrinsic shapes
+/// show, so the chained shapes take only the value positions.
 /// </para>
 /// <para>
 /// The axes are hand-kept. Nothing enumerates the positions that spell a case
@@ -208,7 +212,10 @@ public class CaseOwnerPathGridTests
 
     internal static readonly string[] Supplies = ["local", "module", "moduleHidden", "moduleNamesake", "selective"];
     internal static readonly string[] Shapes =
-        ["legal", "middle", "after", "extra", "middlePayload", "intrinsicAfter", "intrinsicThenNope", "intrinsicValue"];
+    [
+        "legal", "middle", "after", "extra", "middlePayload", "intrinsicAfter", "intrinsicThenNope", "intrinsicValue",
+        "afterPayload", "chainedValue", "chainedNope", "chainedIntrinsic",
+    ];
     internal static readonly string[] ValuePositions = ["return", "argument", "let", "row"];
     internal static readonly string[] PatternPositions = ["arm", "nestedArm", "tableRow", "verifyRow", "handlingArm"];
 
@@ -219,6 +226,11 @@ public class CaseOwnerPathGridTests
     /// value in any position, which only a pattern position judges as a
     /// case.</summary>
     private static readonly string[] IntrinsicShapes = ["intrinsicAfter", "intrinsicThenNope", "intrinsicValue"];
+
+    /// <summary>The shapes that read a member off the case and then another,
+    /// as a value: <c>Value</c> or a member nothing declares before
+    /// <c>.Text</c>, and an intrinsic that does not type before it.</summary>
+    private static readonly string[] ChainedShapes = ["chainedValue", "chainedNope", "chainedIntrinsic"];
 
     /// <summary>The supplies whose import list leaves the owner's type out.</summary>
     private static readonly string[] HiddenSupplies = ["moduleHidden", "moduleNamesake"];
@@ -234,19 +246,20 @@ public class CaseOwnerPathGridTests
         where !(shape == "middlePayload" && IsEnum(owner))
               && (position != "handlingArm" || IsError(owner))
               && !(HiddenSupplies.Contains(supply) && TypedPositions.Contains(position))
-              && (!IntrinsicShapes.Contains(shape) || ArmPositions.Contains(position))
+              && (!IntrinsicShapes.Contains(shape) && shape != "afterPayload" || ArmPositions.Contains(position))
+              && (!ChainedShapes.Contains(shape) || !ArmPositions.Contains(position))
         select new object[] { owner, supply, shape, position };
 
     /// <summary>
-    /// 8 owners, 5 supplies, 8 shapes and 9 positions make 2,880 cells. The
-    /// omitted sub-cubes remove 240 handling arms off the six owners that are
-    /// no error, then 80 payload cells off the two enums, then 496 typed
-    /// positions under the two hidden supplies, then 408 intrinsic shapes
-    /// outside an arm, which leaves 1,656.
+    /// 8 owners, 5 supplies, 12 shapes and 9 positions make 4,320 cells. The
+    /// omitted sub-cubes remove 360 handling arms off the six owners that are
+    /// no error, then 80 payload cells off the two enums, then 752 typed
+    /// positions under the two hidden supplies, then 544 arm shapes outside an
+    /// arm, then 390 chained shapes in an arm, which leaves 2,194.
     /// </summary>
     [Fact]
     public void TheGrid_HasEveryCellLessTheOmittedSubCubes() =>
-        Assert.Equal(1656, Cells().Count());
+        Assert.Equal(2194, Cells().Count());
 
     /// <summary>
     /// The legal case runs every row. A middle segment that names nothing is
@@ -291,8 +304,12 @@ public class CaseOwnerPathGridTests
         };
         switch (shape)
         {
-            case "after" or "intrinsicThenNope":
-                return Lacks(path.Split('.').Length - 1);
+            case "after" or "intrinsicThenNope" or "afterPayload":
+                return Lacks(path.Split('(')[0].Split('.').Length - 1);
+            case "chainedValue" or "chainedNope":
+                return Lacks(path.Split('.').Length - 2);
+            case "chainedIntrinsic":
+                return $"refused TRULIC2157@{line + 1}:{column}: the type of `{path[..path.LastIndexOf('.')]}` cannot be inferred here ()";
             case "middlePayload":
                 // A called head is the call rule's; a pattern head is no call.
                 var head = path[..path.IndexOf('(', StringComparison.Ordinal)];
@@ -335,6 +352,10 @@ public class CaseOwnerPathGridTests
             "intrinsicAfter" => $"{o}.Empty.Length",
             "intrinsicThenNope" => $"{o}.Empty.Text.Nope",
             "intrinsicValue" => $"{o}.Empty.Text",
+            "afterPayload" => $"{o}.Empty.Nope(v)",
+            "chainedValue" => $"{o}.Empty.Value.Text",
+            "chainedNope" => $"{o}.Empty.Nope.Text",
+            "chainedIntrinsic" => $"{o}.Empty.Length.Text",
             _ => pattern ? $"{o}.Nope.Full(v)" : $"{o}.Nope.Full(\"x\")",
         };
         var make = position == "handlingArm" ? "Risky" : "Make" + name;
@@ -426,22 +447,40 @@ public class CaseOwnerPathGridTests
         """;
 
     public static IEnumerable<object[]> TextCells() =>
-        from owner in new[] { "enum", "enumAlias" }
+        from owner in new[] { "enum", "enumAlias", "union", "unionAlias", "genericExplicit", "genericAlias", "genericOpen" }
         from supply in new[] { "local", "module", "moduleHidden", "selective" }
         from position in new[] { "return", "argument", "let" }
+        // A module-qualified owner written with type arguments
+        // (`L.Box<String>.Empty`) names nothing as a case value either.
+        where !(owner == "genericExplicit" && supply is "module" or "moduleHidden")
         select new object[] { owner, supply, position };
 
     /// <summary>
-    /// The text of an enum's case reads the same through every spelling of
-    /// its owner: <c>L.LColor.Empty.Text</c>, <c>LColor.Empty.Text</c> under a
-    /// selective import, and a local alias's, as <c>Color.Empty.Text</c> does.
-    /// Through an alias, each failed in the host (CS0117) at 689b3285e.
+    /// The text of a case reads the same through every spelling of its owner:
+    /// <c>L.LColor.Empty.Text</c>, <c>LColor.Empty.Text</c> under a selective
+    /// import, and a local alias's, as <c>Color.Empty.Text</c> does. Through an
+    /// enum's alias, each failed in the host (CS0117) at 689b3285e. A generic
+    /// union's case reads as its instance: <c>Box&lt;String&gt;.Empty.Text</c>
+    /// and an alias of the instance run, and <c>Box.Empty.Text</c>, which
+    /// names no instance and which nothing pins, is refused as the case alone
+    /// is (§3.15); it failed in the host (CS0305) before.
     /// </summary>
     [Theory, MemberData(nameof(TextCells))]
-    public void AnEnumCaseText_RunsAsAValue(string owner, string supply, string position)
+    public void ACaseText_RunsAsAValue(string owner, string supply, string position)
     {
-        var (sources, _) = Program(owner, supply, "legal", "arm");
-        var path = (supply is "local" or "selective" ? "" : "L.") + (owner == "enumAlias" ? "LColor" : "Color") + ".Empty.Text";
+        var (sources, _) = Program(owner.StartsWith("generic", StringComparison.Ordinal) ? "generic" : owner, supply, "legal", "arm");
+        var type = owner switch
+        {
+            "enum" => "Color",
+            "enumAlias" => "LColor",
+            "union" => "Status",
+            "unionAlias" => "LStatus",
+            "genericExplicit" => "Box<String>",
+            "genericAlias" => "LBox",
+            _ => "Box",
+        };
+        var qualifier = supply is "local" or "selective" ? "" : "L.";
+        var path = qualifier + type + ".Empty.Text";
         var body = position switch
         {
             "return" => $"return {path};",
@@ -469,7 +508,16 @@ public class CaseOwnerPathGridTests
             """;
         var app = sources[^1];
         app = app[..app.IndexOf("/// The host.", StringComparison.Ordinal)] + host + "\n";
-        Assert.Equal($"run {Rows + 1}", Outcome([.. sources[..^1], app]));
+        var expected = $"run {Rows + 1}";
+        if (owner == "genericOpen")
+        {
+            var lines = app.Split('\n');
+            var line = Array.FindIndex(lines, l => l.Contains(path, StringComparison.Ordinal));
+            var column = lines[line].IndexOf(path, StringComparison.Ordinal) + 1;
+            expected = $"refused TRULIC2157@{line + 1}:{column}: cannot infer `T` of `Box` for `{qualifier}Box.Empty`: nothing here "
+                + "pins it. Write `Box<…>.Empty`, or use the value where a slot states its type ()";
+        }
+        Assert.Equal(expected, Outcome([.. sources[..^1], app]));
     }
 
     /// <summary>

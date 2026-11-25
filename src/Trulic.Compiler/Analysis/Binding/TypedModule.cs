@@ -116,6 +116,7 @@ internal sealed class TypedModule
     private readonly Dictionary<SiteKey, BoundType?> _lambdaParametersAt = new();
     private readonly Dictionary<(SourceLocation At, int Parts), BoundType> _pathPrefixes = new();
     private readonly Dictionary<SourceLocation, (int Parts, Symbol.Variant Case)> _pathPrefixCases = new();
+    private readonly Dictionary<SourceLocation, int> _caseMemberLacks = new();
     private readonly Dictionary<AstNode, BoundType> _receivers = new(ByReference.Instance);
     private readonly Dictionary<SiteKey, BoundType> _receiversAt = new();
     private readonly List<(Diagnostic Diagnostic, AstNode Root, IReadOnlyList<AstNode> Causes)> _holes = [];
@@ -724,6 +725,15 @@ internal sealed class TypedModule
 
     internal void RecordPathPrefixCase(SourceLocation at, int parts, Symbol.Variant variant) =>
         _pathPrefixCases[at] = (parts, variant);
+
+    /// <summary>The segment of the value path that starts at
+    /// <paramref name="at"/> that the case it reads does not carry, where the
+    /// binder refused the path for it; null where it did not.</summary>
+    internal int? CaseMemberLackOf(SourceLocation at) =>
+        _caseMemberLacks.TryGetValue(at, out var member) ? member : null;
+
+    internal void RecordCaseMemberLack(SourceLocation at, int member) =>
+        _caseMemberLacks[at] = member;
 
     internal void RecordLambdaParameter(LambdaExpr lambda, BoundType? type)
     {

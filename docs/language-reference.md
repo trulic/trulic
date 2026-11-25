@@ -191,12 +191,18 @@ form"). A decision on whether the two should follow one rule is prepared.
 
 The segments after the head are a type, a variant, or a member, each resolved by
 its own rules; a head that resolves to nothing at all is `TRULIC2002`. A
-segment after a declared type that is none of its cases, nested types,
-functions or examples names nothing: `Color.Nope.Red` is `TRULIC2157`
+segment after a type with cases (a union, an enum or an error, or an alias of
+one) that is none of its cases, nested types, functions or examples names
+nothing: `Color.Nope.Red` is `TRULIC2157`
 (§3.15.2), in a value and in a pattern alike. A segment after a case reads a
 member of the case's value, and one the value does not declare is `TRULIC2123`
 at that segment, in a pattern too: `Color.Red.Nope =>` and
-`Color.Red.Text.Nope =>`. A pattern whose path reads a member off a case,
+`Color.Red.Text.Nope =>`. A later member hides none: `LColor.Red.Value.Text`,
+over `type LColor: Color`, is `TRULIC2123` at `Value`, since an alias's case
+is a value of the base, which carries no `Value`. The case of a generic union
+read this way names its instance as the case does alone: `Box<String>.Empty.Text`
+runs, and `Box.Empty.Text`, where nothing pins `T`, is `TRULIC2157`, as
+`Box.Empty` is (§3.15). A pattern whose path reads a member off a case,
 such as `Color.Red.Text`, is a value and not a case, and is `TRULIC2131`
 (§4.7.6) (`CaseOwnerPathGridTests`). A member
 segment reads the same at any position and from any root: `Subject.Sample.Items.Head`
