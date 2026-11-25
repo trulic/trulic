@@ -739,6 +739,10 @@ internal static class GateProvenanceAudit
                 + "ConversionLattice.IsNumeric; the spelling, position, slot and other element axes are "
                 + "hand-kept, and the class states that a member the language adds is not crossed "
                 + "until an axis names it"),
+            ["StoredContainerScalarGridTests"] = new(
+                StatedUnowned, "TheGrid_CrossesEveryAxis",
+                "the container, scalar pair, position and alias axes are hand-kept, and the class "
+                + "states that a member the language adds is not crossed until an axis names it"),
             ["AliasEqualityGridTests"] = new(
                 StatedUnowned, "TheGrid_CrossesEveryAxis",
                 "the base, position, operator and side axes are hand-kept, and the class states "

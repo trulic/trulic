@@ -932,17 +932,26 @@ public static partial class ExpressionEmitter
         {
             return null;
         }
+        string? widened = null;
         if (SourceTypeOf(value) is { } source
             && Analysis.Binding.ConversionLattice.HasNumericComparisonValue(source, _typeAnalysis)
-            && Analysis.Binding.ConversionLattice.ComparisonJoin(source, resolved.Base, _typeAnalysis) is { } common
-            && !Analysis.Binding.ConversionLattice.StoredLands(common, resolved.Base, _typeAnalysis))
+            && Analysis.Binding.ConversionLattice.ComparisonJoin(source, resolved.Base, _typeAnalysis) is { } common)
         {
-            return null;
+            if (!Analysis.Binding.ConversionLattice.StoredLands(common, resolved.Base, _typeAnalysis))
+                return null;
+            // A stored container of a narrower number joins at the alias's
+            // base and is compared there, so its elements widen as they do at
+            // a comparison with no alias (EmitComparisonValue).
+            if (!IsListBuilder(value)
+                && Analysis.Binding.ExpressionTypes.IsStoredContainer(source, _typeAnalysis)
+                && !Analysis.Binding.ConversionLattice.StoredLands(source, resolved.Base, _typeAnalysis))
+                widened = EmitComparisonValue(value, source, resolved.Base);
         }
         return (
             IsListBuilder(value) && EmitListAtSlot(value, resolved.Base) is { } list
                 ? list
-                : EmitAliasedContainer(value, resolved.Base)
+                : widened
+                    ?? EmitAliasedContainer(value, resolved.Base)
                     ?? EmitCoercedCore(value, resolved.Base.Type, typeUntypedNone: true),
             CommonEmitter.ResolveType(resolved.Base),
             CommonEmitter.SpellBoundType(bound, BoundTypeNamespace));
