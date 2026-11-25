@@ -458,7 +458,10 @@ public static class UndefinedReferenceAnalyzer
                     }
                     var slot = analysis.Typed.PatternSlotOf(path) ?? (ReferenceEquals(path, head) ? subject : null);
                     RefuseEnumHolder(path, slot, inPattern: true, analysis, context, reported);
-                    RefuseMemberACaseLacks(path, analysis, context, reported);
+                    // A call that heads a `table` cell is the member rule's
+                    // (MemberSurfaceAnalyzer, TRULIC2123), which reads it.
+                    if (!(site.Node is TableExpr && ReferenceEquals(path, head) && Binding.ExpressionTypes.CaseOf(pattern) is CallExpr))
+                        RefuseMemberACaseLacks(path, analysis, context, reported);
                 }
             }
         }
@@ -473,13 +476,16 @@ public static class UndefinedReferenceAnalyzer
     }
 
     /// <summary>TRULIC2123 for a pattern that reads a member off a case,
-    /// which the case does not carry (<c>Color.Red.Nope =&gt;</c>), at that
-    /// member, as the value <c>Color.Red.Nope</c> is
-    /// (<see cref="ModuleAnalysis.MemberACaseLacks"/>).</summary>
+    /// which the case's value does not carry (<c>Color.Red.Nope =&gt;</c>,
+    /// <c>Color.Red.Text.Nope =&gt;</c>), at that member, as the value is
+    /// (<see cref="ModuleAnalysis.CaseMemberReadOf"/>). A path the binder
+    /// reads as a case is one.</summary>
     private static void RefuseMemberACaseLacks(
         QualifiedIdentifierExpr path, ModuleAnalysis analysis, Context context, HashSet<SourceLocation> reported)
     {
-        if (analysis.MemberACaseLacks(path.Parts) is not { } member || !reported.Add(path.Location))
+        if (analysis.Typed.SymbolOf(path) is Binding.Symbol.Variant
+            || analysis.CaseMemberReadOf(path.Parts) is not { Lacks: { } member }
+            || !reported.Add(path.Location))
             return;
         context.Diagnostics.Add(new Diagnostic(
             DiagnosticCodes.UndeclaredMember,

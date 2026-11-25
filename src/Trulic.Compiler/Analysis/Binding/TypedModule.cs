@@ -115,6 +115,7 @@ internal sealed class TypedModule
     private readonly Dictionary<(LambdaExpr Lambda, int Index), BoundType?> _lambdaParameters = new(LambdaKey.Instance);
     private readonly Dictionary<SiteKey, BoundType?> _lambdaParametersAt = new();
     private readonly Dictionary<(SourceLocation At, int Parts), BoundType> _pathPrefixes = new();
+    private readonly Dictionary<SourceLocation, (int Parts, Symbol.Variant Case)> _pathPrefixCases = new();
     private readonly Dictionary<AstNode, BoundType> _receivers = new(ByReference.Instance);
     private readonly Dictionary<SiteKey, BoundType> _receiversAt = new();
     private readonly List<(Diagnostic Diagnostic, AstNode Root, IReadOnlyList<AstNode> Causes)> _holes = [];
@@ -713,6 +714,16 @@ internal sealed class TypedModule
 
     internal void RecordPathPrefix(SourceLocation at, int parts, BoundType type) =>
         _pathPrefixes[(at, parts)] = type;
+
+    /// <summary>The case the first segments of the member path that starts
+    /// at <paramref name="at"/> name, and how many segments name it:
+    /// <c>L.LColor.Red</c> in <c>L.LColor.Red.Text</c>. Null where no prefix
+    /// of the path names a case.</summary>
+    internal (int Parts, Symbol.Variant Case)? PathPrefixCaseOf(SourceLocation at) =>
+        _pathPrefixCases.TryGetValue(at, out var prefix) ? prefix : null;
+
+    internal void RecordPathPrefixCase(SourceLocation at, int parts, Symbol.Variant variant) =>
+        _pathPrefixCases[at] = (parts, variant);
 
     internal void RecordLambdaParameter(LambdaExpr lambda, BoundType? type)
     {

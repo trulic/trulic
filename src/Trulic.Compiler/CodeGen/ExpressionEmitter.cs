@@ -3456,6 +3456,15 @@ public static partial class ExpressionEmitter
             start = stripped + 1;
             typeHeaded = !valueHeaded;
         }
+        // A case whose owner as written names no visible union or enum here
+        // (`L.LColor.Red.Text`) is the receiver of the members after it.
+        if (_typeAnalysis?.Typed.PathPrefixCaseOf(qid.Location) is { } prefixCase && prefixCase.Parts < count
+            && HiddenOwnerVariantTarget(qid, prefixCase.Parts, prefixCase.Case) is { } spelledCase)
+        {
+            path = spelledCase;
+            start = prefixCase.Parts;
+            typeHeaded = false;
+        }
         // Every segment after the head is a member access, whatever the root
         // (#823, #809), and each one is lowered in turn: a time component
         // (`local.Date.DayOfWeek`, #795, ADR-0029) and a byte string's member
@@ -3593,20 +3602,31 @@ public static partial class ExpressionEmitter
     /// spelled by its declaring module (at its instance for a generic one).
     /// Null for every other target, which <see cref="Emit"/> spells as written.
     /// </summary>
-    private static string? HiddenOwnerVariantTarget(AstNode target)
+    private static string? HiddenOwnerVariantTarget(AstNode target, int? count = null, Analysis.Binding.Symbol.Variant? prefixCase = null)
     {
-        if (target is not QualifiedIdentifierExpr { Parts.Count: >= 2 } qualified
-            || _typeAnalysis is not { } analysis
-            || analysis.Typed.SymbolOf(qualified) is not Analysis.Binding.Symbol.Variant variant
+        if (target is not QualifiedIdentifierExpr { Parts.Count: >= 2 } qualified || _typeAnalysis is not { } analysis)
+            return null;
+        // With a count, the first segments name the receiver of the members
+        // after them (`L.LColor.Red` of `L.LColor.Red.Text`), the case its
+        // path's prefix names; so does a receiver the rewrite split off.
+        var parts = count is { } prefix ? qualified.Parts.Take(prefix).ToList() : qualified.Parts;
+        var variant = count is null
+            ? analysis.Typed.SymbolOf(qualified) as Analysis.Binding.Symbol.Variant
+              ?? (analysis.Typed.PathPrefixCaseOf(qualified.Location) is { } split && split.Parts == qualified.Parts.Count
+                  ? split.Case
+                  : null)
+            : prefixCase;
+        if (parts.Count < 2
+            || variant is null
             || analysis.ResolveBaseType(variant.Owner)?.Base is not { } owner
             || analysis.DeclarationOf(owner) is null
             || analysis.VariantDomainOf(owner, analysis.VariantInjectionScope()) is not { DeclaringModule: { } module } domain
             || _variantOwnerCSharpNames is null
             // A written `Variants` holder names the host's nested pattern
             // type, never a value, so it is always spelled by the owner.
-            || qualified.Parts[^2] != "Variants"
+            || parts[^2] != "Variants"
                && _variantOwnerCSharpNames.TryGetValue(
-                   Analysis.Binding.ExpressionTypes.QualifiedOwner(qualified.Parts, analysis) ?? qualified.Parts[0], out var visible)
+                   Analysis.Binding.ExpressionTypes.QualifiedOwner(parts, analysis) ?? parts[0], out var visible)
                && string.Equals(visible, CommonEmitter.ResolveEmissionTypeName(module, domain.Name), StringComparison.Ordinal))
             return null;
         var spelled = owner.TypeArguments.Count > 0

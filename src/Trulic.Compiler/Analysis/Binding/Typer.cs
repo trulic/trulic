@@ -3134,12 +3134,19 @@ internal sealed partial class Typer
             for (var count = path.Parts.Count - 1; count >= 2; count--)
             {
                 var prefix = new QualifiedIdentifierExpr([.. path.Parts.Take(count)], path.Location);
-                if (typer.ResolvePath(prefix.Parts, env, _current) is Symbol.Member member)
+                switch (typer.ResolvePath(prefix.Parts, env, _current))
                 {
-                    if (count == 2 && member.Owner is { } headType)
-                        _typed.RecordPathPrefix(path.Location, 1, headType);
-                    if (SymbolType(member, prefix) is { } type)
-                        _typed.RecordPathPrefix(path.Location, count, type);
+                    case Symbol.Member member:
+                        if (count == 2 && member.Owner is { } headType)
+                            _typed.RecordPathPrefix(path.Location, 1, headType);
+                        if (SymbolType(member, prefix) is { } type)
+                            _typed.RecordPathPrefix(path.Location, count, type);
+                        break;
+                    // The receiver of the members after it, which the emitter
+                    // spells by its owner's declaring module.
+                    case Symbol.Variant variant:
+                        _typed.RecordPathPrefixCase(path.Location, count, variant);
+                        break;
                 }
             }
         }
@@ -5584,8 +5591,8 @@ internal sealed partial class Typer
             return new Symbol.BuiltIn(string.Join(".", parts));
         if (Capabilities.Resolve(string.Join(".", parts)) is { } capability)
             return new Symbol.Capability(capability);
-        // A segment after a type is one of its cases, a type or a function a
-        // branch above reads; a type carries no member, so any other names
+        // A segment after a declared type is one of its cases, nested types,
+        // functions or examples, which a branch above reads; any other names
         // nothing (`Color.Nope.Red`), as a value and as a pattern.
         if (parts.Count >= 2 && _analysis.ConstructType(TypeRef.Simple(prefix)) is null
             && ResolvePath([.. parts.Take(parts.Count - 1)], env, site) is not null)

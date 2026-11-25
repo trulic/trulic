@@ -2600,30 +2600,41 @@ internal sealed class ModuleAnalysis
     }
 
     /// <summary>
-    /// Where a dotted spelling reads a member off a case its owner declares:
-    /// the index of the first segment after <c>Owner.Case</c> that the value
-    /// read so far does not declare (<c>Nope</c> in <c>Color.Red.Nope</c> or
-    /// <c>L.Status.Empty.Nope</c>), the owner bound as
-    /// <see cref="BindPatternQualifier"/> binds one. Null where no segment
-    /// follows a case, where each is declared, or where an intrinsic name
-    /// such as <c>Text</c> is read, which the member rules judge.
+    /// Where a dotted spelling reads a member off a case its owner declares
+    /// (<c>Color.Red.Text</c>, <c>L.Status.Empty.Nope</c>): the index of the
+    /// case segment, and the index of the first member the value read so far
+    /// does not declare (<c>Nope</c>), or null where each member types. The
+    /// owner is bound as <see cref="BindPatternQualifier"/> binds one, the
+    /// longest owner prefix first, so a module qualifier spelled like a local
+    /// union reads the module's type ("Qualified names"). An intrinsic such
+    /// as <c>Text</c> types as a value reads it, and one that does not type
+    /// there (<c>Color.Red.Length</c>) leaves the member unjudged. Null where
+    /// the spelling names a case itself or reads no case.
     /// </summary>
-    internal int? MemberACaseLacks(IReadOnlyList<string> parts)
+    internal CaseMemberRead? CaseMemberReadOf(IReadOnlyList<string> parts)
     {
-        for (var index = 1; index + 1 < parts.Count; index++)
+        for (var index = parts.Count - 1; index >= 1; index--)
         {
             var prefix = index > 1 ? string.Join(".", parts.Take(index - 1)) : null;
             if (BindQualifier(prefix, TypeRef.Simple(parts[index - 1])) is not { } owner
                 || VariantDomainOf(owner, VariantInjectionScope())?.Declares(parts[index]) != true)
                 continue;
+            if (index + 1 == parts.Count)
+                return null;
             BoundType? read = owner;
             for (var member = index + 1; member < parts.Count; member++)
             {
-                if (IntrinsicMemberCalls.IsReserved(parts[member])) return null;
-                read = MemberTypeOf(read, parts[member]);
-                if (read is null) return member;
+                var intrinsic = IntrinsicMemberCalls.IsReserved(parts[member]);
+                read = MemberTypeOf(read, parts[member])
+                    ?? (intrinsic
+                        ? Binding.ExpressionTypes.Synthesize(
+                            new QualifiedIdentifierExpr([.. parts.Take(member + 1)], new SourceLocation(0, 0)),
+                            new Dictionary<string, string>(), new Dictionary<string, TypeRef>(), null, this)
+                        : null);
+                if (read is null)
+                    return new CaseMemberRead(index, intrinsic ? null : member);
             }
-            return null;
+            return new CaseMemberRead(index, null);
         }
         return null;
     }
@@ -3930,3 +3941,8 @@ internal sealed class ModuleAnalysis
 /// of the <c>Variants</c> segment, and whether the enum declares a member
 /// named <c>Variants</c>, so that the segment is that member, a value.</summary>
 internal readonly record struct EnumHolder(VariantDomain Enum, int Holder, bool MemberNamedVariants);
+
+/// <summary>A dotted spelling that reads a member off a case
+/// (<see cref="ModuleAnalysis.CaseMemberReadOf"/>): the index of the case
+/// segment, and of the first member its value lacks, if one does.</summary>
+internal readonly record struct CaseMemberRead(int Case, int? Lacks);
