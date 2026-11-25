@@ -254,7 +254,7 @@ dotnet run --project src/Trulic.Cli -c Release --no-build -- compile
 
 Trulic is built with AI coding agents under human direction and review, including adversarial review rounds run by other agents. Nothing merges on the strength of who wrote it. Every change passes the same gates in CI:
 
-- Unit, end-to-end, language server, and CLI test suites. Every step reads the exit code, so an aborted test host cannot read as a pass, and a host that dies on a native fault also leaves a crash dump.
+- Unit, end-to-end, language server, and CLI test suites. Every step reads the exit code, so an aborted test host cannot read as a pass.
 - Every example, standard library module, and documentation snippet is parsed, analysed, emitted to C#, and compiled by Roslyn.
 - A corpus of captured defect repros (`src/Trulic.Compiler.Tests.E2E/probes/`) whose classification must hold in both directions: a fixed defect fails the gate until its entry is updated, and a regression fails it again.
 - Mutation analysis of the toolchain's own `.trulic` modules, as a step of `trulic compile`.

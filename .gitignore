@@ -100,9 +100,5 @@ StrykerOutput/
 # Transient Claude Code agent worktrees — full working copies, never committed.
 .claude/worktrees/
 
-# Crash dumps written by createdump when DOTNET_DbgEnableMiniDump is set
-# (#524). CI uploads them as artifacts; they never belong in the tree.
-dumps/
-*.dmp
 # Trulic advisory caller context cache - never committed.
 **/.trulic/caller-context.json

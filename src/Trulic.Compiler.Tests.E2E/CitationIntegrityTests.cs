@@ -1326,7 +1326,16 @@ public class CitationIntegrityTests
     private static bool InScope(string path) =>
         Path.GetExtension(path) == ".md"
             ? ScopeOf(path) == MarkdownScope.Authored
-            : !IsDerivedOrVendored(path) && !IsDatedRecord(path);
+            : !IsDerivedOrVendored(path) && !IsDatedRecord(path) && !IsCapturedRunData(path);
+
+    /// <summary>
+    /// A ledger, TRX or hash list that a run captured under <c>artifacts/</c>. It
+    /// names the tests of the tree it measured, so it is a dated record. The
+    /// Markdown reports beside it stay in their own scope.
+    /// </summary>
+    private static bool IsCapturedRunData(string path) =>
+        Path.GetRelativePath(GoldenFile.RepoRoot(), path).Replace('\\', '/')
+            .StartsWith("artifacts/", StringComparison.Ordinal);
 
     /// <summary>
     /// Build output, an installed package, machine-rendered docs. Not ours to
