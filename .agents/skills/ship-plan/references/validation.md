@@ -42,7 +42,10 @@ citation, prose, or generated-document checks; they do not automatically require
 every runtime suite. Reuse unaffected local evidence when its assumptions hold.
 Repository-required final gates remain mandatory, including any explicitly
 required full local suite. Required CI must satisfy the actual current head and
-base under branch policy; earlier local results cannot replace it.
+base under branch policy; earlier local results cannot replace it. The one
+exception is a recorded answer to merge on local evidence under
+[When GitHub Actions is blocked](../SKILL.md#when-github-actions-is-blocked):
+then the full local gate on the exact current head stands in for it.
 
 Reviewers inspect this evidence before repeating tests. Run additional checks
 only for a concrete gap, invalidated assumption, or reproduction. A compact
@@ -87,7 +90,8 @@ cannot run on this machine and a decision under the checkpoint mode explicitly
 authorizes those gaps. Record that authorization in `state.md` and name each
 gap in the PR body. An authorized gap remains unrun locally; it is not a pass.
 A failed runnable job blocks advancement. Required CI must pass on the current
-head before merge, including jobs that could not run locally.
+head before merge, including jobs that could not run locally, except under a
+recorded answer to merge on local evidence.
 
 When the gate fails, fix the cause and rerun the failed test projects in full
 and the checks whose inputs the fix touches. Do not rerun other passing jobs.
@@ -96,7 +100,8 @@ snapshot refreshed from reviewed code, a renamed scratch input, or a corrected
 path, needs no reviewer: the coordinator reads its delta and records it in
 `state.md`. A fix that changes production behavior, a test assertion or an
 expected outcome, or that needed an investigation, goes to the existing
-reviewer as one delta check before the draft. It uses the correction batch.
+reviewer as one delta check before the draft. That check is the PR's next
+round.
 
 The same rule covers a later edit: rerun the test projects and checks it
 affects, not the whole gate, and refresh any authorization for remaining

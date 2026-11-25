@@ -58,7 +58,7 @@ Skip the panel when the fix changes no meaning. A missing case in an interpreter
 
 ## Then file, or fix
 
-`AGENTS.md` sets the policy: fix what you find, file as the last resort. What the adoption adds is that a fix must be **proven on the case that motivated it** — remove the workaround the wave invented, and show the port green without it. A fix nobody removed a workaround for is untested against the thing it was for.
+`AGENTS.md` sets the policy: fix what the change breaks and what the request covers, and file what `main` already has. In a wave, the Trulic gap that blocks the port is the request. What the adoption adds is that a fix must be **proven on the case that motivated it** — remove the workaround the wave invented, and show the port green without it. A fix nobody removed a workaround for is untested against the thing it was for.
 
 When you find a duplicate late, close the newer one *carrying its extras over*: the provenance, any line reference it pins down, any documentation half it names. A duplicate usually knows something the original does not, and closing it plainly throws that away.
 
