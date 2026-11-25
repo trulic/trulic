@@ -998,8 +998,14 @@ message each, so that the plan thread wakes on events and never polls:
 
 The full local gate loads the whole machine, so the plan grants one gate at a
 time. The plan thread answers a gate request when no other gate runs, and
-otherwise queues it. On a gate-ended message, it clears the holder in
-`state.md` and grants the next queued request.
+otherwise queues it. It records the holder and the start time in `state.md`.
+On a gate-ended message, it clears the holder and grants the next queued
+request. A holder can stop before it reports, so on every wake the plan
+thread also reads the holder thread's status, not its history. When the
+holder is idle, failed, or interrupted and sent no gate-ended message, the
+plan frees the gate, grants the next request, and tells the holder to request
+the gate again when it resumes. When only a held gate is left and nothing can
+wake the plan thread, it says so at handoff.
 
 On each message, the plan thread updates its `state.md`, launches each item
 whose prerequisites now hold, and ends its turn. On resumption, it reads each
