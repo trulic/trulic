@@ -5923,9 +5923,11 @@ four kinds:
   value as it would over a subject of the success type. A case takes the
   spellings it takes there: bare, qualified by its union or an alias of it,
   under a module qualifier, through the `Variants` holder, nested in a payload,
-  as a record pattern, or a type case. A case whose name the error union also
-  declares is that kind, bare or qualified. A success type that renames an
-  error holds that error's cases as a value (`HandlingFormSuccessArmGridTests`).
+  as a record pattern, or a type case. Where the error union declares a kind
+  of the same name, the bare name is that kind, and the case qualified by the
+  success type is refused (**`TRULIC2098`**); a decision on whether the
+  qualifier should win is prepared. A success type that renames an error holds
+  that error's cases as a value (`HandlingFormSuccessArmGridTests`).
 - The wildcard `_`, which takes a kind and a success value alike.
 
 ```trulic emit
@@ -5982,7 +5984,8 @@ never binds, so a misspelled kind cannot bind the success value in silence. A
 PascalCase name that is neither a kind of the error union nor a case of the
 success type is **`TRULIC2100`**, or **`TRULIC2098`** when another visible union
 declares it: so `DivideByZro => fallback` is refused, while `c when c > 1 => 0`
-binds. A qualified or payload kind that the union does not declare is
+binds. A case of the success type whose name is also a kind is that kind, so
+written qualified by the success type it is **`TRULIC2098`** as well. A qualified or payload kind that the union does not declare is
 **`TRULIC2100`** too. A `Some` or `None` arm is a case of the success value: over
 an `Option` success type it tests the success value, as `Some(x) => x` does
 above, and over any other success type it is **`TRULIC2100`**.

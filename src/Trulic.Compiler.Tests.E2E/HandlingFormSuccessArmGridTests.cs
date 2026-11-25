@@ -273,6 +273,107 @@ public sealed class HandlingFormSuccessArmGridTests
         Assert.Equal(handling ? "run 8" : "run 6", Outcome(library, app));
     }
 
+    /// <summary>
+    /// A case bound whole (<c>Full f</c>) and matched again keeps its payload's
+    /// declaring module in any <c>match</c>: beside a local namesake of the
+    /// payload type, the payload binder fills a library function's slot and
+    /// a nested <c>match</c> compiles and runs. Over a plain <c>match</c> and
+    /// over the handling form alike, the slot drew a false TRULIC2147 and the
+    /// nested <c>match</c> failed in the host (CS0029).
+    /// </summary>
+    [Theory]
+    [InlineData("plain match", "library function")]
+    [InlineData("plain match", "nested match")]
+    [InlineData("handling form", "library function")]
+    [InlineData("handling form", "nested match")]
+    public void ACaseBoundWholeAndMatchedAgain_KeepsItsPayloadModule(string form, string use)
+    {
+        var handling = form == "handling form";
+        var rejects = handling ? "\n  rejects Fault\n  check s != \"x\" rejects Fault.Bad" : "";
+        var library = $$"""
+            module Gq.Lib
+
+            /// A tone.
+            union Tone {
+              Loud
+              Soft
+            }
+
+            /// A status.
+            union Status {
+              Full(T: Tone)
+              Empty
+            }
+
+            /// A refusal.
+            error Fault {
+              Bad
+            }
+
+            /// Names a tone.
+            pure Name(t: Tone): String
+              verify "names" {
+                (Tone.Loud) == "loud"
+                (Tone.Soft) == "soft"
+              }
+            {
+              return match t {
+                Loud => "loud"
+                Soft => "soft"
+              };
+            }
+
+            /// Builds a status.
+            pure Risky(s: String): Status{{rejects}}
+              verify "builds" {
+                ("l") == Status.Full(Tone.Loud)
+                ("s") == Status.Full(Tone.Soft)
+                ("") == Status.Empty{{(handling ? "\n    (\"x\") rejects Fault.Bad" : "")}}
+              }
+            {
+              if (s == "") {
+                return Status.Empty;
+              }
+              if (s == "l") {
+                return Status.Full(Tone.Loud);
+              }
+              return Status.Full(Tone.Soft);
+            }
+            """;
+        var body = use == "library function"
+            ? "Name(t)"
+            : "match t {\n        Loud => \"loud\"\n        Soft => \"soft\"\n      }";
+        var app = $$"""
+            module Gq.App
+
+            import Gq.Lib as L { Risky, Name, Status }
+
+            /// A local tone.
+            union Tone {
+              Loud
+              Soft
+            }
+
+            /// Answers for each outcome of the call.
+            pure Host(s: String): String
+              verify "answers" {
+                ("l") == "loud"
+                ("s") == "soft"
+                ("") == "empty"{{(handling ? "\n    (\"x\") == \"bad\"" : "")}}
+              }
+            {
+              return match Risky(s) {
+                Full f => match f {
+                  Full(t) => {{body}}
+                  Empty => "?"
+                }{{(handling ? "\n    L.Fault.Bad => \"bad\"" : "")}}
+                _ => "empty"
+              };
+            }
+            """;
+        Assert.Equal(handling ? "run 10" : "run 8", Outcome(library, app));
+    }
+
     private sealed record SuccessType(
         string Written, string Union, string Alias, string Field, bool HasTypeCase, bool InOption = false);
 
