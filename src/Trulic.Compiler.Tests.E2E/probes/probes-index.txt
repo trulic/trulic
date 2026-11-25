@@ -171,6 +171,7 @@
 1496-option-equality-payload-type
 1496-option-inequality-payload-type
 1496-whole-list-option-payload-type
+1508-a-nested-case-in-a-generic-payload
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias

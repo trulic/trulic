@@ -2776,6 +2776,12 @@ internal sealed partial class Typer
             if (node is CallExpr { Target: IdentifierExpr built } && typer._targetCalls.ContainsKey(built)
                 && _typed.SymbolOf(built) is Symbol.Variant state)
                 return _analysis.Relocate(state.Owner, node.Location);
+            // A name an arm's pattern binds holds the type its pattern slot
+            // gave it, read where the case's union declares its payload; the
+            // site's name-keyed scope may spell that type as a namesake here.
+            if (node is IdentifierExpr && _typed.SymbolOf(node) is Symbol.ArmBinder { Binder: var armBinder }
+                && _typed.TypeOf(armBinder) is { } armType)
+                return armType;
             if (_current is { } site
                 && ExpressionTypes.Synthesize(
                     node, site.Scope, site.Types, site.BoundTypes, _analysis, site.Binders) is { } bound)

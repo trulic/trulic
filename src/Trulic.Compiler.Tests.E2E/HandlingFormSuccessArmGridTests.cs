@@ -1,0 +1,815 @@
+using System.Reflection;
+using Microsoft.CodeAnalysis.CSharp;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>
+/// An arm of the handling form may name a case of the success value, which it
+/// tests as it would over a subject of the success type (language reference
+/// §4.2, "The handling form"). Every such arm that analysis accepts compiles
+/// and runs.
+/// <para>
+/// The grid crosses the SPELLING of the success arm (the case bare, qualified
+/// by its union, under the module qualifier, through an alias of the union,
+/// through the <c>Variants</c> holder, a case nested in a case's payload, a
+/// record pattern that binds its field, a type case, and a binding with no
+/// case arm), the SUCCESS type the callee returns (a union, a union with a
+/// type case, a generic union, an alias of a union, an alias of an error,
+/// which is a value there, and an <c>Option</c> of a union, whose arms wrap
+/// each spelling in <c>Some</c>), the ERROR the callee rejects with (declared
+/// in the module of the match, in the library, a local error named like the
+/// module qualifier, and a local error named like the error the success alias
+/// renames), and the ORDER of the arms (the success arm first, after the error
+/// arm, and after the binding, where it is unreachable).
+/// </para>
+/// <para>
+/// Two sub-cubes are omitted: only the union with a type case has a type-case
+/// cell, because a union with one emits as a wrapper whose arms take another
+/// path, and the other success types are kept free of one so that the path of
+/// a union of inline cases is the one they test; a binding has no success arm
+/// to move, so it has the first order only.
+/// </para>
+/// <para>
+/// Every legal cell analyses clean (an arm after the binding is the one
+/// TRULIC2049 warning), compiles under Roslyn, and passes every verify row,
+/// whose expectations name the arm each input reaches. A case qualified by a
+/// local error of the success error's name names that local error, so the
+/// call never rejects with it (TRULIC2100). A case nested in the payload of a
+/// generic union fails in the host as it does over a plain <c>match</c>
+/// (<c>probes/1508-a-nested-case-in-a-generic-payload</c>); each such cell
+/// carries the issue that tracks it.
+/// </para>
+/// <para>
+/// The axes are hand-kept: nothing enumerates the spellings of a success arm.
+/// </para>
+/// </summary>
+public sealed class HandlingFormSuccessArmGridTests
+{
+    internal static readonly string[] Spellings =
+        ["bare", "union", "module", "alias", "holder", "nested", "record", "type case", "binding"];
+
+    internal static readonly string[] Successes =
+        ["union", "union with a type case", "generic union", "alias of a union", "error alias", "option of a union"];
+
+    internal static readonly string[] Errors = ["local", "imported", "module namesake", "success error namesake"];
+
+    internal static readonly string[] Orders = ["first", "after the error", "after the binding"];
+
+    /// <summary>The issue a host failure of the grid is tracked by: a case
+    /// nested in the payload of a generic union.</summary>
+    private const string GenericPayloadIssue = "#1508";
+
+    /// <summary>A cell's outcome, and the issue that tracks it where the host
+    /// refuses the program.</summary>
+    private sealed record CellOutcome(string Outcome, string? Issue = null);
+
+    /// <summary>The spelling and the success type are the core; the error and
+    /// the order are contexts.</summary>
+    internal static readonly GridSample.Axes Axes = new([0, 1], 2, 3);
+
+    internal static IEnumerable<object[]> AllCells() =>
+        from spelling in Spellings
+        from success in Successes
+        from error in Errors
+        from order in Orders
+        where (spelling != "type case" || TypeOf(success).HasTypeCase)
+              && (spelling != "binding" || order == "first")
+        select new object[] { spelling, success, error, order };
+
+    public static IEnumerable<object[]> Cells() => GridSample.Of(AllCells(), Axes);
+
+    [Fact]
+    public void TheGrid_HasEveryCellLessTheOmittedSubCubes()
+    {
+        var full = Spellings.Length * Successes.Length * Errors.Length * Orders.Length;
+        var typeCaseWithoutOne = (Successes.Length - 1) * Errors.Length * Orders.Length;
+        var bindingOrders = Successes.Length * Errors.Length * (Orders.Length - 1);
+        Assert.Equal(full - typeCaseWithoutOne - bindingOrders, AllCells().Count());
+    }
+
+    /// <summary>
+    /// Each cell's outcome, by rule: a refusal where the arm names the local
+    /// namesake of the success error, a host failure where a case nests in a
+    /// generic payload, and otherwise a run of every row, with the TRULIC2049
+    /// warning of an arm after the binding.
+    /// </summary>
+    [Fact]
+    public void TheOutcomes_AreTheseByKind()
+    {
+        var byKind = AllCells()
+            .Select(cell => Expected((string)cell[0], (string)cell[1], (string)cell[2], (string)cell[3]).Outcome.Split(' ')[0])
+            .GroupBy(kind => kind)
+            .ToDictionary(group => group.Key, group => group.Count());
+        Assert.Equal(
+            new Dictionary<string, int> { ["host"] = 8, ["refused"] = 9, ["run"] = 523 }.OrderBy(p => p.Key),
+            byKind.OrderBy(p => p.Key));
+    }
+
+    /// <summary>
+    /// Every cell the host refuses names the issue that tracks it, and no other
+    /// cell names one; the issue's probe reproduces the defect under that number.
+    /// </summary>
+    [Fact]
+    public void EveryHostCell_NamesItsIssue()
+    {
+        var expected = AllCells()
+            .Select(cell => Expected((string)cell[0], (string)cell[1], (string)cell[2], (string)cell[3]))
+            .ToList();
+        Assert.All(expected, outcome => Assert.Equal(
+            outcome.Outcome.StartsWith("host ", StringComparison.Ordinal) ? GenericPayloadIssue : null,
+            outcome.Issue));
+        var probe = Path.Combine(
+            GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E", "probes",
+            $"{GenericPayloadIssue.TrimStart('#')}-a-nested-case-in-a-generic-payload", "expected.txt");
+        Assert.Contains($"issue: {GenericPayloadIssue}", File.ReadAllLines(probe));
+    }
+
+    [Theory, MemberData(nameof(Cells))]
+    public void EveryCell_HasItsOutcome(string spelling, string success, string error, string order)
+    {
+        var (library, app) = Program(spelling, success, error, order);
+        Assert.Equal(Expected(spelling, success, error, order).Outcome, Outcome(library, app));
+    }
+
+    /// <summary>
+    /// A success value whose type renames an error through two aliases in two
+    /// modules, beside a callee's own error of the same name: each spelling
+    /// of its case compiles and runs (the PR #1501 review's two-hop cell).
+    /// </summary>
+    [Theory]
+    [InlineData("L.Alias2.Other")]
+    [InlineData("Alias2.Other")]
+    [InlineData("Other")]
+    public void ACaseOfAnErrorTwoAliasesAway_RunsAsASuccessArm(string arm)
+    {
+        const string far = """
+            module Gq.Three
+
+            /// A far fault.
+            error Fault {
+              Other
+            }
+
+            /// The far fault under another name.
+            type Alias1: Fault
+            """;
+        const string library = """
+            module Gq.Lib
+
+            import Gq.Three { Alias1 }
+
+            /// A refusal.
+            error Fault {
+              Bad
+            }
+
+            /// The far fault under a second name.
+            type Alias2: Alias1
+
+            /// Parses, refusing a b.
+            pure Parse(s: String): Alias2
+              rejects Fault
+              check s != "b" rejects Fault.Bad
+              verify "parses" {
+                ("a") == Alias2(Alias1.Other)
+                ("b") rejects Fault.Bad
+              }
+            {
+              return Alias2(Alias1.Other);
+            }
+            """;
+        var app = $$"""
+            module Gq.App
+
+            import Gq.Lib as L { Parse, Alias2 }
+
+            /// Answers for each outcome of the parse.
+            pure Host(s: String): String
+              verify "answers" {
+                ("a") == "ok"
+                ("b") == "bad"
+              }
+            {
+              return match Parse(s) {
+                {{arm}} => "ok"
+                L.Fault.Bad => "bad"
+                _ => "other"
+              };
+            }
+            """;
+        Assert.Equal("run 4", Outcome(far, library, app));
+    }
+
+    public static TheoryData<string, string, string> PayloadOwnerCells()
+    {
+        var data = new TheoryData<string, string, string>();
+        foreach (var visibility in new[] { "hidden", "hidden beside a local namesake", "imported" })
+            foreach (var spelling in new[] { "bare", "union", "module", "record" })
+                foreach (var form in new[] { "handling form", "plain match" })
+                    data.Add(visibility, spelling, form);
+        return data;
+    }
+
+    /// <summary>
+    /// A payload binder of a success case holds the type its union declares,
+    /// read in the module that declares it: a <c>match</c> on the binder
+    /// compiles and runs where the import list hides that type and where a
+    /// local type takes its name, as over a plain <c>match</c> (the round-one
+    /// review's payload-owner cell). An import that names the type beside a
+    /// local namesake is TRULIC2003 at the import, so that cell is left out.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(PayloadOwnerCells))]
+    public void APayloadBinderOfTheSuccessValue_KeepsItsDeclaringModule(string visibility, string spelling, string form)
+    {
+        var handling = form == "handling form";
+        var rejects = handling ? "\n  rejects Fault\n  check s != \"x\" rejects Fault.Bad" : "";
+        var library = $$"""
+            module Gq.Lib
+
+            /// A tone.
+            union Tone {
+              Loud
+              Soft
+            }
+
+            /// A status.
+            union Status {
+              Full(T: Tone)
+              Empty
+            }
+
+            /// A refusal.
+            error Fault {
+              Bad
+            }
+
+            /// Builds a status.
+            pure Risky(s: String): Status{{rejects}}
+              verify "builds" {
+                ("l") == Status.Full(Tone.Loud)
+                ("s") == Status.Full(Tone.Soft)
+                ("") == Status.Empty{{(handling ? "\n    (\"x\") rejects Fault.Bad" : "")}}
+              }
+            {
+              if (s == "") {
+                return Status.Empty;
+              }
+              if (s == "l") {
+                return Status.Full(Tone.Loud);
+              }
+              return Status.Full(Tone.Soft);
+            }
+            """;
+        var arm = spelling switch
+        {
+            "bare" => "Full(t)",
+            "union" => "Status.Full(t)",
+            "module" => "L.Status.Full(t)",
+            _ => "Status.Full { T: t }",
+        };
+        var import = visibility == "imported" ? "Risky, Status, Tone" : "Risky, Status";
+        var namesake = visibility == "hidden beside a local namesake"
+            ? "/// A local tone.\nunion Tone {\n  Loud\n  Soft\n}\n\n"
+            : "";
+        var app = $$"""
+            module Gq.App
+
+            import Gq.Lib as L { {{import}} }
+
+            {{namesake}}/// Answers for each outcome of the call.
+            pure Host(s: String): String
+              verify "answers" {
+                ("l") == "loud"
+                ("s") == "soft"
+                ("") == "empty"{{(handling ? "\n    (\"x\") == \"bad\"" : "")}}
+              }
+            {
+              return match Risky(s) {
+                {{arm}} => match t {
+                  Loud => "loud"
+                  Soft => "soft"
+                }{{(handling ? "\n    L.Fault.Bad => \"bad\"" : "")}}
+                _ => "empty"
+              };
+            }
+            """;
+        Assert.Equal(handling ? "run 8" : "run 6", Outcome(library, app));
+    }
+
+    /// <summary>
+    /// A case bound whole (<c>Full f</c>) and matched again keeps its payload's
+    /// declaring module in any <c>match</c>: beside a local namesake of the
+    /// payload type, the payload binder fills a library function's slot and
+    /// a nested <c>match</c> compiles and runs. Over a plain <c>match</c> and
+    /// over the handling form alike, the slot drew a false TRULIC2147 and the
+    /// nested <c>match</c> failed in the host (CS0029).
+    /// </summary>
+    [Theory]
+    [InlineData("plain match", "library function")]
+    [InlineData("plain match", "nested match")]
+    [InlineData("handling form", "library function")]
+    [InlineData("handling form", "nested match")]
+    public void ACaseBoundWholeAndMatchedAgain_KeepsItsPayloadModule(string form, string use)
+    {
+        var handling = form == "handling form";
+        var rejects = handling ? "\n  rejects Fault\n  check s != \"x\" rejects Fault.Bad" : "";
+        var library = $$"""
+            module Gq.Lib
+
+            /// A tone.
+            union Tone {
+              Loud
+              Soft
+            }
+
+            /// A status.
+            union Status {
+              Full(T: Tone)
+              Empty
+            }
+
+            /// A refusal.
+            error Fault {
+              Bad
+            }
+
+            /// Names a tone.
+            pure Name(t: Tone): String
+              verify "names" {
+                (Tone.Loud) == "loud"
+                (Tone.Soft) == "soft"
+              }
+            {
+              return match t {
+                Loud => "loud"
+                Soft => "soft"
+              };
+            }
+
+            /// Builds a status.
+            pure Risky(s: String): Status{{rejects}}
+              verify "builds" {
+                ("l") == Status.Full(Tone.Loud)
+                ("s") == Status.Full(Tone.Soft)
+                ("") == Status.Empty{{(handling ? "\n    (\"x\") rejects Fault.Bad" : "")}}
+              }
+            {
+              if (s == "") {
+                return Status.Empty;
+              }
+              if (s == "l") {
+                return Status.Full(Tone.Loud);
+              }
+              return Status.Full(Tone.Soft);
+            }
+            """;
+        var body = use == "library function"
+            ? "Name(t)"
+            : "match t {\n        Loud => \"loud\"\n        Soft => \"soft\"\n      }";
+        var app = $$"""
+            module Gq.App
+
+            import Gq.Lib as L { Risky, Name, Status }
+
+            /// A local tone.
+            union Tone {
+              Loud
+              Soft
+            }
+
+            /// Answers for each outcome of the call.
+            pure Host(s: String): String
+              verify "answers" {
+                ("l") == "loud"
+                ("s") == "soft"
+                ("") == "empty"{{(handling ? "\n    (\"x\") == \"bad\"" : "")}}
+              }
+            {
+              return match Risky(s) {
+                Full f => match f {
+                  Full(t) => {{body}}
+                  Empty => "?"
+                }{{(handling ? "\n    L.Fault.Bad => \"bad\"" : "")}}
+                _ => "empty"
+              };
+            }
+            """;
+        Assert.Equal(handling ? "run 10" : "run 8", Outcome(library, app));
+    }
+
+    /// <summary>
+    /// Where the error union declares a kind of the success case's name, the
+    /// bare name is that kind, and the case qualified by the success type, with
+    /// or without the module qualifier, is TRULIC2098 (language reference §4.2).
+    /// </summary>
+    [Theory]
+    [InlineData("Empty")]
+    [InlineData("Status.Empty")]
+    [InlineData("L.Status.Empty")]
+    public void ACaseNamedLikeAKind_IsTheKindBare_AndRefusedQualified(string arm)
+    {
+        const string library = """
+            module Gq.Lib
+
+            /// A tone.
+            union Tone {
+              Loud
+              Soft
+            }
+
+            /// A status.
+            union Status {
+              Full(T: Tone)
+              Empty
+            }
+
+            /// A refusal that shares a case name with the status.
+            error Fault {
+              Empty
+              Bad
+            }
+
+            /// Builds a status, refusing an x or a y.
+            pure Risky(s: String): Status
+              rejects Fault
+              check s != "x" rejects Fault.Bad
+              check s != "y" rejects Fault.Empty
+              verify "builds" {
+                ("") == Status.Empty
+                ("l") == Status.Full(Tone.Loud)
+                ("x") rejects Fault.Bad
+                ("y") rejects Fault.Empty
+              }
+            {
+              if (s == "") {
+                return Status.Empty;
+              }
+              return Status.Full(Tone.Loud);
+            }
+            """;
+        var app = $$"""
+            module Gq.App
+
+            import Gq.Lib as L { Status, Tone, Fault, Risky }
+
+            /// Answers for each outcome of the call.
+            pure Host(s: String): String
+              verify "answers" {
+                ("") == "v"
+                ("l") == "v"
+                ("x") == "bad"
+                ("y") == "kind"
+              }
+            {
+              return match Risky(s) {
+                {{arm}} => "kind"
+                Fault.Bad => "bad"
+                v => "v"
+              };
+            }
+            """;
+        Assert.Equal(
+            arm == "Empty"
+                ? "run 8"
+                : "refused TRULIC2098@15:5: Pattern 'Empty' is a variant of 'Status', not of 'Fault' — the declared "
+                  + "union of match subject 'Risky(s)'. The arm can never match; qualify it with 'Fault' or remove it.",
+            Outcome(library, app));
+    }
+
+    /// <summary>
+    /// A member of an enum success type is a success arm in every spelling: bare
+    /// and under the module qualifier it failed in the host before the rewrite
+    /// qualified success arms against the success type.
+    /// </summary>
+    [Theory]
+    [InlineData("Web")]
+    [InlineData("Channel.Web")]
+    [InlineData("L.Channel.Web")]
+    public void AnEnumMember_RunsAsASuccessArm(string arm)
+    {
+        const string library = """
+            module Gq.Lib
+
+            /// A channel.
+            enum Channel {
+              Web
+              Store
+            }
+
+            /// A refusal.
+            error Fault {
+              Bad
+            }
+
+            /// Picks a channel, refusing an x.
+            pure Pick(s: String): Channel
+              rejects Fault
+              check s != "x" rejects Fault.Bad
+              verify "picks" {
+                ("") == Channel.Web
+                ("s") == Channel.Store
+                ("x") rejects Fault.Bad
+              }
+            {
+              if (s == "") {
+                return Channel.Web;
+              }
+              return Channel.Store;
+            }
+            """;
+        var app = $$"""
+            module Gq.App
+
+            import Gq.Lib as L { Pick, Channel }
+
+            /// Answers for each outcome of the call.
+            pure Host(s: String): String
+              verify "answers" {
+                ("") == "web"
+                ("s") == "other"
+                ("x") == "bad"
+              }
+            {
+              return match Pick(s) {
+                {{arm}} => "web"
+                L.Fault.Bad => "bad"
+                v => "other"
+              };
+            }
+            """;
+        Assert.Equal("run 6", Outcome(library, app));
+    }
+
+    private sealed record SuccessType(
+        string Written, string Union, string Alias, string Field, bool HasTypeCase, bool InOption = false);
+
+    private static SuccessType TypeOf(string success) => success switch
+    {
+        "union" => new("Status", "Status", "LS", "T", false),
+        "union with a type case" => new("Mixed", "Mixed", "LM", "T", true),
+        "generic union" => new("Box<Tone>", "Box", "LB", "V", false),
+        "alias of a union" => new("LS", "Status", "LS", "T", false),
+        "error alias" => new("Alias", "Fault", "Alias", "T", false),
+        _ => new("Option<Status>", "Status", "LS", "T", false, InOption: true),
+    };
+
+    /// <summary>The success arm a spelling writes, the inputs it takes, and
+    /// what it answers; null for the binding, which writes none.</summary>
+    private static (string Arm, string[] Inputs, string Answer)? SuccessArm(string spelling, SuccessType type)
+    {
+        (string Case, string[] Inputs, string Answer)? arm = spelling switch
+        {
+            "bare" => ("Empty", [""], "-"),
+            "union" => ($"{type.Union}.Empty", [""], "-"),
+            "module" => ($"L.{type.Union}.Empty", [""], "-"),
+            "alias" => ($"{type.Alias}.Empty", [""], "-"),
+            "holder" => ($"{type.Union}.Variants.Empty", [""], "-"),
+            "nested" => ("Full(Tone.Loud)", ["l"], "loud"),
+            "record" => ($"{type.Union}.Full {{ {type.Field}: t }}", ["l", "s"], "full"),
+            "type case" => ("Note n", ["n"], "n"),
+            _ => null,
+        };
+        return arm is { } written
+            ? (type.InOption ? $"Some({written.Case})" : written.Case, written.Inputs, written.Answer)
+            : null;
+    }
+
+    private static string ErrorArm(string error) => error switch
+    {
+        "local" => "E.Bad",
+        "imported" => "L.E.Bad",
+        "module namesake" => "L.Bad",
+        _ => "Fault.Bad",
+    };
+
+    private static CellOutcome Expected(string spelling, string success, string error, string order)
+    {
+        var type = TypeOf(success);
+        var arm = SuccessArm(spelling, type);
+        var (_, app) = Program(spelling, success, error, order);
+        var lines = app.Split('\n');
+        if (arm is { } refused && error == "success error namesake" && success == "error alias"
+            && spelling is "union" or "holder" or "record")
+        {
+            var (line, column) = Position(lines, refused.Arm);
+            var named = spelling == "record" ? "Full" : "Empty";
+            return new($"refused TRULIC2100@{line}:{column}: Pattern '{named}' is not a variant of 'Fault' — the declared "
+                       + "union of match subject 'Risky(s)'. The arm can never match; check the spelling or name a "
+                       + "variant of 'Fault'.");
+        }
+        if (spelling == "nested" && success == "generic union" && order != "after the binding")
+            return new("host CS9135", GenericPayloadIssue);
+        var inputs = Values(success).Count;
+        // The maker, the callee's two rows, and the host's inputs plus its rejection.
+        var rows = inputs + 2 + inputs + 1;
+        if (arm is { } unreachable && order == "after the binding")
+        {
+            var (line, column) = Position(lines, unreachable.Arm);
+            return new($"run {rows} TRULIC2049@{line}:{column}: Match arm 3 is unreachable because arm 2 binds the "
+                       + "success value of 'Risky(s)', so it matches every value the call returns");
+        }
+        return new($"run {rows}");
+    }
+
+    private static (int Line, int Column) Position(string[] lines, string arm)
+    {
+        var index = Array.FindIndex(lines, l => l.TrimStart().StartsWith(arm + " =>", StringComparison.Ordinal));
+        return (index + 1, lines[index].IndexOf(arm, StringComparison.Ordinal) + 1);
+    }
+
+    /// <summary>Each input the maker answers, with the value it builds.</summary>
+    private static List<(string Input, string Value)> Values(string success)
+    {
+        var type = TypeOf(success);
+        string Case(string spelled) => success switch
+        {
+            "alias of a union" => $"LS(Status.{spelled})",
+            "error alias" => $"Alias(Fault.{spelled})",
+            "option of a union" => $"Some(Status.{spelled})",
+            _ => $"{type.Union}.{spelled}",
+        };
+        var values = new List<(string, string)> { ("", Case("Empty")), ("l", Case("Full(Tone.Loud)")) };
+        if (type.HasTypeCase)
+            values.Add(("n", Case("Note(Note(\"n\"))")));
+        if (type.InOption)
+            values.Add(("o", "None"));
+        values.Add(("s", Case("Full(Tone.Soft)")));
+        return values;
+    }
+
+    private static (string Library, string App) Program(string spelling, string success, string error, string order)
+    {
+        var type = TypeOf(success);
+        var values = Values(success);
+        var makerRows = string.Concat(values.Select(v => $"    (\"{v.Input}\") == {v.Value}\n"));
+        var makerBody = string.Concat(values.SkipLast(1).Select(v =>
+            $"  if (s == \"{v.Input}\") {{\n    return {v.Value.Replace("\"n\"", "s", StringComparison.Ordinal)};\n  }}\n"))
+            + $"  return {values[^1].Value};\n";
+        var errorName = error switch
+        {
+            "module namesake" => "L",
+            "success error namesake" => "Fault",
+            _ => "E",
+        };
+        var callee = $$"""
+            /// Builds a value, refusing an x.
+            pure Risky(s: String): {{type.Written}}
+              rejects {{errorName}}
+              check s != "x" rejects {{errorName}}.Bad
+              verify "risky" {
+                ("") == Make("")
+                ("x") rejects {{errorName}}.Bad
+              }
+            {
+              return Make(s);
+            }
+
+            """;
+        var errorDecl = $$"""
+            /// A refusal.
+            error {{errorName}} {
+              Bad
+            }
+
+            """;
+        var imported = error == "imported";
+        var library = $$"""
+            module Gq.Lib
+
+            /// A tone.
+            union Tone {
+              Loud
+              Soft
+            }
+
+            /// A note.
+            type Note: String
+
+            /// A status.
+            union Status {
+              Full(T: Tone)
+              Empty
+            }
+
+            /// The status under another name.
+            type LS: Status
+
+            /// A status or a note.
+            union Mixed(Note) {
+              Full(T: Tone)
+              Empty
+            }
+
+            /// The mixed status under another name.
+            type LM: Mixed
+
+            /// A box of any value.
+            union Box<T> {
+              Full(V: T)
+              Empty
+            }
+
+            /// A box of a tone under another name.
+            type LB: Box<Tone>
+
+            /// A fault, which a function may also return as a value.
+            error Fault {
+              Full(T: Tone)
+              Empty
+            }
+
+            /// The fault under another name.
+            type Alias: Fault
+
+            /// Builds a value for each input.
+            pure Make(s: String): {{type.Written}}
+              verify "makes" {
+            {{makerRows}}  }
+            {
+            {{makerBody}}}
+
+            {{(imported ? errorDecl + callee : "")}}
+            """;
+        var faultImport = error == "success error namesake" ? "" : "Fault, ";
+        var import = $"import Gq.Lib as L {{ Tone, Note, Status, LS, Mixed, LM, Box, LB, {faultImport}Alias, {(imported ? "Risky" : "Make")} }}";
+        var arm = SuccessArm(spelling, type);
+        var successArms = arm is { } a ? new[] { $"{a.Arm} => \"{a.Answer}\"" } : [];
+        var errorArm = $"{ErrorArm(error)} => \"bad\"";
+        const string binding = "v => \"v\"";
+        string[] arms = order switch
+        {
+            "first" => [.. successArms, errorArm, binding],
+            "after the error" => [errorArm, .. successArms, binding],
+            _ => [errorArm, binding, .. successArms],
+        };
+        var reached = order == "after the binding" ? null : arm;
+        var hostRows = string.Concat(values.Select(v =>
+            $"    (\"{v.Input}\") == \"{(reached is { } r && r.Inputs.Contains(v.Input) ? r.Answer : "v")}\"\n"))
+            + "    (\"x\") == \"bad\"\n";
+        var app = $$"""
+            module Gq.App
+
+            {{import}}
+
+            {{(imported ? "" : errorDecl + callee)}}/// Answers for each outcome of the call.
+            pure Host(s: String): String
+              verify "answers" {
+            {{hostRows}}  }
+            {
+              return match Risky(s) {
+            {{string.Concat(arms.Select(line => $"    {line}\n"))}}  };
+            }
+
+            """;
+        return (library.Replace("\r\n", "\n", StringComparison.Ordinal), app.Replace("\r\n", "\n", StringComparison.Ordinal));
+    }
+
+    private static string Outcome(params string[] sources)
+    {
+        var analysis = SemanticAnalyzer.Analyze([.. sources.Select(TrulicParser.Parse)]);
+        var errors = analysis.Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code}@{d.Location.Line}:{d.Location.Column}: {d.Message}")
+            .OrderBy(e => e, StringComparer.Ordinal)
+            .ToList();
+        if (errors.Count > 0)
+            return "refused " + string.Join(" | ", errors);
+        var warnings = analysis.Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Warning)
+            .Select(d => $" {d.Code}@{d.Location.Line}:{d.Location.Column}: {d.Message}")
+            .OrderBy(w => w, StringComparer.Ordinal);
+        var emitted = CodeGenPipeline.EmitProject(
+            analysis.Modules, [.. sources.Select((_, i) => $"M{i}.trulic")], config: null).ToList();
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
+        var host = compilation.GetDiagnostics()
+            .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
+            .Select(d => d.Id)
+            .Distinct()
+            .OrderBy(id => id, StringComparer.Ordinal)
+            .ToList();
+        if (host.Count > 0)
+            return "host " + string.Join(" ", host);
+        using var pe = new MemoryStream();
+        Assert.True(compilation.Emit(pe).Success);
+        var failed = EmittedManifest.EntriesIn(Assembly.Load(pe.ToArray()))
+            .Select(entry =>
+            {
+                var context = new RecordingRunContext();
+                entry.Run(context);
+                return (entry.Name, context.Outcome, context.Message);
+            })
+            .ToList();
+        var notPassed = failed.Where(row => row.Outcome != VerifyOutcome.Pass)
+            .Select(row => $"{row.Name}:{row.Outcome} {row.Message}")
+            .ToList();
+        return notPassed.Count == 0
+            ? $"run {failed.Count}{string.Concat(warnings)}"
+            : "rows " + string.Join(" | ", notPassed);
+    }
+}
