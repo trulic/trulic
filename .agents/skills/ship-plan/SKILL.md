@@ -195,7 +195,7 @@ plan, its PRs, and any planned stack in the dialog.
 - **Ask me:** stop at a checkpoint and ask with the question tool. Put the PR
   link, the blocker, and the options with the recommendation first in the
   question itself. Continue other ready work while the question waits.
-- **Decide yourself:** never ask, except to agree or widen the acceptance
+- **Decide yourself:** never ask, except to agree or change the acceptance
   criteria. At each checkpoint, take the recommended option, including a
   public-contract change, and record the decision with its reason in
   `state.md`, the PR body, and the final report.
@@ -252,9 +252,10 @@ neither, and one thread, and make each checkpoint a handoff. Record every mode i
 they hold for every PR in the plan and survive resumption.
 
 Decide yourself still stops for an explicit user spending limit, an action
-outside the authorization, widening the agreed acceptance criteria, and
+outside the authorization, a change to the agreed acceptance criteria, and
 dropping a work item without a replacement. Then mark that PR blocked, record the cause and the smallest next step,
-continue other items, and report it in the final handoff. A blocked PR is not
+continue other items, and ask the user with the question tool, or report it in
+the final handoff without one. A blocked PR is not
 filed as an issue.
 
 ### When GitHub Actions is blocked
@@ -309,11 +310,16 @@ agreed text verbatim in
 repository obligations, such as tests, documentation, mutation coverage, and
 the local CI gate, apply on top of the criteria.
 
-Narrowing or rewording a criterion follows the checkpoint mode. Adding or
-widening a criterion, or making a non-goal or a residual into one, needs the
-user in both modes. A checkpoint option that makes the change's rule cover
-more forms widens the criteria. From round 3 on, recommend the narrower option
-and offer the wider rule as its own work item.
+Rewording a criterion without changing its outcome follows the checkpoint
+mode. Any other change needs the user in both modes: adding, widening,
+narrowing, or dropping a criterion, or making a non-goal or a residual into
+one. A checkpoint option that makes the change's rule cover more forms widens
+the criteria. From round 3 on, recommend the narrower option and offer the
+wider rule as its own work item.
+
+A split or a re-scope divides the agreed criteria between the new work items.
+Any other work item that the run adds needs criteria that the user agrees
+before its build.
 
 ## Keep scope stable
 
@@ -461,8 +467,8 @@ diff in the implementation language does not make it the smaller fix.
 Moving existing implementation-language logic into Trulic is in scope too.
 Trulic gains features continually, so earlier code may predate a feature that
 now expresses it, or an earlier change may have missed it. When the work finds
-such logic, move it in the same PR when it shares the changed code, or add it
-to the plan as its own work item when it is independent.
+such logic, move it in the same PR when it shares the changed code. When it
+is independent, prepare a `Task` issue for it and list it at handoff.
 
 Before review, remove unused flexibility, redundant wrappers, and indirection
 introduced by the change. Judge simplicity by how much code and how many

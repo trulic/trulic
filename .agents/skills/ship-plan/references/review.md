@@ -358,7 +358,7 @@ When Copilot, CI, or a later report finds a real bug that the local loop
 missed, ask what the reviewer did not have in front of it. Put the fix where
 the next review reads it: a rule in `docs/agents/review.md` or `AGENTS.md`, a
 line in a skill, an analyzer, or a test. Do it in this PR when it is small;
-otherwise add it to the plan as a work item. Do the same when the process
+otherwise prepare a `Task` issue for it and list it at handoff. Do the same when the process
 reached the threshold or needed more than one CI run after publication. A
 lesson that stays only in the report does not change the next review. Keep
 the plan history in files and return a short result to the owner.
