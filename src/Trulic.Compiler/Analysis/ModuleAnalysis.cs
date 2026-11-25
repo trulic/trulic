@@ -2599,6 +2599,170 @@ internal sealed class ModuleAnalysis
         return null;
     }
 
+    /// <summary>Whether the first <paramref name="index"/> + 1 segments of
+    /// a dotted spelling name a declared example, which reads before a
+    /// rejection of the same name.</summary>
+    internal bool NamesAnExample(IReadOnlyList<string> parts, int index) =>
+        ExampleRootReadings([.. parts.Take(index + 1)], unselected: true).Count > 0;
+
+    /// <summary>
+    /// Whether <paramref name="type"/>, or an alias along its chain, is an
+    /// alias or a record whose checks declare the rejection
+    /// <paramref name="name"/> (<c>Code.Low</c> beside
+    /// <c>type Code: Integer  check value &gt; 0 rejects Low</c>), read in the
+    /// module that declares it. An example of the same name reads first
+    /// (<see cref="NamesAnExample"/>).
+    /// </summary>
+    internal bool DeclaresInlineRejection(BoundType type, string name) => InlineRejectionOwner(type, name) is not null;
+
+    /// <summary>The alias or record along <paramref name="type"/>'s chain
+    /// whose checks declare the rejection <paramref name="name"/>, which the
+    /// host holds it on (<c>Account</c> for <c>Acct.Negative</c> over
+    /// <c>type Acct: Account</c>); null where none does.</summary>
+    internal BoundTypeIdentity.Declared? InlineRejectionOwner(BoundType type, string name) =>
+        (ResolveBaseType(type) is { } resolved ? resolved.AliasPath.Append(resolved.Base) : [type])
+        .Select(step => step.Identity)
+        .OfType<BoundTypeIdentity.Declared>()
+        .FirstOrDefault(declared => declared.ModuleName is { } module
+                                    && DomainsOfModule(module)?.AliasRejectionsOf(declared.Name) is { } rejections
+                                    && string.Equals(rejections.DeclaringModule, module, StringComparison.Ordinal)
+                                    && rejections.Declares(name));
+
+    /// <summary>The members a value of the inline rejection
+    /// <paramref name="rejection"/> of <paramref name="owner"/> carries: its
+    /// <c>Message</c>, a <c>String</c>, where the first check that names it
+    /// states one, as the host's record holds it. Every value carries the
+    /// intrinsics as well.</summary>
+    private BoundType? InlineRejectionMemberTypeOf(BoundType owner, string rejection, string member)
+    {
+        if (!string.Equals(member, "Message", StringComparison.Ordinal)
+            || InlineRejectionOwner(owner, rejection) is not { ModuleName: { } module } declaring
+            || !_moduleLookup.TryGetValue(module, out var declaringModule))
+            return null;
+        var checks = declaringModule.Declarations.FirstOrDefault(d => d switch
+        {
+            TypeAliasDecl alias => alias.Name == declaring.Name,
+            ShapeDecl shape => shape.Name == declaring.Name,
+            EntityDecl entity => entity.Name == declaring.Name,
+            _ => false,
+        }) switch
+        {
+            TypeAliasDecl alias => alias.Checks,
+            ShapeDecl shape => shape.Checks,
+            EntityDecl entity => entity.Checks,
+            _ => [],
+        };
+        return checks.FirstOrDefault(check => RejectionForms.Resolve(check.RejectsExpr) is { Owner: null } form
+                                              && string.Equals(form.Variant, rejection, StringComparison.Ordinal)) is { } named
+               && AliasRejectionKinds.MessageOf(named) is not null
+            ? BuiltInType("String", new SourceLocation(0, 0))
+            : null;
+    }
+
+    /// <summary>
+    /// Where a dotted spelling reads a member off a case its owner declares
+    /// (<c>Color.Red.Text</c>, <c>L.Status.Empty.Nope</c>): the index of the
+    /// case segment, and the index of the first member the value read so far
+    /// does not declare (<c>Nope</c>), or null where each member types. The
+    /// owner is bound as <see cref="BindPatternQualifier"/> binds one, the
+    /// longest owner prefix first, so a module qualifier spelled like a local
+    /// union reads the module's type ("Qualified names"). The case's value is
+    /// its owner's base, so an alias's case carries the base's members and
+    /// no <c>Value</c>. An intrinsic such as <c>Text</c> types as a value reads
+    /// it, and one that does not type there (<c>Color.Red.Length</c>) is the
+    /// untyped index, after which no member is judged. Null where the
+    /// spelling names a case itself or reads no case. An alias's or a
+    /// record's inline rejection (<c>Code.Low</c>) is read as a case here.
+    /// </summary>
+    internal CaseMemberRead? CaseMemberReadOf(IReadOnlyList<string> parts)
+    {
+        for (var index = parts.Count - 1; index >= 1; index--)
+        {
+            var prefix = index > 1 ? string.Join(".", parts.Take(index - 1)) : null;
+            if (BindQualifier(prefix, TypeRef.Simple(parts[index - 1])) is not { } owner
+                || VariantDomainOf(owner, VariantInjectionScope())?.Declares(parts[index]) != true
+                && !(DeclaresInlineRejection(owner, parts[index]) && !NamesAnExample(parts, index)))
+                continue;
+            return index + 1 == parts.Count
+                ? null
+                : CaseMembersOf(parts, index, owner, rejection: VariantDomainOf(owner, VariantInjectionScope())?.Declares(parts[index]) != true);
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// The members after the case at <paramref name="caseIndex"/>, whose
+    /// owner is <paramref name="owner"/>, read over the case's value as
+    /// <see cref="CaseMemberReadOf"/> reads them: from a case the caller has
+    /// already bound, such as the one the binder reads in a value's path.
+    /// With <paramref name="rejection"/>, the segment is an inline rejection,
+    /// whose value carries a <c>Message</c> and no member of its owner.
+    /// </summary>
+    internal CaseMemberRead CaseMembersOf(IReadOnlyList<string> parts, int caseIndex, BoundType owner, bool rejection = false)
+    {
+        BoundType? read = ResolveBaseType(owner)?.Base ?? owner;
+        for (var member = caseIndex + 1; member < parts.Count; member++)
+        {
+            var intrinsic = IntrinsicMemberCalls.IsReserved(parts[member]);
+            // An inline rejection's value is its own record, not its owner's.
+            var receiver = read;
+            read = (rejection && member == caseIndex + 1
+                    ? InlineRejectionMemberTypeOf(owner, parts[caseIndex], parts[member])
+                    : MemberTypeOf(receiver, parts[member]))
+                ?? (intrinsic && !(rejection && member == caseIndex + 1) ? IntrinsicOn(receiver, parts[member]) : null)
+                ?? (intrinsic && rejection && member == caseIndex + 1
+                    ? Binding.ExpressionTypes.Read(
+                        new QualifiedIdentifierExpr([.. parts.Take(member + 1)], new SourceLocation(0, 0)),
+                        new Dictionary<string, string>(), new Dictionary<string, TypeRef>(), null, this)
+                    : null);
+            if (read is null)
+                return intrinsic ? new CaseMemberRead(null, member) : new CaseMemberRead(member, null);
+        }
+        return new CaseMemberRead(null, null);
+    }
+
+    /// <summary>
+    /// Where a dotted spelling reads an alias's or a record's inline rejection
+    /// through a <c>Variants</c> holder (<c>Code.Variants.Low</c>): the index
+    /// of the holder, and the owner and its kind word, which a value refuses.
+    /// Null where no such holder stands.
+    /// </summary>
+    internal (int Holder, string Owner, string Kind)? RejectionReadThroughAHolder(IReadOnlyList<string> parts)
+    {
+        for (var index = 1; index + 1 < parts.Count; index++)
+        {
+            if (!string.Equals(parts[index], "Variants", StringComparison.Ordinal)
+                || NamesCaseAsWritten([.. parts.Take(index + 2)]))
+                continue;
+            var prefix = index > 1 ? string.Join(".", parts.Take(index - 1)) : null;
+            if (BindQualifier(prefix, TypeRef.Simple(parts[index - 1])) is not { } owner
+                || VariantDomainOf(owner, VariantInjectionScope())?.Declares(parts[index + 1]) == true
+                || InlineRejectionOwner(owner, parts[index + 1]) is null
+                || owner.Identity is not BoundTypeIdentity.Declared declared)
+                continue;
+            var kind = DeclarationOf(owner)?.Declaration switch
+            {
+                ShapeDecl => "shape",
+                EntityDecl => "entity",
+                _ => "alias",
+            };
+            return (index, $"{declared.ModuleName}.{declared.Name}", kind);
+        }
+        return null;
+    }
+
+    /// <summary>The type of the intrinsic <paramref name="member"/> read off a
+    /// value of <paramref name="receiver"/>, as the binder reads a member off a
+    /// path's value; null where it does not type there.</summary>
+    private BoundType? IntrinsicOn(BoundType receiver, string member)
+    {
+        const string name = "__receiver";
+        return Binding.ExpressionTypes.Read(
+            new MemberAccessExpr(new IdentifierExpr(name, new SourceLocation(0, 0)), member, new SourceLocation(0, 0)),
+            new Dictionary<string, string>(), new Dictionary<string, TypeRef>(),
+            new Dictionary<string, BoundType> { [name] = receiver }, this, new HashSet<string>(StringComparer.Ordinal) { name });
+    }
+
     /// <summary>The domain of the owner segment before the holder at
     /// <paramref name="holder"/>, bound as <see cref="BindPatternQualifier"/>
     /// binds an owner; an owner with no prefix that binds nothing here is the
@@ -3901,3 +4065,9 @@ internal sealed class ModuleAnalysis
 /// of the <c>Variants</c> segment, and whether the enum declares a member
 /// named <c>Variants</c>, so that the segment is that member, a value.</summary>
 internal readonly record struct EnumHolder(VariantDomain Enum, int Holder, bool MemberNamedVariants);
+
+/// <summary>A dotted spelling that reads a member off a case
+/// (<see cref="ModuleAnalysis.CaseMemberReadOf"/>): the index of the first
+/// member its value lacks, if one does, and of an
+/// intrinsic that does not type on the value before it, if one does not.</summary>
+internal readonly record struct CaseMemberRead(int? Lacks, int? Untyped);

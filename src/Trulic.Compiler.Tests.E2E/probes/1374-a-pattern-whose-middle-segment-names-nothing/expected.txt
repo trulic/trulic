@@ -1,2 +1,2 @@
-status: invariant-violation CS0426
+status: rejected TRULIC2157
 issue: #1374

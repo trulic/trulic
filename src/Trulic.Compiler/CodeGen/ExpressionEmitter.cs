@@ -3362,7 +3362,7 @@ public static partial class ExpressionEmitter
     /// are not built-in type names.
     /// </summary>
     private static string EmitQualifiedIdentifier(QualifiedIdentifierExpr qid) =>
-        HiddenOwnerVariantTarget(qid) ?? EmitPath(qid, qid.Parts.Count);
+        HiddenOwnerVariantTarget(qid) ?? DeclaringRejectionOwnerTarget(qid) ?? EmitPath(qid, qid.Parts.Count);
 
     /// <summary>
     /// The host spelling of the generic union instance a match subject is,
@@ -3455,6 +3455,24 @@ public static partial class ExpressionEmitter
                         : CommonEmitter.MapType(parts[0]);
             start = stripped + 1;
             typeHeaded = !valueHeaded;
+        }
+        // A rejection read through another owner (`Acct.Negative.Text`) is
+        // held by its declaring owner, the receiver of the members after it.
+        if (_typeAnalysis?.Typed.PathPrefixRejectionOf(qid.Location) is { } prefixRejection && prefixRejection.Parts < count
+            && DeclaringRejectionOwnerTarget(qid, prefixRejection.Parts) is { } spelledRejection)
+        {
+            path = spelledRejection;
+            start = prefixRejection.Parts;
+            typeHeaded = false;
+        }
+        // A case whose owner as written names no visible union or enum here
+        // (`L.LColor.Red.Text`) is the receiver of the members after it.
+        if (_typeAnalysis?.Typed.PathPrefixCaseOf(qid.Location) is { } prefixCase && prefixCase.Parts < count
+            && HiddenOwnerVariantTarget(qid, prefixCase.Parts, prefixCase.Case) is { } spelledCase)
+        {
+            path = spelledCase;
+            start = prefixCase.Parts;
+            typeHeaded = false;
         }
         // Every segment after the head is a member access, whatever the root
         // (#823, #809), and each one is lowered in turn: a time component
@@ -3585,28 +3603,59 @@ public static partial class ExpressionEmitter
     }
 
     /// <summary>
+    /// The first <paramref name="count"/> segments of a dotted name (all of
+    /// them by default) that read an alias's or a record's inline rejection
+    /// through another owner, spelled by the owner that declares it, which
+    /// holds the rejection in the host (<c>Account.Negative</c> for
+    /// <c>Acct.Negative</c> over <c>type Acct: Account</c>). Null for every
+    /// other target.
+    /// </summary>
+    private static string? DeclaringRejectionOwnerTarget(AstNode target, int? count = null)
+    {
+        if (target is not QualifiedIdentifierExpr { Parts.Count: >= 2 } qualified
+            || _typeAnalysis?.Typed.PathPrefixRejectionOf(qualified.Location) is not { } prefix
+            || prefix.Parts != (count ?? qualified.Parts.Count)
+            || prefix.Owner.ModuleName is not { } module)
+            return null;
+        // Type-qualified, so a property of the owner's name cannot take it.
+        return $"{CommonEmitter.ResolveDeclaredTypeName(module, prefix.Owner.Name)}."
+               + CommonEmitter.EscapeCSharpIdentifier(qualified.Parts[prefix.Parts - 1]);
+    }
+
+    /// <summary>
     /// An owner-qualified case, called or as a value (<c>Status.Held(x)</c>,
-    /// <c>L.Status.Empty</c>), whose owner as written names no visible union
-    /// here, or another one: an import list leaving it out, an alias
-    /// (<c>L.LStatus.Held</c>), or a local namesake of a module-qualified
-    /// union. The binder resolved the union, so the target is that union,
+    /// <c>L.Status.Empty</c>, <c>L.LColor.Red</c>), whose owner as written
+    /// names no visible union or enum here, or another one: an import list
+    /// leaving it out, an alias (<c>L.LStatus.Held</c>), or a local namesake of
+    /// a module-qualified union. The binder resolved the owner, so the target is that owner,
     /// spelled by its declaring module (at its instance for a generic one).
     /// Null for every other target, which <see cref="Emit"/> spells as written.
     /// </summary>
-    private static string? HiddenOwnerVariantTarget(AstNode target)
+    private static string? HiddenOwnerVariantTarget(AstNode target, int? count = null, Analysis.Binding.Symbol.Variant? prefixCase = null)
     {
-        if (target is not QualifiedIdentifierExpr { Parts.Count: >= 2 } qualified
-            || _typeAnalysis is not { } analysis
-            || analysis.Typed.SymbolOf(qualified) is not Analysis.Binding.Symbol.Variant variant
+        if (target is not QualifiedIdentifierExpr { Parts.Count: >= 2 } qualified || _typeAnalysis is not { } analysis)
+            return null;
+        // With a count, the first segments name the receiver of the members
+        // after them (`L.LColor.Red` of `L.LColor.Red.Text`), the case its
+        // path's prefix names; so does a receiver the rewrite split off.
+        var parts = count is { } prefix ? qualified.Parts.Take(prefix).ToList() : qualified.Parts;
+        var variant = count is null
+            ? analysis.Typed.SymbolOf(qualified) as Analysis.Binding.Symbol.Variant
+              ?? (analysis.Typed.PathPrefixCaseOf(qualified.Location) is { } split && split.Parts == qualified.Parts.Count
+                  ? split.Case
+                  : null)
+            : prefixCase;
+        if (parts.Count < 2
+            || variant is null
             || analysis.ResolveBaseType(variant.Owner)?.Base is not { } owner
             || analysis.DeclarationOf(owner) is null
-            || analysis.VariantDomainOf(owner, analysis.VariantInjectionScope()) is not { DeclaringModule: { } module, IsEnum: false } domain
+            || analysis.VariantDomainOf(owner, analysis.VariantInjectionScope()) is not { DeclaringModule: { } module } domain
             || _variantOwnerCSharpNames is null
             // A written `Variants` holder names the host's nested pattern
-            // type, never a value, so it is always spelled by the union.
-            || qualified.Parts[^2] != "Variants"
+            // type, never a value, so it is always spelled by the owner.
+            || parts[^2] != "Variants"
                && _variantOwnerCSharpNames.TryGetValue(
-                   Analysis.Binding.ExpressionTypes.QualifiedOwner(qualified.Parts, analysis) ?? qualified.Parts[0], out var visible)
+                   Analysis.Binding.ExpressionTypes.QualifiedOwner(parts, analysis) ?? parts[0], out var visible)
                && string.Equals(visible, CommonEmitter.ResolveEmissionTypeName(module, domain.Name), StringComparison.Ordinal))
             return null;
         var spelled = owner.TypeArguments.Count > 0

@@ -428,7 +428,8 @@ public static class UndefinedReferenceAnalyzer
     /// (<see cref="Binding.TypedModule.PatternSlotOf"/>). A comparison's operand
     /// is a value, read as an evaluated path is. Where the enum declares a
     /// member <c>Variants</c>, a pattern through it reads a member of that
-    /// value: TRULIC2123, as the value does.
+    /// value: TRULIC2123, as the value does. So does any pattern that reads a
+    /// member off a case (<see cref="RefuseMemberACaseLacks"/>).
     /// </summary>
     private static void RefuseEnumHolders(ModuleDecl module, ModuleAnalysis analysis, Context context)
     {
@@ -453,10 +454,15 @@ public static class UndefinedReferenceAnalyzer
                     {
                         if (!site.Binders.Contains(path.Parts[0]))
                             RefuseEnumHolder(path, subject: null, inPattern: false, analysis, context, reported);
+                        // A comparison's operand is a value: its member is the
+                        // one the binder refused it for, as in a body.
+                        RefuseMemberACaseLacks(path, analysis.Typed.CaseMemberLackOf(path.Location), context, reported);
                         continue;
                     }
                     var slot = analysis.Typed.PatternSlotOf(path) ?? (ReferenceEquals(path, head) ? subject : null);
                     RefuseEnumHolder(path, slot, inPattern: true, analysis, context, reported);
+                    if (analysis.Typed.SymbolOf(path) is not Binding.Symbol.Variant)
+                        RefuseMemberACaseLacks(path, analysis.CaseMemberReadOf(path.Parts)?.Lacks, context, reported);
                 }
             }
         }
@@ -466,8 +472,58 @@ public static class UndefinedReferenceAnalyzer
         {
             var path = (QualifiedIdentifierExpr)site.Node;
             if (!site.Binders.Contains(path.Parts[0]))
+            {
                 RefuseEnumHolder(path, subject: null, inPattern: false, analysis, context, reported);
+                RefuseRejectionHolder(path, analysis, context, reported);
+                // A value's member is the one the binder refused it for.
+                RefuseMemberACaseLacks(path, analysis.Typed.CaseMemberLackOf(path.Location), context, reported);
+            }
         }
+    }
+
+    /// <summary>TRULIC2123 for a path that reads a member off a case, which
+    /// the case's value does not carry (<c>Color.Red.Nope</c>,
+    /// <c>Color.Red.Text.Nope</c>, <c>LColor.Red.Value.Text</c>), at that
+    /// member, in a value and in a pattern alike
+    /// (<see cref="ModuleAnalysis.CaseMemberReadOf"/>). A pattern's case is
+    /// read with the module qualifier first; a value's member is the one the
+    /// binder refused the value for (<see cref="Binding.TypedModule.CaseMemberLackOf"/>). The member rule adds none where this one stands
+    /// (<see cref="MemberSurfaceAnalyzer"/>).</summary>
+    private static void RefuseMemberACaseLacks(
+        QualifiedIdentifierExpr path, int? lacks, Context context, HashSet<SourceLocation> reported)
+    {
+        if (lacks is not { } member || !reported.Add(path.Location))
+            return;
+        context.Diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.UndeclaredMember,
+            $"Member '{path.Parts[member]}' is not declared for this value",
+            DiagnosticSeverity.Error,
+            MemberSpellings.NameLocation(path, member)));
+    }
+
+    /// <summary>TRULIC2002 for an alias's or a record's inline rejection
+    /// written through a <c>Variants</c> holder as a value,
+    /// <c>Code.Variants.Low</c>, as for an enum's member
+    /// (<see cref="ModuleAnalysis.RejectionReadThroughAHolder"/>). A pattern
+    /// reads the holder (<c>Code.Variants.Low =&gt;</c>), as the host holds it.</summary>
+    private static void RefuseRejectionHolder(
+        QualifiedIdentifierExpr path, ModuleAnalysis analysis, Context context, HashSet<SourceLocation> reported)
+    {
+        // A rejection a `reject`, a check or a row names is the rejection
+        // rules' (TRULIC2001), the one mistake.
+        if (analysis.Typed.IsRejectionHead(path.Location)
+            || analysis.RejectionReadThroughAHolder(path.Parts) is not { } holder || !reported.Add(path.Location))
+            return;
+        var written = string.Join(".", path.Parts);
+        var remedy = string.Join(".", path.Parts.Where((_, index) => index != holder.Holder));
+        context.Diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.UndefinedSymbol,
+            $"Qualified name '{written}' is not defined: the {holder.Kind} '{holder.Owner}' holds no 'Variants'",
+            DiagnosticSeverity.Error,
+            path.Location)
+        {
+            Help = $"Write '{remedy}'.",
+        });
     }
 
     private static void RefuseEnumHolder(

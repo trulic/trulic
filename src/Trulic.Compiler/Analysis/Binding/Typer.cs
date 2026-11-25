@@ -462,10 +462,12 @@ internal sealed partial class Typer
     private void Target(AstNode form)
     {
         _rejectionTargets.Add(form);
+        _typed.RecordRejectionHead(form.Location);
         switch (form)
         {
             case CallExpr call:
                 _rejectionTargets.Add(call.Target);
+                _typed.RecordRejectionHead(call.Target.Location);
                 break;
             case ConstructExpr construct:
                 _rejectionTargets.Add(construct.Type);
@@ -1979,6 +1981,13 @@ internal sealed partial class Typer
                     var namesAliasRejection = typer.NamesAliasRejection(reject.Error);
                     if (namesAliasRejection)
                         typer.Target(reject.Error);
+                    // A `reject` that spells a rejection, whatever it names,
+                    // is the rejection rules' to judge, read as the contract
+                    // validator reads it (a chained application too); a value
+                    // such as `Code.Variants.Low.Text + "x"` spells none.
+                    if (RejectionForms.ResolveNamed(reject.Error) is not null)
+                        for (AstNode? head = reject.Error; head is not null; head = (head as CallExpr)?.Target)
+                            _typed.RecordRejectionHead(head.Location);
                     Value(reject.Error, env, typer.RejectSlot(reject.Error));
                     // With no clause, such a head that types as no value is an
                     // opaque rejection, as a clause-free check's head is.
@@ -2142,6 +2151,22 @@ internal sealed partial class Typer
                 // it a second time.
                 var foreign = type is not null && ForeignBareVariant(node, expected);
                 if (foreign) type = null;
+                // A member read off a case types only where each member types
+                // on the value before it, so a later `.Text` hides no member
+                // the case lacks (TRULIC2123, the member rule's), no intrinsic
+                // that does not type, and no type argument nothing pins.
+                // A rejection's head is the rejection rules'.
+                if (node is QualifiedIdentifierExpr casePath && _typed.SymbolOf(casePath) is Symbol.Member
+                    && !ValueHead(casePath.Parts, env, _current)
+                    && !typer._rejectionTargets.Contains(node) && !typer._expectedRejections.Contains(node)
+                    && !typer._opaqueRejections.Contains(node)
+                    && typer.CaseMemberRefusal(casePath) is { } caseRefusal)
+                {
+                    type = null;
+                    Hole(node, caseRefusal.Message);
+                    if (caseRefusal.Lacks is { } lacks)
+                        _typed.RecordCaseMemberLack(casePath.Location, lacks);
+                }
                 _typed.RecordType(node, type);
                 if (_typed.SymbolOf(node) is Symbol.Variant variant && !_callTargets.Contains(node)
                     && !typer._expectedRejections.Contains(node) && !typer._variantTests.Contains(node)
@@ -3134,14 +3159,52 @@ internal sealed partial class Typer
             for (var count = path.Parts.Count - 1; count >= 2; count--)
             {
                 var prefix = new QualifiedIdentifierExpr([.. path.Parts.Take(count)], path.Location);
-                if (typer.ResolvePath(prefix.Parts, env, _current) is Symbol.Member member)
+                switch (typer.ResolvePath(prefix.Parts, env, _current))
                 {
-                    if (count == 2 && member.Owner is { } headType)
-                        _typed.RecordPathPrefix(path.Location, 1, headType);
-                    if (SymbolType(member, prefix) is { } type)
-                        _typed.RecordPathPrefix(path.Location, count, type);
+                    // A rejection read in the prefix is held by its declaring
+                    // owner, which the emitter spells where the path spells
+                    // another owner (an alias), or where the head is a value
+                    // of the owner's name whose type lacks the member (a field
+                    // `Acct: Account`), which the host would read instead. A
+                    // value whose type declares the member is that member.
+                    case Symbol.Member prefixMember
+                        when (prefixMember.Owner is null || ValueHead(path.Parts, env, _current))
+                        && _analysis.ConstructType(TypeRef.Simple(string.Join(".", prefix.Parts.Take(count - 1)))) is { } rejectionOwner
+                        && !_analysis.NamesAnExample(prefix.Parts, count - 1)
+                        && _analysis.InlineRejectionOwner(rejectionOwner, prefix.Parts[^1]) is { } declaringOwner
+                        && !HeadValueDeclares(path.Parts, env)
+                        && (rejectionOwner.Identity != declaringOwner || ValueHead(path.Parts, env, _current)):
+                        _typed.RecordPathPrefixRejection(path.Location, count, declaringOwner);
+                        break;
+                    case Symbol.Member member:
+                        if (count == 2 && member.Owner is { } headType)
+                            _typed.RecordPathPrefix(path.Location, 1, headType);
+                        if (SymbolType(member, prefix) is { } type)
+                            _typed.RecordPathPrefix(path.Location, count, type);
+                        break;
+                    // The receiver of the members after it, which the emitter
+                    // spells by its owner's declaring module.
+                    case Symbol.Variant variant:
+                        _typed.RecordPathPrefixCase(path.Location, count, variant);
+                        break;
                 }
             }
+        }
+
+        /// <summary>Whether the path's head is a value whose type declares the
+        /// segment after it, which reads that member (a field
+        /// <c>Acct: Inner</c> whose <c>Inner</c> has <c>Negative</c>).</summary>
+        private bool HeadValueDeclares(IReadOnlyList<string> parts, ImmutableDictionary<string, Symbol> env)
+        {
+            if (parts.Count < 2 || !ValueHead(parts, env, _current))
+                return false;
+            var headType = (env.TryGetValue(parts[0], out var bound) ? typer.BindingType(bound) : null)
+                ?? (_current is { } here && here.Types.TryGetValue(parts[0], out var declared) ? _analysis.BindType(declared) : null)
+                ?? (_current is { } at
+                    ? ExpressionTypes.Synthesize(new IdentifierExpr(parts[0], new SourceLocation(0, 0)),
+                        at.Scope, at.Types, at.BoundTypes, _analysis, at.Binders)
+                    : null);
+            return headType is null || _analysis.MemberTypeOf(headType, parts[1]) is not null;
         }
 
         private BoundType? SymbolType(Symbol symbol, AstNode node) => symbol switch
@@ -4645,6 +4708,7 @@ internal sealed partial class Typer
                         return;
                     }
                     var payload = PayloadTypes(call, head, subject);
+                    var argumentsStart = _holes.Count;
                     for (var i = 0; i < call.Arguments.Count; i++)
                     {
                         var field = payload is not null && i < payload.Count ? payload[i] : null;
@@ -4658,6 +4722,18 @@ internal sealed partial class Typer
                         }
                         else Pattern(call.Arguments[i], field, binders, bodySite);
                     }
+                    // A head that names nothing is the one cause: what its
+                    // arguments cannot type follows from it, so their holes
+                    // stay, silent, and a name they bind is a binder of a
+                    // refused pattern.
+                    if (head is null)
+                        for (var i = argumentsStart; i < _holes.Count; i++)
+                        {
+                            if (_holes[i].Node is IdentifierExpr refused && binders.Contains(refused))
+                                _typed.RecordRefusedPatternBinder(refused);
+                            _followers.Add(_holes[i].Node);
+                            _holes[i] = (_holes[i].Node, null, _holes[i].Code);
+                        }
                     _typed.RecordType(call, subject);
                     return;
                 }
@@ -5398,9 +5474,23 @@ internal sealed partial class Typer
             IdentifierExpr { Name: "Some" } => new Symbol.BuiltIn("Some"),
             IdentifierExpr id => VariantOf(id.Name, subject) ?? DeclarationNamed(id.Name),
             QualifiedIdentifierExpr path => AtSubjectInstance(Spelled(path, OwnerQualifiedVariant(path, subject)
-                ?? SlotVariant(path.Parts, subject) ?? ResolvePath(path.Parts, ImmutableDictionary<string, Symbol>.Empty, null)), subject),
+                ?? SlotVariant(path.Parts, subject) ?? RejectionHolderInAPattern(path)
+                ?? ResolvePath(path.Parts, ImmutableDictionary<string, Symbol>.Empty, null)), subject),
             _ => null,
         };
+
+    /// <summary>An alias's or a record's rejection written through the holder
+    /// in a pattern (<c>Code.Variants.Low =&gt;</c>), which names that
+    /// rejection: the host holds it there, and the rewrite writes a handling
+    /// arm's rejection in that form. As a value the holder names nothing
+    /// (UndefinedReferenceAnalyzer, TRULIC2002).</summary>
+    private Symbol.Member? RejectionHolderInAPattern(QualifiedIdentifierExpr path) =>
+        path.Parts.Count >= 3
+        && string.Equals(path.Parts[^2], "Variants", StringComparison.Ordinal)
+        && _analysis.ConstructType(TypeRef.Simple(string.Join(".", path.Parts.Take(path.Parts.Count - 2)))) is { } owner
+        && _analysis.DeclaresInlineRejection(owner, path.Parts[^1])
+            ? new Symbol.Member(null, path.Parts[^1])
+            : null;
 
     /// <summary>A pattern's case of the subject's generic union, read at the
     /// subject's instance, as <see cref="SlotVariant"/> reads a two-part one:
@@ -5499,6 +5589,59 @@ internal sealed partial class Typer
         _ => null,
     };
 
+    /// <summary>
+    /// Why a value path that reads members off a case does not type, or null
+    /// where it does (<see cref="ModuleAnalysis.CaseMemberReadOf"/>). A member
+    /// the case's value lacks has no message here: the member rule reports it
+    /// at the member (TRULIC2123). An intrinsic that does not type on the
+    /// value before it, followed by more members, is the value up to it that
+    /// cannot be inferred, as that value alone is. A case of a generic union
+    /// that names no instance and that nothing pins is the variant's own
+    /// refusal (§3.15). The case is the one the binder reads in the path
+    /// (<see cref="TypedModule.PathPrefixCaseOf"/>).
+    /// </summary>
+    private (string? Message, int? Lacks)? CaseMemberRefusal(QualifiedIdentifierExpr path)
+    {
+        if (_typed.PathPrefixCaseOf(path.Location) is not { } binderCase)
+            return InlineRejectionMemberRefusal(path);
+        var read = _analysis.CaseMembersOf(path.Parts, binderCase.Parts - 1, binderCase.Case.Owner);
+        if (read.Lacks is { } lacks)
+            return (null, lacks);
+        if (read.Untyped is { } untyped && untyped + 1 < path.Parts.Count)
+            return ($"the type of `{string.Join(".", path.Parts.Take(untyped + 1))}` cannot be inferred here", null);
+        if (path.HeadTypeArguments.Count == 0
+            && binderCase is var prefix
+            && _analysis.GenericUnionOf(prefix.Case.Owner) is { } generic
+            && (_analysis.ResolveBaseType(prefix.Case.Owner)?.Base ?? prefix.Case.Owner).TypeArguments.Count != generic.Parameters.Count)
+            return ($"cannot infer {string.Join(" and ", generic.Parameters.Select(parameter => $"`{parameter}`"))} of `{generic.Name}` "
+                + $"for `{string.Join(".", path.Parts.Take(prefix.Parts))}`: nothing here pins it. "
+                + $"Write `{generic.Name}<{string.Join(", ", generic.Parameters.Select(_ => "…"))}>.{prefix.Case.Name}`, "
+                + "or use the value where a slot states its type", null);
+        return null;
+    }
+
+    /// <summary>The members read after an alias's or a record's inline
+    /// rejection (<c>Code.Low.Text</c>), judged over its owner's value as the
+    /// members after a case are: a member it lacks, or an intrinsic that does
+    /// not type before another member, refuses the value.</summary>
+    private (string? Message, int? Lacks)? InlineRejectionMemberRefusal(QualifiedIdentifierExpr path)
+    {
+        for (var index = 1; index + 1 < path.Parts.Count; index++)
+        {
+            if (_analysis.ConstructType(TypeRef.Simple(string.Join(".", path.Parts.Take(index)))) is not { } owner
+                || !_analysis.DeclaresInlineRejection(owner, path.Parts[index])
+                || _analysis.NamesAnExample(path.Parts, index))
+                continue;
+            var read = _analysis.CaseMembersOf(path.Parts, index, owner, rejection: true);
+            if (read.Lacks is { } lacks)
+                return (null, lacks);
+            if (read.Untyped is { } untyped && untyped + 1 < path.Parts.Count)
+                return ($"the type of `{string.Join(".", path.Parts.Take(untyped + 1))}` cannot be inferred here", null);
+            return null;
+        }
+        return null;
+    }
+
     private Symbol? ResolvePath(IReadOnlyList<string> parts, ImmutableDictionary<string, Symbol> env, BoundSite? site)
     {
         if (parts.Count == 0) return null;
@@ -5575,6 +5718,13 @@ internal sealed partial class Typer
             return new Symbol.BuiltIn(string.Join(".", parts));
         if (Capabilities.Resolve(string.Join(".", parts)) is { } capability)
             return new Symbol.Capability(capability);
+        // A segment after a declared type names something only where it is
+        // one of the type's cases, nested types, functions or examples, which
+        // a branch above reads, or a rejection its alias or record checks
+        // declare (`Code.Low`); any other names nothing (`Color.Nope.Red`,
+        // `Point.Nope`), as a value and as a pattern, whatever follows it.
+        if (parts.Count >= 2 && _analysis.ConstructType(TypeRef.Simple(prefix)) is { } segmentOwner)
+            return _analysis.DeclaresInlineRejection(segmentOwner, last) ? new Symbol.Member(null, last) : null;
         if (parts.Count >= 2 && ResolvePath([.. parts.Take(parts.Count - 1)], env, site) is not null)
             return new Symbol.Member(null, last);
         return null;
