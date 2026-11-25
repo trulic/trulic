@@ -744,7 +744,8 @@ latest analysis:
   regressions, and failed criteria;
 - the residuals that this PR's reviews recorded;
 - the last good head: the newest reviewed head where every criterion holds
-  and no regression against the base is open, or "none";
+  and no open `blocker` or `should` in the current ledger reproduces, or
+  "none". A later finding that reproduces on that head disqualifies it;
 - the diff size against the expected size in `state.md`, and the cost of
   continuing.
 
