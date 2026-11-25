@@ -1982,14 +1982,12 @@ internal sealed partial class Typer
                     if (namesAliasRejection)
                         typer.Target(reject.Error);
                     // A `reject` that spells a rejection, whatever it names,
-                    // is the rejection rules' to judge; a value such as
-                    // `Code.Variants.Low.Text + "x"` is no rejection spelling.
-                    if (RejectionForms.Resolve(reject.Error) is not null)
-                    {
-                        _typed.RecordRejectionHead(reject.Error.Location);
-                        if (reject.Error is CallExpr { Target: var rejected })
-                            _typed.RecordRejectionHead(rejected.Location);
-                    }
+                    // is the rejection rules' to judge, read as the contract
+                    // validator reads it (a chained application too); a value
+                    // such as `Code.Variants.Low.Text + "x"` spells none.
+                    if (RejectionForms.ResolveNamed(reject.Error) is not null)
+                        for (AstNode? head = reject.Error; head is not null; head = (head as CallExpr)?.Target)
+                            _typed.RecordRejectionHead(head.Location);
                     Value(reject.Error, env, typer.RejectSlot(reject.Error));
                     // With no clause, such a head that types as no value is an
                     // opaque rejection, as a clause-free check's head is.
