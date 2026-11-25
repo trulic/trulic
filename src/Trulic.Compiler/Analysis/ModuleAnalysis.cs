@@ -2722,9 +2722,8 @@ internal sealed class ModuleAnalysis
     /// <summary>
     /// Where a dotted spelling reads an alias's or a record's inline rejection
     /// through a <c>Variants</c> holder (<c>Code.Variants.Low</c>): the index
-    /// of the holder, and the owner and its kind word. Only a union's cases sit
-    /// in a holder; the rewrite's own holder in a handling arm never reaches
-    /// the source this reads. Null where no such holder stands.
+    /// of the holder, and the owner and its kind word, which a value refuses.
+    /// Null where no such holder stands.
     /// </summary>
     internal (int Holder, string Owner, string Kind)? RejectionReadThroughAHolder(IReadOnlyList<string> parts)
     {

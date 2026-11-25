@@ -458,7 +458,6 @@ public static class UndefinedReferenceAnalyzer
                     }
                     var slot = analysis.Typed.PatternSlotOf(path) ?? (ReferenceEquals(path, head) ? subject : null);
                     RefuseEnumHolder(path, slot, inPattern: true, analysis, context, reported);
-                    RefuseRejectionHolder(path, analysis, context, reported);
                     if (analysis.Typed.SymbolOf(path) is not Binding.Symbol.Variant)
                         RefuseMemberACaseLacks(path, analysis.CaseMemberReadOf(path.Parts), context, reported);
                 }
@@ -501,9 +500,10 @@ public static class UndefinedReferenceAnalyzer
     }
 
     /// <summary>TRULIC2002 for an alias's or a record's inline rejection
-    /// written through a <c>Variants</c> holder, <c>Code.Variants.Low</c>,
-    /// as for an enum's member: only a union's cases sit in one
-    /// (<see cref="ModuleAnalysis.RejectionReadThroughAHolder"/>).</summary>
+    /// written through a <c>Variants</c> holder as a value,
+    /// <c>Code.Variants.Low</c>, as for an enum's member
+    /// (<see cref="ModuleAnalysis.RejectionReadThroughAHolder"/>). A pattern
+    /// reads the holder (<c>Code.Variants.Low =&gt;</c>), as the host holds it.</summary>
     private static void RefuseRejectionHolder(
         QualifiedIdentifierExpr path, ModuleAnalysis analysis, Context context, HashSet<SourceLocation> reported)
     {

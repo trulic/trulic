@@ -5442,17 +5442,18 @@ internal sealed partial class Typer
             IdentifierExpr { Name: "Some" } => new Symbol.BuiltIn("Some"),
             IdentifierExpr id => VariantOf(id.Name, subject) ?? DeclarationNamed(id.Name),
             QualifiedIdentifierExpr path => AtSubjectInstance(Spelled(path, OwnerQualifiedVariant(path, subject)
-                ?? SlotVariant(path.Parts, subject) ?? RewrittenRejectionHolder(path)
+                ?? SlotVariant(path.Parts, subject) ?? RejectionHolderInAPattern(path)
                 ?? ResolvePath(path.Parts, ImmutableDictionary<string, Symbol>.Empty, null)), subject),
             _ => null,
         };
 
-    /// <summary>The rewrite writes an alias's or a record's rejection through
-    /// the holder in a handling arm (<c>Code.Variants.Low</c>), which names
-    /// that rejection. An author's holder there names nothing: an alias holds
-    /// no <c>Variants</c> (UndefinedReferenceAnalyzer, TRULIC2002).</summary>
-    private Symbol.Member? RewrittenRejectionHolder(QualifiedIdentifierExpr path) =>
-        path.ReRootedOnTheSubjectUnion && path.Parts.Count >= 3
+    /// <summary>An alias's or a record's rejection written through the holder
+    /// in a pattern (<c>Code.Variants.Low =&gt;</c>), which names that
+    /// rejection: the host holds it there, and the rewrite writes a handling
+    /// arm's rejection in that form. As a value the holder names nothing
+    /// (UndefinedReferenceAnalyzer, TRULIC2002).</summary>
+    private Symbol.Member? RejectionHolderInAPattern(QualifiedIdentifierExpr path) =>
+        path.Parts.Count >= 3
         && string.Equals(path.Parts[^2], "Variants", StringComparison.Ordinal)
         && _analysis.ConstructType(TypeRef.Simple(string.Join(".", path.Parts.Take(path.Parts.Count - 2)))) is { } owner
         && _analysis.DeclaresInlineRejection(owner, path.Parts[^1])

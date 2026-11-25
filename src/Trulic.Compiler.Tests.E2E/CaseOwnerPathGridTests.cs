@@ -840,19 +840,21 @@ public class CaseOwnerPathGridTests
     }
 
     /// <summary>
-    /// Only a union's cases sit in a <c>Variants</c> holder: an alias's
-    /// rejection written through one is TRULIC2002, as an enum's member is,
-    /// as a value and in an arm of the handling form. It failed in the host as
-    /// a value at 86434613a and at base. The arm <c>Code.Low</c>, which the
-    /// rewrite writes through the holder, runs.
+    /// An alias's rejection written through a <c>Variants</c> holder is no
+    /// value: TRULIC2002, as an enum's member is, where it failed in the host
+    /// at 86434613a and at base. In an arm of the handling form the holder
+    /// names the rejection, as the host holds it there: the author's
+    /// <c>Code.Variants.Low =&gt;</c> runs, as at base, and so does
+    /// <c>Code.Low =&gt;</c>, which the rewrite writes in that form.
     /// </summary>
     [Theory]
     [InlineData("return Code.Variants.Low.Text;", "refused TRULIC2002@11:10: Qualified name 'Code.Variants.Low.Text' is not defined: "
         + "the alias 'Gq.Lib.Code' holds no 'Variants' (Write 'Code.Low.Text'.)")]
-    [InlineData("return match Risky(1) {\n    Code.Variants.Low => \"low\"\n    n => s\n  };", "refused TRULIC2002@12:5: Qualified name "
-        + "'Code.Variants.Low' is not defined: the alias 'Gq.Lib.Code' holds no 'Variants' (Write 'Code.Low'.)")]
+    [InlineData("let c = Code.Variants.Low;\n  return s;", "refused TRULIC2002@11:11: Qualified name 'Code.Variants.Low' is not defined: "
+        + "the alias 'Gq.Lib.Code' holds no 'Variants' (Write 'Code.Low'.)")]
+    [InlineData("return match Risky(1) {\n    Code.Variants.Low => \"low\"\n    n => s\n  };", "run 7")]
     [InlineData("return match Risky(1) {\n    Code.Low => \"low\"\n    n => s\n  };", "run 7")]
-    public void ARejectionThroughAHolder_IsRefused_AndTheArmTheRewriteWritesRuns(string body, string expected)
+    public void ARejectionThroughAHolder_IsNoValue_ButAHandlingArmRuns(string body, string expected)
     {
         var app = $"module Gq.App\n\nimport Gq.Lib {{ Code, Risky }}\n\n/// The host.\npure Host(s: String): String\n"
             + $"  verify \"answers\" {{\n    (\"a\") == \"a\"\n  }}\n{{\n  {body}\n}}\n";
