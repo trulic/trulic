@@ -28,7 +28,9 @@ Other requirements: <IDs and one line each> Out of scope: <exclusions>
 Validation: <validation.md record IDs and results>
 Rules: docs/agents/review.md; <AGENTS.md sections and guides that apply>
 See: git diff <base> [-- <paths>]; git status --short (read untracked).
-Read surrounding code. Find criteria the change fails, regressions against
+Check the main path first: each criterion's input, and programs that do not
+use the change, on the head and the base. Then read surrounding code. Find
+criteria the change fails, regressions against
 the base, broken callers, missing regression tests, and Trulic guarantees the
 change weakens. Skip style unless it hides a bug. Hold to the smallest change;
 flag code, tests, or guards the criteria do not need. Ask whether the change
@@ -73,8 +75,8 @@ each `kept` scratch path whose finding is resolved.
 Larger findings go to the verifier first under
 [Verify findings](../SKILL.md#verify-findings). The builder checks each
 finding and its severity against the code. Classify a
-finding by its consequence, not by the source's headline, the round count, or
-the remaining allowance. Rarity, an alternate path, or a small repair cost does not make a
+finding by its consequence, not by the source's headline or the round count.
+Rarity, an alternate path, or a small repair cost does not make a
 confirmed bug a nit; the base's behavior on the same input decides whether it
 blocks. A required standard can block even when it does not change runtime
 behavior.
@@ -190,8 +192,8 @@ are all nits counts as approving. The loop approves when every delegate has
 returned and no `blocker` or `should` is open. A finding one delegate raises
 and another rejects goes to the builder's triage like any other; the other
 delegate's rejection is not a reply under the stuck rule. After the loop
-approves, the independent reviewer alone verifies the correction delta, Copilot
-fixes, and mechanical follow-through. Keep the score table for the review
+approves, the independent reviewer alone verifies the fixes after approval,
+Copilot fixes, and mechanical follow-through. Keep the score table for the review
 rounds. Put it in the PR body above the local-review line, and name
 `council (<models>)` as that line's model. If fewer than two other providers
 are reachable, report it, run the loop with the single reviewer, and record
@@ -218,8 +220,8 @@ Include the mandatory Copilot review required and authorized by
 Actions minutes, so request it exactly once: on the draft head that the local
 loop approved and that meets the
 [local CI gate's advancement conditions](validation.md#local-ci-gate).
-Collect its review before the
-correction batch. Record the request and reviewed SHA in `state.md`. The local
+Collect its review before
+fixing its findings. Record the request and reviewed SHA in `state.md`. The local
 reviewer verifies the fixes for its findings; do not request Copilot again
 unless a mandatory rule requires it. A stand-in that the owner approves when
 Copilot cannot run needs no PR, so it reviews before the local CI gate and
@@ -242,7 +244,7 @@ only when the host confirms it. Below it, put one line that counts the
 ledger outcomes, so that the PR history shows which sources find real bugs:
 `Findings: <N> raised; <F> fixed, <V> declined by the verifier, <D> declined otherwise, <M> moved, <R> residuals. By source (raised/fixed): <source> <n>/<n>, ...`
 Name each source that raised a finding: reviewer, council, personas,
-simplifier, or Copilot. Update both lines when the correction batch changes
+simplifier, or Copilot. Update both lines when a fix after approval changes
 the counts, the round count, or the verdict, in the same push as the fix.
 The final report adds the totals per source across the plan. Keep the detailed report and ledger local, and record them in `state.md`.
 Do not wait for a GitHub review badge or request another bot round to make the
@@ -258,11 +260,11 @@ no request. Apply the unavailable-source rule below. Publication does not wait
 for the published-phase list.
 
 If a required source cannot start because CI or another prerequisite fails,
-repair that diagnosed prerequisite within the existing scope and correction
-allowance.
+repair that diagnosed prerequisite within the existing scope, as the PR's
+next round.
 Validate the fix, independently review its delta, and refresh affected evidence.
 Then collect the expected sources on the resulting head. Their obligations
-remain required before merge; prerequisite repairs do not reset the allowance.
+remain required before merge; prerequisite repairs do not reset the round count.
 
 A stalled source gets one status check at its expected completion deadline.
 A required source then becomes a named blocker; preserve required approvals.
@@ -290,14 +292,14 @@ exists, batch the correction into one push. Use
 correction can start. Give the reviewer the last reviewed SHA, new head, the
 ledger, and test evidence. Recheck changed code and affected behavior, including
 dependencies needed to judge it; verify every prior blocker. Apply the main
-skill's loop rules in the loop and its correction allowance after it. Use
+skill's loop rules, before and after approval. Use
 [mechanical follow-through](../SKILL.md#mechanical-follow-through) to finish an
 established metadata or presentation correction without another owner checkpoint
 or review round. Verify its exact delta and affected checks as part of the current
 finding. Do not reread the whole repository or repeat clean checks without a cause.
 
 A semantic correction may require wider review than its line count suggests.
-If that exceeds the agreed review or scope allowance, use the main skill's
+If that exceeds the agreed scope, use the main skill's
 checkpoint. Do not constrain the reviewer into missing an introduced regression.
 
 ## Before publication
@@ -306,7 +308,7 @@ The coordinator verifies the evidence without repeating the code review:
 
 - Every agreed criterion and requirement is satisfied, with evidence; any
   reduced scope has a decision under the checkpoint mode.
-- The local loop approved, and its rounds plus the reviewed correction delta
+- The local loop approved, and its rounds plus the reviewed fixes after approval
   cover the final head. No `blocker` or `should` is open, every introduced bug
   and failed criterion is fixed, and every residual is recorded.
 - Each larger finding has a verification verdict or a recorded skip. The
@@ -343,7 +345,7 @@ prepared decision issues and residuals stay open.
 Required CI, mandatory approvals, branch rules, and mergeability must hold on
 the actual current head and current base.
 
-Fixes after publication use the same correction allowance and go out in one
+Fixes after publication are the PR's next round and go out in one
 push. Validate and review changed behavior and refresh any evidence invalidated
 by the change. If the base moved, apply the main skill's rebase rule: a behind
 branch alone is no reason to push. When a rebase is needed, validate the
@@ -357,6 +359,6 @@ missed, ask what the reviewer did not have in front of it. Put the fix where
 the next review reads it: a rule in `docs/agents/review.md` or `AGENTS.md`, a
 line in a skill, an analyzer, or a test. Do it in this PR when it is small;
 otherwise add it to the plan as a work item. Do the same when the process
-exceeded its allowance or needed more than one CI run after publication. A
+reached the threshold or needed more than one CI run after publication. A
 lesson that stays only in the report does not change the next review. Keep
 the plan history in files and return a short result to the owner.

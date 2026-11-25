@@ -96,7 +96,8 @@ snapshot refreshed from reviewed code, a renamed scratch input, or a corrected
 path, needs no reviewer: the coordinator reads its delta and records it in
 `state.md`. A fix that changes production behavior, a test assertion or an
 expected outcome, or that needed an investigation, goes to the existing
-reviewer as one delta check before the draft. It uses the correction batch.
+reviewer as one delta check before the draft. That check is the PR's next
+round.
 
 The same rule covers a later edit: rerun the test projects and checks it
 affects, not the whole gate, and refresh any authorization for remaining

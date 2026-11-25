@@ -43,8 +43,8 @@ head that CI only confirms.
   Every round judges the change against the
   [agreed acceptance criteria](#agree-the-acceptance-criteria) and the pinned
   base. **Review** below defines the rounds, the cause analysis at round 3,
-  the [grill at the threshold](#grill-at-the-threshold), one bounded
-  correction batch after the loop, and mechanical follow-through. A round is
+  the [grill at the threshold](#grill-at-the-threshold), fixes after
+  approval, and mechanical follow-through. A round is
   one reviewed code revision, not one reviewer; sources reviewing the same
   revision share it. One round count per PR covers every phase.
 - Per PR: one Copilot request and one full CI run after publication are the
@@ -82,6 +82,11 @@ the user narrows the scope. Map every requirement to a work item or a plan-level
 completion check in `state.md`; a PR milestone does not narrow that scope.
 When the user selects specific descendants, treat those selections as the
 targets. Leave the enclosing umbrella's status and closure to the full plan.
+
+Create `state.md` when intake starts. Git ignores `artifacts/`, and a worktree
+cleanup or a recreated checkout deletes it. After each update, copy
+`state.md` to `~/.ship-plan/<id>/`, outside every worktree. On resumption,
+restore it from that copy when the checkout lost it.
 
 ### Check for work in progress
 
@@ -172,7 +177,7 @@ provider's standard model if available. Otherwise use the builder's standard
 model recommendation.
 
 **Builder model.** Every builder in the plan runs this model, including a
-builder reused for follow-up work and the correction batch. Recommend Sol when
+builder reused for follow-up work and fixes after approval. Recommend Sol when
 available, then Neon, then Opus. Recommend that provider's flagship, if
 offered, only when the named issues need a subsystem redesign or a change to a
 Trulic soundness guarantee. With no question tool or no answer, use the
@@ -247,11 +252,30 @@ neither, and one thread, and make each checkpoint a handoff. Record every mode i
 they hold for every PR in the plan and survive resumption.
 
 Decide yourself still stops for an explicit user spending limit, an action
-outside the authorization, widening the agreed acceptance criteria, a second
-extension of the same PR's correction allowance, and dropping a work item
-without a replacement. Then mark that PR blocked, record the cause and the smallest next step,
+outside the authorization, widening the agreed acceptance criteria, and
+dropping a work item without a replacement. Then mark that PR blocked, record the cause and the smallest next step,
 continue other items, and report it in the final handoff. A blocked PR is not
 filed as an issue.
+
+### When GitHub Actions is blocked
+
+Copilot and CI run on GitHub Actions minutes. At intake, check the latest
+workflow runs on `main` and on any adopted PR. A job that fails with no steps,
+or a Copilot review that reports the budget, shows that the budget blocks
+Actions. Then add two questions to the run-mode dialog:
+
+- which reviewer stands in for Copilot. Recommend a strong model from another
+  provider at high effort, such as Opus.
+- whether a PR can merge on the evidence of the local CI gate while CI cannot
+  run. Recommend yes when the gate runs on the final head.
+
+Ask once for the plan, not per PR. When the block starts during the run, ask
+then. Record the answers in `state.md`; they hold until the block ends. The
+stand-in reviews the approved head before the gate, as
+[Expected review sources](references/review.md#expected-review-sources)
+defines. Still report the blocked Copilot review on the PR. On a PR that
+merges on local evidence, comment which CI jobs did not run. Never bypass a
+branch rule.
 
 ### Agree the acceptance criteria
 
@@ -267,6 +291,9 @@ The decision agent drafts them from the issues, their comments, the umbrella's
   module, a command, or a page, and its expected result, and cites the issue
   text it comes from. A criterion can cover a defect that `main` has; that
   defect is then the work.
+- **Main path:** one criterion says that the ordinary input the item serves,
+  and programs that do not use the change, behave as intended and as on the
+  base. Round 1 and the review before the gate check it first.
 - **Non-goals:** nearby behavior that the item leaves as it is, including
   gaps that `main` shares. Name the ones intake already found.
 - **Rule boundary:** when the item adds or changes a rule, the forms that the
@@ -460,13 +487,16 @@ they start. Apply the same rule when the coordinator builds in its own
 checkout. Record the issues and umbrellas this plan takes on in `state.md`.
 Apply status updates with tracker writes authorized.
 
-Editing agents use separate worktrees. Each worker brief includes:
+Editing agents use separate worktrees. One builder writes to a worktree at a
+time. Before you give a worktree to another builder, for example after a
+provider limit, cancel the old builder's task, so that it cannot resume and
+edit the same files. Each worker brief includes:
 
 - Its role, assigned worktree and branch, pinned base and head, and state-file
   path. Preserve an adopted PR's existing branch.
 - The agreed criteria with their IDs, the non-goals and rule boundary, other
   requirement IDs, scope, validation commands or evidence, authorized actions,
-  spent review rounds, the ledger, correction allowance, and any user budget.
+  spent review rounds, the ledger, and any user budget.
 - Links to the applicable instructions. Every worker reads **Set the contract**,
   **Keep scope stable**, **Question the direction**,
   **Choose the smallest complete fix**, and **Build** in
@@ -569,8 +599,8 @@ Review before the PR exists. Do not push to a PR during the loop.
   the analysis at round 3, and [Grill at the threshold](#grill-at-the-threshold)
   when the fixes stop.
 - One round count per PR covers every phase. Each review of a new revision is
-  the next round: in the loop, in the correction batch and its extensions, and
-  a review that stands in for Copilot. Simplification checks and mechanical
+  the next round: in the loop, after approval, and a review that stands in
+  for Copilot. Simplification checks and mechanical
   follow-through count in the PR body but not toward the thresholds.
 - Verify the round's larger findings under [Verify findings](#verify-findings).
   Batch each round's fixes, validate them, then start the next round. Stop
@@ -750,30 +780,30 @@ forward. Ignore nits. Kept edits can depend on reverted ones, so after a
 partial revert, run the affected checks and have the reviewer check the
 remaining delta once more. If that check flags a `blocker` or `should`, revert
 the whole simplification commit. Each check is one more round in the PR-body
-count, but neither reopens the loop or spends the correction allowance. A bug
+count, but neither reopens the loop. A bug
 that the simplifier reports is a new finding. It goes through
 [Verify findings](#verify-findings) and the builder, and that does reopen the
 loop. A different approach that the simplifier proposes goes to
 [Question the direction](#question-the-direction).
 
-### Correction batch
+### Fixes after approval
 
-After the loop approves, allow one bounded correction batch without another
-owner decision. It is for the Copilot findings, a CI failure, or a defect found
-later. The cause and fix must be understood, affected behavior localized, and
-validation identified. It must fit the agreed scope, existing design,
-authorization, and remaining user budget. Verify larger Copilot findings under
-[Verify findings](#verify-findings) first. Record the reason, change, and
-validation before editing, then have the reviewer check only the delta. This
-allowance is shared across all phases and is consumed once, even if its
-verification fails. Validate the batch with the checks it affects, not a
-second full local gate; required CI on the published head runs the rest.
-Its delta check is the PR's next round, so the threshold still applies.
+After the loop approves, a finding from Copilot or its stand-in, a gate or CI
+failure that needs a behavior fix, or a defect found later is fixed as the
+PR's next round. It needs no owner decision while it fits the agreed criteria,
+existing design, authorization, and any user budget. Verify larger findings
+under [Verify findings](#verify-findings) first. Record the reason, change,
+and validation before editing, then have the reviewer check only the delta.
+Batch a round's fixes into one commit, and after publication into one push.
+Validate them with the checks they affect, not a second full local gate;
+required CI on the published head runs the rest. The round count and the
+[grill at the threshold](#grill-at-the-threshold) bound these rounds. A fix
+for an infrastructure failure, a mechanical fix, and a clean rebase are not
+rounds.
 
 ### Mechanical follow-through
 
-Do not ask for another approval solely because a review or correction allowance
-is exhausted when the remaining edit is mechanical. This applies in every phase.
+A mechanical edit needs no approval and no round, in every phase.
 The exact intended result must already follow from an approved decision,
 accepted finding, or authoritative source, with no unresolved choice or new
 investigation. Examples include correcting an issue link, citation, typo, or
@@ -789,8 +819,8 @@ A small diff alone does not qualify a change as mechanical.
 Batch the remaining mechanical edits, record their source of truth and exact
 scope in `state.md`, and apply them without another permission question. Run the
 checks affected by the edit. Have the existing reviewer verify the exact delta
-as completion of the current finding, without consuming another review round,
-requesting another bot review, or resetting spent allowances. A mechanical fix
+as completion of the current finding, without counting a round or requesting
+another bot review. A mechanical fix
 for a local CI gate failure needs no reviewer; the
 [gate rule](references/validation.md#local-ci-gate) says how to check it.
 Preserve mandatory review obligations and any explicit user spending limit.
@@ -801,30 +831,21 @@ below. Do not turn successive substantive repairs into mechanical follow-through
 
 ### Checkpoint for further repairs
 
-After a stuck loop or a spent correction allowance, first apply the mechanical
-follow-through rule. For a disputed finding, present both positions with
+For a finding still disputed after two replies, present both positions with
 evidence and recommend one; the decision settles the finding, and the loop
-continues with no allowance spent.
-For other work, distinguish a known localized correction from a failed repair,
-an uncertain cause, or design expansion. Stop that PR's repair loop and
-present the exact remaining defect, evidence, spent allowance, and smallest
-repair plus validation and review needed. For a spent correction allowance,
-recommend a bounded extension for a known regression fix, and record it with
-its limit in `state.md`. When the remaining findings are residuals, or came
-from the previous fixes, recommend shipping the last good head instead.
-Propose investigation for an uncertain cause. Do not stop with only
-"review allowance exhausted" or defer the defect to a report. Use at most one
-specialist for an unresolved question. Get the decision on additional work under the checkpoint mode before
-restarting; unaffected items can proceed. Replacing an agent or starting a
-fresh session preserves spent review rounds, the correction allowance, and any
-user budget. A split, a re-scope, or a redo starts again at round 1, as
-[Grill at the threshold](#grill-at-the-threshold) defines.
-In ask me mode, ask with the question tool so the thread shows that it waits.
-In decide yourself mode, and after the PR's loop approves, take the
-recommendation instead and record it.
+continues. For a failed repair, an uncertain cause, or design expansion, stop
+that PR's repairs and present the exact remaining defect, the evidence, the
+rounds spent, and the smallest repair with the validation and review it needs.
+Propose investigation for an uncertain cause. Do not defer the defect to a
+report. Use at most one specialist for an unresolved question. Get the
+decision under the checkpoint mode before restarting; unaffected items can
+proceed. Replacing an agent or starting a fresh session preserves the spent
+rounds and any user budget. In ask me mode, ask with the question tool so the
+thread shows that it waits. In decide yourself mode, and after the PR's loop
+approves, take the recommendation instead and record it.
 
-The allowance is a checkpoint, not permission to waive review or merge defects.
-Do not chase successive clean verdicts from every source after every push.
+A checkpoint is not permission to waive review or merge defects. Do not chase
+successive clean verdicts from every source after every push.
 
 ## Coordinate only when something changes
 
@@ -846,12 +867,12 @@ for information or pauses the work:
 - Loop approved: start the simplifier under
   [Simplify after approval](#simplify-after-approval), or record its skip.
 - Simplification checked: run any review that stands in for Copilot, such as
-  an owner-approved model review while the Actions budget blocks Copilot, and
-  apply its correction batch. It needs no PR, so its fixes land before the
-  gate. Then rebase, run the local CI gate, open the draft, and request
+  the [stand-in](#when-github-actions-is-blocked) while the Actions budget
+  blocks Copilot, and fix its findings as the next round. It needs no PR, so
+  its fixes land before the gate. Then rebase, run the local CI gate, open the draft, and request
   Copilot unless a stand-in already reviewed.
-- Copilot review complete: apply one correction batch if needed, then apply
-  publication checks and publish.
+- Copilot review complete: fix its findings as the next round if needed,
+  then apply publication checks and publish.
 - Published reviews and required CI complete: apply merge checks. In drive to
   merged, merge; in drive to ready, mark the PR ready and leave it unmerged.
 
@@ -874,7 +895,8 @@ open PR with one watcher: `watch_pull_request` in T3 Code, or one long wait
 command under the Monitor tool elsewhere. Never write a polling or `sleep` loop.
 Only the coordinator that owns the PR watches it; call `unwatch_pull_request`
 before a handoff or a question. When an event needs no action, end the turn
-without a message. Fetch
+without a message. A status message does not repeat a question that is still
+open. Fetch
 minimal PR state after a relevant event or a due reconciliation. Read logs only
 for a current-head failure. A timer belongs outside model inference; repeated
 short waits, status prompts, and unchanged tracker reads spend the budget.
@@ -888,7 +910,7 @@ manual resumption. Never promise an automatic wakeup the host cannot deliver.
 
 Keep `state.md` to the agreed criteria, current requirements, item stages,
 SHAs, each PR's last good head, worker IDs, expected
-review sources by phase, spent rounds, the finding ledger, correction allowance,
+review sources by phase, spent rounds, the finding ledger,
 post-publication pushes with their reasons, evidence links, blockers, and the
 next event. Link validation records instead of duplicating
 results. Move completed detail to `history.md`. On resumption, read current state
@@ -921,7 +943,8 @@ branch that does not merge, and give every PR thread their absolute path. A
 PR thread keeps its `state.md`, ledger, and evidence under
 `<plan artifacts>/items/<item id>/`, never in its own worktree, which is
 removed after the merge. It appends its residuals to the plan's
-`residuals.md`.
+`residuals.md`, and copies its `state.md` to
+`~/.ship-plan/<id>/items/<item id>/` after each update.
 
 Launch a PR thread when the item's prerequisites have merged, or at once for
 an independent item, within the worker limits in
@@ -974,7 +997,7 @@ sources and obtain green required CI on the current head. Apply the separate mer
 
 After publication, every push runs full CI. Batch all fixes into one push, and
 run the affected local checks before it. Fix genuine CI failures within the
-same scope and correction allowance; reproduce a failure locally before pushing
+same scope, as the PR's next round; reproduce a failure locally before pushing
 its fix. Inspect changed behavior before merge, including behavior changed by a
 CI fix. A confirmed infrastructure failure gets one retry; repeated failure
 becomes a blocker rather than an unattended retry loop.
