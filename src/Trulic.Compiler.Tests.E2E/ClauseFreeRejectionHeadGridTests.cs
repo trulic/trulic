@@ -641,6 +641,40 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
             Assert.Single(run.Results, r => r.State != VerificationState.Verified).Message);
     }
 
+    /// <summary>
+    /// A check head written as a call on a value is the call it spells, also
+    /// where the member exists on the emitted C# type and not in Trulic: it is
+    /// TRULIC2002, as <c>let x = n.ToString();</c> is. At c0d9e5c58 the
+    /// function's and the alias's <c>ToString</c> and <c>GetHashCode</c> heads
+    /// built and threw the value's text (BREAKING), and the alias's
+    /// <c>value.Worse()</c> failed in the host (CS1061). A record's check
+    /// already refused a call on its field.
+    /// </summary>
+    [Theory]
+    [InlineData("function", "n.ToString()")]
+    [InlineData("function", "n.GetHashCode()")]
+    [InlineData("alias", "value.ToString()")]
+    [InlineData("alias", "value.Worse()")]
+    [InlineData("record", "Balance.Worse()")]
+    public void ACheckHead_CalledOnAValue_NamesATrulicMember(string owner, string head)
+    {
+        var source = "module Test.Grid\n\n" + owner switch
+        {
+            "function" => $"pure Pick(n: Integer): Integer\n  check n != 7 rejects {head}\n  verify \"pick\" {{\n    (1) == 1\n    (7) == 7\n  }}\n{{\n  return n;\n}}\n",
+            "alias" => $"type Code: Integer\n  check value > 0 rejects {head}\n  verify \"code\" {{\n    (1) == 1\n  }}\n",
+            _ => $"shape Account {{\n  Balance: Integer\n  check Balance >= 0 rejects {head}\n}}\n\n"
+                + "pure Open(b: Integer): Integer\n  verify \"o\" {\n    (1) == 1\n  }\n{\n  return Account { Balance: b }.Balance;\n}\n",
+        };
+        File.WriteAllText(Path.Combine(_root, "Grid.trulic"), source);
+
+        var refused = Assert.Single(VerifyRunner.Run(_root).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+
+        Assert.Equal(DiagnosticCodes.UndefinedSymbol, refused.Code);
+        Assert.Equal(Position(source, "rejects " + head, "rejects ".Length), $"{refused.Location.Line}:{refused.Location.Column}");
+        var member = head[(head.IndexOf('.') + 1)..head.IndexOf('(')];
+        Assert.Equal($"Member call '{member}' is not a Trulic intrinsic or a known function", refused.Message);
+    }
+
     /// <summary>A bare call head that names only another module's private
     /// function is TRULIC2176 at the head, in a <c>reject</c> as in a check
     /// (#1497), and nothing else: the call is refused, not a missing
