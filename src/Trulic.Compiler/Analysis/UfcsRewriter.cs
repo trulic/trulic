@@ -1915,7 +1915,7 @@ internal static class UfcsRewriter
                         TypeArguments: [var successArgument, _],
                     }
                         ? successArgument
-                        : subjectBoundType;
+                        : subjectBoundType ?? _moduleAnalysis?.BindType(handling.Success);
                     successDomain = (successBound is null
                             ? null
                             : ResolveVariantDomain(_moduleAnalysis?.ResolveBaseType(successBound)))

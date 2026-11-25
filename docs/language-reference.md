@@ -5920,11 +5920,12 @@ four kinds:
   as a lowercase name at the top of any arm binds its subject (§4.7.6).
 - A **case**, **literal** or **comparison** of the success value
   (`Some(x) =>` over an `Option`, `0 =>`, `> 3 =>`), which tests the success
-  value as it would over a subject of the success type. A case takes every
-  spelling it takes there: bare, qualified by its union or an alias of it,
+  value as it would over a subject of the success type. A case takes the
+  spellings it takes there: bare, qualified by its union or an alias of it,
   under a module qualifier, through the `Variants` holder, nested in a payload,
-  or a type case. A success type that renames an error holds that error's
-  cases as a value (`HandlingFormSuccessArmGridTests`).
+  as a record pattern, or a type case. A case whose name the error union also
+  declares is that kind, bare or qualified. A success type that renames an
+  error holds that error's cases as a value (`HandlingFormSuccessArmGridTests`).
 - The wildcard `_`, which takes a kind and a success value alike.
 
 ```trulic emit

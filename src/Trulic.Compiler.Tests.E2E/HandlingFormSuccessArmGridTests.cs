@@ -16,9 +16,11 @@ namespace Trulic.Compiler.Tests.E2E;
 /// The grid crosses the SPELLING of the success arm (the case bare, qualified
 /// by its union, under the module qualifier, through an alias of the union,
 /// through the <c>Variants</c> holder, a case nested in a case's payload, a
-/// type case, and a binding with no case arm), the SUCCESS type the callee
-/// returns (a union, a union with a type case, a generic union, an alias of a
-/// union, and an alias of an error, which is a value there), the ERROR the callee rejects with (declared
+/// record pattern that binds its field, a type case, and a binding with no
+/// case arm), the SUCCESS type the callee returns (a union, a union with a
+/// type case, a generic union, an alias of a union, an alias of an error,
+/// which is a value there, and an <c>Option</c> of a union, whose arms wrap
+/// each spelling in <c>Some</c>), the ERROR the callee rejects with (declared
 /// in the module of the match, in the library, a local error named like the
 /// module qualifier, and a local error named like the error the success alias
 /// renames), and the ORDER of the arms (the success arm first, after the error
@@ -47,10 +49,10 @@ namespace Trulic.Compiler.Tests.E2E;
 public sealed class HandlingFormSuccessArmGridTests
 {
     internal static readonly string[] Spellings =
-        ["bare", "union", "module", "alias", "holder", "nested", "type case", "binding"];
+        ["bare", "union", "module", "alias", "holder", "nested", "record", "type case", "binding"];
 
     internal static readonly string[] Successes =
-        ["union", "union with a type case", "generic union", "alias of a union", "error alias"];
+        ["union", "union with a type case", "generic union", "alias of a union", "error alias", "option of a union"];
 
     internal static readonly string[] Errors = ["local", "imported", "module namesake", "success error namesake"];
 
@@ -94,7 +96,7 @@ public sealed class HandlingFormSuccessArmGridTests
             .GroupBy(kind => kind)
             .ToDictionary(group => group.Key, group => group.Count());
         Assert.Equal(
-            new Dictionary<string, int> { ["host"] = 8, ["refused"] = 6, ["run"] = 378 }.OrderBy(p => p.Key),
+            new Dictionary<string, int> { ["host"] = 8, ["refused"] = 9, ["run"] = 523 }.OrderBy(p => p.Key),
             byKind.OrderBy(p => p.Key));
     }
 
@@ -174,31 +176,136 @@ public sealed class HandlingFormSuccessArmGridTests
         Assert.Equal("run 4", Outcome(far, library, app));
     }
 
-    private sealed record SuccessType(string Written, string Union, string Alias, bool HasTypeCase);
+    public static TheoryData<string, string, string> PayloadOwnerCells()
+    {
+        var data = new TheoryData<string, string, string>();
+        foreach (var visibility in new[] { "hidden", "hidden beside a local namesake", "imported" })
+            foreach (var spelling in new[] { "bare", "union", "module", "record" })
+                foreach (var form in new[] { "handling form", "plain match" })
+                    data.Add(visibility, spelling, form);
+        return data;
+    }
+
+    /// <summary>
+    /// A payload binder of a success case holds the type its union declares,
+    /// read in the module that declares it: a <c>match</c> on the binder
+    /// compiles and runs where the import list hides that type and where a
+    /// local type takes its name, as over a plain <c>match</c> (the round-one
+    /// review's payload-owner cell). An import that names the type beside a
+    /// local namesake is TRULIC2003 at the import, so that cell is left out.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(PayloadOwnerCells))]
+    public void APayloadBinderOfTheSuccessValue_KeepsItsDeclaringModule(string visibility, string spelling, string form)
+    {
+        var handling = form == "handling form";
+        var rejects = handling ? "\n  rejects Fault\n  check s != \"x\" rejects Fault.Bad" : "";
+        var library = $$"""
+            module Gq.Lib
+
+            /// A tone.
+            union Tone {
+              Loud
+              Soft
+            }
+
+            /// A status.
+            union Status {
+              Full(T: Tone)
+              Empty
+            }
+
+            /// A refusal.
+            error Fault {
+              Bad
+            }
+
+            /// Builds a status.
+            pure Risky(s: String): Status{{rejects}}
+              verify "builds" {
+                ("l") == Status.Full(Tone.Loud)
+                ("s") == Status.Full(Tone.Soft)
+                ("") == Status.Empty{{(handling ? "\n    (\"x\") rejects Fault.Bad" : "")}}
+              }
+            {
+              if (s == "") {
+                return Status.Empty;
+              }
+              if (s == "l") {
+                return Status.Full(Tone.Loud);
+              }
+              return Status.Full(Tone.Soft);
+            }
+            """;
+        var arm = spelling switch
+        {
+            "bare" => "Full(t)",
+            "union" => "Status.Full(t)",
+            "module" => "L.Status.Full(t)",
+            _ => "Status.Full { T: t }",
+        };
+        var import = visibility == "imported" ? "Risky, Status, Tone" : "Risky, Status";
+        var namesake = visibility == "hidden beside a local namesake"
+            ? "/// A local tone.\nunion Tone {\n  Loud\n  Soft\n}\n\n"
+            : "";
+        var app = $$"""
+            module Gq.App
+
+            import Gq.Lib as L { {{import}} }
+
+            {{namesake}}/// Answers for each outcome of the call.
+            pure Host(s: String): String
+              verify "answers" {
+                ("l") == "loud"
+                ("s") == "soft"
+                ("") == "empty"{{(handling ? "\n    (\"x\") == \"bad\"" : "")}}
+              }
+            {
+              return match Risky(s) {
+                {{arm}} => match t {
+                  Loud => "loud"
+                  Soft => "soft"
+                }{{(handling ? "\n    L.Fault.Bad => \"bad\"" : "")}}
+                _ => "empty"
+              };
+            }
+            """;
+        Assert.Equal(handling ? "run 8" : "run 6", Outcome(library, app));
+    }
+
+    private sealed record SuccessType(
+        string Written, string Union, string Alias, string Field, bool HasTypeCase, bool InOption = false);
 
     private static SuccessType TypeOf(string success) => success switch
     {
-        "union" => new("Status", "Status", "LS", false),
-        "union with a type case" => new("Mixed", "Mixed", "LM", true),
-        "generic union" => new("Box<Tone>", "Box", "LB", false),
-        "alias of a union" => new("LS", "Status", "LS", false),
-        _ => new("Alias", "Fault", "Alias", false),
+        "union" => new("Status", "Status", "LS", "T", false),
+        "union with a type case" => new("Mixed", "Mixed", "LM", "T", true),
+        "generic union" => new("Box<Tone>", "Box", "LB", "V", false),
+        "alias of a union" => new("LS", "Status", "LS", "T", false),
+        "error alias" => new("Alias", "Fault", "Alias", "T", false),
+        _ => new("Option<Status>", "Status", "LS", "T", false, InOption: true),
     };
 
-    /// <summary>The success arm a spelling writes, the input it takes, and
+    /// <summary>The success arm a spelling writes, the inputs it takes, and
     /// what it answers; null for the binding, which writes none.</summary>
-    private static (string Arm, string Input, string Answer)? SuccessArm(string spelling, SuccessType type) =>
-        spelling switch
+    private static (string Arm, string[] Inputs, string Answer)? SuccessArm(string spelling, SuccessType type)
+    {
+        (string Case, string[] Inputs, string Answer)? arm = spelling switch
         {
-            "bare" => ("Empty", "", "-"),
-            "union" => ($"{type.Union}.Empty", "", "-"),
-            "module" => ($"L.{type.Union}.Empty", "", "-"),
-            "alias" => ($"{type.Alias}.Empty", "", "-"),
-            "holder" => ($"{type.Union}.Variants.Empty", "", "-"),
-            "nested" => ("Full(Tone.Loud)", "l", "loud"),
-            "type case" => ("Note n", "n", "n"),
+            "bare" => ("Empty", [""], "-"),
+            "union" => ($"{type.Union}.Empty", [""], "-"),
+            "module" => ($"L.{type.Union}.Empty", [""], "-"),
+            "alias" => ($"{type.Alias}.Empty", [""], "-"),
+            "holder" => ($"{type.Union}.Variants.Empty", [""], "-"),
+            "nested" => ("Full(Tone.Loud)", ["l"], "loud"),
+            "record" => ($"{type.Union}.Full {{ {type.Field}: t }}", ["l", "s"], "full"),
+            "type case" => ("Note n", ["n"], "n"),
             _ => null,
         };
+        return arm is { } written
+            ? (type.InOption ? $"Some({written.Case})" : written.Case, written.Inputs, written.Answer)
+            : null;
+    }
 
     private static string ErrorArm(string error) => error switch
     {
@@ -215,10 +322,11 @@ public sealed class HandlingFormSuccessArmGridTests
         var (_, app) = Program(spelling, success, error, order);
         var lines = app.Split('\n');
         if (arm is { } refused && error == "success error namesake" && success == "error alias"
-            && spelling is "union" or "holder")
+            && spelling is "union" or "holder" or "record")
         {
             var (line, column) = Position(lines, refused.Arm);
-            return $"refused TRULIC2100@{line}:{column}: Pattern 'Empty' is not a variant of 'Fault' — the declared "
+            var named = spelling == "record" ? "Full" : "Empty";
+            return $"refused TRULIC2100@{line}:{column}: Pattern '{named}' is not a variant of 'Fault' — the declared "
                    + "union of match subject 'Risky(s)'. The arm can never match; check the spelling or name a "
                    + "variant of 'Fault'.";
         }
@@ -239,7 +347,7 @@ public sealed class HandlingFormSuccessArmGridTests
     /// for each input.</summary>
     private static int Rows(string success, string error)
     {
-        var inputs = TypeOf(success).HasTypeCase ? 4 : 3;
+        var inputs = Values(success).Count;
         return inputs + 2 + inputs + 1;
     }
 
@@ -257,11 +365,14 @@ public sealed class HandlingFormSuccessArmGridTests
         {
             "alias of a union" => $"LS(Status.{spelled})",
             "error alias" => $"Alias(Fault.{spelled})",
+            "option of a union" => $"Some(Status.{spelled})",
             _ => $"{type.Union}.{spelled}",
         };
         var values = new List<(string, string)> { ("", Case("Empty")), ("l", Case("Full(Tone.Loud)")) };
         if (type.HasTypeCase)
             values.Add(("n", Case("Note(Note(\"n\"))")));
+        if (type.InOption)
+            values.Add(("o", "None"));
         values.Add(("s", Case("Full(Tone.Soft)")));
         return values;
     }
@@ -373,7 +484,7 @@ public sealed class HandlingFormSuccessArmGridTests
         };
         var reached = order == "after the binding" ? null : arm;
         var hostRows = string.Concat(values.Select(v =>
-            $"    (\"{v.Input}\") == \"{(reached is { } r && r.Input == v.Input ? r.Answer : "v")}\"\n"))
+            $"    (\"{v.Input}\") == \"{(reached is { } r && r.Inputs.Contains(v.Input) ? r.Answer : "v")}\"\n"))
             + "    (\"x\") == \"bad\"\n";
         var app = $$"""
             module Gq.App

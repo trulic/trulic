@@ -23,7 +23,7 @@ public class GridSampleTests
             ["QualifiedCaseNamesakeGridTests.EveryCell_HasItsOutcome"] =
                 (QualifiedCaseNamesakeGridTests.Cells, QualifiedCaseNamesakeGridTests.Axes, 658),
             ["HandlingFormSuccessArmGridTests.EveryCell_HasItsOutcome"] =
-                (HandlingFormSuccessArmGridTests.AllCells, HandlingFormSuccessArmGridTests.Axes, 144),
+                (HandlingFormSuccessArmGridTests.AllCells, HandlingFormSuccessArmGridTests.Axes, 196),
         };
 
     public static TheoryData<string> SampledGrids() => [.. Grids.Keys];
