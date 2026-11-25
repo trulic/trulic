@@ -461,11 +461,8 @@ public sealed class ContractValidator
         {
             var head = reject.Error;
             if (head is ConstructExpr
-                || TransitionRejections.ReadsAValue(head, analysis.Typed)
-                || RejectionHeads.CallsADeclaration(head, analysis.Typed)
-                || RejectionHeads.UnclosedHead(head, analysis.BareFunctionNames) is not { Owner: null } form)
+                || analysis.ClauseFreeReject(head) is not { Form: { Owner: null } form, Judged: { } judged })
                 continue;
-            var judged = RejectionHeads.JudgeUnclosed(form, scope);
             if ((judged.Kind is { } kind ? [kind] : judged.Candidates).Any(k => scope.Domains.IsForeignPrivate(k.Group)))
                 continue;
             if (judged.Verdict == HeadVerdict.Outside && head is CallExpr

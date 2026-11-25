@@ -537,6 +537,110 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
         Assert.Equal($"Unexpected rejection: {thrown}", Assert.Single(run.Results, r => r.State != VerificationState.Verified).Message);
     }
 
+    private const string CopyLib = """
+        module Test.Lib
+
+        error E {
+          Bad
+        }
+
+        type Copy: E
+
+        pure Use(e: E): Copy
+          verify "u" {
+            (E.Bad) == Copy(E.Bad)
+          }
+        {
+          return Copy(e);
+        }
+
+        """;
+
+    /// <summary>
+    /// A constructor call is a value however it is spelled: bare, under the
+    /// import qualifier, or under the module's name. Under
+    /// <c>import Test.Lib as L</c>, a local owner named <c>L</c> or
+    /// <c>Code</c> whose check rejects with <c>Copy</c> shares the spelling,
+    /// so a clause-free <c>reject</c> still throws the error the call builds,
+    /// as at c0d9e5c58. A clause-free check is unchanged from c0d9e5c58: a
+    /// bare head, or one under the owner it spells, names the owner's
+    /// rejection (#1497), and any other is TRULIC2001.
+    /// </summary>
+    [Theory]
+    [InlineData("Copy(L.E.Bad)", "")]
+    [InlineData("Copy(L.E.Bad)", "L")]
+    [InlineData("Copy(L.E.Bad)", "Code")]
+    [InlineData("L.Copy(L.E.Bad)", "")]
+    [InlineData("L.Copy(L.E.Bad)", "L")]
+    [InlineData("L.Copy(L.E.Bad)", "Code")]
+    [InlineData("Test.Lib.Copy(L.E.Bad)", "")]
+    [InlineData("Test.Lib.Copy(L.E.Bad)", "L")]
+    [InlineData("Test.Lib.Copy(L.E.Bad)", "Code")]
+    public void AConstructorCall_IsAValueInAReject_HoweverItIsSpelled(string head, string owner)
+    {
+        foreach (var site in new[] { "reject", "check" })
+        {
+            File.WriteAllText(Path.Combine(_root, "Lib.trulic"), CopyLib);
+            var declaration = owner.Length == 0 ? ""
+                : $"type {owner}: Integer\n  check value > 0 rejects Copy\n  verify \"o\" {{\n    (1) == 1\n    (0) rejects Copy\n  }}\n\n";
+            var source = $"module Test.Grid\n\nimport Test.Lib as L\n\n{declaration}pure Pick(n: Integer): Integer\n"
+                + (site == "check" ? $"  check n != 7 rejects {head}\n" : "")
+                + "  verify \"pick\" {\n    (1) == 1\n    (7) == 7\n  }\n"
+                + (site == "check" ? "{\n  return n;\n}\n" : $"{{\n  if (n == 7) {{\n    reject {head};\n  }}\n  return n;\n}}\n");
+            File.WriteAllText(Path.Combine(_root, "Grid.trulic"), source);
+
+            var run = VerifyRunner.Run(_root);
+
+            var namesTheOwner = site == "check" && owner.Length > 0 && (head.StartsWith("Copy", StringComparison.Ordinal) || head.StartsWith(owner + ".", StringComparison.Ordinal));
+            var errors = run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => $"{d.Code}@{d.Location.Line}:{d.Location.Column}");
+            if (site == "check" && !namesTheOwner)
+            {
+                Assert.Equal([$"{DiagnosticCodes.UndefinedType}@{Position(source, "rejects " + head, "rejects ".Length)}"], errors);
+                continue;
+            }
+            var untaken = site == "check" ? Position(source, "check n != 7", "check ".Length) : Position(source, "if (n == 7) {", "if (n == 7) ".Length);
+            Assert.Equal([$"{DiagnosticCodes.UntakenOutcome}@{untaken}"], errors);
+            Assert.Equal($"Unexpected rejection: {(site == "check" ? "Copy" : "Bad")}",
+                Assert.Single(run.Results, r => r.State != VerificationState.Verified).Message);
+        }
+    }
+
+    /// <summary>
+    /// A constructor call whose name another module's private alias also
+    /// rejects with is the call in a clause-free <c>reject</c>, public or
+    /// private alias alike, so it is no private reference. The clause-free
+    /// check names the alias's rejection (#1497): over the private alias that
+    /// is TRULIC2176, and over the public one it throws <c>Worse</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("reject", true)]
+    [InlineData("reject", false)]
+    [InlineData("check", true)]
+    [InlineData("check", false)]
+    public void AConstructorCall_NamedLikeAPrivateAliasRejection_IsNoPrivateReferenceInAReject(string site, bool privateAlias)
+    {
+        File.WriteAllText(Path.Combine(_root, "Lib.trulic"), "module Test.Lib\n\nerror E {\n  Bad\n}\n\ntype Worse: E\n\n"
+            + (privateAlias ? "private " : "") + AliasCode + "\n");
+        var source = "module Test.Grid\n\nimport Test.Lib\n\npure Pick(n: Integer, e: E): Integer\n"
+            + (site == "check" ? "  check n != 7 rejects Worse(e)\n" : "")
+            + "  verify \"pick\" {\n    (1, E.Bad) == 1\n    (7, E.Bad) == 7\n  }\n"
+            + (site == "check" ? "{\n  return n;\n}\n" : "{\n  if (n == 7) {\n    reject Worse(e);\n  }\n  return n;\n}\n");
+        File.WriteAllText(Path.Combine(_root, "Grid.trulic"), source);
+
+        var run = VerifyRunner.Run(_root);
+
+        var errors = run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => $"{d.Code}@{d.Location.Line}:{d.Location.Column}");
+        if (site == "check" && privateAlias)
+        {
+            Assert.Equal([$"{DiagnosticCodes.PrivateDeclarationImported}@{Position(source, "rejects Worse(e)", "rejects ".Length)}"], errors);
+            return;
+        }
+        var untaken = site == "check" ? Position(source, "check n != 7", "check ".Length) : Position(source, "if (n == 7) {", "if (n == 7) ".Length);
+        Assert.Equal([$"{DiagnosticCodes.UntakenOutcome}@{untaken}"], errors);
+        Assert.Equal($"Unexpected rejection: {(site == "check" ? "Worse" : "Bad")}",
+            Assert.Single(run.Results, r => r.State != VerificationState.Verified).Message);
+    }
+
     /// <summary>A bare call head that names only another module's private
     /// function is TRULIC2176 at the head, in a <c>reject</c> as in a check
     /// (#1497), and nothing else: the call is refused, not a missing

@@ -73,16 +73,19 @@ internal static class VisibilityAnalyzer
                 Refuse(reference.Written.Location, owner, domain.Name);
         // The check or the `reject` of a function with no clause names an
         // alias's or a record's rejection, bare or under its owner, with no
-        // typed symbol.
+        // typed symbol. A `reject` head the binder reads as a value names none
+        // (ModuleAnalysis.ClauseFreeReject).
         foreach (var function in module.Declarations.OfType<FunctionDecl>())
         {
-            var heads = RejectionHeads.UnclosedHeads(function, analysis.BareFunctionNames).Select(h => h.Head);
+            var judged = RejectionHeads.UnclosedHeads(function, analysis.BareFunctionNames)
+                .Select(h => (h.Head, Judged: RejectionHeads.JudgeUnclosed(h.Form, analysis.RejectionScope)));
             if (ExternContracts.GetEffectiveRejects(function) is null && function.Body is not null)
-                heads = heads.Concat(RejectionSites.FindRejectStatements(function.Body).Select(r => r.Error));
-            foreach (var head in heads)
-                if (RejectionHeads.UnclosedHead(head, analysis.BareFunctionNames) is { } form
-                    && RejectionHeads.JudgeUnclosed(form, analysis.RejectionScope)
-                        is { Verdict: HeadVerdict.Resolved, Kind.Group: { DeclaringModule: { } owner } group })
+                judged = judged.Concat(RejectionSites.FindRejectStatements(function.Body)
+                    .Select(r => (Head: r.Error, analysis.ClauseFreeReject(r.Error).Judged))
+                    .Where(r => r.Judged is not null)
+                    .Select(r => (r.Head, Judged: r.Judged!)));
+            foreach (var (head, verdict) in judged)
+                if (verdict is { Verdict: HeadVerdict.Resolved, Kind.Group: { DeclaringModule: { } owner } group })
                     Refuse(TypeChecker.BareVariantNameLocation(head), owner, group.Name);
         }
         return [.. found.Values.OrderBy(d => d.Location.Line).ThenBy(d => d.Location.Column)];

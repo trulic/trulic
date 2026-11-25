@@ -3052,14 +3052,12 @@ public static partial class ExpressionEmitter
                 // With no Result context the fallback is a thrown exception;
                 // `throw` is a statement here, never the operand of `return`
                 // (which emitted the invalid `return throw …`). A function with
-                // no `rejects` clause throws what the head names, as its check
-                // does, but a call the binder resolves throws the value it returns.
+                // no `rejects` clause throws the alias's or record's rejection
+                // the head's one reading names, and any other head's value.
                 if (resultReturnType is not null && resultErrorType is not null)
                     sb.AppendLine($"{indent}return {ReturnOperand(EmitResultError(rej.Error, resultReturnType, resultErrorType))};");
-                else if (_typeAnalysis is { } typed && Analysis.RejectionHeads.CallsADeclaration(rej.Error, typed.Typed))
-                    sb.AppendLine($"{indent}{Unexpected(Emit(rej.Error))};");
                 else
-                    sb.AppendLine($"{indent}{EmitUnclosedRejection(rej.Error)};");
+                    sb.AppendLine($"{indent}{Unexpected(OwnedValue(_typeAnalysis?.ClauseFreeReject(rej.Error).OwnedRejection) ?? Emit(rej.Error))};");
                 break;
 
             case EmitStatement emit:
@@ -3318,11 +3316,10 @@ public static partial class ExpressionEmitter
         return Unexpected(error);
     }
 
-    /// <summary>The throw the check or the <c>reject</c> of a function with no
-    /// <c>rejects</c> clause runs: a head that names an alias's or a record's
-    /// rejection names it under its owner, message dropped
-    /// (<see cref="UnclosedAliasRejectionValue"/>).</summary>
-    internal static string EmitUnclosedRejection(AstNode head) =>
+    /// <summary>The throw the check of a function with no <c>rejects</c>
+    /// clause runs when it fails: the head names an alias's or a record's
+    /// rejection under its owner (<see cref="UnclosedAliasRejectionValue"/>).</summary>
+    internal static string EmitUnclosedCheckRejection(AstNode head) =>
         Unexpected(UnclosedAliasRejectionValue(head) ?? Emit(head));
 
     private static string Unexpected(string error) =>

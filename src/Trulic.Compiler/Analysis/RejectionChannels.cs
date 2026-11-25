@@ -428,6 +428,20 @@ internal sealed record RejectionHeadSite(
 /// <summary>The judgment of one written rejection head: the verdict, the kind
 /// it names (also for a member outside the set, where one is known), the
 /// candidates of an ambiguous bare head, and the owner the head wrote.</summary>
+/// <summary>The reading of a clause-free <c>reject</c> head
+/// (<see cref="RejectionHeads.ReadClauseFreeReject"/>): a value, or a rejection
+/// form and its unclosed judgment.</summary>
+internal sealed record ClauseFreeRejectReading(RejectionForm? Form, HeadJudgment? Judged)
+{
+    /// <summary>A head the binder reads as a value: it throws that value.</summary>
+    public static readonly ClauseFreeRejectReading Value = new(null, null);
+
+    /// <summary>The alias's or the record's rejection the head names, which it
+    /// throws under its owner; null for a value or any other form.</summary>
+    public RejectionKind? OwnedRejection =>
+        Judged is { Verdict: HeadVerdict.Resolved, Kind: { Group.IsAliasRejection: true } kind } ? kind : null;
+}
+
 internal sealed record HeadJudgment(
     HeadVerdict Verdict,
     RejectionForm Form,
@@ -582,12 +596,27 @@ internal static class RejectionHeads
                 yield return (check.RejectsExpr, form);
     }
 
-    /// <summary>Whether <paramref name="head"/> is a call whose target the
-    /// binder resolves to a declaration, a function or an alias's constructor:
-    /// a clause-free <c>reject</c> throws the value that call returns, whatever
-    /// rejection shares the name.</summary>
-    public static bool CallsADeclaration(AstNode head, Binding.TypedModule typed) =>
-        head is CallExpr { Target: IdentifierExpr target } && typed.SymbolOf(target) is Binding.Symbol.Declaration;
+    /// <summary>
+    /// The one reading of the head of a <c>reject</c> in a function with no
+    /// <c>rejects</c> clause, which the contract rule, the visibility walk and
+    /// the emitter read through <see cref="ModuleAnalysis.ClauseFreeReject"/>
+    /// (language reference §4.2). The head is a value where the binder reads
+    /// it as one: a name bound to a value, a call on a value, a call whose
+    /// target, bare or qualified, the typed table binds to a declaration (a
+    /// function or a constructor), a bare call to a function the module calls
+    /// bare, or no rejection form at all. Any other head is a rejection form,
+    /// judged as no clause closes it (<see cref="JudgeUnclosed"/>), whatever
+    /// value shares its spelling.
+    /// </summary>
+    public static ClauseFreeRejectReading ReadClauseFreeReject(AstNode head, ModuleAnalysis analysis)
+    {
+        if (TransitionRejections.ReadsAValue(head, analysis.Typed)
+            || head is CallExpr { Target: IdentifierExpr or QualifiedIdentifierExpr } call
+               && analysis.Typed.SymbolOf(call.Target) is Binding.Symbol.Declaration
+            || UnclosedHead(head, analysis.BareFunctionNames) is not { } form)
+            return ClauseFreeRejectReading.Value;
+        return new ClauseFreeRejectReading(form, JudgeUnclosed(form, analysis.RejectionScope));
+    }
 
     /// <summary>The form of one head that no clause closes, or null when it is
     /// a bare function call or not a rejection form.</summary>
