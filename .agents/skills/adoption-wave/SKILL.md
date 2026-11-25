@@ -21,7 +21,7 @@ Three consequences:
 
 Migrating the host for real is a later decision. It needs a released toolchain, and it is not a goal of any wave in this skill.
 
-Repo conventions — issue types, probe capture, "fix what you find, filing is the last resort", regression-test rules — live in [`AGENTS.md`](../../../AGENTS.md) and apply unchanged. This skill covers what is specific to adopting into a host codebase.
+Repo conventions — issue types, probe capture, "fix what the change breaks; file what `main` already has", regression-test rules — live in [`AGENTS.md`](../../../AGENTS.md) and apply unchanged. This skill covers what is specific to adopting into a host codebase.
 
 ## Trulic is early
 

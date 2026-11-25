@@ -311,9 +311,9 @@ rule boundary. Do not extend the code to meet a claim that no criterion makes.
 Record each residual in `residuals.md` under the plan's artifacts: the
 smallest reproduction, its output on the base and on the head, the base SHA,
 and the work item that found it. Save the probe so that the residual meets the
-evidence rule for a deferred defect in
-[AGENTS.md](../../../AGENTS.md#testing-guidelines); the agreed criteria are the
-human decision that defers it. File each residual as a `Bug` issue when
+evidence rule for a filed defect in
+[AGENTS.md](../../../AGENTS.md#testing-guidelines); the agreed criteria are
+what "the request covers" means there. File each residual as a `Bug` issue when
 tracker writes are authorized; otherwise prepare it. A residual comes into
 scope only when the user makes it a criterion or a work item: at a
 [grill](#grill-at-the-threshold), at handoff, or on request.
