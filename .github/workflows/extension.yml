@@ -23,13 +23,13 @@ jobs:
   extension:
     # Skips drafts; see the `types` note above.
     if: github.event.pull_request.draft == false
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     defaults:
       run:
         working-directory: vscode-extension
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: useblacksmith/checkout@v1
         with:
           fetch-depth: 0
 

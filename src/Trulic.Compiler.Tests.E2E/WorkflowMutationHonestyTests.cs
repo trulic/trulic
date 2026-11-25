@@ -434,7 +434,7 @@ public class WorkflowMutationHonestyTests : IClassFixture<WorkflowMutationHonest
         {
             var checkout = Assert.Single(
                 Steps(Job(jobName)),
-                step => Scalar(step, "uses")?.StartsWith("actions/checkout@", StringComparison.Ordinal) == true);
+                step => Scalar(step, "uses") == "useblacksmith/checkout@v1");
             Assert.Equal(SelectedCommit, Scalar(Child(checkout, "with"), "ref"));
         }
     }

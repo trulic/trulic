@@ -32,10 +32,9 @@ internal sealed class PinsTheMembersOfAttribute(Type reader) : Attribute
 /// <b>What this gate claims, and what it leaves to the readers' own gates.</b>
 /// It answers WHICH readers must be answered for, and it counts the ones that
 /// are not. What each member understands and refuses stays with the reader's
-/// own crossing — <c>WorkflowCrashDumpTests.EveryMemberOfTheReaderIsPinnedOrExcused</c>
-/// is that, and it now takes its source from the type rather than from a path.
-/// Two gates asserting one crossing would be two answers to one question, and
-/// the narrower would go quiet.
+/// own crossing, named by <see cref="PinsTheMembersOfAttribute"/> on the test
+/// that makes it. Two gates asserting one crossing would be two answers to one
+/// question, and the narrower would go quiet.
 /// </para>
 /// <para>
 /// <b>The unpinned readers are counted rather than described.</b> A count that
@@ -115,33 +114,6 @@ public class ReaderSurfaceTests
                 + "disposition spells the sentence `Why`, so it was invisible while an identical "
                 + "record spelling it `Reason` was a reader",
         };
-
-    /// <summary>
-    /// The derivation reaches past the pair of paths it replaced.
-    /// </summary>
-    /// <remarks>
-    /// The turnstile. A derivation that collapsed back to the pair of files this
-    /// surface can be handed would pass every assertion below while having
-    /// stopped doing the one thing it is for, so a reader outside that pair must
-    /// be in the set.
-    /// </remarks>
-    [Fact]
-    public void TheReaderSet_ReachesPastTheTwoPathsItReplaced()
-    {
-        var readers = WorkflowReaderSurface.Readers();
-
-        Assert.NotEmpty(readers);
-        Assert.Contains(readers, reader => reader == typeof(WorkflowCrashDumps));
-
-        var beyond = readers
-            .Where(reader => reader != typeof(WorkflowCrashDumps) && reader != typeof(WorkflowSchema))
-            .ToList();
-
-        Assert.True(
-            beyond.Count > 0,
-            "The reader set holds only the pair of files this surface can be handed, so the derivation "
-                + "has stopped reaching past them and every claim below is about that pair again.");
-    }
 
     /// <summary>
     /// The readers nothing pins are exactly the ones recorded, so one arriving

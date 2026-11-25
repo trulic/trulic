@@ -39,14 +39,6 @@ env:
   # Measured 91.09% by ReportGenerator at d0b22c4, so the threshold keeps 0.59
   # points of headroom.
   MIN_BRANCH_COVERAGE: 90.5
-  # Capture a crash dump when the runtime/test host aborts on a native fault,
-  # which otherwise dies with no stack (exit 139, #524, ADR-0043). createdump
-  # handles SIGSEGV too when this is set. The dump is uploaded below on failure.
-  # Type 2 is a Heap dump (1=Mini, 2=Heap, 3=Triage, 4=Full). Heap keeps the
-  # managed state that a GC heap fault needs.
-  DOTNET_DbgEnableMiniDump: '1'
-  DOTNET_DbgMiniDumpType: '2'
-  DOTNET_DbgMiniDumpName: '${{ github.workspace }}/dumps/coredump.%p.dmp'
   # The E2E suite samples its largest grids on a pull request and runs every
   # cell on main (GridSample). A sample keeps each grid's core crossed in full
   # and its contexts pairwise; measured against the full grids, it lost no
@@ -58,7 +50,7 @@ jobs:
   suites:
     # Skips drafts; see the `types` note above.
     if: github.event.pull_request.draft == false
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     env:
       CI_PERF_DISABLED: ${{ vars.CI_PERF_DISABLED || '0' }}
       CI_PERF_PR_HEAD: ${{ github.event.pull_request.head.sha }}
@@ -66,7 +58,7 @@ jobs:
       CI_PERF_TEST_ARGS: ''
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: useblacksmith/checkout@v1
         with:
           # MinVer derives the version from git tags; a shallow clone hides
           # them and produces a warning + a default 0.0.0 version.
@@ -96,11 +88,6 @@ jobs:
       - name: Create coverage directory
         if: steps.changes.outputs.run == 'true'
         run: mkdir -p coverage
-
-      - name: Create crash-dump directory
-        # createdump (enabled via DOTNET_DbgEnableMiniDump above) needs the
-        # target directory to exist before a native test-host fault (#524).
-        run: mkdir -p dumps
 
       - name: Build Trulic.Compiler.Tests
         if: steps.changes.outputs.run == 'true'
@@ -184,19 +171,6 @@ jobs:
           path: artifacts/ci-performance-telemetry/
           if-no-files-found: ignore
           retention-days: 7
-      - name: Upload crash dumps
-        # On a native test-host crash (exit 139, #524), surface any captured dump so the next occurrence
-        # yields a stack instead of a bare non-zero exit. Runs on failure
-        # only; ignored when the run was clean.
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: crash-dumps-suites-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            dumps/**
-            **/*.dmp
-          if-no-files-found: ignore
-          retention-days: 7
 
       - name: Upload coverage
         if: steps.changes.outputs.run == 'true'
@@ -220,7 +194,7 @@ jobs:
   e2e:
     # Skips drafts; see the `types` note above.
     if: github.event.pull_request.draft == false
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
 
     strategy:
       fail-fast: false
@@ -240,7 +214,7 @@ jobs:
       CI_PERF_TEST_ARGS: ''
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: useblacksmith/checkout@v1
         with:
           # MinVer derives the version from git tags; a shallow clone hides
           # them and produces a warning + a default 0.0.0 version.
@@ -270,11 +244,6 @@ jobs:
       - name: Create coverage directory
         if: (steps.changes.outputs.run == 'true' || steps.changes.outputs.docs == 'true')
         run: mkdir -p coverage
-
-      - name: Create crash-dump directory
-        # createdump (enabled via DOTNET_DbgEnableMiniDump above) needs the
-        # target directory to exist before a native test-host fault (#524).
-        run: mkdir -p dumps
 
       # DocCommentOwnershipTests reads documentation from every solution project.
       - name: Restore dependencies
@@ -353,19 +322,6 @@ jobs:
           path: artifacts/ci-performance-telemetry/
           if-no-files-found: ignore
           retention-days: 7
-      - name: Upload crash dumps
-        # On a native test-host crash (exit 139, #524), surface any captured dump so the next occurrence
-        # yields a stack instead of a bare non-zero exit. Runs on failure
-        # only; ignored when the run was clean.
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: crash-dumps-e2e-${{ matrix.name }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            dumps/**
-            **/*.dmp
-          if-no-files-found: ignore
-          retention-days: 7
 
       - name: Upload coverage
         if: steps.changes.outputs.run == 'true'
@@ -406,10 +362,10 @@ jobs:
   trulic:
     # Skips drafts; see the `types` note above.
     if: github.event.pull_request.draft == false
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: useblacksmith/checkout@v1
         with:
           # MinVer derives the version from git tags; a shallow clone hides
           # them and produces a warning + a default 0.0.0 version.
@@ -428,11 +384,9 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Create crash-dump and coverage directories
+      - name: Create coverage directory
         if: steps.changes.outputs.run == 'true'
-        # The build loads Z3 in process; createdump (enabled via
-        # DOTNET_DbgEnableMiniDump above) needs the directory to exist (#524).
-        run: mkdir -p dumps coverage
+        run: mkdir -p coverage
 
       - name: Build the CLI
         if: steps.changes.outputs.run == 'true'
@@ -461,17 +415,6 @@ jobs:
             exit 1
           fi
 
-      - name: Upload crash dumps
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: crash-dumps-trulic-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            dumps/**
-            **/*.dmp
-          if-no-files-found: ignore
-          retention-days: 7
-
       - name: Upload the source-level coverage report
         if: steps.changes.outputs.run == 'true'
         # Named outside the `coverage-*` pattern the `test` job merges: the
@@ -494,7 +437,7 @@ jobs:
   # Exercises Windows ICU exports, output conventions, and filesystem casing.
   windows-collation:
     if: github.event.pull_request.draft == false
-    runs-on: windows-latest
+    runs-on: blacksmith-4vcpu-windows-2025
 
     steps:
       - uses: actions/checkout@v4
@@ -513,9 +456,6 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-
-      - name: Create crash-dump directory
-        run: mkdir -p dumps
 
       - name: Windows host ICU loader tests
         if: steps.changes.outputs.run == 'true'
@@ -541,17 +481,6 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         run: dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj -c Release --filter "FullyQualifiedName~Trulic.Verification.Tests.Smt.SamplerBoundaryTests.Counterexample_UsesInvariantNumericText|FullyQualifiedName~ProofLogInspectorTests.Inspect_LeavesNoInputHandleForAChildProcessToInherit"
 
-      - name: Upload crash dumps
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: crash-dumps-windows-collation-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            dumps/**
-            **/*.dmp
-          if-no-files-found: ignore
-          retention-days: 7
-
   # The emit-and-execute suite re-run under three machine time zones. A Trulic
   # instant takes its offset from the value, never from the machine (#724), so
   # every emitted answer must be identical in all three. The axis is the zone,
@@ -575,7 +504,7 @@ jobs:
     # single largest cost of a fix push. The machine-zone read it hunts (#724)
     # surfaces on the merge's own main run instead of blocking the PR.
     if: github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
 
     strategy:
       fail-fast: false
@@ -585,7 +514,7 @@ jobs:
           - Pacific/Midway
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: useblacksmith/checkout@v1
         with:
           fetch-depth: 0
 
@@ -602,11 +531,6 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Create crash-dump directory
-        # createdump (enabled via DOTNET_DbgEnableMiniDump above) needs the
-        # target directory to exist before a native test-host fault (#524).
-        run: mkdir -p dumps
-
       - name: Restore dependencies
         if: steps.changes.outputs.run == 'true'
         run: dotnet restore src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj
@@ -621,20 +545,6 @@ jobs:
           TZ: ${{ matrix.tz }}
         run: dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release
 
-      - name: Upload crash dumps
-        # A zone name carries a slash, which an artifact name refuses, so the
-        # matrix index names the cell. The index is positional: it maps to a
-        # zone only through the matrix order in this file at that run.
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: crash-dumps-timezone-${{ strategy.job-index }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            dumps/**
-            **/*.dmp
-          if-no-files-found: ignore
-          retention-days: 7
-
   # The SMT/Z3 verification suite, sharded across independent runners to cut
   # its coverage-instrumented wall-clock. The two filters are exact
   # complements on the `Smt.` namespace — the encoder/discharge unit tests split
@@ -648,7 +558,7 @@ jobs:
   verification:
     # Skips drafts; see the `types` note above.
     if: github.event.pull_request.draft == false
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
 
     strategy:
       fail-fast: false
@@ -660,7 +570,7 @@ jobs:
             filter: "FullyQualifiedName!~Trulic.Verification.Tests.Smt."
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: useblacksmith/checkout@v1
         with:
           fetch-depth: 0
 
@@ -689,9 +599,6 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         run: mkdir -p coverage
 
-      - name: Create crash-dump directory
-        run: mkdir -p dumps
-
       - name: Restore dependencies
         if: steps.changes.outputs.run == 'true'
         run: dotnet restore src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj
@@ -717,17 +624,6 @@ jobs:
           dotnet-coverage collect -f cobertura -o "coverage/verification-${{ matrix.name }}.xml" \
             "dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj --no-build -c Release --filter \"${{ matrix.filter }}\""
 
-      - name: Upload crash dumps
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: crash-dumps-verification-${{ matrix.name }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            dumps/**
-            **/*.dmp
-          if-no-files-found: ignore
-          retention-days: 7
-
       - name: Upload coverage
         if: steps.changes.outputs.run == 'true'
         uses: actions/upload-artifact@v4
@@ -746,7 +642,7 @@ jobs:
     # since a skipped dependent does not block a merge, and stays cancellation-
     # aware because a condition true during cancellation keeps the job alive.
     if: ${{ !cancelled() && github.event.pull_request.draft == false }}
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     # `workflow-gates` is here so the dependency lives in this file rather than
     # only in branch-protection settings.
     needs: [suites, e2e, trulic, verification, windows-collation, no-solver-probe, workflow-gates]
@@ -764,7 +660,7 @@ jobs:
           printf '%s\n' "$NEEDS"
           exit 1
 
-      - uses: actions/checkout@v4
+      - uses: useblacksmith/checkout@v1
         with:
           fetch-depth: 0
 
@@ -834,10 +730,7 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         env:
           # The totals the threshold step reads, named once so the count below
-          # cannot disagree with the list beside it. It lives here rather than in
-          # the script because the crash-dump gate reads a value an `env:` block
-          # spells and refuses one the shell builds, and a job it cannot read is
-          # a job it must treat as a test host.
+          # cannot disagree with the list beside it.
           TOTALS: line-rate|branch-rate|lines-covered|lines-valid|branches-covered|branches-valid
         run: |
           EXPECTED=$(echo "$TOTALS" | tr '|' '\n' | wc -l)
@@ -922,10 +815,10 @@ jobs:
     #
     # Skips drafts; see the `types` note above.
     if: github.event.pull_request.draft == false
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: useblacksmith/checkout@v1
         with:
           fetch-depth: 0
 
@@ -941,11 +834,6 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-
-      - name: Create crash-dump directory
-        # createdump (enabled via DOTNET_DbgEnableMiniDump above) needs the
-        # target directory to exist before a native fault (#524).
-        run: mkdir -p dumps
 
       - name: Restore dependencies
         if: steps.changes.outputs.run == 'true'
@@ -963,19 +851,6 @@ jobs:
         # invisible. New benchmark classes are gated automatically.
         run: dotnet run --project src/Trulic.Benchmarks/Trulic.Benchmarks.csproj --no-build -c Release -- --smoke
 
-      - name: Upload crash dumps
-        # On a native benchmark-process crash (exit 139, #524), surface any captured dump so the next occurrence
-        # yields a stack instead of a bare non-zero exit. Runs on failure only.
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: crash-dumps-benchmark-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            dumps/**
-            **/*.dmp
-          if-no-files-found: ignore
-          retention-days: 7
-
   # The property ADR-0023 exists for, measured where an adopter pays for it.
   # `src/Trulic.Testing.Probe` holds no source file and exactly one reference:
   # the packed Trulic.Testing, restored from a feed this job builds. Its output
@@ -992,10 +867,10 @@ jobs:
   no-solver-probe:
     # Skips drafts; see the `types` note above.
     if: github.event.pull_request.draft == false
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: useblacksmith/checkout@v1
         with:
           fetch-depth: 0
 
@@ -1105,15 +980,15 @@ jobs:
   # one real result rests on: the job guards, the `needs` closure, and the
   # commands this step runs. It refuses a shape it has not proven it reads —
   # and refuses on the SET OF THINGS READ as well as on their values, through a
-  # disposition table in the shape of WorkflowCrashDumps.RecognizedKeys. So an
+  # disposition table (DraftProofJob.RecognizedKeys). So an
   # `if:` on this step, a `--settings` beside the filter, an exclusion clause,
   # a one-line `needs:`, or a key nobody has classified fails by name instead
   # of leaving this job green over a run that selected something else.
   workflow-gates:
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: useblacksmith/checkout@v1
         with:
           # MinVer derives the version from git tags; a shallow clone hides
           # them and produces a warning + a default 0.0.0 version.
@@ -1123,11 +998,6 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-
-      - name: Create crash-dump directory
-        # createdump (enabled via DOTNET_DbgEnableMiniDump above) needs the
-        # target directory to exist before a native test-host fault (#524).
-        run: mkdir -p dumps
 
       - name: Telemetry helper contracts
         run: |
@@ -1178,14 +1048,3 @@ jobs:
 
       - name: Recorder budget contracts
         run: pwsh -File .github/ci/test-recorder-budget.ps1
-
-      - name: Upload crash dumps
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: crash-dumps-workflow-gates-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            dumps/**
-            **/*.dmp
-          if-no-files-found: ignore
-          retention-days: 7

@@ -1973,12 +1973,6 @@ internal static class GateProvenanceAudit
                 + "of names, so a threshold added beside them is held to the same rules, and a "
                 + "threshold whose value moves past the measurement beside it fails by name",
                 Owner.Filling(".github/workflows/dotnet-tests.yml")),
-            ["WorkflowCrashDumpTests"] = new(
-                Unowned, "TheReaderNamesNoSupplierOutsideThatType",
-                "the gate that exists to stop a hand-written supplier population iterates a "
-                + "hand-written member list. Every other population this class "
-                + "holds is derived, and this one is the reading that says the derivation has "
-                + "the whole set"),
             ["WorkflowDraftGateTests"] = new(
                 Derived, "EverySelectedClass_PinsItsOwnMembership",
                 "the selected classes are crossed between the committed filter and the "
