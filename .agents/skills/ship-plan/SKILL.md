@@ -969,8 +969,9 @@ removed after the merge. It appends its residuals to the plan's
 Launch a PR thread when the item's prerequisites have merged, or at once for
 an independent item, within the worker limits in
 [Set the contract](#set-the-contract). Use `t3_thread_launch` with
-`delegatedFrom` set to the plan thread, a worktree from `origin/main` (or from
-its lower layer for a stack), and the session's model and modes. Its message
+`delegatedFrom` set to the plan thread, a worktree from `origin/main` (from
+its lower layer for a stack, or on the existing branch for an adopted PR), and
+the session's model and modes. Its message
 holds:
 
 - `$ship-plan`, its role as the PR thread, and the plan thread's ID and link;
