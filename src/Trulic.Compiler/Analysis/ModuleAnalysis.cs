@@ -2716,9 +2716,9 @@ internal sealed class ModuleAnalysis
                         new Dictionary<string, string>(), new Dictionary<string, TypeRef>(), null, this)
                     : null);
             if (read is null)
-                return intrinsic ? new CaseMemberRead(caseIndex, null, member) : new CaseMemberRead(caseIndex, member, null);
+                return intrinsic ? new CaseMemberRead(null, member) : new CaseMemberRead(member, null);
         }
-        return new CaseMemberRead(caseIndex, null, null);
+        return new CaseMemberRead(null, null);
     }
 
     /// <summary>
@@ -4067,7 +4067,7 @@ internal sealed class ModuleAnalysis
 internal readonly record struct EnumHolder(VariantDomain Enum, int Holder, bool MemberNamedVariants);
 
 /// <summary>A dotted spelling that reads a member off a case
-/// (<see cref="ModuleAnalysis.CaseMemberReadOf"/>): the index of the case
-/// segment, of the first member its value lacks, if one does, and of an
+/// (<see cref="ModuleAnalysis.CaseMemberReadOf"/>): the index of the first
+/// member its value lacks, if one does, and of an
 /// intrinsic that does not type on the value before it, if one does not.</summary>
-internal readonly record struct CaseMemberRead(int Case, int? Lacks, int? Untyped);
+internal readonly record struct CaseMemberRead(int? Lacks, int? Untyped);

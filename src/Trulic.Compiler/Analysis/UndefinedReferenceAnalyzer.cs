@@ -456,14 +456,13 @@ public static class UndefinedReferenceAnalyzer
                             RefuseEnumHolder(path, subject: null, inPattern: false, analysis, context, reported);
                         // A comparison's operand is a value: its member is the
                         // one the binder refused it for, as in a body.
-                        if (analysis.Typed.CaseMemberLackOf(path.Location) is { } operandLacks)
-                            RefuseMemberACaseLacks(path, new CaseMemberRead(0, operandLacks, null), context, reported);
+                        RefuseMemberACaseLacks(path, analysis.Typed.CaseMemberLackOf(path.Location), context, reported);
                         continue;
                     }
                     var slot = analysis.Typed.PatternSlotOf(path) ?? (ReferenceEquals(path, head) ? subject : null);
                     RefuseEnumHolder(path, slot, inPattern: true, analysis, context, reported);
                     if (analysis.Typed.SymbolOf(path) is not Binding.Symbol.Variant)
-                        RefuseMemberACaseLacks(path, analysis.CaseMemberReadOf(path.Parts), context, reported);
+                        RefuseMemberACaseLacks(path, analysis.CaseMemberReadOf(path.Parts)?.Lacks, context, reported);
                 }
             }
         }
@@ -477,8 +476,7 @@ public static class UndefinedReferenceAnalyzer
                 RefuseEnumHolder(path, subject: null, inPattern: false, analysis, context, reported);
                 RefuseRejectionHolder(path, analysis, context, reported);
                 // A value's member is the one the binder refused it for.
-                if (analysis.Typed.CaseMemberLackOf(path.Location) is { } lacks)
-                    RefuseMemberACaseLacks(path, new CaseMemberRead(0, lacks, null), context, reported);
+                RefuseMemberACaseLacks(path, analysis.Typed.CaseMemberLackOf(path.Location), context, reported);
             }
         }
     }
@@ -492,9 +490,9 @@ public static class UndefinedReferenceAnalyzer
     /// binder refused the value for (<see cref="Binding.TypedModule.CaseMemberLackOf"/>). The member rule adds none where this one stands
     /// (<see cref="MemberSurfaceAnalyzer"/>).</summary>
     private static void RefuseMemberACaseLacks(
-        QualifiedIdentifierExpr path, CaseMemberRead? read, Context context, HashSet<SourceLocation> reported)
+        QualifiedIdentifierExpr path, int? lacks, Context context, HashSet<SourceLocation> reported)
     {
-        if (read is not { Lacks: { } member } || !reported.Add(path.Location))
+        if (lacks is not { } member || !reported.Add(path.Location))
             return;
         context.Diagnostics.Add(new Diagnostic(
             DiagnosticCodes.UndeclaredMember,
