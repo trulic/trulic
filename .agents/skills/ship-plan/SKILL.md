@@ -180,7 +180,7 @@ standard recommendation.
 
 ### Choose the run modes
 
-At plan start, before building, ask the three questions in one dialog with the
+At plan start, before building, ask the run-mode questions in one dialog with the
 host's question tool (`AskUserQuestion` in Claude Code, `request_user_input` in
 Codex). Skip a question when the invoking request already answers it. Put the
 plan, its PRs, and any planned stack in the dialog.
@@ -225,6 +225,16 @@ and no and no is Neither.
 [Extra review sources](references/review.md#extra-review-sources) defines how
 each one fits the loop and its rounds.
 
+**Coordination, asked only in T3 Code for a plan of two or more PRs:**
+
+- **One thread:** this thread coordinates every PR.
+- **A thread per PR:** this thread keeps the plan, and each PR gets its own
+  coordinator thread under [Threads per PR](#threads-per-pr).
+
+Recommend a thread per PR for a named umbrella or a plan of three or more PRs,
+and one thread otherwise. A long plan fills one thread's context, and a full
+context loses state and decisions.
+
 Recommend drive to ready when the plan changes a public contract or a Trulic
 soundness guarantee; otherwise recommend drive to merged. Recommend decide
 yourself only when the requirements are settled. Recommend personas when the
@@ -232,8 +242,8 @@ plan adds or changes a language construct or public contract. Recommend
 council when it touches a Trulic soundness guarantee, security, data loss, or
 concurrency, and only when this host can reach three providers. Recommend
 both when both conditions hold, and neither when neither does. If the host
-has no question tool or returns no answer, use ask me, drive to ready, and
-neither, and make each checkpoint a handoff. Record every mode in `state.md`;
+has no question tool or returns no answer, use ask me, drive to ready,
+neither, and one thread, and make each checkpoint a handoff. Record every mode in `state.md`;
 they hold for every PR in the plan and survive resumption.
 
 Decide yourself still stops for an explicit user spending limit, an action
@@ -891,6 +901,64 @@ input, and treat reasoning as part of output. Mark incomplete telemetry and
 skill attribution as estimates. Do not poll usage or invent quota percentages.
 Honor a user-specified spending limit with a resumable checkpoint; otherwise
 the worker limits and the loop's stops bound overhead without an intake budget quiz.
+
+## Threads per PR
+
+With the thread-per-PR mode, the invoking thread becomes the **plan thread**,
+and each work item, or each stack, gets a **PR thread**. The PR thread is that
+PR's coordinator, so the plan thread keeps only the plan.
+
+The plan thread does the intake, the model and run-mode questions, the
+grouping, and the [acceptance criteria](#agree-the-acceptance-criteria) before
+it launches any PR thread. Then it owns only the plan: the dependency order,
+the worker and gate limits, each item's stage and thread link, the residuals,
+the plan-level criteria, and the final handoff. It reads no PR diff, ledger,
+or log.
+
+Keep the plan's artifacts in the plan thread's coordination checkout, on a
+branch that does not merge, and give every PR thread their absolute path. A
+PR thread keeps its `state.md`, ledger, and evidence under
+`<plan artifacts>/items/<item id>/`, never in its own worktree, which is
+removed after the merge. It appends its residuals to the plan's
+`residuals.md`.
+
+Launch a PR thread when the item's prerequisites have merged, or at once for
+an independent item, within the worker limits in
+[Set the contract](#set-the-contract). Use `t3_thread_launch` with
+`delegatedFrom` set to the plan thread, a worktree from `origin/main` (or from
+its lower layer for a stack), and the session's model and modes. Its message
+holds:
+
+- `$ship-plan`, its role as the PR thread, and the plan thread's ID and link;
+- the item ID, issues, agreed criteria verbatim, non-goals, rule boundary,
+  expected subsystems, and dependencies;
+- the plan's models, efforts, run modes, authorization, and pinned base;
+- the plan artifacts path and the reporting rules below.
+
+A PR thread skips intake and every question that the plan answered. It runs
+**Question the direction**, **Build**, **Review**, and **Publish and finish**
+for its PR, and drives it to the drive-mode milestone. It asks the user its
+own checkpoints, including the [grill at the threshold](#grill-at-the-threshold),
+in its own thread. When it changes the criteria, it tells the plan thread in
+the same turn.
+
+The PR threads report to the plan thread with `t3_thread_send`, one short
+message each, so that the plan thread wakes on events and never polls:
+
+- the item reached its milestone: the PR, head SHA, and criteria status;
+- the item is blocked: the cause and the smallest next step;
+- the criteria changed, or a residual needs the user's decision;
+- the item needs the local CI gate.
+
+The full local gate loads the whole machine, so the plan grants one gate at a
+time. The plan thread answers a gate request when no other gate runs, and
+otherwise queues it and messages the next PR thread when the running gate ends.
+
+On each message, the plan thread updates its `state.md`, launches each item
+whose prerequisites now hold, and ends its turn. On resumption, it reads each
+open PR thread's latest messages, not its history. After the last item, it
+checks the plan-level criteria and hands off under
+[Publish and finish](#publish-and-finish), with each PR thread's link.
 
 ## Publish and finish
 
