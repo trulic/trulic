@@ -433,7 +433,9 @@ public sealed class HandlingFormSuccessArmGridTests
         }
         if (spelling == "nested" && success == "generic union" && order != "after the binding")
             return "host CS9135";
-        var rows = Rows(success, error);
+        var inputs = Values(success).Count;
+        // The maker, the callee's two rows, and the host's inputs plus its rejection.
+        var rows = inputs + 2 + inputs + 1;
         if (arm is { } unreachable && order == "after the binding")
         {
             var (line, column) = Position(lines, unreachable.Arm);
@@ -441,15 +443,6 @@ public sealed class HandlingFormSuccessArmGridTests
                    + "success value of 'Risky(s)', so it matches every value the call returns";
         }
         return $"run {rows}";
-    }
-
-    /// <summary>The rows of both modules: the library's maker and, where the
-    /// callee is the library's, its rows; the callee's two; the host's one row
-    /// for each input.</summary>
-    private static int Rows(string success, string error)
-    {
-        var inputs = Values(success).Count;
-        return inputs + 2 + inputs + 1;
     }
 
     private static (int Line, int Column) Position(string[] lines, string arm)
