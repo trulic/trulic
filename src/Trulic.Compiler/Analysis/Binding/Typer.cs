@@ -429,6 +429,12 @@ internal sealed partial class Typer
             ? _analysis.BindTypeIn(TypeRef.Simple(group.Name), group.DeclaringModule)
             : null;
 
+    /// <summary>Whether the body under typing is a function's with no
+    /// <c>rejects</c> clause.</summary>
+    private bool InClauseFreeFunction() =>
+        _root is not null && _bodies.TryGetValue(_root, out var function)
+        && ExternContracts.GetEffectiveRejects(function) is null;
+
     /// <summary>The slot a <c>reject</c> fills, as for a check
     /// (<see cref="ChannelOf"/>). A bare member no single channel carries is
     /// an opaque rejection, as a check's is, so the contract rules alone
@@ -1966,13 +1972,20 @@ internal sealed partial class Typer
                     Value(ret.Value, env, returnSlot);
                     return;
                 case RejectStatement reject:
+                {
                     // An alias's own rejection is a name with no value
                     // declaration behind it (#751): the clause's channels,
                     // not the scope, say what it is.
-                    if (typer.NamesAliasRejection(reject.Error))
+                    var namesAliasRejection = typer.NamesAliasRejection(reject.Error);
+                    if (namesAliasRejection)
                         typer.Target(reject.Error);
                     Value(reject.Error, env, typer.RejectSlot(reject.Error));
+                    // With no clause, such a head that types as no value is an
+                    // opaque rejection, as a clause-free check's head is.
+                    if (namesAliasRejection && _typed.TypeOf(reject.Error) is null && typer.InClauseFreeFunction())
+                        OpaqueRejectionHead(reject.Error);
                     return;
+                }
                 case EmitStatement emit:
                     Value(emit.Event, env, null);
                     return;
@@ -3035,6 +3048,23 @@ internal sealed partial class Typer
         /// kind of <c>ValidationError</c>, and its payload is typed as written.</summary>
         private void OpaqueRejection(AstNode form, ImmutableDictionary<string, Symbol> env)
         {
+            switch (form)
+            {
+                case CallExpr call:
+                    foreach (var argument in call.Arguments) Value(argument, env, null);
+                    break;
+                case ConstructExpr construct:
+                    foreach (var assignment in construct.Assignments) Value(assignment.Value, env, null);
+                    break;
+            }
+            OpaqueRejectionHead(form);
+        }
+
+        /// <summary>The entries of an opaque rejection's head: a
+        /// <c>ValidationError</c> of the kind it names (language reference,
+        /// §3.5). Its arguments are typed apart.</summary>
+        private void OpaqueRejectionHead(AstNode form)
+        {
             var validation = _analysis.BuiltInType("ValidationError", form.Location);
             var head = form switch
             {
@@ -3047,16 +3077,8 @@ internal sealed partial class Typer
                 var kind = head is IdentifierExpr id ? id.Name : ((QualifiedIdentifierExpr)head).Parts[^1];
                 _typed.RecordSymbol(head, new Symbol.Variant(validation, kind));
             }
-            switch (form)
-            {
-                case CallExpr call:
-                    foreach (var argument in call.Arguments) Value(argument, env, null);
-                    break;
-                case ConstructExpr construct:
-                    _typed.RecordType(construct.Type, validation);
-                    foreach (var assignment in construct.Assignments) Value(assignment.Value, env, null);
-                    break;
-            }
+            if (form is ConstructExpr { Type: var type })
+                _typed.RecordType(type, validation);
             _typed.RecordType(form, validation);
             _typed.RecordConversion(form, Conversion.None.Instance);
             // The emitter builds a declared member here, so it owes its
