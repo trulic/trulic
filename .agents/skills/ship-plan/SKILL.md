@@ -874,7 +874,7 @@ for information or pauses the work:
 - Build complete: start the next local review round, with the personas
   panel when it shares that round.
 - Round complete, once every source sharing the round has returned: record
-  findings that the base shares as residuals, and send a
+  findings that the base shares and no criterion covers as residuals, and send a
   finding still disputed after two replies to the checkpoint. Start the
   verifier for the larger findings under [Verify findings](#verify-findings).
   Send the other open findings, and then the confirmed ones, to the builder,

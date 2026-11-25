@@ -17,7 +17,7 @@ Rank findings by these consequences, the worst first:
 
 - Give `file:line` and a trigger that a caller can reach. A guess from a name is not a finding.
 - When a finding is one instance of a pattern, name the pattern and list every instance in the diff.
-- Run the trigger on the base too. Mark a defect that the base shows on the same input as pre-existing, whether or not the diff changes that code, and give both outputs.
+- Run the trigger on the base too. Mark a defect as pre-existing when the base shows it on the same input and the change does not set out to fix it, whether or not the diff changes that code. Give both outputs.
 - When examples change, check corpus expectations in every consuming test project, including the LSP and extension.
 - When a diagnostic rejects a formerly clean fixture, preserve its legal compilation or execution path with an exhaustive fixture.
 - Trace documented states through discharge, dispatch and badge policy. Check whether the sampler actually runs.
