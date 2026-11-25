@@ -433,7 +433,7 @@ remain from here, not by the work done. Act on the result:
 - **Same requirements, another approach:** the coordinator takes the
   decision agent's recommendation, with no question to the user. Reshape
   in place or redo from a fresh branch, and record the reason in `state.md`.
-  A redo starts at round 1, as
+  A redo starts at round 1 and uses the PR's one restart without the user, as
   [Grill at the threshold](#grill-at-the-threshold) defines.
 - **The requirements change, or the item leaves the plan:** go to the
   checkpoint with the evidence, the options (narrow and close among them), and
@@ -721,15 +721,18 @@ those findings and give it the earlier verdicts. Check the stop below first;
 a round that stops the loop gets no new analysis.
 
 After the first analysis, two rounds in a row that do not converge, or a
-`blocker` or `should` at round 6, mean that the shape of the change is wrong.
+`blocker` or `should` at round 6 or any later round, mean that the shape of
+the change is wrong.
 Stop the fixes and go to [Grill at the threshold](#grill-at-the-threshold).
 
 ### Grill at the threshold
 
 The threshold stops the fixes and puts the PR's goal back in front of the
-user. The stop above reaches it, in any phase. Nothing replaces it: a "final
-batch" or a "short close check" after the stop is another round. When the
-answer is to continue, the next threshold comes three rounds later.
+user. The stop above reaches it, in any phase, including a finding that
+first arrives after the loop approved. Nothing replaces it: a "final batch"
+or a "short close check" after the stop is another round. When the answer is
+to continue, the line moves three rounds on: the next `blocker` or `should`
+from that round on reaches the threshold again.
 
 The decision agent prepares the brief from the ledger, `state.md`, and the
 latest analysis:
@@ -757,7 +760,10 @@ It recommends one option:
   makes the rest its own work item in the plan. Each choice starts again at
   round 1, with the round-1 brief plus the analysis verdicts, every open
   finding, and what the last attempt got wrong. The analysis at round 3 and
-  the threshold count only the new attempt's rounds.
+  the threshold count only the new attempt's rounds. Each PR gets one restart
+  without the user, including a redo under
+  [Question the direction](#question-the-direction); a second restart needs
+  the user in both modes.
 - **Amend the criteria** when they ask for something that the code cannot
   deliver cleanly, or when a residual turns out to be required.
 - **Continue** for at most three more rounds.
@@ -765,8 +771,9 @@ It recommends one option:
 Show the whole brief to the user, then ask in the
 [grilling](../grilling/SKILL.md) format with the question tool, one decision at
 a time. Ask in ask me mode, also after the PR's loop approves. In decide
-yourself mode, take the recommendation and record it, unless it widens the
-criteria or removes work from the plan; those go to the user in both modes.
+yourself mode, take the recommendation and record it, unless it is to
+continue, a second restart, a change to the criteria, or removing work from
+the plan; those go to the user in both modes.
 Record the answer and the last good head in `state.md`.
 
 ### Simplify after approval
