@@ -949,11 +949,13 @@ message each, so that the plan thread wakes on events and never polls:
 - the item reached its milestone: the PR, head SHA, and criteria status;
 - the item is blocked: the cause and the smallest next step;
 - the criteria changed, or a residual needs the user's decision;
-- the item needs the local CI gate.
+- the item needs the local CI gate;
+- the item's gate ended: passed, failed, or canceled.
 
 The full local gate loads the whole machine, so the plan grants one gate at a
 time. The plan thread answers a gate request when no other gate runs, and
-otherwise queues it and messages the next PR thread when the running gate ends.
+otherwise queues it. On a gate-ended message, it clears the holder in
+`state.md` and grants the next queued request.
 
 On each message, the plan thread updates its `state.md`, launches each item
 whose prerequisites now hold, and ends its turn. On resumption, it reads each
