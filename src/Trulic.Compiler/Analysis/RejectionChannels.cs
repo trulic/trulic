@@ -425,9 +425,6 @@ internal sealed record RejectionHeadSite(
     CheckedType? OwnType = null,
     string? OwnModule = null);
 
-/// <summary>The judgment of one written rejection head: the verdict, the kind
-/// it names (also for a member outside the set, where one is known), the
-/// candidates of an ambiguous bare head, and the owner the head wrote.</summary>
 /// <summary>The reading of a clause-free <c>reject</c> head
 /// (<see cref="RejectionHeads.ReadClauseFreeReject"/>): a value, or a rejection
 /// form and its unclosed judgment.</summary>
@@ -442,6 +439,9 @@ internal sealed record ClauseFreeRejectReading(RejectionForm? Form, HeadJudgment
         Judged is { Verdict: HeadVerdict.Resolved, Kind: { Group.IsAliasRejection: true } kind } ? kind : null;
 }
 
+/// <summary>The judgment of one written rejection head: the verdict, the kind
+/// it names (also for a member outside the set, where one is known), the
+/// candidates of an ambiguous bare head, and the owner the head wrote.</summary>
 internal sealed record HeadJudgment(
     HeadVerdict Verdict,
     RejectionForm Form,
