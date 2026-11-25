@@ -29,7 +29,7 @@ jobs:
         working-directory: vscode-extension
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: useblacksmith/checkout@v1
         with:
           fetch-depth: 0
 

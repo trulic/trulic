@@ -66,7 +66,7 @@ jobs:
       CI_PERF_TEST_ARGS: ''
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: useblacksmith/checkout@v1
         with:
           # MinVer derives the version from git tags; a shallow clone hides
           # them and produces a warning + a default 0.0.0 version.
@@ -240,7 +240,7 @@ jobs:
       CI_PERF_TEST_ARGS: ''
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: useblacksmith/checkout@v1
         with:
           # MinVer derives the version from git tags; a shallow clone hides
           # them and produces a warning + a default 0.0.0 version.
@@ -409,7 +409,7 @@ jobs:
     runs-on: blacksmith-4vcpu-ubuntu-2604
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: useblacksmith/checkout@v1
         with:
           # MinVer derives the version from git tags; a shallow clone hides
           # them and produces a warning + a default 0.0.0 version.
@@ -585,7 +585,7 @@ jobs:
           - Pacific/Midway
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: useblacksmith/checkout@v1
         with:
           fetch-depth: 0
 
@@ -660,7 +660,7 @@ jobs:
             filter: "FullyQualifiedName!~Trulic.Verification.Tests.Smt."
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: useblacksmith/checkout@v1
         with:
           fetch-depth: 0
 
@@ -764,7 +764,7 @@ jobs:
           printf '%s\n' "$NEEDS"
           exit 1
 
-      - uses: actions/checkout@v4
+      - uses: useblacksmith/checkout@v1
         with:
           fetch-depth: 0
 
@@ -925,7 +925,7 @@ jobs:
     runs-on: blacksmith-4vcpu-ubuntu-2604
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: useblacksmith/checkout@v1
         with:
           fetch-depth: 0
 
@@ -995,7 +995,7 @@ jobs:
     runs-on: blacksmith-4vcpu-ubuntu-2604
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: useblacksmith/checkout@v1
         with:
           fetch-depth: 0
 
@@ -1113,7 +1113,7 @@ jobs:
     runs-on: blacksmith-4vcpu-ubuntu-2604
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: useblacksmith/checkout@v1
         with:
           # MinVer derives the version from git tags; a shallow clone hides
           # them and produces a warning + a default 0.0.0 version.

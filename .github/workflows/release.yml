@@ -46,7 +46,7 @@ jobs:
     runs-on: blacksmith-4vcpu-ubuntu-2604
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: useblacksmith/checkout@v1
         with:
           # MinVer derives the version from git tags; a shallow clone hides them.
           fetch-depth: 0
@@ -105,7 +105,7 @@ jobs:
       contents: write
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: useblacksmith/checkout@v1
         with:
           # MinVer derives the version from git tags; a shallow clone hides them.
           fetch-depth: 0
