@@ -35,9 +35,6 @@ public sealed class ContractValidator
     /// clause's channels and the landings a body makes (#751).</summary>
     private ModuleAnalysis? _analysis;
 
-    /// <summary>The module under validation.</summary>
-    private ModuleDecl? _module;
-
     public ContractValidator(SymbolTable symbols)
     {
         _symbols = symbols;
@@ -61,7 +58,6 @@ public sealed class ContractValidator
         _conversions = TemporalRejectionSites.Collect(
             module, analysis).ByNode;
         _analysis = analysis;
-        _module = module;
 
         foreach (var decl in module.Declarations)
         {
@@ -486,12 +482,12 @@ public sealed class ContractValidator
     /// names. Where only an owner the module's import list leaves out declares
     /// it, that clause would not resolve (TRULIC2171), so the help names the
     /// import to widen first.</summary>
-    private string ClauseHelp(HeadJudgment judged, string member, ModuleAnalysis analysis)
+    private static string ClauseHelp(HeadJudgment judged, string member, ModuleAnalysis analysis)
     {
         if (judged is { Verdict: HeadVerdict.Resolved, Kind: { Group: { IsError: true } or { IsAliasRejection: true } } owned })
             return $"Declare `rejects {owned.Spelling}`.";
-        if (judged.Verdict == HeadVerdict.Outside && _module is not null
-            && TypeChecker.HiddenOwners(_module, analysis, member) is [var hidden]
+        if (judged.Verdict == HeadVerdict.Outside
+            && TypeChecker.HiddenOwners(analysis.Module, analysis, member) is [var hidden]
             && (hidden.IsError || hidden.IsAliasRejection)
             && hidden.DeclaringModule is { } declaring)
             return $"Add `{hidden.Name}` to the import of `{declaring}`, and declare `rejects {hidden.Name}.{member}`.";

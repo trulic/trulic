@@ -78,12 +78,10 @@ internal static class VisibilityAnalyzer
         foreach (var function in module.Declarations.OfType<FunctionDecl>())
         {
             var judged = RejectionHeads.UnclosedHeads(function, analysis.BareFunctionNames)
-                .Select(h => (h.Head, Judged: RejectionHeads.JudgeUnclosed(h.Form, analysis.RejectionScope)));
+                .Select(h => (h.Head, Judged: (HeadJudgment?)RejectionHeads.JudgeUnclosed(h.Form, analysis.RejectionScope)));
             if (ExternContracts.GetEffectiveRejects(function) is null && function.Body is not null)
                 judged = judged.Concat(RejectionSites.FindRejectStatements(function.Body)
-                    .Select(r => (Head: r.Error, analysis.ClauseFreeReject(r.Error).Judged))
-                    .Where(r => r.Judged is not null)
-                    .Select(r => (r.Head, Judged: r.Judged!)));
+                    .Select(r => (Head: r.Error, analysis.ClauseFreeReject(r.Error).Judged)));
             foreach (var (head, verdict) in judged)
                 if (verdict is { Verdict: HeadVerdict.Resolved, Kind.Group: { DeclaringModule: { } owner } group })
                     Refuse(TypeChecker.BareVariantNameLocation(head), owner, group.Name);
