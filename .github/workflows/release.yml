@@ -19,13 +19,6 @@ on:
 env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
-  # Capture a crash dump when the runtime or test host aborts on a native
-  # fault, which otherwise dies with no stack (exit 139, #524, ADR-0043).
-  # createdump handles SIGSEGV when this is set, so a native crash yields a
-  # dump. Type 2 is a Heap dump (1=Mini, 2=Heap, 3=Triage, 4=Full).
-  DOTNET_DbgEnableMiniDump: '1'
-  DOTNET_DbgMiniDumpType: '2'
-  DOTNET_DbgMiniDumpName: '${{ github.workspace }}/dumps/coredump.%p.dmp'
   # Every project that ships a NuGet package. The pack step and the version
   # check read the same list, so a package can never be packed without being
   # checked. Trulic.Verification is deliberately absent: it carries the solver
@@ -56,11 +49,6 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Create crash-dump directory
-        # The build loads Z3 in process; createdump (enabled via
-        # DOTNET_DbgEnableMiniDump above) needs the directory to exist (#524).
-        run: mkdir -p dumps
-
       - name: Build the CLI
         run: dotnet build src/Trulic.Cli/Trulic.Cli.csproj -c Release
 
@@ -79,17 +67,6 @@ jobs:
             echo "::error::The committed docs or mutation baseline differ from what this build wrote. Run \`trulic compile --update-baseline\` and commit docs/generated and mutation-baseline.json."
             exit 1
           fi
-
-      - name: Upload crash dumps
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: crash-dumps-release-trulic-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            dumps/**
-            **/*.dmp
-          if-no-files-found: ignore
-          retention-days: 7
 
       - name: Upload the docs page
         uses: actions/upload-artifact@v4
@@ -123,11 +100,6 @@ jobs:
       - name: Derive version from tag
         id: version
         run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-
-      - name: Create crash-dump directory
-        # createdump (enabled via DOTNET_DbgEnableMiniDump above) needs the
-        # target directory to exist before a native fault (#524).
-        run: mkdir -p dumps
 
       - name: Restore dependencies
         run: dotnet restore src/Trulic.sln
@@ -208,17 +180,3 @@ jobs:
               --title "$GITHUB_REF_NAME" \
               artifacts/*.nupkg artifacts/*.snupkg artifacts/*.vsix artifacts/trulic-docs-*.html
           fi
-
-      - name: Upload crash dumps
-        # On a native crash (exit 139, #524),
-        # surface any captured dump. Runs on failure only, and stays inert when
-        # the run is clean or the crash wrote nothing.
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: crash-dumps-release-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            dumps/**
-            **/*.dmp
-          if-no-files-found: ignore
-          retention-days: 7

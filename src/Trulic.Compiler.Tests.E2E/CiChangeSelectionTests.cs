@@ -118,7 +118,6 @@ public class CiChangeSelectionTests
             foreach (var step in steps)
             {
                 if (step == checkout || step == selector) continue;
-                if (WorkflowYaml.Scalar(step, "run") == "mkdir -p dumps") continue;
                 var condition = WorkflowYaml.Scalar(step, "if");
                 if (condition == "failure()" || WorkflowYaml.Scalar(step, "name") == "Every job this one waits on must have succeeded") continue;
                 Assert.True(steps.IndexOf(selector) < steps.IndexOf(step));

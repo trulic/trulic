@@ -218,12 +218,6 @@ internal static class DraftProofJob
                 "makes the build deterministic; it selects nothing"),
             ["DOTNET_CLI_TELEMETRY_OPTOUT"] = Dismissed(
                 "turns SDK telemetry off"),
-            ["DOTNET_DbgEnableMiniDump"] = Dismissed(
-                "makes the runtime write a crash dump on a native fault"),
-            ["DOTNET_DbgMiniDumpName"] = Dismissed(
-                "where the runtime writes a crash dump"),
-            ["DOTNET_DbgMiniDumpType"] = Dismissed(
-                "which kind of crash dump the runtime writes"),
             ["DOTNET_NOLOGO"] = Dismissed(
                 "suppresses the SDK banner"),
             ["EmbedUntrackedSources"] = Dismissed(

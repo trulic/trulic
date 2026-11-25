@@ -22,13 +22,6 @@ concurrency:
 env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
-  # Capture a crash dump when the runtime or test host aborts on a native
-  # fault, which otherwise dies with no stack (exit 139, #524, ADR-0043).
-  # createdump handles SIGSEGV when this is set, so a native crash yields a
-  # dump. Type 2 is a Heap dump (1=Mini, 2=Heap, 3=Triage, 4=Full).
-  DOTNET_DbgEnableMiniDump: '1'
-  DOTNET_DbgMiniDumpType: '2'
-  DOTNET_DbgMiniDumpName: '${{ github.workspace }}/dumps/coredump.%p.dmp'
 
 jobs:
   analyzer:
@@ -55,11 +48,6 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-
-      - name: Create crash-dump directory
-        # createdump (enabled via DOTNET_DbgEnableMiniDump above) needs the
-        # target directory to exist before a native fault (#524).
-        run: mkdir -p dumps
 
       - name: Build
         if: steps.changes.outputs.run == 'true'
@@ -93,18 +81,4 @@ jobs:
         with:
           name: analyzer-package
           path: artifacts/pack/*.nupkg
-          retention-days: 7
-
-      - name: Upload crash dumps
-        # On a native crash (exit 139, #524),
-        # surface any captured dump. Runs on failure only, and stays inert when
-        # the run is clean or the crash wrote nothing.
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: crash-dumps-analyzer-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            dumps/**
-            **/*.dmp
-          if-no-files-found: ignore
           retention-days: 7

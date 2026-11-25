@@ -39,14 +39,6 @@ env:
   # Measured 91.09% by ReportGenerator at d0b22c4, so the threshold keeps 0.59
   # points of headroom.
   MIN_BRANCH_COVERAGE: 90.5
-  # Capture a crash dump when the runtime/test host aborts on a native fault,
-  # which otherwise dies with no stack (exit 139, #524, ADR-0043). createdump
-  # handles SIGSEGV too when this is set. The dump is uploaded below on failure.
-  # Type 2 is a Heap dump (1=Mini, 2=Heap, 3=Triage, 4=Full). Heap keeps the
-  # managed state that a GC heap fault needs.
-  DOTNET_DbgEnableMiniDump: '1'
-  DOTNET_DbgMiniDumpType: '2'
-  DOTNET_DbgMiniDumpName: '${{ github.workspace }}/dumps/coredump.%p.dmp'
   # The E2E suite samples its largest grids on a pull request and runs every
   # cell on main (GridSample). A sample keeps each grid's core crossed in full
   # and its contexts pairwise; measured against the full grids, it lost no
@@ -96,11 +88,6 @@ jobs:
       - name: Create coverage directory
         if: steps.changes.outputs.run == 'true'
         run: mkdir -p coverage
-
-      - name: Create crash-dump directory
-        # createdump (enabled via DOTNET_DbgEnableMiniDump above) needs the
-        # target directory to exist before a native test-host fault (#524).
-        run: mkdir -p dumps
 
       - name: Build Trulic.Compiler.Tests
         if: steps.changes.outputs.run == 'true'
@@ -184,19 +171,6 @@ jobs:
           path: artifacts/ci-performance-telemetry/
           if-no-files-found: ignore
           retention-days: 7
-      - name: Upload crash dumps
-        # On a native test-host crash (exit 139, #524), surface any captured dump so the next occurrence
-        # yields a stack instead of a bare non-zero exit. Runs on failure
-        # only; ignored when the run was clean.
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: crash-dumps-suites-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            dumps/**
-            **/*.dmp
-          if-no-files-found: ignore
-          retention-days: 7
 
       - name: Upload coverage
         if: steps.changes.outputs.run == 'true'
@@ -270,11 +244,6 @@ jobs:
       - name: Create coverage directory
         if: (steps.changes.outputs.run == 'true' || steps.changes.outputs.docs == 'true')
         run: mkdir -p coverage
-
-      - name: Create crash-dump directory
-        # createdump (enabled via DOTNET_DbgEnableMiniDump above) needs the
-        # target directory to exist before a native test-host fault (#524).
-        run: mkdir -p dumps
 
       # DocCommentOwnershipTests reads documentation from every solution project.
       - name: Restore dependencies
@@ -353,19 +322,6 @@ jobs:
           path: artifacts/ci-performance-telemetry/
           if-no-files-found: ignore
           retention-days: 7
-      - name: Upload crash dumps
-        # On a native test-host crash (exit 139, #524), surface any captured dump so the next occurrence
-        # yields a stack instead of a bare non-zero exit. Runs on failure
-        # only; ignored when the run was clean.
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: crash-dumps-e2e-${{ matrix.name }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            dumps/**
-            **/*.dmp
-          if-no-files-found: ignore
-          retention-days: 7
 
       - name: Upload coverage
         if: steps.changes.outputs.run == 'true'
@@ -428,11 +384,9 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Create crash-dump and coverage directories
+      - name: Create coverage directory
         if: steps.changes.outputs.run == 'true'
-        # The build loads Z3 in process; createdump (enabled via
-        # DOTNET_DbgEnableMiniDump above) needs the directory to exist (#524).
-        run: mkdir -p dumps coverage
+        run: mkdir -p coverage
 
       - name: Build the CLI
         if: steps.changes.outputs.run == 'true'
@@ -460,17 +414,6 @@ jobs:
             echo "::error::The committed docs or mutation baseline differ from what this build wrote. Run \`trulic compile --update-baseline\` and commit docs/generated and mutation-baseline.json."
             exit 1
           fi
-
-      - name: Upload crash dumps
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: crash-dumps-trulic-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            dumps/**
-            **/*.dmp
-          if-no-files-found: ignore
-          retention-days: 7
 
       - name: Upload the source-level coverage report
         if: steps.changes.outputs.run == 'true'
@@ -514,9 +457,6 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Create crash-dump directory
-        run: mkdir -p dumps
-
       - name: Windows host ICU loader tests
         if: steps.changes.outputs.run == 'true'
         run: dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj -c Release --filter "FullyQualifiedName~Trulic.Compiler.Tests.Runtime.CollationTests"
@@ -540,17 +480,6 @@ jobs:
       - name: Counterexample culture and proof-log handle tests
         if: steps.changes.outputs.run == 'true'
         run: dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj -c Release --filter "FullyQualifiedName~Trulic.Verification.Tests.Smt.SamplerBoundaryTests.Counterexample_UsesInvariantNumericText|FullyQualifiedName~ProofLogInspectorTests.Inspect_LeavesNoInputHandleForAChildProcessToInherit"
-
-      - name: Upload crash dumps
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: crash-dumps-windows-collation-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            dumps/**
-            **/*.dmp
-          if-no-files-found: ignore
-          retention-days: 7
 
   # The emit-and-execute suite re-run under three machine time zones. A Trulic
   # instant takes its offset from the value, never from the machine (#724), so
@@ -602,11 +531,6 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Create crash-dump directory
-        # createdump (enabled via DOTNET_DbgEnableMiniDump above) needs the
-        # target directory to exist before a native test-host fault (#524).
-        run: mkdir -p dumps
-
       - name: Restore dependencies
         if: steps.changes.outputs.run == 'true'
         run: dotnet restore src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj
@@ -620,20 +544,6 @@ jobs:
         env:
           TZ: ${{ matrix.tz }}
         run: dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release
-
-      - name: Upload crash dumps
-        # A zone name carries a slash, which an artifact name refuses, so the
-        # matrix index names the cell. The index is positional: it maps to a
-        # zone only through the matrix order in this file at that run.
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: crash-dumps-timezone-${{ strategy.job-index }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            dumps/**
-            **/*.dmp
-          if-no-files-found: ignore
-          retention-days: 7
 
   # The SMT/Z3 verification suite, sharded across independent runners to cut
   # its coverage-instrumented wall-clock. The two filters are exact
@@ -689,9 +599,6 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         run: mkdir -p coverage
 
-      - name: Create crash-dump directory
-        run: mkdir -p dumps
-
       - name: Restore dependencies
         if: steps.changes.outputs.run == 'true'
         run: dotnet restore src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj
@@ -716,17 +623,6 @@ jobs:
         run: |
           dotnet-coverage collect -f cobertura -o "coverage/verification-${{ matrix.name }}.xml" \
             "dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj --no-build -c Release --filter \"${{ matrix.filter }}\""
-
-      - name: Upload crash dumps
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: crash-dumps-verification-${{ matrix.name }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            dumps/**
-            **/*.dmp
-          if-no-files-found: ignore
-          retention-days: 7
 
       - name: Upload coverage
         if: steps.changes.outputs.run == 'true'
@@ -834,10 +730,7 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         env:
           # The totals the threshold step reads, named once so the count below
-          # cannot disagree with the list beside it. It lives here rather than in
-          # the script because the crash-dump gate reads a value an `env:` block
-          # spells and refuses one the shell builds, and a job it cannot read is
-          # a job it must treat as a test host.
+          # cannot disagree with the list beside it.
           TOTALS: line-rate|branch-rate|lines-covered|lines-valid|branches-covered|branches-valid
         run: |
           EXPECTED=$(echo "$TOTALS" | tr '|' '\n' | wc -l)
@@ -942,11 +835,6 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Create crash-dump directory
-        # createdump (enabled via DOTNET_DbgEnableMiniDump above) needs the
-        # target directory to exist before a native fault (#524).
-        run: mkdir -p dumps
-
       - name: Restore dependencies
         if: steps.changes.outputs.run == 'true'
         run: dotnet restore src/Trulic.Benchmarks/Trulic.Benchmarks.csproj
@@ -962,19 +850,6 @@ jobs:
         # a broken one (e.g. setup reading a path never written) would be
         # invisible. New benchmark classes are gated automatically.
         run: dotnet run --project src/Trulic.Benchmarks/Trulic.Benchmarks.csproj --no-build -c Release -- --smoke
-
-      - name: Upload crash dumps
-        # On a native benchmark-process crash (exit 139, #524), surface any captured dump so the next occurrence
-        # yields a stack instead of a bare non-zero exit. Runs on failure only.
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: crash-dumps-benchmark-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            dumps/**
-            **/*.dmp
-          if-no-files-found: ignore
-          retention-days: 7
 
   # The property ADR-0023 exists for, measured where an adopter pays for it.
   # `src/Trulic.Testing.Probe` holds no source file and exactly one reference:
@@ -1124,11 +999,6 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Create crash-dump directory
-        # createdump (enabled via DOTNET_DbgEnableMiniDump above) needs the
-        # target directory to exist before a native test-host fault (#524).
-        run: mkdir -p dumps
-
       - name: Telemetry helper contracts
         run: |
           python .github/ci/test-select-changes.py
@@ -1178,14 +1048,3 @@ jobs:
 
       - name: Recorder budget contracts
         run: pwsh -File .github/ci/test-recorder-budget.ps1
-
-      - name: Upload crash dumps
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: crash-dumps-workflow-gates-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            dumps/**
-            **/*.dmp
-          if-no-files-found: ignore
-          retention-days: 7
