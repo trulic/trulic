@@ -2705,10 +2705,12 @@ internal sealed class ModuleAnalysis
         {
             var intrinsic = IntrinsicMemberCalls.IsReserved(parts[member]);
             // An inline rejection's value is its own record, not its owner's.
+            var receiver = read;
             read = (rejection && member == caseIndex + 1
                     ? InlineRejectionMemberTypeOf(owner, parts[caseIndex], parts[member])
-                    : MemberTypeOf(read, parts[member]))
-                ?? (intrinsic
+                    : MemberTypeOf(receiver, parts[member]))
+                ?? (intrinsic && !(rejection && member == caseIndex + 1) ? IntrinsicOn(receiver, parts[member]) : null)
+                ?? (intrinsic && rejection && member == caseIndex + 1
                     ? Binding.ExpressionTypes.Read(
                         new QualifiedIdentifierExpr([.. parts.Take(member + 1)], new SourceLocation(0, 0)),
                         new Dictionary<string, string>(), new Dictionary<string, TypeRef>(), null, this)
@@ -2747,6 +2749,18 @@ internal sealed class ModuleAnalysis
             return (index, $"{declared.ModuleName}.{declared.Name}", kind);
         }
         return null;
+    }
+
+    /// <summary>The type of the intrinsic <paramref name="member"/> read off a
+    /// value of <paramref name="receiver"/>, as the binder reads a member off a
+    /// path's value; null where it does not type there.</summary>
+    private BoundType? IntrinsicOn(BoundType receiver, string member)
+    {
+        const string name = "__receiver";
+        return Binding.ExpressionTypes.Read(
+            new MemberAccessExpr(new IdentifierExpr(name, new SourceLocation(0, 0)), member, new SourceLocation(0, 0)),
+            new Dictionary<string, string>(), new Dictionary<string, TypeRef>(),
+            new Dictionary<string, BoundType> { [name] = receiver }, this, new HashSet<string>(StringComparer.Ordinal) { name });
     }
 
     /// <summary>The domain of the owner segment before the holder at

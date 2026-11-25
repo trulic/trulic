@@ -861,6 +861,75 @@ public class CaseOwnerPathGridTests
         Assert.Equal(expected, Outcome(RejectionLibrary, app));
     }
 
+    /// <summary>
+    /// The members after a rejection's <c>Message</c> read off the value
+    /// reached so far, as the binder reads them: <c>Code.Low.Message.Length.Text</c>,
+    /// where <c>Low</c> states "low", is "3", for an owner declared here,
+    /// imported, aliased here, and hidden behind a module qualifier. It built at
+    /// base and was TRULIC2157 at 8fe7c66c8.
+    /// </summary>
+    [Theory]
+    [InlineData("local")]
+    [InlineData("imported")]
+    [InlineData("localAlias")]
+    [InlineData("moduleAlias")]
+    public void AMemberAfterARejectionsMessage_ReadsOffTheMessage(string owner)
+    {
+        var (import, path, rows) = owner switch
+        {
+            "local" => ("/// A code of this module.\ntype Mine: Integer\n  check value > 0 rejects Low(\"low\")\n  verify \"mine\" {\n"
+                + "    (1) == 1\n    (0) rejects Low\n  }", "Mine.Low.Message.Length.Text", RejectionRows + 2),
+            "imported" => ("import Gq.Lib { Code }", "Code.Low.Message.Length.Text", RejectionRows),
+            "localAlias" => ("import Gq.Lib { Code }\n\n/// A code of this module.\ntype MyCode: Code", "MyCode.Low.Message.Length.Text", RejectionRows),
+            _ => ("import Gq.Lib as L { Risky }", "L.Alias.Low.Message.Length.Text", RejectionRows),
+        };
+        var app = $"module Gq.App\n\n{import}\n\n/// The host.\npure Host(s: String): String\n  verify \"answers\" {{\n"
+            + $"    (\"a\") == \"3\"\n  }}\n{{\n  return {path};\n}}\n";
+        Assert.Equal($"run {rows}", Outcome(RejectionLibrary, app));
+    }
+
+    /// <summary>
+    /// A record's field named like an alias of a rejection's owner is the
+    /// field in the record's own check: under <c>import Gq.Lib { Acct }</c>,
+    /// <c>Acct.Negative.Text.Length</c> over a field <c>Acct: Inner</c> reads
+    /// the field's <c>Negative</c>, in a shape and in an entity. At 8fe7c66c8
+    /// the emitter wrote the rejection <c>Account.Negative</c> there, so a valid
+    /// record failed its check (TRULIC2173); it built at base.
+    /// </summary>
+    [Theory]
+    [InlineData("shape")]
+    [InlineData("entity")]
+    public void AFieldNamedLikeARejectionsAlias_IsTheField(string kind)
+    {
+        var entity = kind == "entity";
+        var app = $$"""
+            module Gq.App
+
+            import Gq.Lib { Acct }
+
+            /// An inner value.
+            shape Inner {
+              Negative: Integer
+            }
+
+            /// An order.
+            {{kind}} Order {
+            {{(entity ? "  Id: Integer\n" : "")}}  Acct: Inner
+              check Acct.Negative.Text.Length < 3 rejects Long
+            }
+
+            /// Reads an order.
+            pure Get(o: Order): Integer
+              verify "gets" {
+                (Order { {{(entity ? "Id: 1, " : "")}}Acct: Inner { Negative: 5 } }) == 5
+              }
+            {
+              return o.Acct.Negative;
+            }
+            """;
+        Assert.Equal($"run {RejectionRows}", Outcome(RejectionLibrary, app));
+    }
+
     private const string EnumAliasLibrary = """
         module Gq.Hue
 

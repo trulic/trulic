@@ -193,9 +193,9 @@ The segments after the head are a type, a variant, or a member, each resolved by
 its own rules; a head that resolves to nothing at all is `TRULIC2002`. A
 segment after a declared type names something only where it is one of the
 type's cases, nested types, functions or examples, or a rejection the type's
-alias or record checks declare (`Code.Low`, read further as a case is: its
-value carries the `Message` its check states, a `String`, and the intrinsics,
-and through an alias, `Acct.Negative` over `type Acct: Account`, it is the
+alias or record checks declare (`Code.Low`, read further as a case is: a
+member read after it is one of the intrinsics, or the `Message` its check
+states, read on as a `String` (`Code.Low.Message.Length`); and through an alias, `Acct.Negative` over `type Acct: Account`, it is the
 declaring owner's rejection). As a value, `Code.Variants.Low` is
 `TRULIC2002`, as an enum's holder is; in an arm of the handling form the
 holder names the rejection. Any

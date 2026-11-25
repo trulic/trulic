@@ -3150,16 +3150,20 @@ internal sealed partial class Typer
             for (var count = path.Parts.Count - 1; count >= 2; count--)
             {
                 var prefix = new QualifiedIdentifierExpr([.. path.Parts.Take(count)], path.Location);
-                // A rejection read through an alias, or through an owner
-                // spelled otherwise than its declaration, is held by the
-                // declaring owner, which the emitter spells.
-                if (_analysis.ConstructType(TypeRef.Simple(string.Join(".", prefix.Parts.Take(count - 1)))) is { } rejectionOwner
-                    && !_analysis.NamesAnExample(prefix.Parts, count - 1)
-                    && _analysis.InlineRejectionOwner(rejectionOwner, prefix.Parts[^1]) is { } declaringOwner
-                    && rejectionOwner.Identity != declaringOwner)
-                    _typed.RecordPathPrefixRejection(path.Location, count, declaringOwner);
                 switch (typer.ResolvePath(prefix.Parts, env, _current))
                 {
+                    // A rejection read through an alias, or through an owner
+                    // spelled otherwise than its declaration, is held by the
+                    // declaring owner, which the emitter spells: only where the
+                    // binder reads the prefix as the rejection, never a value's
+                    // field named like the alias.
+                    case Symbol.Member { Owner: null } when !ValueHead(path.Parts, env, _current)
+                        && _analysis.ConstructType(TypeRef.Simple(string.Join(".", prefix.Parts.Take(count - 1)))) is { } rejectionOwner
+                        && !_analysis.NamesAnExample(prefix.Parts, count - 1)
+                        && _analysis.InlineRejectionOwner(rejectionOwner, prefix.Parts[^1]) is { } declaringOwner
+                        && rejectionOwner.Identity != declaringOwner:
+                        _typed.RecordPathPrefixRejection(path.Location, count, declaringOwner);
+                        break;
                     case Symbol.Member member:
                         if (count == 2 && member.Owner is { } headType)
                             _typed.RecordPathPrefix(path.Location, 1, headType);
