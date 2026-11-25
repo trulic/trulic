@@ -1003,7 +1003,9 @@ public class CaseOwnerPathGridTests
     /// <summary>
     /// A rejection a verify row or a <c>reject</c> names through a holder is
     /// the rejection rules' one refusal (TRULIC2001), as at base; the alias
-    /// holder's TRULIC2002 adds none beside it.
+    /// holder's TRULIC2002 adds none beside it. A <c>reject</c> of a value that
+    /// spells no rejection, a sum or an index read, keeps the holder's
+    /// TRULIC2002 on the path inside it.
     /// </summary>
     [Theory]
     [InlineData("  verify \"risks\" {\n    (1) == 1\n    (0) rejects Code.Variants.Low\n  }\n{\n  return Code(n);\n}",
@@ -1013,6 +1015,12 @@ public class CaseOwnerPathGridTests
     [InlineData("  verify \"risks\" {\n    (1) == 1\n    (0) rejects Code.Low\n  }\n{\n  if (n < 1) {\n    reject Code.Variants.Low;\n  }\n  return n;\n}",
         "refused TRULIC2001@20:5: Rejection 'Code.Variants.Low' in function 'Risky' names 'Code.Variants', which is not a declared "
         + "error type. ('Code' does not bring 'Variants' into scope. A qualifier reaches only the names its import brings in.)")]
+    [InlineData("  verify \"risks\" {\n    (1) == 1\n    (0) rejects Code.Low\n  }\n{\n  if (n < 1) {\n    reject Code.Variants.Low.Text + \"x\";\n  }\n  return n;\n}",
+        "refused TRULIC2002@20:12: Qualified name 'Code.Variants.Low.Text' is not defined: the alias 'Gq.App.Code' holds no 'Variants' "
+        + "(Write 'Code.Low.Text'.)")]
+    [InlineData("  verify \"risks\" {\n    (1) == 1\n    (0) rejects Code.Low\n  }\n{\n  if (n < 1) {\n    reject Code.Variants.Low.Text[0];\n  }\n  return n;\n}",
+        "refused TRULIC2002@20:12: Qualified name 'Code.Variants.Low.Text' is not defined: the alias 'Gq.App.Code' holds no 'Variants' "
+        + "(Write 'Code.Low.Text'.)")]
     public void ARejectionHeadThroughAHolder_IsTheRejectionRulesRefusalAlone(string body, string expected)
     {
         var app = "module Gq.App\n\n/// A code.\ntype Code: Integer\n  check value > 0 rejects Low(\"low\")\n  verify \"codes\" {\n"
