@@ -280,6 +280,23 @@ public static class ForeignVariantPatternAnalyzer
                 foreach (var arm in match.Arms)
                 {
                     if (ExpressionTypes.IsWildcard(arm.Pattern)) continue;
+                    // A member read off a case (`Fault.Bad.Text`) is a value,
+                    // neither a kind nor a case of the success value; a member
+                    // its value lacks is the member rule's (TRULIC2123).
+                    if (ExpressionTypes.CaseOf(arm.Pattern) is QualifiedIdentifierExpr read
+                        && analysis.Typed.SymbolOf(read) is not Symbol.Variant
+                        && analysis.CaseMemberReadOf(read.Parts) is { } caseRead)
+                    {
+                        if (caseRead.Lacks is null)
+                            diagnostics.Add(new Diagnostic(
+                                DiagnosticCodes.QualifiedPatternOverNonUnion,
+                                $"Pattern '{string.Join(".", read.Parts)}' is a value, not a kind or a case of the success value "
+                                + $"of the {subjectText}. An arm of the handling form is a kind, a case or literal of the "
+                                + "success value, a name that binds it, or `_`; compare with a value in an `if` instead.",
+                                DiagnosticSeverity.Error,
+                                read.Location));
+                        continue;
+                    }
                     if (!RejectionSites.IsValueArm(handling, arm.Pattern, analysis))
                     {
                         // Over a call of several owners, each arm answers to
@@ -506,6 +523,12 @@ public static class ForeignVariantPatternAnalyzer
                 ReportLiteralOverAggregate(literal, slot, pattern, subjectExpr, where, diagnostics);
                 continue;
             }
+            // A member a case's value lacks is the member rule's, the one
+            // mistake (UndefinedReferenceAnalyzer, TRULIC2123).
+            if (slot.Node is QualifiedIdentifierExpr reads
+                && analysis.Typed.SymbolOf(reads) is not Binding.Symbol.Variant
+                && analysis.CaseMemberReadOf(reads.Parts) is { Lacks: not null })
+                continue;
             var (text, isValue) = slot.Node switch
             {
                 QualifiedIdentifierExpr qualified => (
@@ -607,7 +630,8 @@ public static class ForeignVariantPatternAnalyzer
         };
 
     /// <summary>A path that is a value, which no union declares as a variant:
-    /// one rooted at a declared example (<c>Holder.Sample.Count</c>), or at a
+    /// one rooted at a declared example (<c>Holder.Sample.Count</c>), one that
+    /// reads a member off a case (<c>Color.Red.Text</c>), or one rooted at a
     /// name bound at the match, such as a parameter or a <c>let</c>
     /// (<c>h.St</c>, #1130). A path whose qualifier names a union or an enum
     /// is that union's variant even under a value of the same name, as the
@@ -619,6 +643,7 @@ public static class ForeignVariantPatternAnalyzer
         VariantDomains.InjectionScope injectionScope) =>
         path.Parts.Count >= 2
         && (analysis.ExampleRoot(path.Parts) is not null
+            || analysis.Typed.SymbolOf(path) is not Binding.Symbol.Variant && analysis.CaseMemberReadOf(path.Parts) is not null
             || binders.Contains(path.Parts[0])
             && (analysis.BindPatternQualifier(path) is not { } qualifier
                 || analysis.VariantDomainOf(qualifier, injectionScope) is null));

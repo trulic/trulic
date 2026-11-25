@@ -230,7 +230,8 @@ public class QualifiedCaseNamesakeGridTests
         {
             ("hidden", "bareAliasCall" or "bareAliasRecord" or "bareAliasVariantsCall" or "bareAliasVariantsNullary")
                 => $"refused TRULIC2002@{body}",
-            ("hidden", "bareAliasPattern") => $"refused TRULIC2157@{body + 1} TRULIC2157@{body + 1} TRULIC2157@{body + 2}",
+            // Each head names nothing; the binder `v` follows from its head.
+            ("hidden", "bareAliasPattern") => $"refused TRULIC2157@{body + 1} TRULIC2157@{body + 2}",
             _ => "run 10",
         };
     }

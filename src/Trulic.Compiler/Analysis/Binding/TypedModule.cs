@@ -115,6 +115,10 @@ internal sealed class TypedModule
     private readonly Dictionary<(LambdaExpr Lambda, int Index), BoundType?> _lambdaParameters = new(LambdaKey.Instance);
     private readonly Dictionary<SiteKey, BoundType?> _lambdaParametersAt = new();
     private readonly Dictionary<(SourceLocation At, int Parts), BoundType> _pathPrefixes = new();
+    private readonly Dictionary<SourceLocation, (int Parts, Symbol.Variant Case)> _pathPrefixCases = new();
+    private readonly Dictionary<SourceLocation, int> _caseMemberLacks = new();
+    private readonly HashSet<SourceLocation> _rejectionHeads = new();
+    private readonly Dictionary<SourceLocation, (int Parts, BoundTypeIdentity.Declared Owner)> _pathPrefixRejections = new();
     private readonly Dictionary<AstNode, BoundType> _receivers = new(ByReference.Instance);
     private readonly Dictionary<SiteKey, BoundType> _receiversAt = new();
     private readonly List<(Diagnostic Diagnostic, AstNode Root, IReadOnlyList<AstNode> Causes)> _holes = [];
@@ -713,6 +717,42 @@ internal sealed class TypedModule
 
     internal void RecordPathPrefix(SourceLocation at, int parts, BoundType type) =>
         _pathPrefixes[(at, parts)] = type;
+
+    /// <summary>The case the first segments of the member path that starts
+    /// at <paramref name="at"/> name, and how many segments name it:
+    /// <c>L.LColor.Red</c> in <c>L.LColor.Red.Text</c>. Null where no prefix
+    /// of the path names a case.</summary>
+    internal (int Parts, Symbol.Variant Case)? PathPrefixCaseOf(SourceLocation at) =>
+        _pathPrefixCases.TryGetValue(at, out var prefix) ? prefix : null;
+
+    internal void RecordPathPrefixCase(SourceLocation at, int parts, Symbol.Variant variant) =>
+        _pathPrefixCases[at] = (parts, variant);
+
+    /// <summary>The segment of the value path that starts at
+    /// <paramref name="at"/> that the case it reads does not carry, where the
+    /// binder refused the path for it; null where it did not.</summary>
+    internal int? CaseMemberLackOf(SourceLocation at) =>
+        _caseMemberLacks.TryGetValue(at, out var member) ? member : null;
+
+    internal void RecordCaseMemberLack(SourceLocation at, int member) =>
+        _caseMemberLacks[at] = member;
+
+    /// <summary>Whether the binder reads the node at <paramref name="at"/> as
+    /// the rejection a <c>reject</c>, a check or a verify row's <c>rejects</c>
+    /// names, which the rejection rules judge.</summary>
+    internal bool IsRejectionHead(SourceLocation at) => _rejectionHeads.Contains(at);
+
+    internal void RecordRejectionHead(SourceLocation at) => _rejectionHeads.Add(at);
+
+    /// <summary>The owner that declares the inline rejection the first
+    /// segments of the member path at <paramref name="at"/> read through
+    /// another owner (<c>Account</c> for <c>Acct.Negative.Text</c>), and how
+    /// many segments read it; null where none does.</summary>
+    internal (int Parts, BoundTypeIdentity.Declared Owner)? PathPrefixRejectionOf(SourceLocation at) =>
+        _pathPrefixRejections.TryGetValue(at, out var prefix) ? prefix : null;
+
+    internal void RecordPathPrefixRejection(SourceLocation at, int parts, BoundTypeIdentity.Declared owner) =>
+        _pathPrefixRejections[at] = (parts, owner);
 
     internal void RecordLambdaParameter(LambdaExpr lambda, BoundType? type)
     {

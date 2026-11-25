@@ -163,7 +163,10 @@ qualifiers reach. A module qualifier reaches every type its module declares, so
 under `import Hf.Lib as L { Make }` the union `Fig` is not visible as `Fig`, and
 `L.Fig.Circle(n)`, `L.Fig.Circle { R: n }`, `Lib.Fig.Circle(n)` and
 `Hf.Lib.Fig.Circle(n)` all build a `Fig`, which a `match` reads with bare or
-qualified arms (#694, `HiddenUnionMatchE2ETests`). A declaration of this module
+qualified arms (#694, `HiddenUnionMatchE2ETests`). An alias the module declares is reached the
+same way, over a union or an enum: `L.LFig.Circle(n)` and `L.LColor.Red`, over
+the module's `type LFig: Fig` and `type LColor: Color`, build their owner's case
+(`CaseOwnerPathGridTests`). A declaration of this module
 named like the type changes nothing: beside a local `union Fig`, `L.Fig.Circle(n)`
 still builds, matches and compares the library's `Fig`. A local `Fig` beside an
 import that makes the library's `Fig` visible bare is `TRULIC2003` at the import
@@ -187,7 +190,29 @@ is `TRULIC2001` at the head. An arm of the handling form still follows the rule 
 form"). A decision on whether the two should follow one rule is prepared.
 
 The segments after the head are a type, a variant, or a member, each resolved by
-its own rules; a head that resolves to nothing at all is `TRULIC2002`. A member
+its own rules; a head that resolves to nothing at all is `TRULIC2002`. A
+segment after a declared type names something only where it is one of the
+type's cases, nested types, functions or examples, or a rejection the type's
+alias or record checks declare (`Code.Low`, read further as a case is: a
+member read after it is one of the intrinsics, or the `Message` its check
+states, whose members read as a `String`'s do (`Code.Low.Message.Text`);
+and through an alias, `Acct.Negative` over `type Acct: Account`, it is the
+declaring owner's rejection). As a value, `Code.Variants.Low` is
+`TRULIC2002`, as an enum's holder is; in an arm of the handling form the
+holder names the rejection. Any
+other segment names nothing, whatever follows it: `Color.Nope.Red`,
+`Point.Nope.Text` and `Point.Text`, over `shape Point`, are `TRULIC2157`
+(§3.15.2), in a value and in a pattern alike. A segment after a case reads a
+member of the case's value, and one the value does not declare is `TRULIC2123`
+at that segment, in a pattern too: `Color.Red.Nope =>` and
+`Color.Red.Text.Nope =>`. A later member hides none: `LColor.Red.Value.Text`,
+over `type LColor: Color`, is `TRULIC2123` at `Value`, since an alias's case
+is a value of the base, which carries no `Value`. The case of a generic union
+read this way names its instance as the case does alone: `Box<String>.Empty.Text`
+runs, and `Box.Empty.Text`, where nothing pins `T`, is `TRULIC2157`, as
+`Box.Empty` is (§3.15). A pattern whose path reads a member off a case,
+such as `Color.Red.Text`, is a value and not a case, and is `TRULIC2131`
+(§4.7.6) (`CaseOwnerPathGridTests`). A member
 segment reads the same at any position and from any root: `Subject.Sample.Items.Head`
 and `Zone.Utc.Text.Length` lower as `xs.Head` and `s.Text.Length` do on a value,
 and a member the path's type does not carry is `TRULIC2122`. A root that names
@@ -6863,7 +6888,7 @@ match n {                      // n: Integer, h: Holder
 }
 ```
 
-It is refused with `TRULIC2131` (error, non-overridable), naming the pattern, the subject and its type. A qualified case written with a payload, `E.Bad(why)` or `E.Bad { Why: why }`, is refused the same way; a bare one, `Bad(why)` or `Bad { Why: why }`, is `TRULIC2098` like a bare name (`ErrorMemberPatternGridTests`). The rule reads a `match` arm, a `table` row, a variant payload such as `W(Holder.Sample.Count)` over a `W(V: Integer)`, and an `Option` payload such as `Some(Holder.Sample.Count)` over an `Option<Integer>` (`probes/1080-a-value-path-in-an-option-payload`), at any depth: `S(Some(…))`, `Some(S(…))` and `Some(Some(…))` are judged too. The subject's type is the type the binder gives it, so an intrinsic result such as `s.Length` is an `Integer` (`probes/1080-a-value-path-over-an-intrinsic-result`), and an alias is followed to its base even when a selective import hides the base (`probes/1080-a-value-path-over-an-alias-of-a-hidden-shape`). The message names the base. The rule fires only where the position's type is positively a built-in scalar, a shape or entity, or a map's entry, which takes only `_`; an untyped subject, a type parameter, a generic type and a comparison's operand stay with the host compiler. A value path rooted at a declared example, at a position whose type is a union or an enum, is refused with the same code, because a value is not a variant: `Some(Holder.Sample.Count)` over an `Option<Status>`. A path rooted at a parameter or a `let`, such as `h.St` over a `Status` subject, is a value too and gets the same code (`probes/1130-a-path-rooted-at-a-parameter-over-a-union`). A variant of another union in a `Some(…)` payload is `TRULIC2098`, as it is in a variant payload: `Some(Color.Red)` over an `Option<Status>`. A variant of the payload's own union is a pattern and runs, at the top level of an arm and in an `Option` payload alike: `Some(Status.Draft)` over an `Option<Status>` (`probes/1108-a-variant-in-an-option-payload`). A literal, a signed literal or a comparison in an `Option` payload typed by an alias runs too: `Some(3)` and `Some(-3)` over an `Option<Amount>`, where `type Amount: Integer`. A qualified enum member over an alias of the enum, such as `Channel.Web` over a `type Via: Channel` subject, runs at the top level of an arm, and so does the bare spelling `Web` (`probes/1130-a-bare-enum-member-over-an-alias-of-the-enum`). The field of a shape or entity destructure is a position too: `Holder { St: Status.Draft }` runs (`probes/1130-an-own-variant-in-a-shape-destructure`), and `Holder { St: Channel.Web }` is `TRULIC2098` (`probes/1130-a-foreign-variant-in-a-shape-destructure`). Over a parameter named like a local union, such as `Status: Option<Status>`, `Some(Status.Draft)` names the variant (the Color Color rule, "Qualified names"), and runs (`probes/1108-a-parameter-named-like-a-local-union-over-an-option`). `PatternPositionGridTests` crosses each position with each kind of subject. To compare with a value, write an `if`.
+It is refused with `TRULIC2131` (error, non-overridable), naming the pattern, the subject and its type. A qualified case written with a payload, `E.Bad(why)` or `E.Bad { Why: why }`, is refused the same way; a bare one, `Bad(why)` or `Bad { Why: why }`, is `TRULIC2098` like a bare name (`ErrorMemberPatternGridTests`). The rule reads a `match` arm, a `table` row, a variant payload such as `W(Holder.Sample.Count)` over a `W(V: Integer)`, and an `Option` payload such as `Some(Holder.Sample.Count)` over an `Option<Integer>` (`probes/1080-a-value-path-in-an-option-payload`), at any depth: `S(Some(…))`, `Some(S(…))` and `Some(Some(…))` are judged too. The subject's type is the type the binder gives it, so an intrinsic result such as `s.Length` is an `Integer` (`probes/1080-a-value-path-over-an-intrinsic-result`), and an alias is followed to its base even when a selective import hides the base (`probes/1080-a-value-path-over-an-alias-of-a-hidden-shape`). The message names the base. The rule fires only where the position's type is positively a built-in scalar, a shape or entity, or a map's entry, which takes only `_`; an untyped subject, a type parameter, a generic type and a comparison's operand stay with the host compiler. A value path rooted at a declared example, at a position whose type is a union or an enum, is refused with the same code, because a value is not a variant: `Some(Holder.Sample.Count)` over an `Option<Status>`. A path rooted at a parameter or a `let`, such as `h.St` over a `Status` subject, is a value too and gets the same code (`probes/1130-a-path-rooted-at-a-parameter-over-a-union`). So is a path that reads a member off a case, such as `Color.Red.Text` over a `Color` or a `String` subject; a member the case's value does not declare (`Color.Red.Nope`) is `TRULIC2123` there instead, as it is in a value ("Qualified names"). A variant of another union in a `Some(…)` payload is `TRULIC2098`, as it is in a variant payload: `Some(Color.Red)` over an `Option<Status>`. A variant of the payload's own union is a pattern and runs, at the top level of an arm and in an `Option` payload alike: `Some(Status.Draft)` over an `Option<Status>` (`probes/1108-a-variant-in-an-option-payload`). A literal, a signed literal or a comparison in an `Option` payload typed by an alias runs too: `Some(3)` and `Some(-3)` over an `Option<Amount>`, where `type Amount: Integer`. A qualified enum member over an alias of the enum, such as `Channel.Web` over a `type Via: Channel` subject, runs at the top level of an arm, and so does the bare spelling `Web` (`probes/1130-a-bare-enum-member-over-an-alias-of-the-enum`). The field of a shape or entity destructure is a position too: `Holder { St: Status.Draft }` runs (`probes/1130-an-own-variant-in-a-shape-destructure`), and `Holder { St: Channel.Web }` is `TRULIC2098` (`probes/1130-a-foreign-variant-in-a-shape-destructure`). Over a parameter named like a local union, such as `Status: Option<Status>`, `Some(Status.Draft)` names the variant (the Color Color rule, "Qualified names"), and runs (`probes/1108-a-parameter-named-like-a-local-union-over-an-option`). `PatternPositionGridTests` crosses each position with each kind of subject. To compare with a value, write an `if`.
 
 **A value from the wrong union.** The third face of the family is a variant used as a **value** where another union's type is required — an assignability question rather than a pattern one, so it carries its own code:
 
