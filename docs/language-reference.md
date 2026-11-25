@@ -5920,7 +5920,16 @@ four kinds:
   as a lowercase name at the top of any arm binds its subject (§4.7.6).
 - A **case**, **literal** or **comparison** of the success value
   (`Some(x) =>` over an `Option`, `0 =>`, `> 3 =>`), which tests the success
-  value as it would over a subject of the success type.
+  value as it would over a subject of the success type. A case takes the
+  spellings it takes there: bare, qualified by its union or an alias of it,
+  under a module qualifier, through the `Variants` holder, nested in a payload,
+  as a record pattern, or a type case. A case nested in the payload of a
+  generic union still fails in the host, in any `match`
+  (`probes/1508-a-nested-case-in-a-generic-payload`). Where the error union declares a kind
+  of the same name, the bare name is that kind, and the case qualified by the
+  success type is refused (**`TRULIC2098`**); a decision on whether the
+  qualifier should win is prepared. A success type that renames an error holds
+  that error's cases as a value (`HandlingFormSuccessArmGridTests`).
 - The wildcard `_`, which takes a kind and a success value alike.
 
 ```trulic emit
@@ -5977,7 +5986,8 @@ never binds, so a misspelled kind cannot bind the success value in silence. A
 PascalCase name that is neither a kind of the error union nor a case of the
 success type is **`TRULIC2100`**, or **`TRULIC2098`** when another visible union
 declares it: so `DivideByZro => fallback` is refused, while `c when c > 1 => 0`
-binds. A qualified or payload kind that the union does not declare is
+binds. A case of the success type whose name is also a kind is that kind, so
+written qualified by the success type it is **`TRULIC2098`** as well. A qualified or payload kind that the union does not declare is
 **`TRULIC2100`** too. A `Some` or `None` arm is a case of the success value: over
 an `Option` success type it tests the success value, as `Some(x) => x` does
 above, and over any other success type it is **`TRULIC2100`**.
@@ -6528,7 +6538,7 @@ match o {                      // o: Option<Status>
 }
 ```
 
-Over a call that can reject and does not emit, a lowercase name at the top of an arm binds the success value (the handling form, §4.2). A case there names a kind of the callee's error union, unqualified or qualified by the union's name; a case that the error union does not declare, or that names the success type, is refused at the pattern.
+Over a call that can reject and does not emit, a lowercase name at the top of an arm binds the success value (the handling form, §4.2). A case there names a kind of the callee's error union, unqualified or qualified by the union's name, or a case of the success value. A PascalCase name that is neither, such as the success type's own name, is refused at the pattern.
 
 **Field patterns over a built-in scalar.** A field pattern over a built-in scalar, `Scalar { Member: pattern }`, reads the scalar's members that take no argument and say something about it: the time components and calendar members of §3.1 (`Date { Year: y }`, `Time { Hour: 12 }`, `Date { DaysInMonth: 31 }`), the `Length` of a `String` or a `Bytes` (`String { Length: 0 }`), and `Text`, which every value carries (`Integer { Text: "5" }`) (#1249). `TRULIC2123` names the members a pattern over a given scalar reads. Each field reads its member exactly as `s.Member` does in an expression, with the same type and the same meaning, and its sub-pattern is checked against that type (§3.15.12). The head may spell the position's declared type or any type in that type's base chain. For `type Name: String` and `type Name2: Name`, a `Name2` position accepts `Name2`, `Name`, and `String` heads. It refuses a sibling alias and an alias narrower than the position with `TRULIC2147`, consistent with nominal isolation (§3.3.1). A pattern with no head, `{ Length: n }`, is typed as its position, so it reads the same members and closes a `match` as the base-spelled head does.
 

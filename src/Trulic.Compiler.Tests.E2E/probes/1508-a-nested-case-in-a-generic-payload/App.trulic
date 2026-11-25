@@ -1,0 +1,16 @@
+module Gq.App
+
+import Gq.Lib as L { Box, Tone, Make }
+
+/// A case nested in the payload of a generic union.
+pure Host(s: String): String
+  verify "v" {
+    ("l") == "loud"
+    ("") == "other"
+  }
+{
+  return match Make(s) {
+    Full(Tone.Loud) => "loud"
+    _ => "other"
+  };
+}
