@@ -2599,12 +2599,19 @@ internal sealed class ModuleAnalysis
         return null;
     }
 
+    /// <summary>Whether the first <paramref name="index"/> + 1 segments of
+    /// a dotted spelling name a declared example, which reads before a
+    /// rejection of the same name.</summary>
+    internal bool NamesAnExample(IReadOnlyList<string> parts, int index) =>
+        ExampleRootReadings([.. parts.Take(index + 1)], unselected: true).Count > 0;
+
     /// <summary>
     /// Whether <paramref name="type"/>, or an alias along its chain, is an
     /// alias or a record whose checks declare the rejection
     /// <paramref name="name"/> (<c>Code.Low</c> beside
     /// <c>type Code: Integer  check value &gt; 0 rejects Low</c>), read in the
-    /// module that declares it.
+    /// module that declares it. An example of the same name reads first
+    /// (<see cref="NamesAnExample"/>).
     /// </summary>
     internal bool DeclaresInlineRejection(BoundType type, string name) =>
         (ResolveBaseType(type) is { } resolved ? resolved.AliasPath.Append(resolved.Base) : [type])
@@ -2635,7 +2642,7 @@ internal sealed class ModuleAnalysis
             var prefix = index > 1 ? string.Join(".", parts.Take(index - 1)) : null;
             if (BindQualifier(prefix, TypeRef.Simple(parts[index - 1])) is not { } owner
                 || VariantDomainOf(owner, VariantInjectionScope())?.Declares(parts[index]) != true
-                && !DeclaresInlineRejection(owner, parts[index]))
+                && !(DeclaresInlineRejection(owner, parts[index]) && !NamesAnExample(parts, index)))
                 continue;
             return index + 1 == parts.Count ? null : CaseMembersOf(parts, index, owner);
         }

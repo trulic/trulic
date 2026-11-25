@@ -5575,7 +5575,8 @@ internal sealed partial class Typer
         for (var index = 1; index + 1 < path.Parts.Count; index++)
         {
             if (_analysis.ConstructType(TypeRef.Simple(string.Join(".", path.Parts.Take(index)))) is not { } owner
-                || !_analysis.DeclaresInlineRejection(owner, path.Parts[index]))
+                || !_analysis.DeclaresInlineRejection(owner, path.Parts[index])
+                || _analysis.NamesAnExample(path.Parts, index))
                 continue;
             var read = _analysis.CaseMembersOf(path.Parts, index, owner);
             if (read.Lacks is { } lacks)
