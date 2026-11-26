@@ -16,8 +16,7 @@ public enum VerificationState
     Failed,
 
     /// <summary>
-    /// Runner timeout, runtime defect inside an assertion body, or an
-    /// undischargeable forall claim.
+    /// A claim without a certified answer; see ADR-0002's four-state model.
     /// </summary>
     Unverified,
 
