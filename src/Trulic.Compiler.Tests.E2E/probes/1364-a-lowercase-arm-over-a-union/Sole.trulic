@@ -1,0 +1,16 @@
+module G.Sole
+
+union Status {
+  Draft
+  Paid
+}
+
+pure IsDraft(s: Status): Boolean
+  verify "draft" {
+    (Status.Draft) == true
+  }
+{
+  return match s {
+    draft => true
+  };
+}

@@ -273,3 +273,46 @@ pure RemediesFor(subject: ScalarClass): LiteralRemedy
     Unclassified => LiteralRemedy.NoLiteral
   };
 }
+
+/// What owns a case that a pattern position can match: a variant of a
+/// union, a member of an enum, a type case of a union, or a kind of an
+/// error.
+union CaseOwner {
+  Variant
+  Member
+  TypeCase
+  Kind
+}
+
+/// Whether a lowercase name that binds spells a case of its position
+/// (#1364). A pattern is read by the case of its first letter (ADR-0040),
+/// so `draft` binds every value where `Draft` would match one case. The
+/// two spellings differ only in case.
+pure SpellsCase(binder: String, caseName: String): Boolean
+  verify "A binder spells a case when only the case of a letter differs" {
+    (binder: "draft", caseName: "Draft") == true
+    (binder: "inReview", caseName: "InReview") == true
+    (binder: "inreview", caseName: "InReview") == true
+    (binder: "drafts", caseName: "Draft") == false
+    (binder: "in_review", caseName: "InReview") == false
+  }
+{
+  return binder.equalsIgnoringCase(caseName);
+}
+
+/// The word a message uses for a case of each owner.
+pure CaseNoun(owner: CaseOwner): String
+  verify "One noun for each owner" {
+    (CaseOwner.Variant) == "variant"
+    (CaseOwner.Member) == "member"
+    (CaseOwner.TypeCase) == "case"
+    (CaseOwner.Kind) == "kind"
+  }
+{
+  return match owner {
+    Variant => "variant"
+    Member => "member"
+    TypeCase => "case"
+    Kind => "kind"
+  };
+}
