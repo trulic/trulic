@@ -12,8 +12,8 @@
       "none": 2
     },
     "mutation": {
-      "variants": 984,
-      "byRow": 897,
+      "variants": 986,
+      "byRow": 899,
       "byDefect": 7,
       "byAnalysis": 52,
       "byProof": 0,
@@ -27399,6 +27399,27 @@
         "owners": [
           "Trulic.Compiler.Analysis.ConversionLatticePolicy.ComparisonCarrier"
         ],
+        "op": "BooleanConnectiveSwap",
+        "edit": "|| -> &&",
+        "occurrence": 3,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 9,
+        "disqualifiedRows": 0,
+        "executedRows": 9,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.ComparisonCarrier",
+        "owners": [
+          "Trulic.Compiler.Analysis.ConversionLatticePolicy.ComparisonCarrier"
+        ],
         "op": "RelationalSwap",
         "edit": "== -> !=",
         "occurrence": 1,
@@ -27444,6 +27465,27 @@
         "op": "RelationalSwap",
         "edit": "== -> !=",
         "occurrence": 3,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 9,
+        "disqualifiedRows": 0,
+        "executedRows": 9,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.ComparisonCarrier",
+        "owners": [
+          "Trulic.Compiler.Analysis.ConversionLatticePolicy.ComparisonCarrier"
+        ],
+        "op": "RelationalSwap",
+        "edit": "== -> !=",
+        "occurrence": 4,
         "verdict": "DistinguishedByRowFailure",
         "equivalence": null,
         "diagnosticCode": null,
@@ -100621,8 +100663,8 @@
           "none": 0
         },
         "mutation": {
-          "variants": 60,
-          "byRow": 56,
+          "variants": 62,
+          "byRow": 58,
           "byDefect": 0,
           "byAnalysis": 0,
           "byProof": 0,
@@ -102107,6 +102149,27 @@
             "owners": [
               "Trulic.Compiler.Analysis.ConversionLatticePolicy.ComparisonCarrier"
             ],
+            "op": "BooleanConnectiveSwap",
+            "edit": "|| -> &&",
+            "occurrence": 3,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 9,
+            "disqualifiedRows": 0,
+            "executedRows": 9,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.ComparisonCarrier",
+            "owners": [
+              "Trulic.Compiler.Analysis.ConversionLatticePolicy.ComparisonCarrier"
+            ],
             "op": "RelationalSwap",
             "edit": "== -> !=",
             "occurrence": 1,
@@ -102152,6 +102215,27 @@
             "op": "RelationalSwap",
             "edit": "== -> !=",
             "occurrence": 3,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 9,
+            "disqualifiedRows": 0,
+            "executedRows": 9,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.ComparisonCarrier",
+            "owners": [
+              "Trulic.Compiler.Analysis.ConversionLatticePolicy.ComparisonCarrier"
+            ],
+            "op": "RelationalSwap",
+            "edit": "== -> !=",
+            "occurrence": 4,
             "verdict": "DistinguishedByRowFailure",
             "equivalence": null,
             "diagnosticCode": null,
@@ -105785,8 +105869,8 @@
               "none": 0
             },
             "mutation": {
-              "variants": 5,
-              "byRow": 5,
+              "variants": 7,
+              "byRow": 7,
               "byDefect": 0,
               "byAnalysis": 0,
               "byProof": 0,
@@ -105827,6 +105911,27 @@
                 "op": "BooleanConnectiveSwap",
                 "edit": "|| -> &&",
                 "occurrence": 2,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 9,
+                "disqualifiedRows": 0,
+                "executedRows": 9,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.ComparisonCarrier",
+                "owners": [
+                  "Trulic.Compiler.Analysis.ConversionLatticePolicy.ComparisonCarrier"
+                ],
+                "op": "BooleanConnectiveSwap",
+                "edit": "|| -> &&",
+                "occurrence": 3,
                 "verdict": "DistinguishedByRowFailure",
                 "equivalence": null,
                 "diagnosticCode": null,
@@ -105890,6 +105995,27 @@
                 "op": "RelationalSwap",
                 "edit": "== -> !=",
                 "occurrence": 3,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 9,
+                "disqualifiedRows": 0,
+                "executedRows": 9,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.ComparisonCarrier",
+                "owners": [
+                  "Trulic.Compiler.Analysis.ConversionLatticePolicy.ComparisonCarrier"
+                ],
+                "op": "RelationalSwap",
+                "edit": "== -> !=",
+                "occurrence": 4,
                 "verdict": "DistinguishedByRowFailure",
                 "equivalence": null,
                 "diagnosticCode": null,
@@ -108866,7 +108992,7 @@
         },
         {
           "name": "ComparisonCarrier",
-          "docs": "Numeric comparison joins recurse through value containers, not Result contracts.",
+          "docs": "Numeric comparison joins recurse through every container a stored value\nconverts in: a list, an option, a map and either arm of a result.",
           "kind": "pure",
           "visibility": "public",
           "returns": "Boolean",
@@ -108887,7 +109013,7 @@
             "kind": "formula",
             "text": {
               "kind": "shown",
-              "text": "name == \"List\" || name == \"Option\" || name == \"Map\""
+              "text": "name == \"List\" || name == \"Option\" || name == \"Map\" || name == \"Result\""
             }
           },
           "verifications": [
@@ -108987,7 +109113,7 @@
                     "op": "==",
                     "value": {
                       "kind": "shown",
-                      "text": "false",
+                      "text": "true",
                       "type": "Boolean"
                     }
                   },

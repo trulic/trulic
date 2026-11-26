@@ -1,0 +1,5 @@
+module U
+type UserId: Integer
+union Choice(UserId, Integer)
+private pure Expected(): Choice { return 2; }
+pure Same(): Integer verify "cell" { () == 1 } { let x = Expected(); return 1; }

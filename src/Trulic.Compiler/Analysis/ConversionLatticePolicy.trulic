@@ -225,13 +225,14 @@ pure CaseFitOf(ownType: Integer, converting: Integer): CaseFit
   return CaseFit.Ambiguous;
 }
 
-/// Numeric comparison joins recurse through value containers, not Result contracts.
+/// Numeric comparison joins recurse through every container a stored value
+/// converts in: a list, an option, a map and either arm of a result.
 pure ComparisonCarrier(name: String): Boolean
   verify "comparison carriers" {
     ("List") == true
     ("Option") == true
     ("Map") == true
-    ("Result") == false
+    ("Result") == true
     ("Integer") == false
     ("Decimal") == false
     ("Rational") == false
@@ -239,7 +240,7 @@ pure ComparisonCarrier(name: String): Boolean
     ("Scalar") == false
   }
 {
-  return name == "List" || name == "Option" || name == "Map";
+  return name == "List" || name == "Option" || name == "Map" || name == "Result";
 }
 
 /// Numeric equality compares exact values at their common numeric representation.

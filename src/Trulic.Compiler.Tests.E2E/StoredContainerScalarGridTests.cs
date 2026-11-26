@@ -21,7 +21,11 @@ namespace Trulic.Compiler.Tests.E2E;
 /// converts as a whole value (#1147), or a row expectation of two numbers,
 /// which the row compares after it converts each element. Every other cell is
 /// refused: <c>TRULIC2115</c> at a slot, and the equality rule's
-/// <c>TRULIC2116</c> at a row expectation. The axes are hand-kept: a
+/// <c>TRULIC2116</c> at a row expectation. Every legal landing goes through
+/// one conversion, whether the slot is declared, a fold's accumulator, the
+/// type a use gives a <c>let</c>, or an alias on a row's expected side, and
+/// whether the container is a <c>List</c>, an <c>Option</c>, a <c>Map</c> or
+/// a <c>Result</c> (§3.3.1). The axes are hand-kept: a
 /// container, a pair, a position or an alias the language adds is not crossed
 /// until an axis here names it, and <see cref="TheGrid_CrossesEveryAxis"/>
 /// pins each axis's size.
@@ -42,6 +46,11 @@ public sealed class StoredContainerScalarGridTests
             ["option"] = ("Option<{0}>", "Some({0})", "payload", "payload"),
             ["list-of-map"] = ("List<Map<String, {0}>>", "[Map {{ \"a\": {0} }}]", "element", "element"),
             ["option-of-map"] = ("Option<Map<String, {0}>>", "Some(Map {{ \"a\": {0} }})", "value", "payload"),
+            // No pure function builds a `Result`, so its value is the empty
+            // list: the cell proves the landing compiles and the rows run.
+            // `LandingConversionE2ETests` lands populated arms.
+            ["result-success"] = ("List<Result<{0}, String>>", "[]", "element", "element"),
+            ["result-error"] = ("List<Result<String, {0}>>", "[]", "element", "element"),
         };
 
     /// <summary>The scalar pairs: the value's scalar and the slot's.
@@ -54,6 +63,7 @@ public sealed class StoredContainerScalarGridTests
         ("Decimal", "Integer"),
         ("Integer", "Integer"),
         ("Count", "Integer"),
+        ("Integer", "Count"),
     ];
 
     /// <summary>Where an alias stands: nowhere, around the whole slot type
@@ -178,37 +188,108 @@ public sealed class StoredContainerScalarGridTests
                   return {{slot}};
                 }
                 """, ""),
+            ["fold-step"] = ((v, s, value, slot) => $$"""
+                pure F(src: {{v}}, seed: {{s}}): {{s}}
+                  verify "cell" { ({{value}}, {{slot}}) == {{slot}} }
+                {
+                  return [1].fold(seed, acc => i => @src);
+                }
+                """, ""),
+            ["pinned-let"] = ((v, s, value, slot) => $$"""
+                pure F(src: {{v}}, other: {{s}}): List<{{s}}>
+                  verify "cell" { ({{value}}, {{slot}}) == [{{slot}}, {{slot}}] }
+                {
+                  let held = [@src, other];
+                  return held;
+                }
+                """, " by the use that types it"),
+            ["list-element"] = ((v, s, value, slot) => $$"""
+                pure F(src: {{v}}): List<{{s}}>
+                  verify "cell" { ({{value}}) == [{{slot}}] }
+                {
+                  return [@src];
+                }
+                """, ""),
+            ["some-payload"] = ((v, s, value, slot) => $$"""
+                pure F(src: {{v}}): Option<{{s}}>
+                  verify "cell" { ({{value}}) == Some({{slot}}) }
+                {
+                  return ^Some(@src);
+                }
+                """, ""),
+            ["branch"] = ((v, s, value, slot) => $$"""
+                pure F(src: {{v}}, other: {{s}}, n: Integer): {{s}}
+                  verify "cell" { ({{value}}, {{slot}}, 1) == {{slot}} }
+                {
+                  return if (n > 0) { @src } else { other };
+                }
+                """, ""),
+            ["map-callback"] = ((v, s, value, slot) => $$"""
+                pure F(src: {{v}}): List<{{s}}>
+                  verify "cell" { ({{value}}) == [{{slot}}] }
+                {
+                  return ^[1].map(i => @src);
+                }
+                """, ""),
+            // The slot's own builder on a row's expected side, at an alias
+            // over the slot when the cell has one (#1469); the value plays no
+            // part, so every cell is legal.
+            ["alias-expectation"] = ((v, s, value, slot) => $$"""
+                pure F(): {{s}}
+                  verify "cell" { @() == {{slot}} }
+                {
+                  return {{slot}};
+                }
+                """, ""),
         };
+
+    /// <summary>The cells the grid leaves out, with the reason: a list
+    /// literal of two option spellings is <c>TRULIC2121</c> before any slot
+    /// judges it, and lifting that is a typing change, not a landing.</summary>
+    private static bool IsOmitted(string container, string position) =>
+        position == "pinned-let" && container is "option" or "option-of-map";
 
     public static TheoryData<string, string, string, string, string> Cells()
     {
         var data = new TheoryData<string, string, string, string, string>();
         foreach (var container in Containers.Keys)
             foreach (var (value, slot) in Pairs)
-                foreach (var position in Positions.Keys)
+                foreach (var position in Positions.Keys.Where(position => !IsOmitted(container, position)))
                     foreach (var alias in Aliases)
                         data.Add(container, value, slot, position, alias);
         return data;
     }
 
+    /// <summary>
+    /// The grid's sample on a pull request (<see cref="GridSample"/>). The
+    /// core is the container and the scalar pair, crossed in full; the
+    /// position and the alias are contexts, each met with every container
+    /// and pair.
+    /// </summary>
+    internal static readonly GridSample.Axes Axes = new([0, 1, 2], 3, 4);
+
     [Fact]
     public void TheGrid_CrossesEveryAxis()
     {
-        Assert.Equal(6, Containers.Count);
-        Assert.Equal(6, Pairs.Length);
-        Assert.Equal(11, Positions.Count);
+        Assert.Equal(8, Containers.Count);
+        Assert.Equal(7, Pairs.Length);
+        Assert.Equal(18, Positions.Count);
         Assert.Equal(3, Aliases.Length);
-        Assert.Equal(6 * 6 * 11 * 3, Cells().Count);
-        // One base: 2 pairs in every container and position. A widened
-        // option payload: 2 pairs at the other 10 positions. A row
-        // expectation of two numbers: 3 more pairs in every container. Each
-        // under every alias.
-        Assert.Equal((6 * 2 * 11 + 2 * 10 + 6 * 3) * 3,
+        // The two option containers at `pinned-let`, for every pair and
+        // alias, are omitted (IsOmitted).
+        Assert.Equal((8 * 7 * 18 - 2 * 7) * 3, Cells().Count);
+        // One base: 3 pairs in every container and position but the slot's
+        // own builder, less the 2 omitted cells. A widened option payload: 2
+        // pairs at the 15 other positions an option keeps. A row expectation
+        // of two numbers: 3 more pairs in every container. The slot's own
+        // builder: every pair in every container. Each under every alias.
+        Assert.Equal((3 * (8 * 17 - 2) + 2 * 15 + 8 * 3 + 8 * 7) * 3,
             Cells().Count(cell => IsLegal((string)cell[0], (string)cell[1], (string)cell[2], (string)cell[3])));
     }
 
     private static bool IsLegal(string container, string value, string slot, string position) =>
-        Bases[value] == Bases[slot]
+        position == "alias-expectation"
+        || Bases[value] == Bases[slot]
         || container == "option" && Bases[value] == "Integer" && slot == "Decimal"
         || position == "row-expectation" && Bases[value] != "String" && Bases[slot] != "String";
 
@@ -250,24 +331,36 @@ public sealed class StoredContainerScalarGridTests
             """.Replace("\r\n", "\n", StringComparison.Ordinal);
     }
 
-    /// <summary>The line and column of <c>@</c>, and the module without it.</summary>
-    internal static (int Line, int Column, string Module) Unmark(string marked)
+    /// <summary>The line and column of <c>@</c>, and of <c>^</c> where the
+    /// position marks the builder around the value, and the module without
+    /// either.</summary>
+    internal static ((int Line, int Column) Value, (int Line, int Column)? Builder, string Module) Unmark(string marked)
     {
+        (int Line, int Column)? builder = null;
+        if (marked.IndexOf('^', StringComparison.Ordinal) is >= 0 and var caret)
+        {
+            builder = At(marked, caret);
+            marked = marked.Remove(caret, 1);
+        }
         var at = marked.IndexOf('@', StringComparison.Ordinal);
-        return (marked[..at].Count(c => c == '\n') + 1, at - marked.LastIndexOf('\n', at - 1), marked.Remove(at, 1));
+        return (At(marked, at), builder, marked.Remove(at, 1));
     }
 
-    [Theory]
-    [MemberData(nameof(Cells))]
-    public void ACell_IsRefusedAtTheValueOrRuns(string container, string value, string slot, string position, string alias)
+    private static (int Line, int Column) At(string text, int index) =>
+        (text[..index].Count(c => c == '\n') + 1, index - text.LastIndexOf('\n', index - 1));
+
+    internal static void ACell_IsRefusedAtTheValueOrRuns(string container, string value, string slot, string position, string alias)
     {
         var (containerType, containerValue, part, rowPart) = Containers[container];
         var legal = IsLegal(container, value, slot, position);
+        // A legal cell writes `1` on both sides, so its rows pass; the slot's
+        // own builder writes each side's own literal.
+        var own = !legal || position == "alias-expectation";
         var valueType = string.Format(CultureInfo.InvariantCulture, containerType, value);
         var slotType = string.Format(CultureInfo.InvariantCulture, containerType, slot);
-        var valueLiteral = string.Format(CultureInfo.InvariantCulture, containerValue, legal ? "1" : Literals[value]);
-        var slotLiteral = string.Format(CultureInfo.InvariantCulture, containerValue, legal ? "1" : Literals[slot]);
-        var (line, column, module) = Unmark(Marked(valueType, slotType, valueLiteral, slotLiteral, position, alias));
+        var valueLiteral = string.Format(CultureInfo.InvariantCulture, containerValue, own ? Literals[value] : "1");
+        var slotLiteral = string.Format(CultureInfo.InvariantCulture, containerValue, own ? Literals[slot] : "1");
+        var (at, builder, module) = Unmark(Marked(valueType, slotType, valueLiteral, slotLiteral, position, alias));
 
         if (legal)
         {
@@ -278,9 +371,25 @@ public sealed class StoredContainerScalarGridTests
         var refusal = Assert.Single(
             SemanticAnalyzer.Analyze([TrulicParser.Parse(module)]).Diagnostics,
             d => d.Severity == DiagnosticSeverity.Error);
-        Assert.Equal((line, column), (refusal.Location.Line, refusal.Location.Column));
         var valueSpelled = alias == "value" ? "ValueAlias" : valueType;
         var slotSpelled = alias == "slot" ? "SlotAlias" : slotType;
+        // A stored map in a `map` callback or a `Some` is judged as the list
+        // or option the builder makes, at the builder: the callback's list
+        // names its element, the option names the map's part.
+        if (builder is { } built && container is "map-key" or "map-value")
+        {
+            Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, refusal.Code);
+            Assert.Equal(built, (refusal.Location.Line, refusal.Location.Column));
+            var (outer, kind, outerPart) = position == "map-callback"
+                ? ("List", "list", "element")
+                : ("Option", "option-of-map", part);
+            Assert.Equal(
+                Message(kind, outerPart, $"{outer}<{valueSpelled}>", $"{outer}<{slotSpelled}>", $"{outer}<{slotSpelled}>",
+                    Bases[value], Bases[slot], ""),
+                refusal.Message);
+            return;
+        }
+        Assert.Equal(at, (refusal.Location.Line, refusal.Location.Column));
         if (position == "row-expectation")
         {
             Assert.Equal(DiagnosticCodes.MismatchedScalarEquality, refusal.Code);
@@ -333,11 +442,15 @@ public sealed class StoredContainerScalarGridTests
             ["map-key"] = ("Map<Integer, String>", "Map { 1: \"a\" }", "map"),
         };
 
+    /// <summary>The positions only a stored container is crossed with.</summary>
+    private static readonly string[] StoredOnlyPositions =
+        ["row-expectation", "fold-step", "pinned-let", "list-element", "some-payload", "branch", "map-callback", "alias-expectation"];
+
     public static TheoryData<string, string, string> ScalarCells()
     {
         var data = new TheoryData<string, string, string>();
         foreach (var container in ScalarSlots.Keys)
-            foreach (var position in Positions.Keys.Where(p => p != "row-expectation"))
+            foreach (var position in Positions.Keys.Where(p => !StoredOnlyPositions.Contains(p)))
                 foreach (var alias in new[] { "none", "slot" })
                     data.Add(container, position, alias);
         return data;
@@ -354,7 +467,7 @@ public sealed class StoredContainerScalarGridTests
     public void AScalarAtAContainerSlot_IsRefusedAtTheValue(string container, string position, string alias)
     {
         var (slotType, literal, noun) = ScalarSlots[container];
-        var (line, column, module) = Unmark(Marked("Integer", slotType, "1", literal, position, alias));
+        var ((line, column), _, module) = Unmark(Marked("Integer", slotType, "1", literal, position, alias));
         var refusal = Assert.Single(
             SemanticAnalyzer.Analyze([TrulicParser.Parse(module)]).Diagnostics,
             d => d.Severity == DiagnosticSeverity.Error);
@@ -525,5 +638,53 @@ public sealed class StoredContainerScalarGridTests
             $"A value of type `{held}` cannot fill the `{slot}` slot required here: {why} "
             + $"Declare the value as a `{slot}` (a `let` takes an annotation), or declare the slot as a `{held}`.",
             refusal.Message);
+    }
+
+    [GridPart]
+    public sealed class ACell_IsRefusedAtTheValueOrRuns_Part0
+    {
+        public static IEnumerable<object[]> Cells() =>
+            GridPartition.Of(GridSample.Of(StoredContainerScalarGridTests.Cells(), StoredContainerScalarGridTests.Axes), 0);
+
+        [Theory]
+        [MemberData(nameof(Cells))]
+        public void ACell_IsRefusedAtTheValueOrRuns(string container, string value, string slot, string position, string alias) =>
+            StoredContainerScalarGridTests.ACell_IsRefusedAtTheValueOrRuns(container, value, slot, position, alias);
+    }
+
+    [GridPart]
+    public sealed class ACell_IsRefusedAtTheValueOrRuns_Part1
+    {
+        public static IEnumerable<object[]> Cells() =>
+            GridPartition.Of(GridSample.Of(StoredContainerScalarGridTests.Cells(), StoredContainerScalarGridTests.Axes), 1);
+
+        [Theory]
+        [MemberData(nameof(Cells))]
+        public void ACell_IsRefusedAtTheValueOrRuns(string container, string value, string slot, string position, string alias) =>
+            StoredContainerScalarGridTests.ACell_IsRefusedAtTheValueOrRuns(container, value, slot, position, alias);
+    }
+
+    [GridPart]
+    public sealed class ACell_IsRefusedAtTheValueOrRuns_Part2
+    {
+        public static IEnumerable<object[]> Cells() =>
+            GridPartition.Of(GridSample.Of(StoredContainerScalarGridTests.Cells(), StoredContainerScalarGridTests.Axes), 2);
+
+        [Theory]
+        [MemberData(nameof(Cells))]
+        public void ACell_IsRefusedAtTheValueOrRuns(string container, string value, string slot, string position, string alias) =>
+            StoredContainerScalarGridTests.ACell_IsRefusedAtTheValueOrRuns(container, value, slot, position, alias);
+    }
+
+    [GridPart]
+    public sealed class ACell_IsRefusedAtTheValueOrRuns_Part3
+    {
+        public static IEnumerable<object[]> Cells() =>
+            GridPartition.Of(GridSample.Of(StoredContainerScalarGridTests.Cells(), StoredContainerScalarGridTests.Axes), 3);
+
+        [Theory]
+        [MemberData(nameof(Cells))]
+        public void ACell_IsRefusedAtTheValueOrRuns(string container, string value, string slot, string position, string alias) =>
+            StoredContainerScalarGridTests.ACell_IsRefusedAtTheValueOrRuns(container, value, slot, position, alias);
     }
 }

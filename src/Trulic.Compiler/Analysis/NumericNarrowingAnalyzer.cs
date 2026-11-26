@@ -1455,6 +1455,20 @@ public static class NumericNarrowingAnalyzer
         {
             CheckValue(pinnedLet.Value, pin.Type, ctx, "the use that types it");
         }
+        // A fold's step gives the next accumulator, so a stored container it
+        // gives is judged there as at a slot (#1467). The step of a `None`
+        // seed is judged at the option the fold fills (CheckValue).
+        if (node is CallExpr steppedFold && FoldSeedOf(steppedFold) is { } stepSeed
+            && !ResultFlow.Leaves(stepSeed).All(IsNone)
+            && steppedFold.Arguments[^1] is LambdaExpr { Body: LambdaExpr { Body: var step } }
+            && ctx.Analysis is { } foldAnalysis
+            && (EffectiveAccumulator(steppedFold, ctx) ?? foldAnalysis.Typed.TypeOf(steppedFold)) is { } accumulator)
+        {
+            foreach (var result in ResultFlow.Leaves(step))
+                if (foldAnalysis.Typed.TypeOf(result) is { } stepType
+                    && Binding.ExpressionTypes.IsStoredContainer(stepType, foldAnalysis))
+                    CheckValue(result, accumulator.Type, ctx);
+        }
         if (node is CallExpr untargetedMap && !ctx.TargetedElementCallbacks.Contains(untargetedMap)
             && ConstantCallbackOf(untargetedMap) is { } untargetedBody)
         {

@@ -96,9 +96,10 @@ internal static class ExpressionTypes
     internal static BoundType? UnaliasedType(BoundType type, ModuleAnalysis analysis) =>
         Unaliased(type, analysis, 0);
 
-    /// <summary>Whether a type is a <c>List</c>, an <c>Option</c> or a
-    /// <c>Map</c> through its aliases: a container the emitter converts
-    /// element by element, or entry by entry.</summary>
+    /// <summary>Whether a type is a <c>List</c>, an <c>Option</c>, a
+    /// <c>Map</c> or a <c>Result</c> through its aliases: a container the
+    /// emitter converts element by element, entry by entry, or arm by
+    /// arm.</summary>
     internal static bool IsStoredContainer(BoundType type, ModuleAnalysis analysis) =>
         analysis.ResolveBaseType(type)?.Base is { } resolved
         && ConversionLattice.IsStoredContainer(resolved);

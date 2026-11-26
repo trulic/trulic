@@ -49,7 +49,7 @@ public class ConversionLatticeTests
     {
         var names = SymbolTable.BuiltInGenericArities.Keys.Order(StringComparer.Ordinal).ToArray();
         Assert.Equal(new[] { "List", "Map", "Option", "Result" }, names);
-        Assert.Equal(new[] { true, true, true, false }, names.Select(
+        Assert.Equal(new[] { true, true, true, true }, names.Select(
             Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ComparisonCarrier));
         Assert.All(SymbolTable.BuiltInTypeNames, name =>
             Assert.False(Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ComparisonCarrier(name)));

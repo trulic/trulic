@@ -1,0 +1,530 @@
+using System.Reflection;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Syntax;
+using Trulic.Runtime;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>
+/// A stored value lands through one conversion wherever analysis accepts it
+/// (§3.3.1): inside a <c>List</c>, an <c>Option</c>, a <c>Map</c> and either
+/// <c>Result</c> arm, at a declared slot, at the type a use gives an
+/// unannotated <c>let</c> (§3.15.3), at a fold's accumulator, and on a row's
+/// expected side at an alias. Each form compiled to a host error before: a
+/// <c>Result</c> container (#1454), a <c>let</c> a use types (#1464), a fold
+/// step's container (#1467), a <c>Some</c> at an alias over an option of a
+/// list (#1469), and a whole-number literal at a union with an
+/// <c>Integer</c> case beside an alias over <c>Integer</c> (#1479).
+/// <c>StoredContainerScalarGridTests</c> crosses the same landings with
+/// every container, scalar pair and alias.
+/// </summary>
+public sealed class LandingConversionE2ETests
+{
+    /// <summary>Each module, and the rows it runs.</summary>
+    private static readonly Dictionary<string, (string Module, string[] Rows)> Modules = new(StringComparer.Ordinal)
+    {
+        // #1454: a stored `List<Result<…>>` at another arm type.
+        ["result-success-arm"] = ("""
+            module Landing
+            type UserId: Integer
+            private pure Base(): List<Result<Integer, String>> { return []; }
+            pure Same(): List<Result<UserId, String>>
+              verify "base" { () == Base() }
+            { return []; }
+            """, ["base"]),
+        ["result-error-arm"] = ("""
+            module Landing
+            type Name: String
+            private pure Base(): List<Result<Integer, String>> { return []; }
+            pure Same(): List<Result<Integer, Name>>
+              verify "base" { () == Base() }
+            { return []; }
+            """, ["base"]),
+        ["result-body-return"] = ("""
+            module Landing
+            type UserId: Integer
+            private pure Base(): List<Result<Integer, String>> { return []; }
+            pure Same(): List<Result<UserId, String>>
+              verify "base" { () == [] }
+            { return Base(); }
+            """, ["base"]),
+        ["result-alias-to-base"] = ("""
+            module Landing
+            type UserId: Integer
+            private pure Held(): List<Result<UserId, String>> { return []; }
+            pure Same(): List<Result<Integer, String>>
+              verify "base" { () == Held() }
+            { return Held(); }
+            """, ["base"]),
+        ["result-in-map"] = ("""
+            module Landing
+            type UserId: Integer
+            private pure Base(): Map<String, Result<Integer, String>> { return Map { }; }
+            pure Same(): Map<String, Result<UserId, String>>
+              verify "base" { () == Base() }
+            { return Base(); }
+            """, ["base"]),
+
+        // #1464: an unannotated `let` the `return` types.
+        ["pinned-let"] = ("""
+            module Claim
+            type Id: Integer
+            type UserId: Id
+            private pure Other(): List<Integer> { return [1]; }
+            private pure Valid(): List<UserId> { return [1]; }
+            pure Same(): List<List<UserId>>
+              verify "cell" { () == [[1], [1]] }
+            {
+              let x = [Other(), Valid()];
+              return x;
+            }
+            """, ["cell"]),
+        ["pinned-let-reversed"] = ("""
+            module Claim
+            type UserId: Integer
+            private pure Other(): List<Integer> { return [1]; }
+            private pure Valid(): List<UserId> { return [1]; }
+            pure Same(): List<List<UserId>>
+              verify "cell" { () == [[1], [1]] }
+            {
+              let x = [Valid(), Other()];
+              return x;
+            }
+            """, ["cell"]),
+        ["pinned-let-at-base"] = ("""
+            module Claim
+            type UserId: Integer
+            private pure Other(): List<Integer> { return [1]; }
+            private pure Valid(): List<UserId> { return [1]; }
+            pure Same(): List<List<Integer>>
+              verify "cell" { () == [[1], [1]] }
+            {
+              let x = [Other(), Valid()];
+              return x;
+            }
+            """, ["cell"]),
+        ["pinned-let-control"] = ("""
+            module Claim
+            type UserId: Integer
+            private pure Valid(): List<UserId> { return [1]; }
+            pure Same(): List<List<UserId>>
+              verify "cell" { () == [[1], [1]] }
+            {
+              let x = [Valid(), Valid()];
+              return x;
+            }
+            """, ["cell"]),
+        ["pinned-let-option-of-map"] = ("""
+            module Claim
+            type Count: Integer
+            private pure Counted(): Option<Map<String, Count>> { return Some(Map { "a": 1 }); }
+            private pure Plain(): Option<Map<String, Integer>> { return Some(Map { "a": 1 }); }
+            pure Same(): List<Option<Map<String, Integer>>>
+              verify "cell" { () == [Some(Map { "a": 1 }), Some(Map { "a": 1 })] }
+            {
+              let x = [Counted(), Plain()];
+              return x;
+            }
+            """, ["cell"]),
+
+        // #1467: a fold step's container lands at the accumulator.
+        ["fold-step"] = ("""
+            module FoldLanding
+            type UserId: Integer
+            private pure Base(): List<Integer> { return [1]; }
+            private pure Alias(): List<UserId> { return [1]; }
+            pure Same(): List<Integer>
+              verify "one" { () == [1] }
+            {
+              let xs = [1].fold(Base(), acc => i => Alias());
+              return xs;
+            }
+            """, ["one"]),
+        ["fold-step-option"] = ("""
+            module FoldLanding
+            type UserId: Integer
+            private pure Base(): Option<Integer> { return Some(1); }
+            private pure Alias(): Option<UserId> { return Some(1); }
+            pure Same(): Option<Integer>
+              verify "one" { () == Some(1) }
+            {
+              let xs = [1].fold(Base(), acc => i => Alias());
+              return xs;
+            }
+            """, ["one"]),
+        ["fold-step-nested"] = ("""
+            module FoldLanding
+            type UserId: Integer
+            private pure Base(): List<List<Integer>> { return [[1]]; }
+            private pure Alias(): List<List<UserId>> { return [[2]]; }
+            pure Same(): List<List<Integer>>
+              verify "two" { () == [[2]] }
+            {
+              let xs = [1].fold(Base(), acc => i => Alias());
+              return xs;
+            }
+            """, ["two"]),
+        ["fold-step-at-return"] = ("""
+            module FoldLanding
+            type UserId: Integer
+            private pure Base(): List<Integer> { return [1]; }
+            private pure Alias(): List<UserId> { return [2]; }
+            pure Same(): List<Integer>
+              verify "two" { () == [2] }
+            { return [1].fold(Base(), acc => i => Alias()); }
+            """, ["two"]),
+        ["fold-step-into-alias"] = ("""
+            module FoldLanding
+            type UserId: Integer
+            private pure Base(): List<Integer> { return [2]; }
+            private pure Alias(): List<UserId> { return [1]; }
+            pure Same(): List<UserId>
+              verify "two" { () == [2] }
+            {
+              let xs = [1].fold(Alias(), acc => i => Base());
+              return xs;
+            }
+            """, ["two"]),
+        ["fold-step-control"] = ("""
+            module FoldLanding
+            private pure Base(): List<Integer> { return [1]; }
+            pure Same(): List<Integer>
+              verify "one" { () == [1] }
+            { return [1].fold(Base(), acc => i => Base()); }
+            """, ["one"]),
+
+        // #1469: a `Some` at an alias over an option of a list, and the
+        // issue's other forms.
+        ["alias-expectation"] = ("""
+            module Probe
+            type UserId: Integer
+            type Landing: Option<List<UserId>>
+            pure F(): Landing
+              verify "cell" { () == Some([1]) }
+            { return Landing(Some([1])); }
+            """, ["cell"]),
+        ["alias-expectation-no-alias"] = ("""
+            module Probe
+            type UserId: Integer
+            pure F(): Option<List<UserId>>
+              verify "cell" { () == Some([1]) }
+            { return Some([1]); }
+            """, ["cell"]),
+        ["alias-expectation-nested"] = ("""
+            module Probe
+            type UserId: Integer
+            type Landing: Option<Option<List<UserId>>>
+            pure F(): Landing
+              verify "cell" { () == Some(Some([1])) }
+            { return Landing(Some(Some([1]))); }
+            """, ["cell"]),
+        ["alias-expectation-call"] = ("""
+            module Probe
+            type UserId: Integer
+            type Landing: Option<List<UserId>>
+            private pure Exp(): Option<List<Integer>> { return Some([1]); }
+            pure F(): Landing
+              verify "cell" { () == Exp() }
+            { return Landing(Some([1])); }
+            """, ["cell"]),
+
+        // #1479: a whole-number literal takes the `Integer` case, not the
+        // alias over `Integer` beside it.
+        ["union-literal-return"] = ("""
+            module U
+            type UserId: Integer
+            union Choice(UserId, Integer)
+            private pure Expected(): Choice { return 2; }
+            pure Same(): Integer
+              verify "cell" { () == 2 }
+            {
+              return match Expected() {
+                UserId u => 0
+                Integer i => i
+              };
+            }
+            """, ["cell"]),
+        ["union-literal-let"] = ("""
+            module U
+            type UserId: Integer
+            union Choice(UserId, Integer)
+            pure Same(): Integer
+              verify "cell" { () == 2 }
+            {
+              let c: Choice = 2;
+              return match c {
+                UserId u => 0
+                Integer i => i
+              };
+            }
+            """, ["cell"]),
+        ["union-literal-argument"] = ("""
+            module U
+            type UserId: Integer
+            union Choice(UserId, Integer)
+            private pure Take(c: Choice): Integer {
+              return match c {
+                UserId u => 0
+                Integer i => i
+              };
+            }
+            pure Same(): Integer
+              verify "cell" { () == 2 }
+            { return Take(2); }
+            """, ["cell"]),
+        ["union-literal-list-element"] = ("""
+            module U
+            type UserId: Integer
+            union Choice(UserId, Integer)
+            pure Same(): List<Choice>
+              verify "cell" { () == [2] }
+            { return [2]; }
+            """, ["cell"]),
+        ["union-literal-negative"] = ("""
+            module U
+            type UserId: Integer
+            union Choice(UserId, Integer)
+            private pure Expected(): Choice { return -2; }
+            pure Same(): Integer
+              verify "cell" { () == -2 }
+            {
+              return match Expected() {
+                UserId u => 0
+                Integer i => i
+              };
+            }
+            """, ["cell"]),
+        ["union-literal-reversed"] = ("""
+            module U
+            type UserId: Integer
+            union Choice(Integer, UserId)
+            private pure Expected(): Choice { return 2; }
+            pure Same(): Integer
+              verify "cell" { () == 2 }
+            {
+              return match Expected() {
+                Integer i => i
+                UserId u => 0
+              };
+            }
+            """, ["cell"]),
+        ["union-literal-row-some"] = ("""
+            module U
+            type UserId: Integer
+            union Choice(UserId, Integer)
+            private pure Other(): Option<Integer> { return Some(2); }
+            pure Same(): Option<Choice>
+              verify "cell" { () == Some(2) }
+            { return Other(); }
+            """, ["cell"]),
+
+        // #1215: a conversion through a recursive alias ends.
+        ["recursive-at-base"] = ("""
+            module P
+            type A: List<A>
+            pure F(x: A): List<A>
+              verify "row" { (A([])) == [] }
+            { return x; }
+            """, ["row"]),
+        ["recursive-into-alias"] = ("""
+            module P
+            type A: List<A>
+            pure F(x: List<A>): A
+              verify "row" { ([]) == A([]) }
+            { return x; }
+            """, ["row"]),
+        ["recursive-chain"] = ("""
+            module P
+            type A: List<A>
+            type C: A
+            pure F(x: List<C>): List<A>
+              verify "row" { ([]) == [] }
+            { return x; }
+            """, ["row"]),
+        ["recursive-unrolled"] = ("""
+            module P
+            type A: List<A>
+            pure F(x: A): List<List<A>>
+              verify "row" { (A([])) == [] }
+            { return x; }
+            """, ["row"]),
+        ["recursive-map"] = ("""
+            module P
+            type A: Map<String, A>
+            type C: A
+            pure F(x: Option<C>): Option<A>
+              verify "row" { (None) == None }
+            { return x; }
+            """, ["row"]),
+        ["recursive-result-arm"] = ("""
+            module P
+            type Count: Integer
+            type Pile: List<Result<Integer, Pile>>
+            pure F(x: List<Result<Count, Pile>>): Pile
+              verify "row" { ([]) == Pile([]) }
+            { return x; }
+            """, ["row"]),
+    };
+
+    public static TheoryData<string> Forms() => [.. Modules.Keys];
+
+    [Theory]
+    [MemberData(nameof(Forms))]
+    public async Task AStoredValue_LandsAndItsRowsPass(string form)
+    {
+        var (module, rows) = Modules[form];
+        var run = Task.Run(() => ListSlotElementGridTests.RunRows([module], withActual: true));
+        Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(120))));
+        Assert.Equal(rows.Select(row => $"{row}: Pass"), await run);
+    }
+
+    private const string Host = """
+        extern module Lc.Host impl "Host.impl.cs"
+
+        /// Pairs a number with an error.
+        public extern Pairs(n: Integer): List<Result<Integer, String>>
+
+        /// Lists a number.
+        public extern Numbers(n: Integer): List<Integer>
+        """;
+
+    private const string App = """
+        module Lc.App
+
+        import Lc.Host
+
+        error IdError {
+          NotPositive
+        }
+
+        type UserId: Integer
+          check value > 0 rejects IdError.NotPositive
+
+        pure Landed(n: Integer): List<Result<UserId, String>>
+          rejects ExternFault
+        {
+          let xs = Pairs(n);
+          return xs;
+        }
+
+        pure LandedList(n: Integer): List<UserId>
+          rejects ExternFault
+        {
+          let xs = Numbers(n);
+          return xs;
+        }
+
+        private pure Seed(): List<UserId> { return [1]; }
+
+        private pure Raw(n: Integer): List<Integer> { return [n]; }
+
+        pure Folded(n: Integer): List<UserId> {
+          return [1].fold(Seed(), acc => i => Raw(n));
+        }
+
+        pure Mapped(n: Integer): List<List<UserId>> {
+          return [1].map(i => Raw(n));
+        }
+        """;
+
+    private const string Implementation = """
+        using Trulic.Runtime;
+        namespace Lc.Host;
+        public static partial class HostFunctions
+        {
+            private static partial TrulicList<Result<long, string>> Pairs__Impl(long n) =>
+                TrulicList.Of(Result.Ok<long, string>(n), Result.Error<long, string>("bad"));
+
+            private static partial TrulicList<long> Numbers__Impl(long n) => TrulicList.Of(n);
+        }
+        """;
+
+    private static readonly Lazy<Assembly> Loaded = new(Load);
+
+    private static Assembly Load()
+    {
+        var modules = new[] { Host, App }.Select(TrulicParser.Parse).ToList();
+        var errors = SemanticAnalyzer.Analyze(modules).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
+                        && d.Code != Trulic.Compiler.Diagnostics.DiagnosticCodes.MissingHappyPathVerification)
+            .ToList();
+        Assert.True(errors.Count == 0, "semantic analysis reported errors:\n" + string.Join(
+            Environment.NewLine, errors.Select(d => $"  {d.Code} {d.Location}: {d.Message}")));
+
+        var emitted = CodeGenPipeline.EmitProject(modules, ["Host.trulic", "App.trulic"], config: null).ToList();
+        var compilation = CSharpCompilation.Create(
+            "LandingConversion_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName))
+                .Append(CSharpSyntaxTree.ParseText(Implementation, path: "Host.impl.cs")),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var pe = new MemoryStream();
+        var result = compilation.Emit(pe);
+        Assert.True(result.Success, "the emitted project does not compile:\n" + string.Join(
+            Environment.NewLine,
+            result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => $"  {d.Id} {d.Location}: {d.GetMessage()}")));
+        return Assembly.Load(pe.ToArray());
+    }
+
+    private static object Call(string name, long n) =>
+        Loaded.Value.GetType("Lc.App.AppFunctions")!
+            .GetMethod(name, BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, [n])!;
+
+    private static object Read(object value, string member) =>
+        value.GetType().GetProperty(member)!.GetValue(value)!;
+
+    /// <summary>
+    /// A populated <c>List&lt;Result&lt;Integer, String&gt;&gt;</c> from an
+    /// extern lands at <c>List&lt;Result&lt;UserId, String&gt;&gt;</c>: the
+    /// success holds a <c>UserId</c>, and the error keeps its arm and value.
+    /// </summary>
+    [Fact]
+    public void APopulatedResultList_LandsEachArm()
+    {
+        var landed = Call("Landed", 7);
+        Assert.True((bool)Read(landed, "IsOk"));
+        var items = ((System.Collections.IEnumerable)Read(landed, "Value")).Cast<object>().ToList();
+        Assert.Equal(2, items.Count);
+
+        Assert.True((bool)Read(items[0], "IsOk"));
+        var id = Read(items[0], "Value");
+        Assert.Equal("Lc.App.UserId", id.GetType().FullName);
+        Assert.Equal(7L, Read(id, "Value"));
+
+        Assert.True((bool)Read(items[1], "IsError"));
+        Assert.Equal("bad", Read(items[1], "Error"));
+    }
+
+    /// <summary>A success payload that fails the alias's check fails as a
+    /// <c>List&lt;Integer&gt;</c> element at a <c>List&lt;UserId&gt;</c> slot
+    /// does: with the same exception and the same rejection.</summary>
+    [Fact]
+    public void ASuccessThatFailsTheCheck_FailsAsAListElementDoes() =>
+        Assert.Equal(Failure(() => Call("LandedList", 0)), Failure(() => Call("Landed", 0)));
+
+    /// <summary>
+    /// A fold whose seed is a <c>List&lt;UserId&gt;</c> and whose step gives
+    /// a <c>List&lt;Integer&gt;</c> runs <c>UserId</c>'s check on each
+    /// element, as a <c>map</c> callback's result does.
+    /// </summary>
+    [Fact]
+    public void AFoldStepThatFailsTheCheck_FailsAsAMapCallbackDoes()
+    {
+        var folded = ((System.Collections.IEnumerable)Call("Folded", 3)).Cast<object>().Single();
+        Assert.Equal("Lc.App.UserId", folded.GetType().FullName);
+        Assert.Equal(3L, Read(folded, "Value"));
+        Assert.Equal(Failure(() => Call("Mapped", 0)), Failure(() => Call("Folded", 0)));
+    }
+
+    /// <summary>The exception a call ends in and the rejection it carries.</summary>
+    private static (string Type, string Kind) Failure(Func<object> call)
+    {
+        var thrown = Assert.Throws<TargetInvocationException>(() => call());
+        var failure = Assert.IsType<AliasValidationException>(thrown.InnerException);
+        return (failure.GetType().FullName!, failure.RejectionKind);
+    }
+}

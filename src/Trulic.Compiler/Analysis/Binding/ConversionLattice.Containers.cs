@@ -10,9 +10,9 @@ internal static partial class ConversionLattice
     /// <summary>
     /// Whether a stored value of <paramref name="type"/> lands at
     /// <paramref name="join"/>: the same type; one the host maps to the same
-    /// type (<c>TypeMappingPolicy</c>); a <c>List</c>, an <c>Option</c> or a
-    /// <c>Map</c> on both sides, through aliases, whose element, or key and
-    /// value, lands; and at the innermost
+    /// type (<c>TypeMappingPolicy</c>); a <c>List</c>, an <c>Option</c>, a
+    /// <c>Map</c> or a <c>Result</c> on both sides, through aliases, whose
+    /// element, key and value, or arms land; and at the innermost
     /// layer a value that converts (<see cref="Between"/>): as a whole value,
     /// by widening or through aliases or a trait; inside a stored container,
     /// only through aliases over one type or to a trait the element declares,
@@ -99,5 +99,5 @@ internal static partial class ConversionLattice
 
     internal static bool IsStoredContainer(BoundType type) =>
         type is { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Option" }, TypeArguments.Count: 1 }
-            or { Identity: BoundTypeIdentity.BuiltIn { Name: "Map" }, TypeArguments.Count: 2 };
+            or { Identity: BoundTypeIdentity.BuiltIn { Name: "Map" or "Result" }, TypeArguments.Count: 2 };
 }

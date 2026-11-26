@@ -163,6 +163,9 @@
 1455-result-success-equality
 1464-base-alias-list-join
 1465-raw-container-join
+1467-fold-step-container
+1469-some-at-alias-over-option-list
+1479-literal-at-integer-case
 1496-body-scalar-value-type
 1496-field-boolean-value-type
 1496-field-list-element-type
