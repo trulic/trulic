@@ -194,6 +194,20 @@ public class GenericEvidenceSetTests
             OrderedByPlace(Analyze(source)));
     }
 
+    /// <summary>At a reader's pin the refused construction keeps no instance of its own, so no field
+    /// is refused at the reader's slot: the pair is one TRULIC2093, as on b93b880. The fixed program,
+    /// with <c>B: o</c>, is one TRULIC2146 at the reader.</summary>
+    [Fact]
+    public void ASiblingRefusalAtAReadersPin_RefusesNoFieldAtTheReadersSlot()
+    {
+        static string Module(string second) => Aliases + Constructions
+            + "private pure G(q: Quad<OrderId, RoomId>): Integer { return 1; }\n"
+            + $"private pure F({Parameters}): Integer {{ let q = Quad {{ A: o, B: {second}, C: f, D: f }}; return G(q); }}\n";
+        Assert.Equal([DiagnosticCodes.GenericTypeArgumentMismatch], Analyze(Module("o")).Select(diagnostic => diagnostic.Code));
+        var source = Module("u");
+        Assert.Equal([At(source, "B: u", 3, DiagnosticCodes.DistinctAliasMixing, Sibling("OrderId", "UserId"))], Analyze(source));
+    }
+
     /// <summary>A slot refusal under the argument blocks it, so the evidence pair adds nothing and
     /// the refusal keeps its code.</summary>
     [Theory]

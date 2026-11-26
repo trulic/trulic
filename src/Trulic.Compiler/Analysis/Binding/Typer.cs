@@ -3547,7 +3547,9 @@ internal sealed partial class Typer
             // A field's slot refusal stands aside while the evidence is judged:
             // a node holds one hole, so the pair's TRULIC2093 would otherwise be
             // dropped beside it. It comes back when the evidence agrees, or when
-            // the field's parameters hold no sibling pair (#1473).
+            // the field's parameters hold no sibling pair (#1473). Under a
+            // reader's pin the field's slot is the reader's, which a refused
+            // construction does not take, so a refusal there keeps it aside.
             var withdrawn = new List<((AstNode Node, string? Message, string Code) Hole, bool Declaration)>();
             for (var index = _holes.Count - 1; index >= 0; index--)
             {
@@ -3569,8 +3571,8 @@ internal sealed partial class Typer
             for (var i = withdrawn.Count - 1; i >= 0; i--)
             {
                 var (hole, declarationHole) = withdrawn[i];
-                if (refused && !fields.Any(part => Agrees(part.Pattern)
-                        && (ReferenceEquals(part.Value, hole.Node) || Holds(part.Value, hole.Node, 0, int.MaxValue))))
+                if (refused && (_pinnedValues > 0 || !fields.Any(part => Agrees(part.Pattern)
+                        && (ReferenceEquals(part.Value, hole.Node) || Holds(part.Value, hole.Node, 0, int.MaxValue)))))
                     continue;
                 Hole(hole.Node, hole.Message, hole.Code);
                 if (declarationHole) _declarationHoles.Add(hole.Node);
