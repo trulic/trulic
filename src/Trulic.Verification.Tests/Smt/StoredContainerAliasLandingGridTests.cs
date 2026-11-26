@@ -1310,6 +1310,39 @@ public class StoredContainerAliasLandingGridTests
         }
     }
 
+    /// <summary>
+    /// Two recursive aliases over one container land at each other with no
+    /// alias check to prove, and the landing walk ends where the pair recurs:
+    /// the rows run and pass.
+    /// </summary>
+    [Fact]
+    public void TwoRecursiveAliases_LandWithNoProofOwed()
+    {
+        var dir = Directory.CreateTempSubdirectory("trulic-recursive-landing-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "trulic.json"), "{}");
+            File.WriteAllText(Path.Combine(dir, "R.trulic"), """
+                module R
+                type A: List<A>
+                type B: List<B>
+                pure F(x: List<A>): List<B>
+                  verify "row" { ([A([A([])])]) == [B([B([])])] }
+                { return x; }
+                """);
+            var run = VerifyRunner.Run(dir);
+            Assert.Empty(run.ModuleDiagnostics.Where(d => d.Diagnostic.Severity == DiagnosticSeverity.Error)
+                .Select(d => d.Diagnostic.ToString()));
+            Assert.Contains(run.Results, r => r.EntryName == "F_row" && r.State == VerificationState.Verified);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); }
+            catch (IOException) { /* best-effort */ }
+            catch (UnauthorizedAccessException) { /* best-effort */ }
+        }
+    }
+
     [Fact]
     public void TheGridRunsClean_OutsideItsCells()
     {
