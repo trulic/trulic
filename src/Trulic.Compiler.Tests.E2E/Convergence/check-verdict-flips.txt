@@ -352,3 +352,10 @@
 + probe:1374-a-qualified-message-reject-in-a-function-with-no-rejects-clause	Info TRULIC6001 15:3 # a new probe: a clause-free `reject Code.Worse("x");` builds and throws `Worse`, with only the precondition suggestion (#1374)
 + probe:1374-a-pattern-whose-middle-segment-names-nothing	Error TRULIC2157 16:5 # a pattern whose middle segment names nothing (`Color.Nope.Red`) is refused as the value is (plan item CE, CaseOwnerPathGridTests); the probe flips from invariant-violation CS0426
 + probe:1473-sibling-lists-after-a-row-pin	Error TRULIC2093 25:31 # a stored list of a sibling alias after a row pin is generic evidence, not a host failure (#1473)
++ probe:1441-a-qualified-read-of-a-private-example	Error TRULIC2176 3:36 # a new probe: a private type's example read through a qualifier is refused in analysis, not CS0103 in the host (#1441)
++ probe:1441-a-qualified-read-of-a-private-example	Error TRULIC2176 4:41 # the same read bound by a `let` (#1441)
++ probe:1441-a-qualified-read-of-a-private-example	Error TRULIC2176 5:40 # the qualified construction, refused as before (#1441)
++ probe:1441-a-module-path-read-of-a-private-example	Error TRULIC2176 3:39 # a new probe: the read through the full module path (#1441)
++ probe:1458-a-hiding-qualifier-names-no-clause-owner	Error TRULIC2001 6:11 # a new probe: `rejects L.E.Low` under a qualifier whose list leaves `E` out stays refused beside a second import that brings `E` in (#1458)
++ probe:1458-a-hiding-qualifier-names-no-clause-owner	Error TRULIC3002 5:1 # the probe's function names a rejection no row verifies
++ probe:1458-a-hiding-qualifier-names-no-check-owner	Error TRULIC2001 17:29 # a new probe: a fact's `check … rejects L.E.Low` under the same imports (#1458)

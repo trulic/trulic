@@ -429,7 +429,11 @@ public sealed class SymbolTable
                 continue;
             }
 
-            if (_types.TryGetValue(name, out var existingType))
+            // A second import of the same module that brings the same
+            // declaration adds only its own qualified spellings: one
+            // declaration does not conflict with itself.
+            var again = _types.TryGetValue(name, out var existingType) && ReferenceEquals(existingType, resolved);
+            if (existingType is not null && !again)
             {
                 _contestedTypeNames.Add(name);
                 // The qualified spellings are undecidable for the same reason as
@@ -455,8 +459,10 @@ public sealed class SymbolTable
             foreach (var qualifier in qualifiers)
             {
                 var qualifiedName = $"{qualifier}.{name}";
-                if (_types.ContainsKey(qualifiedName))
+                if (_types.TryGetValue(qualifiedName, out var existingQualified))
                 {
+                    if (ReferenceEquals(existingQualified, resolved))
+                        continue;
                     _contestedTypeNames.Add(qualifiedName);
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.DuplicateDeclaration,
@@ -508,7 +514,10 @@ public sealed class SymbolTable
                 continue;
             }
 
-            if (_functions.TryGetValue(name, out var existingFunc))
+            // The same declaration through a second import of its module
+            // adds only that import's qualified spellings.
+            var again = _functions.TryGetValue(name, out var existingFunc) && ReferenceEquals(existingFunc, resolved);
+            if (existingFunc is not null && !again)
             {
                 _contestedFunctionNames.Add(name);
                 // A contested BARE name also makes every qualified spelling
@@ -528,8 +537,10 @@ public sealed class SymbolTable
             foreach (var qualifier in qualifiers)
             {
                 var qualifiedName = $"{qualifier}.{name}";
-                if (_functions.ContainsKey(qualifiedName))
+                if (_functions.TryGetValue(qualifiedName, out var existingQualified))
                 {
+                    if (ReferenceEquals(existingQualified, resolved))
+                        continue;
                     _contestedFunctionNames.Add(qualifiedName);
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.DuplicateDeclaration,
