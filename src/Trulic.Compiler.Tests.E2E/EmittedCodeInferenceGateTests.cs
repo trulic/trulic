@@ -118,6 +118,84 @@ public class EmittedCodeInferenceGateTests
     }
 
     /// <summary>
+    /// Inside a row's list literal at a list of an alias, each value the
+    /// typing pass checked at the alias is built at its base and recorded as
+    /// the row rule's exemption, which states that base, not a landing at the
+    /// alias; elements, call results, branch leaves and nested literals alike
+    /// (h1): twelve of them. Nothing else inside the literal is exempted.
+    /// </summary>
+    [Fact]
+    public void ARowLiteralsAliasGap_IsTheRowRulesExemption_AtTheBase()
+    {
+        const string source = """
+            module H1
+            type UserId: Integer
+            type Count: Integer
+            union Choice(UserId, Integer)
+            private pure Mk(n: Count): Integer { return n.Value; }
+            private pure Pick(c: Choice): Integer { return 1; }
+            pure F(p: Boolean): List<UserId>
+              verify "a" { (true) == [Mk(1), Pick(2), if (true) { 3 } else { 4 }, 1 + 1, match 1 { 1 => 5, _ => 6 }] }
+            { return [1, 1, 3, 2, 5]; }
+            pure G(): List<List<UserId>>
+              verify "b" { () == [[Mk(1)], [Pick(2)]] }
+            { return [[1], [1]]; }
+            pure H(): List<Option<UserId>>
+              verify "c" { () == [Some(Mk(1)), None] }
+            { return [Some(1), None]; }
+            """;
+        var spelled = EmittedProgramCorpus.SpelledConversionsOf([("H1.trulic", source)]);
+        Assert.Empty(TableConversions.Disagreements(spelled));
+        var exempt = spelled.Where(e => e.ComparesAsWritten).ToList();
+        Assert.Equal(12, exempt.Count);
+        Assert.All(exempt, e =>
+        {
+            Assert.Equal("Integer", e.Target.Type.Format());
+            Assert.Equal("UserId", e.Analysis.Typed.SlotAt(e.Node)!.Type.Format());
+        });
+        Assert.All(spelled.Where(e => !e.ComparesAsWritten), e => Assert.False(ExpressionEmitter.IsRowRuleGap(e)));
+    }
+
+    /// <summary>
+    /// The row rule's exemption can go red: a disagreement of another kind
+    /// inside a row's list literal (a value checked at <c>UserId</c> spelled
+    /// at <c>Decimal</c>) is not marked and is reported, and an entry marked
+    /// as compared as written outside the alias-versus-base gap is reported.
+    /// </summary>
+    [Fact]
+    public void ARowLiteralsOtherDisagreement_IsStillReported()
+    {
+        const string source = """
+            module Gate.RowRule
+            type UserId: Integer
+            pure F(): List<UserId>
+              verify "r" { () == [7] }
+            { return [7]; }
+            """;
+        var own = Assert.Single(EmittedProgramCorpus.SpelledConversionsOf([("Gate.RowRule.trulic", source)]),
+            e => e.ComparesAsWritten);
+        var (element, analysis) = (own.Node, own.Analysis);
+        Assert.Equal("UserId", analysis.Typed.SlotAt(element)!.Type.Format());
+        var integer = analysis.Typed.TypeOf(element)!;
+        var decimalType = analysis.BuiltInType("Decimal", element.Location);
+        var elsewhere = new ExpressionEmitter.SpelledConversion(
+            element, integer, decimalType, Analysis.Binding.ConversionLattice.Between(integer, decimalType, analysis), false, analysis);
+
+        List<ExpressionEmitter.SpelledConversion> spelled = [elsewhere];
+        ExpressionEmitter.MarkComparedAsWritten(spelled, 0);
+        Assert.False(spelled[0].ComparesAsWritten);
+        Assert.Contains("lands it at `Decimal`", Assert.Single(TableConversions.Disagreements(spelled)), StringComparison.Ordinal);
+
+        var mislabelled = Assert.Single(TableConversions.Disagreements([elsewhere with { ComparesAsWritten = true }]));
+        Assert.Contains("marked as compared as written", mislabelled, StringComparison.Ordinal);
+
+        var gap = new ExpressionEmitter.SpelledConversion(
+            element, integer, integer, Analysis.Binding.Conversion.None.Instance, false, analysis);
+        Assert.Single(TableConversions.Disagreements([gap]));
+        Assert.Empty(TableConversions.Disagreements([gap with { ComparesAsWritten = true }]));
+    }
+
+    /// <summary>
     /// The conversion comparison can go red: a table entry that is not the
     /// lattice's answer, and a landing at a slot other than the one the table
     /// checked, are each reported; the honest entries are not.
@@ -468,6 +546,16 @@ internal static class TableConversions
             var typed = entry.Analysis.Typed;
             var at = $"`{TrulicExpressionFormatter.Format(entry.Node)}` at "
                 + $"{entry.Node.Location.Line}:{entry.Node.Location.Column}";
+            if (entry.ComparesAsWritten)
+            {
+                // The row rule's exemption covers one gap only: the value is
+                // built at the base of the alias the typing pass checked.
+                if (!ExpressionEmitter.IsRowRuleGap(entry))
+                    wrong.Add($"{at}: marked as compared as written, but `{entry.Target.Type.Format()}` is not the "
+                        + $"base of the alias the typing pass checked it at"
+                        + (typed.SlotAt(entry.Node) is { } checkedAt ? $" (`{checkedAt.Type.Format()}`)" : ""));
+                continue;
+            }
             if (entry.FromTable)
             {
                 var lattice = Analysis.Binding.ConversionLattice.Between(entry.Source, entry.Target, entry.Analysis);

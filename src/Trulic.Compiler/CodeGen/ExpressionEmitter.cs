@@ -4150,35 +4150,39 @@ public static partial class ExpressionEmitter
             : IsListBuilder(value) ? EmitListAtSlot(value, source) : null;
         // A list literal on a row's expected side at a list of an alias is
         // built at the join and compared as written, so a checked alias does
-        // not refuse the expectation itself (the row rule). The typing pass
-        // checked its elements at the alias, and the landing spelled is that
-        // one, not a landing at the join of its own.
+        // not refuse the expectation itself (the row rule). Its elements land
+        // at the alias's base where the typing pass checked them at the
+        // alias: that gap is the row rule's, and is recorded as such.
         if (spelled is not null && slot is not null && IsListBuilder(value)
             && !Analysis.ModuleAnalysis.SameType(slot, target))
-            SpellAtCheckedSlots(spelled, before);
+            MarkComparedAsWritten(spelled, before);
         return ConvertContainerValue(emitted ?? Emit(value), source, target, analysis, depth: 0);
     }
 
-    /// <summary>The conversions spelled from <paramref name="before"/> on,
-    /// each at the slot the typing pass checked its value at where that is
-    /// another slot than the one spelled.</summary>
-    private static void SpellAtCheckedSlots(List<SpelledConversion> spelled, int before)
+    /// <summary>The conversions spelled from <paramref name="before"/> on
+    /// that land a value at the base of the alias the typing pass checked it
+    /// at, marked as the row rule's exemption: the expectation compares as
+    /// written (<see cref="SpelledConversion.ComparesAsWritten"/>). Any other
+    /// conversion, a disagreement of another kind included, is left as
+    /// spelled, for the gate to judge.</summary>
+    internal static void MarkComparedAsWritten(List<SpelledConversion> spelled, int before)
     {
         for (var i = before; i < spelled.Count; i++)
-        {
-            var entry = spelled[i];
-            var typed = entry.Analysis.Typed;
-            if (typed.SlotAt(entry.Node) is not { } checkedAt
-                || Analysis.ModuleAnalysis.SameType(checkedAt, entry.Target)
-                || typed.TypeOf(entry.Node) is not { } own
-                || !Analysis.ModuleAnalysis.SameType(own, entry.Source))
-                continue;
-            var recorded = typed.ConversionChecked(entry.Node, entry.Source, checkedAt);
-            spelled[i] = new SpelledConversion(entry.Node, entry.Source, checkedAt,
-                recorded ?? Analysis.Binding.ConversionLattice.Between(entry.Source, checkedAt, entry.Analysis),
-                recorded is not null, entry.Analysis);
-        }
+            if (IsRowRuleGap(spelled[i]))
+                spelled[i] = spelled[i] with { ComparesAsWritten = true };
     }
+
+    /// <summary>Whether a spelled conversion, not the table's, lands its value
+    /// at the base of the alias the typing pass checked it at: the gap the
+    /// row rule leaves.</summary>
+    internal static bool IsRowRuleGap(SpelledConversion entry) =>
+        !entry.FromTable
+        && entry.Analysis.Typed.SlotAt(entry.Node) is { } checkedAt
+        && !Analysis.ModuleAnalysis.SameType(checkedAt, entry.Target)
+        && entry.Analysis.Typed.TypeOf(entry.Node) is { } own
+        && Analysis.ModuleAnalysis.SameType(own, entry.Source)
+        && Analysis.Binding.ExpressionTypes.UnaliasedType(checkedAt, entry.Analysis) is { } bare
+        && Analysis.ModuleAnalysis.SameType(bare, entry.Target);
 
     internal static string? ConvertComparisonValue(string value, Analysis.BoundType source, Analysis.BoundType target) =>
         _typeAnalysis is { } analysis ? ConvertContainerValue(value, source, target, analysis, depth: 0) : null;
@@ -5615,7 +5619,14 @@ public static partial class ExpressionEmitter
     /// gave it (<see cref="LandingAt"/>).</summary>
     internal sealed record SpelledConversion(
         AstNode Node, Analysis.BoundType Source, Analysis.BoundType Target,
-        Analysis.Binding.Conversion? Conversion, bool FromTable, Analysis.ModuleAnalysis Analysis);
+        Analysis.Binding.Conversion? Conversion, bool FromTable, Analysis.ModuleAnalysis Analysis)
+    {
+        /// <summary>The row rule's exemption: a row's expectation compares
+        /// as written, so a value the typing pass checked at an alias is
+        /// built at the alias's base (<see cref="MarkComparedAsWritten"/>).
+        /// The gate accepts it only for that gap.</summary>
+        public bool ComparesAsWritten { get; init; }
+    }
 
     /// <summary>The conversions spelled while set, for a gate that compares
     /// them with the typed table; null otherwise.</summary>
