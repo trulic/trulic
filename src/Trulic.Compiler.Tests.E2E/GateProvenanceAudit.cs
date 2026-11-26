@@ -870,6 +870,11 @@ internal static class GateProvenanceAudit
                 Unowned, "EveryCapabilityRelationEmitsItsDeclaredResult",
                 "Cells is the capability-relation axis, hand-kept, and nothing crosses it "
                 + "against the relations FunctionEmitter can actually emit"),
+            ["CrossModuleNamePinTests"] = new(
+                NoClaim, "",
+                "issue pins (#1210, #1441, #1457, a repeated import), each over the program its "
+                + "issue states; the #1457 theory runs that issue's two import orders and two "
+                + "clause spellings and claims no other import shape"),
             ["RowContextualCallGridTests"] = new(
                 StatedUnowned, "TheGrid_HasEveryCell",
                 "the callee-kind, row-position and capability-supply axes are hand-kept enums, and "
