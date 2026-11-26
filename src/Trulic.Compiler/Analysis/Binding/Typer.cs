@@ -4648,8 +4648,11 @@ internal sealed partial class Typer
                     // A case of a union this module does not import is
                     // refused at its head, naming the module (#1365).
                     else if (pattern is QualifiedIdentifierExpr unimported
-                             && ImportSuggestions.IsUnimportedPatternHead(unimported.Parts[0], _analysis))
-                        Hole(pattern, null);
+                             && ImportSuggestions.UnimportedPatternHead(unimported, subjectKnown: subject is not null,
+                                 namesAValue: binders.Any(b => b is IdentifierExpr { } id && id.Name == unimported.Parts[0])
+                                     || _current?.Types.ContainsKey(unimported.Parts[0]) == true,
+                                 _analysis) is { } refusal)
+                        Hole(pattern, refusal, DiagnosticCodes.UndefinedSymbol);
                     else if (pattern is not QualifiedIdentifierExpr holder
                              || _analysis.EnumReadThroughAHolder(holder.Parts, subject) is null)
                         Hole(pattern, $"`{TrulicExpressionFormatter.Format(pattern)}` names nothing here");

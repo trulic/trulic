@@ -378,7 +378,10 @@ to offer, a module that imports this one is not offered either, since the
 import would be a cycle (`TRULIC2081`), and a module that this module imports
 with no list already brings every public name. Only a name that no module
 declares gets the edit-distance suggestion (`did you mean 'List'?`). A case of
-the missing union in a `match` arm is refused the same way. A member read, a
+the missing union in a `match` arm is refused the same way, unless its head
+names something else here (an import's alias, a function) or a selective
+import of the declaring module hides it over a subject whose type is known,
+where §3.5.1's pattern rules judge the arm. A member read, a
 construction or a row input that follows only from the missing name reports
 nothing of its own: a read through a call of an unimported function, or
 through a field this module writes with an unimported type, included

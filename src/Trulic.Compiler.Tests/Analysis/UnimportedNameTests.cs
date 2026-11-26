@@ -72,8 +72,16 @@ public class UnimportedNameTests
                 "TRULIC2001 3:14 Type 'Color' is not defined in this module; `R.C` declares it: add `import R.C { Color }` | R.C.Color",
                 "TRULIC2002 5:6 Qualified name 'Color.Red' is not defined in this module; `R.C` declares 'Color': add `import R.C { Color }` | R.C.Color",
                 "TRULIC2002 6:6 Qualified name 'Color.Green' is not defined in this module; `R.C` declares 'Color': add `import R.C { Color }` | R.C.Color",
-                "TRULIC2002 10:5 Qualified name 'Color.Red' is not defined in this module; `R.C` declares 'Color': add `import R.C { Color }` | R.C.Color",
-                "TRULIC2002 11:5 Qualified name 'Color.Green' is not defined in this module; `R.C` declares 'Color': add `import R.C { Color }` | R.C.Color",
+                "TRULIC2002 10:5 Qualified name 'Color.Red' is not defined in this module; `R.C` declares 'Color': add `import R.C { Color }` | .",
+                "TRULIC2002 11:5 Qualified name 'Color.Green' is not defined in this module; `R.C` declares 'Color': add `import R.C { Color }` | .",
+            ] },
+        { "a case of a union in a match arm, beside a selective import that leaves the union out",
+            "module R.E\n\nimport R.C { Other }\n\npure Name(c: Color): String\n  verify \"n\" {\n    (Color.Red) == \"r\"\n  }\n{\n  return match c {\n    Color.Red => \"r\"\n    Color.Green => \"g\"\n  };\n}\n",
+            [
+                "TRULIC2001 5:14 Type 'Color' is not defined in this module; `R.C` declares it: add `Color` to `import R.C { Other }` | R.C.Color",
+                "TRULIC2002 7:6 Qualified name 'Color.Red' is not defined in this module; `R.C` declares 'Color': add `Color` to `import R.C { Other }` | R.C.Color",
+                "TRULIC2002 11:5 Qualified name 'Color.Red' is not defined in this module; `R.C` declares 'Color': add `Color` to `import R.C { Other }` | .",
+                "TRULIC2002 12:5 Qualified name 'Color.Green' is not defined in this module; `R.C` declares 'Color': add `Color` to `import R.C { Other }` | .",
             ] },
         // A selective import of the declaring module that leaves the name out
         // takes the name into its list.
@@ -208,5 +216,24 @@ public class UnimportedNameTests
         Assert.Contains("TRULIC2001 3:14 Type 'Line' is not defined; did you mean 'Time'? | .", diagnostics);
         Assert.DoesNotContain(diagnostics, d => d.Contains("declares it", StringComparison.Ordinal));
         Assert.All(MissingImportRewriter.Rewrite([cyclic, Issue]), result => Assert.Equal(0, result.Applied));
+    }
+    /// <summary>A pattern head that names something in the module (an
+    /// import's alias, a function) is not redirected to the module that
+    /// declares a union of that name: the arm keeps its own refusal. So does
+    /// a head a selective import hides over a subject of another union,
+    /// which the import would not fix.</summary>
+    [Theory]
+    [InlineData("module R.App\n\nimport R.Other as Color\n\nunion Shade {\n  Red\n  Blue\n}\n\npure Name(s: Shade): Integer {\n  return match s {\n    Color.Red => 1\n    _ => 2\n  };\n}\n")]
+    [InlineData("module R.App\n\nunion Shade {\n  Red\n  Blue\n}\n\npure Color(n: Integer): Integer {\n  return n;\n}\n\npure Name(s: Shade): Integer {\n  return match s {\n    Color.Red => 1\n    _ => 2\n  };\n}\n")]
+    [InlineData("module R.App\n\nimport R.Lib { Other }\n\nunion Shade {\n  Red\n  Blue\n}\n\npure Name(s: Shade): Integer {\n  return match s {\n    Color.Red => 1\n    _ => 2\n  };\n}\n")]
+    public void APatternHeadTheModuleNamesOtherwise_KeepsItsRefusal(string user)
+    {
+        const string library = "module R.Lib\n\nunion Color {\n  Red\n  Green\n}\n\nshape Other {\n  N: Integer\n}\n";
+        const string other = "module R.Other\n\nshape Thing {\n  N: Integer\n}\n";
+
+        var diagnostics = DiagnosticsOf("R.App", library, other, user);
+
+        Assert.Contains(diagnostics, d => d.StartsWith("TRULIC2157 ", StringComparison.Ordinal) && d.Contains("`Color.Red` names nothing here", StringComparison.Ordinal));
+        Assert.DoesNotContain(diagnostics, d => d.Contains("declares", StringComparison.Ordinal));
     }
 }

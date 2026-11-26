@@ -117,16 +117,43 @@ internal static class ImportSuggestions
         analysis.BindTypeName(name) is null
         && DeclaringModules(analysis.Module, analysis.BuiltOver, name, NameKind.Type).Count > 0;
 
-    /// <summary>Whether the head of a case pattern (<c>Color</c> in
-    /// <c>Color.Red =></c>) names a type only modules this one does not
-    /// import at all declare. A head that a selective import of its module
-    /// hides keeps the pattern rules of §3.5.1 (the subject's union, a
-    /// hidden base case), so it is not this refusal's.</summary>
-    internal static bool IsUnimportedPatternHead(string head, ModuleAnalysis analysis) =>
-        analysis.BindTypeName(head) is null
-        && DeclaringModules(analysis.Module, analysis.BuiltOver, head, NameKind.Type)
-            .Any(declaring => !analysis.Module.Imports.Any(import =>
-                string.Equals(import.ModulePath, declaring, StringComparison.Ordinal)));
+    /// <summary>
+    /// The refusal of a case pattern (<c>Color.Red =></c>) whose head names
+    /// nothing in this module but a type another module declares, or null.
+    /// The head must name no import qualifier or module path, no function or
+    /// case of this module or of a module it imports, and no value
+    /// (<paramref name="namesAValue"/>). Where the module imports the
+    /// declaring module with a list and the subject's type is known, the
+    /// pattern rules of §3.5.1 judge the head (the subject's union, a hidden
+    /// base case), so this refusal is not theirs.
+    /// </summary>
+    internal static string? UnimportedPatternHead(
+        QualifiedIdentifierExpr pattern, bool subjectKnown, bool namesAValue, ModuleAnalysis analysis)
+    {
+        var head = pattern.Parts[0];
+        var module = analysis.Module;
+        if (namesAValue || analysis.BindTypeName(head) is not null)
+            return null;
+        var imported = module.Imports.Select(import => import.ModulePath).ToList();
+        if (module.Imports.Any(import => ImportBindings.QualifiersOf(import).Contains(head))
+            || analysis.BuiltOver.Any(other => other.Name == head || other.Name.StartsWith(head + ".", StringComparison.Ordinal)))
+            return null;
+        var reachable = analysis.BuiltOver.Where(other => other.Name == module.Name || imported.Contains(other.Name));
+        if (reachable.SelectMany(other => other.Declarations).Any(declaration => declaration switch
+            {
+                FunctionDecl function => function.Name == head,
+                UnionDecl union => union.Variants.Any(variant => variant.Name == head),
+                EnumDecl en => en.Members.Any(member => member.Name == head),
+                ErrorDecl error => error.Variants.Any(variant => variant.Name == head),
+                _ => false,
+            }))
+            return null;
+        var declaring = DeclaringModules(module, analysis.BuiltOver, head, NameKind.Type);
+        if (subjectKnown && declaring.Any(imported.Contains))
+            return null;
+        return Undefined(DiagnosticCodes.UndefinedSymbol, $"Qualified name '{string.Join(".", pattern.Parts)}'", head,
+            NameKind.Type, module, analysis.BuiltOver, pattern.Location)?.Message;
+    }
 
     private static string AddHelp(ModuleDecl module, string declaring, string name)
     {
