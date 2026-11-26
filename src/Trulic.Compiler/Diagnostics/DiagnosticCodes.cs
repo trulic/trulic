@@ -1645,8 +1645,9 @@ public static class DiagnosticCodes
 
     /// <summary>
     /// <c>==</c> / <c>!=</c> over two different governed scalars (#789),
-    /// incompatible container elements, or <c>None</c> outside an
-    /// <c>Option</c> position. Scalar policy:
+    /// incompatible container elements or <c>Result</c> payloads, two
+    /// containers of different kinds at any depth (#1440), or <c>None</c>
+    /// outside an <c>Option</c> position. Scalar policy:
     /// <see cref="Analysis.Binding.ConversionLattice.EqualityAccepts"/> (identical bases
     /// only). Hard error, band-2 non-overridable.
     /// </summary>
