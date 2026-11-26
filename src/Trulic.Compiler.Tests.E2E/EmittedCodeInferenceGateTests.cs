@@ -58,6 +58,34 @@ public class EmittedCodeInferenceGateTests
     }
 
     /// <summary>
+    /// A list row's literal expectation at a list of an alias lands each
+    /// element at the alias the typing pass checked it at, and the row then
+    /// compares at the numeric join as before (C2-R1): <c>[1]</c> at
+    /// <c>List&lt;UserId&gt;</c> and <c>[[1], [2]]</c> at
+    /// <c>List&lt;List&lt;UserId&gt;&gt;</c>. The rows run and pass.
+    /// </summary>
+    [Theory]
+    [InlineData("List<UserId>", "[1]", "")]
+    [InlineData("List<List<UserId>>", "[[1], [2]]", "")]
+    [InlineData("List<UserId>", "[1]", "let held = Other(); ")]
+    public void AListRowsLiteral_AtAnAliasElement_LandsAtTheAlias(string type, string expected, string held)
+    {
+        var body = held.Length == 0 ? $"return {expected};" : held + "return held;";
+        var source = $$"""
+            module Gate.ListRow
+            type UserId: Integer
+            private pure Other(): List<Integer> { return [1]; }
+            pure F(): {{type}}
+              verify "row" { () == {{expected}} }
+            { {{body}} }
+            """;
+        var spelled = EmittedProgramCorpus.SpelledConversionsOf([("Gate.ListRow.trulic", source)]);
+        var wrong = TableConversions.Disagreements(spelled);
+        Assert.True(wrong.Count == 0, string.Join("\n", wrong));
+        Assert.Equal(["row: Pass"], ListSlotElementGridTests.RunRows([source], withActual: true));
+    }
+
+    /// <summary>
     /// The conversion comparison can go red: a table entry that is not the
     /// lattice's answer, and a landing at a slot other than the one the table
     /// checked, are each reported; the honest entries are not.
@@ -473,9 +501,13 @@ internal static class EmittedProgramCorpus
 
     /// <summary>Every conversion the emitter spells for <paramref name="name"/>
     /// where a value lands at a slot.</summary>
-    public static IReadOnlyList<ExpressionEmitter.SpelledConversion> SpelledConversions(string name)
+    public static IReadOnlyList<ExpressionEmitter.SpelledConversion> SpelledConversions(string name) =>
+        SpelledConversionsOf(All.Value[name]);
+
+    /// <summary>The conversions the emitter spells for these sources.</summary>
+    public static IReadOnlyList<ExpressionEmitter.SpelledConversion> SpelledConversionsOf(
+        IReadOnlyList<(string Path, string Source)> sources)
     {
-        var sources = All.Value[name];
         var modules = sources.Select(s => TrulicParser.Parse(s.Source)).ToList();
         ExpressionEmitter.SpelledConversions = [];
         try

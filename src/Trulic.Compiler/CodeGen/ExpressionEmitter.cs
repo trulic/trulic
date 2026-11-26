@@ -4144,6 +4144,13 @@ public static partial class ExpressionEmitter
         if (value is SomeExpr && slot is not null
             && Analysis.Binding.ConversionLattice.StoredLands(source, slot, analysis))
             return ConvertContainerValue(EmitCoerced(value, slot.Type, typeUntypedNone: true), slot, target, analysis, depth: 0);
+        // A list literal takes its type where it lands: where the slot is not
+        // the join (a list of an alias), its elements land at the slot as the
+        // typing pass checked them, and the list then converts to the join.
+        if (IsListBuilder(value) && slot is not null
+            && !Analysis.ModuleAnalysis.SameType(slot, target)
+            && Analysis.Binding.ConversionLattice.StoredLands(source, slot, analysis))
+            return ConvertContainerValue(EmitCoerced(value, slot, typeUntypedNone: true), slot, target, analysis, depth: 0);
         var emitted = value is SomeExpr some ? EmitSomeAt(some, source, analysis)
             : IsListBuilder(value) ? EmitListAtSlot(value, source) : null;
         return ConvertContainerValue(emitted ?? Emit(value), source, target, analysis, depth: 0);
