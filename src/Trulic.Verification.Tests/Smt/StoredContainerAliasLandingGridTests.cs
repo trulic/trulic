@@ -253,6 +253,15 @@ public class StoredContainerAliasLandingGridTests
 
             type Other: List<BA>
 
+            type RA: List<RA>
+
+            type RB: List<RB>
+              check value.Length < 3 rejects E.Many
+              verify "rb" {
+                ([]) == RB([])
+                ([RB([]), RB([]), RB([])]) rejects E.Many
+              }
+
             pure Count(g: Gate): Integer
               verify "count" { ([BA(B { N: 1 }), BA(B { N: 2 })]) == 2 }
             {
@@ -303,6 +312,11 @@ public class StoredContainerAliasLandingGridTests
         // landing; the result reaches `Option<Pos>` element by element.
         Add("ZeroSeed", "(ms: List<Integer>): Option<Pos>", "    ([1, 2]) == Some(2)",
             "return ms.fold(Some(0), acc => x => Some(x));", "return ms");
+        // A recursive alias with a check: the root landing is guarded, and
+        // each element of `m` lands at `RB` too, so the element proof is owed
+        // although the element pair is the root pair again (q10).
+        Add("RecursiveChecked", "(m: RA): RB", "    (RA([RA([])])) == RB([RB([])])\n    (RA([RA([]), RA([]), RA([])])) == RB([])",
+            "if (m.Length < 3) {\n    return m;\n  }\n  return RB([]);", "return m;");
         return w.ToString();
     }
 
@@ -1136,6 +1150,7 @@ public class StoredContainerAliasLandingGridTests
         { "ElementOfList", ["implicit stored-container landing into `Pos` requires an element proof the encoder cannot express"] },
         { "FoldSlotSeed", [] },
         { "ZeroSeed", ["implicit stored-container landing into `Pos` requires an element proof the encoder cannot express"] },
+        { "RecursiveChecked", ["implicit stored-container landing into `RB` requires an element proof the encoder cannot express"] },
         {
             "FoldSlotSeedOpen",
             [

@@ -5338,8 +5338,6 @@ public static partial class ExpressionEmitter
             ? analysis.BuiltInType("Integer", body.Location)
             : null;
 
-    /// <summary>The element of a list slot, through any alias over the list,
-    /// as bound; null where the slot is not a list.</summary>
     /// <summary>The success value <paramref name="value"/> of the rejecting
     /// call <paramref name="call"/>, converted at <paramref name="slot"/> where
     /// it is a stored container of another type, by the converter every
@@ -5354,14 +5352,44 @@ public static partial class ExpressionEmitter
 
     /// <summary>Whether <paramref name="value"/> is a container that does not
     /// already have <paramref name="slot"/>'s type: a value the typing pass
-    /// gives another container type, or a list literal or a <c>Some</c>,
-    /// which take their type from where they land.</summary>
+    /// gives another container type, or a list literal, a <c>Some</c> or a
+    /// <c>List.Repeat</c> that builds another type (<see cref="BuildsAnotherType"/>).
+    /// A builder at the slot's own type is no landing and emits as written.</summary>
     private static bool IsContainerOfAnotherType(AstNode value, Analysis.BoundType slot) =>
         _typeAnalysis is { } analysis
         && (value is SomeExpr or ListExpr || Analysis.Binding.ListBuilders.IsRepeat(value)
-            || analysis.Typed.TypeOf(value) is { } own
+            ? BuildsAnotherType(value, slot, depth: 0)
+            : analysis.Typed.TypeOf(value) is { } own
                && Analysis.Binding.ExpressionTypes.IsStoredContainer(own, analysis)
                && !Analysis.ModuleAnalysis.SameType(own, slot));
+
+    /// <summary>Whether the builder <paramref name="value"/> (a list literal,
+    /// a <c>Some</c> or a <c>List.Repeat</c>) holds an item that is not
+    /// already <paramref name="slot"/>'s element: a literal, which takes its
+    /// type where it lands, a builder that builds another type, or a value of
+    /// another type. The builder's own type is read from its items, since the
+    /// typing pass gives a builder the type of where it lands.</summary>
+    private static bool BuildsAnotherType(AstNode value, Analysis.BoundType slot, int depth)
+    {
+        if (depth > 16 || _typeAnalysis is not { } analysis
+            || analysis.ResolveBaseType(slot)?.Base is not { } resolved)
+            return true;
+        var element = ListElementOf(slot) ?? OptionPayloadOf(resolved);
+        IReadOnlyList<AstNode> items = value switch
+        {
+            ListExpr list => list.Elements,
+            SomeExpr some => [some.Value],
+            CallExpr { Arguments: [var repeated, _] } => [repeated],
+            _ => [],
+        };
+        return element is null || items.Any(item => item switch
+        {
+            LiteralExpr or UnaryExpr { Operand: LiteralExpr } => true,
+            SomeExpr or ListExpr => BuildsAnotherType(item, element, depth + 1),
+            _ when Analysis.Binding.ListBuilders.IsRepeat(item) => BuildsAnotherType(item, element, depth + 1),
+            _ => SourceTypeOf(item) is not { } own || !Analysis.ModuleAnalysis.SameType(own, element),
+        });
+    }
 
     /// <summary>
     /// Whether <paramref name="value"/> holds a stored container whose type is
@@ -5392,6 +5420,8 @@ public static partial class ExpressionEmitter
         return false;
     }
 
+    /// <summary>The element of a list slot, through any alias over the list,
+    /// as bound; null where the slot is not a list.</summary>
     private static Analysis.BoundType? ListElementOf(Analysis.BoundType? slot) =>
         slot is not null
         && _typeAnalysis is { } analysis
@@ -6927,10 +6957,14 @@ public static partial class ExpressionEmitter
         var before = spelled?.Count ?? 0;
         var inner = EmitCoerced(value, chosen.Type, typeUntypedNone);
         // A whole-number literal is a host `int`, which converts to a number
-        // case and to an alias over one alike, so where another case takes
-        // the value too the host overload is ambiguous: the cast names the
-        // case (#1479). Constant arithmetic is already a host `long`.
-        if (fit.Cases.Count > 1
+        // case and to an alias over one alike, so where another case that
+        // takes the value is an alias over a number the host overload is
+        // ambiguous: the cast names the case (#1479). Two cases at the host's
+        // own number types resolve to `long` already. Constant arithmetic is
+        // already a host `long`.
+        if (fit.Cases.Any(c => !Analysis.ModuleAnalysis.SameType(c.Type, chosen.Type)
+                && c.Type.Identity is Analysis.BoundTypeIdentity.Declared
+                && analysis.ResolveBaseType(c.Type)?.Base.Identity is Analysis.BoundTypeIdentity.BuiltIn)
             && value is LiteralExpr or UnaryExpr { Operator: "-", Operand: LiteralExpr }
             && Analysis.Binding.WholeNumberConstants.Fold(value) is not null
             && chosen.Type.Identity is Analysis.BoundTypeIdentity.BuiltIn)

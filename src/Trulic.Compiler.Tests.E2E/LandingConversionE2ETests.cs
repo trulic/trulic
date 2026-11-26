@@ -427,11 +427,15 @@ public sealed class LandingConversionE2ETests
     /// A whole-number literal at a union with type cases names its case with
     /// a cast only where another case takes the literal too, so the host
     /// overload would be ambiguous (#1479); a union whose one number case
-    /// alone takes it emits the literal as it did.
+    /// alone takes it emits the literal as it did. Two number cases at the
+    /// host's own types (`long` and `decimal`, or `long` and `Rational`)
+    /// resolve the bare literal to `long` already, so they take no cast.
     /// </summary>
     [Theory]
     [InlineData("String, Integer", "new global::U.Choice(2)", "(long)(2)")]
     [InlineData("UserId, Integer", "new global::U.Choice((long)(2))", "Choice(2)")]
+    [InlineData("Integer, Decimal", "new global::U.Choice(2)", "(long)(2)")]
+    [InlineData("Integer, Rational", "new global::U.Choice(2)", "(long)(2)")]
     public void ALiteralAtAUnion_IsCastOnlyWhereTwoCasesTakeIt(string cases, string emitted, string absent)
     {
         var module = TrulicParser.Parse($$"""
@@ -447,6 +451,61 @@ public sealed class LandingConversionE2ETests
             CodeGenPipeline.EmitProject([module], ["U.trulic"], config: null), e => e.HintName == "UFunctions.g.cs");
         Assert.Contains(emitted, functions.SourceText);
         Assert.DoesNotContain(absent, functions.SourceText);
+    }
+
+    /// <summary>
+    /// A union of two number cases at the host's own types emits a negative
+    /// literal and an annotated let as it did, with no cast (m6).
+    /// </summary>
+    [Fact]
+    public void ANegativeLiteralAndALet_AtTwoNumberCases_TakeNoCast()
+    {
+        var module = TrulicParser.Parse("""
+            module U
+            union Num(Integer, Decimal)
+            union Frac(Integer, Rational)
+            private pure Pick(): Num { return 2; }
+            private pure Neg(): Frac { return -3; }
+            pure Use(): Integer { let a = Pick(); let b = Neg(); let c: Num = 4; return 1; }
+            """);
+        var functions = Assert.Single(
+            CodeGenPipeline.EmitProject([module], ["U.trulic"], config: null), e => e.HintName == "UFunctions.g.cs");
+        Assert.Contains("new global::U.Num(2)", functions.SourceText);
+        Assert.Contains("new global::U.Frac(checked(-(3)))", functions.SourceText);
+        Assert.Contains("Num c = new global::U.Num(4);", functions.SourceText);
+        Assert.DoesNotContain("(long)(", functions.SourceText);
+    }
+
+    /// <summary>
+    /// A fold step that builds a container at the accumulator's own type is
+    /// no landing, so it emits as it did (m5 D and F); a step whose source
+    /// differs from the accumulator still lands (m5 C and G).
+    /// </summary>
+    [Theory]
+    [InlineData("(xs: List<String>): List<Tag>", "xs.fold([], acc => s => [Tag(s)])",
+        "global::Trulic.Runtime.TrulicList.Of<Tag>(((global::M5.Tag)(s)))")]
+    [InlineData("(xs: List<Integer>): List<Integer>", "xs.fold([0], acc => i => List.Repeat(i, 2))",
+        "(global::Trulic.Runtime.TrulicList<long> acc, long i) => global::Trulic.Runtime.TrulicList.Repeat(i, 2))")]
+    [InlineData("(xs: List<Integer>): List<Integer>", "xs.fold([0], acc => i => [i])",
+        "(global::Trulic.Runtime.TrulicList<long> acc, long i) => global::Trulic.Runtime.TrulicList.Of<long>(i))")]
+    [InlineData("(xs: List<Integer>): Option<Decimal>", "xs.fold(Some(0.5), acc => i => Some(i))",
+        "global::Trulic.Runtime.Option.Some<decimal>(checked((decimal)(i)))")]
+    [InlineData("(xs: List<Integer>, n: Integer): List<Decimal>",
+        "xs.fold([0.5], acc => i => if (n > 0) { [1.5] } else { [2] })",
+        "global::Trulic.Runtime.TrulicList.Of<decimal>(global::Trulic.Runtime.Rational.ParseExact(\"2\").ToDecimalExact())")]
+    public void AFoldStep_LandsOnlyWhereItsSourceDiffersFromTheAccumulator(string signature, string body, string emitted)
+    {
+        var module = TrulicParser.Parse($$"""
+            module M5
+            type Tag: String
+            pure F{{signature}} { return {{body}}; }
+            """);
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
+            && d.Code != Trulic.Compiler.Diagnostics.DiagnosticCodes.MissingHappyPathVerification);
+        var functions = Assert.Single(
+            CodeGenPipeline.EmitProject([module], ["M5.trulic"], config: null), e => e.HintName == "M5Functions.g.cs");
+        Assert.Contains(emitted, functions.SourceText);
     }
 
     private const string Host = """
