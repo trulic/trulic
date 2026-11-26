@@ -180,6 +180,34 @@ public class GenericEvidenceSetTests
     }
 
     [Fact]
+    public void ASiblingRefusalAtAnInheritedSlot_HidesNoOtherRefusal()
+    {
+        static string Module(string second) => Aliases + Constructions + "shape Pair<T> { A: T, B: T }\n"
+            + $"private pure F({Parameters}): Integer {{ let q = Pair {{ A: Quad {{ A: o, B: o, C: r, D: r }}, "
+            + $"B: Quad {{ A: o, B: {second}, C: f, D: f }} }}; return 1; }}\n";
+        var control = Analyze(Module("o"));
+        Assert.Equal(2, control.Count);
+        Assert.All(control, diagnostic => Assert.Equal(DiagnosticCodes.DeclaredTypeMismatch, diagnostic.Code));
+        var source = Module("u");
+        Assert.Equal(
+            OrderedByPlace([At(source, "B: u", 3, DiagnosticCodes.DistinctAliasMixing, Sibling("OrderId", "UserId")), .. control]),
+            OrderedByPlace(Analyze(source)));
+    }
+
+    /// <summary>A slot refusal under the argument blocks it, so the evidence pair adds nothing and
+    /// the refusal keeps its code.</summary>
+    [Theory]
+    [InlineData("Pair { A: [o], B: [u].add(o) }")]
+    [InlineData("Duo2.Both { A: [o], B: [u].add(o) }")]
+    public void ASlotRefusalUnderAnArgument_KeepsItsCode(string value)
+    {
+        var source = Aliases + "shape Pair<T> { A: T, B: T }\nunion Duo2<T> { Both(A: T, B: T) }\n"
+            + $"private pure F({Parameters}): Integer {{ let q = {value}; return 1; }}\n";
+        Assert.Equal([At(source, "add(o)", 4, DiagnosticCodes.DeclaredTypeMismatch,
+            "`o` is `OrderId`, and this slot is `UserId`: an alias converts to its base, never to another alias")], Analyze(source));
+    }
+
+    [Fact]
     public void ASiblingRefusalInARow_HidesNoOtherRefusal()
     {
         var marked = Aliases + Values + Box2("Fill(Empty, O(), @@U(), 1, \"s\") == Box2.Full { X: O(), Y: 1 }");
@@ -261,7 +289,7 @@ public class GenericEvidenceSetTests
         Assert.Empty(Analyze(Aliases + Values + Box(parameters, row)));
     }
 
-    // A builder or a state after the pin keeps its diagnostics.
+    // A builder, a branch or a state after the pin is no evidence.
 
     public static IEnumerable<object[]> UnchangedRows() =>
     [
@@ -270,6 +298,10 @@ public class GenericEvidenceSetTests
         ["pair-builder", "x: T, y: Pair<T>", "Fill(Empty, 1, Pair { A: O(), B: U() }) == Box.Full(1)", ""],
         ["list-at-pinned-alias", "x: List<T>, y: List<T>", "Fill(Empty, [O()], [@@U()]) == Box.Full([O()])",
             "TRULIC2147 `U()` is `UserId`, and this slot is `OrderId`: an alias converts to its base, never to another alias"],
+        // A branch after the pin lands each result at the instantiated slot; one before the pin is evidence.
+        ["branch-after-pin", "x: T, y: T, z: T, c: Boolean", "Fill(Empty, 1, O(), if (true) { U() } else { U() }, true) == Box.Full(1)", ""],
+        ["branch-before-pin", "x: T, y: T, z: T, c: Boolean", "Fill(Empty, if (true) { U() } else { U() }, 1, @@O(), true) == Box.Full(1)",
+            "TRULIC2093 sibling aliases `UserId` and `OrderId` have no common type; widen each source with a base-annotated `let` before joining them"],
         // The state after the pin is read at the instance.
         ["state-after-pin", "x: T, y: T, z: T", "Swap(Box.Full(O()), 1, U()) == Box.Full(1)", ""],
         // A `None` before the pin pins nothing.
@@ -279,7 +311,7 @@ public class GenericEvidenceSetTests
 
     [Theory]
     [MemberData(nameof(UnchangedRows))]
-    public void ABuilderOrStateAfterThePin_KeepsItsDiagnostics(string name, string parameters, string row, string expected)
+    public void ABuilderBranchOrStateAfterThePin_IsNoEvidence(string name, string parameters, string row, string expected)
     {
         Assert.NotEmpty(name);
         var marked = Aliases + Values + Box(parameters, row);

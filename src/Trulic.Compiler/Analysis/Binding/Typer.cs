@@ -3433,7 +3433,7 @@ internal sealed partial class Typer
         /// evidence its parameter already has (§3.3.1, #1473): against the
         /// first earlier type it holds a sibling of, it is TRULIC2093 at
         /// <paramref name="at"/> for each sibling pair, and a slot refusal of
-        /// such a pair at or under <paramref name="at"/> stands aside for it.
+        /// such a pair at <paramref name="at"/> stands aside for it.
         /// Returns false when a pair is refused.
         /// </summary>
         private bool BindEvidence(BoundType pattern, BoundType actual, string module, string declaration,
@@ -3457,23 +3457,20 @@ internal sealed partial class Typer
             return !refused;
         }
 
-        /// <summary>Takes back each slot refusal at or under <paramref name="at"/>
-        /// of one of <paramref name="pairs"/>, in either order: the evidence's
-        /// TRULIC2093 is that pair's one diagnostic.</summary>
+        /// <summary>Takes back the slot refusal at <paramref name="at"/> when it
+        /// refuses one of <paramref name="pairs"/>, in either order: the
+        /// evidence's TRULIC2093 is that pair's one diagnostic. A refusal under
+        /// <paramref name="at"/> stays, as a child refusal that blocks it.</summary>
         private void WithdrawSlotRefusals(AstNode at, IReadOnlyList<ConversionLattice.SiblingPair> pairs)
         {
-            for (var index = _holes.Count - 1; index >= 0; index--)
-            {
-                var hole = _holes[index];
-                if (hole.Code is not (DiagnosticCodes.DeclaredTypeMismatch or DiagnosticCodes.DistinctAliasMixing)
-                    || !(ReferenceEquals(at, hole.Node) || Holds(at, hole.Node, 0, int.MaxValue))
-                    || !_expectedAt.TryGetValue(hole.Node, out var slot)
-                    || _typed.TypeOf(hole.Node) is not { } source
-                    || ConversionLattice.Siblings(source, slot, _analysis) is not { } held
-                    || !pairs.Any(pair => SamePair(pair, held)))
-                    continue;
+            var index = _holes.FindIndex(hole => ReferenceEquals(hole.Node, at));
+            if (index >= 0
+                && _holes[index].Code is DiagnosticCodes.DeclaredTypeMismatch or DiagnosticCodes.DistinctAliasMixing
+                && _expectedAt.TryGetValue(at, out var slot)
+                && _typed.TypeOf(at) is { } source
+                && ConversionLattice.Siblings(source, slot, _analysis) is { } held
+                && pairs.Any(pair => SamePair(pair, held)))
                 Retract(index, index + 1);
-            }
         }
 
         /// <summary>The instance of <paramref name="owner"/> whose evidence
@@ -3549,7 +3546,8 @@ internal sealed partial class Typer
             var bindings = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
             // A field's slot refusal stands aside while the evidence is judged:
             // a node holds one hole, so the pair's TRULIC2093 would otherwise be
-            // dropped beside it. It comes back when the evidence agrees.
+            // dropped beside it. It comes back when the evidence agrees, or when
+            // the field's parameters hold no sibling pair (#1473).
             var withdrawn = new List<((AstNode Node, string? Message, string Code) Hole, bool Declaration)>();
             for (var index = _holes.Count - 1; index >= 0; index--)
             {
@@ -3565,18 +3563,21 @@ internal sealed partial class Typer
             foreach (var (pattern, value) in fields)
                 if (_typed.TypeOf(value) is { } actual && !BindEvidence(pattern, actual, module, declaration, bindings, value))
                     refused = true;
-            if (refused)
-            {
-                Hole(node, null);
-                return true;
-            }
+            bool Agrees(BoundType pattern) => pattern.Identity is BoundTypeIdentity.TypeParameter parameter
+                ? !bindings.TryGetValue(parameter.Name, out var evidence) || ConversionLattice.SiblingsAmong(evidence, _analysis) is null
+                : pattern.TypeArguments.All(Agrees);
             for (var i = withdrawn.Count - 1; i >= 0; i--)
             {
                 var (hole, declarationHole) = withdrawn[i];
+                if (refused && !fields.Any(part => Agrees(part.Pattern)
+                        && (ReferenceEquals(part.Value, hole.Node) || Holds(part.Value, hole.Node, 0, int.MaxValue))))
+                    continue;
                 Hole(hole.Node, hole.Message, hole.Code);
                 if (declarationHole) _declarationHoles.Add(hole.Node);
             }
-            return false;
+            if (!refused) return false;
+            Hole(node, null);
+            return true;
         }
 
         private bool RefuseSiblingMerge(AstNode node)

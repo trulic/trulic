@@ -2573,12 +2573,12 @@ This includes branches, inferred literal elements and bindings, repeated
 generic evidence and fold results. Generic evidence is the type of each
 argument at a type parameter: a field of a construction or variant, or an
 argument of a generic union's verify row. After a row pins its instance, each
-later row argument is typed at its instantiated slot, and a builder there lands
-part by part and is no evidence. Each argument that holds a sibling of an
-earlier, different evidence type reports TRULIC2093 once for each type
-parameter and sibling pair, in any argument order. A type parameter with no
-sibling pair keeps its instance, so a value of another type is still refused at
-its slot. Widen each source with a base-annotated
+later row argument is typed at its instantiated slot, and a builder or a branch
+there lands part by part and is no evidence. Each argument that holds a sibling
+of an earlier, different evidence type reports TRULIC2093 once for each type
+parameter and sibling pair. Any other argument is evidence in every argument
+order. A type parameter with no sibling pair keeps its instance, so a value of
+another type is still refused at its slot. Widen each source with a base-annotated
 `let` before the merge; scalar aliases can also use `.Value`.
 A join of an alias with its base or a raw value widens to the base. A later
 landing of that base value into any alias validates it and runs the target's
