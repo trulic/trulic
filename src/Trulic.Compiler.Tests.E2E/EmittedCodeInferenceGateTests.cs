@@ -86,6 +86,38 @@ public class EmittedCodeInferenceGateTests
     }
 
     /// <summary>
+    /// A list row's literal expectation at a list of a checked alias is
+    /// compared as written, not built through the alias: an element the
+    /// check refuses makes <c>!=</c> pass and <c>==</c> report the mismatch,
+    /// as on base, rather than refusing the expectation itself (g1).
+    /// </summary>
+    [Fact]
+    public void AListRowsLiteral_AtACheckedAlias_ComparesAsWritten()
+    {
+        const string source = """
+            module G1
+            error CountError {
+              Negative
+            }
+            type Count: Integer
+              check value >= 0 rejects CountError.Negative
+              verify "neg" { (-1) rejects CountError.Negative }
+              verify "pos" { (1) == Count(1) }
+            pure F(): List<Count>
+              verify "ne" { () != [-1] }
+              verify "eqwrong" { () == [-1] }
+              verify "eq" { () == [1] }
+            { return [1]; }
+            """;
+        var rows = ListSlotElementGridTests.RunRows([source], withActual: false);
+        Assert.Contains("ne: Pass", rows);
+        Assert.Contains("eqwrong: Fail", rows);
+        Assert.Contains("eq: Pass", rows);
+        var wrong = TableConversions.Disagreements(EmittedProgramCorpus.SpelledConversionsOf([("G1.trulic", source)]));
+        Assert.True(wrong.Count == 0, string.Join("\n", wrong));
+    }
+
+    /// <summary>
     /// The conversion comparison can go red: a table entry that is not the
     /// lattice's answer, and a landing at a slot other than the one the table
     /// checked, are each reported; the honest entries are not.

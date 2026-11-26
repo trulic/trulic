@@ -4144,16 +4144,40 @@ public static partial class ExpressionEmitter
         if (value is SomeExpr && slot is not null
             && Analysis.Binding.ConversionLattice.StoredLands(source, slot, analysis))
             return ConvertContainerValue(EmitCoerced(value, slot.Type, typeUntypedNone: true), slot, target, analysis, depth: 0);
-        // A list literal takes its type where it lands: where the slot is not
-        // the join (a list of an alias), its elements land at the slot as the
-        // typing pass checked them, and the list then converts to the join.
-        if (IsListBuilder(value) && slot is not null
-            && !Analysis.ModuleAnalysis.SameType(slot, target)
-            && Analysis.Binding.ConversionLattice.StoredLands(source, slot, analysis))
-            return ConvertContainerValue(EmitCoerced(value, slot, typeUntypedNone: true), slot, target, analysis, depth: 0);
+        var spelled = SpelledConversions;
+        var before = spelled?.Count ?? 0;
         var emitted = value is SomeExpr some ? EmitSomeAt(some, source, analysis)
             : IsListBuilder(value) ? EmitListAtSlot(value, source) : null;
+        // A list literal on a row's expected side at a list of an alias is
+        // built at the join and compared as written, so a checked alias does
+        // not refuse the expectation itself (the row rule). The typing pass
+        // checked its elements at the alias, and the landing spelled is that
+        // one, not a landing at the join of its own.
+        if (spelled is not null && slot is not null && IsListBuilder(value)
+            && !Analysis.ModuleAnalysis.SameType(slot, target))
+            SpellAtCheckedSlots(spelled, before);
         return ConvertContainerValue(emitted ?? Emit(value), source, target, analysis, depth: 0);
+    }
+
+    /// <summary>The conversions spelled from <paramref name="before"/> on,
+    /// each at the slot the typing pass checked its value at where that is
+    /// another slot than the one spelled.</summary>
+    private static void SpellAtCheckedSlots(List<SpelledConversion> spelled, int before)
+    {
+        for (var i = before; i < spelled.Count; i++)
+        {
+            var entry = spelled[i];
+            var typed = entry.Analysis.Typed;
+            if (typed.SlotAt(entry.Node) is not { } checkedAt
+                || Analysis.ModuleAnalysis.SameType(checkedAt, entry.Target)
+                || typed.TypeOf(entry.Node) is not { } own
+                || !Analysis.ModuleAnalysis.SameType(own, entry.Source))
+                continue;
+            var recorded = typed.ConversionChecked(entry.Node, entry.Source, checkedAt);
+            spelled[i] = new SpelledConversion(entry.Node, entry.Source, checkedAt,
+                recorded ?? Analysis.Binding.ConversionLattice.Between(entry.Source, checkedAt, entry.Analysis),
+                recorded is not null, entry.Analysis);
+        }
     }
 
     internal static string? ConvertComparisonValue(string value, Analysis.BoundType source, Analysis.BoundType target) =>
