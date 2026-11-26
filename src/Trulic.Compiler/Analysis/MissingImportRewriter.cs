@@ -58,7 +58,7 @@ public static class MissingImportRewriter
                 applied[i] += results[i].Applied;
             }
         }
-        return [.. current.Select((output, i) => new RewriteResult(applied[i] == 0 ? sources[i] : output, applied[i]))];
+        return [.. current.Select((output, i) => new RewriteResult(output, applied[i]))];
     }
 
     /// <summary>
@@ -164,17 +164,6 @@ public static class MissingImportRewriter
         return new RewriteResult(builder.ToString(), insertions.Count);
     }
 
-    /// <summary>The closing brace of <paramref name="import"/>'s list.</summary>
-    private static Token? ListClose(IReadOnlyList<Token> tokens, ImportDecl import)
-    {
-        var at = IndexAt(tokens, import.Location);
-        if (at < 0) return null;
-        for (var i = at + 1; i < tokens.Count && tokens[i].Kind != TokenKind.Import; i++)
-            if (tokens[i].Kind == TokenKind.RBrace)
-                return tokens[i];
-        return null;
-    }
-
     /// <summary>The last name in <paramref name="import"/>'s list.</summary>
     private static Token? LastListed(IReadOnlyList<Token> tokens, ImportDecl import)
     {
@@ -196,8 +185,10 @@ public static class MissingImportRewriter
     {
         var at = IndexAt(tokens, import.Location);
         if (at < 0) return null;
-        if (import.TypeList.Count > 0 && ListClose(tokens, import) is { } close)
-            return (close.EndLine, close.EndColumn);
+        if (import.TypeList.Count > 0)
+            for (var i = at + 1; i < tokens.Count && tokens[i].Kind != TokenKind.Import; i++)
+                if (tokens[i].Kind == TokenKind.RBrace)
+                    return (tokens[i].EndLine, tokens[i].EndColumn);
         var last = tokens[at];
         for (var i = at + 1; i < tokens.Count
             && tokens[i].Kind is TokenKind.Identifier or TokenKind.TypeIdentifier or TokenKind.Dot or TokenKind.As; i++)
