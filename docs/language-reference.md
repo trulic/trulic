@@ -2615,18 +2615,23 @@ there lands part by part and is no evidence. Each argument that holds a sibling
 of an earlier, different evidence type reports TRULIC2093 once for each type
 parameter and sibling pair. Any other argument is evidence in every argument
 order. A type parameter with no sibling pair keeps its instance, so a value of
-another type is still refused at its slot. A slot that only a later read of an
-unannotated `let` gives is no slot of a construction that is refused where
-the `let` is typed with no slot and that is the `let`'s value, or that is
-reached from it through fields of generic constructions and results of lists,
-`if`, `match`, `table` and open map literals, so no field of that construction
-is refused there. Each field whose
-type parameters agree is judged instead at the slot a peer among those gives,
-where the peer's own type gives it; otherwise at the instance that the
-construction's own fields agree on. Other holders, such as a call-form variant
-of a generic union, are not covered: a construction under them can still be
-refused at the reader's slot. Widen each source with a base-annotated
-`let` before the merge; scalar aliases can also use `.Value`.
+another type is still refused at its slot. Widen each source with a
+base-annotated `let` before the merge; scalar aliases can also use `.Value`.
+
+A construction is under a reader's pin when it is refused for a sibling pair
+where its unannotated `let` is typed with no slot, a later read types the
+`let`, and the construction is the `let`'s value or is reached from it through
+fields of generic constructions and results of lists, `if`, `match`, `table`
+and open map literals. Its peers are the other fields and results along that
+path, each with the type it has with no slot. No field of such a construction
+is refused at a slot that only the read gives. Each field whose type
+parameters agree is judged at the slot that a peer's own type gives, whatever
+the read gives, and otherwise at the instance that the construction's own
+fields agree on. Other holders, such as a call-form variant of a generic
+union, are not covered: a construction under them can still be refused at the
+reader's slot. A construction that is refused only after another `let` is
+pinned is not covered either.
+
 A join of an alias with its base or a raw value widens to the base. A later
 landing of that base value into any alias validates it and runs the target's
 checks. For example, `UserId(if (c) { o } else { 2 })` is legal when
