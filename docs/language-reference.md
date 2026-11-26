@@ -5394,10 +5394,12 @@ where the type is missing. A `let` that no use pins gets what its value
 gets on its own, such as `TRULIC2121` for `[]`. Writing the type, as
 `let tags: List<String> = []`, is always legal.
 
-A `let` that its uses type lands its value at that type as an annotation
-would. A stored container the value holds converts element by element at
-the type the use gives, as it converts at a written `let` type, a slot or a
-`return` ([§3.3.1](#331-coercion-lattice-nominal-isolation)): below, the
+A `let` that its uses type converts a stored container its value holds
+at that type, element by element, as it converts at a written `let` type, a
+slot or a `return` ([§3.3.1](#331-coercion-lattice-nominal-isolation)).
+The type is not a target, though, as an annotation is: a merge that only a
+target settles, such as `let x = [U(), O()];` over two sibling aliases,
+reports `TRULIC2093` (§3.3.1), where the annotated `let` builds. Below, the
 `List<Integer>` beside the `List<UserId>` becomes a list of `UserId`
 values, and `UserId`'s checks run on each of them. The same holds for the
 accumulator of a `fold`, whose step's result lands at the seed's type, and
