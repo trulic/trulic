@@ -217,14 +217,14 @@ public class UnimportedNameTests
         Assert.DoesNotContain(diagnostics, d => d.Contains("declares it", StringComparison.Ordinal));
         Assert.All(MissingImportRewriter.Rewrite([cyclic, Issue]), result => Assert.Equal(0, result.Applied));
     }
-    /// <summary>A pattern head that names something in the module (an
-    /// import's alias, a function) is not redirected to the module that
-    /// declares a union of that name: the arm keeps its own refusal. So does
-    /// a head a selective import hides over a subject of another union,
-    /// which the import would not fix.</summary>
+    /// <summary>An arm over a subject of another union keeps its own
+    /// refusal, whatever its head names (an import's alias, a function, a
+    /// union a selective import hides): the arm resolves through the
+    /// subject, and an import would not fix it.</summary>
     [Theory]
     [InlineData("module R.App\n\nimport R.Other as Color\n\nunion Shade {\n  Red\n  Blue\n}\n\npure Name(s: Shade): Integer {\n  return match s {\n    Color.Red => 1\n    _ => 2\n  };\n}\n")]
     [InlineData("module R.App\n\nunion Shade {\n  Red\n  Blue\n}\n\npure Color(n: Integer): Integer {\n  return n;\n}\n\npure Name(s: Shade): Integer {\n  return match s {\n    Color.Red => 1\n    _ => 2\n  };\n}\n")]
+    [InlineData("module R.App\n\nunion Shade {\n  Red\n  Blue\n}\n\npure Name(s: Shade): Integer {\n  return match s {\n    Color.Red => 1\n    _ => 2\n  };\n}\n")]
     [InlineData("module R.App\n\nimport R.Lib { Other }\n\nunion Shade {\n  Red\n  Blue\n}\n\npure Name(s: Shade): Integer {\n  return match s {\n    Color.Red => 1\n    _ => 2\n  };\n}\n")]
     public void APatternHeadTheModuleNamesOtherwise_KeepsItsRefusal(string user)
     {
@@ -235,5 +235,22 @@ public class UnimportedNameTests
 
         Assert.Contains(diagnostics, d => d.StartsWith("TRULIC2157 ", StringComparison.Ordinal) && d.Contains("`Color.Red` names nothing here", StringComparison.Ordinal));
         Assert.DoesNotContain(diagnostics, d => d.Contains("declares", StringComparison.Ordinal));
+    }
+    /// <summary>A module of the system whose path starts with the head's
+    /// name, which this module does not import, gives the head no other
+    /// meaning, so the arm still names the declaring module.</summary>
+    [Fact]
+    public void AnUnimportedModulePathNamedLikeTheHead_ChangesNothing()
+    {
+        const string user = "module R.E\n\npure Name(c: Color): String {\n  return match c {\n    Color.Red => \"r\"\n    Color.Green => \"g\"\n  };\n}\n";
+        var diagnostics = DiagnosticsOf("R.E", Lines, "module Color.Util\n\nshape Tone {\n  N: Integer\n}\n", user);
+
+        Assert.Equal(
+            [
+                "TRULIC2001 3:14 Type 'Color' is not defined in this module; `R.C` declares it: add `import R.C { Color }` | R.C.Color",
+                "TRULIC2002 5:5 Qualified name 'Color.Red' is not defined in this module; `R.C` declares 'Color': add `import R.C { Color }` | .",
+                "TRULIC2002 6:5 Qualified name 'Color.Green' is not defined in this module; `R.C` declares 'Color': add `import R.C { Color }` | .",
+            ],
+            diagnostics);
     }
 }
