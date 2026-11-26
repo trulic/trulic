@@ -245,6 +245,173 @@ public class GenericEvidenceSetTests
         Assert.Equal([At(source, "B: u", 3, DiagnosticCodes.DistinctAliasMixing, Sibling("OrderId", "UserId"))], Analyze(source));
     }
 
+    /// <summary>A field of another kind is not refused at the reader's slot either: the reader's
+    /// <c>RoomId</c> is no slot of the refused construction. The fixed program is one TRULIC2146.</summary>
+    [Fact]
+    public void ASiblingRefusalAtAReadersPin_RefusesNoFieldOfAnotherKind()
+    {
+        static string Module(string second) => Aliases + Constructions
+            + "private pure G(q: Quad<OrderId, RoomId>): Integer { return 1; }\n"
+            + $"private pure F({Parameters}): Integer {{ let q = Quad {{ A: o, B: {second}, C: \"a\", D: \"b\" }}; return G(q); }}\n";
+        Assert.Equal([DiagnosticCodes.GenericTypeArgumentMismatch], Analyze(Module("o")).Select(diagnostic => diagnostic.Code));
+        var source = Module("u");
+        Assert.Equal([At(source, "B: u", 3, DiagnosticCodes.DistinctAliasMixing, Sibling("OrderId", "UserId"))], Analyze(source));
+    }
+
+    /// <summary>Two refused constructions that only the reader types are two TRULIC2093: neither
+    /// gives the other a slot.</summary>
+    [Fact]
+    public void TwoSiblingRefusalsAtAReadersPin_GiveEachOtherNoSlot()
+    {
+        var source = Aliases + Constructions + "shape Pair<T> { A: T, B: T }\n"
+            + "private pure H(q: Pair<Quad<OrderId, RoomId>>): Integer { return 1; }\n"
+            + $"private pure F({Parameters}): Integer {{ let q = Pair {{ A: Quad {{ A: o, B: u, C: f, D: f }}, "
+            + "B: Quad { A: o, B: u , C: f, D: f } }; return H(q); }\n";
+        Assert.Equal(
+            [At(source, "B: u,", 3, DiagnosticCodes.DistinctAliasMixing, Sibling("OrderId", "UserId")),
+                At(source, "B: u ,", 3, DiagnosticCodes.DistinctAliasMixing, Sibling("OrderId", "UserId"))],
+            OrderedByPlace(Analyze(source)));
+    }
+
+    /// <summary>Where a field of the refused construction gives the reader's slot (<c>C: r</c>), the
+    /// slot is the construction's own, so another field is still refused there, as with <c>B: o</c>.</summary>
+    [Fact]
+    public void ASiblingRefusalAtAReadersPin_KeepsARefusalAtASlotOfItsOwn()
+    {
+        static string Module(string second) => Aliases + Constructions
+            + "private pure G(q: Quad<OrderId, RoomId>): Integer { return 1; }\n"
+            + $"private pure F({Parameters}): Integer {{ let q = Quad {{ A: o, B: {second}, C: r, D: \"b\" }}; return G(q); }}\n";
+        var control = Analyze(Module("o"));
+        Assert.Equal([DiagnosticCodes.ScalarSlotTypeMismatch], control.Select(diagnostic => diagnostic.Code));
+        AssertTheControlAndThePair(Module("u"), control);
+    }
+
+    /// <summary>A field that is wrong at the instance the refused construction's own fields agree
+    /// on is refused there, read or unread, and the message names that instance: a slot the reader
+    /// alone gives is no slot of the construction (§3.3.1). The program with <c>return 1;</c> is
+    /// the expectation. In the last row <c>D: r</c> has the reader's type, but <c>C: "x"</c> makes
+    /// <c>V</c> a <c>String</c>.</summary>
+    [Theory]
+    [InlineData("G", "Quad {{ A: o, B: {0}, C: 1, D: \"s\" }}", "Integer")]
+    [InlineData("Gd", "Duo.Both {{ A: o, B: {0}, C: 1, D: \"s\" }}", "Integer")]
+    [InlineData("Gl", "QL {{ A: o, B: {0}, C: [1], D: \"s\" }}", "Integer")]
+    [InlineData("G", "Quad {{ A: o, B: {0}, C: if (o == o) {{ 1 }} else {{ 2 }}, D: if (o == o) {{ \"s\" }} else {{ \"t\" }} }}", "Integer")]
+    [InlineData("G", "Quad {{ A: o, B: {0}, C: \"x\", D: r }}", "String")]
+    public void ASiblingRefusalAtAReadersPin_StillRefusesAFieldAtItsAgreeingInstance(string reader, string value, string slot)
+    {
+        string Module(string read) => Aliases + Constructions
+            + "shape QL<K, V> { A: K, B: K, C: List<V>, D: V }\n"
+            + "private pure G(q: Quad<OrderId, RoomId>): Integer { return 1; }\n"
+            + "private pure Gd(q: Duo<OrderId, RoomId>): Integer { return 1; }\n"
+            + "private pure Gl(q: QL<OrderId, RoomId>): Integer { return 1; }\n"
+            + $"private pure F({Parameters}): Integer {{ let q = {string.Format(value, "u")}; return {read}; }}\n";
+        var unread = OrderedByPlace(Analyze(Module("1"))).ToList();
+        Assert.Equal(DiagnosticCodes.DistinctAliasMixing, unread[0].Code);
+        Assert.NotEmpty(unread.Skip(1));
+        Assert.All(unread.Skip(1), diagnostic =>
+        {
+            Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, diagnostic.Code);
+            Assert.Contains($"`{slot}`", diagnostic.Message, StringComparison.Ordinal);
+        });
+        Assert.Equal(unread, OrderedByPlace(Analyze(Module($"{reader}(q)"))));
+    }
+
+    /// <summary>An open map literal under a reader's pin gives the slot its other entry gives, as a
+    /// list does, at the top and in a field, for a field of another kind and for an alias.</summary>
+    [Theory]
+    [InlineData("Map<String, Quad<OrderId, RoomId>>",
+        "Map {{ \"a\": Quad {{ A: o, B: o, C: r, D: r }}, \"b\": Quad {{ A: o, B: {0}, C: \"x\", D: \"y\" }} }}",
+        DiagnosticCodes.ScalarSlotTypeMismatch)]
+    [InlineData("Map<String, Quad<OrderId, RoomId>>",
+        "Map {{ \"a\": Quad {{ A: o, B: o, C: r, D: r }}, \"b\": Quad {{ A: o, B: {0}, C: f, D: f }} }}",
+        DiagnosticCodes.DeclaredTypeMismatch)]
+    [InlineData("P2<Map<String, Quad<OrderId, RoomId>>, Integer>",
+        "P2 {{ A: Map {{ \"a\": Quad {{ A: o, B: o, C: r, D: r }}, \"b\": Quad {{ A: o, B: {0}, C: \"x\", D: \"y\" }} }}, "
+        + "B: Map {{ \"c\": Quad {{ A: o, B: o, C: r, D: r }} }}, C: [] }}",
+        DiagnosticCodes.ScalarSlotTypeMismatch)]
+    [InlineData("P2<Map<String, Quad<OrderId, RoomId>>, Integer>",
+        "P2 {{ A: Map {{ \"a\": Quad {{ A: o, B: o, C: r, D: r }}, \"b\": Quad {{ A: o, B: {0}, C: f, D: f }} }}, "
+        + "B: Map {{ \"c\": Quad {{ A: o, B: o, C: r, D: r }} }}, C: [] }}",
+        DiagnosticCodes.DeclaredTypeMismatch)]
+    public void ASiblingRefusalInAMapAtAReadersPin_HidesNoOtherRefusal(string read, string value, string code)
+    {
+        string Module(string second) => Aliases + Constructions
+            + "shape P2<T, S> { A: T, B: T, C: List<S> }\n"
+            + $"private pure H(q: {read}): Integer {{ return 1; }}\n"
+            + $"private pure F({Parameters}): Integer {{ let q = {string.Format(value, second)}; return H(q); }}\n";
+        var control = Analyze(Module("o"));
+        Assert.Equal(2, control.Count);
+        Assert.All(control, diagnostic => Assert.Equal(code, diagnostic.Code));
+        AssertTheControlAndThePair(Module("u"), control);
+    }
+
+    /// <summary>Under a reader's pin, a refused construction nested in a field keeps the slot that
+    /// the enclosing construction's own evidence gives it, so its other fields are refused there,
+    /// as in the program with <c>B: o</c>.</summary>
+    [Fact]
+    public void ASiblingRefusalNestedAtAReadersPin_HidesNoOtherRefusal()
+    {
+        static string Module(string second) => Aliases + Constructions
+            + "shape P2<T, S> { A: T, B: T, C: List<S> }\n"
+            + "private pure H(q: P2<Quad<OrderId, RoomId>, Integer>): Integer { return 1; }\n"
+            + $"private pure F({Parameters}): Integer {{ let q = P2 {{ A: Quad {{ A: o, B: o, C: r, D: r }}, "
+            + $"B: Quad {{ A: o, B: {second}, C: f, D: f }}, C: [] }}; return H(q); }}\n";
+        var control = Analyze(Module("o"));
+        Assert.Equal(2, control.Count);
+        Assert.All(control, diagnostic => Assert.Equal(DiagnosticCodes.DeclaredTypeMismatch, diagnostic.Code));
+        AssertTheControlAndThePair(Module("u"), control);
+    }
+
+    /// <summary>A list or a branch under a reader's pin gives the slot its other result gives, so
+    /// the refused construction's other fields are refused there, as in the program with
+    /// <c>B: o</c>.</summary>
+    [Theory]
+    [InlineData("List<Quad<OrderId, RoomId>>", "[Quad {{ A: o, B: o, C: r, D: r }}, Quad {{ A: o, B: {0}, C: f, D: f }}]")]
+    [InlineData("Quad<OrderId, RoomId>", "if (o == o) {{ Quad {{ A: o, B: o, C: r, D: r }} }} else {{ Quad {{ A: o, B: {0}, C: f, D: f }} }}")]
+    public void ASiblingRefusalInAMergeAtAReadersPin_HidesNoOtherRefusal(string read, string value)
+    {
+        string Module(string second) => Aliases + Constructions
+            + $"private pure H(q: {read}): Integer {{ return 1; }}\n"
+            + $"private pure F({Parameters}): Integer {{ let q = {string.Format(value, second)}; return H(q); }}\n";
+        var control = Analyze(Module("o"));
+        Assert.Equal(2, control.Count);
+        Assert.All(control, diagnostic => Assert.Equal(DiagnosticCodes.DeclaredTypeMismatch, diagnostic.Code));
+        AssertTheControlAndThePair(Module("u"), control);
+    }
+
+    /// <summary>A refusal at a slot that a peer gives names that slot, and a field has one refusal:
+    /// the pair adds its TRULIC2093 to the program with <c>B: o</c>, whose one TRULIC2115 names the
+    /// peer's <c>RoomId</c>, whether the peer comes before or after the refused construction, and
+    /// where the refused construction's own fields agree on another instance.</summary>
+    [Theory]
+    [InlineData("P2<Quad<OrderId, RoomId>, Integer>",
+        "P2 {{ A: Quad {{ A: o, B: o, C: r, D: r }}, B: Quad {{ A: o, B: {0}, C: 1, D: \"s\" }}, C: [] }}")]
+    [InlineData("P2<Quad<OrderId, RoomId>, Integer>",
+        "P2 {{ A: Quad {{ A: o, B: {0}, C: 1, D: \"s\" }}, B: Quad {{ A: o, B: o, C: r, D: r }}, C: [] }}")]
+    [InlineData("Map<String, Quad<OrderId, RoomId>>",
+        "Map {{ \"a\": Quad {{ A: o, B: o, C: r, D: r }}, \"b\": Quad {{ A: o, B: {0}, C: 1, D: \"s\" }} }}")]
+    [InlineData("P2<Quad<OrderId, RoomId>, Integer>",
+        "P2 {{ A: Quad {{ A: o, B: o, C: r, D: r }}, B: Quad {{ A: o, B: {0}, C: \"x\", D: r }}, C: [] }}")]
+    public void ASiblingRefusalAtAPeersSlot_NamesThatSlotOnce(string read, string value)
+    {
+        string Module(string second) => Aliases + Constructions
+            + "shape P2<T, S> { A: T, B: T, C: List<S> }\n"
+            + $"private pure H(q: {read}): Integer {{ return 1; }}\n"
+            + $"private pure F({Parameters}): Integer {{ let q = {string.Format(value, second)}; return H(q); }}\n";
+        var control = Analyze(Module("o"));
+        var scalar = Assert.Single(control);
+        Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, scalar.Code);
+        Assert.Contains("`RoomId`", scalar.Message, StringComparison.Ordinal);
+        AssertTheControlAndThePair(Module("u"), control);
+    }
+
+    /// <summary>The program with <c>B: u</c> gives the diagnostics of its control, the program
+    /// with <c>B: o</c>, and the pair's TRULIC2093 at <c>u</c>.</summary>
+    private static void AssertTheControlAndThePair(string source, IReadOnlyList<Diagnostic> control) =>
+        Assert.Equal(
+            OrderedByPlace([At(source, "B: u", 3, DiagnosticCodes.DistinctAliasMixing, Sibling("OrderId", "UserId")), .. control]),
+            OrderedByPlace(Analyze(source)));
+
     /// <summary>A slot refusal under the argument blocks it, so the evidence pair adds nothing and
     /// the refusal keeps its code.</summary>
     [Theory]
