@@ -77,6 +77,43 @@ public class GenericEvidenceSetTests
         Assert.Equal([AtMarker(marked, DiagnosticCodes.DistinctAliasMixing, Sibling(first, second))], Analyze(marked));
     }
 
+    // A repeat of a sibling type is evidence too: each argument whose type is a sibling of an
+    // earlier, different evidence type reports TRULIC2093, also when an earlier argument has
+    // its type, in every order.
+
+    public static IEnumerable<object[]> RepeatedSiblingOrders() =>
+        from order in new[] { "ouu", "uou", "uuo", "uoo", "ouo", "oou" }
+        from form in new[] { "row", "triple" }
+        select new object[] { order, form };
+
+    [Theory]
+    [MemberData(nameof(RepeatedSiblingOrders))]
+    public void ARepeatOfASiblingType_ReportsAtEachLaterArgument(string order, string form)
+    {
+        string Spelled(char item) => (item, form) switch
+        {
+            ('o', "row") => "O()",
+            (_, "row") => "U()",
+            ('o', _) => "o",
+            _ => "u",
+        };
+        string Module(int marked)
+        {
+            var arguments = order.Select((item, index) => (index == marked ? "@@" : "") + Spelled(item)).ToArray();
+            return form == "row"
+                ? Aliases + Values + Box("x: T, y: T, z: T", $"Fill(Empty, {string.Join(", ", arguments)}) == Box.Full({Spelled(order[0])})")
+                : Aliases + Constructions
+                    + $"private pure F({Parameters}): Integer {{ let x = Triple {{ A: {arguments[0]}, B: {arguments[1]}, C: {arguments[2]} }}; return 1; }}\n";
+        }
+        var first = order[0] == 'o' ? "OrderId" : "UserId";
+        var second = first == "OrderId" ? "UserId" : "OrderId";
+        // An argument reports when an earlier argument has the other type.
+        var expected = Enumerable.Range(0, order.Length)
+            .Where(index => order[..index].Any(earlier => earlier != order[index]))
+            .Select(index => AtMarker(Module(index), DiagnosticCodes.DistinctAliasMixing, Sibling(first, second)));
+        Assert.Equal(OrderedByPlace(expected), OrderedByPlace(Analyze(Module(-1))));
+    }
+
     // Each independent conflict reports.
 
     public static IEnumerable<object[]> QuadOrders() =>

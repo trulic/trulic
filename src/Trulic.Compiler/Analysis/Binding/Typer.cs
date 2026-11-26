@@ -3440,10 +3440,12 @@ internal sealed partial class Typer
             Dictionary<string, List<BoundType>> bindings, AstNode at)
         {
             var agrees = true;
-            ModuleAnalysis.BindTypeParameters(pattern, actual, module, declaration, bindings, (earlier, other) =>
+            // The pairs found between two evidence types of these bindings: an
+            // argument that repeats one of the types is refused for the same
+            // pairs, with no comparison of its own (#1473).
+            var found = _evidencePairs.GetOrCreateValue(bindings);
+            void Refuse(BoundType earlier, BoundType other, IReadOnlyList<ConversionLattice.SiblingPair> pairs)
             {
-                var pairs = ConversionLattice.AllSiblings(earlier, other, _analysis);
-                if (pairs.Count == 0) return false;
                 WithdrawSlotRefusals(at, pairs);
                 foreach (var pair in pairs)
                     SiblingHole(at, SiblingJoinMessage(pair));
@@ -3452,10 +3454,30 @@ internal sealed partial class Typer
                 if (agrees)
                     _typed.RecordJoin(at, new BranchJoin(false, null, false, [(at, earlier), (at, other)]) { RefusedSiblings = true }, null);
                 agrees = false;
+            }
+            ModuleAnalysis.BindTypeParameters(pattern, actual, module, declaration, bindings, (earlier, other) =>
+            {
+                var pairs = ConversionLattice.AllSiblings(earlier, other, _analysis);
+                if (pairs.Count == 0) return false;
+                found.Add((earlier, other, pairs));
+                Refuse(earlier, other, pairs);
                 return true;
+            }, (evidence, repeat) =>
+            {
+                foreach (var (first, second, pairs) in found)
+                {
+                    var earlier = ModuleAnalysis.SameType(first, repeat) ? second
+                        : ModuleAnalysis.SameType(second, repeat) ? first : null;
+                    if (earlier is null || !evidence.Any(type => ModuleAnalysis.SameType(type, earlier))) continue;
+                    Refuse(earlier, repeat, pairs);
+                    return;
+                }
             });
             return agrees;
         }
+
+        private readonly ConditionalWeakTable<Dictionary<string, List<BoundType>>,
+            List<(BoundType First, BoundType Second, IReadOnlyList<ConversionLattice.SiblingPair> Pairs)>> _evidencePairs = new();
 
         /// <summary>Takes back the slot refusal at <paramref name="at"/> when it
         /// refuses one of <paramref name="pairs"/>, in either order: the

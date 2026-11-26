@@ -2053,11 +2053,13 @@ internal sealed class ModuleAnalysis
     /// <c>T</c> to <c>Integer</c>. The first binding instantiates the parameter.
     /// Each parameter keeps its distinct bindings in order, and a binding of a
     /// new type is given to <paramref name="repeated"/> with each earlier one
-    /// until it returns true, so equal evidence is never compared (#1473).
+    /// until it returns true, so equal evidence is never compared (#1473). A
+    /// binding of a type the parameter already has is given to
+    /// <paramref name="again"/> with the parameter's bindings instead.
     /// </summary>
     internal static void BindTypeParameters(
         BoundType pattern, BoundType actual, string module, string declaration, Dictionary<string, List<BoundType>> bindings,
-        Func<BoundType, BoundType, bool>? repeated = null)
+        Func<BoundType, BoundType, bool>? repeated = null, Action<IReadOnlyList<BoundType>, BoundType>? again = null)
     {
         if (pattern.Identity is BoundTypeIdentity.TypeParameter parameter
             && string.Equals(parameter.ModuleName, module, StringComparison.Ordinal)
@@ -2066,7 +2068,10 @@ internal sealed class ModuleAnalysis
             if (!bindings.TryGetValue(parameter.Name, out var evidence))
                 bindings[parameter.Name] = evidence = [];
             if (evidence.Any(earlier => SameType(earlier, actual)))
+            {
+                again?.Invoke(evidence, actual);
                 return;
+            }
             foreach (var earlier in evidence)
                 if (repeated?.Invoke(earlier, actual) == true)
                     break;
@@ -2078,7 +2083,7 @@ internal sealed class ModuleAnalysis
             || pattern.Identity != actual.Identity)
             return;
         for (var i = 0; i < pattern.TypeArguments.Count; i++)
-            BindTypeParameters(pattern.TypeArguments[i], actual.TypeArguments[i], module, declaration, bindings, repeated);
+            BindTypeParameters(pattern.TypeArguments[i], actual.TypeArguments[i], module, declaration, bindings, repeated, again);
     }
 
     public BoundTypeDeclaration? DeclarationOf(BoundType type)
