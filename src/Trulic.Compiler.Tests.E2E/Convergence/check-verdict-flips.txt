@@ -351,3 +351,7 @@
 + probe:1374-reject-in-a-function-with-no-rejects-clause	Error TRULIC3004 13:12 # a bare `reject` in a function with no `rejects` clause names a member no channel carries (§4.2) (#1374)
 + probe:1374-a-qualified-message-reject-in-a-function-with-no-rejects-clause	Info TRULIC6001 15:3 # a new probe: a clause-free `reject Code.Worse("x");` builds and throws `Worse`, with only the precondition suggestion (#1374)
 + probe:1374-a-pattern-whose-middle-segment-names-nothing	Error TRULIC2157 16:5 # a pattern whose middle segment names nothing (`Color.Nope.Red`) is refused as the value is (plan item CE, CaseOwnerPathGridTests); the probe flips from invariant-violation CS0426
++ probe:1455-result-success-equality	Error TRULIC2116 2:102 # two `Result` operands whose success payloads have no equality are refused by the equality rule; the check passed and the host stopped at CS1503 (#1455)
++ probe:1455-result-error-equality	Error TRULIC2116 2:102 # two `Result` operands whose error payloads have no equality are refused by the equality rule; the check passed and the host stopped at CS1503 (#1455)
++ probe:1440-container-kind-equality	Error TRULIC2116 4:10 # a new probe: two values of different container kinds (`List` beside `Option`) have no equality; the same program passed the check and stopped in the host at CS0411 (#1440)
++ probe:1465-raw-container-join	Error TRULIC2115 6:38 # a stored `List<String>` on the expected side of a `List<Integer>` row is refused as a return of it is; the check passed and the host stopped at CS0029 (#1465)

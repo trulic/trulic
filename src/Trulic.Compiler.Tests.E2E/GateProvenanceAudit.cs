@@ -1276,6 +1276,18 @@ internal static class GateProvenanceAudit
                 StatedUnowned, "EveryAxis_IsCrossedInFull",
                 "The holder, branch and depth axes are hand-kept, as the class states. "
                 + "The product is crossed in full; a result holder added to ResultFlow needs a cell by hand"),
+            ["ContainerKindEqualityGridTests"] = new(
+                StatedUnowned, "EveryAxis_IsCrossedInFull",
+                "the kind, operator, alias and nesting axes, and the constant builder and nesting "
+                + "axes, are hand-kept, as the class states; EveryAxis_IsCrossedInFull and "
+                + "EveryConstantAxis_IsCrossedInFull pin each size, so a container kind the language "
+                + "adds is not crossed until an axis names it"),
+            ["ContainerRowExpectationTests"] = new(
+                NoClaim, "",
+                "named cells for #1465 and the Result payload rule: each branch and builder form on "
+                + "a row's expected side asserted against a return of it, the alias control, and a "
+                + "Result payload at a slot and as a row expectation. The branch and builder product "
+                + "is crossed in DeclaredSlotEqualityJoinGridTests, not here"),
             ["DeclaredTypeSlotE2ETests"] = new(
                 NoClaim, "",
                 "named cells for #1198, #1200, #1205 and #1206: a value of another declaration at a "
