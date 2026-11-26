@@ -53,13 +53,9 @@ internal static partial class ConversionLattice
             || analysis.ResolveBaseType(slot)?.Base is not { } right
             || left.Identity != right.Identity || left.TypeArguments.Count != right.TypeArguments.Count)
             return null;
-        SiblingPair? first = null;
         for (var i = 0; i < left.TypeArguments.Count; i++)
-            if (Siblings(left.TypeArguments[i], right.TypeArguments[i], analysis, seen, all) is { } pair)
-            {
-                if (all is null) return pair;
-                first ??= pair;
-            }
-        return first;
+            if (Siblings(left.TypeArguments[i], right.TypeArguments[i], analysis, seen, all) is { } pair && all is null)
+                return pair;
+        return null;
     }
 }

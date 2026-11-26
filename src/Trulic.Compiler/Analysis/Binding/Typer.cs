@@ -1746,7 +1746,7 @@ internal sealed partial class Typer
                 return;
             }
             var held = _holes.FindIndex(hole => ReferenceEquals(hole.Node, node));
-            if (held < 0 || _holes[held].Code != DiagnosticCodes.DistinctAliasMixing || _holes[held].Message == message)
+            if (_holes[held].Code != DiagnosticCodes.DistinctAliasMixing || _holes[held].Message == message)
                 return;
             if (!_moreSiblingRefusals.TryGetValue(node, out var more))
                 _moreSiblingRefusals[node] = more = [];
@@ -3439,7 +3439,7 @@ internal sealed partial class Typer
         private bool BindEvidence(BoundType pattern, BoundType actual, string module, string declaration,
             Dictionary<string, List<BoundType>> bindings, AstNode at)
         {
-            var refused = false;
+            var agrees = true;
             ModuleAnalysis.BindTypeParameters(pattern, actual, module, declaration, bindings, (earlier, other) =>
             {
                 var pairs = ConversionLattice.AllSiblings(earlier, other, _analysis);
@@ -3449,12 +3449,12 @@ internal sealed partial class Typer
                     SiblingHole(at, SiblingJoinMessage(pair));
                 if (_holes.Exists(hole => ReferenceEquals(hole.Node, at) && hole.Code == DiagnosticCodes.DistinctAliasMixing))
                     _evidenceRefusals.Add(at);
-                if (!refused)
+                if (agrees)
                     _typed.RecordJoin(at, new BranchJoin(false, null, false, [(at, earlier), (at, other)]) { RefusedSiblings = true }, null);
-                refused = true;
+                agrees = false;
                 return true;
             });
-            return !refused;
+            return agrees;
         }
 
         /// <summary>Takes back the slot refusal at <paramref name="at"/> when it
