@@ -2143,7 +2143,7 @@ public class DocumentationMarkdownEmitterTests
     {
         // Absent from the map means the module declares no claim. Mapped to
         // NoResult means it declares one and verification never answered — an
-        // emit failure, say. Rendering the second as `_no claims_` states
+        // emit failure, say. Rendering the second as `_[no claims]_` states
         // something false about the source, which is #407 one altitude up.
         var md = DocRender.Index(
             ParseModules(IndexAlpha, IndexMid), false, false,
