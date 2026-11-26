@@ -98,6 +98,8 @@
 1358-an-expectation-that-names-no-field
 1360-a-claim-over-option-value
 1360-a-guarded-option-reads-its-payload
+1364-a-lowercase-arm-over-a-union
+1367-a-variant-pattern-that-leaves-a-field-out
 1374-a-handling-arm-names-a-success-case
 1374-a-pattern-whose-middle-segment-names-nothing
 1374-a-qualified-message-reject-in-a-function-with-no-rejects-clause
@@ -145,6 +147,8 @@
 1436-sibling-alias-in-concrete-row
 1437-sibling-container-diagnostic
 1440-container-kind-equality
+1441-a-module-path-read-of-a-private-example
+1441-a-qualified-read-of-a-private-example
 1452-alias-constructor
 1452-body-call
 1452-body-record
@@ -161,6 +165,8 @@
 1454-result-success-landing
 1455-result-error-equality
 1455-result-success-equality
+1458-a-hiding-qualifier-names-no-check-owner
+1458-a-hiding-qualifier-names-no-clause-owner
 1464-base-alias-list-join
 1465-raw-container-join
 1496-body-scalar-value-type

@@ -167,7 +167,9 @@ public static class VariantConstructionAnalyzer
                     if (!assigned.Contains(f.Name))
                         yield return new Diagnostic(
                             DiagnosticCodes.InvalidVariantConstructionField,
-                            $"Variant '{vr.Owner}.{vr.Variant.Name}' construction is missing field '{f.Name}'.",
+                            builds
+                                ? $"Variant '{vr.Owner}.{vr.Variant.Name}' construction is missing field '{f.Name}'."
+                                : $"Pattern '{vr.Owner}.{vr.Variant.Name}' does not name field '{f.Name}'. Write `{f.Name}: _` to ignore it.",
                             DiagnosticSeverity.Error,
                             ctor.Location);
             }

@@ -64,7 +64,98 @@ internal static class MatrixCells
         .. QualifiedNameHeads(),
         .. HostInstants(),
         .. CapabilityScopes(),
+        .. BindersThatSpellACase(),
     ];
+
+    // ---------------------------------------------------------------------
+    // Family 15: A BINDER THAT SPELLS A CASE (#1364) — hosting scope × the
+    // spelling at the top of an arm. A lowercase name that spells a case of
+    // its position binds every value and is legal with TRULIC2190; the case
+    // itself and a name that spells no case are clean. The positions below
+    // the top and the owners of cases are crossed in BinderSpellsCaseTests.
+    // ---------------------------------------------------------------------
+    private static IEnumerable<MatrixCell> BindersThatSpellACase()
+    {
+        var spellings = new (string Spelling, string Function, string Lambda, string Fact, string? Warning)[]
+        {
+            ("spells-the-case", "draft => 1", "draft => x", "draft => Drafts + 1", "TRULIC2190"),
+            ("the-case", "Draft => 1\n    Active(k) => k", "Draft => x\n    _ => 0", "Draft => Drafts + 1\n              Live => Drafts", null),
+            ("another-name", "other => 1", "other => x", "other => Drafts", null),
+        };
+        foreach (var (spelling, function, lambda, fact, warning) in spellings)
+        {
+            yield return new MatrixCell($"binder-case/function-body/{spelling}", $$"""
+                module Matrix.Cell
+
+                union Status {
+                  Draft
+                  Active(Level: Integer)
+                }
+
+                pure F(s: Status): Integer
+                  verify "smoke" {
+                    (Status.Draft) == 1
+                  }
+                {
+                  return match s {
+                    {{function}}
+                  };
+                }
+                """, expectLegal: true, requiredWarningCode: warning);
+
+            yield return new MatrixCell($"binder-case/lambda-body/{spelling}", $$"""
+                module Matrix.Cell
+
+                union Status {
+                  Draft
+                  Active(Level: Integer)
+                }
+
+                pure F(s: Status, items: List<Integer>): List<Integer>
+                  verify "maps" {
+                    (Status.Draft, [1]) == [1]
+                  }
+                {
+                  return items.map(x => match s {
+                    {{lambda}}
+                  });
+                }
+                """, expectLegal: true, requiredWarningCode: warning);
+
+            yield return new MatrixCell($"binder-case/fact-with-value/{spelling}", $$"""
+                module Matrix.Cell
+
+                union DocState {
+                  Draft
+                  Live
+                }
+
+                union DocEvent {
+                  Changed(S: DocState)
+                }
+
+                shape Tally {
+                  Drafts: Integer
+
+                  transitions {
+                    init { Drafts: 0 }
+
+                    DocEvent {
+                      Changed evt: _ => with {
+                        Drafts: match evt.S {
+                          {{fact}}
+                        }
+                      }
+                    }
+
+                    verify "counts drafts" {
+                      [ DocEvent.Changed { S: DocState.Draft } ] is { Drafts: 1 }
+                    }
+                  }
+                }
+                """, expectLegal: true, requiredWarningCode: warning);
+        }
+    }
 
     // ---------------------------------------------------------------------
     // Family 10: CAPABILITY SCOPE AT A CALL (#655 last paragraph, #657) — "a

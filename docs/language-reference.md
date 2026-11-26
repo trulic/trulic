@@ -76,7 +76,9 @@ A pure, contract-driven specification language designed for narrative readabilit
 
 Write `private` before `type`, `trait`, `union`, `enum`, `error`, `shape`,
 `entity`, `pure` or `contextual`. Imports cannot expose a private declaration,
-including qualified and member spellings (`TRULIC2176`). An imported module's
+including qualified and member spellings (`TRULIC2176`), and the example of a
+private type read through a qualifier or the module path
+(`L.Item.One.Part`, `Audit.Lib.Item.One`). An imported module's
 private type or function takes no name from a public declaration of another
 imported module, or from an intrinsic member: the name means that function,
 alias conversion, case or member. A public declaration
@@ -185,7 +187,11 @@ A rejection owner is the one exception. In a function's `rejects` clause, a
 `check … rejects`, a `reject`, an `otherwise rejects`, a fact's check and a
 `rejects` row, an owner's qualifier reaches only the names its import brings
 in (§4.2, §6.1.3): under `import Hf.Lib as L { Make }`, `rejects L.MathError.Bad`
-is `TRULIC2001` at the head. An arm of the handling form still follows the rule above, so
+is `TRULIC2001` at the head. Another import of the module that brings the
+owner in does not change this: beside `import Hf.Lib as A { MathError }`,
+`rejects L.MathError.Bad` is still `TRULIC2001`, in either import order and in a
+fact's check too; write `A.MathError.Bad` or `MathError.Bad`
+(`SelectiveRejectionReferenceTests`). An arm of the handling form still follows the rule above, so
 `L.MathError.Bad(why)` matches under the same import (§4.2, "The handling
 form"). A decision on whether the two should follow one rule is prepared.
 
@@ -353,6 +359,37 @@ The `import` statement has several forms:
 - `import Module.Path as Alias` — imports all exported types with an explicit alias.
 - `import Module.Path { Type1, Type2 }` — selectively imports specific types; the others stay reachable through a qualifier (see "Qualified names").
 - `import Module.Path as Alias { Type1, Type2 }` — selective import with an explicit alias.
+
+Two imports of one module may name the same declaration. Each adds its own
+qualifiers, and the bare name means that one declaration, so
+`import P.Lib as L { E }` beside `import P.Lib as A { E }` binds `E`, `L.E`
+and `A.E` to `P.Lib`'s `E` with no conflict (`CrossModuleNamePinTests`).
+
+A name that the module neither declares nor imports, and that another module of
+the system declares, is refused with its usual code: `TRULIC2001` for a type and
+`TRULIC2002` for a function or a qualified name (`Color.Red`). The message names
+the module that declares it, at each place the name is written, and ends with
+the import that brings it in, `import R.C { Line }`. When the module already
+imports `R.C` with a list, the message says to add `Line` to that list instead.
+`trulic compile fix` and the editor's quick fix write that import. When several
+modules declare the name, the message lists them and no import is offered,
+because the choice is the author's. A private declaration is no other module's
+to offer, and a module that this module imports with no list already brings
+every public name. A module that imports this one is named, but the message
+says that an import would be a cycle (`TRULIC2081`) and offers none. The fix
+never writes a cycle: when two modules each lack a name of the other, it adds
+one import, and the other module keeps the cycle message. Only a name that no module
+declares gets the edit-distance suggestion (`did you mean 'List'?`). A case of
+the missing union in a `match` arm whose subject's type is unknown is refused
+the same way, unless its head names something else here (an import's alias, a
+function). Over a known subject the arm resolves through the subject's union
+(§3.5.1), and an import would not fix an arm that does not. A member read, a
+construction or a row input that follows only from the missing name reports
+nothing of its own: a read through a call of an unimported function, or
+through a field this module writes with an unimported type, included. A
+misspelt member of a value whose type holds the name only as an argument
+(`xs.Lenght` over `List<Line>`) is still reported
+(`UnimportedNameTests`, `MissingImportQuickFixTests`).
 
 Practical import usage in this repository:
 
@@ -2673,7 +2710,12 @@ How a variant is constructed follows from its payload **arity**:
   `match` names each field, closing the mirror-image swap bug. Each field's
   pattern is read by case, as every pattern is (§4.7.6,
   [ADR-0040](adr/0040-one-pattern-grammar-read-by-case.md)): `{ Count: c }`
-  binds, and `{ State: Draft }` matches the case `Draft`.
+  binds, and `{ State: Draft }` matches the case `Draft`. A field the pattern
+  does not read is written `Field: _`. A by-name pattern that leaves a field
+  out is `TRULIC2070`, and its message names the pattern and that spelling:
+  `` Pattern 'Shape.Rect' does not name field 'H'. Write `H: _` to ignore it. ``
+  A pattern over a shape, an entity or a type case reads only the fields it
+  names.
 
 **A bare variant takes its union from the slot it fills.** A variant written
 without its union (`Pending`, `InvalidZipCode("…")`,
@@ -2746,7 +2788,10 @@ that omits one is `TRULIC2070`, because the emitted code fills the payload by
 declared field order and a gap would misalign it. An EXPECTATION builds nothing.
 It states which fields must match, so it names the ones it compares and says
 nothing about the rest — the rule a `rejects` payload (§6.1.3) and an `emits`
-event (§7.5) both follow. What being partial does NOT license, on either
+event (§7.5) both follow. A PATTERN over a variant builds nothing either, but it is
+not partial: it names each field, and writes `Field: _` for a field it does not
+read (`TRULIC2070` names the pattern and that spelling), so adding a field to the
+variant flags every by-name pattern over it. What being partial does NOT license, on either
 surface: a field the variant does not declare and a path through a field
 (`Info.Code: 7`) are `TRULIC2070`, in the same words, and a field named twice
 is `TRULIC2036`, as in every list of field names (§5.6), because the run pairs
@@ -5941,7 +5986,9 @@ four kinds:
   that does not name the union: `L.MathError.Bad(why)` under
   `import Hf.Lib as L { Risky }`.
 - A **binding**: a lowercase name (`previous =>`). It binds the success value,
-  as a lowercase name at the top of any arm binds its subject (§4.7.6).
+  as a lowercase name at the top of any arm binds its subject (§4.7.6). A name
+  that spells a kind when case is ignored, `empty =>` beside the kind `Empty`,
+  is `TRULIC2190` at the name (§4.7.6).
 - A **case**, **literal** or **comparison** of the success value
   (`Some(x) =>` over an `Option`, `0 =>`, `> 3 =>`), which tests the success
   value as it would over a subject of the success type. A case takes the
@@ -6542,7 +6589,7 @@ refused at parse with `TRULIC1001`. A negative number in an expression remains
 unary negation, including `-(-1)`. A comparison-pattern operand is an expression
 operand, so `> -1` remains a parse error and `> (-1)` is its spelling.
 
-- A **lowercase name** binds. At the top of an arm or a `table` cell it binds the whole subject and matches every value, so `n => n + 1` is the arm that closes a match; in a payload position, as in `Circle(r)`, `Some(v)` or `Hold { V: v }`, it binds the value there, at any depth.
+- A **lowercase name** binds. At the top of an arm or a `table` cell it binds the whole subject and matches every value, so `n => n + 1` is the arm that closes a match; in a payload position, as in `Circle(r)`, `Some(v)` or `Hold { V: v }`, it binds the value there, at any depth. A name that spells a case of its position when case is ignored, `draft =>` over a `Status` that declares `Draft`, is **`TRULIC2190`** (warning) at the name: it binds every value, so the arm does not test the case. The rule reads every position above, over a union, an enum, an error and an `Option`, and at the top of an arm of the handling form also the kinds of the callee's error union (§4.2). A name written after a case (`Draft draft`) binds what the case matched and is not read.
 - A **PascalCase name** is always a case: a variant of the position's union or enum, or a type case (§3.5.3). A case may be followed by a lowercase name that binds the value it matches, and by its payload: `Ready r`, `Card c { Number: n }`. A type case binds a value of its type and destructures through that type's fields, and takes no positional payload (§3.5.3); a case with type arguments is written with them, as `List<Money> xs`.
 - A PascalCase name the position does not declare can never match and is refused at the pattern: one that another visible union declares is `TRULIC2098`, which names that union, and one nothing declares, a type's name, or `Some`/`None` over a subject that is no `Option`, is `TRULIC2100` (both errors, non-overridable). The message names the lowercase binder to write instead.
 
@@ -6562,7 +6609,7 @@ match o {                      // o: Option<Status>
 }
 ```
 
-Over a call that can reject and does not emit, a lowercase name at the top of an arm binds the success value (the handling form, §4.2). A case there names a kind of the callee's error union, unqualified or qualified by the union's name, or a case of the success value. A PascalCase name that is neither, such as the success type's own name, is refused at the pattern.
+Over a call that can reject and does not emit, a lowercase name at the top of an arm binds the success value (the handling form, §4.2). A case there names a kind of the callee's error union, unqualified or qualified by the union's name, or a case of the success value. A PascalCase name that is neither, such as the success type's own name, is refused at the pattern. A lowercase name that spells a kind, ignoring case (`empty =>` over a callee that rejects `Fault.Empty`), still binds the success value, and `TRULIC2190` warns that it names the kind; the kind comes before a case of the success value of the same spelling.
 
 **Field patterns over a built-in scalar.** A field pattern over a built-in scalar, `Scalar { Member: pattern }`, reads the scalar's members that take no argument and say something about it: the time components and calendar members of §3.1 (`Date { Year: y }`, `Time { Hour: 12 }`, `Date { DaysInMonth: 31 }`), the `Length` of a `String` or a `Bytes` (`String { Length: 0 }`), and `Text`, which every value carries (`Integer { Text: "5" }`) (#1249). `TRULIC2123` names the members a pattern over a given scalar reads. Each field reads its member exactly as `s.Member` does in an expression, with the same type and the same meaning, and its sub-pattern is checked against that type (§3.15.12). The head may spell the position's declared type or any type in that type's base chain. For `type Name: String` and `type Name2: Name`, a `Name2` position accepts `Name2`, `Name`, and `String` heads. It refuses a sibling alias and an alias narrower than the position with `TRULIC2147`, consistent with nominal isolation (§3.3.1). A pattern with no head, `{ Length: n }`, is typed as its position, so it reads the same members and closes a `match` as the base-spelled head does.
 
@@ -6707,7 +6754,7 @@ match n {
 | `Rect { Width: > 0, Height: h }` — a field carries a comparison | no |
 | `Rect { Width: w, Height: h } when w > 0` — any guard | no |
 
-A named-record pattern must assign **every** field the variant declares; `Rect { Width: w }` and `Rect { }` are refused with `TRULIC2070` before coverage is asked. So "every field binds" above is a rule about what each named field carries, never about how many are named.
+A named-record pattern must assign **every** field the variant declares; `Rect { Width: w }` and `Rect { }` are refused with `TRULIC2070` before coverage is asked (§3.5.1), and `Rect { Width: w, Height: _ }` is the spelling that reads one field. So "every field binds" above is a rule about what each named field carries, never about how many are named.
 
 **What a SET of arms covers.** The compiler derives a pattern matrix from the declared subject type through aliases. Boolean, recursive `Option`, union variants and their payload products are finite constructors. Integer and Decimal patterns form intervals over their host ranges, and Rational patterns over the unbounded Rational line, where any two distinct values have a value between them. `MatchCoverageAgreementGridTests` runs each form. String and other open scalars close only through a binding or `_`. Guarded arms never contribute. Each arm shape below writes one variant's payload, and each row says whether the SET covers it:
 
