@@ -192,6 +192,14 @@ public sealed partial class TypeChecker
         {
             _diagnostics.Add(SymbolTable.PrivateReference(hidden, typeRef.Location));
         }
+        else if (resolved is null && !_typeParamsInScope.Contains(typeRef.Name)
+            && _checkedModule is { } module
+            && ImportSuggestions.Undefined(
+                DiagnosticCodes.UndefinedType, $"Type '{typeRef.Name}'", typeRef.Name, ImportSuggestions.NameKind.Type,
+                module, _allModules ?? [module], typeRef.Location) is { } unimported)
+        {
+            _diagnostics.Add(unimported);
+        }
         else if (resolved is null && !_typeParamsInScope.Contains(typeRef.Name))
         {
             // #391: offer a Damerau-Levenshtein "did you mean?" over every
@@ -319,7 +327,8 @@ public sealed partial class TypeChecker
             return;
         if (resolved is null)
         {
-            if (NamesNothing(module, construct.Type.Name))
+            if (NamesNothing(module, construct.Type.Name)
+                || ImportSuggestions.IsUnimported(construct.Type.Name, module, _symbols, _allModules ?? [module]))
                 CheckTypeRef(construct.Type, includeErrorTypes: true);
             return;
         }

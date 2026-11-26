@@ -144,6 +144,8 @@
 1436-mapped-base-equality
 1436-sibling-alias-in-concrete-row
 1437-sibling-container-diagnostic
+1441-a-module-path-read-of-a-private-example
+1441-a-qualified-read-of-a-private-example
 1452-alias-constructor
 1452-body-call
 1452-body-record
@@ -160,6 +162,8 @@
 1454-result-success-landing
 1455-result-error-equality
 1455-result-success-equality
+1458-a-hiding-qualifier-names-no-check-owner
+1458-a-hiding-qualifier-names-no-clause-owner
 1464-base-alias-list-join
 1465-raw-container-join
 1496-body-scalar-value-type

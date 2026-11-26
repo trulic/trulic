@@ -107,6 +107,10 @@ public class VariantOwnershipRatchetTests
             // not match the signature.
 
             // Raw is right — author-facing validation and rendering (#613 table 1).
+            ["src/Trulic.Compiler/Analysis/ImportSuggestions.cs"] =
+                (2, "author-facing refusal (#1365): a written case-pattern head that spells a case of this "
+                    + "module or one it imports keeps its own refusal instead of naming another module; the "
+                    + "check resolves nothing and attaches no channel, so injected extern faults do not apply"),
             ["src/Trulic.Compiler/Analysis/BoundaryParserTypeAnalyzer.cs"] =
                 (1, "reads no error's variants: the one `.Variants` read is a union's inline cases, whose "
                     + "fields it checks, and `ErrorDecl` is only a kind test that words the TRULIC2052 message"),

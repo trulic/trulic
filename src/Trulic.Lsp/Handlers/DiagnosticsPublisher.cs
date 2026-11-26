@@ -35,7 +35,9 @@ public static class DiagnosticsPublisher
                 // The row a TRULIC3005 suggests, for the quick fix to read
                 // (review N7): the client sends a diagnostic's data back
                 // with the code-action request.
-                Data = d.SuggestedRow is { } row ? RowData(row) : null,
+                Data = d.SuggestedRow is { } row ? RowData(row)
+                    : d.MissingImport is { } import ? ImportData(import)
+                    : null,
             });
         }
 
@@ -58,6 +60,27 @@ public static class DiagnosticsPublisher
         if (row.Hash is { } hash)
             data[RowDataHash] = hash.ToString("x16", System.Globalization.CultureInfo.InvariantCulture);
         return data;
+    }
+
+    /// <summary>The key of the module a missing import names in a diagnostic's data.</summary>
+    public const string ImportDataModule = "importModule";
+
+    /// <summary>The key of the name a missing import brings in, in a diagnostic's data.</summary>
+    public const string ImportDataName = "importName";
+
+    private static Newtonsoft.Json.Linq.JObject ImportData(MissingImport import) =>
+        new() { [ImportDataModule] = import.Module, [ImportDataName] = import.Name };
+
+    /// <summary>The import an undefined name's data carries (#1365), or null
+    /// when it carries none.</summary>
+    public static MissingImport? MissingImportOf(LspDiagnostic diagnostic)
+    {
+        ArgumentNullException.ThrowIfNull(diagnostic);
+        return diagnostic.Data is Newtonsoft.Json.Linq.JObject data
+            && data[ImportDataModule]?.Type == Newtonsoft.Json.Linq.JTokenType.String
+            && data[ImportDataName]?.Type == Newtonsoft.Json.Linq.JTokenType.String
+                ? new MissingImport((string)data[ImportDataModule]!, (string)data[ImportDataName]!)
+                : null;
     }
 
     /// <summary>The function, the row and the hash it was named under that

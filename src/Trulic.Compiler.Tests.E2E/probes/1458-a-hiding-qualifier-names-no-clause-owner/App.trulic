@@ -1,0 +1,13 @@
+module P.App
+import P.Lib as A { E }
+import P.Lib as L { Other }
+
+pure F(n: Integer): Integer
+  rejects L.E.Low
+  check n > 0 rejects L.E.Low
+  verify "f" {
+    (1) == 1
+  }
+{
+  return n;
+}
