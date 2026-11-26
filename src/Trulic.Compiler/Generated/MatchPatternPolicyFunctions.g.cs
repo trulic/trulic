@@ -374,4 +374,78 @@ public static class MatchPatternPolicyFunctions
         }
     }
 
+    /// <summary>
+    /// Whether a lowercase name that binds spells a case of its position
+    /// (#1364). A pattern is read by the case of its first letter (ADR-0040),
+    /// so <c>draft</c> binds every value where <c>Draft</c> would match one case. The
+    /// two spellings differ only in case.
+    /// </summary>
+    public static bool SpellsCase(string binder, string caseName)
+    {
+        #line default
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.MatchPatternPolicy.SpellsCase", 0, new object?[] { binder, caseName }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            #line default
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "binder", binder);
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(1, "caseName", caseName);
+            #line default
+            __line = 300;
+            #line 300 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, global::Trulic.Runtime.TrulicString.EqualsIgnoringCase(binder, caseName));
+            #line default
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// The word a message uses for a case of each owner.
+    /// </summary>
+    public static string CaseNoun(this CaseOwner owner)
+    {
+        #line default
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun", 0, new object?[] { owner }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            #line default
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<CaseOwner>(0, "owner", owner);
+            #line default
+            __line = 312;
+            #line 312 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+            global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner @__trulic_match_subject6 = owner;
+            {
+                if (@__trulic_match_subject6 is CaseOwner.Variants.Variant)
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(29, 0) ? "variant" : default!));
+            }
+            {
+                if (@__trulic_match_subject6 is CaseOwner.Variants.Member)
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(29, 1) ? "member" : default!));
+            }
+            {
+                if (@__trulic_match_subject6 is CaseOwner.Variants.TypeCase)
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(29, 2) ? "case" : default!));
+            }
+            {
+                if (@__trulic_match_subject6 is CaseOwner.Variants.Kind)
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(29, 3) ? "kind" : default!));
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
+            #line default
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+    }
+
 }

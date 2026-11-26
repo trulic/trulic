@@ -351,3 +351,5 @@
 + probe:1374-reject-in-a-function-with-no-rejects-clause	Error TRULIC3004 13:12 # a bare `reject` in a function with no `rejects` clause names a member no channel carries (§4.2) (#1374)
 + probe:1374-a-qualified-message-reject-in-a-function-with-no-rejects-clause	Info TRULIC6001 15:3 # a new probe: a clause-free `reject Code.Worse("x");` builds and throws `Worse`, with only the precondition suggestion (#1374)
 + probe:1374-a-pattern-whose-middle-segment-names-nothing	Error TRULIC2157 16:5 # a pattern whose middle segment names nothing (`Color.Nope.Red`) is refused as the value is (plan item CE, CaseOwnerPathGridTests); the probe flips from invariant-violation CS0426
++ probe:1367-a-variant-pattern-that-leaves-a-field-out	Error TRULIC2070 15:5 # a new probe: a by-name variant pattern that leaves a field out names the pattern and the `H: _` spelling (#1367)
++ probe:1364-a-lowercase-arm-over-a-union	Warning TRULIC2190 14:5 # a new probe: a lowercase arm that spells a case of its subject warns (TRULIC2190) (#1364)

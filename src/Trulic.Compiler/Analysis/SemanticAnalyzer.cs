@@ -541,6 +541,10 @@ public sealed class SemanticAnalyzer
                 module.Name,
                 ForeignVariantPatternAnalyzer.Analyze(
                     module, table, rewrittenModules, analyses.For(module)));
+            // #1364: a lowercase name in a pattern that spells a case of its
+            // position binds every value; warn at the name.
+            AddModuleDiagnostics(
+                module.Name, BinderSpellsCaseAnalyzer.Analyze(module, analyses.For(module)));
             // #678: the same literal-typing rule (TRULIC2101) over decision-table
             // input cells. A cell lowers to a constant or relational pattern
             // exactly as a match arm does, so it needs the same check against the

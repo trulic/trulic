@@ -1622,6 +1622,18 @@ internal static class GateProvenanceAudit
                 + "their product less the two sub-cubes the class names, and the class says so "
                 + "beside the grid. Nothing enumerates the spellings of a success arm or the "
                 + "success types a handling form returns"),
+            ["BinderSpellsCaseTests"] = new(
+                StatedUnowned, "ANameThatSpellsACase_WarnsWithItsOwnersNoun_AndTheProgramRuns",
+                "the position and owner axes are hand-kept and the cells are their full cross; "
+                + "each axis says so beside its declaration. Nothing enumerates the positions a "
+                + "binder stands in or the owners whose cases a slot can take, so a new position "
+                + "or owner is not crossed until a value names it"),
+            ["VariantPatternFieldTests"] = new(
+                StatedUnowned, "APatternThatLeavesAFieldOut_NamesTheFieldAndTheUnderscoreSpelling",
+                "the position, head, site and construction-place axes are hand-kept, the "
+                + "position and head cells are their full cross, and each axis says so beside its "
+                + "declaration. Nothing enumerates the places a by-name variant pattern or "
+                + "construction stands, so a new place is not crossed until a value names it"),
             ["VariantsHolderGridTests"] = new(
                 StatedUnowned, "TheGrid_HasEveryCellLessTheEnumPayloadOnes",
                 "the owner, spelling and position axes are hand-kept and the cells are their "

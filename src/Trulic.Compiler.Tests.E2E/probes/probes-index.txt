@@ -98,6 +98,8 @@
 1358-an-expectation-that-names-no-field
 1360-a-claim-over-option-value
 1360-a-guarded-option-reads-its-payload
+1364-a-lowercase-arm-over-a-union
+1367-a-variant-pattern-that-leaves-a-field-out
 1374-a-handling-arm-names-a-success-case
 1374-a-pattern-whose-middle-segment-names-nothing
 1374-a-qualified-message-reject-in-a-function-with-no-rejects-clause

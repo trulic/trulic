@@ -287,6 +287,57 @@ TRULIC2101, for every built-in subject in each covered class.
 
 **Mutation:** 6 variants · 6 by rows
 
+<a id="/declarations/function/5370656c6c7343617365"></a>
+
+### `pure SpellsCase`(binder: `String`, caseName: `String`): `Boolean`
+
+Whether a lowercase name that binds spells a case of its position
+(#1364). A pattern is read by the case of its first letter (ADR-0040),
+so `draft` binds every value where `Draft` would match one case. The
+two spellings differ only in case.
+
+**Rule:** `binder.equalsIgnoringCase(caseName)`
+
+**Verified behaviors:**
+
+- **A binder spells a case when only the case of a letter differs** _[verified]_
+  - `(binder: "draft", caseName: "Draft")` == true
+  - `(binder: "inReview", caseName: "InReview")` == true
+  - `(binder: "inreview", caseName: "InReview")` == true
+  - `(binder: "drafts", caseName: "Draft")` == false
+  - `(binder: "in_review", caseName: "InReview")` == false
+
+**Evidence:** no decision · CC 1
+
+**Mutation:** 1 variants · 1 by rows
+
+<a id="/declarations/function/436173654e6f756e"></a>
+
+### `pure CaseNoun`(owner: [CaseOwner](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/union/436173654f776e6572)): `String`
+
+The word a message uses for a case of each owner.
+
+**Rule:** cases of `owner`
+
+| case | result | shown by |
+|---|---|---|
+| `Variant` | `"variant"` | ["One noun for each owner", row 1](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/CaseNoun/verify/1/row/1) |
+| `Member` | `"member"` | ["One noun for each owner", row 2](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/CaseNoun/verify/1/row/2) |
+| `TypeCase` | `"case"` | ["One noun for each owner", row 3](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/CaseNoun/verify/1/row/3) |
+| `Kind` | `"kind"` | ["One noun for each owner", row 4](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/CaseNoun/verify/1/row/4) |
+
+**Verified behaviors:**
+
+- **One noun for each owner** _[verified]_
+  - <a id="/functions/CaseNoun/verify/1/row/1"></a>`CaseOwner.Variant` == "variant"
+  - <a id="/functions/CaseNoun/verify/1/row/2"></a>`CaseOwner.Member` == "member"
+  - <a id="/functions/CaseNoun/verify/1/row/3"></a>`CaseOwner.TypeCase` == "case"
+  - <a id="/functions/CaseNoun/verify/1/row/4"></a>`CaseOwner.Kind` == "kind"
+
+**Evidence:** 4 outcomes · 4 by rows · CC 4
+
+**Mutation:** no variants
+
 ## Unions
 
 <a id="/declarations/union/5363616c6172436c617373"></a>
@@ -338,11 +389,24 @@ explicitly declined.
 - **`LiteralOnly`**
 - **`NoLiteral`**
 
+<a id="/declarations/union/436173654f776e6572"></a>
+
+### `CaseOwner`
+
+What owns a case that a pattern position can match: a variant of a
+union, a member of an enum, a type case of a union, or a kind of an
+error.
+
+- **`Variant`**
+- **`Member`**
+- **`TypeCase`**
+- **`Kind`**
+
 ## Module evidence
 
-**Evidence:** 41 outcomes · 41 by rows · CC 41
+**Evidence:** 45 outcomes · 45 by rows · CC 46
 
-**Mutation:** 42 variants · 42 by rows
+**Mutation:** 43 variants · 43 by rows
 
 ## Trust
 
