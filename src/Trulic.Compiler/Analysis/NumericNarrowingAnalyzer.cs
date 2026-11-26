@@ -2847,8 +2847,12 @@ public static class NumericNarrowingAnalyzer
     /// <summary>The first pair of governed built-in scalars of different
     /// bases inside two types of one container shape, layer by layer; null
     /// where none differ or a layer is no built-in container.</summary>
-    private static (string Value, string Slot)? DifferingScalars(BoundType value, BoundType slot, Context ctx)
+    private static (string Value, string Slot)? DifferingScalars(BoundType value, BoundType slot, Context ctx, int depth = 0)
     {
+        // One type holds no differing scalar, and a recursive alias
+        // (`type Pile: List<Result<Integer, Pile>>`) ends the walk.
+        if (ModuleAnalysis.SameType(value, slot) || depth > 16)
+            return null;
         if (ctx.Analysis!.ResolveBaseType(value)?.Base is not { Identity: BoundTypeIdentity.BuiltIn { Name: var valueName } } valueBase
             || ctx.Analysis.ResolveBaseType(slot)?.Base is not { Identity: BoundTypeIdentity.BuiltIn { Name: var slotName } } slotBase)
         {
@@ -2870,7 +2874,7 @@ public static class NumericNarrowingAnalyzer
             return null;
         }
         for (var i = 0; i < valueBase.TypeArguments.Count; i++)
-            if (DifferingScalars(valueBase.TypeArguments[i], slotBase.TypeArguments[i], ctx) is { } pair)
+            if (DifferingScalars(valueBase.TypeArguments[i], slotBase.TypeArguments[i], ctx, depth + 1) is { } pair)
                 return pair;
         return null;
     }
