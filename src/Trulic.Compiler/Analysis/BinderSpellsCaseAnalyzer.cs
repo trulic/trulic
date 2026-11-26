@@ -46,7 +46,7 @@ internal static class BinderSpellsCaseAnalyzer
     private static IEnumerable<Diagnostic> Pattern(
         AstNode top, RejectionHandling? handling, ModuleAnalysis analysis, VariantDomains.InjectionScope scope)
     {
-        foreach (var (binder, slot, isTop) in Binders(top, analysis.Typed, isTop: true))
+        foreach (var (binder, slot, isTop) in Binders(top, analysis.Typed.PatternSlotOf(top), analysis, isTop: true))
         {
             if (isTop && handling is not null && KindSpelled(binder.Name, handling) is { } kind)
             {
@@ -67,37 +67,24 @@ internal static class BinderSpellsCaseAnalyzer
     /// <summary>Each name the pattern binds with no case before it, and the
     /// slot it binds: the top of the arm (<c>draft =&gt;</c>) and a name at
     /// any depth (<c>Some(paid)</c>, <c>Order { State: draft }</c>). The name
-    /// after a case (<c>Draft draft</c>) is not read.</summary>
+    /// after a case (<c>Draft draft</c>) is not read. The positions below the
+    /// top are <see cref="PatternPositions"/>'s, so a name below a head of
+    /// another union (TRULIC2098) has no slot and is silent.</summary>
     private static IEnumerable<(IdentifierExpr Binder, BoundType? Slot, bool IsTop)> Binders(
-        AstNode pattern, TypedModule typed, bool isTop)
+        AstNode pattern, BoundType? slot, ModuleAnalysis analysis, bool isTop)
     {
         switch (pattern)
         {
             case BindingPattern binding when ExpressionTypes.TopBinder(binding) is { } name:
-                yield return (name, typed.PatternSlotOf(binding), isTop);
-                break;
-            case BindingPattern binding:
-                foreach (var nested in Binders(binding.Case, typed, isTop: false))
-                    yield return nested;
-                break;
+                yield return (name, slot, isTop);
+                yield break;
             case IdentifierExpr id when ExpressionTypes.IsBinder(id):
-                yield return (id, typed.PatternSlotOf(id), isTop);
-                break;
-            case SomeExpr some:
-                foreach (var nested in Binders(some.Value, typed, isTop: false))
-                    yield return nested;
-                break;
-            case CallExpr call:
-                foreach (var argument in call.Arguments)
-                    foreach (var nested in Binders(argument, typed, isTop: false))
-                        yield return nested;
-                break;
-            case ConstructExpr construct:
-                foreach (var assignment in construct.Assignments)
-                    foreach (var nested in Binders(assignment.Value, typed, isTop: false))
-                        yield return nested;
-                break;
+                yield return (id, slot, isTop);
+                yield break;
         }
+        foreach (var below in PatternPositions.Below(pattern, slot, null, analysis))
+            foreach (var nested in Binders(below.Node, below.Slot, analysis, isTop: false))
+                yield return nested;
     }
 
     /// <summary>Where two owners of the call declare the kind, a bare name
@@ -137,8 +124,11 @@ internal static class BinderSpellsCaseAnalyzer
             return null;
         foreach (var variant in domain.EffectiveVariants)
         {
+            // A type case with type arguments (`List<Money>`) is spelled by
+            // its type's name; the message names the whole case.
             var name = variant.Name;
-            if (!MatchPatternPolicyFunctions.SpellsCase(binder, name))
+            var spelled = UnionCases.TypeOf(variant) is { } type ? type.Name.Split('.')[^1] : name;
+            if (!MatchPatternPolicyFunctions.SpellsCase(binder, spelled))
                 continue;
             var owner = domain.IsEnum ? CaseOwner.Member
                 : domain.IsError ? CaseOwner.Kind

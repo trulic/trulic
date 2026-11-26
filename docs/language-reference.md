@@ -2743,7 +2743,7 @@ nothing about the rest — the rule a `rejects` payload (§6.1.3) and an `emits`
 event (§7.5) both follow. A PATTERN over a variant builds nothing either, but it is
 not partial: it names each field, and writes `Field: _` for a field it does not
 read (`TRULIC2070` names the pattern and that spelling), so adding a field to the
-variant flags every pattern over it. What being partial does NOT license, on either
+variant flags every by-name pattern over it. What being partial does NOT license, on either
 surface: a field the variant does not declare and a path through a field
 (`Info.Code: 7`) are `TRULIC2070`, in the same words, and a field named twice
 is `TRULIC2036`, as in every list of field names (§5.6), because the run pairs

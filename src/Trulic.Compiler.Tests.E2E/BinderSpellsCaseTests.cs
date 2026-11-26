@@ -500,6 +500,130 @@ public sealed class BinderSpellsCaseTests : IDisposable
         AssertRuns(source);
     }
 
+    /// <summary>A name below the head of another union's variant has no slot
+    /// (TRULIC2098 refuses the arm), so it is silent: the arm can never
+    /// match, and the rename it would ask for fixes nothing.</summary>
+    [Fact]
+    public void ANameBelowTheHeadOfAnotherUnion_IsSilent()
+    {
+        var source = $$"""
+            module B.O
+
+            {{Status}}
+
+            enum Tier {
+              Gold
+              Silver
+            }
+
+            union Wrap {
+              Holds(S: Status)
+              Gone
+            }
+
+            union Other {
+              Keeps(T: Tier)
+              Nada
+            }
+
+            pure F(x: Wrap): Integer
+              verify "f" {
+                (Wrap.Gone) == 0
+              }
+            {
+              return match x {
+                Keeps(gold) => 1
+                _ => 0
+              };
+            }
+            """;
+
+        var diagnostics = Analyze(source);
+        Assert.Contains(diagnostics, d => d.Code == "TRULIC2098");
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.BinderSpellsCase);
+    }
+
+    /// <summary>The kinds are read at the top of a handling arm only: a name
+    /// below `Some` binds the payload of the success value, so a kind it
+    /// spells is not named.</summary>
+    [Fact]
+    public void ANameBelowTheTopOfAHandlingArm_DoesNotNameAKind()
+    {
+        var source = """
+            module B.K
+
+            error Fault {
+              Empty
+            }
+
+            pure Risky(n: Integer): Option<Integer>
+              rejects Fault
+              verify "risky" {
+                (1) == Some(1)
+                (0) == None
+                (-1) rejects Fault.Empty
+              }
+            {
+              if (n < 0) {
+                reject Fault.Empty;
+              }
+              if (n == 0) {
+                return None;
+              }
+              return Some(n);
+            }
+
+            pure F(n: Integer): Integer
+              verify "f" {
+                (1) == 1
+                (0) == 2
+                (-1) == 0
+              }
+            {
+              return match Risky(n) {
+                Fault.Empty => 0
+                Some(empty) => empty
+                _ => 2
+              };
+            }
+            """;
+
+        Assert.DoesNotContain(Analyze(source), d => d.Code == DiagnosticCodes.BinderSpellsCase);
+    }
+
+    /// <summary>A type case with type arguments is spelled by its type's
+    /// name, and the message names the whole case.</summary>
+    [Fact]
+    public void ANameThatSpellsAGenericTypeCase_NamesTheWholeCase()
+    {
+        var source = """
+            module B.G
+
+            shape Money {
+              Cents: Integer
+            }
+
+            union Amount(Money, List<Money>) {
+              Nothing
+            }
+
+            pure F(a: Amount): Integer
+              verify "f" {
+                (Amount.Nothing) == 1
+              }
+            {
+              return match a {
+                list => 1
+              };
+            }
+            """;
+
+        var (line, column) = FindName(source, "list");
+        Assert.Equal(
+            [$"TRULIC2190 {line}:{column} " + Warning("list", "Amount", "case", "List<Money>")],
+            Analyze(source).Select(Render));
+    }
+
     private static string Warning(string binder, string type, string noun, string name) =>
         $"`{binder}` binds the value, so it matches every `{type}`; the {noun} is `{name}`. "
         + $"Write `{name}` to match the {noun}, or rename `{binder}` to keep the binding.";
