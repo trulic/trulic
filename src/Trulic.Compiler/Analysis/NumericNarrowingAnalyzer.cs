@@ -2848,13 +2848,48 @@ public static class NumericNarrowingAnalyzer
         }
         for (var i = 0; i < valueBase.TypeArguments.Count; i++)
         {
+            var part = container.Name == "List" ? "element" : i == 0 ? "key" : "value";
             if (DifferingScalars(valueBase.TypeArguments[i], slotBase.TypeArguments[i], ctx) is var (valueScalar, slotScalar))
             {
-                var part = container.Name == "List" ? "element" : i == 0 ? "key" : "value";
                 return $"a {container.Name.ToLowerInvariant()} converts none of its {part}s, and "
                     + $"{TypeProse.Describe(valueScalar)} {part} is not {TypeProse.Describe(slotScalar)} one.";
             }
+            if (DifferingKinds(valueBase.TypeArguments[i], slotBase.TypeArguments[i], ctx) is var (valueKind, slotKind))
+            {
+                return $"a {container.Name.ToLowerInvariant()} converts none of its {part}s, and `{valueKind}` "
+                    + $"{part}s do not fill `{slotKind}` {part}s: one is a container and the other is not.";
+            }
         }
+        return null;
+    }
+
+    /// <summary>The first pair inside two types of one container shape where
+    /// one side is a built-in container and the other a governed built-in
+    /// scalar, layer by layer: a <c>List&lt;Integer&gt;</c> element where a
+    /// <c>UserId</c> is required, or the reverse. The emitter converts no
+    /// element across kinds, so the host refused it (CS1503). Null where no
+    /// layer clashes so, or a layer is no built-in type.</summary>
+    private static (string Value, string Slot)? DifferingKinds(BoundType value, BoundType slot, Context ctx, int depth = 0)
+    {
+        if (ModuleAnalysis.SameType(value, slot) || depth > 16)
+            return null;
+        if (ctx.Analysis!.ResolveBaseType(value)?.Base is not { Identity: BoundTypeIdentity.BuiltIn { Name: var valueName } } valueBase
+            || ctx.Analysis.ResolveBaseType(slot)?.Base is not { Identity: BoundTypeIdentity.BuiltIn { Name: var slotName } } slotBase)
+        {
+            return null;
+        }
+        var valueContainer = valueName is "List" or "Option" or "Map" or "Result" && valueBase.TypeArguments.Count > 0;
+        var slotContainer = slotName is "List" or "Option" or "Map" or "Result" && slotBase.TypeArguments.Count > 0;
+        if (valueContainer != slotContainer)
+        {
+            var scalar = valueContainer ? slotName : valueName;
+            return ConversionLattice.Governs(scalar, scalar) ? (value.Type.Format(), slot.Type.Format()) : null;
+        }
+        if (!valueContainer || valueName != slotName || valueBase.TypeArguments.Count != slotBase.TypeArguments.Count)
+            return null;
+        for (var i = 0; i < valueBase.TypeArguments.Count; i++)
+            if (DifferingKinds(valueBase.TypeArguments[i], slotBase.TypeArguments[i], ctx, depth + 1) is { } pair)
+                return pair;
         return null;
     }
 

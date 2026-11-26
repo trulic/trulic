@@ -424,6 +424,66 @@ public sealed class LandingConversionE2ETests
     }
 
     /// <summary>
+    /// A stored list whose element is a container never fills a list of
+    /// scalars, nor the reverse: the emitter converts no element across kinds,
+    /// so the host refused it (CS1503). Each form is refused in analysis, the
+    /// pinned <c>let</c> as the direct return, the argument, the annotated
+    /// <c>let</c> and the fold seed are.
+    /// </summary>
+    [Theory]
+    [InlineData("List<UserId>", "let held = [Other()]; return held;")]
+    [InlineData("Integer", "let held = [Other()]; return Take(held);")]
+    [InlineData("List<UserId>", "let held = Others(); return held;")]
+    [InlineData("List<UserId>", "return Others();")]
+    [InlineData("List<Integer>", "return Others();")]
+    [InlineData("Integer", "return Take(Others());")]
+    [InlineData("Integer", "let held: List<UserId> = Others(); return 1;")]
+    [InlineData("List<UserId>", "return [Other()];")]
+    [InlineData("Integer", "return Take([Other()]);")]
+    [InlineData("Integer", "let held: List<UserId> = [Other()]; return 1;")]
+    [InlineData("List<UserId>", "return xs.fold([Other()], acc => x => acc);")]
+    [InlineData("List<List<Integer>>", "return Ids();")]
+    public void AContainerElement_AtAScalarElement_IsRefused(string returns, string body)
+    {
+        var module = TrulicParser.Parse($$"""
+            module K
+            type UserId: Integer
+            private pure Other(): List<Integer> { return [1]; }
+            private pure Others(): List<List<Integer>> { return [[1]]; }
+            private pure Ids(): List<UserId> { return [1]; }
+            private pure Take(x: List<UserId>): Integer { return 1; }
+            private pure F(xs: List<Integer>): {{returns}} { {{body}} }
+            """);
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => d.Code)
+            .ToList();
+        Assert.Contains(Trulic.Compiler.Diagnostics.DiagnosticCodes.ScalarSlotTypeMismatch, errors);
+    }
+
+    /// <summary>
+    /// The same values one layer down land, as a stored list of a number
+    /// lands at a list of an alias over it, and their rows pass.
+    /// </summary>
+    [Theory]
+    [InlineData("pure F(): List<List<UserId>>\n  verify \"r\" { () == [[1]] }\n{ let held = [Other()]; return held; }")]
+    [InlineData("pure F(): List<List<UserId>>\n  verify \"r\" { () == [[1]] }\n{ return [Other()]; }")]
+    [InlineData("pure F(): Integer\n  verify \"r\" { () == 1 }\n{ let held = [Other()]; return Take(held); }")]
+    [InlineData("pure F(): Integer\n  verify \"r\" { () == 1 }\n{ let held: List<List<UserId>> = [Other()]; return held.Length; }")]
+    [InlineData("pure F(xs: List<Integer>): List<List<UserId>>\n  verify \"r\" { ([1]) == [[1]] }\n{ return xs.fold([Other()], acc => x => acc); }")]
+    public void AContainerElement_AtAContainerElement_Lands(string function)
+    {
+        var source = $$"""
+            module K
+            type UserId: Integer
+            private pure Other(): List<Integer> { return [1]; }
+            private pure Take(x: List<List<UserId>>): Integer { return x.Length; }
+            {{function}}
+            """;
+        Assert.Equal(["r: Pass"], ListSlotElementGridTests.RunRows([source], withActual: true));
+    }
+
+    /// <summary>
     /// A whole-number literal at a union with type cases names its case with
     /// a cast only where another case takes the literal too, so the host
     /// overload would be ambiguous (#1479); a union whose one number case
