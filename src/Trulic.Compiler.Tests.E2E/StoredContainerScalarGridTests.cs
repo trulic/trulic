@@ -195,6 +195,22 @@ public sealed class StoredContainerScalarGridTests
                   return [1].fold(seed, acc => i => @src);
                 }
                 """, ""),
+            // A step that builds its value: a list literal at a list
+            // accumulator and a `Some` at an option one.
+            ["fold-list-step"] = ((v, s, value, slot) => $$"""
+                pure F(src: {{v}}, seed: List<{{s}}>): List<{{s}}>
+                  verify "cell" { ({{value}}, [{{slot}}]) == [{{slot}}] }
+                {
+                  return [1].fold(seed, acc => i => [@src]);
+                }
+                """, ""),
+            ["fold-some-step"] = ((v, s, value, slot) => $$"""
+                pure F(src: {{v}}, seed: Option<{{s}}>): Option<{{s}}>
+                  verify "cell" { ({{value}}, Some({{slot}})) == Some({{slot}}) }
+                {
+                  return [1].fold(seed, acc => i => ^Some(@src));
+                }
+                """, ""),
             ["pinned-let"] = ((v, s, value, slot) => $$"""
                 pure F(src: {{v}}, other: {{s}}): List<{{s}}>
                   verify "cell" { ({{value}}, {{slot}}) == [{{slot}}, {{slot}}] }
@@ -273,17 +289,17 @@ public sealed class StoredContainerScalarGridTests
     {
         Assert.Equal(8, Containers.Count);
         Assert.Equal(7, Pairs.Length);
-        Assert.Equal(18, Positions.Count);
+        Assert.Equal(20, Positions.Count);
         Assert.Equal(3, Aliases.Length);
         // The two option containers at `pinned-let`, for every pair and
         // alias, are omitted (IsOmitted).
-        Assert.Equal((8 * 7 * 18 - 2 * 7) * 3, Cells().Count);
+        Assert.Equal((8 * 7 * 20 - 2 * 7) * 3, Cells().Count);
         // One base: 3 pairs in every container and position but the slot's
         // own builder, less the 2 omitted cells. A widened option payload: 2
-        // pairs at the 15 other positions an option keeps. A row expectation
+        // pairs at the 17 other positions an option keeps. A row expectation
         // of two numbers: 3 more pairs in every container. The slot's own
         // builder: every pair in every container. Each under every alias.
-        Assert.Equal((3 * (8 * 17 - 2) + 2 * 15 + 8 * 3 + 8 * 7) * 3,
+        Assert.Equal((3 * (8 * 19 - 2) + 2 * 17 + 8 * 3 + 8 * 7) * 3,
             Cells().Count(cell => IsLegal((string)cell[0], (string)cell[1], (string)cell[2], (string)cell[3])));
     }
 
@@ -444,7 +460,8 @@ public sealed class StoredContainerScalarGridTests
 
     /// <summary>The positions only a stored container is crossed with.</summary>
     private static readonly string[] StoredOnlyPositions =
-        ["row-expectation", "fold-step", "pinned-let", "list-element", "some-payload", "branch", "map-callback", "alias-expectation"];
+        ["row-expectation", "fold-step", "fold-list-step", "fold-some-step", "pinned-let", "list-element", "some-payload", "branch",
+            "map-callback", "alias-expectation"];
 
     public static TheoryData<string, string, string> ScalarCells()
     {

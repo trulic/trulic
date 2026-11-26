@@ -126,7 +126,7 @@ internal static class LandingSites
                     analysis));
             if (analysis.ResolveBaseType(value)?.Base is not { } from
                 || analysis.ResolveBaseType(target)?.Base is not { } to
-                || from.Identity is not BoundTypeIdentity.BuiltIn { Name: "List" or "Option" or "Map" }
+                || !Binding.ConversionLattice.IsStoredContainer(from)
                 || from.Identity != to.Identity || from.TypeArguments.Count != to.TypeArguments.Count)
                 return;
             for (var i = 0; i < from.TypeArguments.Count; i++)

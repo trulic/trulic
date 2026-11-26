@@ -25,7 +25,7 @@ public class GridSampleTests
             ["HandlingFormSuccessArmGridTests.EveryCell_HasItsOutcome"] =
                 (HandlingFormSuccessArmGridTests.AllCells, HandlingFormSuccessArmGridTests.Axes, 196),
             ["StoredContainerScalarGridTests.ACell_IsRefusedAtTheValueOrRuns"] =
-                (StoredContainerScalarGridTests.Cells, StoredContainerScalarGridTests.Axes, 994),
+                (StoredContainerScalarGridTests.Cells, StoredContainerScalarGridTests.Axes, 1106),
         };
 
     public static TheoryData<string> SampledGrids() => [.. Grids.Keys];

@@ -196,6 +196,39 @@ public sealed class LandingConversionE2ETests
             { return [1].fold(Base(), acc => i => Base()); }
             """, ["one"]),
 
+        // A step that builds its value lands at the accumulator as a return
+        // of it does: a list literal and a `Some` of another element.
+        ["fold-step-literal-at-alias"] = ("""
+            module FoldLanding
+            type UserId: Integer
+            private pure Seed(): List<UserId> { return [1]; }
+            pure Same(): List<UserId>
+              verify "two" { () == [2] }
+            { return [1].fold(Seed(), acc => i => [2]); }
+            """, ["two"]),
+        ["fold-step-literal-at-decimal"] = ("""
+            module FoldLanding
+            private pure Decs(): List<Decimal> { return [1.5]; }
+            pure Same(): List<Decimal>
+              verify "one" { () == [1] }
+            { return [1].fold(Decs(), acc => i => [1]); }
+            """, ["one"]),
+        ["fold-step-element-at-alias"] = ("""
+            module FoldLanding
+            type UserId: Integer
+            private pure Seed(): List<UserId> { return [1]; }
+            pure Same(n: Integer): List<UserId>
+              verify "two" { (2) == [2] }
+            { return [1].fold(Seed(), acc => i => [n]); }
+            """, ["two"]),
+        ["fold-step-some-at-decimal"] = ("""
+            module FoldLanding
+            private pure Half(): Option<Decimal> { return Some(1.5); }
+            pure Same(n: Integer): Option<Decimal>
+              verify "two" { (2) == Some(2) }
+            { return [1].fold(Half(), acc => i => Some(n)); }
+            """, ["two"]),
+
         // #1469: a `Some` at an alias over an option of a list, and the
         // issue's other forms.
         ["alias-expectation"] = ("""
@@ -359,6 +392,15 @@ public sealed class LandingConversionE2ETests
               verify "row" { (None) == None }
             { return x; }
             """, ["row"]),
+        // Two recursive aliases over one container: the conversion recurses.
+        ["recursive-two-aliases"] = ("""
+            module P
+            type A: List<A>
+            type B: List<B>
+            pure F(x: List<A>): List<B>
+              verify "row" { ([A([A([])])]) == [B([B([])])] }
+            { return x; }
+            """, ["row"]),
         ["recursive-result-arm"] = ("""
             module P
             type Count: Integer
@@ -381,6 +423,32 @@ public sealed class LandingConversionE2ETests
         Assert.Equal(rows.Select(row => $"{row}: Pass"), await run);
     }
 
+    /// <summary>
+    /// A whole-number literal at a union with type cases names its case with
+    /// a cast only where another case takes the literal too, so the host
+    /// overload would be ambiguous (#1479); a union whose one number case
+    /// alone takes it emits the literal as it did.
+    /// </summary>
+    [Theory]
+    [InlineData("String, Integer", "new global::U.Choice(2)", "(long)(2)")]
+    [InlineData("UserId, Integer", "new global::U.Choice((long)(2))", "Choice(2)")]
+    public void ALiteralAtAUnion_IsCastOnlyWhereTwoCasesTakeIt(string cases, string emitted, string absent)
+    {
+        var module = TrulicParser.Parse($$"""
+            module U
+            type UserId: Integer
+            union Choice({{cases}})
+            pure F(): Choice { return 2; }
+            """);
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
+            && d.Code != Trulic.Compiler.Diagnostics.DiagnosticCodes.MissingHappyPathVerification);
+        var functions = Assert.Single(
+            CodeGenPipeline.EmitProject([module], ["U.trulic"], config: null), e => e.HintName == "UFunctions.g.cs");
+        Assert.Contains(emitted, functions.SourceText);
+        Assert.DoesNotContain(absent, functions.SourceText);
+    }
+
     private const string Host = """
         extern module Lc.Host impl "Host.impl.cs"
 
@@ -389,6 +457,9 @@ public sealed class LandingConversionE2ETests
 
         /// Lists a number.
         public extern Numbers(n: Integer): List<Integer>
+
+        /// Pairs a decimal, whole or with a half, with an error.
+        public extern Decs(n: Integer, frac: Boolean): List<Result<Decimal, String>>
         """;
 
     private const string App = """
@@ -428,6 +499,44 @@ public sealed class LandingConversionE2ETests
         pure Mapped(n: Integer): List<List<UserId>> {
           return [1].map(i => Raw(n));
         }
+
+        pure Returned(n: Integer): List<Result<UserId, String>>
+          rejects ExternFault
+        {
+          return Pairs(n);
+        }
+
+        pure ReturnedList(n: Integer): List<UserId>
+          rejects ExternFault
+        {
+          return Numbers(n);
+        }
+
+        pure Annotated(n: Integer): List<Result<UserId, String>>
+          rejects ExternFault
+        {
+          let xs: List<Result<UserId, String>> = Pairs(n);
+          return xs;
+        }
+
+        pure AnnotatedList(n: Integer): List<UserId>
+          rejects ExternFault
+        {
+          let xs: List<UserId> = Numbers(n);
+          return xs;
+        }
+
+        pure SameWhole(n: Integer): Boolean
+          rejects ExternFault
+        {
+          return Pairs(n) == Decs(n, false);
+        }
+
+        pure SameFrac(n: Integer): Boolean
+          rejects ExternFault
+        {
+          return Pairs(n) == Decs(n, true);
+        }
         """;
 
     private const string Implementation = """
@@ -439,6 +548,9 @@ public sealed class LandingConversionE2ETests
                 TrulicList.Of(Result.Ok<long, string>(n), Result.Error<long, string>("bad"));
 
             private static partial TrulicList<long> Numbers__Impl(long n) => TrulicList.Of(n);
+
+            private static partial TrulicList<Result<decimal, string>> Decs__Impl(long n, bool frac) =>
+                TrulicList.Of(Result.Ok<decimal, string>(frac ? n + 0.5m : n), Result.Error<decimal, string>("bad"));
         }
         """;
 
@@ -497,6 +609,47 @@ public sealed class LandingConversionE2ETests
 
         Assert.True((bool)Read(items[1], "IsError"));
         Assert.Equal("bad", Read(items[1], "Error"));
+    }
+
+    /// <summary>
+    /// The direct return of a rejecting call and an annotated <c>let</c> over
+    /// one land the value as the pinned <c>let</c> does: each arm keeps its
+    /// value, and a payload that fails the check fails alike (§3.3.1).
+    /// </summary>
+    [Theory]
+    [InlineData("Returned", "ReturnedList")]
+    [InlineData("Annotated", "AnnotatedList")]
+    public void ARejectingCallsValue_LandsAsAPinnedLetDoes(string result, string list)
+    {
+        Assert.Equal(Arms(Call("Landed", 7)), Arms(Call(result, 7)));
+        Assert.Equal(Failure(() => Call("LandedList", 0)), Failure(() => Call(list, 0)));
+        Assert.Equal(Failure(() => Call("Landed", 0)), Failure(() => Call(result, 0)));
+    }
+
+    /// <summary>The arms of a landed <c>List&lt;Result&lt;UserId, String&gt;&gt;</c>:
+    /// each success's type and value, and each error.</summary>
+    private static string[] Arms(object landed)
+    {
+        Assert.True((bool)Read(landed, "IsOk"));
+        return [.. ((System.Collections.IEnumerable)Read(landed, "Value")).Cast<object>().Select(item =>
+            (bool)Read(item, "IsOk")
+                ? $"ok {Read(item, "Value").GetType().FullName} {Read(Read(item, "Value"), "Value")}"
+                : $"error {Read(item, "Error")}")];
+    }
+
+    /// <summary>
+    /// Two populated <c>Result</c> lists of two numbers compare after their
+    /// numbers join, as two lists of them do: a whole decimal equals the
+    /// integer, a half does not (C1-R2).
+    /// </summary>
+    [Theory]
+    [InlineData("SameWhole", true)]
+    [InlineData("SameFrac", false)]
+    public void TwoResultListsOfTwoNumbers_CompareAtTheirJoin(string function, bool equal)
+    {
+        var compared = Call(function, 1);
+        Assert.True((bool)Read(compared, "IsOk"));
+        Assert.Equal(equal, (bool)Read(compared, "Value"));
     }
 
     /// <summary>A success payload that fails the alias's check fails as a
