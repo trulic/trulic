@@ -992,6 +992,9 @@ internal sealed partial class Typer
     }
 
     private readonly HashSet<AstNode> _rowSlots = new(ByReference.Instance);
+
+    /// <summary>The row inputs whose slot's written type names nothing.</summary>
+    private readonly HashSet<AstNode> _undefinedSlots = new(ByReference.Instance);
     private readonly HashSet<AstNode> _rowComparisons = new(ByReference.Instance);
     private readonly HashSet<AstNode> _equalityComparisons = new(ByReference.Instance);
 
@@ -2205,6 +2208,7 @@ internal sealed partial class Typer
                     Hole(node, payloadMisfit.Message, payloadMisfit.Code);
                 else if (type is null)
                     Hole(node, foreign || _twoReadings.Contains(node) || Follows(node) || typer._rejectionTargets.Contains(node)
+                        || typer._undefinedSlots.Contains(node)
                         || typer.UntypedBindingUse(node) || ReadsAnOldSpelling(node) ? null
                         : NamesAType(node) ? $"`{TrulicExpressionFormatter.Format(node)}` names a type, not a value"
                         : node is IfExpr ? "the branches of this `if` share no type"
@@ -5694,7 +5698,8 @@ internal sealed partial class Typer
         {
             return example.Length == parts.Count
                 ? new Symbol.Example(exampleType, last)
-                : new Symbol.Member(_analysis.ExamplePathType([.. parts.Take(parts.Count - 1)], unselected: true), last);
+                : new Symbol.Member(_analysis.ExamplePathType([.. parts.Take(parts.Count - 1)], unselected: true), last)
+                    { ExampleOwner = exampleType };
         }
         if (parts.Count >= 2 && _analysis.ExampleRootReadings(parts, unselected: true).Count == 0
             && _analysis.ConstructType(TypeRef.Simple(head)) is null
@@ -5704,7 +5709,7 @@ internal sealed partial class Typer
             BoundType? read = rooted;
             for (var i = 2; i < parts.Count - 1 && read is not null; i++)
                 read = _analysis.MemberTypeOf(read, parts[i]);
-            return new Symbol.Member(read, last);
+            return new Symbol.Member(read, last) { ExampleOwner = rooted };
         }
         // An import qualifier that exports the function names the function,
         // whatever local union shares its name: that is what the emitter

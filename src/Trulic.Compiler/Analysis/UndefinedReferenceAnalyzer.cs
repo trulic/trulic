@@ -1536,6 +1536,14 @@ public static class UndefinedReferenceAnalyzer
             return;
         if (RefusePrivate(head, location, context))
             return;
+        var path = string.Join(".", parts);
+        if (ImportSuggestions.Undefined(
+                DiagnosticCodes.UndefinedSymbol, $"Qualified name '{path}'", head, ImportSuggestions.NameKind.Type,
+                context.Module, context.ModuleLookup.Values, location) is { } unimported)
+        {
+            context.Diagnostics.Add(unimported);
+            return;
+        }
 
         // The suggestion pool is the ADMISSION set — the same four sources
         // `IsDefinedHead` consults plus the scope, so a head one letter off a
@@ -1547,7 +1555,6 @@ public static class UndefinedReferenceAnalyzer
         candidates.AddRange(context.VariantNames);
         candidates.AddRange(context.Symbols.TypeNameCandidates(includeErrorTypes: true));
         var suggestion = Suggestions.ClosestKeyword(head, candidates);
-        var path = string.Join(".", parts);
         context.Diagnostics.Add(new Diagnostic(
             DiagnosticCodes.UndefinedSymbol,
             suggestion is null
@@ -1661,6 +1668,17 @@ public static class UndefinedReferenceAnalyzer
         }
         if (RefusePrivate(target.Name, target.Location, context))
             return;
+        if ((ImportSuggestions.Undefined(
+                    DiagnosticCodes.UndefinedSymbol, $"Function '{target.Name}'", target.Name,
+                    ImportSuggestions.NameKind.Function, context.Module, context.ModuleLookup.Values, target.Location)
+                ?? ImportSuggestions.Undefined(
+                    DiagnosticCodes.UndefinedSymbol, $"Function '{target.Name}'", target.Name,
+                    ImportSuggestions.NameKind.Type, context.Module, context.ModuleLookup.Values, target.Location))
+            is { } unimported)
+        {
+            context.Diagnostics.Add(unimported);
+            return;
+        }
 
         var candidates = new List<string>(context.FunctionNames);
         candidates.AddRange(context.VariantNames);

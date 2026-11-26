@@ -1371,6 +1371,49 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal(0, again);
     }
 
+    /// <summary>
+    /// A type one other module declares and this module does not import
+    /// (#1365): the build names that module, and the fix writes the import,
+    /// after which the system builds.
+    /// </summary>
+    [Fact]
+    public void Fix_AddsTheImportOfTheOneModuleThatDeclaresTheName()
+    {
+        Write("trulic.json", "{}");
+        Write("c.trulic", """
+            module R.C
+
+            shape Line {
+              Price: Decimal
+            }
+
+            """);
+        var path = Write("e.trulic", """
+            module R.E
+
+            pure Uses(l: Line): Decimal
+              verify "uses" {
+                (Line { Price: 1.0 }) == 1.0
+              }
+            {
+              return l.Price;
+            }
+
+            """);
+
+        var (red, redOutput) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
+        Assert.Equal(1, red);
+        Assert.Contains(
+            "  ERR TRULIC2001 e.trulic(3,14): Type 'Line' is not defined in this module; `R.C` declares it",
+            CliCommandHarness.DiagnosticsAndVerdict(redOutput));
+
+        var (exit, _) = RunFix();
+        Assert.Equal(0, exit);
+        Assert.Contains("import R.C { Line }", File.ReadAllText(path), StringComparison.Ordinal);
+        var (green, greenOutput) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
+        Assert.True(green == 0, greenOutput);
+    }
+
     [Fact]
     public void Fix_LeavesTheWidthSpellingsForTheAuthor()
     {

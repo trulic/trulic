@@ -1,0 +1,173 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.Analysis;
+
+/// <summary>
+/// A name a module neither declares nor imports, which another module of the
+/// system declares (#1365): the undefined-name diagnostic keeps its code and
+/// names the declaring module and the import, a name several modules declare
+/// lists them, the edit-distance suggestion stays for a name no module
+/// declares, and a member read or a construction that only follows from the
+/// missing type reports nothing of its own. Each case pins the module's whole
+/// diagnostic list, and the rewrite that <c>trulic compile fix</c> and the
+/// editor's quick fix apply.
+/// </summary>
+public class UnimportedNameTests
+{
+    private const string Lines = "module R.C\n\nshape Line {\n  Price: Decimal\n  Qty: Integer\n}\n\nshape Other {\n  N: Integer\n}\n\nunion Color {\n  Red\n  Green\n}\n\npure Double(n: Integer): Integer\n  verify \"d\" {\n    (1) == 2\n  }\n{\n  return n * 2;\n}\n";
+
+    private const string Issue = "module R.E\n\npure Uses(l: Line): Decimal\n  verify \"uses\" {\n    (Line { Price: 1.0, Qty: 1 }) == 1.0\n  }\n{\n  return l.Price;\n}\n";
+
+    private static string Render(Diagnostic d) =>
+        $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message} | {d.Help} | {d.MissingImport?.Module}.{d.MissingImport?.Name}";
+
+    /// <summary>The diagnostics of the module named <paramref name="module"/>,
+    /// in source order, less the formatting and coverage findings no case
+    /// here is about.</summary>
+    private static string[] DiagnosticsOf(string module, params string[] sources) =>
+        [.. SemanticAnalyzer.Analyze([.. sources.Select(TrulicParser.Parse)]).ModuleDiagnostics
+            .Where(d => d.ModuleName == module && !d.Diagnostic.Code.StartsWith("TRULIC3", StringComparison.Ordinal))
+            .Select(d => d.Diagnostic)
+            .OrderBy(d => d.Location.Line).ThenBy(d => d.Location.Column)
+            .Select(Render)];
+
+    private static string Line(int line, int column, string help = "add `import R.C { Line }`") =>
+        $"TRULIC2001 {line}:{column} Type 'Line' is not defined in this module; `R.C` declares it | {help} | R.C.Line";
+
+    [Fact]
+    public void TheIssueProgram_NamesTheDeclaringModuleAtEachUse_AndNothingElse()
+    {
+        Assert.Equal([Line(3, 14), Line(5, 6)], DiagnosticsOf("R.E", Lines, Issue));
+    }
+
+    public static TheoryData<string, string, string[]> Uses => new()
+    {
+        { "a construction in a body, read through a member",
+            "module R.E\n\npure Uses(): Decimal\n  verify \"u\" {\n    () == 1.0\n  }\n{\n  return Line { Price: 1.0, Qty: 1 }.Price;\n}\n",
+            [Line(8, 10)] },
+        { "a let over a construction, and a let that writes the type",
+            "module R.E\n\npure Uses(): Decimal\n  verify \"u\" {\n    () == 1.0\n  }\n{\n  let l = Line { Price: 1.0, Qty: 1 };\n  let m: Line = l;\n  return l.Price + m.Price;\n}\n",
+            [Line(8, 11), Line(9, 10)] },
+        { "a type argument",
+            "module R.E\n\npure Count(xs: List<Line>): Integer\n  verify \"c\" {\n    ([]) == 0\n  }\n{\n  return xs.Length;\n}\n",
+            [Line(3, 21)] },
+        { "a function",
+            "module R.E\n\npure Quad(n: Integer): Integer\n  verify \"q\" {\n    (1) == 4\n  }\n{\n  return Double(Double(n));\n}\n",
+            [
+                "TRULIC2002 8:10 Function 'Double' is not defined in this module; `R.C` declares it | add `import R.C { Double }` | R.C.Double",
+                "TRULIC2002 8:17 Function 'Double' is not defined in this module; `R.C` declares it | add `import R.C { Double }` | R.C.Double",
+            ] },
+        { "a variant of a union",
+            "module R.E\n\npure IsRed(c: Color): Boolean\n  verify \"r\" {\n    (Color.Red) == true\n  }\n{\n  return c == Color.Red;\n}\n",
+            [
+                "TRULIC2001 3:15 Type 'Color' is not defined in this module; `R.C` declares it | add `import R.C { Color }` | R.C.Color",
+                "TRULIC2002 5:6 Qualified name 'Color.Red' is not defined in this module; `R.C` declares 'Color' | add `import R.C { Color }` | R.C.Color",
+                "TRULIC2002 8:15 Qualified name 'Color.Red' is not defined in this module; `R.C` declares 'Color' | add `import R.C { Color }` | R.C.Color",
+            ] },
+        // A selective import of the declaring module that leaves the name out
+        // takes the name into its list.
+        { "a selective import that leaves the type out",
+            "module R.E\n\nimport R.C as C { Other }\n\npure Uses(l: Line): Decimal\n  verify \"u\" {\n    (Line { Price: 1.0, Qty: 1 }) == 1.0\n  }\n{\n  return l.Price;\n}\n",
+            [Line(5, 14, "add `Line` to `import R.C as C { Other }`"), Line(7, 6, "add `Line` to `import R.C as C { Other }`")] },
+    };
+
+    [Theory]
+    [MemberData(nameof(Uses))]
+    public void AnUnimportedName_NamesTheModuleThatDeclaresIt(string form, string user, string[] expected)
+    {
+        _ = form;
+        Assert.Equal(expected, DiagnosticsOf("R.E", Lines, user));
+    }
+
+    [Fact]
+    public void ANameSeveralModulesDeclare_ListsThem_AndOffersNoImport()
+    {
+        var other = "module R.D\n\nshape Line {\n  Price: Decimal\n}\n";
+        var also = "module R.B\n\nshape Line {\n  Price: Decimal\n}\n";
+
+        Assert.Equal(
+            [
+                "TRULIC2001 3:14 Type 'Line' is not defined in this module; `R.B`, `R.C` and `R.D` declare it | import it from one of them | .",
+                "TRULIC2001 5:6 Type 'Line' is not defined in this module; `R.B`, `R.C` and `R.D` declare it | import it from one of them | .",
+            ],
+            DiagnosticsOf("R.E", Lines, other, also, Issue));
+    }
+
+    /// <summary>The main path: a private declaration is no module's to offer,
+    /// and a name no module declares keeps its edit-distance suggestion and
+    /// the member findings that follow from it. A row input whose parameter's
+    /// type names nothing follows that type's refusal, as a read of the
+    /// parameter already does, so it reports no TRULIC2157 of its own.</summary>
+    [Fact]
+    public void APrivateDeclaration_AndATypo_KeepTheSuggestion()
+    {
+        var hidden = Lines.Replace("shape Line", "private shape Line", StringComparison.Ordinal);
+        Assert.Equal(
+            [
+                "TRULIC2001 3:14 Type 'Line' is not defined; did you mean 'Time'? |  | .",
+                "TRULIC2123 8:12 Member 'Price' is not declared for this value |  | .",
+            ],
+            DiagnosticsOf("R.E", hidden, Issue));
+        var typo = "module R.E\n\npure Uses(l: Lien): Integer\n  verify \"u\" {\n    (Lien { N: 1 }) == 1\n  }\n{\n  return l.N;\n}\n";
+        Assert.Equal(
+            [
+                "TRULIC2001 3:14 Type 'Lien' is not defined; did you mean 'List'? |  | .",
+                "TRULIC2001 5:6 Type 'Lien' is not defined; did you mean 'List'? |  | .",
+                "TRULIC2123 8:12 Member 'N' is not declared for this value |  | .",
+            ],
+            DiagnosticsOf("R.E", Lines, typo));
+    }
+
+    /// <summary>A module the user imports whole already brings the name, so
+    /// it is not offered again; the import fixes nothing there.</summary>
+    [Fact]
+    public void AModuleImportedWhole_IsNotOfferedAgain()
+    {
+        var user = "module R.E\n\nimport R.C\n\npure Uses(l: Line): Decimal\n  verify \"u\" {\n    (Line { Price: 1.0, Qty: 1 }) == 1.0\n  }\n{\n  return l.Price;\n}\n";
+        Assert.Empty(DiagnosticsOf("R.E", Lines, user));
+    }
+
+    public static TheoryData<string, string, int> Fixes => new()
+    {
+        { "module R.E\n\npure Uses(l: Line): Decimal {\n  return l.Price;\n}\n",
+            "module R.E\n\nimport R.C { Line }\n\npure Uses(l: Line): Decimal {\n  return l.Price;\n}\n", 1 },
+        { "module R.E\n\nimport R.D\n\npure Uses(l: Line, c: Color): Decimal {\n  return l.Price;\n}\n",
+            "module R.E\n\nimport R.D\nimport R.C { Color, Line }\n\npure Uses(l: Line, c: Color): Decimal {\n  return l.Price;\n}\n", 1 },
+        { "module R.E\n\nimport R.C as C { Other }\n\npure Uses(l: Line): Decimal {\n  return l.Price + Double(1);\n}\n",
+            "module R.E\n\nimport R.C as C { Other, Double, Line }\n\npure Uses(l: Line): Decimal {\n  return l.Price + Double(1);\n}\n", 1 },
+    };
+
+    [Theory]
+    [MemberData(nameof(Fixes))]
+    public void TheRewrite_AddsTheImport_AndTheModuleThenAnalyzesClean(string user, string expected, int applied)
+    {
+        var other = "module R.D\n\nshape Unrelated {\n  N: Integer\n}\n";
+        var results = MissingImportRewriter.Rewrite([Lines, other, user]);
+
+        Assert.Equal((Lines, 0), (results[0].Output, results[0].Applied));
+        Assert.Equal((expected, applied), (results[2].Output, results[2].Applied));
+        Assert.DoesNotContain(DiagnosticsOf("R.E", Lines, other, results[2].Output),
+            d => d.StartsWith("TRULIC2001", StringComparison.Ordinal) || d.StartsWith("TRULIC2002", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TheRewrite_LeavesANameSeveralModulesDeclare()
+    {
+        var other = "module R.D\n\nshape Line {\n  Price: Decimal\n}\n";
+        var results = MissingImportRewriter.Rewrite([Lines, other, Issue]);
+
+        Assert.All(results, result => Assert.Equal(0, result.Applied));
+        Assert.Equal(Issue, results[2].Output);
+    }
+
+    /// <summary>A name its import already lists, which stays undefined for
+    /// another reason, is not added again, so the rewrite ends.</summary>
+    [Fact]
+    public void TheRewrite_NeverAddsANameTheListHolds()
+    {
+        Assert.Empty(MissingImportRewriter.Plan(
+            "module R.E\n\nimport R.C { Line }\n", [new MissingImport("R.C", "Line")]));
+    }
+}

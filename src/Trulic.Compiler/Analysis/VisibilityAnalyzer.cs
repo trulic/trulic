@@ -64,6 +64,9 @@ internal static class VisibilityAnalyzer
                 case Symbol.Example example:
                     RefuseType(node, example.Owner);
                     break;
+                case Symbol.Member { ExampleOwner: { } exampleOwner }:
+                    RefuseType(node, exampleOwner);
+                    break;
             }
         }
         foreach (var (node, type) in typed.TypedConstructions)

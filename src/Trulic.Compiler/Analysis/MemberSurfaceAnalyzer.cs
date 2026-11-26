@@ -38,6 +38,10 @@ internal static class MemberSurfaceAnalyzer
                     builtInNamesOwnedInCSharp, importedTypesByQualifier);
                 if (refusal is null) continue;
                 var receiver = ReceiverRoot(site.Node);
+                // A value whose type names a declaration of a module this one
+                // does not import has no members here; the undefined type is
+                // the one mistake (#1365).
+                if (ReadsAnUnimportedType(receiver, site, module, symbols, allModules, analysis)) continue;
                 var binding = analysis.Typed.LetReadBy(receiver);
                 if (analysis.Typed.TypeOf(binding ?? receiver) is null
                     && analysis.Typed.HasSiblingRefusalBelow(receiver, analysis))
@@ -150,6 +154,30 @@ internal static class MemberSurfaceAnalyzer
             if (first < 0) first = index;
         }
         return first;
+    }
+
+    /// <summary>Whether <paramref name="receiver"/> is a construction, a
+    /// parameter or field, or a <c>let</c> whose written type names a
+    /// declaration another module supplies but this one does not import
+    /// (<see cref="ImportSuggestions.IsUnimported"/>).</summary>
+    private static bool ReadsAnUnimportedType(
+        AstNode receiver, BoundSite site, ModuleDecl module, SymbolTable symbols,
+        IReadOnlyList<ModuleDecl> allModules, ModuleAnalysis analysis)
+    {
+        bool Unimported(TypeRef? type) =>
+            type is not null
+            && (ImportSuggestions.IsUnimported(type.Name, module, symbols, allModules) || type.TypeArgs.Any(Unimported));
+        if (receiver is ConstructExpr built)
+            return Unimported(built.Type);
+        if (analysis.Typed.LetReadBy(receiver) is { } let)
+            return Unimported(let.TypeAnnotation) || let.Value is ConstructExpr value && Unimported(value.Type);
+        var head = receiver switch
+        {
+            IdentifierExpr identifier => identifier.Name,
+            QualifiedIdentifierExpr path => path.Parts[0],
+            _ => null,
+        };
+        return head is not null && site.Types.TryGetValue(head, out var declared) && Unimported(declared);
     }
 
     /// <summary>The value at the root of a member site's receiver chain:
