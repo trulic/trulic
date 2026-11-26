@@ -1459,20 +1459,20 @@ public class DeclaredTypeSlotE2ETests
 
     /// <summary>Two stored maps of built-ins that join at no type name the
     /// layer where they part, as two lists do: the value where the keys
-    /// agree, else the key, read through aliases.</summary>
+    /// agree, else the key, read through aliases. Two maps of numbers join
+    /// at the wider (#1477), in
+    /// <see cref="AJoinEveryResultLandsAt_RunsWithItsValues"/>.</summary>
     [Theory]
-    [InlineData("Map<String, Count>", "Map<String, Decimal>", "Integer", "Decimal", true)]
-    [InlineData("Map<String, Integer>", "Map<String, String>", "Integer", "String", false)]
-    [InlineData("Map<K, Integer>", "Map<Integer, Integer>", "String", "Integer", false)]
-    [InlineData("Map<String, List<Count>>", "Map<String, List<Decimal>>", "Integer", "Decimal", true)]
+    [InlineData("Map<String, Integer>", "Map<String, String>", "Integer", "String")]
+    [InlineData("Map<K, Integer>", "Map<Integer, Integer>", "String", "Integer")]
     public void StoredMapsOfBuiltInsWithNoCommonType_NameTheLayerWhereTheyPart(
-        string first, string other, string left, string right, bool numeric) =>
+        string first, string other, string left, string right) =>
         AssertRefused("module App\ntype Count: Integer\ntype K: String\n"
             + $"pure F(p: Boolean, a: {first}, b: {other}): Integer\n"
             + $"  verify \"v\" {{ (true, {first} {{ }}, {other} {{ }}) == 0 }}\n"
             + "{\n  let v = if (p) { a } else { b };\n  return 0;\n}\n",
             DiagnosticCodes.ScalarSlotTypeMismatch,
-            BuiltInMessage("`if`", first, other, left, right, numeric), (7, 31));
+            BuiltInMessage("`if`", first, other, left, right), (7, 31));
 
     // ------------------------------------- built-in results no slot types (#1216)
 
@@ -1487,11 +1487,9 @@ public class DeclaredTypeSlotE2ETests
         + "  verify \"w\" { (false, Money(1.0), 2.0, Count(1), 2, Code(\"a\"), \"b\", [Money(1.0)], [2.0]) == 0 }\n"
         + "{\n";
 
-    private static string BuiltInMessage(string kind, string first, string other, string left, string right, bool numeric) =>
+    private static string BuiltInMessage(string kind, string first, string other, string left, string right) =>
         $"The branches of this {kind} give `{first}` and `{other}`, which have no common type: "
-        + (numeric
-            ? $"a container of `{left}` converts to no container of `{right}`, though the two numbers widen one at a time"
-            : $"`{left}` and `{right}` are different types, and neither converts to the other")
+        + $"`{left}` and `{right}` are different types, and neither converts to the other"
         + ". Nothing here states the type the value fills. "
         + "Make every branch give one type, or state the type, as `let v: T = …` does.";
 
@@ -1500,7 +1498,8 @@ public class DeclaredTypeSlotE2ETests
     /// number, one text type, a container beside a builder of a number it
     /// converts element by element, <c>None</c> or a <c>Some</c> of a literal
     /// beside an option, two <c>Some</c> of literals that widen to one number,
-    /// and a <c>match</c> of three numbers.</summary>
+    /// a <c>match</c> of three numbers, and two stored lists of numbers,
+    /// which widen element by element (#1477).</summary>
     [Theory]
     [InlineData("let v = if (p) { big } else { n };")]
     [InlineData("let v = if (p) { n } else { d };")]
@@ -1519,6 +1518,7 @@ public class DeclaredTypeSlotE2ETests
     [InlineData("let v = if (p) { Some(1) } else { None };")]
     [InlineData("let v = if (p) { Some(1) } else { Some(big) };")]
     [InlineData("let v = match n {\n    0 => big\n    1 => n\n    _ => d\n  };")]
+    [InlineData("let v = if (p) { ints } else { decs };")]
     public void BuiltInResultsNoSlotTypesThatTheHostJoins_Run(string body) =>
         AssertRowsPass($"{BuiltIns}  {body}\n  return 0;\n}}\n");
 
@@ -1527,31 +1527,29 @@ public class DeclaredTypeSlotE2ETests
     /// the branch stands: two scalar kinds, literals, a <c>match</c>, lists
     /// and options of two kinds, nested, in a <c>Some</c>, a
     /// <c>List.Repeat</c>, a branching receiver of <c>add</c>, a receiver, a
-    /// list literal, a <c>map</c> callback, list and <c>Some</c> literals,
-    /// and two stored lists of numbers the host widens only one at a time.
-    /// Each passed check and failed in the host.</summary>
+    /// list literal, a <c>map</c> callback, and list and <c>Some</c>
+    /// literals. Each passed check and failed in the host.</summary>
     [Theory]
-    [InlineData("let v = if (p) { n } else { s1 };", "`if`", "Integer", "String", "Integer", "String", false, 33, 31)]
-    [InlineData("let v = if (p) { 1 } else { \"s\" };", "`if`", "Integer", "String", "Integer", "String", false, 33, 31)]
-    [InlineData("let v = if (p) { flag } else { n };", "`if`", "Boolean", "Integer", "Boolean", "Integer", false, 33, 34)]
-    [InlineData("let v = match n {\n    0 => n\n    _ => s1\n  };", "`match`", "Integer", "String", "Integer", "String", false, 35, 10)]
-    [InlineData("let v = if (p) { ints } else { texts };", "`if`", "List<Integer>", "List<String>", "Integer", "String", false, 33, 34)]
-    [InlineData("let v = if (p) { oi } else { os };", "`if`", "Option<Integer>", "Option<String>", "Integer", "String", false, 33, 32)]
-    [InlineData("let v = if (p) { ints } else { if (q) { ints } else { texts } };", "`if`", "List<Integer>", "List<String>", "Integer", "String", false, 33, 57)]
-    [InlineData("let v = Some(if (p) { ints } else { texts });", "`if`", "List<Integer>", "List<String>", "Integer", "String", false, 33, 39)]
-    [InlineData("let v = List.Repeat(if (p) { oi } else { os }, 1);", "`if`", "Option<Integer>", "Option<String>", "Integer", "String", false, 33, 44)]
-    [InlineData("let v = (if (p) { ints } else { texts }).add(1);", "`if`", "List<Integer>", "List<String>", "Integer", "String", false, 33, 35)]
-    [InlineData("let v = (if (p) { ints } else { texts }).Length;", "`if`", "List<Integer>", "List<String>", "Integer", "String", false, 33, 35)]
-    [InlineData("let v = [if (p) { ints } else { texts }];", "`if`", "List<Integer>", "List<String>", "Integer", "String", false, 33, 35)]
-    [InlineData("let v = xs.map(x => if (p) { ints } else { texts });", "`if`", "List<Integer>", "List<String>", "Integer", "String", false, 33, 46)]
-    [InlineData("let v = if (p) { [1] } else { [\"s\"] };", "`if`", "List<Integer>", "List<String>", "Integer", "String", false, 33, 33)]
-    [InlineData("let v = if (p) { Some(1) } else { Some(\"s\") };", "`if`", "Option<Integer>", "Option<String>", "Integer", "String", false, 33, 37)]
-    [InlineData("let v = if (p) { Some(true) } else { Some(1) };", "`if`", "Option<Boolean>", "Option<Integer>", "Boolean", "Integer", false, 33, 40)]
-    [InlineData("let v = if (p) { ints } else { decs };", "`if`", "List<Integer>", "List<Decimal>", "Integer", "Decimal", true, 33, 34)]
+    [InlineData("let v = if (p) { n } else { s1 };", "`if`", "Integer", "String", "Integer", "String", 33, 31)]
+    [InlineData("let v = if (p) { 1 } else { \"s\" };", "`if`", "Integer", "String", "Integer", "String", 33, 31)]
+    [InlineData("let v = if (p) { flag } else { n };", "`if`", "Boolean", "Integer", "Boolean", "Integer", 33, 34)]
+    [InlineData("let v = match n {\n    0 => n\n    _ => s1\n  };", "`match`", "Integer", "String", "Integer", "String", 35, 10)]
+    [InlineData("let v = if (p) { ints } else { texts };", "`if`", "List<Integer>", "List<String>", "Integer", "String", 33, 34)]
+    [InlineData("let v = if (p) { oi } else { os };", "`if`", "Option<Integer>", "Option<String>", "Integer", "String", 33, 32)]
+    [InlineData("let v = if (p) { ints } else { if (q) { ints } else { texts } };", "`if`", "List<Integer>", "List<String>", "Integer", "String", 33, 57)]
+    [InlineData("let v = Some(if (p) { ints } else { texts });", "`if`", "List<Integer>", "List<String>", "Integer", "String", 33, 39)]
+    [InlineData("let v = List.Repeat(if (p) { oi } else { os }, 1);", "`if`", "Option<Integer>", "Option<String>", "Integer", "String", 33, 44)]
+    [InlineData("let v = (if (p) { ints } else { texts }).add(1);", "`if`", "List<Integer>", "List<String>", "Integer", "String", 33, 35)]
+    [InlineData("let v = (if (p) { ints } else { texts }).Length;", "`if`", "List<Integer>", "List<String>", "Integer", "String", 33, 35)]
+    [InlineData("let v = [if (p) { ints } else { texts }];", "`if`", "List<Integer>", "List<String>", "Integer", "String", 33, 35)]
+    [InlineData("let v = xs.map(x => if (p) { ints } else { texts });", "`if`", "List<Integer>", "List<String>", "Integer", "String", 33, 46)]
+    [InlineData("let v = if (p) { [1] } else { [\"s\"] };", "`if`", "List<Integer>", "List<String>", "Integer", "String", 33, 33)]
+    [InlineData("let v = if (p) { Some(1) } else { Some(\"s\") };", "`if`", "Option<Integer>", "Option<String>", "Integer", "String", 33, 37)]
+    [InlineData("let v = if (p) { Some(true) } else { Some(1) };", "`if`", "Option<Boolean>", "Option<Integer>", "Boolean", "Integer", 33, 40)]
     public void BuiltInResultsNoSlotTypesWithNoCommonType_AreRefused(
-        string body, string kind, string first, string other, string left, string right, bool numeric, int line, int column) =>
+        string body, string kind, string first, string other, string left, string right, int line, int column) =>
         AssertRefused($"{BuiltIns}  {body}\n  return 0;\n}}\n", DiagnosticCodes.ScalarSlotTypeMismatch,
-            BuiltInMessage(kind, first, other, left, right, numeric), (line, column));
+            BuiltInMessage(kind, first, other, left, right), (line, column));
 
     /// <summary>An operand of <c>==</c> or <c>!=</c> that types as nothing
     /// as a whole, beside one that types, is each of its built-in results
@@ -1598,8 +1596,8 @@ public class DeclaredTypeSlotE2ETests
         var refusals = diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
         Assert.All(refusals, d => Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, d.Code));
         Assert.Equal(
-            [BuiltInMessage("`if`", "List<Integer>", "List<String>", "Integer", "String", numeric: false),
-             BuiltInMessage("`if`", "List<String>", "List<Integer>", "String", "Integer", numeric: false)],
+            [BuiltInMessage("`if`", "List<Integer>", "List<String>", "Integer", "String"),
+             BuiltInMessage("`if`", "List<String>", "List<Integer>", "String", "Integer")],
             refusals.OrderBy(d => d.Location.Column).Select(d => d.Message));
         Assert.Equal([(33, 38), (33, 75)], refusals.Select(d => (d.Location.Line, d.Location.Column)).Order());
     }
@@ -1625,7 +1623,7 @@ public class DeclaredTypeSlotE2ETests
     public void AnAliasOverABuiltInBesideAnotherBuiltIn_IsRefused(
         string body, string first, string other, string left, string right, int column) =>
         AssertRefused($"{AliasesOverBuiltIns}  {body}\n  return 0;\n}}\n", DiagnosticCodes.ScalarSlotTypeMismatch,
-            BuiltInMessage("`if`", first, other, left, right, numeric: false), (9, column));
+            BuiltInMessage("`if`", first, other, left, right), (9, column));
 
     // --------------------------------------------- Copilot round 7 (#1214)
 
@@ -1644,8 +1642,11 @@ public class DeclaredTypeSlotE2ETests
     /// it, alone and inside a list or an option; a stored alias over a list
     /// or an option, and a list of one, beside its base's container;
     /// constant payloads that take part in the join, so a fraction is not
-    /// cut; and a stored option of a whole number beside one of a
+    /// cut; a stored option of a whole number beside one of a
     /// <c>Decimal</c>, which widens its payload, alone and in a list
+    /// literal; and a stored list or map of whole numbers beside one of
+    /// <c>Decimal</c>s, which widens element by element (#1477), alone, in
+    /// a map, and inside a builder at any depth of <c>Some</c> and list
     /// literal.</summary>
     [Theory]
     [InlineData("x: IB, y: Box<Integer>", "IB(Box<Integer> { Payload: 1 }), Box<Integer> { Payload: 2 }", "Integer", "1", "2",
@@ -1678,23 +1679,20 @@ public class DeclaredTypeSlotE2ETests
         "let v = if (p) { [whole] } else { [wide] };\n  return v.Length;")]
     [InlineData("whole: Option<Integer>, d: Decimal", "Some(1), 2", "Integer", "1", "1",
         "let v = if (p) { [whole] } else { [Some(d)] };\n  return v.Length;")]
+    [InlineData("small: List<Integer>, wide: List<Decimal>", "[1], [2, 3]", "Integer", "1", "2",
+        "let v = if (p) { Some(small) } else { Some(wide) };\n  return match v {\n    Some(x) => x.Length\n    None => 0\n  };")]
+    [InlineData("small: List<Integer>, wide: List<Decimal>", "[1], [2, 3]", "Integer", "1", "2",
+        "let v = if (p) { [small] } else { [wide] };\n  return v.fold(0, acc => x => acc + x.Length);")]
+    [InlineData("small: List<Integer>, wide: List<Decimal>", "[1], [2, 3]", "Integer", "1", "1",
+        "let v = if (p) { Some([small]) } else { Some([wide]) };\n  return match v {\n    Some(x) => x.Length\n    None => 0\n  };")]
+    [InlineData("small: Map<String, Integer>, wide: Map<String, Decimal>", "Map { \"a\": 1 }, Map { \"a\": 1.5, \"b\": 2 }", "Integer", "1", "2",
+        "let v = if (p) { small } else { wide };\n  return v.Length;")]
+    [InlineData("small: Map<String, List<Integer>>, wide: Map<String, List<Decimal>>", "Map { \"a\": [1] }, Map { }", "Integer", "1", "0",
+        "let v = if (p) { small } else { wide };\n  return v.Length;")]
     public void AJoinEveryResultLandsAt_RunsWithItsValues(
         string parameters, string values, string returns, string expectedTrue, string expectedFalse, string body) =>
         AssertRowsPass(JoinCell(parameters, values, returns, expectedTrue, expectedFalse, body));
 
-    /// <summary>A builder of a stored list of whole numbers beside one of
-    /// <c>Decimal</c>s lands at no one type: the builder lands its parts,
-    /// but a stored list inside it widens no element, at any depth of
-    /// <c>Some</c> and list literal.</summary>
-    [Theory]
-    [InlineData("small: List<Integer>, wide: List<Decimal>", "[1], [2]", "let v = if (p) { Some(small) } else { Some(wide) };", "Option<List<Integer>>", "Option<List<Decimal>>", "Integer", "Decimal", 41)]
-    [InlineData("small: List<Integer>, wide: List<Decimal>", "[1], [2]", "let v = if (p) { [small] } else { [wide] };", "List<List<Integer>>", "List<List<Decimal>>", "Integer", "Decimal", 37)]
-    [InlineData("small: List<Integer>, wide: List<Decimal>", "[1], [2]", "let v = if (p) { Some([small]) } else { Some([wide]) };", "Option<List<List<Integer>>>", "Option<List<List<Decimal>>>", "Integer", "Decimal", 43)]
-    public void ABuilderOfAStoredContainerOfANarrowerNumber_IsRefused(
-        string parameters, string values, string body, string first, string other, string left, string right, int column) =>
-        AssertRefused(JoinCell(parameters, values, "Integer", "0", "0", $"{body}\n  return 0;"),
-            DiagnosticCodes.ScalarSlotTypeMismatch,
-            BuiltInMessage("`if`", first, other, left, right, numeric: true), (18, column));
 
     /// <summary>An alias that names itself through a list judges, and runs,
     /// as a branching initializer of one type: the walk to its innermost

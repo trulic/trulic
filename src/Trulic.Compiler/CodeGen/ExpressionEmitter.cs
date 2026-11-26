@@ -4257,6 +4257,16 @@ public static partial class ExpressionEmitter
         var targetResolution = analysis.ResolveBaseType(target);
         var sourceBase = sourceResolution?.Base;
         var targetBase = targetResolution?.Base;
+        // A value enters the case of a union whose type it is through the
+        // union's constructor, not the host's implicit operator: an element
+        // of a stored container (`UserId` at `Choice(UserId, Integer)`), or a
+        // container as a whole value (`List<Card>` at `Hand(List<Card>, …)`).
+        if ((depth > 0 || IsContainerType(sourceBase)) && TypeUnionAt(target) is { } at
+            && Analysis.Binding.ConversionLattice.ElementCase(source, target, analysis) is { } caseType
+            && ConvertContainerValue(value, source, caseType, analysis, depth, converting) is { } entered)
+        {
+            return LandUpThePath($"new {CommonEmitter.SpellBoundType(at.Union, BoundTypeNamespace)}({entered})", targetResolution!);
+        }
         if (!IsContainerType(sourceBase) && !IsContainerType(targetBase)
             && sourceResolution is not null && targetResolution is not null
             && ThroughAliases(value, sourceResolution, targetResolution) is { } aliased)

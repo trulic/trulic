@@ -69,8 +69,8 @@ internal static partial class ConversionLattice
     /// Whether <paramref name="value"/> stands at a union slot that lists
     /// types as its cases as one of them, or as two the typing pass refuses
     /// at the use (TRULIC2168), so no rule refuses it as another
-    /// declaration (#1241, D8b). Read at the slot only: a container of a
-    /// case converts to no container of the union.
+    /// declaration (#1241, D8b). Inside a stored container an element fills
+    /// only the case it enters (<see cref="ElementCase"/>).
     /// </summary>
     private static bool FillsATypeCase(BoundType value, BoundType slot, ModuleAnalysis analysis) =>
         !ModuleAnalysis.SameType(value, slot)
@@ -105,7 +105,9 @@ internal static partial class ConversionLattice
             return null;
         }
         if (!ReferenceEquals(valueDeclaration.Declaration, slotDeclaration.Declaration))
-            return new Mismatch(Misfit.Declaration, valueDeclaration, slotDeclaration);
+            return ElementCase(value, slot, analysis) is null
+                ? new Mismatch(Misfit.Declaration, valueDeclaration, slotDeclaration)
+                : null;
         return GenericTypeArgumentSpellingAnalyzer.InstantiationsDisagree(valueBase, slotBase, analysis)
             ? new Mismatch(Misfit.TypeArguments, valueDeclaration, slotDeclaration)
             : null;
@@ -151,6 +153,48 @@ internal static partial class ConversionLattice
         }
         return valueDeclared && slotBuiltIn || valueBuiltIn && slotDeclared
             ? Clash.DeclaredBesideBuiltIn
+            : null;
+    }
+
+    /// <summary>
+    /// The first pair inside two stored containers of one kind where the
+    /// value's element is a declared type and the slot's built in, or the
+    /// reverse, and enters no case of the slot's union (<see cref="ElementCase"/>):
+    /// <c>List&lt;Integer&gt;</c> at <c>List&lt;Item&gt;</c>,
+    /// <c>List&lt;String&gt;</c> at <c>List&lt;Choice&gt;</c>,
+    /// <c>Option&lt;Choice&gt;</c> at <c>Option&lt;UserId&gt;</c>. The
+    /// pair's <c>Union</c> says the slot's element is a union with type
+    /// cases. Null where no layer clashes so, or the containers themselves
+    /// differ (<see cref="KindClash"/>'s).
+    /// </summary>
+    internal static (BoundType Value, BoundType Slot, bool Union)? ElementClash(
+        BoundType value, BoundType slot, ModuleAnalysis analysis) =>
+        ElementClash(value, slot, analysis, 0, new HashSet<string>(System.StringComparer.Ordinal));
+
+    private static (BoundType Value, BoundType Slot, bool Union)? ElementClash(
+        BoundType value, BoundType slot, ModuleAnalysis analysis, int depth, HashSet<string> seen)
+    {
+        if (ModuleAnalysis.SameType(value, slot) || depth > 16
+            || !seen.Add(Key(value) + " at " + Key(slot))
+            || analysis.ResolveBaseType(value)?.Base is not { } valueBase
+            || analysis.ResolveBaseType(slot)?.Base is not { } slotBase)
+        {
+            return null;
+        }
+        if (IsStoredContainer(valueBase) && IsStoredContainer(slotBase))
+        {
+            if (valueBase.Identity != slotBase.Identity || valueBase.TypeArguments.Count != slotBase.TypeArguments.Count)
+                return null;
+            for (var i = 0; i < valueBase.TypeArguments.Count; i++)
+                if (ElementClash(valueBase.TypeArguments[i], slotBase.TypeArguments[i], analysis, depth + 1, seen) is { } clash)
+                    return clash;
+            return null;
+        }
+        if (depth == 0 || ElementCase(value, slot, analysis) is not null)
+            return null;
+        return IsDeclaredKind(valueBase, analysis) && IsJudgedBuiltIn(slotBase)
+            || IsJudgedBuiltIn(valueBase) && IsDeclaredKind(slotBase, analysis)
+            ? (value, slot, TypeCaseFit(value, slot, analysis) is not null)
             : null;
     }
 

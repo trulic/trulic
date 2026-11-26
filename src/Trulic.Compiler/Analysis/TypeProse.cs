@@ -127,8 +127,16 @@ public static class TypeProse
             : $"{name}<{string.Join(", ", System.Linq.Enumerable.Select(type.TypeArguments, Qualified))}>";
     }
 
+    /// <summary>Why a stored element lands at no slot element
+    /// (<see cref="ConversionLattice.ElementClash"/>).</summary>
+    internal static string ElementReason((BoundType Value, BoundType Slot, bool Union) clash) =>
+        clash.Union
+            ? $"`{clash.Value.Type.Format()}` is the type of no case of `{clash.Slot.Type.Format()}`, nor an alias over one"
+            : "one is a declared type and the other is built in, and neither converts to the other";
+
     /// <summary>Why two declarations disagree, as one clause;
     /// <paramref name="owner"/> names whose type arguments differ.</summary>
+
     internal static string Reason(ConversionLattice.Mismatch mismatch, string owner)
     {
         if (mismatch.Kind == ConversionLattice.Misfit.TypeArguments)

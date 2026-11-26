@@ -11103,6 +11103,87 @@
         }
       ]
     },
+    "Trulic.Compiler.Analysis.ConversionLatticePolicy.EntersACaseAsAnElement": {
+      "Logic": "ab4e441e07b55263",
+      "Rows": "213394c64c4e2e6d",
+      "Verdicts": {
+        "Variants": 3,
+        "ByRow": 3,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentSampled": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.EntersACaseAsAnElement",
+          "Owners": [
+            "Trulic.Compiler.Analysis.ConversionLatticePolicy.EntersACaseAsAnElement"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "true -> false",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 7,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.EntersACaseAsAnElement",
+          "Owners": [
+            "Trulic.Compiler.Analysis.ConversionLatticePolicy.EntersACaseAsAnElement"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "true -> false",
+          "Occurrence": 2,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 7,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.EntersACaseAsAnElement",
+          "Owners": [
+            "Trulic.Compiler.Analysis.ConversionLatticePolicy.EntersACaseAsAnElement"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "false -> true",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 7,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 5,
+          "SiteReached": true,
+          "InDenominator": true
+        }
+      ]
+    },
     "Trulic.Compiler.Analysis.ConversionLatticePolicy.EqualityAccepts": {
       "Logic": "e5b7840da38d6690",
       "Rows": "1b5b5a2c6dd86a5d",
@@ -12143,7 +12224,7 @@
     },
     "Trulic.Compiler.Analysis.ConversionLatticePolicy.Step": {
       "Logic": "2646b65f4505423d",
-      "Rows": "990c36ddd48269d2",
+      "Rows": "dd4d3859e252e845",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,

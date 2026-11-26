@@ -2593,8 +2593,10 @@ public static class NumericNarrowingAnalyzer
     /// <c>List&lt;Integer&gt;</c> is. A value that is not an option at an
     /// <c>Option</c> slot is the same refusal: nothing wraps it in
     /// <c>Some</c>. The host converts none of them, so each reached it as
-    /// CS0029. A type parameter and an untyped value decline. True when the
-    /// value was refused.
+    /// CS0029. The same holds one element down in a stored container
+    /// (<see cref="ConversionLattice.ElementClash"/>): a <c>List&lt;Integer&gt;</c>
+    /// where a <c>List&lt;Item&gt;</c> is required. A type parameter and an
+    /// untyped value decline. True when the value was refused.
     /// </summary>
     private static bool ReportIfKindsDiffer(
         AstNode value, TypeRef requiredType, Context ctx, string? source)
@@ -2605,25 +2607,39 @@ public static class NumericNarrowingAnalyzer
         if (Binding.ExpressionTypes.Read(
                 Unwrap(value), ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value),
                 analysis, ctx.BindersAt(value)) is { } valueType)
-        {
-            if (ConversionLattice.KindClash(valueType, slotType, analysis) is not { } clash)
-                return false;
-            ReportKindClash(value, valueType, requiredType.Format(), clash, source, ctx);
-            return true;
-        }
+            return ReportIfKindsClash(value, valueType, slotType, requiredType.Format(), source, ctx);
         var refused = false;
         foreach (var result in analysis.Typed.ResultsAt(Unwrap(value), slotType, analysis))
         {
-            if (ReferenceEquals(result.Node, Unwrap(value))
-                || result.Type is not { } resultType
-                || ConversionLattice.KindClash(resultType, result.Slot, analysis) is not { } clash)
-            {
-                continue;
-            }
-            ReportKindClash(result.Node, resultType, result.Slot.Type.Format(), clash, source, ctx);
-            refused = true;
+            if (!ReferenceEquals(result.Node, Unwrap(value))
+                && result.Type is { } resultType)
+                refused |= ReportIfKindsClash(result.Node, resultType, result.Slot, result.Slot.Type.Format(), source, ctx);
         }
         return refused;
+    }
+
+    private static bool ReportIfKindsClash(
+        AstNode value, BoundType valueType, BoundType slotType, string slotName, string? source, Context ctx)
+    {
+        var analysis = ctx.Analysis!;
+        if (ConversionLattice.KindClash(valueType, slotType, analysis) is { } clash)
+        {
+            ReportKindClash(value, valueType, slotName, clash, source, ctx);
+            return true;
+        }
+        if (ConversionLattice.StoredLands(valueType, slotType, analysis)
+            || ConversionLattice.ElementClash(valueType, slotType, analysis) is not { } element)
+            return false;
+        var where = source is null ? "here" : $"here by {source}";
+        var valueName = valueType.Type.Format();
+        ctx.Diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.DeclaredTypeMismatch,
+            $"A value of type `{valueName}` cannot fill the `{slotName}` slot required {where}: it holds "
+            + $"`{element.Value.Type.Format()}` where `{element.Slot.Type.Format()}` is required: "
+            + $"{TypeProse.ElementReason(element)}. Pass a value of type `{slotName}`, or declare the slot as `{valueName}`.",
+            DiagnosticSeverity.Error,
+            value.Location));
+        return true;
     }
 
     private static void ReportKindClash(
@@ -2851,12 +2867,12 @@ public static class NumericNarrowingAnalyzer
             var part = container.Name == "List" ? "element" : i == 0 ? "key" : "value";
             if (DifferingScalars(valueBase.TypeArguments[i], slotBase.TypeArguments[i], ctx) is var (valueScalar, slotScalar))
             {
-                return $"a {container.Name.ToLowerInvariant()} converts none of its {part}s, and "
-                    + $"{TypeProse.Describe(valueScalar)} {part} is not {TypeProse.Describe(slotScalar)} one.";
+                return $"a {container.Name.ToLowerInvariant()} converts its {part}s one by one, and "
+                    + $"{TypeProse.Describe(valueScalar)} {part} does not convert to {TypeProse.Describe(slotScalar)} one.";
             }
             if (DifferingKinds(valueBase.TypeArguments[i], slotBase.TypeArguments[i], ctx) is var (valueKind, slotKind))
             {
-                return $"a {container.Name.ToLowerInvariant()} converts none of its {part}s, and `{valueKind}` "
+                return $"a {container.Name.ToLowerInvariant()} converts its {part}s one by one, and `{valueKind}` "
                     + $"{part}s do not fill `{slotKind}` {part}s: one is a container and the other is not.";
             }
         }
@@ -2912,7 +2928,7 @@ public static class NumericNarrowingAnalyzer
             return IsTheBuiltInItself(valueName, ctx)
                    && IsTheBuiltInItself(slotName, ctx)
                    && ConversionLattice.Governs(valueName, slotName)
-                   && !string.Equals(valueName, slotName, System.StringComparison.Ordinal)
+                   && !ConversionLattice.Accepts(valueName, slotName)
                 ? (valueName, slotName)
                 : null;
         }

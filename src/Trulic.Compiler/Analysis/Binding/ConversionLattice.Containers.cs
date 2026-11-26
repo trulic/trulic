@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using Policy = Trulic.Compiler.Analysis.ConversionLatticePolicy;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
@@ -14,16 +15,17 @@ internal static partial class ConversionLattice
     /// <c>Map</c> or a <c>Result</c> on both sides, through aliases, whose
     /// element, key and value, or arms land; and at the innermost
     /// layer a value that converts (<see cref="Between"/>): as a whole value,
-    /// by widening or through aliases or a trait; inside a stored container,
-    /// only through aliases over one type or to a trait the element declares,
-    /// since the emitter converts a stored container element by element and
-    /// widens no number there. The emitter's <c>ConvertContainerValue</c> is
-    /// the other side.
+    /// by any step; inside a stored container, element by element, through
+    /// aliases over one type, to a trait the element declares, by a widening
+    /// of the scalar lattice, or into the case of a union the element enters
+    /// (<see cref="ElementCase"/>). The emitter's <c>ConvertContainerValue</c>
+    /// is the other side.
     /// </summary>
     internal static bool StoredLands(BoundType type, BoundType join, ModuleAnalysis analysis) =>
-        StoredLands(type, join, analysis, 0, new HashSet<string>(StringComparer.Ordinal));
+        StoredLands(type, join, analysis, 0, new HashSet<string>(StringComparer.Ordinal), element: false);
 
-    private static bool StoredLands(BoundType type, BoundType join, ModuleAnalysis analysis, int depth, HashSet<string> visiting)
+    private static bool StoredLands(
+        BoundType type, BoundType join, ModuleAnalysis analysis, int depth, HashSet<string> visiting, bool element)
     {
         if (Siblings(type, join, analysis) is not null)
             return false;
@@ -40,16 +42,20 @@ internal static partial class ConversionLattice
         {
             return false;
         }
+        // An element at a union enters the case it fills as a whole, a
+        // container case included (`List<Card>` at `Hand(List<Card>, …)`).
+        if (element && TypeCaseFit(type, join, analysis) is not null)
+            return ElementCase(type, join, analysis) is not null;
         if (IsStoredContainer(typeBase) || IsStoredContainer(joinBase))
         {
             // A stored option of a scalar converts its payload as a whole
-            // value, by `Map`; anything deeper converts only through aliases.
+            // value, by `Map`; anything deeper converts element by element.
             var payloadAsWhole = depth == 0 && ContainerName(typeBase) == "Option"
                 && !IsContainerOrAlias(typeBase.TypeArguments[0], analysis);
             return IsStoredContainer(typeBase) && IsStoredContainer(joinBase)
                 && string.Equals(ContainerName(typeBase), ContainerName(joinBase), StringComparison.Ordinal)
                 && typeBase.TypeArguments.Zip(joinBase.TypeArguments, (argument, joined) =>
-                        StoredLands(argument, joined, analysis, payloadAsWhole ? 0 : depth + 1, visiting))
+                        StoredLands(argument, joined, analysis, payloadAsWhole ? 0 : depth + 1, visiting, element: true))
                     .All(lands => lands);
         }
         if (type.Identity is BoundTypeIdentity.TypeParameter || join.Identity is BoundTypeIdentity.TypeParameter)
@@ -66,10 +72,51 @@ internal static partial class ConversionLattice
         // too: the emitter casts each one to the trait's interface (#1220).
         return depth == 0
             || TraitConformance.Declares(type, join, analysis)
+            || Widens(Between(type, join, analysis))
             || ExpressionTypes.UnaliasedType(type, analysis) is { } plain
                && ExpressionTypes.UnaliasedType(join, analysis) is { } plainJoin
                && ModuleAnalysis.SameType(plain, plainJoin);
     }
+
+    /// <summary>A step of the scalar lattice that widens a number, alone or
+    /// beside an alias's read or link (<see cref="Between"/>).</summary>
+    private static bool Widens(Conversion? conversion) =>
+        conversion is Conversion.Widen or Conversion.Path(Conversion.Widen, _) or Conversion.Path(_, Conversion.Widen);
+
+    /// <summary>
+    /// The type of the case of <paramref name="slot"/>'s union that a stored
+    /// element of <paramref name="value"/> enters (§3.5.3): the case of its
+    /// own type, or the one case it reaches down its alias chain, as the
+    /// policy's <c>EntersACaseAsAnElement</c> decides. Null where the slot is
+    /// no union with type cases or the element enters no case.
+    /// </summary>
+    internal static BoundType? ElementCase(BoundType value, BoundType slot, ModuleAnalysis analysis)
+    {
+        if (ModuleAnalysis.SameType(value, slot) || TypeCaseFit(value, slot, analysis) is not { } fit)
+            return null;
+        var (_, type, step) = fit.Fit switch
+        {
+            Policy.CaseFit.Variants.OwnType => fit.Cases.First(c => c.Step is Conversion.None),
+            Policy.CaseFit.Variants.Converted => fit.Cases.Single(),
+            _ => default,
+        };
+        return type is not null && Policy.ConversionLatticePolicyFunctions.EntersACaseAsAnElement(StepOf(step))
+            ? type
+            : null;
+    }
+
+    /// <summary>The policy's step for one step of a conversion; a path of
+    /// two is no one step.</summary>
+    private static Policy.Step StepOf(Conversion conversion) => conversion switch
+    {
+        Conversion.None => Policy.Step.Identity,
+        Conversion.Widen => Policy.Step.Widen,
+        Conversion.ToBase => Policy.Step.ToBase,
+        Conversion.ToAlias => Policy.Step.ToAlias,
+        Conversion.ToTrait => Policy.Step.ToTrait,
+        Conversion.ToCase => Policy.Step.ToCase,
+        _ => Policy.Step.Refused,
+    };
 
     private static bool IsContainerOrAlias(BoundType type, ModuleAnalysis analysis) =>
         analysis.ResolveBaseType(type) is not { Base: var resolved } || IsStoredContainer(resolved);

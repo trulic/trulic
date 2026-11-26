@@ -114,8 +114,10 @@ public class TypeUnionTests
         Assert.Equal(21, error.Location.Line);
     }
 
+    /// <summary>A stored list of a case fills a list of the union element
+    /// by element (§3.5.3); a list of a shape that is no case does not.</summary>
     [Fact]
-    public void AListOfACase_DoesNotFillAListOfTheUnion()
+    public void AListOfACase_FillsAListOfTheUnion()
     {
         var errors = Errors(Shapes + """
             pure Use(ps: List<Pay>): Integer {
@@ -127,8 +129,29 @@ public class TypeUnionTests
             }
             """);
 
+        Assert.Empty(errors);
+    }
+
+    [Fact]
+    public void AListOfNoCase_DoesNotFillAListOfTheUnion()
+    {
+        var errors = Errors(Shapes + """
+            shape Coupon {
+              Code: String
+            }
+
+            pure Use(ps: List<Pay>): Integer {
+              return ps.Length;
+            }
+
+            pure F(coupons: List<Coupon>): Integer {
+              return Use(coupons);
+            }
+            """);
+
         var error = Assert.Single(errors);
-        Assert.Equal(17, error.Location.Line);
+        Assert.Equal(DiagnosticCodes.DeclaredTypeMismatch, error.Code);
+        Assert.Equal(21, error.Location.Line);
     }
 
     [Fact]

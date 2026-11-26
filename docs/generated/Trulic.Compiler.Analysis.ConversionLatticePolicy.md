@@ -287,6 +287,39 @@ case is the value's own type.
 
 **Mutation:** 11 variants · 11 by rows
 
+<a id="/declarations/function/456e7465727341436173654173416e456c656d656e74"></a>
+
+### `pure EntersACaseAsAnElement`(step: [Step](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/union/53746570)): `Boolean`
+
+Whether a stored container's element enters a case of the slot's union by
+the step it takes to the case's type (§3.5.3): as the case's own type, or
+down its alias chain to it. A stored element enters a case by no other
+step, so a case reached by widening, by entering an alias or through a
+trait is no landing inside a container.
+
+**Rule:** cases of `step`
+
+| case | result | shown by |
+|---|---|---|
+| `Identity` | `true` | ["case entries of an element", row 1](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EntersACaseAsAnElement/verify/1/row/1) |
+| `ToBase` | `true` | ["case entries of an element", row 2](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EntersACaseAsAnElement/verify/1/row/2) |
+| `_` | `false` | ["case entries of an element", row 3](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EntersACaseAsAnElement/verify/1/row/3), ["case entries of an element", row 4](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EntersACaseAsAnElement/verify/1/row/4), ["case entries of an element", row 5](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EntersACaseAsAnElement/verify/1/row/5), ["case entries of an element", row 6](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EntersACaseAsAnElement/verify/1/row/6), ["case entries of an element", row 7](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EntersACaseAsAnElement/verify/1/row/7) |
+
+**Verified behaviors:**
+
+- **case entries of an element** _[verified]_
+  - <a id="/functions/EntersACaseAsAnElement/verify/1/row/1"></a>`Step.Identity` == true
+  - <a id="/functions/EntersACaseAsAnElement/verify/1/row/2"></a>`Step.ToBase` == true
+  - <a id="/functions/EntersACaseAsAnElement/verify/1/row/3"></a>`Step.Widen` == false
+  - <a id="/functions/EntersACaseAsAnElement/verify/1/row/4"></a>`Step.ToAlias` == false
+  - <a id="/functions/EntersACaseAsAnElement/verify/1/row/5"></a>`Step.ToTrait` == false
+  - <a id="/functions/EntersACaseAsAnElement/verify/1/row/6"></a>`Step.ToCase` == false
+  - <a id="/functions/EntersACaseAsAnElement/verify/1/row/7"></a>`Step.Refused` == false
+
+**Evidence:** 3 outcomes · 3 by rows · CC 3
+
+**Mutation:** 3 variants · 3 by rows
+
 <a id="/declarations/function/436f6d70617269736f6e43617272696572"></a>
 
 ### `pure ComparisonCarrier`(name: `String`): `Boolean`
@@ -396,9 +429,9 @@ Which case of a union a value fills (#1241, D8b).
 
 ## Module evidence
 
-**Evidence:** 43 outcomes · 43 by rows · CC 32
+**Evidence:** 46 outcomes · 46 by rows · CC 35
 
-**Mutation:** 62 variants · 58 by rows · 4 equivalent (Sampled)
+**Mutation:** 65 variants · 61 by rows · 4 equivalent (Sampled)
 
 ## Trust
 

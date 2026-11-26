@@ -375,19 +375,16 @@ internal sealed partial class Typer
         {
             return null;
         }
-        var nested = false;
         while (ConversionLattice.IsStoredContainer(left) && ConversionLattice.IsStoredContainer(right)
                && string.Equals(ContainerName(left), ContainerName(right), StringComparison.Ordinal))
         {
             // A map parts at its key where the keys differ, else at its value.
             var at = left.TypeArguments.Count == 2 && !ModuleAnalysis.SameType(left.TypeArguments[0], right.TypeArguments[0]) ? 0
                 : left.TypeArguments.Count - 1;
-            (left, right, nested) = (left.TypeArguments[at], right.TypeArguments[at], true);
+            (left, right) = (left.TypeArguments[at], right.TypeArguments[at]);
         }
         var (leftText, rightText) = (left.Type.Format(), right.Type.Format());
         var numbers = ConversionLattice.IsNumeric(left.Type.Name) && ConversionLattice.IsNumeric(right.Type.Name);
-        if (nested && numbers)
-            return $"a container of `{leftText}` converts to no container of `{rightText}`, though the two numbers widen one at a time";
         // Two numbers as whole values are refused only where an alias keeps
         // them apart: it lands at its own base, and widens only at a slot.
         if (numbers && (Aliased(earlier, analysis) ?? Aliased(other, analysis)) is { } alias)

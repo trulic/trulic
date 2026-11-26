@@ -350,7 +350,10 @@ public static class ScalarEqualityAnalyzer
         ModuleAnalysis analysis, List<Diagnostic> diagnostics)
     {
         var (leftText, rightText) = (left.Type.Format(), right.Type.Format());
-        if (ConversionLattice.Judge(left, right, analysis) is not { ValueIsATrait: false } mismatch)
+        // An equality is judged both ways: a stored element that enters a
+        // case of the other side's union disagrees in neither.
+        if (ConversionLattice.Judge(left, right, analysis) is not { ValueIsATrait: false } mismatch
+            || ConversionLattice.Judge(right, left, analysis) is null)
         {
             // A declared value beside a built-in one (#1241): the host's
             // equality helper takes one type, and neither converts.
@@ -360,6 +363,21 @@ public static class ScalarEqualityAnalyzer
                     DiagnosticCodes.DeclaredTypeMismatch,
                     $"`{leftText} {op} {rightText}` is not an equality this language defines: one is a declared "
                     + "type and the other is built in, and neither converts to the other. Compare two values of one type.",
+                    DiagnosticSeverity.Error,
+                    location));
+            }
+            // The same one element down, where neither stored container
+            // lands at the other (ConversionLattice.ElementClash).
+            else if (ConversionLattice.ElementClash(left, right, analysis) is { } leftClash
+                && ConversionLattice.ElementClash(right, left, analysis) is { } rightClash
+                && !ConversionLattice.StoredLands(left, right, analysis)
+                && !ConversionLattice.StoredLands(right, left, analysis))
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.DeclaredTypeMismatch,
+                    $"`{leftText} {op} {rightText}` is not an equality this language defines: one holds "
+                    + $"`{leftClash.Value.Type.Format()}` where the other holds `{leftClash.Slot.Type.Format()}`, and "
+                    + TypeProse.ElementReason(rightClash.Union ? rightClash : leftClash) + ". Compare two values of one type.",
                     DiagnosticSeverity.Error,
                     location));
             }

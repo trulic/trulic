@@ -247,6 +247,15 @@ public class StoredContainerAliasLandingGridTests
                 (0) rejects E.Bad
               }
 
+            type Price: Decimal
+              check value > 0 rejects E.Bad
+              verify "price" {
+                (1.5) == 1.5
+                (0) rejects E.Bad
+              }
+
+            union Pick(Pos, String)
+
             type Rows: List<Gate>
 
             type Loose: List<B>
@@ -302,6 +311,13 @@ public class StoredContainerAliasLandingGridTests
         Add("ResultInMap", "(m: Map<String, Result<Integer, String>>): Map<String, Result<Pos, String>>",
             "    (Map { }) == Map { }", "return m;", "return m;");
         Add("ElementOfList", "(m: List<Integer>): List<Pos>", "    ([1]) == [1]", "return m;", "return m;");
+        // A stored list widens element by element (#1477): an element that
+        // widens into an alias with a check owes the proof, as an element
+        // that enters it unwidened does; widening into the bare number owes
+        // none, nor does an element that is already the type of a case.
+        Add("WidenedElement", "(m: List<Integer>): List<Price>", "    ([1]) == [1]", "return m;", "return m;");
+        Add("WidenedElementOpen", "(m: List<Integer>): List<Decimal>", "    ([1]) == [1]", "return m;", "return m;");
+        Add("CaseElement", "(m: List<Pos>): List<Pick>", "    ([1]) == [Pos(1)]", "return m;", "return m;");
         // A seed the slot builds takes the slot at the alias's base, so it is
         // no landing either; only the fold's result lands.
         Add("FoldSlotSeed", "(ms: List<B>): Gate\n  rejects E.Bad",
@@ -1148,6 +1164,9 @@ public class StoredContainerAliasLandingGridTests
         { "ResultError", ["implicit stored-container landing into `Pos` requires an element proof the encoder cannot express"] },
         { "ResultInMap", ["implicit stored-container landing into `Pos` requires an element proof the encoder cannot express"] },
         { "ElementOfList", ["implicit stored-container landing into `Pos` requires an element proof the encoder cannot express"] },
+        { "WidenedElement", ["implicit stored-container landing into `Price` requires an element proof the encoder cannot express"] },
+        { "WidenedElementOpen", [] },
+        { "CaseElement", [] },
         { "FoldSlotSeed", [] },
         { "ZeroSeed", ["implicit stored-container landing into `Pos` requires an element proof the encoder cannot express"] },
         { "RecursiveChecked", ["implicit stored-container landing into `RB` requires an element proof the encoder cannot express"] },
