@@ -21,6 +21,7 @@ Rank findings by these consequences, the worst first:
 - When examples change, check corpus expectations in every consuming test project, including the LSP and extension.
 - When a diagnostic rejects a formerly clean fixture, preserve its legal compilation or execution path with an exhaustive fixture.
 - Trace documented states through discharge, dispatch and badge policy. Check whether the sampler actually runs.
+- For verification-state changes, compare ADR-0002's table, language-reference §6.9.3, and `CONTEXT.md`. Check rendered markers and the assertions of each cited test.
 - Check changed source text as strict UTF-8 when generated punctuation differs across platforms.
 - When authored labels enter a table or link, try CR, LF and CRLF and check the complete row and link target.
 - When verification fixtures add or remove parser entry-point references, run `HarnessAltitudeAuditTests` and refresh its audited counts.
