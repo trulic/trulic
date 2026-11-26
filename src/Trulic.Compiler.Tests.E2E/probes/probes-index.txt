@@ -169,6 +169,7 @@
 1458-a-hiding-qualifier-names-no-clause-owner
 1464-base-alias-list-join
 1465-raw-container-join
+1473-sibling-lists-after-a-row-pin
 1496-body-scalar-value-type
 1496-field-boolean-value-type
 1496-field-list-element-type

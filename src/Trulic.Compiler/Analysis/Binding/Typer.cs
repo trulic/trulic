@@ -1759,6 +1759,29 @@ internal sealed partial class Typer
             if (_holeNodes.Add(node)) _holes.Add((node, message, code));
         }
 
+        /// <summary>The sibling refusals at a node after its hole's own: one
+        /// argument can hold a pair for each type parameter, and a map or a
+        /// result a pair for each type argument (#1473).</summary>
+        private readonly Dictionary<AstNode, List<string>> _moreSiblingRefusals = new(ByReference.Instance);
+
+        /// <summary>A TRULIC2093 at <paramref name="node"/>, beside any
+        /// TRULIC2093 it already holds.</summary>
+        private void SiblingHole(AstNode node, string message)
+        {
+            if (_holeNodes.Add(node))
+            {
+                _holes.Add((node, message, DiagnosticCodes.DistinctAliasMixing));
+                return;
+            }
+            var held = _holes.FindIndex(hole => ReferenceEquals(hole.Node, node));
+            if (_holes[held].Code != DiagnosticCodes.DistinctAliasMixing || _holes[held].Message == message)
+                return;
+            if (!_moreSiblingRefusals.TryGetValue(node, out var more))
+                _moreSiblingRefusals[node] = more = [];
+            if (!more.Contains(message, StringComparer.Ordinal))
+                more.Add(message);
+        }
+
         /// <summary>The path <paramref name="operand"/> reads off the subject
         /// of an <c>is { … }</c> predicate (<c>Text</c>, <c>Value.Length</c>),
         /// or null when it reads anything else: a binder, a case, a value.</summary>
@@ -1833,6 +1856,8 @@ internal sealed partial class Typer
             {
                 _holeNodes.Remove(_holes[i].Node);
                 _declarationHoles.Remove(_holes[i].Node);
+                _moreSiblingRefusals.Remove(_holes[i].Node);
+                _evidenceRefusals.Remove(_holes[i].Node);
                 _holes.RemoveAt(i);
             }
         }
@@ -1898,6 +1923,9 @@ internal sealed partial class Typer
             {
                 if (message is null || AstWalk.Children(node).Any(HoleBeneath)) continue;
                 yield return (node, message, code);
+                if (code == DiagnosticCodes.DistinctAliasMixing && _moreSiblingRefusals.TryGetValue(node, out var more))
+                    foreach (var other in more)
+                        yield return (node, other, code);
             }
         }
 
@@ -1908,7 +1936,12 @@ internal sealed partial class Typer
         /// <summary>Whether the hole at <paramref name="node"/> is caused by
         /// nothing outside it: a pattern no reading of the arm makes
         /// legal.</summary>
-        public bool IsItsOwnCause(AstNode node) => _ownCauses.Contains(node);
+        public bool IsItsOwnCause(AstNode node) => _ownCauses.Contains(node) || _evidenceRefusals.Contains(node);
+
+        /// <summary>The arguments whose evidence holds a sibling pair: only
+        /// the argument and the evidence before it cause the refusal, so a
+        /// rule's error elsewhere in the root does not hide it (#1473).</summary>
+        private readonly HashSet<AstNode> _evidenceRefusals = new(ByReference.Instance);
 
         private readonly HashSet<AstNode> _ownCauses = new(ByReference.Instance);
 
@@ -2433,19 +2466,27 @@ internal sealed partial class Typer
             foreach (var value in ParameterisedFields(construct.Assignments, fields)) Inherit(value);
             Children(construct, env, null, expected);
             var bindings = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
+            var refused = false;
             foreach (var assignment in construct.Assignments)
             {
                 if (assignment.Path.Count == 1
                     && fields?.FirstOrDefault(f => f.Name == assignment.Path[0]) is { } field
                     && _analysis.BindType(field.Type) is { } fieldType
-                    && _typed.TypeOf(assignment.Value) is { } value)
-                {
-                    if (!BindEvidence(fieldType, value, generic.Module, generic.Name, bindings, assignment.Value))
-                    {
-                        typer._contextFreeMerges.Add(construct);
-                        return null;
-                    }
-                }
+                    && _typed.TypeOf(assignment.Value) is { } value
+                    && !BindEvidence(fieldType, value, generic.Module, generic.Name, bindings, assignment.Value))
+                    refused = true;
+            }
+            if (refused)
+            {
+                typer._contextFreeMerges.Add(construct);
+                var partial = AgreeingInstance(generic.Owner, generic.Module, generic.Name, generic.Parameters, bindings);
+                bool Agrees(FieldAssignment assignment) => assignment.Path.Count == 1
+                    && fields?.FirstOrDefault(f => f.Name == assignment.Path[0]) is { } field
+                    && _analysis.BindType(field.Type) is { } declared && MentionsTypeParameter(declared)
+                    && _analysis.MemberTypeOf(partial, assignment.Path[0]) is { } slot && !MentionsTypeParameter(slot);
+                RetractHolesWithin(start, construct.Assignments.Where(Agrees).Select(assignment => assignment.Value).ToList());
+                Construct(construct, env, partial, Agrees);
+                return null;
             }
             // A field walked against its declared type types a hole as the
             // parameter itself (`None` at `Option<T>`), which pins nothing.
@@ -2588,16 +2629,26 @@ internal sealed partial class Typer
                 foreach (var value in ParameterisedFields(construct.Assignments, payload)) Inherit(value);
                 BraceVariantFields(construct, env, payload, null);
                 var bindings = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
+                var refused = false;
                 foreach (var assignment in construct.Assignments)
                     if (assignment.Path.Count == 1
                         && payload?.FirstOrDefault(field => field.Name == assignment.Path[0]) is { } field
                         && _analysis.BindType(field.Type) is { } fieldType
-                        && _typed.TypeOf(assignment.Value) is { } value)
-                        if (!BindEvidence(fieldType, value, module, union, bindings, assignment.Value))
-                        {
-                            typer._contextFreeMerges.Add(construct);
-                            return null;
-                        }
+                        && _typed.TypeOf(assignment.Value) is { } value
+                        && !BindEvidence(fieldType, value, module, union, bindings, assignment.Value))
+                        refused = true;
+                if (refused)
+                {
+                    typer._contextFreeMerges.Add(construct);
+                    var partial = AgreeingInstance(owner, module, union, parameters, bindings);
+                    bool Agrees(FieldAssignment assignment) => assignment.Path.Count == 1
+                        && payload?.FirstOrDefault(field => field.Name == assignment.Path[0]) is { } field
+                        && _analysis.BindType(field.Type) is { } declared && MentionsTypeParameter(declared)
+                        && !MentionsTypeParameter(_analysis.Instantiated(declared, partial));
+                    RetractHolesWithin(start, construct.Assignments.Where(Agrees).Select(assignment => assignment.Value).ToList());
+                    BraceVariantFields(construct, env, payload, partial, Agrees);
+                    return null;
+                }
                 foreach (var parameter in bindings.Where(binding => MentionsAParameter(binding.Value[0])).Select(binding => binding.Key).ToList())
                     bindings.Remove(parameter);
                 // As for a construction: a field's sibling refusal stands alone.
@@ -2633,10 +2684,11 @@ internal sealed partial class Typer
         /// union's variant, each at its payload field of
         /// <paramref name="instance"/>, or at no slot while none is known.</summary>
         private void BraceVariantFields(
-            ConstructExpr construct, ImmutableDictionary<string, Symbol> env, IReadOnlyList<FieldDecl>? payload, BoundType? instance)
+            ConstructExpr construct, ImmutableDictionary<string, Symbol> env, IReadOnlyList<FieldDecl>? payload, BoundType? instance,
+            Func<FieldAssignment, bool>? only = null)
         {
-            _typed.RecordType(construct.Type, instance);
-            foreach (var assignment in construct.Assignments)
+            if (only is null) _typed.RecordType(construct.Type, instance);
+            foreach (var assignment in construct.Assignments.Where(only ?? (_ => true)))
             {
                 var field = assignment.Path.Count == 1
                     ? payload?.FirstOrDefault(declared => declared.Name == assignment.Path[0])
@@ -2711,13 +2763,16 @@ internal sealed partial class Typer
             if (node is CallExpr call
                 && _analysis.VariantDomainOf(owner, typer.InjectionScope)?.PayloadOf(variant.Name) is { } fields)
             {
+                var refused = false;
                 for (var i = 0; i < call.Arguments.Count && i < fields.Count; i++)
-                    if (_analysis.BindType(fields[i].Type) is { } field && _typed.TypeOf(call.Arguments[i]) is { } argument)
-                        if (!BindEvidence(field, argument, module, union, bindings, call.Arguments[i]))
-                        {
-                            typer._contextFreeMerges.Add(node);
-                            return null;
-                        }
+                    if (_analysis.BindType(fields[i].Type) is { } field && _typed.TypeOf(call.Arguments[i]) is { } argument
+                        && !BindEvidence(field, argument, module, union, bindings, call.Arguments[i]))
+                        refused = true;
+                if (refused)
+                {
+                    typer._contextFreeMerges.Add(node);
+                    return null;
+                }
             }
             if (parameters.All(bindings.ContainsKey))
                 return _analysis.Relocate(
@@ -3400,20 +3455,109 @@ internal sealed partial class Typer
 
         private BoundType? ElementJoin(ListExpr list) => Results(list.Elements, list);
 
+        /// <summary>
+        /// Binds the type parameters <paramref name="pattern"/> mentions to
+        /// the parts of <paramref name="actual"/>, the type of the argument
+        /// <paramref name="at"/>, and judges each part against the distinct
+        /// evidence its parameter already has (§3.3.1, #1473): against the
+        /// first earlier type it holds a sibling of, it is TRULIC2093 at
+        /// <paramref name="at"/> for each sibling pair, and a slot refusal of
+        /// such a pair at <paramref name="at"/> stands aside for it.
+        /// Returns false when a pair is refused.
+        /// </summary>
         private bool BindEvidence(BoundType pattern, BoundType actual, string module, string declaration,
             Dictionary<string, List<BoundType>> bindings, AstNode at)
         {
             var agrees = true;
+            // The pairs found between two evidence types of these bindings: an
+            // argument that repeats one of the types is refused for the same
+            // pairs, with no comparison of its own (#1473).
+            var found = _evidencePairs.GetOrCreateValue(bindings);
+            void Refuse(BoundType earlier, BoundType other, IReadOnlyList<ConversionLattice.SiblingPair> pairs)
+            {
+                WithdrawSlotRefusals(at, pairs);
+                foreach (var pair in pairs)
+                    SiblingHole(at, SiblingJoinMessage(pair));
+                if (_holes.Exists(hole => ReferenceEquals(hole.Node, at) && hole.Code == DiagnosticCodes.DistinctAliasMixing))
+                    _evidenceRefusals.Add(at);
+                if (agrees)
+                    _typed.RecordJoin(at, new BranchJoin(false, null, false, [(at, earlier), (at, other)]) { RefusedSiblings = true }, null);
+                agrees = false;
+            }
             ModuleAnalysis.BindTypeParameters(pattern, actual, module, declaration, bindings, (earlier, other) =>
             {
-                var results = new List<(AstNode Leaf, BoundType Type)> { (at, earlier), (at, other) };
-                if (!agrees || SiblingJoin(results, _analysis) is not { } refusal) return;
-                Hole(at, SiblingJoinMessage(refusal.Pair), DiagnosticCodes.DistinctAliasMixing);
-                _typed.RecordJoin(at, new BranchJoin(false, null, false, results) { RefusedSiblings = true }, null);
-                agrees = false;
+                var pairs = ConversionLattice.AllSiblings(earlier, other, _analysis);
+                if (pairs.Count == 0) return false;
+                found.Add((earlier, other, pairs));
+                Refuse(earlier, other, pairs);
+                return true;
+            }, (evidence, repeat) =>
+            {
+                foreach (var (first, second, pairs) in found)
+                {
+                    var earlier = ModuleAnalysis.SameType(first, repeat) ? second
+                        : ModuleAnalysis.SameType(second, repeat) ? first : null;
+                    if (earlier is null || !evidence.Any(type => ModuleAnalysis.SameType(type, earlier))) continue;
+                    Refuse(earlier, repeat, pairs);
+                    return;
+                }
             });
             return agrees;
         }
+
+        private readonly ConditionalWeakTable<Dictionary<string, List<BoundType>>,
+            List<(BoundType First, BoundType Second, IReadOnlyList<ConversionLattice.SiblingPair> Pairs)>> _evidencePairs = new();
+
+        /// <summary>Takes back the slot refusal at <paramref name="at"/> when it
+        /// refuses one of <paramref name="pairs"/>, in either order: the
+        /// evidence's TRULIC2093 is that pair's one diagnostic. A refusal under
+        /// <paramref name="at"/> stays, as a child refusal that blocks it.</summary>
+        private void WithdrawSlotRefusals(AstNode at, IReadOnlyList<ConversionLattice.SiblingPair> pairs)
+        {
+            var index = _holes.FindIndex(hole => ReferenceEquals(hole.Node, at));
+            if (index >= 0
+                && _holes[index].Code is DiagnosticCodes.DeclaredTypeMismatch or DiagnosticCodes.DistinctAliasMixing
+                && _expectedAt.TryGetValue(at, out var slot)
+                && _typed.TypeOf(at) is { } source
+                && ConversionLattice.Siblings(source, slot, _analysis) is { } held
+                && pairs.Any(pair => SamePair(pair, held)))
+                Retract(index, index + 1);
+        }
+
+        /// <summary>The instance of <paramref name="owner"/> whose evidence
+        /// agrees: a type parameter whose distinct evidence holds no sibling
+        /// pair is its first evidence, and any other stays the parameter, so a
+        /// field that mentions it has no slot. A construction refused for a
+        /// pair walks its other fields at it, so the refusal hides no other.</summary>
+        private BoundType AgreeingInstance(BoundType owner, string module, string declaration, IReadOnlyList<string> parameters,
+            Dictionary<string, List<BoundType>> bindings) =>
+            owner with
+            {
+                TypeArguments = [.. parameters.Select(parameter =>
+                    bindings.TryGetValue(parameter, out var evidence) && !MentionsAParameter(evidence[0])
+                    && ConversionLattice.SiblingsAmong(evidence, _analysis) is null
+                        ? evidence[0]
+                        : new BoundType(TypeRef.Simple(parameter), new BoundTypeIdentity.TypeParameter(module, declaration, parameter), []))],
+            };
+
+        /// <summary>Takes back the holes raised since <paramref name="start"/>
+        /// at or under <paramref name="values"/>, which are walked again at
+        /// their slots.</summary>
+        private void RetractHolesWithin(int start, IReadOnlyList<AstNode> values)
+        {
+            for (var index = _holes.Count - 1; index >= start; index--)
+            {
+                var node = _holes[index].Node;
+                if (!values.Any(value => ReferenceEquals(value, node) || Holds(value, node, 0, int.MaxValue)))
+                    continue;
+                _followers.Add(node);
+                Retract(index, index + 1);
+            }
+        }
+
+        private static bool SamePair(ConversionLattice.SiblingPair left, ConversionLattice.SiblingPair right) =>
+            ModuleAnalysis.SameType(left.Value, right.Value) && ModuleAnalysis.SameType(left.Slot, right.Slot)
+            || ModuleAnalysis.SameType(left.Value, right.Slot) && ModuleAnalysis.SameType(left.Slot, right.Value);
 
         /// <summary>
         /// Repeated generic evidence at an inherited slot (§3.3.1): a generic
@@ -3453,7 +3597,10 @@ internal sealed partial class Typer
             var bindings = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
             // A field's slot refusal stands aside while the evidence is judged:
             // a node holds one hole, so the pair's TRULIC2093 would otherwise be
-            // dropped beside it. It comes back when the evidence agrees.
+            // dropped beside it. It comes back when the evidence agrees, or when
+            // the field's parameters hold no sibling pair (#1473). Under a
+            // reader's pin the field's slot is the reader's, which a refused
+            // construction does not take, so a refusal there keeps it aside.
             var withdrawn = new List<((AstNode Node, string? Message, string Code) Hole, bool Declaration)>();
             for (var index = _holes.Count - 1; index >= 0; index--)
             {
@@ -3465,20 +3612,25 @@ internal sealed partial class Typer
                     Retract(index, index + 1);
                 }
             }
+            var refused = false;
             foreach (var (pattern, value) in fields)
-            {
-                if (_typed.TypeOf(value) is not { } actual || BindEvidence(pattern, actual, module, declaration, bindings, value))
-                    continue;
-                Hole(node, null);
-                return true;
-            }
+                if (_typed.TypeOf(value) is { } actual && !BindEvidence(pattern, actual, module, declaration, bindings, value))
+                    refused = true;
+            bool Agrees(BoundType pattern) => pattern.Identity is BoundTypeIdentity.TypeParameter parameter
+                ? !bindings.TryGetValue(parameter.Name, out var evidence) || ConversionLattice.SiblingsAmong(evidence, _analysis) is null
+                : pattern.TypeArguments.All(Agrees);
             for (var i = withdrawn.Count - 1; i >= 0; i--)
             {
                 var (hole, declarationHole) = withdrawn[i];
+                if (refused && (_pinnedValues > 0 || !fields.Any(part => Agrees(part.Pattern)
+                        && (ReferenceEquals(part.Value, hole.Node) || Holds(part.Value, hole.Node, 0, int.MaxValue)))))
+                    continue;
                 Hole(hole.Node, hole.Message, hole.Code);
                 if (declarationHole) _declarationHoles.Add(hole.Node);
             }
-            return false;
+            if (!refused) return false;
+            Hole(node, null);
+            return true;
         }
 
         private bool RefuseSiblingMerge(AstNode node)
@@ -3511,8 +3663,7 @@ internal sealed partial class Typer
                         || _typed.TypeOf(hole.Node) is not { } source
                         || ConversionLattice.Siblings(source, slot, _analysis) is not { } pair)
                         continue;
-                    if (ModuleAnalysis.SameType(pair.Value, refusal.Pair.Value) && ModuleAnalysis.SameType(pair.Slot, refusal.Pair.Slot)
-                        || ModuleAnalysis.SameType(pair.Value, refusal.Pair.Slot) && ModuleAnalysis.SameType(pair.Slot, refusal.Pair.Value))
+                    if (SamePair(pair, refusal.Pair))
                         Retract(index, index + 1);
                 }
                 Hole(refusal.Other, SiblingJoinMessage(refusal.Pair), DiagnosticCodes.DistinctAliasMixing);
@@ -3967,6 +4118,7 @@ internal sealed partial class Typer
                 : null;
 
             AstNode? receiver = null;
+            var refused = false;
             foreach (var argument in call.Arguments)
             {
                 var slot = head.Slots.TryGetValue(argument, out var declared) ? declared : null;
@@ -3980,13 +4132,14 @@ internal sealed partial class Typer
                     Value(argument, env, slot);
                     continue;
                 }
-                if (Instance() is { } known)
-                {
-                    Value(argument, env, _analysis.Instantiated(slot, known));
-                    continue;
-                }
-                if (Value(argument, env, null) is { } actual)
-                    if (!BindEvidence(slot, actual, module, declaration, bindings, argument)) return;
+                // After the pin an argument is walked at its instantiated slot,
+                // and the type it has there is evidence too (#1473), unless
+                // the slot types it part by part.
+                var known = Instance();
+                if (Value(argument, env, known is null ? null : _analysis.Instantiated(slot, known)) is { } actual
+                    && (known is null || !LandsPartByPart(argument) && !(argument is ConstructExpr map && OpenMap(map)))
+                    && !BindEvidence(slot, actual, module, declaration, bindings, argument))
+                    refused = true;
             }
             if (receiver is not null)
             {
@@ -3997,8 +4150,9 @@ internal sealed partial class Typer
                     // Read on its own, the state either pins what is left or
                     // leaves the row unpinned, which the row reports below.
                     typer._unpinnedRowValues.Add(receiver);
-                    if (Value(receiver, env, null) is { } actual && SameDeclaration(actual, generic))
-                        if (!BindEvidence(generic, actual, module, declaration, bindings, receiver)) return;
+                    if (Value(receiver, env, null) is { } actual && SameDeclaration(actual, generic)
+                        && !BindEvidence(generic, actual, module, declaration, bindings, receiver))
+                        refused = true;
                 }
             }
 
@@ -4012,6 +4166,8 @@ internal sealed partial class Typer
                         typer._typed.RecordFieldOwner(item.Field, instance);
                 return;
             }
+            // A sibling refusal is that pair's one diagnostic.
+            if (refused) return;
             // Nothing pins the instantiation: the row is refused here, and a
             // variant of its expectation that only the row could pin says
             // nothing more.
@@ -4138,10 +4294,11 @@ internal sealed partial class Typer
             }
         }
 
-        private void Construct(ConstructExpr construct, ImmutableDictionary<string, Symbol> env, BoundType? type)
+        private void Construct(ConstructExpr construct, ImmutableDictionary<string, Symbol> env, BoundType? type,
+            Func<FieldAssignment, bool>? only = null)
         {
             var record = type ?? _analysis.ConstructType(construct.Type);
-            _typed.RecordType(construct.Type, record);
+            if (only is null) _typed.RecordType(construct.Type, record);
             var builds = _analysis.IsRecord(record);
             // A bare case of the slot's union, `Checking { Rid: rid, Nights: n }`
             // (#744, local recheck R2), fills its payload fields as the call
@@ -4164,7 +4321,7 @@ internal sealed partial class Typer
                 key = mapKey;
                 entry = Argument(type, "Map", 1, 2);
             }
-            foreach (var assignment in construct.Assignments)
+            foreach (var assignment in construct.Assignments.Where(only ?? (_ => true)))
             {
                 if (assignment.Key is not null)
                 {
@@ -4983,8 +5140,7 @@ internal sealed partial class Typer
         private (string Code, string Message)? SiblingSlotMisfit(BoundType type, BoundType slot, AstNode node,
             bool aliasConstructor = false)
         {
-            if (_typed.IsOperand(node) || typer._equalityComparisons.Contains(node)
-                || node is SomeExpr or IfExpr or MatchExpr or TableExpr or Block || ListBuilders.Builds(node)
+            if (_typed.IsOperand(node) || typer._equalityComparisons.Contains(node) || LandsPartByPart(node)
                 || ConversionLattice.Siblings(type, slot, _analysis) is not { } pair)
                 return null;
             if (!aliasConstructor && !_functionArguments.Contains(node)
@@ -4999,6 +5155,12 @@ internal sealed partial class Typer
                 $"`{TrulicExpressionFormatter.Format(node)}` cannot land at `{targetName}`: sibling aliases "
                 + $"`{sourceAlias}` and `{targetAlias}` never coerce to each other");
         }
+
+        /// <summary>Whether a value at a slot lands there part by part: an
+        /// option or list it builds, or a branch, whose parts its slot judges
+        /// one by one, so its own type is neither a misfit nor evidence.</summary>
+        private static bool LandsPartByPart(AstNode node) =>
+            node is SomeExpr or IfExpr or MatchExpr or TableExpr or Block || ListBuilders.Builds(node);
 
         private (string Code, string Message)? ScalarSlotMisfit(BoundType type, BoundType slot, AstNode node)
         {
