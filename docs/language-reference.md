@@ -2614,9 +2614,14 @@ later row argument is typed at its instantiated slot, and a builder or a branch
 there lands part by part and is no evidence. Each argument that holds a sibling
 of an earlier, different evidence type reports TRULIC2093 once for each type
 parameter and sibling pair. Any other argument is evidence in every argument
-order. Except in the value of an unannotated `let` that a later read types, a
-type parameter with no sibling pair keeps its instance, so a value of another
-type is still refused at its slot. Widen each source with a base-annotated
+order. A type parameter with no sibling pair keeps its instance, so a value of
+another type is still refused at its slot. A slot that only a later read of an
+unannotated `let` gives is no slot of a refused construction, so no field of
+that construction is refused there. Each field whose type parameters agree is
+judged instead at the slot a peer gives, where the own type of a field of an
+enclosing generic construction, or of another result of a list, `if`, `match`,
+`table` or open map literal, gives it; otherwise at the instance that the
+construction's own fields agree on. Widen each source with a base-annotated
 `let` before the merge; scalar aliases can also use `.Value`.
 A join of an alias with its base or a raw value widens to the base. A later
 landing of that base value into any alias validates it and runs the target's
