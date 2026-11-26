@@ -29,9 +29,9 @@ public class RejectionContract1517Tests
             + (head.StartsWith("check", StringComparison.Ordinal) ? "" : $"if (n == 7) {{ {head} }} ") + "return n; }";
         var result = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
         Assert.Equal(head.StartsWith("check", StringComparison.Ordinal)
-                ? new[] { DiagnosticCodes.DeadContractMember }
-                : new[] { DiagnosticCodes.DeadContractMember, DiagnosticCodes.IfRejectShouldBePrecondition },
-            result.Diagnostics.Select(d => d.Code).Order(StringComparer.Ordinal));
+                ? Array.Empty<string>()
+                : [$"TRULIC6001:this `if`-reject can be expressed as a precondition: `check n != 7 rejects {head[7..^1]}`"],
+            result.Diagnostics.Select(d => $"{d.Code}:{d.Message}"));
     }
 
     public static IEnumerable<object[]> ForeignRows()

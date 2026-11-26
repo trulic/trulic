@@ -434,12 +434,6 @@ internal sealed partial class Typer
             ? _analysis.BindTypeIn(TypeRef.Simple(group.Name), group.DeclaringModule)
             : null;
 
-    /// <summary>Whether the body under typing is a function's with no
-    /// <c>rejects</c> clause.</summary>
-    private bool InClauseFreeFunction() =>
-        _root is not null && _bodies.TryGetValue(_root, out var function)
-        && ExternContracts.GetEffectiveRejects(function) is null;
-
     /// <summary>The slot a <c>reject</c> fills, as for a check
     /// (<see cref="ChannelOf"/>). A bare member no single channel carries is
     /// an opaque rejection, as a check's is, so the contract rules alone
@@ -2059,9 +2053,9 @@ internal sealed partial class Typer
                         && TransitionRejections.IsValue(env.GetValueOrDefault(valueName.Name), valueName.Name)
                         || ReadsAField(reject.Error, env);
                     Value(reject.Error, env, readsValue ? null : typer.RejectSlot(reject.Error));
-                    // With no clause, such a head that types as no value is an
-                    // opaque rejection, as a clause-free check's head is.
-                    if (namesAliasRejection && _typed.TypeOf(reject.Error) is null && typer.InClauseFreeFunction())
+                    // An owned rejection has an opaque identity, as a check's
+                    // head does, even when its clause names another owner.
+                    if (namesAliasRejection && _typed.TypeOf(reject.Error) is null)
                         OpaqueRejectionHead(reject.Error);
                     return;
                 }
@@ -3118,6 +3112,12 @@ internal sealed partial class Typer
                     && TransitionRejections.FactError(group, _analysis, _typed) is { } factError
                     ? RejectionForms.ResolveTarget(form, RejectionHeads.SingleChannel(factError), _analysis.RejectionScope)
                     : RejectionForms.ResolveTarget(form, channel?.Type.Name, _analysis.RejectionScope);
+            if (target.Kind is RejectionTargetKind.Resolved or RejectionTargetKind.ForeignOwner
+                && target.Domain is { IsAliasRejection: true })
+            {
+                OpaqueRejection(form, env);
+                return true;
+            }
             if (target.Kind is not (RejectionTargetKind.Resolved or RejectionTargetKind.ForeignOwner)
                 || target.Domain is not { IsAliasRejection: false, DeclaringModule: { } module } domain
                 || target.Member is not { } member

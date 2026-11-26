@@ -49,6 +49,12 @@ internal static class RejectionProducibility
         uint rlimitForTests = 0,
         System.Action<WitnessModel>? captureWitness = null)
     {
+        // A value's type gives possible kinds, not a constructive witness.
+        // Until the encoder tracks its member, only an executed row proves it.
+        if (RejectionSites.HeadsOf(fn).Any(head => RejectionHeads.ValueKinds(head, analysis)
+                .Any(kind => kind.SameAs(target))))
+            return Verdict.Unknown;
+
         // Every `check` in declaration order, and the indices of those whose
         // reject constructs the target variant. Execution reaches a later check
         // (or the body) only when every earlier check passed — i.e. its

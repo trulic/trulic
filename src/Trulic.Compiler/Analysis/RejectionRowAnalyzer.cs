@@ -51,7 +51,8 @@ public static class RejectionRowAnalyzer
         bool TransitionRow = false,
         IReadOnlyList<(string Module, TypeAliasDecl Alias)>? AliasChain = null,
         ChannelSet? Channels = null,
-        TransitionRejections.HiddenError? Hidden = null);
+        TransitionRejections.HiddenError? Hidden = null,
+        bool IsFunction = false);
 
     /// <summary>
     /// <paramref name="scopeModules"/> is the module set the analysis runs
@@ -216,7 +217,7 @@ public static class RejectionRowAnalyzer
 
                 // A declared-error member may state a false claim. An alias
                 // or record rejection must belong to a function's clause.
-                case RejectionTargetKind.ForeignOwner when RejectionHeads.RefusesForeignOwnedRow(target, row.Channels is not null):
+                case RejectionTargetKind.ForeignOwner when RejectionHeads.RefusesForeignOwnedRow(target, row.IsFunction):
                     yield return new Diagnostic(
                         DiagnosticCodes.ClosedRejectionSetViolation,
                         $"Rejection '{target.Form.Spelling}' belongs to '{target.Domain!.Name}', not to '{row.Channel}', in {row.Subject}.",
@@ -478,7 +479,7 @@ public static class RejectionRowAnalyzer
                     var subject = $"function '{fn.Name}'";
                     foreach (var assertion in VariantConstructionAnalyzer.AssertionsOf(fn))
                         if (assertion.Expected.RejectsValue is { } value)
-                            yield return new Row(value, channel, subject, Channels: channels.IsEmpty ? null : channels);
+                            yield return new Row(value, channel, subject, Channels: channels.IsEmpty ? null : channels, IsFunction: true);
                     break;
                 }
 

@@ -8374,6 +8374,12 @@ raises and that no callee hands on is **`TRULIC3003`** (warning). Rejection
 completeness (`vc.reject.*`, ADR-0010) runs for each channel that names a whole
 declared error.
 
+A rejected error value contributes every member its bound type can hold to
+these obligations, including through an alias or a call. A check head also
+hands on a callee's rejection, as a body call does. The type alone does not
+prove a member producible: without a passing witness row, completeness can
+return `Refused` ([ADR-0010](adr/0010-witness-first-rejection-completeness.md)).
+
 **Rationale**: This contract-based approach is:
 
 - **Objective**: Based on function signature and AST structure

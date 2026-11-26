@@ -36,7 +36,11 @@ Rejection-completeness is discharged in tiers, and a syntactic match is never a
 4. **Unknown → `Refused`** with the reason recorded.
 
 The syntactic scan survives only as the fast pre-pass for the `Failed`
-direction (no construction site at all), which was always sound.
+direction (no construction site at all). A rejected error value contributes
+every member its bound type can hold, including through an alias. The type
+does not prove that each member is producible. Without an executed witness,
+these sites return `Refused` until the encoder can track the member.
+`RejectionValueCompletenessTests` checks this boundary.
 
 ## Consequences
 

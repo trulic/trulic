@@ -624,6 +624,17 @@ internal static class RejectionHeads
         TransitionRejections.ReadsAValue(head, analysis.Typed)
         || head is CallExpr call && analysis.Typed.SymbolOf(call.Target) is Binding.Symbol.Declaration;
 
+    internal static BoundType? ValueType(AstNode head, ModuleAnalysis analysis) =>
+        ReadsValue(head, analysis)
+        && (head is not CallExpr call || analysis.Typed.SymbolOf(call.Target) is not null)
+            ? analysis.Typed.TypeOf(head) : null;
+
+    /// <summary>The kinds a rejected value can hold, from its bound error
+    /// type. This is potential production, not a witness for any member.</summary>
+    internal static IReadOnlyList<RejectionKind> ValueKinds(AstNode head, ModuleAnalysis analysis) =>
+        ValueType(head, analysis) is { } type && TransitionRejections.ValueError(type, analysis) is { } error
+            ? error.EffectiveVariants.Select(member => new RejectionKind(error, member)).ToList() : [];
+
     /// <summary>The form of one head that no clause closes, or null when it is
     /// a bare function call or not a rejection form.</summary>
     public static RejectionForm? UnclosedHead(AstNode head, ISet<string> bareFunctionNames)

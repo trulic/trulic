@@ -2227,9 +2227,7 @@ public sealed partial class TypeChecker
 
         foreach (var func in functions)
         {
-            if (func.Body is null) continue;
-
-            var unhandled = RejectionSites.Unhandled(func.Body, _conversions);
+            var unhandled = RejectionSites.UnhandledInFunction(func, _conversions);
             foreach (var site in unhandled.Calls)
             {
                 // Unresolved call target (e.g. a typo, or a variant
@@ -2246,7 +2244,7 @@ public sealed partial class TypeChecker
                 var written = site.Qualifier is null ? site.Name : site.Qualifier + "." + site.Name;
                 var calleeChannels = ChannelsOf(callee, calleeModule);
 
-                if (func.Rejects is null)
+                if (ExternContracts.GetEffectiveRejects(func) is null)
                 {
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.UnhandledRejection,
@@ -2284,7 +2282,7 @@ public sealed partial class TypeChecker
             foreach (var (call, member) in unhandled.Conversions)
             {
                 var written = TemporalRejection.Describe(member);
-                if (func.Rejects is null)
+                if (ExternContracts.GetEffectiveRejects(func) is null)
                 {
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.UnhandledRejection,
@@ -2296,11 +2294,11 @@ public sealed partial class TypeChecker
                 }
                 else if (!ChannelsOf(func, _checkedModule?.Name).Groups.Any(g =>
                              !g.IsAliasRejection && string.Equals(g.Name, member.Rejects, StringComparison.Ordinal))
-                         && !string.Equals(func.Rejects.Name, member.Rejects, StringComparison.Ordinal))
+                         && !string.Equals(ExternContracts.GetEffectiveRejects(func)!.Name, member.Rejects, StringComparison.Ordinal))
                 {
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.IncompatibleRejection,
-                        $"Function '{func.Name}' rejects '{func.Rejects.Name}' but calls "
+                        $"Function '{func.Name}' rejects '{ExternContracts.GetEffectiveRejects(func)!.Name}' but calls "
                         + $"{written}, which rejects '{member.Rejects}'; use match to handle the "
                         + "rejection" + TemporalRejection.OrWriteTheTotalOne(member),
                         DiagnosticSeverity.Error,
@@ -2353,7 +2351,7 @@ public sealed partial class TypeChecker
         if (!resolved)
         {
             return func.MoreRejects.Count == 0 && callee.MoreRejects.Count == 0
-                   && IncompatibleChannel(func.Rejects!, ExternContracts.GetEffectiveRejects(callee)!, calleeModule)
+                   && IncompatibleChannel(ExternContracts.GetEffectiveRejects(func)!, ExternContracts.GetEffectiveRejects(callee)!, calleeModule)
                        is { } single
                 ? (single.Caller, single.Callee, null)
                 : null;

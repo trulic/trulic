@@ -60,15 +60,17 @@ public class ConvertToPreconditionCodeActionTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task RefusedAliasBraces_OfferNoConversion(bool imported)
+    [InlineData(false, " {}")]
+    [InlineData(true, " {}")]
+    [InlineData(false, "(\"x\")")]
+    [InlineData(true, "(\"x\")")]
+    public async Task RefusedAliasApplications_OfferNoConversion(bool imported, string application)
     {
         var ws = new TrulicWorkspace();
         if (imported)
             ws.OpenDocument("file:///library.trulic", "module Test.Library\ntype Code: Integer check value > 0 rejects Worse");
         ws.OpenDocument(Uri, "module Test.Fix\n" + (imported ? "import Test.Library\n" : "type Code: Integer check value > 0 rejects Worse\n")
-            + "pure F(n: Integer): Integer rejects Code.Worse\n{\n  if (n == 7) { reject Code.Worse {}; }\n  return n;\n}");
+            + $"pure F(n: Integer): Integer rejects Code.Worse\n{{\n  if (n == 7) {{ reject Code.Worse{application}; }}\n  return n;\n}}");
         var titles = await ActionTitlesAtAsync(ws, 4);
         Assert.DoesNotContain("Convert to precondition check", titles);
     }

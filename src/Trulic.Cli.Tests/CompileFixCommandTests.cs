@@ -46,9 +46,11 @@ public sealed class CompileFixCommandTests : IDisposable
         CliCommandHarness.RunIn<CompileFixCommand>(_dir, "fix", args);
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void RefusedAliasBraces_ArePreservedByFix(bool imported)
+    [InlineData(false, " {}")]
+    [InlineData(true, " {}")]
+    [InlineData(false, "(\"x\")")]
+    [InlineData(true, "(\"x\")")]
+    public void RefusedAliasApplications_ArePreservedByFix(bool imported, string application)
     {
         const string source = "module Test.Fix\ntype Code: Integer check value > 0 rejects Worse verify \"c\" { (1) == 1\n(0) rejects Worse }\n"
             + "pure F(n: Integer): Integer rejects Code.Worse verify \"f\" { (1) == 1\n(7) rejects Code.Worse } "
@@ -59,6 +61,7 @@ public sealed class CompileFixCommandTests : IDisposable
             Write("Library.trulic", "module Test.Library\ntype Code: Integer check value > 0 rejects Worse verify \"c\" { (1) == 1\n(0) rejects Worse }");
             input = "module Test.Fix\nimport Test.Library\n" + source[source.IndexOf("pure F", StringComparison.Ordinal)..];
         }
+        input = input.Replace("Code.Worse {}", "Code.Worse" + application, StringComparison.Ordinal);
         var path = Write("Module.trulic", input);
         var expected = Trulic.Compiler.Formatting.Formatter.Format(input).Output;
         RunFix();

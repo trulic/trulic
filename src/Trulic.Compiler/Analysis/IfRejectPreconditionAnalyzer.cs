@@ -109,7 +109,7 @@ public static class IfRejectPreconditionAnalyzer
         if (!TrySingleReject(ifs.ThenBlock, out var reject))
             return null;
 
-        if (reject.Error is ConstructExpr
+        if (reject.Error is ConstructExpr or CallExpr { Arguments.Count: > 0 }
             && RejectionHeads.OwnedRejectionAt(reject.Error,
                 new RejectionHeadSite(Channels: RejectionChannels.Of(func, analysis.Value.RejectionDomains),
                     BareFunctions: analysis.Value.BareFunctionNames), analysis.Value.RejectionScope) is not null)

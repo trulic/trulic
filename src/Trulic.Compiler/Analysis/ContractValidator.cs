@@ -423,13 +423,9 @@ public sealed class ContractValidator
         var channels = RejectionChannels.Of(function, analysis.RejectionDomains);
         if (channels.HasProblem)
             return;
-        var heads = function.Checks.Select(c => c.RejectsExpr)
-            .Concat(function.Body is null ? [] : RejectionSites.FindRejectStatements(function.Body).Select(r => r.Error));
-        foreach (var head in heads)
+        foreach (var head in RejectionSites.HeadsOf(function))
         {
-            if (!RejectionHeads.ReadsValue(head, analysis) || analysis.Typed.TypeOf(head) is not { } type)
-                continue;
-            if (head is CallExpr call && analysis.Typed.SymbolOf(call.Target) is null)
+            if (RejectionHeads.ValueType(head, analysis) is not { } type)
                 continue;
             var error = TransitionRejections.ValueError(type, analysis);
             var carriesEveryMember = error?.EffectiveVariants.All(member =>
@@ -460,6 +456,7 @@ public sealed class ContractValidator
             || !ExternContracts.WritesResult(func)
             || ExternContracts.GetEffectiveRejects(func) is not { } channel)
             return;
+        ValidateValueRejections(func);
         ValidateClosedRejectionSet(
             RejectionUsesOf(func, _conversions, _analysis!), RejectionChannels.Of(func, _analysis!.RejectionDomains), channel.Name,
             $"function '{func.Name}'", func.Location);
@@ -555,9 +552,11 @@ public sealed class ContractValidator
         var landed = LandingSites.InFunction(func, analysis)
             .SelectMany(landing => RejectionChannels.AcceptedAt(channels, landing.Type, landing.Declaring, analysis))
             .ToList();
+        var valueKinds = RejectionSites.HeadsOf(func).SelectMany(head => RejectionHeads.ValueKinds(head, analysis))
+            .Where(kind => channels.Kinds.Any(k => k.SameAs(kind))).ToList();
         // A whole-error clause names bare members; a clause listing channels or
         // landings names their owners.
-        if (!includeSingleOwner && !channels.ListsChannels && landed.Count == 0)
+        if (!includeSingleOwner && !channels.ListsChannels && landed.Count == 0 && valueKinds.Count == 0)
             return null;
 
         var raised = new List<RejectionKind>();
@@ -576,11 +575,11 @@ public sealed class ContractValidator
             else
                 outside.Add((use.Union is null ? use.Variant : $"{use.Union}.{use.Variant}", use.Location));
         }
-        foreach (var kind in landed)
+        foreach (var kind in landed.Concat(valueKinds))
             AddKind(raised, kind);
 
         var handedOn = new List<RejectionKind>();
-        foreach (var site in RejectionSites.Unhandled(func.Body, conversions).Calls)
+        foreach (var site in RejectionSites.UnhandledInFunction(func, conversions).Calls)
         {
             if (analysis.Typed.SymbolOf(site.Call.Target) is not Binding.Symbol.Declaration declaration
                 || analysis.ModuleNamed(declaration.Module) is not { } calleeModule

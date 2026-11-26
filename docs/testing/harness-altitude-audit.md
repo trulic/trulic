@@ -90,6 +90,7 @@ remediation guidance below is where it is named.
 | `RejectionProducibilityTests` | 4 | none | high | Rejection contracts are easy to declare in analysis-refused shapes; the effective sets come from the generator's own helper, so the exposure is the gate, not a different AST |
 | `RejectionWitnessIndexTests` | 6 | none | high | Same exposure as the row above, over the witness index |
 | `RejectionCompletenessOwnerTests` | 1 | named | low | Every fixture analyses clean through one helper before completeness runs over imported, qualified and own-name whole errors, so each obligation is one a build reaches |
+| `RejectionValueCompletenessTests` | 1 | named | low | Analysis admits each private function before the VC checks potential value kinds; `RejectionValueEvidenceTests` executes the public and private caller controls |
 | `LandingGateTextTests` | 1 | named | low | Parses and analyzes the real landing policy corpus before checking diagnostic text |
 | `RationalEvidenceConsumerGridTests` | 3 | named | low | Real Rational consumer questions use analyzed source and admitted witness evidence |
 | `RationalMutationTests` | 2 | named | low | Mutants are generated, retyped and executed through the production pipeline |
