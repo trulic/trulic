@@ -462,7 +462,7 @@ public static class UndefinedReferenceAnalyzer
                     // A case of a union this module does not import names
                     // the module that declares it, as in a value (#1365).
                     if (!site.Binders.Contains(path.Parts[0]) && analysis.Typed.SymbolOf(path) is null
-                        && ImportSuggestions.IsUnimported(path.Parts[0], analysis)
+                        && ImportSuggestions.IsUnimportedPatternHead(path.Parts[0], analysis)
                         && ImportSuggestions.Undefined(
                             DiagnosticCodes.UndefinedSymbol, $"Qualified name '{string.Join(".", path.Parts)}'", path.Parts[0],
                             ImportSuggestions.NameKind.Type, context.Module, context.ModuleLookup.Values, path.Location) is { } unimported

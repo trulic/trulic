@@ -117,6 +117,17 @@ internal static class ImportSuggestions
         analysis.BindTypeName(name) is null
         && DeclaringModules(analysis.Module, analysis.BuiltOver, name, NameKind.Type).Count > 0;
 
+    /// <summary>Whether the head of a case pattern (<c>Color</c> in
+    /// <c>Color.Red =></c>) names a type only modules this one does not
+    /// import at all declare. A head that a selective import of its module
+    /// hides keeps the pattern rules of §3.5.1 (the subject's union, a
+    /// hidden base case), so it is not this refusal's.</summary>
+    internal static bool IsUnimportedPatternHead(string head, ModuleAnalysis analysis) =>
+        analysis.BindTypeName(head) is null
+        && DeclaringModules(analysis.Module, analysis.BuiltOver, head, NameKind.Type)
+            .Any(declaring => !analysis.Module.Imports.Any(import =>
+                string.Equals(import.ModulePath, declaring, StringComparison.Ordinal)));
+
     private static string AddHelp(ModuleDecl module, string declaring, string name)
     {
         var listed = module.Imports.FirstOrDefault(import =>
