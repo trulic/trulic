@@ -1073,6 +1073,10 @@ internal sealed partial class Typer
     /// pinned value is typed, whatever the route.</summary>
     private readonly HashSet<AstNode> _contextFreeMerges = new(ByReference.Instance);
 
+    /// <summary>The type each part a reader's pin reaches had with no slot,
+    /// kept across the rounds (<c>Walker.OwnType</c>).</summary>
+    private readonly Dictionary<AstNode, BoundType?> _unpinnedTypes = new(ByReference.Instance);
+
     private LetStatement? _unannotated;
 
     private BoundType Boolean(AstNode at) => _analysis.BuiltInType("Boolean", at.Location);
@@ -2030,7 +2034,8 @@ internal sealed partial class Typer
                     }
                     var pin = annotation is null && pins.TryGetValue(let, out var pinned) ? pinned : null;
                     if (pin is not null) _typed.RecordPin(let, pin);
-                    if (pin is not null) { Inherit(let.Value); _readersSlot[let.Value] = true; _pinnedValues++; }
+                    if (pin is not null) { Inherit(let.Value); _pinnedValues++; }
+                    if (pin is not null && HoldsARefusedConstruction(let.Value)) _readersSlot[let.Value] = true;
                     BoundType? value;
                     try { value = Value(let.Value, env, annotation ?? pin); }
                     finally { if (pin is not null) _pinnedValues--; }
@@ -3670,7 +3675,7 @@ internal sealed partial class Typer
         {
             if (GenericFields(node) is (var module, var declaration, var fields))
             {
-                var given = fields.Select(field => _typed.TypeOf(field.Value) is { } own
+                var given = fields.Select(field => readersSlot && OwnType(field.Value) is { } own
                     ? Bound(field.Pattern, own) : null).ToList();
                 for (var i = 0; i < fields.Count; i++)
                 {
@@ -3696,14 +3701,46 @@ internal sealed partial class Typer
                 IfExpr or MatchExpr or TableExpr => ResultFlow.Leaves(node).ToList(),
                 _ => [],
             };
-            var own = parts.Select(part => _typed.TypeOf(part)).ToList();
+            if (!readersSlot)
+            {
+                foreach (var part in parts) _peerGives[part] = _ => true;
+                return;
+            }
+            // The parts share one slot, so the results of that type are
+            // counted once; a part has a peer when another one is among them.
+            var own = parts.Select(OwnType).ToList();
+            BoundType? counted = null;
+            var matching = 0;
             for (var i = 0; i < parts.Count; i++)
             {
                 var index = i;
-                _peerGives[parts[i]] = slot => !readersSlot
-                    || own.Where((_, peer) => peer != index).Any(type => type is not null && ModuleAnalysis.SameType(type, slot));
+                _peerGives[parts[i]] = slot =>
+                {
+                    if (counted is null || !ModuleAnalysis.SameType(counted, slot))
+                        (counted, matching) = (slot, own.Count(type => type is not null && ModuleAnalysis.SameType(type, slot)));
+                    return matching - (own[index] is { } self && ModuleAnalysis.SameType(self, slot) ? 1 : 0) > 0;
+                };
             }
         }
+
+        /// <summary>The type <paramref name="part"/> had before any pinned walk
+        /// reached it: the first time a pinned walk asks, it is still the type of
+        /// the round that typed it with no slot, and a later pinned round, which
+        /// records the reader's slot type there, does not change it.</summary>
+        private BoundType? OwnType(AstNode part)
+        {
+            if (!typer._unpinnedTypes.TryGetValue(part, out var type))
+                typer._unpinnedTypes[part] = type = _typed.TypeOf(part);
+            return type;
+        }
+
+        /// <summary>Whether a pinned value holds a generic construction that an
+        /// earlier round refused for a sibling pair: only then does a peer's
+        /// slot need choosing (<see cref="_readersSlot"/>).</summary>
+        private bool HoldsARefusedConstruction(AstNode value) =>
+            typer._contextFreeMerges.Count > 0
+            && (typer._contextFreeMerges.Contains(value) && GenericFields(value) is not null
+                || AstWalk.Children(value).Any(HoldsARefusedConstruction));
 
         private static IEnumerable<string> Parameters(BoundType pattern) =>
             pattern.Identity is BoundTypeIdentity.TypeParameter parameter
