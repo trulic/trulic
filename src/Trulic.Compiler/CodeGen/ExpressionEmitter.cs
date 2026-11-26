@@ -3013,7 +3013,8 @@ public static partial class ExpressionEmitter
                     // a return value (#502), so a whole rounded result takes the
                     // annotated width (#359). An unannotated one is the binder's
                     // `Integer` (#749, the typed table), or the type a use gives
-                    // it, where its value lands as at an annotation (§3.15.3).
+                    // it, where a stored container it holds lands as at an annotation
+                    // (§3.15.3).
                     var pin = let.TypeAnnotation is null ? _typeAnalysis?.Typed.PinOf(let) : null;
                     if (let.Value is MatchExpr letMatch)
                     {
@@ -5389,16 +5390,36 @@ public static partial class ExpressionEmitter
             : null;
 
     /// <summary>The success value <paramref name="value"/> of the rejecting
-    /// call <paramref name="call"/>, converted at <paramref name="slot"/> where
-    /// it is a stored container of another type, by the converter every
-    /// stored landing takes; null for any other value, which lands as written.</summary>
-    private static string? LandPropagated(string value, AstNode call, Analysis.BoundType? slot) =>
-        _typeAnalysis is { } analysis && slot is not null
-        && SourceTypeOf(call) is { } own
-        && Analysis.Binding.ExpressionTypes.IsStoredContainer(own, analysis)
-        && !Analysis.ModuleAnalysis.SameType(own, slot)
-            ? ConvertContainerValue(value, own, slot, analysis, depth: 0)
-            : null;
+    /// call <paramref name="call"/>, landed at <paramref name="slot"/> as any
+    /// value of another type lands there: a stored container by the converter
+    /// every stored landing takes, and a scalar by the conversion the typed
+    /// table records (<see cref="LandingAt"/>), read through the value's
+    /// aliases, widened, and linked into the slot's. Null where the host
+    /// spells the two types alike, so the value passes as written.</summary>
+    private static string? LandPropagated(string value, AstNode call, Analysis.BoundType? slot)
+    {
+        if (_typeAnalysis is not { } analysis || slot is null
+            || SourceTypeOf(call) is not { } own
+            || Analysis.ModuleAnalysis.SameType(own, slot)
+            || string.Equals(CommonEmitter.SpellBoundType(own, BoundTypeNamespace),
+                CommonEmitter.SpellBoundType(slot, BoundTypeNamespace), StringComparison.Ordinal))
+        {
+            return null;
+        }
+        if (Analysis.Binding.ExpressionTypes.IsStoredContainer(own, analysis))
+            return ConvertContainerValue(value, own, slot, analysis, depth: 0);
+        if (LandingAt(call, own, slot, analysis) is not { } conversion)
+            return null;
+        var read = conversion.SourceResolution.AliasPath[conversion.SourceUnwrapHops];
+        var linkFrom = conversion.TargetResolution.AliasPath[conversion.TargetLandings.Count];
+        var landed = UnwrapAlias(value, conversion.SourceUnwrapHops);
+        if (!Analysis.ModuleAnalysis.SameType(read, linkFrom)
+            && NumericPayloadConversion(landed, read, linkFrom) is { } widened)
+            landed = widened;
+        foreach (var landing in conversion.TargetLandings)
+            landed = LandAt(landing, landed);
+        return landed;
+    }
 
     /// <summary>Whether <paramref name="value"/> is a container that does not
     /// already have <paramref name="slot"/>'s type: a value the typing pass

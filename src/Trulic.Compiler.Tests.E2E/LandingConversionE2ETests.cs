@@ -428,7 +428,10 @@ public sealed class LandingConversionE2ETests
     /// scalars, nor the reverse: the emitter converts no element across kinds,
     /// so the host refused it (CS1503). Each form is refused in analysis, the
     /// pinned <c>let</c> as the direct return, the argument, the annotated
-    /// <c>let</c> and the fold seed are.
+    /// <c>let</c> and the fold seed are. An <c>Option</c> or a <c>Result</c> at
+    /// the top converts no payload across kinds either: an
+    /// <c>Option&lt;List&lt;Integer&gt;&gt;</c> at an <c>Option&lt;UserId&gt;</c>,
+    /// either arm of a <c>Result</c>, and the same beneath further layers.
     /// </summary>
     [Theory]
     [InlineData("List<UserId>", "let held = [Other()]; return held;")]
@@ -443,6 +446,18 @@ public sealed class LandingConversionE2ETests
     [InlineData("Integer", "let held: List<UserId> = [Other()]; return 1;")]
     [InlineData("List<UserId>", "return xs.fold([Other()], acc => x => acc);")]
     [InlineData("List<List<Integer>>", "return Ids();")]
+    [InlineData("Option<UserId>", "return Opt();")]
+    [InlineData("Option<UserId>", "let held = Opt(); return held;")]
+    [InlineData("Integer", "return TakeOpt(Opt());")]
+    [InlineData("Integer", "let held: Option<UserId> = Opt(); return 1;")]
+    [InlineData("Option<List<Integer>>", "return OptId();")]
+    [InlineData("Option<Option<UserId>>", "return OptOpt();")]
+    [InlineData("Integer", "return TakeRes(r);")]
+    [InlineData("Integer", "let held = r; return TakeRes(held);")]
+    [InlineData("Integer", "return TakeErr(e);")]
+    [InlineData("Option<Result<UserId, String>>", "return OptRes();")]
+    [InlineData("List<Option<UserId>>", "return [Opt()];")]
+    [InlineData("Map<String, Option<UserId>>", "return Map { \"a\": Opt() };")]
     public void AContainerElement_AtAScalarElement_IsRefused(string returns, string body)
     {
         var module = TrulicParser.Parse($$"""
@@ -452,7 +467,14 @@ public sealed class LandingConversionE2ETests
             private pure Others(): List<List<Integer>> { return [[1]]; }
             private pure Ids(): List<UserId> { return [1]; }
             private pure Take(x: List<UserId>): Integer { return 1; }
-            private pure F(xs: List<Integer>): {{returns}} { {{body}} }
+            private pure Opt(): Option<List<Integer>> { return None; }
+            private pure OptId(): Option<UserId> { return None; }
+            private pure OptOpt(): Option<Option<List<Integer>>> { return None; }
+            private pure TakeOpt(x: Option<UserId>): Integer { return 1; }
+            private pure OptRes(): Option<Result<List<Integer>, String>> { return None; }
+            private pure TakeRes(x: Result<UserId, String>): Integer { return 1; }
+            private pure TakeErr(x: Result<Integer, UserId>): Integer { return 1; }
+            private pure F(xs: List<Integer>, r: Result<List<Integer>, String>, e: Result<Integer, List<Integer>>): {{returns}} { {{body}} }
             """);
         var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
             .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
@@ -481,6 +503,85 @@ public sealed class LandingConversionE2ETests
             {{function}}
             """;
         Assert.Equal(["r: Pass"], ListSlotElementGridTests.RunRows([source], withActual: true));
+    }
+
+    /// <summary>
+    /// A rejecting call's success value lands at the type it is returned or
+    /// held at as any value does, a scalar as a stored container does: an
+    /// <c>Integer</c> returned directly at <c>UserId</c>, at <c>Decimal</c> and
+    /// at an alias over <c>Decimal</c>, a <c>UserId</c> returned at
+    /// <c>Integer</c>, and an <c>Integer</c> held at an annotated
+    /// <c>UserId</c>. The emitter passed the call's <c>Result</c> on as
+    /// written, which the host refused (CS1503), and declared the annotated
+    /// <c>let</c> at the call's own type. The rows run and pass, the error
+    /// passing on, and the conversion is the one the typed table records.
+    /// </summary>
+    [Theory]
+    [InlineData("Integer", "n", "UserId", "UserId(3)", "return Raw(n);")]
+    [InlineData("Integer", "n", "Decimal", "3", "return Raw(n);")]
+    [InlineData("Integer", "n", "Money", "Money(3)", "return Raw(n);")]
+    [InlineData("UserId", "UserId(n)", "Integer", "3", "return Raw(n);")]
+    [InlineData("Integer", "n", "Integer", "3", "let x: UserId = Raw(n); return x.Value;")]
+    public void ARejectingCallsScalar_LandsWhereItIsReturnedOrHeld(
+        string raw, string rawValue, string returns, string expected, string body)
+    {
+        var source = $$"""
+            module R
+            error E { Bad }
+            type UserId: Integer
+            type Money: Decimal
+            private pure Raw(n: Integer): {{raw}}
+              rejects E
+            {
+              if (n < 0) { reject E.Bad; }
+              return {{rawValue}};
+            }
+            pure F(n: Integer): {{returns}}
+              rejects E
+              verify "ok" { (3) == {{expected}} }
+              verify "bad" { (-1) rejects E.Bad }
+            { {{body}} }
+            """;
+        Assert.Equal(["ok: Pass", "bad: Pass"], ListSlotElementGridTests.RunRows([source], withActual: true));
+        var wrong = TableConversions.Disagreements(EmittedProgramCorpus.SpelledConversionsOf([("R.trulic", source)]));
+        Assert.True(wrong.Count == 0, string.Join("\n", wrong));
+    }
+
+    /// <summary>
+    /// A rejecting call's success value that lands at an alias with a check
+    /// rejects as the check does where the function's clause names the
+    /// check's error, returned directly or held at an annotated <c>let</c>:
+    /// the host refused the first (CS1503), and the second threw at the
+    /// landing (TRULIC3021).
+    /// </summary>
+    [Theory]
+    [InlineData("return Raw(n);")]
+    [InlineData("let x: UserId = Raw(n); return x;")]
+    public void ARejectingCallsScalar_AtACheckedAlias_RejectsAsTheCheckDoes(string body)
+    {
+        var source = $$"""
+            module R
+            error E { Bad }
+            type UserId: Integer
+              check value > 0 rejects E.Bad
+              verify "bad" { (0) rejects E.Bad }
+              verify "ok" { (1) == UserId(1) }
+            private pure Raw(n: Integer): Integer
+              rejects E
+            {
+              if (n > 100) { reject E.Bad; }
+              return n;
+            }
+            pure F(n: Integer): UserId
+              rejects E
+              verify "t" { (1) == UserId(1) }
+              verify "r" { (101) rejects E.Bad }
+              verify "z" { (0) rejects E.Bad }
+            { {{body}} }
+            """;
+        var rows = ListSlotElementGridTests.RunRows([source], withActual: true);
+        Assert.Equal(["bad", "ok", "r", "t", "z"], rows.Select(row => row.Split(':')[0]).Order(StringComparer.Ordinal));
+        Assert.All(rows, row => Assert.EndsWith(": Pass", row, StringComparison.Ordinal));
     }
 
     /// <summary>
