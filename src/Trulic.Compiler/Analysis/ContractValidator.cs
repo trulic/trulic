@@ -271,7 +271,7 @@ public sealed class ContractValidator
             }
             var used = func.Rejects is null
                 ? []
-                : RejectionUsesOf(func, conversions).Select(u => u.Variant)
+                : RejectionUsesOf(func, conversions, analysis).Select(u => u.Variant)
                     .Distinct(StringComparer.Ordinal).OrderBy(v => v, StringComparer.Ordinal).ToList();
             return new FunctionObligations(
                 func.Name,
@@ -316,14 +316,14 @@ public sealed class ContractValidator
     /// civil conversions no match handles.
     /// </summary>
     private static List<RejectionUse> RejectionUsesOf(
-        FunctionDecl func, IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions)
+        FunctionDecl func, IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions, ModuleAnalysis analysis)
     {
         var uses = func.Body is not null
-            ? CollectRejectionUses(func.Body)
+            ? CollectRejectionUses(func.Body, analysis)
             : new List<RejectionUse>();
         foreach (var check in func.Checks)
         {
-            var checkUse = DescribeRejectionUse(check.RejectsExpr, check.RejectsExpr.Location);
+            var checkUse = DescribeRejectionUse(check.RejectsExpr, check.RejectsExpr.Location, analysis);
             if (checkUse is not null)
                 uses.Add(checkUse.Value);
         }
@@ -359,6 +359,8 @@ public sealed class ContractValidator
             return;
         }
 
+        ValidateValueRejections(func);
+
         if (_analysis is not null && ChannelObligationsOf(func, _analysis, _conversions) is { } judged)
         {
             ValidateChannels(func, judged);
@@ -374,7 +376,7 @@ public sealed class ContractValidator
             ? new HashSet<string>(whole.EffectiveVariants.Select(v => v.Name), StringComparer.Ordinal)
             : GetErrorVariants(rejectsTypeName);
 
-        var uses = RejectionUsesOf(func, _conversions);
+        var uses = RejectionUsesOf(func, _conversions, _analysis!);
         var usedVariants = new HashSet<string>(uses.Select(u => u.Variant), StringComparer.Ordinal);
 
         // Obligation 2: each rejection kind used must have a verification
@@ -415,6 +417,32 @@ public sealed class ContractValidator
         }
     }
 
+    private void ValidateValueRejections(FunctionDecl function)
+    {
+        var analysis = _analysis!;
+        var channels = RejectionChannels.Of(function, analysis.RejectionDomains);
+        if (channels.HasProblem)
+            return;
+        var heads = function.Checks.Select(c => c.RejectsExpr)
+            .Concat(function.Body is null ? [] : RejectionSites.FindRejectStatements(function.Body).Select(r => r.Error));
+        foreach (var head in heads)
+        {
+            if (!RejectionHeads.ReadsValue(head, analysis) || analysis.Typed.TypeOf(head) is not { } type)
+                continue;
+            if (head is CallExpr call && analysis.Typed.SymbolOf(call.Target) is null)
+                continue;
+            var error = TransitionRejections.ValueError(type, analysis);
+            var carriesEveryMember = error?.EffectiveVariants.All(member =>
+                channels.Kinds.Any(k => k.SameAs(new RejectionKind(error, member)))) ?? false;
+            if (ObligationPolicy.ObligationPolicyFunctions.CarriesRejectionValue(error is not null, carriesEveryMember))
+                continue;
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ClosedRejectionSetViolation,
+                $"Rejection value of '{error?.Name ?? type.Type.Format()}' is not carried by 'rejects {channels.Spelling}' in function '{function.Name}'",
+                DiagnosticSeverity.Error, head.Location));
+        }
+    }
+
     /// <summary>
     /// An extern's checks raise into the error its <c>Result&lt;T, E&gt;</c>
     /// names, its one channel (language reference §4.2), so a member that
@@ -433,7 +461,7 @@ public sealed class ContractValidator
             || ExternContracts.GetEffectiveRejects(func) is not { } channel)
             return;
         ValidateClosedRejectionSet(
-            RejectionUsesOf(func, _conversions), RejectionChannels.Of(func, _analysis!.RejectionDomains), channel.Name,
+            RejectionUsesOf(func, _conversions, _analysis!), RejectionChannels.Of(func, _analysis!.RejectionDomains), channel.Name,
             $"function '{func.Name}'", func.Location);
     }
 
@@ -536,7 +564,7 @@ public sealed class ContractValidator
         var outside = new List<(string, SourceLocation)>();
         var ambiguous = new List<(string, IReadOnlyList<RejectionKind>, SourceLocation)>();
         var unknownOwners = new List<(RejectionForm, SourceLocation)>();
-        foreach (var use in RejectionUsesOf(func, conversions))
+        foreach (var use in RejectionUsesOf(func, conversions, analysis))
         {
             var judged = JudgeIn(channels, use.Variant, use.Union, analysis.RejectionScope);
             if (judged.Verdict == HeadVerdict.Resolved)
@@ -716,7 +744,7 @@ public sealed class ContractValidator
     /// expression or statement form is reached (a hand-enumerated walk silently
     /// missed whole node kinds — the #468 traversal-hole class).
     /// </summary>
-    private static List<RejectionUse> CollectRejectionUses(AstNode root)
+    private static List<RejectionUse> CollectRejectionUses(AstNode root, ModuleAnalysis analysis)
     {
         var uses = new List<RejectionUse>();
         Collect(root);
@@ -725,7 +753,7 @@ public sealed class ContractValidator
         void Collect(AstNode node)
         {
             if (node is RejectStatement reject
-                && DescribeRejectionUse(reject.Error, reject.Location) is { } use)
+                && DescribeRejectionUse(reject.Error, reject.Location, analysis) is { } use)
             {
                 uses.Add(use);
             }
@@ -734,22 +762,12 @@ public sealed class ContractValidator
         }
     }
 
-    /// <summary>
-    /// Splits a written rejection value into its variant and the union it names.
-    /// <c>E2.Boom</c> and <c>E2.Boom { ... }</c> both yield <c>("Boom", "E2")</c>;
-    /// a bare <c>Boom</c> yields a null union.
-    /// <para>
-    /// It reads <c>ResolveNamed</c>, which answers for a chained application
-    /// too. Which union a <c>reject</c> names is decidable whether or not the
-    /// application is well formed, and it is the defect worth reporting first:
-    /// dropping the use lets a member of another union past the closed-set rule
-    /// entirely.
-    /// </para>
-    /// </summary>
-    private static RejectionUse? DescribeRejectionUse(AstNode error, SourceLocation location) =>
-        RejectionForms.ResolveNamed(error) is { } form
-            ? new RejectionUse(form.Variant, form.Owner, location)
-            : null;
+    private static RejectionUse? DescribeRejectionUse(AstNode error, SourceLocation location, ModuleAnalysis? analysis = null) =>
+        analysis is not null && RejectionHeads.ReadsValue(error, analysis)
+            ? null
+            : RejectionForms.ResolveNamed(error) is { } form
+                ? new RejectionUse(form.Variant, form.Owner, location)
+                : null;
 
     /// <summary>
     /// The closed set of one subject's channels: each rejection it raises is

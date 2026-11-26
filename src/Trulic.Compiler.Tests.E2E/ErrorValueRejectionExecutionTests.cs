@@ -1,0 +1,92 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+using Trulic.Verification;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <remarks>
+/// Member-only clauses, clause-free heads and other subjects remain in
+/// <see cref="RejectionHeadFamilyGridTests"/> and <see cref="ClauseFreeRejectionHeadGridTests"/>.
+/// Refused value types are analysis-only cells in RejectionContract1517Tests.
+/// </remarks>
+public sealed class ErrorValueRejectionExecutionTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "trulic-error-value-" + Guid.NewGuid().ToString("N"));
+    public ErrorValueRejectionExecutionTests() => Directory.CreateDirectory(_root);
+    public void Dispose() => Directory.Delete(_root, true);
+
+    [Fact]
+    public void LegalGuard_PreservesEveryChannel()
+    {
+        const string source = "module Test.GuardChannels\nerror E { Bad }\nerror Other { Spare }\n"
+            + "pure F(n: Integer): Integer rejects E | Other\ncheck n != 8 rejects Other.Spare\n"
+            + "verify \"f\" { (1) == 1\n(7) rejects E.Bad\n(8) rejects Other.Spare }\n"
+            + "{ if (n == 7) { reject E.Bad; } return n; }";
+        var file = Path.Combine(_root, "Module.trulic");
+        File.WriteAllText(file, source);
+        var before = VerifyRunner.Run(_root);
+        Assert.DoesNotContain(before.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(3, before.Results.Count(r => r.Claim == ModuleVcClaim.None));
+        Assert.All(before.Results.Where(r => r.Claim == ModuleVcClaim.None), r => Assert.Equal(VerificationState.Verified, r.State));
+        var rewrite = IfRejectRewriter.Rewrite(source);
+        Assert.Equal(1, rewrite.Applied);
+        File.WriteAllText(file, rewrite.Output);
+        var after = VerifyRunner.Run(_root);
+        Assert.DoesNotContain(after.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(3, after.Results.Count(r => r.Claim == ModuleVcClaim.None));
+        Assert.All(after.Results.Where(r => r.Claim == ModuleVcClaim.None), r => Assert.Equal(VerificationState.Verified, r.State));
+        Assert.Equal(0, IfRejectRewriter.Rewrite(rewrite.Output!).Applied);
+    }
+
+    public static IEnumerable<object[]> Cells()
+    {
+        foreach (var form in new[] { "direct", "ufcs", "check", "check-ufcs", "stored" })
+            foreach (var listed in new[] { false, true })
+                foreach (var imported in new[] { false, true })
+                    yield return [form, listed, imported];
+    }
+
+    [Fact]
+    public void Population_IsTwenty() => Assert.Equal(20, Cells().Count());
+
+    [Theory]
+    [MemberData(nameof(Cells))]
+    public void ErrorValue_CompilesAndRunsBothOutcomes(string form, bool listed, bool imported)
+    {
+        var source = "module Test.ErrorValue\nerror E { Bad }\nerror Other { Spare }\n"
+            + "pure Mk(n: Integer): E verify \"mk\" { (7) == E.Bad } { return E.Bad; }\n"
+            + "pure F(n: Integer): Integer rejects " + (listed ? "E | Other" : "E") + "\n"
+            + (listed ? "check n != 8 rejects Other.Spare\n" : "")
+            + (form.StartsWith("check", StringComparison.Ordinal) ? "check n != 7 rejects " + (form == "check-ufcs" ? "n.Mk()" : "Mk(n)") + "\n" : "")
+            + "verify \"f\" { (1) == 1\n(7) rejects E.Bad\n" + (listed ? "(8) rejects Other.Spare\n" : "") + "}\n{ "
+            + (form.StartsWith("check", StringComparison.Ordinal) ? "" : "if (n == 7) { " + (form == "stored" ? "let e = Mk(n); reject e;" : form == "ufcs" ? "reject n.Mk();" : "reject Mk(n);") + " } ")
+            + "return n; }";
+        if (imported)
+        {
+            var split = source.IndexOf("pure F", StringComparison.Ordinal);
+            File.WriteAllText(Path.Combine(_root, "Library.trulic"), source[..split].Replace("Test.ErrorValue", "Test.Library", StringComparison.Ordinal));
+            source = "module Test.ErrorValue\nimport Test.Library as L\n" + source[split..]
+                .Replace("Integer rejects E", "Integer rejects L.E", StringComparison.Ordinal)
+                .Replace("E.Bad", "L.E.Bad", StringComparison.Ordinal)
+                .Replace("Other", "L.Other", StringComparison.Ordinal)
+                .Replace("Mk(n)", "L.Mk(n)", StringComparison.Ordinal);
+        }
+        File.WriteAllText(Path.Combine(_root, "Module.trulic"), source);
+        var run = VerifyRunner.Run(_root);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(listed ? 4 : 3, run.Results.Count(r => r.Claim == ModuleVcClaim.None));
+        Assert.All(run.Results.Where(r => r.Claim == ModuleVcClaim.None), r => Assert.Equal(VerificationState.Verified, r.State));
+        if (form == "direct")
+        {
+            var rewrite = IfRejectRewriter.Rewrite(source);
+            Assert.Equal(1, rewrite.Applied);
+            Assert.Equal(0, IfRejectRewriter.Rewrite(rewrite.Output!).Applied);
+            File.WriteAllText(Path.Combine(_root, "Module.trulic"), rewrite.Output);
+            var converted = VerifyRunner.Run(_root);
+            Assert.DoesNotContain(converted.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+            Assert.Equal(listed ? 4 : 3, converted.Results.Count(r => r.Claim == ModuleVcClaim.None));
+            Assert.All(converted.Results.Where(r => r.Claim == ModuleVcClaim.None), r => Assert.Equal(VerificationState.Verified, r.State));
+        }
+    }
+}

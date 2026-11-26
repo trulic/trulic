@@ -17328,6 +17328,92 @@
         }
       ]
     },
+    "Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue": {
+      "Logic": "b2fc32d881379837",
+      "Rows": "96920880500e546f",
+      "Verdicts": {
+        "Variants": 2,
+        "ByRow": 1,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 1,
+        "EquivalentSampled": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue",
+          "Owners": [
+            "Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue"
+          ],
+          "Op": "ParameterTransposition",
+          "Edit": "(isError: Boolean, carriesEveryMember: Boolean) -> (carriesEveryMember: Boolean, isError: Boolean)",
+          "Occurrence": 1,
+          "Verdict": "EquivalentProved",
+          "Equivalence": "Proved",
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": {
+            "Seed": 1285,
+            "Requested": 1000,
+            "Attempted": 1000,
+            "Compared": 1000,
+            "Excluded": 0,
+            "Lost": 0,
+            "RequiredBoundaryCases": 7,
+            "BoundariesComplete": true,
+            "BoundaryInputs": [
+              "isError = False, carriesEveryMember = False",
+              "isError = False, carriesEveryMember = False",
+              "isError = False, carriesEveryMember = False",
+              "isError = True, carriesEveryMember = False",
+              "isError = False, carriesEveryMember = False",
+              "isError = False, carriesEveryMember = False",
+              "isError = False, carriesEveryMember = True"
+            ],
+            "InputDigest": "c0031981b849236b07e6aba2654ff1a4b5eeed792186bc4db91c29da920d606d",
+            "ParameterDomains": [
+              "isError: Boolean",
+              "carriesEveryMember: Boolean"
+            ],
+            "Limitation": null,
+            "ProverDiagnosticCode": null,
+            "ProverCause": null
+          },
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": false
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue",
+          "Owners": [
+            "Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue"
+          ],
+          "Op": "BooleanConnectiveSwap",
+          "Edit": "&& -> ||",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true
+        }
+      ]
+    },
     "Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation": {
       "Logic": "3523baaeb7921b0b",
       "Rows": "13cbb488ac42dcc4",
@@ -17562,6 +17648,168 @@
           "OracleRows": 7,
           "DisqualifiedRows": 0,
           "ExecutedRows": 7,
+          "SiteReached": true,
+          "InDenominator": true
+        }
+      ]
+    },
+    "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow": {
+      "Logic": "beb09fbf78560e81",
+      "Rows": "89578f5099926154",
+      "Verdicts": {
+        "Variants": 4,
+        "ByRow": 2,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 2,
+        "EquivalentSampled": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow",
+          "Owners": [
+            "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow"
+          ],
+          "Op": "ParameterTransposition",
+          "Edit": "(isFunction: Boolean, isForeign: Boolean) -> (isForeign: Boolean, isFunction: Boolean)",
+          "Occurrence": 1,
+          "Verdict": "EquivalentProved",
+          "Equivalence": "Proved",
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": {
+            "Seed": 1285,
+            "Requested": 1000,
+            "Attempted": 1000,
+            "Compared": 1000,
+            "Excluded": 0,
+            "Lost": 0,
+            "RequiredBoundaryCases": 10,
+            "BoundariesComplete": true,
+            "BoundaryInputs": [
+              "isFunction = False, isForeign = False, isOwned = False",
+              "isFunction = False, isForeign = False, isOwned = False",
+              "isFunction = False, isForeign = False, isOwned = False",
+              "isFunction = True, isForeign = False, isOwned = False",
+              "isFunction = False, isForeign = False, isOwned = False",
+              "isFunction = False, isForeign = False, isOwned = False",
+              "isFunction = False, isForeign = True, isOwned = False",
+              "isFunction = False, isForeign = False, isOwned = False",
+              "isFunction = False, isForeign = False, isOwned = False",
+              "isFunction = False, isForeign = False, isOwned = True"
+            ],
+            "InputDigest": "65b34324f0d3980d4c3621679f1a56d4387b3273d278d02518aab16bade503e1",
+            "ParameterDomains": [
+              "isFunction: Boolean",
+              "isForeign: Boolean",
+              "isOwned: Boolean"
+            ],
+            "Limitation": null,
+            "ProverDiagnosticCode": null,
+            "ProverCause": null
+          },
+          "OracleRows": 8,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 8,
+          "SiteReached": true,
+          "InDenominator": false
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow",
+          "Owners": [
+            "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow"
+          ],
+          "Op": "ParameterTransposition",
+          "Edit": "(isForeign: Boolean, isOwned: Boolean) -> (isOwned: Boolean, isForeign: Boolean)",
+          "Occurrence": 1,
+          "Verdict": "EquivalentProved",
+          "Equivalence": "Proved",
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": {
+            "Seed": 1285,
+            "Requested": 1000,
+            "Attempted": 1000,
+            "Compared": 1000,
+            "Excluded": 0,
+            "Lost": 0,
+            "RequiredBoundaryCases": 10,
+            "BoundariesComplete": true,
+            "BoundaryInputs": [
+              "isFunction = False, isForeign = False, isOwned = False",
+              "isFunction = False, isForeign = False, isOwned = False",
+              "isFunction = False, isForeign = False, isOwned = False",
+              "isFunction = True, isForeign = False, isOwned = False",
+              "isFunction = False, isForeign = False, isOwned = False",
+              "isFunction = False, isForeign = False, isOwned = False",
+              "isFunction = False, isForeign = True, isOwned = False",
+              "isFunction = False, isForeign = False, isOwned = False",
+              "isFunction = False, isForeign = False, isOwned = False",
+              "isFunction = False, isForeign = False, isOwned = True"
+            ],
+            "InputDigest": "65b34324f0d3980d4c3621679f1a56d4387b3273d278d02518aab16bade503e1",
+            "ParameterDomains": [
+              "isFunction: Boolean",
+              "isForeign: Boolean",
+              "isOwned: Boolean"
+            ],
+            "Limitation": null,
+            "ProverDiagnosticCode": null,
+            "ProverCause": null
+          },
+          "OracleRows": 8,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 8,
+          "SiteReached": true,
+          "InDenominator": false
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow",
+          "Owners": [
+            "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow"
+          ],
+          "Op": "BooleanConnectiveSwap",
+          "Edit": "&& -> ||",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 8,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 8,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow",
+          "Owners": [
+            "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow"
+          ],
+          "Op": "BooleanConnectiveSwap",
+          "Edit": "&& -> ||",
+          "Occurrence": 2,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 8,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 8,
           "SiteReached": true,
           "InDenominator": true
         }

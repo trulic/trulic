@@ -362,6 +362,11 @@ internal sealed partial class Typer
         foreach (var check in checks)
         {
             Condition(check.Condition, "a `check` condition");
+            if (function is not null && check.RejectsExpr is CallExpr called
+                && _analysis.CallCallee(called.Target) is not null)
+            {
+                continue;
+            }
             if (function is not null && ExternContracts.GetEffectiveRejects(function) is null)
             {
                 var unclosed = UnclosedCase(check.RejectsExpr);
@@ -444,6 +449,7 @@ internal sealed partial class Typer
         if (_root is null
             || !_bodies.TryGetValue(_root, out var function)
             || ExternContracts.GetEffectiveRejects(function) is null
+            || error is CallExpr called && _analysis.CallCallee(called.Target) is not null
             || BareMember(error) is not { } member)
             return null;
         if (ChannelOf(function, error, member) is { } slot)
@@ -2049,7 +2055,10 @@ internal sealed partial class Typer
                     if (RejectionForms.ResolveNamed(reject.Error) is not null)
                         for (AstNode? head = reject.Error; head is not null; head = (head as CallExpr)?.Target)
                             _typed.RecordRejectionHead(head.Location);
-                    Value(reject.Error, env, typer.RejectSlot(reject.Error));
+                    var readsValue = reject.Error is IdentifierExpr valueName
+                        && TransitionRejections.IsValue(env.GetValueOrDefault(valueName.Name), valueName.Name)
+                        || ReadsAField(reject.Error, env);
+                    Value(reject.Error, env, readsValue ? null : typer.RejectSlot(reject.Error));
                     // With no clause, such a head that types as no value is an
                     // opaque rejection, as a clause-free check's head is.
                     if (namesAliasRejection && _typed.TypeOf(reject.Error) is null && typer.InClauseFreeFunction())

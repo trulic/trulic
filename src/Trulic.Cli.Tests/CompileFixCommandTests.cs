@@ -45,6 +45,28 @@ public sealed class CompileFixCommandTests : IDisposable
     private (int ExitCode, string Output) RunFix(params string[] args) =>
         CliCommandHarness.RunIn<CompileFixCommand>(_dir, "fix", args);
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RefusedAliasBraces_ArePreservedByFix(bool imported)
+    {
+        const string source = "module Test.Fix\ntype Code: Integer check value > 0 rejects Worse verify \"c\" { (1) == 1\n(0) rejects Worse }\n"
+            + "pure F(n: Integer): Integer rejects Code.Worse verify \"f\" { (1) == 1\n(7) rejects Code.Worse } "
+            + "{ if (n == 7) { reject Code.Worse {}; } return n; }";
+        var input = source;
+        if (imported)
+        {
+            Write("Library.trulic", "module Test.Library\ntype Code: Integer check value > 0 rejects Worse verify \"c\" { (1) == 1\n(0) rejects Worse }");
+            input = "module Test.Fix\nimport Test.Library\n" + source[source.IndexOf("pure F", StringComparison.Ordinal)..];
+        }
+        var path = Write("Module.trulic", input);
+        var expected = Trulic.Compiler.Formatting.Formatter.Format(input).Output;
+        RunFix();
+        Assert.Equal(expected, File.ReadAllText(path));
+        RunFix();
+        Assert.Equal(expected, File.ReadAllText(path));
+    }
+
     [Fact]
     public void EncodingBudget_AddsNoRowAndRemovesNoOutcome()
     {

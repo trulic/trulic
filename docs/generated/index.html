@@ -171,7 +171,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#governance">Tag Governance</a></li>
 </ul>
 <h2>System evidence</h2>
-<p><strong>Evidence:</strong> 833 outcomes · 830 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 835; mutation: 985 variants · 898 by rows · 7 by defect · 52 by analysis · 17 equivalent (Z3) · 11 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 833 outcomes · 830 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 837; mutation: 991 variants · 901 by rows · 7 by defect · 52 by analysis · 20 equivalent (Z3) · 11 equivalent (Sampled)</p>
 </section>
 <section id="m-Examples.AdvancedPatterns" class="page module">
 <h1>Module: Examples.AdvancedPatterns</h1>
@@ -5725,7 +5725,8 @@ before any row runs, and the outcome-obligation rule after the rows ran,
 through the functions generated from this module and compiled into
 Trulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).
 Which outcomes are untaken is measured in C# by source coverage; the
-judgement lives here.</p>
+judgement lives here. This module also judges whether a function's row
+names an alias or record rejection outside its clause.</p>
 </blockquote>
 <p><strong>Claims:</strong> verified</p>
 <h2>Functions</h2>
@@ -5809,6 +5810,48 @@ regardless of visibility or the number of rows that ran the body.</p>
 <p><strong>Evidence:</strong> 2 outcomes · 2 by rows · CC 2</p>
 <p><strong>Mutation:</strong> 3 variants · 3 by rows</p>
 </div>
+<div class="decl" id="d-Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow" data-name="refuseforeignownedrow">
+<p><a id="m-Trulic.Compiler.Analysis.ObligationPolicy/declarations/function/526566757365466f726569676e4f776e6564526f77"></a></p>
+<h3><code>pure RefuseForeignOwnedRow</code>(isFunction: <code>Boolean</code>, isForeign: <code>Boolean</code>, isOwned: <code>Boolean</code>): <code>Boolean</code></h3>
+<p>An alias or record rejection outside a function's clause is not a false claim.</p>
+<p><strong>Rule:</strong> <code>isFunction &amp;&amp; isForeign &amp;&amp; isOwned</code></p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>Row owner boundary</strong> <em>[verified]</em>
+<ul>
+<li><code>(isFunction: false, isForeign: false, isOwned: false)</code> == false</li>
+<li><code>(isFunction: false, isForeign: false, isOwned: true)</code> == false</li>
+<li><code>(isFunction: false, isForeign: true, isOwned: false)</code> == false</li>
+<li><code>(isFunction: false, isForeign: true, isOwned: true)</code> == false</li>
+<li><code>(isFunction: true, isForeign: false, isOwned: false)</code> == false</li>
+<li><code>(isFunction: true, isForeign: false, isOwned: true)</code> == false</li>
+<li><code>(isFunction: true, isForeign: true, isOwned: false)</code> == false</li>
+<li><code>(isFunction: true, isForeign: true, isOwned: true)</code> == true</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> no decision · CC 1</p>
+<p><strong>Mutation:</strong> 4 variants · 2 by rows · 2 equivalent (Z3)</p>
+</div>
+<div class="decl" id="d-Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue" data-name="carriesrejectionvalue">
+<p><a id="m-Trulic.Compiler.Analysis.ObligationPolicy/declarations/function/4361727269657352656a656374696f6e56616c7565"></a></p>
+<h3><code>pure CarriesRejectionValue</code>(isError: <code>Boolean</code>, carriesEveryMember: <code>Boolean</code>): <code>Boolean</code></h3>
+<p>A rejection value must be an error whose members the clause carries.</p>
+<p><strong>Rule:</strong> <code>isError &amp;&amp; carriesEveryMember</code></p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>Value rejection boundary</strong> <em>[verified]</em>
+<ul>
+<li><code>(isError: false, carriesEveryMember: false)</code> == false</li>
+<li><code>(isError: false, carriesEveryMember: true)</code> == false</li>
+<li><code>(isError: true, carriesEveryMember: false)</code> == false</li>
+<li><code>(isError: true, carriesEveryMember: true)</code> == true</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> no decision · CC 1</p>
+<p><strong>Mutation:</strong> 2 variants · 1 by rows · 1 equivalent (Z3)</p>
+</div>
 <h2>Unions</h2>
 <div class="decl" id="d-Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation" data-name="happypathobligation">
 <p><a id="m-Trulic.Compiler.Analysis.ObligationPolicy/declarations/union/4861707079506174684f626c69676174696f6e"></a></p>
@@ -5821,8 +5864,8 @@ regardless of visibility or the number of rows that ran the body.</p>
 </ul>
 </div>
 <h2>Module evidence</h2>
-<p><strong>Evidence:</strong> 6 outcomes · 6 by rows · CC 6</p>
-<p><strong>Mutation:</strong> 8 variants · 8 by rows</p>
+<p><strong>Evidence:</strong> 6 outcomes · 6 by rows · CC 8</p>
+<p><strong>Mutation:</strong> 14 variants · 11 by rows · 3 equivalent (Z3)</p>
 <h2>Trust</h2>
 <p>No trust entries.</p>
 </section>

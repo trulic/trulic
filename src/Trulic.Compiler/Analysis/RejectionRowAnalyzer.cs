@@ -214,9 +214,15 @@ public static class RejectionRowAnalyzer
                 case RejectionTargetKind.Ambiguous:
                     break;
 
-                // A member of another error type is a claim the call can never
-                // meet, which the manifest fails and names. Refusing it here
-                // would refuse a false claim rather than a malformed program.
+                // A declared-error member may state a false claim. An alias
+                // or record rejection must belong to a function's clause.
+                case RejectionTargetKind.ForeignOwner when RejectionHeads.RefusesForeignOwnedRow(target, row.Channels is not null):
+                    yield return new Diagnostic(
+                        DiagnosticCodes.ClosedRejectionSetViolation,
+                        $"Rejection '{target.Form.Spelling}' belongs to '{target.Domain!.Name}', not to '{row.Channel}', in {row.Subject}.",
+                        DiagnosticSeverity.Error,
+                        row.Value.Location);
+                    break;
                 case RejectionTargetKind.ForeignOwner:
                 case RejectionTargetKind.Resolved:
                     foreach (var diagnostic in PayloadDiagnostics(target, row.Value.Location, slots))
@@ -262,10 +268,7 @@ public static class RejectionRowAnalyzer
     {
         var member = target.Member!;
         var owner = target.Domain!.Name;
-        // Braces on an alias's or a record's rejection the row's channels
-        // carry are the head RejectionHeads.OwnedRejectionAt resolves, and are
-        // TRULIC2172 (TypeChecker), not a field it lacks. A positional payload
-        // keeps its arity rule, and one outside the channels its field rule.
+        // TypeChecker reports braces on carried owned rejections as TRULIC2172.
         if (target.Kind == RejectionTargetKind.Resolved && target.Domain.IsAliasRejection
             && target.Form.NamedPayload is not null)
             yield break;

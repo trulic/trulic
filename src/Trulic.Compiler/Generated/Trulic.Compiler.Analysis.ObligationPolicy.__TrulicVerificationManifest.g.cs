@@ -18,7 +18,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "OwnRowsOwed_Own_rows_per_visibility_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
-            Line: 30,
+            Line: 31,
             Column: 5,
             Block: "Own rows per visibility",
             LogicHash: 12937288097329195410UL,
@@ -49,7 +49,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "OwnRowsOwed_Own_rows_per_visibility_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
-            Line: 31,
+            Line: 32,
             Column: 5,
             Block: "Own rows per visibility",
             LogicHash: 12937288097329195410UL,
@@ -80,7 +80,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "JudgeOwnRows_Own_rows_before_the_run_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
-            Line: 41,
+            Line: 42,
             Column: 5,
             Block: "Own rows before the run",
             LogicHash: 4930418516887007161UL,
@@ -110,7 +110,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "JudgeOwnRows_Own_rows_before_the_run_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
-            Line: 42,
+            Line: 43,
             Column: 5,
             Block: "Own rows before the run",
             LogicHash: 4930418516887007161UL,
@@ -140,7 +140,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "JudgeOwnRows_Own_rows_before_the_run_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
-            Line: 43,
+            Line: 44,
             Column: 5,
             Block: "Own rows before the run",
             LogicHash: 4930418516887007161UL,
@@ -170,7 +170,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "JudgeOwnRows_Own_rows_before_the_run_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
-            Line: 44,
+            Line: 45,
             Column: 5,
             Block: "Own rows before the run",
             LogicHash: 4930418516887007161UL,
@@ -200,7 +200,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "JudgeOwnRows_Own_rows_before_the_run_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
-            Line: 45,
+            Line: 46,
             Column: 5,
             Block: "Own rows before the run",
             LogicHash: 4930418516887007161UL,
@@ -230,7 +230,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "JudgeRun_Obligation_after_the_rows_ran_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
-            Line: 58,
+            Line: 59,
             Column: 5,
             Block: "Obligation after the rows ran",
             LogicHash: 4568842807295374806UL,
@@ -260,7 +260,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "JudgeRun_Obligation_after_the_rows_ran_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
-            Line: 59,
+            Line: 60,
             Column: 5,
             Block: "Obligation after the rows ran",
             LogicHash: 4568842807295374806UL,
@@ -290,7 +290,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "JudgeRun_Obligation_after_the_rows_ran_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
-            Line: 60,
+            Line: 61,
             Column: 5,
             Block: "Obligation after the rows ran",
             LogicHash: 4568842807295374806UL,
@@ -317,6 +317,366 @@ internal static class __TrulicVerificationManifest
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "RefuseForeignOwnedRow_Row_owner_boundary_Case1",
+            SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
+            Line: 73,
+            Column: 5,
+            Block: "Row owner boundary",
+            LogicHash: 13740658107813858945UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.RefuseForeignOwnedRow(false, false, false));
+                    bool __actual = __result;
+                    bool __expected = false;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "RefuseForeignOwnedRow_Row_owner_boundary_Case2",
+            SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
+            Line: 74,
+            Column: 5,
+            Block: "Row owner boundary",
+            LogicHash: 13740658107813858945UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.RefuseForeignOwnedRow(false, false, true));
+                    bool __actual = __result;
+                    bool __expected = false;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "RefuseForeignOwnedRow_Row_owner_boundary_Case3",
+            SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
+            Line: 75,
+            Column: 5,
+            Block: "Row owner boundary",
+            LogicHash: 13740658107813858945UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.RefuseForeignOwnedRow(false, true, false));
+                    bool __actual = __result;
+                    bool __expected = false;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "RefuseForeignOwnedRow_Row_owner_boundary_Case4",
+            SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
+            Line: 76,
+            Column: 5,
+            Block: "Row owner boundary",
+            LogicHash: 13740658107813858945UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.RefuseForeignOwnedRow(false, true, true));
+                    bool __actual = __result;
+                    bool __expected = false;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "RefuseForeignOwnedRow_Row_owner_boundary_Case5",
+            SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
+            Line: 77,
+            Column: 5,
+            Block: "Row owner boundary",
+            LogicHash: 13740658107813858945UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.RefuseForeignOwnedRow(true, false, false));
+                    bool __actual = __result;
+                    bool __expected = false;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "RefuseForeignOwnedRow_Row_owner_boundary_Case6",
+            SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
+            Line: 78,
+            Column: 5,
+            Block: "Row owner boundary",
+            LogicHash: 13740658107813858945UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.RefuseForeignOwnedRow(true, false, true));
+                    bool __actual = __result;
+                    bool __expected = false;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "RefuseForeignOwnedRow_Row_owner_boundary_Case7",
+            SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
+            Line: 79,
+            Column: 5,
+            Block: "Row owner boundary",
+            LogicHash: 13740658107813858945UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.RefuseForeignOwnedRow(true, true, false));
+                    bool __actual = __result;
+                    bool __expected = false;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "RefuseForeignOwnedRow_Row_owner_boundary_Case8",
+            SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
+            Line: 80,
+            Column: 5,
+            Block: "Row owner boundary",
+            LogicHash: 13740658107813858945UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.RefuseForeignOwnedRow(true, true, true));
+                    bool __actual = __result;
+                    bool __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "CarriesRejectionValue_Value_rejection_boundary_Case1",
+            SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
+            Line: 89,
+            Column: 5,
+            Block: "Value rejection boundary",
+            LogicHash: 12897239338344486967UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.CarriesRejectionValue(false, false));
+                    bool __actual = __result;
+                    bool __expected = false;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "CarriesRejectionValue_Value_rejection_boundary_Case2",
+            SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
+            Line: 90,
+            Column: 5,
+            Block: "Value rejection boundary",
+            LogicHash: 12897239338344486967UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.CarriesRejectionValue(false, true));
+                    bool __actual = __result;
+                    bool __expected = false;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "CarriesRejectionValue_Value_rejection_boundary_Case3",
+            SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
+            Line: 91,
+            Column: 5,
+            Block: "Value rejection boundary",
+            LogicHash: 12897239338344486967UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.CarriesRejectionValue(true, false));
+                    bool __actual = __result;
+                    bool __expected = false;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "CarriesRejectionValue_Value_rejection_boundary_Case4",
+            SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
+            Line: 92,
+            Column: 5,
+            Block: "Value rejection boundary",
+            LogicHash: 12897239338344486967UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.CarriesRejectionValue(true, true));
+                    bool __actual = __result;
+                    bool __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue"),
     };
 
     public static readonly global::System.Collections.Generic.IReadOnlyList<global::Trulic.Runtime.Verification.ClaimDescriptor> ClaimDescriptors = new global::Trulic.Runtime.Verification.ClaimDescriptor[]

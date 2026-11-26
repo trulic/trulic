@@ -35,21 +35,21 @@ public static class IfRejectPreconditionAnalyzer
     public sealed record Finding(Diagnostic Diagnostic, PreconditionRewrite? Rewrite);
 
     /// <summary>Runs the analyzer over a module and returns just the diagnostics (pipeline entry point).</summary>
-    public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module) =>
-        Collect(module).Select(f => f.Diagnostic).ToList();
+    public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, IReadOnlyList<ModuleDecl>? scopeModules = null) =>
+        Collect(module, scopeModules).Select(f => f.Diagnostic).ToList();
 
     /// <summary>
     /// Classifies every rewritable / advisory <c>if</c>-reject guard in the
     /// module. Auto-applicable findings carry a non-null
     /// <see cref="Finding.Rewrite"/>.
     /// </summary>
-    public static IReadOnlyList<Finding> Collect(ModuleDecl module)
+    public static IReadOnlyList<Finding> Collect(ModuleDecl module, IReadOnlyList<ModuleDecl>? scopeModules = null)
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
 
         var findings = new List<Finding>();
         var analysis = new System.Lazy<ModuleAnalysis>(
-            () => ModuleAnalysis.BuildWithoutCallReturnTypes(module, [module]));
+            () => ModuleAnalysis.BuildWithoutCallReturnTypes(module, scopeModules ?? [module]));
         foreach (var func in module.Declarations.OfType<FunctionDecl>())
         {
             if (func.Body is { } body)
@@ -107,6 +107,12 @@ public static class IfRejectPreconditionAnalyzer
         // body (`{ log; reject E; }`) is not a pure guard. An else branch makes
         // it a chain.
         if (!TrySingleReject(ifs.ThenBlock, out var reject))
+            return null;
+
+        if (reject.Error is ConstructExpr
+            && RejectionHeads.OwnedRejectionAt(reject.Error,
+                new RejectionHeadSite(Channels: RejectionChannels.Of(func, analysis.Value.RejectionDomains),
+                    BareFunctions: analysis.Value.BareFunctionNames), analysis.Value.RejectionScope) is not null)
             return null;
 
         var hasElse = ifs.ElseBlock is not null;

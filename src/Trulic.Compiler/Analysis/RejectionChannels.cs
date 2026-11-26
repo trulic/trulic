@@ -610,13 +610,19 @@ internal static class RejectionHeads
     /// </summary>
     public static ClauseFreeRejectReading ReadClauseFreeReject(AstNode head, ModuleAnalysis analysis)
     {
-        if (TransitionRejections.ReadsAValue(head, analysis.Typed)
-            || head is CallExpr { Target: IdentifierExpr or QualifiedIdentifierExpr } call
-               && analysis.Typed.SymbolOf(call.Target) is Binding.Symbol.Declaration
+        if (ReadsValue(head, analysis)
             || UnclosedHead(head, analysis.BareFunctionNames) is not { } form)
             return ClauseFreeRejectReading.Value;
         return new ClauseFreeRejectReading(form, JudgeUnclosed(form, analysis.RejectionScope));
     }
+
+    internal static bool RefusesForeignOwnedRow(RejectionTarget target, bool isFunction) =>
+        ObligationPolicy.ObligationPolicyFunctions.RefuseForeignOwnedRow(
+            isFunction, target.Kind == RejectionTargetKind.ForeignOwner, target.Domain?.IsAliasRejection == true);
+
+    internal static bool ReadsValue(AstNode head, ModuleAnalysis analysis) =>
+        TransitionRejections.ReadsAValue(head, analysis.Typed)
+        || head is CallExpr call && analysis.Typed.SymbolOf(call.Target) is Binding.Symbol.Declaration;
 
     /// <summary>The form of one head that no clause closes, or null when it is
     /// a bare function call or not a rejection form.</summary>

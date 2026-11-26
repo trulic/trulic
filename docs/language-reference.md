@@ -2174,8 +2174,11 @@ that names another alias's or record's rejection, such as
 braces on it, bare or under its owner (`rejects WireId.OutOfRange { … }`,
 `reject OutOfRange {}`), is **`TRULIC2172`**. An alias's verify row takes no
 payload at all, so braces there are **`TRULIC2004`**, and a function's row
-that names a rejection outside its clause keeps the field rule
-(**`TRULIC2070`**).
+that names an alias or record rejection outside its clause gets **`TRULIC3004`**
+before payload checks. A row that names a member of another declared error remains
+an executable false claim. A function check cannot supply text to an existing
+alias or record rejection (**`TRULIC2172`**). An alias or record defines the message
+in its own check.
 
 A function names an alias rejection in its `rejects` clause as it names a member
 of a declared error: `rejects WireId.OutOfRange`. The bare name `OutOfRange` is

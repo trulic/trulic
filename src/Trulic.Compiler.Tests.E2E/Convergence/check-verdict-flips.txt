@@ -361,3 +361,8 @@
 + probe:1458-a-hiding-qualifier-names-no-check-owner	Error TRULIC2001 17:29 # a new probe: a fact's `check … rejects L.E.Low` under the same imports (#1458)
 + probe:1367-a-variant-pattern-that-leaves-a-field-out	Error TRULIC2070 15:5 # a new probe: a by-name variant pattern that leaves a field out names the pattern and the `H: _` spelling (#1367)
 + probe:1364-a-lowercase-arm-over-a-union	Warning TRULIC2190 14:5 # a new probe: a lowercase arm that spells a case of its subject warns (TRULIC2190) (#1364)
++ probe:1517-error-producing-head	Info TRULIC6001 11:3 # a legal error-producing call can become a check (#1517)
++ probe:1517-error-producing-head	Warning TRULIC3003 6:1 # value rejection keeps the existing dead-member judgment (#1517)
++ probe:1517-existing-rejection-message	Error TRULIC2172 9:24 # a function check cannot supply an alias message (#1517)
++ probe:1517-refused-guard-fix	Error TRULIC2172 13:24 # a braced alias rejection remains refused (#1517)
++ probe:1517-foreign-owned-row	Error TRULIC3004 14:17 # an alias rejection outside a function clause is refused (#1517)
