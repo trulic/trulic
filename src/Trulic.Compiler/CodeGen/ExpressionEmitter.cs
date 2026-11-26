@@ -947,8 +947,24 @@ public static partial class ExpressionEmitter
                 && !Analysis.Binding.ConversionLattice.StoredLands(source, resolved.Base, _typeAnalysis))
                 widened = EmitComparisonValue(value, source, resolved.Base);
         }
+        // The value is built at the alias's base and the expectation wraps it
+        // in the alias, so the landing spelled is the one at the alias the
+        // typing pass checked, not a landing at the base of its own.
+        var node = value is ExprStatement { Expression: var statement } ? statement : value;
+        var spelled = SpelledConversions;
+        var before = spelled?.Count ?? 0;
+        var raw = widened ?? EmitCoerced(value, resolved.Base, typeUntypedNone: true);
+        if (spelled is not null && SourceTypeOf(value) is { } landed)
+        {
+            for (var i = spelled.Count - 1; i >= before; i--)
+                if (ReferenceEquals(spelled[i].Node, node)) spelled.RemoveAt(i);
+            var recorded = _typeAnalysis.Typed.ConversionChecked(node, landed, bound);
+            spelled.Add(new SpelledConversion(node, landed, bound,
+                recorded ?? Analysis.Binding.ConversionLattice.Between(landed, bound, _typeAnalysis),
+                recorded is not null, _typeAnalysis));
+        }
         return (
-            widened ?? EmitCoerced(value, resolved.Base, typeUntypedNone: true),
+            raw,
             CommonEmitter.ResolveType(resolved.Base),
             CommonEmitter.SpellBoundType(bound, BoundTypeNamespace));
     }
