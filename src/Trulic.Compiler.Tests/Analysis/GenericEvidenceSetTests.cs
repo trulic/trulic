@@ -271,31 +271,74 @@ public class GenericEvidenceSetTests
     }
 
     /// <summary>A peer's own type is the type it has with no slot, in every binding round: a later
-    /// round reads no slot type that an earlier pinned walk recorded on the peer. With a literal
-    /// peer (<c>V = Integer</c>) the reader alone gives <c>RoomId</c>, so the program has the
-    /// diagnostics of the program with no read, whether the function binds its lets in two rounds
-    /// or, with the chain <c>let a = []; let c = a;</c>, in three.</summary>
+    /// round reads no slot type that an earlier pinned walk recorded on the peer. With the chain
+    /// <c>let a = []; let c = a;</c> after it, the function binds its lets in three rounds, and the
+    /// literal peer (<c>V = Integer</c>) still gives the slot it gives in two.</summary>
     [Theory]
-    [InlineData("H", "P2 {{ A: Quad {{ A: o, B: o, C: 1, D: 2 }}, B: Quad {{ A: o, B: u, C: 1, D: \"s\" }}, C: [] }}", false)]
-    [InlineData("H", "P2 {{ A: Quad {{ A: o, B: o, C: 1, D: 2 }}, B: Quad {{ A: o, B: u, C: 1, D: \"s\" }}, C: [] }}", true)]
-    [InlineData("Gl", "[Quad {{ A: o, B: o, C: 1, D: 2 }}, Quad {{ A: o, B: u, C: f, D: f }}]", false)]
-    [InlineData("Gl", "[Quad {{ A: o, B: o, C: 1, D: 2 }}, Quad {{ A: o, B: u, C: f, D: f }}]", true)]
-    [InlineData("G", "if (o == o) {{ Quad {{ A: o, B: o, C: 1, D: 2 }} }} else {{ Quad {{ A: o, B: u, C: f, D: f }} }}", false)]
-    [InlineData("G", "if (o == o) {{ Quad {{ A: o, B: o, C: 1, D: 2 }} }} else {{ Quad {{ A: o, B: u, C: f, D: f }} }}", true)]
-    [InlineData("Gm", "Map {{ \"a\": Quad {{ A: o, B: o, C: 1, D: 2 }}, \"b\": Quad {{ A: o, B: u, C: \"x\", D: \"y\" }} }}", false)]
-    [InlineData("Gm", "Map {{ \"a\": Quad {{ A: o, B: o, C: 1, D: 2 }}, \"b\": Quad {{ A: o, B: u, C: \"x\", D: \"y\" }} }}", true)]
-    public void ASiblingRefusalAtAReadersPin_IsJudgedAlikeInEveryBindingRound(string reader, string value, bool chain)
+    [InlineData("H", "P2 {{ A: Quad {{ A: o, B: o, C: 1, D: 2 }}, B: Quad {{ A: o, B: u, C: 1, D: \"s\" }}, C: [] }}")]
+    [InlineData("Gl", "[Quad {{ A: o, B: o, C: 1, D: 2 }}, Quad {{ A: o, B: u, C: f, D: f }}]")]
+    [InlineData("G", "if (o == o) {{ Quad {{ A: o, B: o, C: 1, D: 2 }} }} else {{ Quad {{ A: o, B: u, C: f, D: f }} }}")]
+    [InlineData("Gm", "Map {{ \"a\": Quad {{ A: o, B: o, C: 1, D: 2 }}, \"b\": Quad {{ A: o, B: u, C: \"x\", D: \"y\" }} }}")]
+    public void ASiblingRefusalAtAReadersPin_IsJudgedAlikeInEveryBindingRound(string reader, string value)
     {
-        string Module(string read) => Aliases + Constructions
+        string Module(bool chain) => Aliases + Constructions
             + "shape P2<T, S> { A: T, B: T, C: List<S> }\n"
             + "private pure G(q: Quad<OrderId, RoomId>): Integer { return 1; }\n"
             + "private pure H(q: P2<Quad<OrderId, RoomId>, Integer>): Integer { return 1; }\n"
             + "private pure Gl(q: List<Quad<OrderId, RoomId>>): Integer { return 1; }\n"
             + "private pure Gm(q: Map<String, Quad<OrderId, RoomId>>): Integer { return 1; }\n"
             + "private pure Gli(q: List<OrderId>): Integer { return 1; }\n"
-            + $"private pure F({Parameters}): Integer {{ {(chain ? "let a = []; let c = a; " : "")}"
-            + $"let q = {string.Format(value)}; return {read}{(chain ? " + Gli(c)" : "")}; }}\n";
-        Assert.Equal(1, AssertTheUnreadProgram(Module, $"{reader}(q)").Count(d => d.Code == DiagnosticCodes.DistinctAliasMixing));
+            + $"private pure F({Parameters}): Integer {{ let q = {string.Format(value)}; "
+            + $"{(chain ? "let a = []; let c = a; " : "")}return {reader}(q) + {(chain ? "Gli(c)" : "1")}; }}\n";
+        var twoRounds = OrderedByPlace(Analyze(Module(false))).ToList();
+        Assert.Equal(1, twoRounds.Count(d => d.Code == DiagnosticCodes.DistinctAliasMixing));
+        Assert.Equal(twoRounds, OrderedByPlace(Analyze(Module(true))));
+    }
+
+    /// <summary>A peer's own type is the type it has in the round with no slot, whichever binding
+    /// round first pins the <c>let</c>: read directly or through <c>let w = q;</c>, the peer
+    /// <c>a</c> (a <c>[]</c> that only <c>Gl(a)</c> types) gives no slot, so the program has the
+    /// diagnostics of the program with no read.</summary>
+    [Theory]
+    [InlineData("", "q")]
+    [InlineData("let w = q; ", "w")]
+    [InlineData("let w = q; let w2 = w; ", "w2")]
+    public void ASiblingRefusalAtAReadersPin_IsJudgedAlikeWhicheverLetReadsIt(string lets, string reader)
+    {
+        string Module(string read) => Aliases + Constructions
+            + "shape P2<T, S> { A: T, B: T, C: List<S> }\n"
+            + "private pure Gl(q: List<Quad<OrderId, RoomId>>): Integer { return 1; }\n"
+            + "private pure Hl(q: P2<List<Quad<OrderId, RoomId>>, Integer>): Integer { return 1; }\n"
+            + $"private pure F({Parameters}): Integer {{ let a = []; "
+            + $"let q = P2 {{ A: a, B: [Quad {{ A: o, B: u, C: f, D: f }}], C: [] }}; {lets}return {read} + Gl(a); }}\n";
+        Assert.Equal(1, AssertTheUnreadProgram(Module, $"Hl({reader})").Count(d => d.Code == DiagnosticCodes.DistinctAliasMixing));
+    }
+
+    /// <summary>A peer gives the slot its own type gives, whatever the reader's slot is: read as a
+    /// <c>List&lt;Quad&lt;OrderId, Integer&gt;&gt;</c>, the refused construction beside
+    /// <c>Quad { A: o, B: o, C: r, D: r }</c> is judged at that peer's <c>RoomId</c>, as when the
+    /// read is the peer's own type, where the program has its control's diagnostics and the
+    /// pair's TRULIC2093.</summary>
+    [Theory]
+    [InlineData("List<Quad<OrderId, Integer>>", "List<Quad<OrderId, RoomId>>",
+        "[Quad {{ A: o, B: o, C: r, D: r }}, Quad {{ A: o, B: {0}, C: \"x\", D: \"y\" }}]")]
+    [InlineData("P2<Quad<OrderId, Integer>, Integer>", "P2<Quad<OrderId, RoomId>, Integer>",
+        "P2 {{ A: Quad {{ A: o, B: o, C: r, D: r }}, B: Quad {{ A: o, B: {0}, C: \"x\", D: \"y\" }}, C: [] }}")]
+    public void ASiblingRefusalAtAReadersPin_TakesThePeersOwnSlot(string read, string own, string value)
+    {
+        string Module(string slot, string second) => Aliases + Constructions
+            + "shape P2<T, S> { A: T, B: T, C: List<S> }\n"
+            + $"private pure H(q: {slot}): Integer {{ return 1; }}\n"
+            + $"private pure F({Parameters}): Integer {{ let q = {string.Format(value, second)}; return H(q); }}\n";
+        var control = Analyze(Module(own, "o"));
+        Assert.Equal(2, control.Count);
+        Assert.All(control, diagnostic =>
+        {
+            Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, diagnostic.Code);
+            Assert.Contains("`RoomId`", diagnostic.Message, StringComparison.Ordinal);
+        });
+        AssertTheControlAndThePair(Module(own, "u"), control);
+        AssertTheControlAndThePair(Module(read, "u"), control);
     }
 
     /// <summary>Where a field of the refused construction gives the reader's slot (<c>C: r</c>), the
