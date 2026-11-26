@@ -254,6 +254,20 @@ public sealed class ContainerKindEqualityGridTests
         Assert.Equal(["v: Pass"], ListSlotElementGridTests.RunRows([source], withActual: true));
     }
 
+    /// <summary>
+    /// A recursive alias at a slot ends the scalar walk instead of overflowing
+    /// the stack: <c>Pile</c> unrolls into itself without end.
+    /// </summary>
+    [Theory]
+    [InlineData("type Pile: List<Result<Integer, Pile>>", "List<Result<Count, Pile>>", "Pile")]
+    [InlineData("type Pile: List<Result<Integer, Pile>>\ntype Heap: List<Result<Integer, Heap>>", "Pile", "Heap")]
+    public void ARecursiveAliasAtASlot_EndsTheScalarWalk(string aliases, string value, string slot)
+    {
+        var source = $"module Probe.Arms\ntype Count: Integer\n{aliases}\n"
+            + $"private pure F(x: {value}): {slot} {{ return x; }}\n";
+        _ = Errors(source);
+    }
+
     private static Diagnostic[] Errors(string source) =>
         SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
             .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ToArray();
