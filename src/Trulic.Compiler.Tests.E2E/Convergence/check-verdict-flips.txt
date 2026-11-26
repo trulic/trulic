@@ -365,3 +365,4 @@
 + probe:1458-a-hiding-qualifier-names-no-check-owner	Error TRULIC2001 17:29 # a new probe: a fact's `check … rejects L.E.Low` under the same imports (#1458)
 + probe:1367-a-variant-pattern-that-leaves-a-field-out	Error TRULIC2070 15:5 # a new probe: a by-name variant pattern that leaves a field out names the pattern and the `H: _` spelling (#1367)
 + probe:1364-a-lowercase-arm-over-a-union	Warning TRULIC2190 14:5 # a new probe: a lowercase arm that spells a case of its subject warns (TRULIC2190) (#1364)
++ probe:1477-a-list-of-no-case-at-the-unions-list	Error TRULIC2147 8:10 # #1477: new probe refuses a stored list whose element enters no case of the union at the value
