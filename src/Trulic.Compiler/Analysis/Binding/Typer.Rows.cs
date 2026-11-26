@@ -230,6 +230,11 @@ internal sealed partial class Typer
     {
         var list = new List<(AstNode Argument, RowSlot Slot)>(slots);
         _typed.RecordRow(assertion, list);
+        // An input whose slot's written type names nothing follows that
+        // type's refusal, as a read of the parameter does (#1365).
+        foreach (var (_, slot) in list)
+            if (slot is { Declared: not null, Type: null })
+                _undefinedSlots.Add(slot.Input);
         return list.ConvertAll(entry => entry.Slot).FindAll(slot => slot.Declared is not null);
     }
 }

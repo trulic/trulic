@@ -2408,6 +2408,18 @@ public static class DiagnosticCodes
     /// </summary>
     public const string NotAnEvent = "TRULIC2189";
 
+    /// <summary>
+    /// A lowercase name that binds in a pattern and spells a case of its
+    /// position when case is ignored (#1364): <c>draft =&gt;</c> over a
+    /// <c>Status</c> that declares <c>Draft</c>. The name binds every value
+    /// (ADR-0040), so the arm does not test the case. It reads the top of an
+    /// arm of <c>match</c> and of a <c>table</c> cell, and a name below it, over
+    /// a union, an enum, an error or an <c>Option</c>; at the top of an arm of
+    /// the handling form, also the kinds of the callee's error union. Warning,
+    /// band-2 non-overridable: a rename or the case's own spelling silences it.
+    /// </summary>
+    public const string BinderSpellsCase = "TRULIC2190";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

@@ -355,3 +355,12 @@
 + probe:1455-result-error-equality	Error TRULIC2116 2:102 # two `Result` operands whose error payloads have no equality are refused by the equality rule; the check passed and the host stopped at CS1503 (#1455)
 + probe:1440-container-kind-equality	Error TRULIC2116 4:10 # a new probe: two values of different container kinds (`List` beside `Option`) have no equality; the same program passed the check and stopped in the host at CS0411 (#1440)
 + probe:1465-raw-container-join	Error TRULIC2115 6:38 # a stored `List<String>` on the expected side of a `List<Integer>` row is refused as a return of it is; the check passed and the host stopped at CS0029 (#1465)
++ probe:1441-a-qualified-read-of-a-private-example	Error TRULIC2176 3:36 # a new probe: a private type's example read through a qualifier is refused in analysis, not CS0103 in the host (#1441)
++ probe:1441-a-qualified-read-of-a-private-example	Error TRULIC2176 4:41 # the same read bound by a `let` (#1441)
++ probe:1441-a-qualified-read-of-a-private-example	Error TRULIC2176 5:40 # the qualified construction, refused as before (#1441)
++ probe:1441-a-module-path-read-of-a-private-example	Error TRULIC2176 3:39 # a new probe: the read through the full module path (#1441)
++ probe:1458-a-hiding-qualifier-names-no-clause-owner	Error TRULIC2001 6:11 # a new probe: `rejects L.E.Low` under a qualifier whose list leaves `E` out stays refused beside a second import that brings `E` in (#1458)
++ probe:1458-a-hiding-qualifier-names-no-clause-owner	Error TRULIC3002 5:1 # the probe's function names a rejection no row verifies
++ probe:1458-a-hiding-qualifier-names-no-check-owner	Error TRULIC2001 17:29 # a new probe: a fact's `check … rejects L.E.Low` under the same imports (#1458)
++ probe:1367-a-variant-pattern-that-leaves-a-field-out	Error TRULIC2070 15:5 # a new probe: a by-name variant pattern that leaves a field out names the pattern and the `H: _` spelling (#1367)
++ probe:1364-a-lowercase-arm-over-a-union	Warning TRULIC2190 14:5 # a new probe: a lowercase arm that spells a case of its subject warns (TRULIC2190) (#1364)

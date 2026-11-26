@@ -16274,6 +16274,40 @@
       },
       "Variants": []
     },
+    "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun": {
+      "Logic": "62be0fb661215735",
+      "Rows": "6de16d53f4565f03",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentSampled": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
+    },
+    "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner": {
+      "Logic": "133ea21a7aec9c91",
+      "Rows": "6de16d53f4565f03",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentSampled": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
+    },
     "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfLiteral": {
       "Logic": "79d3bfa0baf8e062",
       "Rows": "a0f64e38d4e86a00",
@@ -17296,6 +17330,45 @@
         "Unassessed": 0
       },
       "Variants": []
+    },
+    "Trulic.Compiler.Analysis.MatchPatternPolicy.SpellsCase": {
+      "Logic": "b39b61687c2fce51",
+      "Rows": "59a06918f0fbf5a6",
+      "Verdicts": {
+        "Variants": 1,
+        "ByRow": 1,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentSampled": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.Compiler.Analysis.MatchPatternPolicy.SpellsCase",
+          "Owners": [
+            "Trulic.Compiler.Analysis.MatchPatternPolicy.SpellsCase"
+          ],
+          "Op": "IntrinsicCallReplacement",
+          "Edit": "binder.equalsIgnoringCase(caseName) -> binder == caseName",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 5,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 5,
+          "SiteReached": true,
+          "InDenominator": true
+        }
+      ]
     },
     "Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation": {
       "Logic": "3523baaeb7921b0b",

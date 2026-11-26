@@ -1,0 +1,6 @@
+module Audit.Lib
+shape Leaf { V: Integer }
+private shape Item {
+    Part: Leaf
+    example One { Part: Leaf { V: 1 } }
+}

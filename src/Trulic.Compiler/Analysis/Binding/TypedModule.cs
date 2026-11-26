@@ -85,7 +85,13 @@ internal abstract record Symbol
     /// <summary>A member read off a value: a field, an example's field, or
     /// an intrinsic member. <paramref name="Owner"/> is the type it is read
     /// from.</summary>
-    internal sealed record Member(BoundType? Owner, string Name) : Symbol;
+    internal sealed record Member(BoundType? Owner, string Name) : Symbol
+    {
+        /// <summary>The type whose example roots the path, for a member read
+        /// through an example (<c>L.Item.One.Part</c>): the path names that
+        /// type as <see cref="Example"/> does (#1441).</summary>
+        public BoundType? ExampleOwner { get; init; }
+    }
 
     /// <summary>A transition entry, named by a transition verify row's head.</summary>
     internal sealed record Transition(BoundType? Owner, string Name) : Symbol;

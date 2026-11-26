@@ -2295,6 +2295,276 @@ internal static class __TrulicVerificationManifest
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.RemediesFor"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "SpellsCase_A_binder_spells_a_case_when_only_the_case_of_a_letter_differs_Case1",
+            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
+            Line: 293,
+            Column: 5,
+            Block: "A binder spells a case when only the case of a letter differs",
+            LogicHash: 12942045055567253073UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.MatchPatternPolicy.SpellsCase"), global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.SpellsCase("draft", "Draft"));
+                    bool __actual = __result;
+                    bool __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.SpellsCase"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "SpellsCase_A_binder_spells_a_case_when_only_the_case_of_a_letter_differs_Case2",
+            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
+            Line: 294,
+            Column: 5,
+            Block: "A binder spells a case when only the case of a letter differs",
+            LogicHash: 12942045055567253073UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.MatchPatternPolicy.SpellsCase"), global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.SpellsCase("inReview", "InReview"));
+                    bool __actual = __result;
+                    bool __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.SpellsCase"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "SpellsCase_A_binder_spells_a_case_when_only_the_case_of_a_letter_differs_Case3",
+            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
+            Line: 295,
+            Column: 5,
+            Block: "A binder spells a case when only the case of a letter differs",
+            LogicHash: 12942045055567253073UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.MatchPatternPolicy.SpellsCase"), global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.SpellsCase("inreview", "InReview"));
+                    bool __actual = __result;
+                    bool __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.SpellsCase"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "SpellsCase_A_binder_spells_a_case_when_only_the_case_of_a_letter_differs_Case4",
+            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
+            Line: 296,
+            Column: 5,
+            Block: "A binder spells a case when only the case of a letter differs",
+            LogicHash: 12942045055567253073UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.MatchPatternPolicy.SpellsCase"), global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.SpellsCase("drafts", "Draft"));
+                    bool __actual = __result;
+                    bool __expected = false;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.SpellsCase"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "SpellsCase_A_binder_spells_a_case_when_only_the_case_of_a_letter_differs_Case5",
+            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
+            Line: 297,
+            Column: 5,
+            Block: "A binder spells a case when only the case of a letter differs",
+            LogicHash: 12942045055567253073UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.MatchPatternPolicy.SpellsCase"), global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.SpellsCase("in_review", "InReview"));
+                    bool __actual = __result;
+                    bool __expected = false;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.SpellsCase"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "CaseNoun_One_noun_for_each_owner_Case1",
+            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
+            Line: 306,
+            Column: 5,
+            Block: "One noun for each owner",
+            LogicHash: 7115141737280001845UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun"), global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.CaseNoun(global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner.Variant));
+                    string __actual = __result;
+                    string __expected = "variant";
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "CaseNoun_One_noun_for_each_owner_Case2",
+            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
+            Line: 307,
+            Column: 5,
+            Block: "One noun for each owner",
+            LogicHash: 7115141737280001845UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun"), global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.CaseNoun(global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner.Member));
+                    string __actual = __result;
+                    string __expected = "member";
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "CaseNoun_One_noun_for_each_owner_Case3",
+            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
+            Line: 308,
+            Column: 5,
+            Block: "One noun for each owner",
+            LogicHash: 7115141737280001845UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun"), global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.CaseNoun(global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner.TypeCase));
+                    string __actual = __result;
+                    string __expected = "case";
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "CaseNoun_One_noun_for_each_owner_Case4",
+            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
+            Line: 309,
+            Column: 5,
+            Block: "One noun for each owner",
+            LogicHash: 7115141737280001845UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun"), global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.CaseNoun(global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner.Kind));
+                    string __actual = __result;
+                    string __expected = "kind";
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun"),
     };
 
     public static readonly global::System.Collections.Generic.IReadOnlyList<global::Trulic.Runtime.Verification.ClaimDescriptor> ClaimDescriptors = new global::Trulic.Runtime.Verification.ClaimDescriptor[]

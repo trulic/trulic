@@ -2,9 +2,9 @@
   "version": "0.42",
   "numericModel": "exact-rational-v1",
   "evidence": {
-    "cc": 830,
+    "cc": 835,
     "coverage": {
-      "byExample": 826,
+      "byExample": 830,
       "byProofOnly": 1,
       "sampledOnly": 0,
       "unverifiedOnly": 0,
@@ -12,8 +12,8 @@
       "none": 2
     },
     "mutation": {
-      "variants": 986,
-      "byRow": 899,
+      "variants": 987,
+      "byRow": 900,
       "byDefect": 7,
       "byAnalysis": 52,
       "byProof": 0,
@@ -9447,6 +9447,78 @@
           {
             "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.RemediesFor",
             "entry": "RemediesFor_Which_remedies_compile_per_subject_class_Case6",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
+          "owner": "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun",
+          "line": 312,
+          "column": 10,
+          "kind": "Match",
+          "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun",
+            "entry": "CaseNoun_One_noun_for_each_owner_Case1",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
+          "owner": "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun",
+          "line": 312,
+          "column": 10,
+          "kind": "Match",
+          "ordinal": 1
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun",
+            "entry": "CaseNoun_One_noun_for_each_owner_Case2",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
+          "owner": "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun",
+          "line": 312,
+          "column": 10,
+          "kind": "Match",
+          "ordinal": 2
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun",
+            "entry": "CaseNoun_One_noun_for_each_owner_Case3",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
+          "owner": "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun",
+          "line": 312,
+          "column": 10,
+          "kind": "Match",
+          "ordinal": 3
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun",
+            "entry": "CaseNoun_One_noun_for_each_owner_Case4",
             "kind": "row"
           }
         ]
@@ -32992,6 +33064,27 @@
         "oracleRows": 6,
         "disqualifiedRows": 0,
         "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.MatchPatternPolicy.SpellsCase",
+        "owners": [
+          "Trulic.Compiler.Analysis.MatchPatternPolicy.SpellsCase"
+        ],
+        "op": "IntrinsicCallReplacement",
+        "edit": "binder.equalsIgnoringCase(caseName) -> binder == caseName",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 5,
         "siteReached": true,
         "inDenominator": true
       },
@@ -132784,9 +132877,9 @@
       "name": "Trulic.Compiler.Analysis.MatchPatternPolicy",
       "isExtern": false,
       "evidence": {
-        "cc": 41,
+        "cc": 46,
         "coverage": {
-          "byExample": 41,
+          "byExample": 45,
           "byProofOnly": 0,
           "sampledOnly": 0,
           "unverifiedOnly": 0,
@@ -132794,8 +132887,8 @@
           "none": 0
         },
         "mutation": {
-          "variants": 42,
-          "byRow": 42,
+          "variants": 43,
+          "byRow": 43,
           "byDefect": 0,
           "byAnalysis": 0,
           "byProof": 0,
@@ -133718,6 +133811,78 @@
                 "kind": "row"
               }
             ]
+          },
+          {
+            "id": {
+              "owner": "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun",
+              "line": 312,
+              "column": 10,
+              "kind": "Match",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun",
+                "entry": "CaseNoun_One_noun_for_each_owner_Case1",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun",
+              "line": 312,
+              "column": 10,
+              "kind": "Match",
+              "ordinal": 1
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun",
+                "entry": "CaseNoun_One_noun_for_each_owner_Case2",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun",
+              "line": 312,
+              "column": 10,
+              "kind": "Match",
+              "ordinal": 2
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun",
+                "entry": "CaseNoun_One_noun_for_each_owner_Case3",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun",
+              "line": 312,
+              "column": 10,
+              "kind": "Match",
+              "ordinal": 3
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun",
+                "entry": "CaseNoun_One_noun_for_each_owner_Case4",
+                "kind": "row"
+              }
+            ]
           }
         ],
         "variants": [
@@ -134600,6 +134765,27 @@
             "oracleRows": 6,
             "disqualifiedRows": 0,
             "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.MatchPatternPolicy.SpellsCase",
+            "owners": [
+              "Trulic.Compiler.Analysis.MatchPatternPolicy.SpellsCase"
+            ],
+            "op": "IntrinsicCallReplacement",
+            "edit": "binder.equalsIgnoringCase(caseName) -> binder == caseName",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 5,
             "siteReached": true,
             "inDenominator": true
           }
@@ -136575,6 +136761,167 @@
           },
           "lines": 7,
           "outcomes": 6
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.SpellsCase",
+          "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.MatchPatternPolicy.SpellsCase",
+          "cc": 1,
+          "evidence": {
+            "cc": 1,
+            "coverage": {
+              "byExample": 0,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 1,
+              "byRow": 1,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentSampled": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [],
+            "variants": [
+              {
+                "subject": "Trulic.Compiler.Analysis.MatchPatternPolicy.SpellsCase",
+                "owners": [
+                  "Trulic.Compiler.Analysis.MatchPatternPolicy.SpellsCase"
+                ],
+                "op": "IntrinsicCallReplacement",
+                "edit": "binder.equalsIgnoringCase(caseName) -> binder == caseName",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 5,
+                "siteReached": true,
+                "inDenominator": true
+              }
+            ]
+          },
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun",
+          "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun",
+          "cc": 4,
+          "evidence": {
+            "cc": 4,
+            "coverage": {
+              "byExample": 4,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 0,
+              "byRow": 0,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentSampled": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [
+              {
+                "id": {
+                  "owner": "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun",
+                  "line": 312,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun",
+                    "entry": "CaseNoun_One_noun_for_each_owner_Case1",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun",
+                  "line": 312,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 1
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun",
+                    "entry": "CaseNoun_One_noun_for_each_owner_Case2",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun",
+                  "line": 312,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 2
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun",
+                    "entry": "CaseNoun_One_noun_for_each_owner_Case3",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun",
+                  "line": 312,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 3
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun",
+                    "entry": "CaseNoun_One_noun_for_each_owner_Case4",
+                    "kind": "row"
+                  }
+                ]
+              }
+            ],
+            "variants": []
+          },
+          "lines": 5,
+          "outcomes": 4
         }
       ],
       "rationale": "Whether a match arm's literal pattern can ever match its subject. Both\nsides reduce to a scalar class first — the literal by its lexed kind,\nthe subject by the type name its alias chain terminates at — and the\ncross of the two classes decides. Anything outside the closed scalar\nvocabulary reduces to Unclassified, which yields Undetermined so the\nanalyzer declines instead of guessing: a subject whose terminal is a\nunion, a shape, or a type this table does not name is not refused, and\nneither is a literal kind that has no scalar class. Compiled into\nTrulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).",
@@ -136690,6 +137037,43 @@
             },
             {
               "name": "NoLiteral",
+              "kind": "inline"
+            }
+          ]
+        },
+        {
+          "name": "CaseOwner",
+          "visibility": "public",
+          "docs": "What owns a case that a pattern position can match: a variant of a\nunion, a member of an enum, a type case of a union, or a kind of an\nerror.",
+          "variants": [
+            {
+              "name": "Variant"
+            },
+            {
+              "name": "Member"
+            },
+            {
+              "name": "TypeCase"
+            },
+            {
+              "name": "Kind"
+            }
+          ],
+          "cases": [
+            {
+              "name": "Variant",
+              "kind": "inline"
+            },
+            {
+              "name": "Member",
+              "kind": "inline"
+            },
+            {
+              "name": "TypeCase",
+              "kind": "inline"
+            },
+            {
+              "name": "Kind",
               "kind": "inline"
             }
           ]
@@ -140449,12 +140833,493 @@
               ]
             }
           ]
+        },
+        {
+          "name": "SpellsCase",
+          "docs": "Whether a lowercase name that binds spells a case of its position\n(#1364). A pattern is read by the case of its first letter (ADR-0040),\nso `draft` binds every value where `Draft` would match one case. The\ntwo spellings differ only in case.",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "Boolean",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "binder",
+              "type": "String"
+            },
+            {
+              "name": "caseName",
+              "type": "String"
+            }
+          ],
+          "rule": {
+            "kind": "formula",
+            "text": {
+              "kind": "shown",
+              "text": "binder.equalsIgnoringCase(caseName)"
+            }
+          },
+          "verifications": [
+            {
+              "name": "A binder spells a case when only the case of a letter differs",
+              "result": {
+                "kind": "verified"
+              },
+              "assertions": [
+                {
+                  "inputs": [
+                    {
+                      "path": "binder",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"draft\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "caseName",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"Draft\"",
+                        "type": "String"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "binder",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"inReview\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "caseName",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"InReview\"",
+                        "type": "String"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "binder",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"inreview\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "caseName",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"InReview\"",
+                        "type": "String"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "binder",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"drafts\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "caseName",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"Draft\"",
+                        "type": "String"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "binder",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"in_review\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "caseName",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"InReview\"",
+                        "type": "String"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "CaseNoun",
+          "docs": "The word a message uses for a case of each owner.",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "String",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "owner",
+              "type": "CaseOwner"
+            }
+          ],
+          "rule": {
+            "kind": "cases",
+            "subject": {
+              "kind": "shown",
+              "text": "owner"
+            },
+            "arms": [
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "Variant"
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "\"variant\""
+                },
+                "outcome": {
+                  "owner": "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun",
+                  "line": 312,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 0
+                }
+              },
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "Member"
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "\"member\""
+                },
+                "outcome": {
+                  "owner": "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun",
+                  "line": 312,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 1
+                }
+              },
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "TypeCase"
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "\"case\""
+                },
+                "outcome": {
+                  "owner": "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun",
+                  "line": 312,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 2
+                }
+              },
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "Kind"
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "\"kind\""
+                },
+                "outcome": {
+                  "owner": "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun",
+                  "line": 312,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 3
+                }
+              }
+            ]
+          },
+          "verifications": [
+            {
+              "name": "One noun for each owner",
+              "result": {
+                "kind": "verified"
+              },
+              "assertions": [
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "CaseOwner.Variant",
+                        "type": "CaseOwner"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "CaseOwner"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "\"variant\"",
+                      "type": "String"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun",
+                      "line": 312,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 0
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "CaseOwner.Member",
+                        "type": "CaseOwner"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "CaseOwner"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "\"member\"",
+                      "type": "String"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun",
+                      "line": 312,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 1
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "CaseOwner.TypeCase",
+                        "type": "CaseOwner"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "CaseOwner"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "\"case\"",
+                      "type": "String"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun",
+                      "line": 312,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 2
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "CaseOwner.Kind",
+                        "type": "CaseOwner"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "CaseOwner"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "\"kind\"",
+                      "type": "String"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun",
+                      "line": 312,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 3
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
         }
       ],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
       "declarationLinks": [
+        {
+          "target": {
+            "module": "Trulic.Compiler.Analysis.MatchPatternPolicy",
+            "kind": "function",
+            "name": "CaseNoun",
+            "anchor": "/declarations/function/436173654e6f756e"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "CaseOwner",
+              "parts": [
+                {
+                  "text": "CaseOwner",
+                  "target": {
+                    "module": "Trulic.Compiler.Analysis.MatchPatternPolicy",
+                    "kind": "union",
+                    "name": "CaseOwner",
+                    "anchor": "/declarations/union/436173654f776e6572"
+                  }
+                }
+              ]
+            },
+            {
+              "text": "String",
+              "parts": [
+                {
+                  "text": "String"
+                }
+              ]
+            }
+          ]
+        },
         {
           "target": {
             "module": "Trulic.Compiler.Analysis.MatchPatternPolicy",
@@ -140641,6 +141506,47 @@
               ]
             }
           ]
+        },
+        {
+          "target": {
+            "module": "Trulic.Compiler.Analysis.MatchPatternPolicy",
+            "kind": "function",
+            "name": "SpellsCase",
+            "anchor": "/declarations/function/5370656c6c7343617365"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Boolean",
+              "parts": [
+                {
+                  "text": "Boolean"
+                }
+              ]
+            },
+            {
+              "text": "String",
+              "parts": [
+                {
+                  "text": "String"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Trulic.Compiler.Analysis.MatchPatternPolicy",
+            "kind": "union",
+            "name": "CaseOwner",
+            "anchor": "/declarations/union/436173654f776e6572"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": []
         },
         {
           "target": {
