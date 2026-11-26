@@ -210,6 +210,7 @@
 | TRULIC2187 | SubjectMemberOrVariant |
 | TRULIC2188 | SelfComparison |
 | TRULIC2189 | NotAnEvent |
+| TRULIC2190 | BinderSpellsCase |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 

@@ -1,0 +1,18 @@
+module F.PatField
+
+union Shape {
+  Circle(R: Integer)
+  Rect(W: Integer, H: Integer)
+}
+
+pure F(s: Shape): Integer
+  verify "v" {
+    (Rect { W: 1, H: 2 }) == 1
+    (Circle(1)) == 0
+  }
+{
+  return match s {
+    Rect { W: w } => w
+    _ => 0
+  };
+}

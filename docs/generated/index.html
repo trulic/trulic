@@ -171,7 +171,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#governance">Tag Governance</a></li>
 </ul>
 <h2>System evidence</h2>
-<p><strong>Evidence:</strong> 829 outcomes · 826 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 830; mutation: 984 variants · 897 by rows · 7 by defect · 52 by analysis · 17 equivalent (Z3) · 11 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 833 outcomes · 830 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 835; mutation: 985 variants · 898 by rows · 7 by defect · 52 by analysis · 17 equivalent (Z3) · 11 equivalent (Sampled)</p>
 </section>
 <section id="m-Examples.AdvancedPatterns" class="page module">
 <h1>Module: Examples.AdvancedPatterns</h1>
@@ -5591,6 +5591,59 @@ TRULIC2101, for every built-in subject in each covered class.</p>
 <p><strong>Evidence:</strong> 6 outcomes · 6 by rows · CC 6</p>
 <p><strong>Mutation:</strong> 6 variants · 6 by rows</p>
 </div>
+<div class="decl" id="d-Trulic.Compiler.Analysis.MatchPatternPolicy.SpellsCase" data-name="spellscase">
+<p><a id="m-Trulic.Compiler.Analysis.MatchPatternPolicy/declarations/function/5370656c6c7343617365"></a></p>
+<h3><code>pure SpellsCase</code>(binder: <code>String</code>, caseName: <code>String</code>): <code>Boolean</code></h3>
+<p>Whether a lowercase name that binds spells a case of its position
+(#1364). A pattern is read by the case of its first letter (ADR-0040),
+so <code>draft</code> binds every value where <code>Draft</code> would match one case. The
+two spellings differ only in case.</p>
+<p><strong>Rule:</strong> <code>binder.equalsIgnoringCase(caseName)</code></p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>A binder spells a case when only the case of a letter differs</strong> <em>[verified]</em>
+<ul>
+<li><code>(binder: "draft", caseName: "Draft")</code> == true</li>
+<li><code>(binder: "inReview", caseName: "InReview")</code> == true</li>
+<li><code>(binder: "inreview", caseName: "InReview")</code> == true</li>
+<li><code>(binder: "drafts", caseName: "Draft")</code> == false</li>
+<li><code>(binder: "in_review", caseName: "InReview")</code> == false</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> no decision · CC 1</p>
+<p><strong>Mutation:</strong> 1 variants · 1 by rows</p>
+</div>
+<div class="decl" id="d-Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun" data-name="casenoun">
+<p><a id="m-Trulic.Compiler.Analysis.MatchPatternPolicy/declarations/function/436173654e6f756e"></a></p>
+<h3><code>pure CaseNoun</code>(owner: <a href="#m-Trulic.Compiler.Analysis.MatchPatternPolicy/declarations/union/436173654f776e6572">CaseOwner</a>): <code>String</code></h3>
+<p>The word a message uses for a case of each owner.</p>
+<p><strong>Rule:</strong> cases of <code>owner</code></p>
+<table>
+<thead>
+<tr><th>case</th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Variant</code></td><td><code>"variant"</code></td><td><a href="#m-Trulic.Compiler.Analysis.MatchPatternPolicy/functions/CaseNoun/verify/1/row/1">"One noun for each owner", row 1</a></td></tr>
+<tr><td><code>Member</code></td><td><code>"member"</code></td><td><a href="#m-Trulic.Compiler.Analysis.MatchPatternPolicy/functions/CaseNoun/verify/1/row/2">"One noun for each owner", row 2</a></td></tr>
+<tr><td><code>TypeCase</code></td><td><code>"case"</code></td><td><a href="#m-Trulic.Compiler.Analysis.MatchPatternPolicy/functions/CaseNoun/verify/1/row/3">"One noun for each owner", row 3</a></td></tr>
+<tr><td><code>Kind</code></td><td><code>"kind"</code></td><td><a href="#m-Trulic.Compiler.Analysis.MatchPatternPolicy/functions/CaseNoun/verify/1/row/4">"One noun for each owner", row 4</a></td></tr>
+</tbody>
+</table>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>One noun for each owner</strong> <em>[verified]</em>
+<ul>
+<li><a id="m-Trulic.Compiler.Analysis.MatchPatternPolicy/functions/CaseNoun/verify/1/row/1"></a><code>CaseOwner.Variant</code> == "variant"</li>
+<li><a id="m-Trulic.Compiler.Analysis.MatchPatternPolicy/functions/CaseNoun/verify/1/row/2"></a><code>CaseOwner.Member</code> == "member"</li>
+<li><a id="m-Trulic.Compiler.Analysis.MatchPatternPolicy/functions/CaseNoun/verify/1/row/3"></a><code>CaseOwner.TypeCase</code> == "case"</li>
+<li><a id="m-Trulic.Compiler.Analysis.MatchPatternPolicy/functions/CaseNoun/verify/1/row/4"></a><code>CaseOwner.Kind</code> == "kind"</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> 4 outcomes · 4 by rows · CC 4</p>
+<p><strong>Mutation:</strong> no variants</p>
+</div>
 <h2>Unions</h2>
 <div class="decl" id="d-Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass" data-name="scalarclass">
 <p><a id="m-Trulic.Compiler.Analysis.MatchPatternPolicy/declarations/union/5363616c6172436c617373"></a></p>
@@ -5640,9 +5693,22 @@ explicitly declined.</p>
 <li><strong><code>NoLiteral</code></strong></li>
 </ul>
 </div>
+<div class="decl" id="d-Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner" data-name="caseowner">
+<p><a id="m-Trulic.Compiler.Analysis.MatchPatternPolicy/declarations/union/436173654f776e6572"></a></p>
+<h3><code>CaseOwner</code></h3>
+<p>What owns a case that a pattern position can match: a variant of a
+union, a member of an enum, a type case of a union, or a kind of an
+error.</p>
+<ul>
+<li><strong><code>Variant</code></strong></li>
+<li><strong><code>Member</code></strong></li>
+<li><strong><code>TypeCase</code></strong></li>
+<li><strong><code>Kind</code></strong></li>
+</ul>
+</div>
 <h2>Module evidence</h2>
-<p><strong>Evidence:</strong> 41 outcomes · 41 by rows · CC 41</p>
-<p><strong>Mutation:</strong> 42 variants · 42 by rows</p>
+<p><strong>Evidence:</strong> 45 outcomes · 45 by rows · CC 46</p>
+<p><strong>Mutation:</strong> 43 variants · 43 by rows</p>
 <h2>Trust</h2>
 <p>No trust entries.</p>
 </section>
