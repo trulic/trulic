@@ -4173,8 +4173,7 @@ public static partial class ExpressionEmitter
             // over one container: the layer is a function that calls itself
             // at the recurrence, tied through a one-slot array.
             var parameter = recursion.Name + "_value";
-            if (ConvertContainerLayer(parameter, source, target, analysis, depth, converting) is not { } body)
-                return null;
+            var body = ConvertContainerLayer(parameter, source, target, analysis, depth, converting)!;
             var from = CommonEmitter.ResolveType(source);
             var function = $"{EmittedFrameworkTypeNames.Func}<{from}, {CommonEmitter.ResolveType(target)}>";
             return $"(({EmittedFrameworkTypeNames.Func}<{function}[], {function}>)({recursion.Name} => "
@@ -6965,8 +6964,7 @@ public static partial class ExpressionEmitter
         if (fit.Cases.Any(c => !Analysis.ModuleAnalysis.SameType(c.Type, chosen.Type)
                 && c.Type.Identity is Analysis.BoundTypeIdentity.Declared
                 && analysis.ResolveBaseType(c.Type)?.Base.Identity is Analysis.BoundTypeIdentity.BuiltIn)
-            && value is LiteralExpr or UnaryExpr { Operator: "-", Operand: LiteralExpr }
-            && Analysis.Binding.WholeNumberConstants.Fold(value) is not null
+            && Analysis.Binding.WholeNumberConstants.TryLiteral(value, out _)
             && chosen.Type.Identity is Analysis.BoundTypeIdentity.BuiltIn)
             inner = $"({CommonEmitter.ResolveType(chosen.Type)})({inner})";
         if (spelled is not null)
