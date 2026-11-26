@@ -2050,12 +2050,14 @@ internal sealed class ModuleAnalysis
     /// <paramref name="declaration"/> that <paramref name="pattern"/> mentions
     /// to the matching part of <paramref name="actual"/>: a payload field
     /// <c>Items: List&lt;T&gt;</c> given a <c>List&lt;Integer&gt;</c> binds
-    /// <c>T</c> to <c>Integer</c>. The first binding instantiates the parameter;
-    /// every original binding participates in the sibling judgment.
+    /// <c>T</c> to <c>Integer</c>. The first binding instantiates the parameter.
+    /// Each parameter keeps its distinct bindings in order, and a binding of a
+    /// new type is given to <paramref name="repeated"/> with each earlier one
+    /// until it returns true, so equal evidence is never compared (#1473).
     /// </summary>
     internal static void BindTypeParameters(
         BoundType pattern, BoundType actual, string module, string declaration, Dictionary<string, List<BoundType>> bindings,
-        Action<BoundType, BoundType>? repeated = null)
+        Func<BoundType, BoundType, bool>? repeated = null)
     {
         if (pattern.Identity is BoundTypeIdentity.TypeParameter parameter
             && string.Equals(parameter.ModuleName, module, StringComparison.Ordinal)
@@ -2063,8 +2065,11 @@ internal sealed class ModuleAnalysis
         {
             if (!bindings.TryGetValue(parameter.Name, out var evidence))
                 bindings[parameter.Name] = evidence = [];
+            if (evidence.Any(earlier => SameType(earlier, actual)))
+                return;
             foreach (var earlier in evidence)
-                repeated?.Invoke(earlier, actual);
+                if (repeated?.Invoke(earlier, actual) == true)
+                    break;
             evidence.Add(actual);
             return;
         }
