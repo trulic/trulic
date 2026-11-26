@@ -330,7 +330,7 @@ public class GenericEvidenceSetTests
             + "private pure Gd(q: Duo<OrderId, RoomId>): Integer { return 1; }\n"
             + "private pure Gl(q: QL<OrderId, RoomId>): Integer { return 1; }\n"
             + $"private pure F({Parameters}): Integer {{ let q = {string.Format(value, "u")}; return {read}; }}\n";
-        var unread = OrderedByPlace(Analyze(Module("1"))).ToList();
+        var unread = AssertTheUnreadProgram(Module, $"{reader}(q)");
         Assert.Equal(DiagnosticCodes.DistinctAliasMixing, unread[0].Code);
         Assert.NotEmpty(unread.Skip(1));
         Assert.All(unread.Skip(1), diagnostic =>
@@ -338,7 +338,6 @@ public class GenericEvidenceSetTests
             Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, diagnostic.Code);
             Assert.Contains($"`{slot}`", diagnostic.Message, StringComparison.Ordinal);
         });
-        Assert.Equal(unread, OrderedByPlace(Analyze(Module($"{reader}(q)"))));
     }
 
     /// <summary>An open map literal under a reader's pin gives the slot its other entry gives, as a
