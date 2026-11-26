@@ -2616,10 +2616,11 @@ of an earlier, different evidence type reports TRULIC2093 once for each type
 parameter and sibling pair. Any other argument is evidence in every argument
 order. A type parameter with no sibling pair keeps its instance, so a value of
 another type is still refused at its slot. A slot that only a later read of an
-unannotated `let` gives is no slot of a refused construction that is the
-`let`'s value, or that is reached from it through fields of generic
-constructions and results of lists, `if`, `match`, `table` and open map
-literals, so no field of that construction is refused there. Each field whose
+unannotated `let` gives is no slot of a construction that is refused where
+the `let` is typed with no slot and that is the `let`'s value, or that is
+reached from it through fields of generic constructions and results of lists,
+`if`, `match`, `table` and open map literals, so no field of that construction
+is refused there. Each field whose
 type parameters agree is judged instead at the slot a peer among those gives,
 where the peer's own type gives it; otherwise at the instance that the
 construction's own fields agree on. Other holders, such as a call-form variant

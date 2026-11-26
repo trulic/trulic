@@ -1074,7 +1074,7 @@ internal sealed partial class Typer
     private readonly HashSet<AstNode> _contextFreeMerges = new(ByReference.Instance);
 
     /// <summary>The type each part a reader's pin reaches had with no slot,
-    /// kept across the rounds (<c>Walker.OwnType</c>).</summary>
+    /// kept across the rounds of one root pass (<c>Walker.OwnType</c>).</summary>
     private readonly Dictionary<AstNode, BoundType?> _unpinnedTypes = new(ByReference.Instance);
 
     private LetStatement? _unannotated;
@@ -1152,6 +1152,7 @@ internal sealed partial class Typer
         // length is reached; each round that goes on pins one more, so there
         // are at most as many rounds as the root has lets.
         var pins = new Dictionary<LetStatement, BoundType>(ByReference.Instance);
+        _unpinnedTypes.Clear();
         var lets = LetsWithin(root.Node);
         Walker walker;
         for (var round = 0; ; round++)
