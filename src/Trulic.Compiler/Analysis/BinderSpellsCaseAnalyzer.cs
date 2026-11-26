@@ -81,6 +81,9 @@ internal static class BinderSpellsCaseAnalyzer
             case IdentifierExpr id when ExpressionTypes.IsBinder(id):
                 yield return (id, slot, isTop);
                 yield break;
+            // The operand of a comparison or a sign is a value, not a binder.
+            case UnaryExpr or BinaryExpr:
+                yield break;
         }
         foreach (var below in PatternPositions.Below(pattern, slot, null, analysis))
             foreach (var nested in Binders(below.Node, below.Slot, analysis, isTop: false))

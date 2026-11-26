@@ -543,6 +543,40 @@ public sealed class BinderSpellsCaseTests : IDisposable
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.BinderSpellsCase);
     }
 
+    /// <summary>The operand of a comparison or a sign binds nothing, so a
+    /// lowercase operand that spells a case is refused for its own reason and
+    /// gets no warning.</summary>
+    [Theory]
+    [InlineData("< silver => 1")]
+    [InlineData("-gold => 1")]
+    [InlineData(">= gold => 1")]
+    public void AnOperandOfAComparisonOrASign_IsNotABinder(string arm)
+    {
+        var source = $$"""
+            module B.C
+
+            enum Tier {
+              Gold
+              Silver
+            }
+
+            pure F(t: Tier): Integer
+              verify "f" {
+                (Tier.Gold) == 0
+              }
+            {
+              return match t {
+                {{arm}}
+                _ => 0
+              };
+            }
+            """;
+
+        var diagnostics = Analyze(source);
+        Assert.Contains(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.BinderSpellsCase);
+    }
+
     /// <summary>The kinds are read at the top of a handling arm only: a name
     /// below `Some` binds the payload of the success value, so a kind it
     /// spells is not named.</summary>
