@@ -521,7 +521,10 @@ public static class ScalarEqualityAnalyzer
         var leftText = left?.Type.Format() ?? DisplayType(node.Left, TypeOf) ?? found.Left;
         var rightText = right?.Type.Format() ?? DisplayType(node.Right, TypeOf) ?? found.Right;
         var position = found.Position is null ? "contained types" : found.Position + " types";
-        var detail = ConversionLattice.Governs(found.Left, found.Right)
+        var detail = found.Kinds
+            ? $"`{found.Left}` and `{found.Right}` are different containers, and neither converts to the other. "
+              + "Compare two values of one type."
+            : ConversionLattice.Governs(found.Left, found.Right)
             ? $"Its {found.Position} equality `{found.Left} {node.Operator} {found.Right}` is not defined. "
               + $"Bring both {found.Position} values to one type first, then compare."
             : $"Its {position} `{found.Left}` and `{found.Right}` do not have one equality. "
@@ -677,8 +680,14 @@ public static class ScalarEqualityAnalyzer
         return null;
     }
 
+    /// <summary>The built-in containers. Two of different kinds have no
+    /// equality at any depth: the host converts none to another (#1440).</summary>
+    private static readonly HashSet<string> ContainerKinds =
+        new(System.StringComparer.Ordinal) { "List", "Option", "Map", "Result" };
+
     private static ContainerTypeMismatch? ContainerMismatch(
-        BoundType left, BoundType right, ModuleAnalysis analysis, string? position = null)
+        BoundType left, BoundType right, ModuleAnalysis analysis, string? position = null,
+        List<(BoundType Left, BoundType Right)>? seen = null)
     {
         // One type has one equality; this also ends the walk through a
         // recursive alias (`type A: Option<A>`).
@@ -686,6 +695,12 @@ public static class ScalarEqualityAnalyzer
             return null;
         if (ConversionLattice.Siblings(left, right, analysis) is not null)
             return null;
+        // A pair met again below itself ends the walk through two recursive
+        // aliases (`type Pile: List<Result<Account, Pile>>`).
+        seen ??= [];
+        if (seen.Any(pair => ModuleAnalysis.SameType(pair.Left, left) && ModuleAnalysis.SameType(pair.Right, right)))
+            return null;
+        seen.Add((left, right));
         var l = analysis.ResolveBaseType(left)?.Base;
         var r = analysis.ResolveBaseType(right)?.Base;
         if (l is null || r is null)
@@ -695,18 +710,16 @@ public static class ScalarEqualityAnalyzer
         {
             if (leftName == rightName && l.TypeArguments.Count == r.TypeArguments.Count)
             {
-                if (leftName == "List" && l.TypeArguments.Count == 1)
-                    return ContainerMismatch(
-                        l.TypeArguments[0], r.TypeArguments[0], analysis,
-                        position ?? "element");
-                if (leftName == "Option" && l.TypeArguments.Count == 1)
-                    return ContainerMismatch(
-                        l.TypeArguments[0], r.TypeArguments[0], analysis,
-                        position ?? "payload");
-                if (leftName == "Map" && l.TypeArguments.Count == 2)
-                    return ContainerMismatch(l.TypeArguments[0], r.TypeArguments[0], analysis, position ?? "key")
-                        ?? ContainerMismatch(l.TypeArguments[1], r.TypeArguments[1], analysis, position ?? "value");
-                return null;
+                ContainerTypeMismatch? At(int argument, string part) => ContainerMismatch(
+                    l.TypeArguments[argument], r.TypeArguments[argument], analysis, position ?? part, seen);
+                return (leftName, l.TypeArguments.Count) switch
+                {
+                    ("List", 1) => At(0, "element"),
+                    ("Option", 1) => At(0, "payload"),
+                    ("Map", 2) => At(0, "key") ?? At(1, "value"),
+                    ("Result", 2) => At(0, "success") ?? At(1, "error"),
+                    _ => null,
+                };
             }
             if (ConversionLattice.Governs(leftName, rightName))
                 return ConversionLattice.EqualityAccepts(leftName, rightName)
@@ -714,11 +727,13 @@ public static class ScalarEqualityAnalyzer
                     : new ContainerTypeMismatch(leftName, rightName, position);
             if (position is not null)
                 return new ContainerTypeMismatch(l.Type.Format(), r.Type.Format(), position);
+            if (ContainerKinds.Contains(leftName) && ContainerKinds.Contains(rightName))
+                return new ContainerTypeMismatch(leftName, rightName, null, Kinds: true);
         }
         return null;
     }
 
-    private readonly record struct ContainerTypeMismatch(string Left, string Right, string? Position);
+    private readonly record struct ContainerTypeMismatch(string Left, string Right, string? Position, bool Kinds = false);
 
     private static void CheckPair(
         string? left,

@@ -1,0 +1,181 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>
+/// Two containers of different kinds have no equality (§3.3.1, #1440): the
+/// host's equality helper takes one type, and a <c>List</c> converts to no
+/// <c>Option</c>. The grid crosses the kind of each operand's focal container,
+/// the operator, an alias around one focal container, and the container the
+/// focal pair sits in. A pair of one kind with no alias compiles and runs; an
+/// alias beside its own base is <c>TRULIC2094</c>; every pair of two kinds is
+/// one <c>TRULIC2116</c> at the comparison. The axes are hand-kept, and
+/// <see cref="EveryAxis_IsCrossedInFull"/> pins each size. The grid is
+/// analysis-only for its refused cells, so it is not sampled.
+/// </summary>
+public sealed class ContainerKindEqualityGridTests
+{
+    /// <summary>Each kind over an element <c>{0}</c>.</summary>
+    private static readonly Dictionary<string, string> Kinds = new(StringComparer.Ordinal)
+    {
+        ["List"] = "List<{0}>",
+        ["Option"] = "Option<{0}>",
+        ["Map"] = "Map<String, {0}>",
+        ["Result"] = "Result<{0}, String>",
+    };
+
+    private static readonly string[] Operators = ["==", "!="];
+
+    /// <summary>Where <c>type Focal</c> stands: nowhere, or around the left or
+    /// the right focal container.</summary>
+    private static readonly string[] Aliases = ["none", "left", "right"];
+
+    /// <summary>The container each focal container sits in, and the part a
+    /// refusal names for it.</summary>
+    private static readonly (string Name, string Type, string? Part)[] Nestings =
+    [
+        ("top", "{0}", null),
+        ("list", "List<{0}>", "element"),
+        ("option", "Option<{0}>", "payload"),
+        ("map-value", "Map<String, {0}>", "value"),
+        ("result-success", "Result<{0}, String>", "success"),
+        ("result-error", "Result<String, {0}>", "error"),
+    ];
+
+    public static IEnumerable<object[]> Cells() =>
+        from left in Kinds.Keys
+        from right in Kinds.Keys
+        from op in Operators
+        from alias in Aliases
+        from nesting in Nestings
+        select new object[] { left, right, op, alias, nesting.Name };
+
+    [Fact]
+    public void EveryAxis_IsCrossedInFull()
+    {
+        var cells = Cells().ToArray();
+        Assert.Equal(576, cells.Length);
+        Assert.Equal(48, cells.Count(cell => Outcome(cell) == "runs"));
+        Assert.Equal(96, cells.Count(cell => Outcome(cell) == "alias-base"));
+        Assert.Equal(432, cells.Count(cell => Outcome(cell) == "kinds"));
+        Assert.Equal(cells.Length, cells.Select(cell => string.Join("|", cell)).Distinct(StringComparer.Ordinal).Count());
+
+        static string Outcome(object[] cell) =>
+            (string)cell[0] != (string)cell[1] ? "kinds" : (string)cell[3] == "none" ? "runs" : "alias-base";
+    }
+
+    [Theory]
+    [MemberData(nameof(Cells))]
+    public void TwoKinds_HaveNoEquality(string left, string right, string op, string alias, string nestingName)
+    {
+        var nesting = Nestings.Single(n => n.Name == nestingName);
+        var leftFocal = string.Format(Kinds[left], "Integer");
+        var rightFocal = string.Format(Kinds[right], "Integer");
+        var leftType = string.Format(nesting.Type, alias == "left" ? "Focal" : leftFocal);
+        var rightType = string.Format(nesting.Type, alias == "right" ? "Focal" : rightFocal);
+        var focalAlias = alias switch
+        {
+            "left" => $"type Focal: {leftFocal}\n",
+            "right" => $"type Focal: {rightFocal}\n",
+            _ => "",
+        };
+
+        if (left == right && alias == "none")
+        {
+            var (a, b) = (RowValue(leftType), RowValue(rightType));
+            var row = a is null || b is null ? "" : $"\n  verify \"v\" {{ ({a}, {b}) == {(op == "==" ? "true" : "false")} }}";
+            // `One` gives the module a manifest where `Eq` takes no row.
+            var runs = "module Probe.Kinds\npure One(): Integer\n  verify \"one\" { () == 1 }\n{ return 1; }\n"
+                + $"pure Eq(x: {leftType}, y: {rightType}): Boolean{row}\n{{ return x {op} y; }}\n";
+            Assert.Equal(row.Length == 0 ? ["one: Pass"] : ["one: Pass", "v: Pass"],
+                ListSlotElementGridTests.RunRows([runs], withActual: true).Order(StringComparer.Ordinal));
+            return;
+        }
+
+        var source = $"module Probe.Kinds\n{focalAlias}private pure Eq(x: {leftType}, y: {rightType}): Boolean {{ return x {op} y; }}\n";
+        var error = Assert.Single(Errors(source));
+        var at = source.IndexOf($"x {op} y", StringComparison.Ordinal);
+        Assert.Equal(source[..at].Count(c => c == '\n') + 1, error.Location.Line);
+        Assert.Equal(at - source.LastIndexOf('\n', at), error.Location.Column);
+
+        if (left == right)
+        {
+            var aliased = alias == "left" ? leftFocal : rightFocal;
+            var inside = nesting.Part is null ? "" : " inside its operands";
+            Assert.Equal(DiagnosticCodes.AliasBaseComparison, error.Code);
+            Assert.Equal($"operator `{op}` compares `Focal` with its base type `{aliased}`{inside} — "
+                + $"the base {(nesting.Part is null ? "operand" : "value")} has not passed `Focal`'s validation, "
+                + "so the comparison crosses the alias's nominal boundary", error.Message);
+            return;
+        }
+
+        Assert.Equal(DiagnosticCodes.MismatchedScalarEquality, error.Code);
+        var lead = $"`{leftType} {op} {rightType}` is not an equality this language defines. ";
+        Assert.Equal(nesting.Part is { } part
+            ? lead + $"Its {part} types `{leftFocal}` and `{rightFocal}` do not have one equality. "
+                + $"Bring both {part} values to one type first, then compare."
+            : lead + $"`{left}` and `{right}` are different containers, and neither converts to the other. "
+                + "Compare two values of one type.",
+            error.Message);
+    }
+
+    /// <summary>A value a row can write for a type, or null where no value of
+    /// it can be written: a pure function builds no <c>Result</c>.</summary>
+    private static string? RowValue(string type) =>
+        type.StartsWith("List<", StringComparison.Ordinal) ? "[]"
+        : type.StartsWith("Option<", StringComparison.Ordinal) ? "None"
+        : type.StartsWith("Map<", StringComparison.Ordinal) ? type + " {}"
+        : null;
+
+    /// <summary>
+    /// The arms of a <c>Result</c> meet as two operands do (#1455): a pair of
+    /// arms with no equality is <c>TRULIC2116</c>, in either arm, at the top
+    /// or inside another container, and the alias rules keep their pairs.
+    /// </summary>
+    [Theory]
+    [InlineData("List<Result<Integer, String>>", "List<Result<String, String>>", "TRULIC2116",
+        "Its element equality `Integer == String` is not defined. Bring both element values to one type first, then compare.")]
+    [InlineData("List<Result<Integer, String>>", "List<Result<Integer, Boolean>>", "TRULIC2116",
+        "Its element equality `String == Boolean` is not defined. Bring both element values to one type first, then compare.")]
+    [InlineData("Result<Integer, String>", "Result<String, String>", "TRULIC2116",
+        "Its success equality `Integer == String` is not defined. Bring both success values to one type first, then compare.")]
+    [InlineData("Result<Integer, String>", "Result<Integer, Boolean>", "TRULIC2116",
+        "Its error equality `String == Boolean` is not defined. Bring both error values to one type first, then compare.")]
+    [InlineData("Map<String, Result<Integer, String>>", "Map<String, Result<String, String>>", "TRULIC2116",
+        "Its value equality `Integer == String` is not defined. Bring both value values to one type first, then compare.")]
+    [InlineData("List<Result<Integer, Pile>>", "List<Result<String, Pile>>", "TRULIC2116",
+        "Its element equality `Integer == String` is not defined. Bring both element values to one type first, then compare.")]
+    [InlineData("List<Result<A, String>>", "List<Result<B, String>>", "TRULIC2093",
+        "operator `==` mixes distinct constrained aliases `A` and `B` inside its operands — sibling aliases are nominally "
+        + "distinct even when they share a base type, so comparing them defeats the distinction the aliases exist to create")]
+    [InlineData("List<Result<A, String>>", "List<Result<Integer, String>>", "TRULIC2094",
+        "operator `==` compares `A` with its base type `Integer` inside its operands — the base value has not passed "
+        + "`A`'s validation, so the comparison crosses the alias's nominal boundary")]
+    public void ResultArms_MeetAsTwoOperandsDo(string left, string right, string code, string detail)
+    {
+        var source = "module Probe.Arms\ntype A: Integer\ntype B: Integer\nshape Account { N: Integer }\n"
+            + "type Pile: List<Result<Account, Pile>>\n"
+            + $"private pure Eq(x: {left}, y: {right}): Boolean {{ return x == y; }}\n";
+        var error = Assert.Single(Errors(source));
+        Assert.Equal(code, error.Code);
+        Assert.Equal(code == DiagnosticCodes.MismatchedScalarEquality
+            ? $"`{left} == {right}` is not an equality this language defines. {detail}"
+            : detail, error.Message);
+        Assert.Equal(6, error.Location.Line);
+    }
+
+    [Fact]
+    public void ResultArmsOfOneType_CompareAndRun()
+    {
+        var source = "module Probe.Arms\n"
+            + "pure Eq(x: List<Result<Integer, String>>, y: List<Result<Integer, String>>): Boolean\n"
+            + "  verify \"v\" { ([], []) == true }\n{ return x == y; }\n";
+        Assert.Equal(["v: Pass"], ListSlotElementGridTests.RunRows([source], withActual: true));
+    }
+
+    private static Diagnostic[] Errors(string source) =>
+        SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ToArray();
+}

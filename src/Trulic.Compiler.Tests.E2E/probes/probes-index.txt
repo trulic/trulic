@@ -144,6 +144,7 @@
 1436-mapped-base-equality
 1436-sibling-alias-in-concrete-row
 1437-sibling-container-diagnostic
+1440-container-kind-equality
 1452-alias-constructor
 1452-body-call
 1452-body-record
