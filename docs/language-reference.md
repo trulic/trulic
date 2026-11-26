@@ -2971,7 +2971,8 @@ the case of its own type, or the case it reaches down its alias chain, so a
 `List<Card>` fills a `List<Payment>`. An element enters a case by no other
 step, so a stored `List<Integer>` does not fill a `List<Tally>` above, and an
 element that enters no case, such as a `String` at a `Tally`, is
-**`TRULIC2147`** at the value. A slot whose type is an alias
+**`TRULIC2147`** at the value. Two such containers compare the same way:
+`cards == payments` compares each `Card` as the `Card` case. A slot whose type is an alias
 over such a union, `type Pick: Payment`, is a slot of the alias: it takes
 a `Payment`, which the alias then checks, so `Payment.Card(card)` fills it
 and `card` alone is **`TRULIC2147`**.

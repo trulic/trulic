@@ -4969,7 +4969,17 @@ public static partial class ExpressionEmitter
         // decoding stays Standard.Encoding.FromHex → Result). Dispatched through
         // the shared table so the propagation guard reads the same answer.
         if (IntrinsicConstructorFor(call) is { } intrinsic)
+        {
+            // A `List.Repeat` no slot types is spelled at the list the typing
+            // pass gives it, so the host infers no type argument.
+            if (IsListRepeat(call)
+                && ListElementOf(_typeAnalysis?.Typed.TypeOf(call)) is { } item)
+            {
+                return $"{EmittedTypeNames.TrulicList}.Repeat<{CommonEmitter.SpellBoundType(item, BoundTypeNamespace)}>("
+                    + $"{Emit(call.Arguments[0])}, {Emit(call.Arguments[1])})";
+            }
             return intrinsic.Lower([.. call.Arguments.Select(Emit)]);
+        }
 
         // The literal spellings — `Instant("…")`, `Date("…")`, `Time("…")`,
         // `LocalDateTime("…")`, `Duration("…")`, `Uuid("…")` (ADR-0029). Lowered

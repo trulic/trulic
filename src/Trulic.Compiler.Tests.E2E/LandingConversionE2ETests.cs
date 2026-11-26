@@ -646,7 +646,7 @@ public sealed class LandingConversionE2ETests
     [InlineData("(xs: List<String>): List<Tag>", "xs.fold([], acc => s => [Tag(s)])",
         "global::Trulic.Runtime.TrulicList.Of<Tag>(((global::M5.Tag)(s)))")]
     [InlineData("(xs: List<Integer>): List<Integer>", "xs.fold([0], acc => i => List.Repeat(i, 2))",
-        "(global::Trulic.Runtime.TrulicList<long> acc, long i) => global::Trulic.Runtime.TrulicList.Repeat(i, 2))")]
+        "(global::Trulic.Runtime.TrulicList<long> acc, long i) => global::Trulic.Runtime.TrulicList.Repeat<long>(i, 2))")]
     [InlineData("(xs: List<Integer>): List<Integer>", "xs.fold([0], acc => i => [i])",
         "(global::Trulic.Runtime.TrulicList<long> acc, long i) => global::Trulic.Runtime.TrulicList.Of<long>(i))")]
     [InlineData("(xs: List<Integer>): Option<Decimal>", "xs.fold(Some(0.5), acc => i => Some(i))",

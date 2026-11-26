@@ -279,6 +279,36 @@ public sealed class CaseContainerLandingE2ETests
               return hands.fold(0, acc => h => acc + Kind(h));
             }
             """, ["whole", "each"]),
+        // A body equality compares a stored list of a case with a list of
+        // the union as the row form does: each element enters its case
+        // first, so a `UserId` equals the `UserId` case and not the
+        // `Integer` one, in either order, with `!=`, and one layer down.
+        ["body-equality"] = ("""
+            module Case.Equal
+            type UserId: Integer
+            union Choice(UserId, Integer)
+            pure Same(a: List<UserId>, b: List<Choice>): Boolean
+              verify "same" { ([1], [UserId(1)]) == true }
+              verify "othercase" { ([1], [1]) == false }
+            {
+              return a == b;
+            }
+            pure Reversed(a: List<UserId>, b: List<Choice>): Boolean
+              verify "reversed" { ([1], [UserId(1)]) == true }
+            {
+              return b == a;
+            }
+            pure Differs(a: List<UserId>, b: List<Choice>): Boolean
+              verify "differs" { ([1], [1]) == true }
+            {
+              return a != b;
+            }
+            pure Nested(a: List<Option<UserId>>, b: List<Option<Choice>>): Boolean
+              verify "nested" { ([Some(1)], [Some(UserId(1))]) == true }
+            {
+              return a == b;
+            }
+            """, ["same", "othercase", "reversed", "differs", "nested"]),
     };
 
     public static TheoryData<string> Forms() => [.. Modules.Keys];

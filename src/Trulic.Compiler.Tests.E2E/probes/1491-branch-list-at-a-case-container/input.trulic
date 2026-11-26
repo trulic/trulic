@@ -1,10 +1,4 @@
 module Claim
-
-// #1491 with its lets stated: a branch of a stored `List<UserId>` and a
-// list literal of `Id` lands at `List<Choice>` element by element. The
-// issue's own program leaves `x` untyped, and an untargeted `List.Repeat`
-// leaves its type argument to the host, on base too (residual C3-R2), so
-// this probe states the types the issue's program infers.
 type Id: Integer
 type UserId: Id
 union Choice(UserId, Id)
@@ -13,7 +7,8 @@ private pure Second(): Id { return 2; }
 private pure Expected(): List<List<Choice>> { return [[]]; }
 pure Same(): List<List<Choice>> verify "cell" { () == Expected() }
 {
-  let es: List<UserId> = [];
-  let x: List<List<Choice>> = List.Repeat(if (Flag()) { es } else { [Second()] }, 1);
+  let es = [];
+  let x = List.Repeat(if (Flag()) { es } else { [Second()] }, 1);
+  let n: List<UserId> = es;
   return x;
 }

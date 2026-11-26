@@ -176,6 +176,7 @@
 1477-a-widened-list-element
 1477-stored-list-at-a-case-container
 1479-literal-at-integer-case
+1491-an-untargeted-list-repeat
 1491-branch-list-at-a-case-container
 1496-body-scalar-value-type
 1496-field-boolean-value-type
