@@ -121,6 +121,85 @@ public sealed class ContainerKindEqualityGridTests
             error.Message);
     }
 
+    /// <summary>Each kind a constant can build, as a builder over an element
+    /// <c>{0}</c>: a pure function builds no <c>Result</c>.</summary>
+    private static readonly Dictionary<string, string> Builders = new(StringComparer.Ordinal)
+    {
+        ["List"] = "[{0}]",
+        ["Option"] = "Some({0})",
+        ["Map"] = "Map {{ \"a\": {0} }}",
+    };
+
+    /// <summary>The container a constant's focal builder sits in, as a type
+    /// and a builder.</summary>
+    private static readonly (string Name, string Type, string Builder, string? Part)[] ConstantNestings =
+    [
+        ("top", "{0}", "{0}", null),
+        ("list", "List<{0}>", "[{0}]", "element"),
+        ("option", "Option<{0}>", "Some({0})", "payload"),
+        ("map-value", "Map<String, {0}>", "Map {{ \"a\": {0} }}", "value"),
+    ];
+
+    public static IEnumerable<object[]> ConstantCells() =>
+        from variable in Kinds.Keys
+        from constant in Builders.Keys
+        from op in Operators
+        from constantFirst in new[] { false, true }
+        from nesting in ConstantNestings
+        select new object[] { variable, constant, op, constantFirst, nesting.Name };
+
+    [Fact]
+    public void EveryConstantAxis_IsCrossedInFull()
+    {
+        var cells = ConstantCells().ToArray();
+        Assert.Equal(192, cells.Length);
+        Assert.Equal(48, cells.Count(cell => (string)cell[0] == (string)cell[1]));
+        Assert.Equal(cells.Length, cells.Select(cell => string.Join("|", cell)).Distinct(StringComparer.Ordinal).Count());
+    }
+
+    /// <summary>A constant takes the other operand's element type, but no
+    /// container converts to one of another kind, so a constant builder of
+    /// another kind is <c>TRULIC2116</c> in a body, in either order.</summary>
+    [Theory]
+    [MemberData(nameof(ConstantCells))]
+    public void AConstantOfAnotherKind_HasNoEquality(string variable, string constant, string op, bool constantFirst, string nestingName)
+    {
+        var nesting = ConstantNestings.Single(n => n.Name == nestingName);
+        var variableFocal = string.Format(Kinds[variable], "Integer");
+        var constantFocal = string.Format(Kinds[constant], "Integer");
+        var variableType = string.Format(nesting.Type, variableFocal);
+        var constantType = string.Format(nesting.Type, constantFocal);
+        var value = string.Format(nesting.Builder, string.Format(Builders[constant], "1"));
+        var comparison = constantFirst ? $"{value} {op} x" : $"x {op} {value}";
+
+        if (variable == constant)
+        {
+            var row = RowValue(variableType) is { } a ? $"\n  verify \"v\" {{ ({a}) == {(op == "==" ? "false" : "true")} }}" : "";
+            var runs = "module Probe.Kinds\npure One(): Integer\n  verify \"one\" { () == 1 }\n{ return 1; }\n"
+                + $"pure Eq(x: {variableType}): Boolean{row}\n{{ return {comparison}; }}\n";
+            Assert.Equal(row.Length == 0 ? ["one: Pass"] : ["one: Pass", "v: Pass"],
+                ListSlotElementGridTests.RunRows([runs], withActual: true).Order(StringComparer.Ordinal));
+            return;
+        }
+
+        var source = $"module Probe.Kinds\nprivate pure Eq(x: {variableType}): Boolean {{ return {comparison}; }}\n";
+        var error = Assert.Single(Errors(source));
+        var at = source.IndexOf(comparison, StringComparison.Ordinal);
+        Assert.Equal(2, error.Location.Line);
+        Assert.Equal(at - source.LastIndexOf('\n', at), error.Location.Column);
+        Assert.Equal(DiagnosticCodes.MismatchedScalarEquality, error.Code);
+        var (leftType, rightType) = constantFirst ? (constantType, variableType) : (variableType, constantType);
+        var (leftFocal, rightFocal) = constantFirst ? (constantFocal, variableFocal) : (variableFocal, constantFocal);
+        var (leftKind, rightKind) = constantFirst ? (constant, variable) : (variable, constant);
+        var lead = $"`{leftType} {op} {rightType}` is not an equality this language defines. ";
+        Assert.Equal(nesting.Part is { } part
+            ? lead + $"Its {part} types `{leftFocal}` and `{rightFocal}` do not have one equality. "
+                + $"Bring both {part} values to one type first, then compare."
+            : lead + $"`{leftKind}` and `{rightKind}` are different containers, and neither converts to the other. "
+                + "Compare two values of one type.",
+            error.Message);
+    }
+
     /// <summary>A value a row can write for a type, or null where no value of
     /// it can be written: a pure function builds no <c>Result</c>.</summary>
     private static string? RowValue(string type) =>

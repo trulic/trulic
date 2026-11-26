@@ -133,7 +133,7 @@ public static class ScalarEqualityAnalyzer
             CheckBinary(
                 ClaimRowComparison.Lower(assertion), scope, analysis, diagnostics, subject,
                 checkAliasOwner: ClaimRowComparison.DispatchesAliasOwner(
-                    assertion, analysis), landing: !forall);
+                    assertion, analysis), landing: !forall, row: true);
         }
     }
 
@@ -175,7 +175,8 @@ public static class ScalarEqualityAnalyzer
         List<Diagnostic> diagnostics,
         ExpressionTypes.SiteTypes site,
         bool checkAliasOwner = false,
-        bool landing = false)
+        bool landing = false,
+        bool row = false)
     {
         if (analysis.Typed.HasChildSiblingRefusal(node.Left, analysis) || analysis.Typed.HasChildSiblingRefusal(node.Right, analysis)) return;
         if (analysis.Typed.JoinAt(node.Left)?.RefusedSiblings == true
@@ -235,7 +236,7 @@ public static class ScalarEqualityAnalyzer
             left, right, node.Operator, node.Location,
             leftDeclared, rightDeclared, analysis, diagnostics);
         if (diagnostics.Count == before)
-            CheckContainerPair(node, scope, site, analysis, diagnostics);
+            CheckContainerPair(node, scope, site, analysis, diagnostics, row);
         if (diagnostics.Count == before)
             CheckDeclaredPair(node, scope, site, analysis, diagnostics);
     }
@@ -488,7 +489,8 @@ public static class ScalarEqualityAnalyzer
         IReadOnlyDictionary<string, string> scope,
         ExpressionTypes.SiteTypes site,
         ModuleAnalysis analysis,
-        List<Diagnostic> diagnostics)
+        List<Diagnostic> diagnostics,
+        bool row)
     {
         BoundType? TypeOf(AstNode operand) => ExpressionTypes.Read(
             operand, scope, site.Types, site.BoundTypes, analysis, site.Binders);
@@ -507,11 +509,14 @@ public static class ScalarEqualityAnalyzer
             AddNone(rightNone);
             return;
         }
-        if (IsComparisonConstant(node.Left) != IsComparisonConstant(node.Right))
-            return;
-        var mismatch = left is not null && right is not null
-            ? ContainerMismatch(left, right, analysis)
-            : SyntacticMismatch(node.Left, node.Right, TypeOf, position: null);
+        // A constant takes the other operand's element type, so only a pair of
+        // two container kinds is judged beside one (#1440). A row's constant
+        // expectation of another kind is not judged: the row fails at run time.
+        var mismatch = IsComparisonConstant(node.Left) != IsComparisonConstant(node.Right)
+            ? !row && left is not null && right is not null ? ContainerMismatch(left, right, analysis, kindsOnly: true) : null
+            : left is not null && right is not null
+                ? ContainerMismatch(left, right, analysis)
+                : SyntacticMismatch(node.Left, node.Right, TypeOf, position: null);
         if (mismatch is null)
         {
             return;
@@ -687,7 +692,7 @@ public static class ScalarEqualityAnalyzer
 
     private static ContainerTypeMismatch? ContainerMismatch(
         BoundType left, BoundType right, ModuleAnalysis analysis, string? position = null,
-        List<(BoundType Left, BoundType Right)>? seen = null)
+        List<(BoundType Left, BoundType Right)>? seen = null, bool kindsOnly = false)
     {
         // One type has one equality; this also ends the walk through a
         // recursive alias (`type A: Option<A>`).
@@ -711,7 +716,7 @@ public static class ScalarEqualityAnalyzer
             if (leftName == rightName && l.TypeArguments.Count == r.TypeArguments.Count)
             {
                 ContainerTypeMismatch? At(int argument, string part) => ContainerMismatch(
-                    l.TypeArguments[argument], r.TypeArguments[argument], analysis, position ?? part, seen);
+                    l.TypeArguments[argument], r.TypeArguments[argument], analysis, position ?? part, seen, kindsOnly);
                 return (leftName, l.TypeArguments.Count) switch
                 {
                     ("List", 1) => At(0, "element"),
@@ -721,13 +726,16 @@ public static class ScalarEqualityAnalyzer
                     _ => null,
                 };
             }
+            var kinds = ContainerKinds.Contains(leftName) && ContainerKinds.Contains(rightName);
+            if (kindsOnly && !kinds)
+                return null;
             if (ConversionLattice.Governs(leftName, rightName))
                 return ConversionLattice.EqualityAccepts(leftName, rightName)
                     ? null
                     : new ContainerTypeMismatch(leftName, rightName, position);
             if (position is not null)
                 return new ContainerTypeMismatch(l.Type.Format(), r.Type.Format(), position);
-            if (ContainerKinds.Contains(leftName) && ContainerKinds.Contains(rightName))
+            if (kinds)
                 return new ContainerTypeMismatch(leftName, rightName, null, Kinds: true);
         }
         return null;
