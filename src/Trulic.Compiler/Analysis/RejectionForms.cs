@@ -389,7 +389,8 @@ internal static class RejectionForms
     /// type, and the pair resolves through <see cref="ImportBindings"/>: the
     /// prefix says which module, and the domain is that module's declaration of
     /// the name. A prefix the module binds to nothing, and one whose selective
-    /// import leaves the type out, both name no owner —
+    /// import leaves the type out, both name no owner, also where another
+    /// import brings that type in bare (#1458) —
     /// <c>probes/967-rejection-owner-behind-a-qualifier</c> holds the
     /// selective-import face.
     /// </para>
@@ -399,7 +400,8 @@ internal static class RejectionForms
         if (form.OwnerPrefix is not { } prefix)
             return ErrorDomainFor(form.OwnerType!, scope.Domains);
 
-        if (scope.Bindings.Bind(prefix, form.OwnerType!) is not { } declaringModule)
+        if (scope.Bindings.Bind(prefix, form.OwnerType!) is not { } declaringModule
+            || scope.Bindings.Hides(prefix, form.OwnerType!))
             return null;
 
         foreach (var domain in scope.Domains.Domains.Concat(scope.Domains.AliasRejections))

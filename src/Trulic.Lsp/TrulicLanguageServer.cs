@@ -1689,6 +1689,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         actions.AddRange(TakeFactActions(uri, module, request.Context?.Diagnostics));
         actions.AddRange(LandingActions(uri, module, request.Context?.Diagnostics));
         actions.AddRange(ForallBindingActions(uri, request.Context?.Diagnostics));
+        actions.AddRange(MissingImportActions(uri, request.Context?.Diagnostics));
         actions.AddRange(ValueNameActions(uri, request.Context?.Diagnostics));
         actions.AddRange(RowLabelActions(uri, module, request.Context?.Diagnostics));
         actions.AddRange(DeadOutcomeActions(uri, module, request.Context?.Diagnostics));
@@ -1857,6 +1858,60 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
 
     private static OmniSharp.Extensions.LanguageServer.Protocol.Models.Range At(SourceLocation location) =>
         new(location.Line - 1, location.Column - 1, location.Line - 1, location.Column - 1);
+
+    /// <summary>
+    /// "Add import": the quick fix on an undefined name that one other module
+    /// declares (#1365), whose data carries the module. It makes the edit
+    /// <c>trulic compile fix</c> makes, by the same
+    /// <see cref="MissingImportRewriter.Plan"/>: the name joins a selective
+    /// import of that module, or a new import line follows the module's
+    /// imports. One action per name covers every use the request carries.
+    /// </summary>
+    private IEnumerable<CommandOrCodeAction> MissingImportActions(
+        string uri, Container<LspDiagnostic>? diagnostics)
+    {
+        if (diagnostics is null) yield break;
+        var wanted = diagnostics
+            .Select(d => (Diagnostic: d, Import: Handlers.DiagnosticsPublisher.MissingImportOf(d)))
+            .Where(d => d.Import is not null)
+            .GroupBy(d => d.Import!)
+            .ToList();
+        if (wanted.Count == 0) yield break;
+        var source = _workspace.GetDocumentContent(uri);
+        if (source is null) yield break;
+        foreach (var group in wanted)
+        {
+            var import = group.Key;
+            var insertions = MissingImportRewriter.Plan(source, [import]);
+            if (insertions.Count == 0) continue;
+            var joinsAList = !insertions[0].Text.Contains("import ", StringComparison.Ordinal);
+            yield return new CommandOrCodeAction(new CodeAction
+            {
+                Title = joinsAList
+                    ? $"Add `{import.Name}` to the import of `{import.Module}`"
+                    : $"Add `import {import.Module} {{ {import.Name} }}`",
+                Kind = CodeActionKind.QuickFix,
+                IsPreferred = true,
+                Diagnostics = new Container<LspDiagnostic>(group.Select(d => d.Diagnostic)),
+                Edit = new WorkspaceEdit
+                {
+                    Changes = new Dictionary<DocumentUri, IEnumerable<TextEdit>>
+                    {
+                        [DocumentUri.From(uri)] = [.. insertions.Select(insertion =>
+                        {
+                            var (line, character) = LspPositionConverter.ToLsp(insertion.Line, insertion.Column);
+                            return new TextEdit
+                            {
+                                Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
+                                    line, character, line, character),
+                                NewText = insertion.Text,
+                            };
+                        })],
+                    },
+                },
+            });
+        }
+    }
 
     private IEnumerable<CommandOrCodeAction> ForallBindingActions(
         string uri, Container<LspDiagnostic>? diagnostics)

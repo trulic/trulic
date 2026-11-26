@@ -1,0 +1,3 @@
+module P.Lib
+error E { Low }
+shape Other { N: Integer }

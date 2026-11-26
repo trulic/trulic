@@ -28,6 +28,10 @@ public sealed record MissingForallBinding(
     string Parameter,
     SourceLocation BlockLocation);
 
+/// <summary>The import that would bring <paramref name="Name"/> in: the one
+/// module of the system that declares it (#1365).</summary>
+public sealed record MissingImport(string Module, string Name);
+
 public record Diagnostic(
     string Code,
     string Message,
@@ -78,6 +82,11 @@ public record Diagnostic(
 
     /// <summary>The binding that a claim must add for this read.</summary>
     public MissingForallBinding? MissingForallBinding { get; init; }
+
+    /// <summary>The import an undefined name needs, when exactly one other
+    /// module declares it: what <c>trulic compile fix</c> and the editor's
+    /// quick fix add.</summary>
+    public MissingImport? MissingImport { get; init; }
 
     public override string ToString() =>
         $"{Severity} {Code} ({Location.Line},{Location.Column}): {Message}";
