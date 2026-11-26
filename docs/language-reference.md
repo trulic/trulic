@@ -8621,8 +8621,10 @@ no language order.
 |---|---|---|
 | `verified` | Z3 discharged the negated goal as unsatisfiable **and no defect is reachable** over the domain (`proven`), or Z3 refused and every sample held (`sampled(N)`) | — (`TRULIC3006` warns on a sampled claim) |
 | `failed` | The prover or sampler supplied an admitted concrete counterexample, with numeric evidence validated under §4.8.8, or a sample falsified a claim Z3 proved (`TRULIC3024`, §6.9.7) | error |
-| `unverified` | The claim was attempted and not answered: the solver returned `unknown` or timed out, Z3 cannot read the construct, a `verify` row's execution raised, or Z3's counterexample held when run (`TRULIC3024`, §6.9.7); operational allocation, cancellation or budget loss grants no proof or domain outcome | error |
+| `unverified` | The claim has no certified answer: the solver returned `unknown` or timed out, Z3 cannot read the construct, a `verify` row's execution raised, or Z3's counterexample held when run (`TRULIC3024`, §6.9.7); operational allocation, cancellation or budget loss grants no proof or domain outcome | error |
 | `refused` | Z3 declined — unsupported encoding or evidence (including an algebraic-only Rational model, a zone conversion or an opaque callee), an unexpandable equality position (§3.7.5), an ordering over a sort the tier cannot order (§6.9.2), or an undischarged defect-freedom side-condition — and the sampler could not answer either: it has no generator for a binding, no sample reached the assertions, or it could not finish (a sample raised an exception naming no defect, or a fault occurred before any sample was drawn) | warning (`TRULIC3008`) |
+
+For declared claims without result rows, the module rollup follows [ADR-0002](adr/0002-unified-verification-runtime.md#four-state-model).
 
 `VerificationPolicy.SampledForallState` preserves a Z3 refusal when the sampler cannot finish. Its `StateAfterResourceLoss` policy overrides operational resource loss to `unverified`; `VerificationPolicyCorpusTests` runs both policies' verification rows.
 

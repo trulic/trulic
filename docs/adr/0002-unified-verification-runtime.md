@@ -153,7 +153,7 @@ Locked by #200's grilling (2026-05-26):
 
 All severities overridable per #194.
 
-A declared claim without a result row contributes `unverified` to the module rollup. A `failed` claim still outranks it. When no declared claim has a result row, the generated index renders `_no result_`; a module without claims renders `_no claims_`. `DocClaimStatusMapTests` checks these distinctions.
+A declared claim without a result row contributes `unverified` to the module rollup; `failed` still outranks it (`DocClaimStatusMapTests`). The generated index renders `_[no result]_` when no declared claim has a result row. It renders `_[no claims]_` for a module without claims (`DocumentationMarkdownEmitterTests`).
 
 ### Cache — `{logicHash, toolchainVersion}`, shared with #207 (amended 2026-09-20)
 
