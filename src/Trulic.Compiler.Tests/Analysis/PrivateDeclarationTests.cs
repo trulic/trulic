@@ -61,6 +61,7 @@ public class PrivateDeclarationTests
 
         private shape Box {
           Size: Integer
+          example One { Size: 1 }
         }
 
         private union Light {
@@ -145,6 +146,16 @@ public class PrivateDeclarationTests
             [Used("Cents", 5, 63)] },
         { "qualified shape construction", "import Probe.Lib",
             "pure F(n: Integer): Integer verify \"f\" { (1) == 1 } { let b = Lib.Box { Size: 1 }; return b.Size; }",
+            [Used("Box", 5, 63)] },
+        { "qualified example", "import Probe.Lib as L",
+            "pure F(n: Integer): Integer verify \"f\" { (1) == 1 } { let b = L.Box.One; return b.Size; }",
+            [Used("Box", 5, 63)] },
+        // A member read through the example names the private type too (#1441).
+        { "member of a qualified example", "import Probe.Lib as L",
+            "pure F(n: Integer): Integer verify \"f\" { (1) == 1 } { return L.Box.One.Size; }",
+            [Used("Box", 5, 62)] },
+        { "member of a member of an example behind the module path", "import Probe.Lib",
+            "pure F(n: Integer): Integer verify \"f\" { (1) == 1 } { let t = Probe.Lib.Box.One.Size.Text; return 1; }",
             [Used("Box", 5, 63)] },
         { "union case", "import Probe.Lib",
             "pure F(n: Integer): Integer verify \"f\" { (1) == 1 } { let l = Light.Red; return 1; }",

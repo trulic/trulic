@@ -193,8 +193,17 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         // (#1246). `DateTime` was a Trulic name, and `LocalDateTime` means
         // what it meant. Its sites are the ones analysis reports, so a name
         // the system declares or binds is left alone.
-        var spellings = ForeignSpellingRewriter.Rewrite(
+        var foreignSpellings = ForeignSpellingRewriter.Rewrite(
             systemSources, system.Config, systemPaths, system.Directory);
+        // Phase 2a, over the system: a name one other module declares and
+        // this module does not import gets that import (#1365). Its names
+        // are the ones analysis reports, so a name several modules declare
+        // is left for the author to choose.
+        var imports = MissingImportRewriter.Rewrite(
+            foreignSpellings.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory);
+        var spellings = foreignSpellings
+            .Select((r, i) => new ForeignSpellingRewriter.RewriteResult(imports[i].Output, r.Applied + imports[i].Applied))
+            .ToList();
         // Phase 2b, over the system: a PascalCase value name takes its value
         // spelling (#1241, D16, TRULIC2165). Its reads are the ones the typing
         // pass resolves to it, so a same-spelled type or case is left alone.

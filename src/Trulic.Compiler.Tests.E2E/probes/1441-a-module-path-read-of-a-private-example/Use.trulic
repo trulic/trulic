@@ -1,0 +1,3 @@
+module Audit.Use
+import Audit.Lib
+private pure Read(): Integer { return Audit.Lib.Item.One.Part.V; }

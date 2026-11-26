@@ -76,7 +76,9 @@ A pure, contract-driven specification language designed for narrative readabilit
 
 Write `private` before `type`, `trait`, `union`, `enum`, `error`, `shape`,
 `entity`, `pure` or `contextual`. Imports cannot expose a private declaration,
-including qualified and member spellings (`TRULIC2176`). An imported module's
+including qualified and member spellings (`TRULIC2176`), and the example of a
+private type read through a qualifier or the module path
+(`L.Item.One.Part`, `Audit.Lib.Item.One`). An imported module's
 private type or function takes no name from a public declaration of another
 imported module, or from an intrinsic member: the name means that function,
 alias conversion, case or member. A public declaration
@@ -185,7 +187,11 @@ A rejection owner is the one exception. In a function's `rejects` clause, a
 `check … rejects`, a `reject`, an `otherwise rejects`, a fact's check and a
 `rejects` row, an owner's qualifier reaches only the names its import brings
 in (§4.2, §6.1.3): under `import Hf.Lib as L { Make }`, `rejects L.MathError.Bad`
-is `TRULIC2001` at the head. An arm of the handling form still follows the rule above, so
+is `TRULIC2001` at the head. Another import of the module that brings the
+owner in does not change this: beside `import Hf.Lib as A { MathError }`,
+`rejects L.MathError.Bad` is still `TRULIC2001`, in either import order and in a
+fact's check too; write `A.MathError.Bad` or `MathError.Bad`
+(`SelectiveRejectionReferenceTests`). An arm of the handling form still follows the rule above, so
 `L.MathError.Bad(why)` matches under the same import (§4.2, "The handling
 form"). A decision on whether the two should follow one rule is prepared.
 
@@ -353,6 +359,37 @@ The `import` statement has several forms:
 - `import Module.Path as Alias` — imports all exported types with an explicit alias.
 - `import Module.Path { Type1, Type2 }` — selectively imports specific types; the others stay reachable through a qualifier (see "Qualified names").
 - `import Module.Path as Alias { Type1, Type2 }` — selective import with an explicit alias.
+
+Two imports of one module may name the same declaration. Each adds its own
+qualifiers, and the bare name means that one declaration, so
+`import P.Lib as L { E }` beside `import P.Lib as A { E }` binds `E`, `L.E`
+and `A.E` to `P.Lib`'s `E` with no conflict (`CrossModuleNamePinTests`).
+
+A name that the module neither declares nor imports, and that another module of
+the system declares, is refused with its usual code: `TRULIC2001` for a type and
+`TRULIC2002` for a function or a qualified name (`Color.Red`). The message names
+the module that declares it, at each place the name is written, and ends with
+the import that brings it in, `import R.C { Line }`. When the module already
+imports `R.C` with a list, the message says to add `Line` to that list instead.
+`trulic compile fix` and the editor's quick fix write that import. When several
+modules declare the name, the message lists them and no import is offered,
+because the choice is the author's. A private declaration is no other module's
+to offer, and a module that this module imports with no list already brings
+every public name. A module that imports this one is named, but the message
+says that an import would be a cycle (`TRULIC2081`) and offers none. The fix
+never writes a cycle: when two modules each lack a name of the other, it adds
+one import, and the other module keeps the cycle message. Only a name that no module
+declares gets the edit-distance suggestion (`did you mean 'List'?`). A case of
+the missing union in a `match` arm whose subject's type is unknown is refused
+the same way, unless its head names something else here (an import's alias, a
+function). Over a known subject the arm resolves through the subject's union
+(§3.5.1), and an import would not fix an arm that does not. A member read, a
+construction or a row input that follows only from the missing name reports
+nothing of its own: a read through a call of an unimported function, or
+through a field this module writes with an unimported type, included. A
+misspelt member of a value whose type holds the name only as an argument
+(`xs.Lenght` over `List<Line>`) is still reported
+(`UnimportedNameTests`, `MissingImportQuickFixTests`).
 
 Practical import usage in this repository:
 
