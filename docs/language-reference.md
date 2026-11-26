@@ -2544,8 +2544,9 @@ return or argument slot, an annotated container or union literal, or a row's
 declared result type. The type an unannotated `let` takes from a later read
 is not a target, so a sibling merge or repeated generic evidence typed at it
 reports TRULIC2093, as does a merge whose operand a later read types
-(`let us = [];`). Nor is a type that one field of a construction or variant
-infers for another, or that a fold's seed infers for its step: in
+(`let us = [];`). Nor is a type that one field of a construction or variant,
+or one argument of a generic union's verify row, infers for another, or that a
+fold's seed infers for its step: in
 `Pair { A: Pair { A: 1, B: 1 }, B: Pair { A: u, B: o } }` the inner pair
 reports TRULIC2093 at `o`, in either field order. A type written at an `add`
 or `set` call (an annotated `let`, a parameter or return slot, a fixed field)
@@ -2569,7 +2570,15 @@ leaf lands.
 Without a contextual target, an inference merge of sibling results has no
 common type and reports TRULIC2093 at the branch or element expression.
 This includes branches, inferred literal elements and bindings, repeated
-generic evidence and fold results. Widen each source with a base-annotated
+generic evidence and fold results. Generic evidence is the type of each
+argument at a type parameter: a field of a construction or variant, or an
+argument of a generic union's verify row. After a row pins its instance, each
+later row argument is typed at its instantiated slot, and a builder there lands
+part by part and is no evidence. Each argument that holds a sibling of an
+earlier, different evidence type reports TRULIC2093 once for each type
+parameter and sibling pair, in any argument order. A type parameter with no
+sibling pair keeps its instance, so a value of another type is still refused at
+its slot. Widen each source with a base-annotated
 `let` before the merge; scalar aliases can also use `.Value`.
 A join of an alias with its base or a raw value widens to the base. A later
 landing of that base value into any alias validates it and runs the target's
