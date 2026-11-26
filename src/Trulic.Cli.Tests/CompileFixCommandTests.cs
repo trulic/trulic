@@ -1404,7 +1404,7 @@ public sealed class CompileFixCommandTests : IDisposable
         var (red, redOutput) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
         Assert.Equal(1, red);
         Assert.Contains(
-            "  ERR TRULIC2001 e.trulic(3,14): Type 'Line' is not defined in this module; `R.C` declares it",
+            "  ERR TRULIC2001 e.trulic(3,14): Type 'Line' is not defined in this module; `R.C` declares it: add `import R.C { Line }`",
             CliCommandHarness.DiagnosticsAndVerdict(redOutput));
 
         var (exit, _) = RunFix();

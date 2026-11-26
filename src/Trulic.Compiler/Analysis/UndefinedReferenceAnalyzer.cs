@@ -459,6 +459,18 @@ public static class UndefinedReferenceAnalyzer
                         RefuseMemberACaseLacks(path, analysis.Typed.CaseMemberLackOf(path.Location), context, reported);
                         continue;
                     }
+                    // A case of a union this module does not import names
+                    // the module that declares it, as in a value (#1365).
+                    if (!site.Binders.Contains(path.Parts[0]) && analysis.Typed.SymbolOf(path) is null
+                        && ImportSuggestions.IsUnimported(path.Parts[0], analysis)
+                        && ImportSuggestions.Undefined(
+                            DiagnosticCodes.UndefinedSymbol, $"Qualified name '{string.Join(".", path.Parts)}'", path.Parts[0],
+                            ImportSuggestions.NameKind.Type, context.Module, context.ModuleLookup.Values, path.Location) is { } unimported
+                        && reported.Add(path.Location))
+                    {
+                        context.Diagnostics.Add(unimported);
+                        continue;
+                    }
                     var slot = analysis.Typed.PatternSlotOf(path) ?? (ReferenceEquals(path, head) ? subject : null);
                     RefuseEnumHolder(path, slot, inPattern: true, analysis, context, reported);
                     if (analysis.Typed.SymbolOf(path) is not Binding.Symbol.Variant)
@@ -1672,7 +1684,7 @@ public static class UndefinedReferenceAnalyzer
                     DiagnosticCodes.UndefinedSymbol, $"Function '{target.Name}'", target.Name,
                     ImportSuggestions.NameKind.Function, context.Module, context.ModuleLookup.Values, target.Location)
                 ?? ImportSuggestions.Undefined(
-                    DiagnosticCodes.UndefinedSymbol, $"Function '{target.Name}'", target.Name,
+                    DiagnosticCodes.UndefinedSymbol, $"Type '{target.Name}'", target.Name,
                     ImportSuggestions.NameKind.Type, context.Module, context.ModuleLookup.Values, target.Location))
             is { } unimported)
         {

@@ -21,7 +21,7 @@ public class UnimportedNameTests
     private const string Issue = "module R.E\n\npure Uses(l: Line): Decimal\n  verify \"uses\" {\n    (Line { Price: 1.0, Qty: 1 }) == 1.0\n  }\n{\n  return l.Price;\n}\n";
 
     private static string Render(Diagnostic d) =>
-        $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message} | {d.Help} | {d.MissingImport?.Module}.{d.MissingImport?.Name}";
+        $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message} | {d.MissingImport?.Module}.{d.MissingImport?.Name}";
 
     /// <summary>The diagnostics of the module named <paramref name="module"/>,
     /// in source order, less the formatting and coverage findings no case
@@ -34,7 +34,7 @@ public class UnimportedNameTests
             .Select(Render)];
 
     private static string Line(int line, int column, string help = "add `import R.C { Line }`") =>
-        $"TRULIC2001 {line}:{column} Type 'Line' is not defined in this module; `R.C` declares it | {help} | R.C.Line";
+        $"TRULIC2001 {line}:{column} Type 'Line' is not defined in this module; `R.C` declares it: {help} | R.C.Line";
 
     [Fact]
     public void TheIssueProgram_NamesTheDeclaringModuleAtEachUse_AndNothingElse()
@@ -56,15 +56,24 @@ public class UnimportedNameTests
         { "a function",
             "module R.E\n\npure Quad(n: Integer): Integer\n  verify \"q\" {\n    (1) == 4\n  }\n{\n  return Double(Double(n));\n}\n",
             [
-                "TRULIC2002 8:10 Function 'Double' is not defined in this module; `R.C` declares it | add `import R.C { Double }` | R.C.Double",
-                "TRULIC2002 8:17 Function 'Double' is not defined in this module; `R.C` declares it | add `import R.C { Double }` | R.C.Double",
+                "TRULIC2002 8:10 Function 'Double' is not defined in this module; `R.C` declares it: add `import R.C { Double }` | R.C.Double",
+                "TRULIC2002 8:17 Function 'Double' is not defined in this module; `R.C` declares it: add `import R.C { Double }` | R.C.Double",
             ] },
         { "a variant of a union",
             "module R.E\n\npure IsRed(c: Color): Boolean\n  verify \"r\" {\n    (Color.Red) == true\n  }\n{\n  return c == Color.Red;\n}\n",
             [
-                "TRULIC2001 3:15 Type 'Color' is not defined in this module; `R.C` declares it | add `import R.C { Color }` | R.C.Color",
-                "TRULIC2002 5:6 Qualified name 'Color.Red' is not defined in this module; `R.C` declares 'Color' | add `import R.C { Color }` | R.C.Color",
-                "TRULIC2002 8:15 Qualified name 'Color.Red' is not defined in this module; `R.C` declares 'Color' | add `import R.C { Color }` | R.C.Color",
+                "TRULIC2001 3:15 Type 'Color' is not defined in this module; `R.C` declares it: add `import R.C { Color }` | R.C.Color",
+                "TRULIC2002 5:6 Qualified name 'Color.Red' is not defined in this module; `R.C` declares 'Color': add `import R.C { Color }` | R.C.Color",
+                "TRULIC2002 8:15 Qualified name 'Color.Red' is not defined in this module; `R.C` declares 'Color': add `import R.C { Color }` | R.C.Color",
+            ] },
+        { "a case of a union in a match arm",
+            "module R.E\n\npure Name(c: Color): String\n  verify \"n\" {\n    (Color.Red) == \"r\"\n    (Color.Green) == \"g\"\n  }\n{\n  return match c {\n    Color.Red => \"r\"\n    Color.Green => \"g\"\n  };\n}\n",
+            [
+                "TRULIC2001 3:14 Type 'Color' is not defined in this module; `R.C` declares it: add `import R.C { Color }` | R.C.Color",
+                "TRULIC2002 5:6 Qualified name 'Color.Red' is not defined in this module; `R.C` declares 'Color': add `import R.C { Color }` | R.C.Color",
+                "TRULIC2002 6:6 Qualified name 'Color.Green' is not defined in this module; `R.C` declares 'Color': add `import R.C { Color }` | R.C.Color",
+                "TRULIC2002 10:5 Qualified name 'Color.Red' is not defined in this module; `R.C` declares 'Color': add `import R.C { Color }` | R.C.Color",
+                "TRULIC2002 11:5 Qualified name 'Color.Green' is not defined in this module; `R.C` declares 'Color': add `import R.C { Color }` | R.C.Color",
             ] },
         // A selective import of the declaring module that leaves the name out
         // takes the name into its list.
@@ -89,8 +98,8 @@ public class UnimportedNameTests
 
         Assert.Equal(
             [
-                "TRULIC2001 3:14 Type 'Line' is not defined in this module; `R.B`, `R.C` and `R.D` declare it | import it from one of them | .",
-                "TRULIC2001 5:6 Type 'Line' is not defined in this module; `R.B`, `R.C` and `R.D` declare it | import it from one of them | .",
+                "TRULIC2001 3:14 Type 'Line' is not defined in this module; `R.B`, `R.C` and `R.D` declare it: import it from one of them | .",
+                "TRULIC2001 5:6 Type 'Line' is not defined in this module; `R.B`, `R.C` and `R.D` declare it: import it from one of them | .",
             ],
             DiagnosticsOf("R.E", Lines, other, also, Issue));
     }
@@ -106,16 +115,16 @@ public class UnimportedNameTests
         var hidden = Lines.Replace("shape Line", "private shape Line", StringComparison.Ordinal);
         Assert.Equal(
             [
-                "TRULIC2001 3:14 Type 'Line' is not defined; did you mean 'Time'? |  | .",
-                "TRULIC2123 8:12 Member 'Price' is not declared for this value |  | .",
+                "TRULIC2001 3:14 Type 'Line' is not defined; did you mean 'Time'? | .",
+                "TRULIC2123 8:12 Member 'Price' is not declared for this value | .",
             ],
             DiagnosticsOf("R.E", hidden, Issue));
         var typo = "module R.E\n\npure Uses(l: Lien): Integer\n  verify \"u\" {\n    (Lien { N: 1 }) == 1\n  }\n{\n  return l.N;\n}\n";
         Assert.Equal(
             [
-                "TRULIC2001 3:14 Type 'Lien' is not defined; did you mean 'List'? |  | .",
-                "TRULIC2001 5:6 Type 'Lien' is not defined; did you mean 'List'? |  | .",
-                "TRULIC2123 8:12 Member 'N' is not declared for this value |  | .",
+                "TRULIC2001 3:14 Type 'Lien' is not defined; did you mean 'List'? | .",
+                "TRULIC2001 5:6 Type 'Lien' is not defined; did you mean 'List'? | .",
+                "TRULIC2123 8:12 Member 'N' is not declared for this value | .",
             ],
             DiagnosticsOf("R.E", Lines, typo));
     }
@@ -169,5 +178,35 @@ public class UnimportedNameTests
     {
         Assert.Empty(MissingImportRewriter.Plan(
             "module R.E\n\nimport R.C { Line }\n", [new MissingImport("R.C", "Line")]));
+    }
+    /// <summary>A member read whose receiver follows from an unimported name
+    /// reports nothing of its own: a call of an unimported function, a
+    /// <c>let</c> over one, and a field of a local record written with an
+    /// unimported type. A call of an unimported type names it as a type.</summary>
+    [Fact]
+    public void AReadThroughAnUnimportedCallOrField_ReportsOnlyTheName()
+    {
+        const string library = "module R.C\n\nshape Line {\n  Price: Decimal\n}\n\ntype Code: String\n\npure MakeLine(): Line {\n  return Line { Price: 1.0 };\n}\n";
+        const string user = "module R.E\n\nshape Box {\n  L: Line\n}\n\npure ViaCall(): Decimal {\n  return MakeLine().Price;\n}\n\npure ViaLet(): Decimal {\n  let x = MakeLine();\n  return x.Price;\n}\n\npure ViaField(b: Box): Decimal {\n  return b.L.Price;\n}\n\npure ViaAlias(): Integer {\n  return Code(\"x\").Length;\n}\n";
+        static string Of(int line, int column, string subject, string name) =>
+            $"TRULIC{(subject == "Function" || name == "Code" ? "2002" : "2001")} {line}:{column} {subject} '{name}' is not defined in this module; `R.C` declares it: add `import R.C {{ {name} }}` | R.C.{name}";
+
+        Assert.Equal(
+            [Of(4, 6, "Type", "Line"), Of(8, 10, "Function", "MakeLine"), Of(12, 11, "Function", "MakeLine"), Of(21, 10, "Type", "Code")],
+            DiagnosticsOf("R.E", library, user));
+    }
+
+    /// <summary>A module that imports this one is not offered: importing it
+    /// back is a cycle (TRULIC2081), so the name keeps the edit-distance
+    /// suggestion and the rewrite adds nothing.</summary>
+    [Fact]
+    public void AModuleThatImportsThisOne_IsNotOffered()
+    {
+        var cyclic = Lines.Replace("module R.C\n", "module R.C\n\nimport R.E { Uses }\n", StringComparison.Ordinal);
+        var diagnostics = DiagnosticsOf("R.E", cyclic, Issue);
+
+        Assert.Contains("TRULIC2001 3:14 Type 'Line' is not defined; did you mean 'Time'? | .", diagnostics);
+        Assert.DoesNotContain(diagnostics, d => d.Contains("declares it", StringComparison.Ordinal));
+        Assert.All(MissingImportRewriter.Rewrite([cyclic, Issue]), result => Assert.Equal(0, result.Applied));
     }
 }

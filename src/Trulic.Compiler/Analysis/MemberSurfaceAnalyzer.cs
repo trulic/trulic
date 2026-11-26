@@ -41,7 +41,7 @@ internal static class MemberSurfaceAnalyzer
                 // A value whose type names a declaration of a module this one
                 // does not import has no members here; the undefined type is
                 // the one mistake (#1365).
-                if (ReadsAnUnimportedType(receiver, site, module, symbols, allModules, analysis)) continue;
+                if (ReadsAnUnimportedType(receiver, refusal.Value.Member, site, module, symbols, allModules, analysis)) continue;
                 var binding = analysis.Typed.LetReadBy(receiver);
                 if (analysis.Typed.TypeOf(binding ?? receiver) is null
                     && analysis.Typed.HasSiblingRefusalBelow(receiver, analysis))
@@ -156,21 +156,40 @@ internal static class MemberSurfaceAnalyzer
         return first;
     }
 
-    /// <summary>Whether <paramref name="receiver"/> is a construction, a
-    /// parameter or field, or a <c>let</c> whose written type names a
-    /// declaration another module supplies but this one does not import
-    /// (<see cref="ImportSuggestions.IsUnimported"/>).</summary>
+    /// <summary>Whether the member read <paramref name="refused"/> at
+    /// <paramref name="receiver"/> follows only from a name another module
+    /// declares and this one does not import
+    /// (<see cref="ImportSuggestions.IsUnimported(string, ModuleDecl, SymbolTable, IEnumerable{ModuleDecl}, ImportSuggestions.NameKind)"/>):
+    /// the receiver is a construction or a call of such a name, a parameter
+    /// or <c>let</c> whose written type or value is one, or a record of this
+    /// module whose refused field is written with such a type.</summary>
     private static bool ReadsAnUnimportedType(
-        AstNode receiver, BoundSite site, ModuleDecl module, SymbolTable symbols,
+        AstNode receiver, string refused, BoundSite site, ModuleDecl module, SymbolTable symbols,
         IReadOnlyList<ModuleDecl> allModules, ModuleAnalysis analysis)
     {
         bool Unimported(TypeRef? type) =>
             type is not null
             && (ImportSuggestions.IsUnimported(type.Name, module, symbols, allModules) || type.TypeArgs.Any(Unimported));
-        if (receiver is ConstructExpr built)
-            return Unimported(built.Type);
+        bool Made(AstNode? value) => value switch
+        {
+            ConstructExpr built => Unimported(built.Type),
+            CallExpr { Target: IdentifierExpr callee } => ImportSuggestions.IsUnimported(
+                callee.Name, module, symbols, allModules, ImportSuggestions.NameKind.Function),
+            _ => false,
+        };
+        if (Made(receiver))
+            return true;
         if (analysis.Typed.LetReadBy(receiver) is { } let)
-            return Unimported(let.TypeAnnotation) || let.Value is ConstructExpr value && Unimported(value.Type);
+            return Unimported(let.TypeAnnotation) || Made(let.Value);
+        if (analysis.Typed.TypeOf(receiver)?.Identity is BoundTypeIdentity.Declared { } owner
+            && string.Equals(owner.ModuleName, module.Name, StringComparison.Ordinal)
+            && module.Declarations.Any(declaration => declaration switch
+            {
+                ShapeDecl shape => shape.Name == owner.Name && shape.Fields.Any(f => f.Name == refused && Unimported(f.Type)),
+                EntityDecl entity => entity.Name == owner.Name && entity.Fields.Any(f => f.Name == refused && Unimported(f.Type)),
+                _ => false,
+            }))
+            return true;
         var head = receiver switch
         {
             IdentifierExpr identifier => identifier.Name,

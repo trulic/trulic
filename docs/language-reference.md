@@ -368,16 +368,21 @@ and `A.E` to `P.Lib`'s `E` with no conflict (`CrossModuleNamePinTests`).
 A name that the module neither declares nor imports, and that another module of
 the system declares, is refused with its usual code: `TRULIC2001` for a type and
 `TRULIC2002` for a function or a qualified name (`Color.Red`). The message names
-the module that declares it, at each place the name is written. The help gives
+the module that declares it, at each place the name is written, and ends with
 the import that brings it in, `import R.C { Line }`. When the module already
-imports `R.C` with a list, the help says to add `Line` to that list instead.
-`trulic compile fix` and the editor's quick fix write that import. When several modules declare the name, the message lists them and no
-import is offered, because the choice is the author's. A private declaration
-is no other module's to offer, and a module that this module imports with no
-list already brings every public name. Only a name that no module declares gets
-the edit-distance suggestion (`did you mean 'List'?`). A member read, a
-construction or a row input that follows only from the missing type reports
-nothing of its own (`UnimportedNameTests`, `MissingImportQuickFixTests`).
+imports `R.C` with a list, the message says to add `Line` to that list instead.
+`trulic compile fix` and the editor's quick fix write that import. When several
+modules declare the name, the message lists them and no import is offered,
+because the choice is the author's. A private declaration is no other module's
+to offer, a module that imports this one is not offered either, since the
+import would be a cycle (`TRULIC2081`), and a module that this module imports
+with no list already brings every public name. Only a name that no module
+declares gets the edit-distance suggestion (`did you mean 'List'?`). A case of
+the missing union in a `match` arm is refused the same way. A member read, a
+construction or a row input that follows only from the missing name reports
+nothing of its own: a read through a call of an unimported function, or
+through a field this module writes with an unimported type, included
+(`UnimportedNameTests`, `MissingImportQuickFixTests`).
 
 Practical import usage in this repository:
 

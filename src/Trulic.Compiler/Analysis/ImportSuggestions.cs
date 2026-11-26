@@ -30,22 +30,43 @@ internal static class ImportSuggestions
     /// another module import it, in ordinal order. A module this one imports
     /// without a list is left out: it already brings every importable name, so
     /// a name it declares that still resolves to nothing is refused for
-    /// another reason.
+    /// another reason. A module that imports this one, directly or through
+    /// others, is left out too: importing it back is a cycle (TRULIC2081).
     /// </summary>
     internal static IReadOnlyList<string> DeclaringModules(
         ModuleDecl module, IEnumerable<ModuleDecl> system, string name, NameKind kind)
     {
+        var modules = system.ToList();
         var wholesale = new HashSet<string>(
             module.Imports.Where(import => import.TypeList.Count == 0).Select(import => import.ModulePath),
             StringComparer.Ordinal);
-        return system
+        return modules
             .Where(other => !string.Equals(other.Name, module.Name, StringComparison.Ordinal)
                 && !wholesale.Contains(other.Name)
-                && other.Declarations.Any(declaration => Declares(declaration, name, kind)))
+                && other.Declarations.Any(declaration => Declares(declaration, name, kind))
+                && !Reaches(other, module.Name, modules))
             .Select(other => other.Name)
             .Distinct(StringComparer.Ordinal)
             .OrderBy(other => other, StringComparer.Ordinal)
             .ToList();
+    }
+
+    /// <summary>Whether <paramref name="from"/> imports the module named
+    /// <paramref name="target"/>, directly or through the modules it imports.</summary>
+    private static bool Reaches(ModuleDecl from, string target, IReadOnlyList<ModuleDecl> system)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal) { from.Name };
+        var pending = new Stack<ModuleDecl>([from]);
+        while (pending.Count > 0)
+            foreach (var import in pending.Pop().Imports)
+            {
+                if (string.Equals(import.ModulePath, target, StringComparison.Ordinal))
+                    return true;
+                if (seen.Add(import.ModulePath))
+                    foreach (var next in system.Where(m => string.Equals(m.Name, import.ModulePath, StringComparison.Ordinal)))
+                        pending.Push(next);
+            }
+        return false;
     }
 
     /// <summary>
@@ -65,13 +86,13 @@ internal static class ImportSuggestions
         var list = named.Count == 1 ? named[0] : string.Join(", ", named.Take(named.Count - 1)) + " and " + named[^1];
         var declares = named.Count == 1 ? "declares" : "declare";
         var nameNote = subject.EndsWith($"'{name}'", StringComparison.Ordinal) ? "it" : $"'{name}'";
+        var remedy = declaring.Count == 1 ? AddHelp(module, declaring[0], name) : "import it from one of them";
         return new Diagnostic(
             code,
-            $"{subject} is not defined in this module; {list} {declares} {nameNote}",
+            $"{subject} is not defined in this module; {list} {declares} {nameNote}: {remedy}",
             DiagnosticSeverity.Error,
             at)
         {
-            Help = declaring.Count == 1 ? AddHelp(module, declaring[0], name) : "import it from one of them",
             MissingImport = declaring.Count == 1 ? new MissingImport(declaring[0], name) : null,
         };
     }
@@ -82,9 +103,19 @@ internal static class ImportSuggestions
     /// the name owns the one diagnostic; a rule whose finding only follows
     /// from the missing type stays silent.</summary>
     internal static bool IsUnimported(
-        string name, ModuleDecl module, SymbolTable symbols, IEnumerable<ModuleDecl> system) =>
-        symbols.ResolveType(name, includeErrorTypes: true) is null
-        && DeclaringModules(module, system, name, NameKind.Type).Count > 0;
+        string name, ModuleDecl module, SymbolTable symbols, IEnumerable<ModuleDecl> system,
+        NameKind kind = NameKind.Type) =>
+        (kind == NameKind.Type
+            ? symbols.ResolveType(name, includeErrorTypes: true) is null
+            : symbols.ResolveFunction(name) is null)
+        && DeclaringModules(module, system, name, kind).Count > 0;
+
+    /// <summary>As <see cref="IsUnimported(string, ModuleDecl, SymbolTable, IEnumerable{ModuleDecl}, NameKind)"/>
+    /// for a type name, read through the module's analysis where no symbol
+    /// table is at hand (the typer).</summary>
+    internal static bool IsUnimported(string name, ModuleAnalysis analysis) =>
+        analysis.BindTypeName(name) is null
+        && DeclaringModules(analysis.Module, analysis.BuiltOver, name, NameKind.Type).Count > 0;
 
     private static string AddHelp(ModuleDecl module, string declaring, string name)
     {
