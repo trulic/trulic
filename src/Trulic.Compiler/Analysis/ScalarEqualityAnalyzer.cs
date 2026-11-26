@@ -511,7 +511,8 @@ public static class ScalarEqualityAnalyzer
         }
         // A constant takes the other operand's element type, so only a pair of
         // two container kinds is judged beside one (#1440). A row's constant
-        // expectation of another kind is not judged: the row fails at run time.
+        // expectation of another kind is not judged: the row compares unequal
+        // at run time, so an `==` row fails and a `!=` row passes.
         var constant = IsComparisonConstant(node.Left) != IsComparisonConstant(node.Right);
         if (constant && (row || left is null || right is null))
             return;
