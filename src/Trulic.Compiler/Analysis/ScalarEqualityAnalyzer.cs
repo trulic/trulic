@@ -512,11 +512,12 @@ public static class ScalarEqualityAnalyzer
         // A constant takes the other operand's element type, so only a pair of
         // two container kinds is judged beside one (#1440). A row's constant
         // expectation of another kind is not judged: the row fails at run time.
-        var mismatch = IsComparisonConstant(node.Left) != IsComparisonConstant(node.Right)
-            ? !row && left is not null && right is not null ? ContainerMismatch(left, right, analysis, kindsOnly: true) : null
-            : left is not null && right is not null
-                ? ContainerMismatch(left, right, analysis)
-                : SyntacticMismatch(node.Left, node.Right, TypeOf, position: null);
+        var constant = IsComparisonConstant(node.Left) != IsComparisonConstant(node.Right);
+        if (constant && (row || left is null || right is null))
+            return;
+        var mismatch = left is not null && right is not null
+            ? ContainerMismatch(left, right, analysis, kindsOnly: constant)
+            : SyntacticMismatch(node.Left, node.Right, TypeOf, position: null);
         if (mismatch is null)
         {
             return;
@@ -685,11 +686,6 @@ public static class ScalarEqualityAnalyzer
         return null;
     }
 
-    /// <summary>The built-in containers. Two of different kinds have no
-    /// equality at any depth: the host converts none to another (#1440).</summary>
-    private static readonly HashSet<string> ContainerKinds =
-        new(System.StringComparer.Ordinal) { "List", "Option", "Map", "Result" };
-
     private static ContainerTypeMismatch? ContainerMismatch(
         BoundType left, BoundType right, ModuleAnalysis analysis, string? position = null,
         List<(BoundType Left, BoundType Right)>? seen = null, bool kindsOnly = false)
@@ -726,7 +722,10 @@ public static class ScalarEqualityAnalyzer
                     _ => null,
                 };
             }
-            var kinds = ContainerKinds.Contains(leftName) && ContainerKinds.Contains(rightName);
+            // Two built-in containers of different kinds have no equality at
+            // any depth: the host converts none to another (#1440).
+            var kinds = leftName is "List" or "Option" or "Map" or "Result"
+                && rightName is "List" or "Option" or "Map" or "Result";
             if (kindsOnly && !kinds)
                 return null;
             if (ConversionLattice.Governs(leftName, rightName))
