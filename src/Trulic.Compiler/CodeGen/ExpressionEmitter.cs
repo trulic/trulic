@@ -4040,7 +4040,9 @@ public static partial class ExpressionEmitter
     /// (<see cref="ConvertContainerValue"/>). Null for a builder, a
     /// <c>Some</c>, a <c>None</c> or a branch, which land their parts at the slot
     /// themselves, for a <c>fold</c> whose seed takes the slot, and for any
-    /// other pair.
+    /// other pair, and for a <c>map</c> whose callback lands each element at
+    /// the slot's itself (<see cref="LandedStoredElement"/>) by widening it
+    /// or entering a case.
     /// </summary>
     private static string? EmitAliasedContainer(AstNode value, Analysis.BoundType target)
     {
@@ -4052,7 +4054,10 @@ public static partial class ExpressionEmitter
             || SourceTypeOf(value) is not { } source
             || Analysis.ModuleAnalysis.SameType(source, target)
             || !Analysis.Binding.ExpressionTypes.IsStoredContainer(source, analysis)
-            || !Analysis.Binding.ConversionLattice.StoredLands(source, target, analysis))
+            || !Analysis.Binding.ConversionLattice.StoredLands(source, target, analysis)
+            || value is CallExpr { Target: MemberAccessExpr { MemberName: var member } } call
+               && LandedStoredElement(member, call.Arguments, target) is not null
+               && !Analysis.Binding.ConversionLattice.StoredLandsThroughAliases(source, target, analysis))
         {
             return null;
         }
@@ -5314,16 +5319,26 @@ public static partial class ExpressionEmitter
     /// </summary>
     private static IntrinsicTypes LandedElementTypes(
         string member, IReadOnlyList<AstNode> arguments, IntrinsicCallSlots slots, IntrinsicTypes types) =>
+        LandedStoredElement(member, arguments, slots.ResultSlot) is { } element
+            ? types with { ResultElement = CommonEmitter.ResolveType(element) }
+            : types;
+
+    /// <summary>The element of <paramref name="resultSlot"/> at which the
+    /// element callback of an intrinsic call lands a stored container of
+    /// another type, or null. The call then builds the slot's list itself,
+    /// so no conversion of its result follows (<see cref="EmitAliasedContainer"/>).</summary>
+    private static Analysis.BoundType? LandedStoredElement(
+        string member, IReadOnlyList<AstNode> arguments, Analysis.BoundType? resultSlot) =>
         _typeAnalysis is { } analysis
         && arguments.Count > 0
         && GivesEveryElement(member, arguments.Count - 1)
         && arguments[^1] is LambdaExpr callback
-        && LandedCallbackElement(callback, slots.ResultSlot) is { } element
+        && LandedCallbackElement(callback, resultSlot) is { } element
         && SourceTypeOf(callback.Body is ExprStatement { Expression: var body } ? body : callback.Body) is { } own
         && Analysis.Binding.ExpressionTypes.IsStoredContainer(own, analysis)
         && !Analysis.ModuleAnalysis.SameType(own, element)
-            ? types with { ResultElement = CommonEmitter.ResolveType(element) }
-            : types;
+            ? element
+            : null;
 
     /// <summary>Whether a list's element is an <c>Option</c> through any alias.</summary>
     private static bool IsOptionElement(Analysis.BoundType element) =>

@@ -22,10 +22,17 @@ internal static partial class ConversionLattice
     /// is the other side.
     /// </summary>
     internal static bool StoredLands(BoundType type, BoundType join, ModuleAnalysis analysis) =>
-        StoredLands(type, join, analysis, 0, new HashSet<string>(StringComparer.Ordinal), element: false);
+        StoredLands(type, join, analysis, 0, new HashSet<string>(StringComparer.Ordinal), element: false, converts: true);
+
+    /// <summary>Whether a stored container lands at <paramref name="join"/>
+    /// with no element that widens or enters a case (<see cref="StoredLands"/>):
+    /// through aliases and traits alone, which only a conversion of the whole
+    /// value reads through.</summary>
+    internal static bool StoredLandsThroughAliases(BoundType type, BoundType join, ModuleAnalysis analysis) =>
+        StoredLands(type, join, analysis, 0, new HashSet<string>(StringComparer.Ordinal), element: false, converts: false);
 
     private static bool StoredLands(
-        BoundType type, BoundType join, ModuleAnalysis analysis, int depth, HashSet<string> visiting, bool element)
+        BoundType type, BoundType join, ModuleAnalysis analysis, int depth, HashSet<string> visiting, bool element, bool converts)
     {
         if (Siblings(type, join, analysis) is not null)
             return false;
@@ -44,7 +51,7 @@ internal static partial class ConversionLattice
         }
         // An element at a union enters the case it fills as a whole, a
         // container case included (`List<Card>` at `Hand(List<Card>, …)`).
-        if (element && TypeCaseFit(type, join, analysis) is not null)
+        if (converts && element && TypeCaseFit(type, join, analysis) is not null)
             return ElementCase(type, join, analysis) is not null;
         if (IsStoredContainer(typeBase) || IsStoredContainer(joinBase))
         {
@@ -55,7 +62,7 @@ internal static partial class ConversionLattice
             return IsStoredContainer(typeBase) && IsStoredContainer(joinBase)
                 && string.Equals(ContainerName(typeBase), ContainerName(joinBase), StringComparison.Ordinal)
                 && typeBase.TypeArguments.Zip(joinBase.TypeArguments, (argument, joined) =>
-                        StoredLands(argument, joined, analysis, payloadAsWhole ? 0 : depth + 1, visiting, element: true))
+                        StoredLands(argument, joined, analysis, payloadAsWhole ? 0 : depth + 1, visiting, element: true, converts))
                     .All(lands => lands);
         }
         if (type.Identity is BoundTypeIdentity.TypeParameter || join.Identity is BoundTypeIdentity.TypeParameter)
@@ -72,7 +79,7 @@ internal static partial class ConversionLattice
         // too: the emitter casts each one to the trait's interface (#1220).
         return depth == 0
             || TraitConformance.Declares(type, join, analysis)
-            || Widens(Between(type, join, analysis))
+            || converts && Widens(Between(type, join, analysis))
             || ExpressionTypes.UnaliasedType(type, analysis) is { } plain
                && ExpressionTypes.UnaliasedType(join, analysis) is { } plainJoin
                && ModuleAnalysis.SameType(plain, plainJoin);
