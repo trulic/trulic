@@ -2623,8 +2623,11 @@ where its unannotated `let` is typed with no slot, a later read types the
 `let`, and the construction is the `let`'s value or is reached from it through
 fields of generic constructions and results of lists, `if`, `match`, `table`
 and open map literals. Its peers are the other fields and results along that
-path, each with the type it has with no slot. No field of such a construction
-is refused at a slot that only the read gives. Each field whose type
+path, each with the type it has where no `let` is pinned yet. The other
+results of a list, `if`, `match`, `table` or open map literal give a slot only
+when all of them that have such a type have the same one; if none has one or
+they differ, they give none, so their order never matters. No field of such a
+construction is refused at a slot that only the read gives. Each field whose type
 parameters agree is judged at the slot that a peer's own type gives, whatever
 the read gives, and otherwise at the instance that the construction's own
 fields agree on. Other holders, such as a call-form variant of a generic

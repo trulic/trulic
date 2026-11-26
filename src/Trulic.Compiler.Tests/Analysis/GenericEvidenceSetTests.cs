@@ -341,6 +341,35 @@ public class GenericEvidenceSetTests
         AssertTheControlAndThePair(Module(read, "u"), control);
     }
 
+    /// <summary>Other results whose own types disagree give no slot: beside a <c>RoomId</c> peer and
+    /// an <c>Integer</c> peer, which have no join, the refused construction has the diagnostics of
+    /// the program with no read, in either order of the two peers. The read settles the type of a
+    /// <c>match</c>, so there the unread program's one branch-join TRULIC2146 is not expected.</summary>
+    [Theory]
+    [InlineData("Gl", "[{0}, {1}, Quad {{ A: o, B: u, C: \"x\", D: f }}]", false)]
+    [InlineData("Gl", "[{0}, {1}, Quad {{ A: o, B: u, C: \"x\", D: f }}]", true)]
+    [InlineData("G", "match n {{ 1 => {0}, 2 => {1}, _ => Quad {{ A: o, B: u, C: \"x\", D: f }} }}", false)]
+    [InlineData("G", "match n {{ 1 => {0}, 2 => {1}, _ => Quad {{ A: o, B: u, C: \"x\", D: f }} }}", true)]
+    [InlineData("Gm", "Map {{ \"a\": {0}, \"b\": {1}, \"c\": Quad {{ A: o, B: u, C: \"x\", D: f }} }}", false)]
+    [InlineData("Gm", "Map {{ \"a\": {0}, \"b\": {1}, \"c\": Quad {{ A: o, B: u, C: \"x\", D: f }} }}", true)]
+    public void ASiblingRefusalAtAReadersPin_TakesNoSlotFromPeersThatDisagree(string reader, string value, bool swapped)
+    {
+        const string roomPeer = "Quad { A: o, B: o, C: r, D: r }";
+        const string integerPeer = "Quad { A: o, B: o, C: 1, D: 2 }";
+        string Module(string read) => Aliases + Constructions
+            + "private pure G(q: Quad<OrderId, RoomId>): Integer { return 1; }\n"
+            + "private pure Gl(q: List<Quad<OrderId, RoomId>>): Integer { return 1; }\n"
+            + "private pure Gm(q: Map<String, Quad<OrderId, RoomId>>): Integer { return 1; }\n"
+            + $"private pure F({Parameters}, n: Integer): Integer {{ let q = "
+            + $"{string.Format(value, swapped ? integerPeer : roomPeer, swapped ? roomPeer : integerPeer)}; return {read}; }}\n";
+        var unread = OrderedByPlace(Analyze(Module("1"))).ToList();
+        var join = unread.Where(d => d.Code == DiagnosticCodes.GenericTypeArgumentMismatch && d.Message.Contains("`match`", StringComparison.Ordinal)).ToList();
+        Assert.Equal(reader == "G" ? 1 : 0, join.Count);
+        var expected = unread.Except(join).ToList();
+        Assert.Equal(1, expected.Count(d => d.Code == DiagnosticCodes.DistinctAliasMixing));
+        Assert.Equal(expected, OrderedByPlace(Analyze(Module($"{reader}(q)"))));
+    }
+
     /// <summary>Where a field of the refused construction gives the reader's slot (<c>C: r</c>), the
     /// slot is the construction's own, so another field is still refused there, as with <c>B: o</c>.</summary>
     [Fact]

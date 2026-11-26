@@ -1360,7 +1360,8 @@ internal sealed partial class Typer
         /// that the own type of a field of the same generic construction, or
         /// of another result of a list, a branch or an open map literal, gives
         /// it, or the slot derived from its holder's. Null where only the
-        /// reader gives a slot (§3.3.1, #1473).
+        /// reader gives a slot, or where the other results' own types differ
+        /// (§3.3.1, #1473).
         /// </summary>
         private readonly Dictionary<AstNode, BoundType?> _peerSlot = new(ByReference.Instance);
 
@@ -3721,12 +3722,21 @@ internal sealed partial class Typer
                 foreach (var each in parts) _peerSlot[each] = part;
                 return;
             }
-            // A part's peer is the first other part with an own type.
-            var own = parts.Select(part => OwnType(part) is { } type && !MentionsAParameter(type) ? type : null).ToList();
-            var first = own.FindIndex(type => type is not null);
-            var second = first < 0 ? -1 : own.FindIndex(first + 1, type => type is not null);
+            // The other parts give a slot only when every one with an own type has the same type.
+            var types = new List<(BoundType Type, int Count)>();
+            var groupOf = parts.Select(part =>
+            {
+                if (OwnType(part) is not { } type || MentionsAParameter(type)) return -1;
+                var group = types.FindIndex(each => ModuleAnalysis.SameType(each.Type, type));
+                if (group < 0) { types.Add((type, 0)); group = types.Count - 1; }
+                types[group] = (types[group].Type, types[group].Count + 1);
+                return group;
+            }).ToList();
             for (var i = 0; i < parts.Count; i++)
-                _peerSlot[parts[i]] = i != first ? (first < 0 ? null : own[first]) : second < 0 ? null : own[second];
+            {
+                var others = Enumerable.Range(0, types.Count).Where(group => types[group].Count > (group == groupOf[i] ? 1 : 0)).ToList();
+                _peerSlot[parts[i]] = others is [var only] ? types[only].Type : null;
+            }
         }
 
         /// <summary>The type <paramref name="part"/> had in the round that typed
