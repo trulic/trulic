@@ -97,6 +97,16 @@
         "Column": 93
       },
       "Expected": []
+    },
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<String, OrderId>>` cannot fill the `List<Result<String, UserId>>` slot required here by parameter 'value' of function 'Landing': a list converts none of its elements, and a `String` element is not an `Integer` one. Declare the value as a `List<Result<String, UserId>>` (a `let` takes an annotation), or declare the slot as a `List<Result<String, OrderId>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 80
+      },
+      "Expected": []
     }
   ],
   "constructor-member|List<Result<String, {0}>>|False|True": [
@@ -107,6 +117,16 @@
       "Location": {
         "Line": 4,
         "Column": 93
+      },
+      "Expected": []
+    },
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<String, OrderId>>` cannot fill the `List<Result<String, UserId>>` slot required here by parameter 'value' of function 'Landing': a list converts none of its elements, and a `String` element is not an `Integer` one. Declare the value as a `List<Result<String, UserId>>` (a `let` takes an annotation), or declare the slot as a `List<Result<String, OrderId>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 80
       },
       "Expected": []
     }
@@ -121,6 +141,16 @@
         "Column": 92
       },
       "Expected": []
+    },
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<String, UserId>>` cannot fill the `List<Result<String, OrderId>>` slot required here by parameter 'value' of function 'Landing': a list converts none of its elements, and an `Integer` element is not a `String` one. Declare the value as a `List<Result<String, OrderId>>` (a `let` takes an annotation), or declare the slot as a `List<Result<String, UserId>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 79
+      },
+      "Expected": []
     }
   ],
   "constructor-member|List<Result<String, {0}>>|True|True": [
@@ -131,6 +161,16 @@
       "Location": {
         "Line": 4,
         "Column": 92
+      },
+      "Expected": []
+    },
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<String, UserId>>` cannot fill the `List<Result<String, OrderId>>` slot required here by parameter 'value' of function 'Landing': a list converts none of its elements, and an `Integer` element is not a `String` one. Declare the value as a `List<Result<String, OrderId>>` (a `let` takes an annotation), or declare the slot as a `List<Result<String, UserId>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 79
       },
       "Expected": []
     }
@@ -145,6 +185,16 @@
         "Column": 93
       },
       "Expected": []
+    },
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<OrderId, String>>` cannot fill the `List<Result<UserId, String>>` slot required here by parameter 'value' of function 'Landing': a list converts none of its elements, and a `String` element is not an `Integer` one. Declare the value as a `List<Result<UserId, String>>` (a `let` takes an annotation), or declare the slot as a `List<Result<OrderId, String>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 80
+      },
+      "Expected": []
     }
   ],
   "constructor-member|List<Result<{0}, String>>|False|True": [
@@ -155,6 +205,16 @@
       "Location": {
         "Line": 4,
         "Column": 93
+      },
+      "Expected": []
+    },
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<OrderId, String>>` cannot fill the `List<Result<UserId, String>>` slot required here by parameter 'value' of function 'Landing': a list converts none of its elements, and a `String` element is not an `Integer` one. Declare the value as a `List<Result<UserId, String>>` (a `let` takes an annotation), or declare the slot as a `List<Result<OrderId, String>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 80
       },
       "Expected": []
     }
@@ -169,6 +229,16 @@
         "Column": 92
       },
       "Expected": []
+    },
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<UserId, String>>` cannot fill the `List<Result<OrderId, String>>` slot required here by parameter 'value' of function 'Landing': a list converts none of its elements, and an `Integer` element is not a `String` one. Declare the value as a `List<Result<OrderId, String>>` (a `let` takes an annotation), or declare the slot as a `List<Result<UserId, String>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 79
+      },
+      "Expected": []
     }
   ],
   "constructor-member|List<Result<{0}, String>>|True|True": [
@@ -179,6 +249,16 @@
       "Location": {
         "Line": 4,
         "Column": 92
+      },
+      "Expected": []
+    },
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<UserId, String>>` cannot fill the `List<Result<OrderId, String>>` slot required here by parameter 'value' of function 'Landing': a list converts none of its elements, and an `Integer` element is not a `String` one. Declare the value as a `List<Result<OrderId, String>>` (a `let` takes an annotation), or declare the slot as a `List<Result<UserId, String>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 79
       },
       "Expected": []
     }
@@ -719,14 +799,102 @@
       "Expected": []
     }
   ],
-  "constructor|List<Result<String, {0}>>|False|False": [],
-  "constructor|List<Result<String, {0}>>|False|True": [],
-  "constructor|List<Result<String, {0}>>|True|False": [],
-  "constructor|List<Result<String, {0}>>|True|True": [],
-  "constructor|List<Result<{0}, String>>|False|False": [],
-  "constructor|List<Result<{0}, String>>|False|True": [],
-  "constructor|List<Result<{0}, String>>|True|False": [],
-  "constructor|List<Result<{0}, String>>|True|True": [],
+  "constructor|List<Result<String, {0}>>|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<String, OrderId>>` cannot fill the `List<Result<String, UserId>>` slot required here by parameter 'value' of function 'Landing': a list converts none of its elements, and a `String` element is not an `Integer` one. Declare the value as a `List<Result<String, UserId>>` (a `let` takes an annotation), or declare the slot as a `List<Result<String, OrderId>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 80
+      },
+      "Expected": []
+    }
+  ],
+  "constructor|List<Result<String, {0}>>|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<String, OrderId>>` cannot fill the `List<Result<String, UserId>>` slot required here by parameter 'value' of function 'Landing': a list converts none of its elements, and a `String` element is not an `Integer` one. Declare the value as a `List<Result<String, UserId>>` (a `let` takes an annotation), or declare the slot as a `List<Result<String, OrderId>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 80
+      },
+      "Expected": []
+    }
+  ],
+  "constructor|List<Result<String, {0}>>|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<String, UserId>>` cannot fill the `List<Result<String, OrderId>>` slot required here by parameter 'value' of function 'Landing': a list converts none of its elements, and an `Integer` element is not a `String` one. Declare the value as a `List<Result<String, OrderId>>` (a `let` takes an annotation), or declare the slot as a `List<Result<String, UserId>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 79
+      },
+      "Expected": []
+    }
+  ],
+  "constructor|List<Result<String, {0}>>|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<String, UserId>>` cannot fill the `List<Result<String, OrderId>>` slot required here by parameter 'value' of function 'Landing': a list converts none of its elements, and an `Integer` element is not a `String` one. Declare the value as a `List<Result<String, OrderId>>` (a `let` takes an annotation), or declare the slot as a `List<Result<String, UserId>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 79
+      },
+      "Expected": []
+    }
+  ],
+  "constructor|List<Result<{0}, String>>|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<OrderId, String>>` cannot fill the `List<Result<UserId, String>>` slot required here by parameter 'value' of function 'Landing': a list converts none of its elements, and a `String` element is not an `Integer` one. Declare the value as a `List<Result<UserId, String>>` (a `let` takes an annotation), or declare the slot as a `List<Result<OrderId, String>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 80
+      },
+      "Expected": []
+    }
+  ],
+  "constructor|List<Result<{0}, String>>|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<OrderId, String>>` cannot fill the `List<Result<UserId, String>>` slot required here by parameter 'value' of function 'Landing': a list converts none of its elements, and a `String` element is not an `Integer` one. Declare the value as a `List<Result<UserId, String>>` (a `let` takes an annotation), or declare the slot as a `List<Result<OrderId, String>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 80
+      },
+      "Expected": []
+    }
+  ],
+  "constructor|List<Result<{0}, String>>|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<UserId, String>>` cannot fill the `List<Result<OrderId, String>>` slot required here by parameter 'value' of function 'Landing': a list converts none of its elements, and an `Integer` element is not a `String` one. Declare the value as a `List<Result<OrderId, String>>` (a `let` takes an annotation), or declare the slot as a `List<Result<UserId, String>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 79
+      },
+      "Expected": []
+    }
+  ],
+  "constructor|List<Result<{0}, String>>|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<UserId, String>>` cannot fill the `List<Result<OrderId, String>>` slot required here by parameter 'value' of function 'Landing': a list converts none of its elements, and an `Integer` element is not a `String` one. Declare the value as a `List<Result<OrderId, String>>` (a `let` takes an annotation), or declare the slot as a `List<Result<UserId, String>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 79
+      },
+      "Expected": []
+    }
+  ],
   "constructor|List<{0}>|False|False": [
     {
       "Code": "TRULIC2115",
@@ -1307,62 +1475,678 @@
       "Expected": []
     }
   ],
-  "slot|List<Result<String, {0}>>|argument|False|False": [],
-  "slot|List<Result<String, {0}>>|argument|False|True": [],
-  "slot|List<Result<String, {0}>>|argument|True|False": [],
-  "slot|List<Result<String, {0}>>|argument|True|True": [],
-  "slot|List<Result<String, {0}>>|case|False|False": [],
-  "slot|List<Result<String, {0}>>|case|False|True": [],
-  "slot|List<Result<String, {0}>>|case|True|False": [],
-  "slot|List<Result<String, {0}>>|case|True|True": [],
-  "slot|List<Result<String, {0}>>|emits|False|False": [],
-  "slot|List<Result<String, {0}>>|emits|False|True": [],
-  "slot|List<Result<String, {0}>>|emits|True|False": [],
-  "slot|List<Result<String, {0}>>|emits|True|True": [],
-  "slot|List<Result<String, {0}>>|field|False|False": [],
-  "slot|List<Result<String, {0}>>|field|False|True": [],
-  "slot|List<Result<String, {0}>>|field|True|False": [],
-  "slot|List<Result<String, {0}>>|field|True|True": [],
-  "slot|List<Result<String, {0}>>|input|False|False": [],
-  "slot|List<Result<String, {0}>>|input|False|True": [],
-  "slot|List<Result<String, {0}>>|input|True|False": [],
-  "slot|List<Result<String, {0}>>|input|True|True": [],
-  "slot|List<Result<String, {0}>>|rejects|False|False": [],
-  "slot|List<Result<String, {0}>>|rejects|False|True": [],
-  "slot|List<Result<String, {0}>>|rejects|True|False": [],
-  "slot|List<Result<String, {0}>>|rejects|True|True": [],
-  "slot|List<Result<String, {0}>>|return|False|False": [],
-  "slot|List<Result<String, {0}>>|return|False|True": [],
-  "slot|List<Result<String, {0}>>|return|True|False": [],
-  "slot|List<Result<String, {0}>>|return|True|True": [],
-  "slot|List<Result<{0}, String>>|argument|False|False": [],
-  "slot|List<Result<{0}, String>>|argument|False|True": [],
-  "slot|List<Result<{0}, String>>|argument|True|False": [],
-  "slot|List<Result<{0}, String>>|argument|True|True": [],
-  "slot|List<Result<{0}, String>>|case|False|False": [],
-  "slot|List<Result<{0}, String>>|case|False|True": [],
-  "slot|List<Result<{0}, String>>|case|True|False": [],
-  "slot|List<Result<{0}, String>>|case|True|True": [],
-  "slot|List<Result<{0}, String>>|emits|False|False": [],
-  "slot|List<Result<{0}, String>>|emits|False|True": [],
-  "slot|List<Result<{0}, String>>|emits|True|False": [],
-  "slot|List<Result<{0}, String>>|emits|True|True": [],
-  "slot|List<Result<{0}, String>>|field|False|False": [],
-  "slot|List<Result<{0}, String>>|field|False|True": [],
-  "slot|List<Result<{0}, String>>|field|True|False": [],
-  "slot|List<Result<{0}, String>>|field|True|True": [],
-  "slot|List<Result<{0}, String>>|input|False|False": [],
-  "slot|List<Result<{0}, String>>|input|False|True": [],
-  "slot|List<Result<{0}, String>>|input|True|False": [],
-  "slot|List<Result<{0}, String>>|input|True|True": [],
-  "slot|List<Result<{0}, String>>|rejects|False|False": [],
-  "slot|List<Result<{0}, String>>|rejects|False|True": [],
-  "slot|List<Result<{0}, String>>|rejects|True|False": [],
-  "slot|List<Result<{0}, String>>|rejects|True|True": [],
-  "slot|List<Result<{0}, String>>|return|False|False": [],
-  "slot|List<Result<{0}, String>>|return|False|True": [],
-  "slot|List<Result<{0}, String>>|return|True|False": [],
-  "slot|List<Result<{0}, String>>|return|True|True": [],
+  "slot|List<Result<String, {0}>>|argument|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<String, OrderId>>` cannot fill the `List<Result<String, UserId>>` slot required here by parameter 'x' of function 'Identity': a list converts none of its elements, and a `String` element is not an `Integer` one. Declare the value as a `List<Result<String, UserId>>` (a `let` takes an annotation), or declare the slot as a `List<Result<String, OrderId>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 74
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<String, {0}>>|argument|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<String, OrderId>>` cannot fill the `List<Result<String, UserId>>` slot required here by parameter 'x' of function 'Identity': a list converts none of its elements, and a `String` element is not an `Integer` one. Declare the value as a `List<Result<String, UserId>>` (a `let` takes an annotation), or declare the slot as a `List<Result<String, OrderId>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 74
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<String, {0}>>|argument|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<String, UserId>>` cannot fill the `List<Result<String, OrderId>>` slot required here by parameter 'x' of function 'Identity': a list converts none of its elements, and an `Integer` element is not a `String` one. Declare the value as a `List<Result<String, OrderId>>` (a `let` takes an annotation), or declare the slot as a `List<Result<String, UserId>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 75
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<String, {0}>>|argument|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<String, UserId>>` cannot fill the `List<Result<String, OrderId>>` slot required here by parameter 'x' of function 'Identity': a list converts none of its elements, and an `Integer` element is not a `String` one. Declare the value as a `List<Result<String, OrderId>>` (a `let` takes an annotation), or declare the slot as a `List<Result<String, UserId>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 75
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<String, {0}>>|case|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<String, OrderId>>` cannot fill the `List<Result<String, UserId>>` slot required here by payload 1 of variant 'Held.Items': a list converts none of its elements, and a `String` element is not an `Integer` one. Declare the value as a `List<Result<String, UserId>>` (a `let` takes an annotation), or declare the slot as a `List<Result<String, OrderId>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 52
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<String, {0}>>|case|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<String, OrderId>>` cannot fill the `List<Result<String, UserId>>` slot required here by payload 1 of variant 'Held.Items': a list converts none of its elements, and a `String` element is not an `Integer` one. Declare the value as a `List<Result<String, UserId>>` (a `let` takes an annotation), or declare the slot as a `List<Result<String, OrderId>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 52
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<String, {0}>>|case|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<String, UserId>>` cannot fill the `List<Result<String, OrderId>>` slot required here by payload 1 of variant 'Held.Items': a list converts none of its elements, and an `Integer` element is not a `String` one. Declare the value as a `List<Result<String, OrderId>>` (a `let` takes an annotation), or declare the slot as a `List<Result<String, UserId>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 52
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<String, {0}>>|case|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<String, UserId>>` cannot fill the `List<Result<String, OrderId>>` slot required here by payload 1 of variant 'Held.Items': a list converts none of its elements, and an `Integer` element is not a `String` one. Declare the value as a `List<Result<String, OrderId>>` (a `let` takes an annotation), or declare the slot as a `List<Result<String, UserId>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 52
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<String, {0}>>|emits|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<String, OrderId>>` cannot fill the `List<Result<String, UserId>>` slot required here by payload 1 of variant 'Event.Seen': a list converts none of its elements, and a `String` element is not an `Integer` one. Declare the value as a `List<Result<String, UserId>>` (a `let` takes an annotation), or declare the slot as a `List<Result<String, OrderId>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 64
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<String, {0}>>|emits|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<String, OrderId>>` cannot fill the `List<Result<String, UserId>>` slot required here by payload 1 of variant 'Event.Seen': a list converts none of its elements, and a `String` element is not an `Integer` one. Declare the value as a `List<Result<String, UserId>>` (a `let` takes an annotation), or declare the slot as a `List<Result<String, OrderId>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 64
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<String, {0}>>|emits|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<String, UserId>>` cannot fill the `List<Result<String, OrderId>>` slot required here by payload 1 of variant 'Event.Seen': a list converts none of its elements, and an `Integer` element is not a `String` one. Declare the value as a `List<Result<String, OrderId>>` (a `let` takes an annotation), or declare the slot as a `List<Result<String, UserId>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 64
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<String, {0}>>|emits|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<String, UserId>>` cannot fill the `List<Result<String, OrderId>>` slot required here by payload 1 of variant 'Event.Seen': a list converts none of its elements, and an `Integer` element is not a `String` one. Declare the value as a `List<Result<String, OrderId>>` (a `let` takes an annotation), or declare the slot as a `List<Result<String, UserId>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 64
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<String, {0}>>|field|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<String, OrderId>>` cannot fill the `List<Result<String, UserId>>` slot required here by field 'Items' of 'Box': a list converts none of its elements, and a `String` element is not an `Integer` one. Declare the value as a `List<Result<String, UserId>>` (a `let` takes an annotation), or declare the slot as a `List<Result<String, OrderId>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 53
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<String, {0}>>|field|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<String, OrderId>>` cannot fill the `List<Result<String, UserId>>` slot required here by field 'Items' of 'Box': a list converts none of its elements, and a `String` element is not an `Integer` one. Declare the value as a `List<Result<String, UserId>>` (a `let` takes an annotation), or declare the slot as a `List<Result<String, OrderId>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 53
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<String, {0}>>|field|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<String, UserId>>` cannot fill the `List<Result<String, OrderId>>` slot required here by field 'Items' of 'Box': a list converts none of its elements, and an `Integer` element is not a `String` one. Declare the value as a `List<Result<String, OrderId>>` (a `let` takes an annotation), or declare the slot as a `List<Result<String, UserId>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 53
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<String, {0}>>|field|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<String, UserId>>` cannot fill the `List<Result<String, OrderId>>` slot required here by field 'Items' of 'Box': a list converts none of its elements, and an `Integer` element is not a `String` one. Declare the value as a `List<Result<String, OrderId>>` (a `let` takes an annotation), or declare the slot as a `List<Result<String, UserId>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 53
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<String, {0}>>|input|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<String, OrderId>>` cannot fill the `List<Result<String, UserId>>` slot required here by parameter 'x' of function 'Same': a list converts none of its elements, and a `String` element is not an `Integer` one. Declare the value as a `List<Result<String, UserId>>` (a `let` takes an annotation), or declare the slot as a `List<Result<String, OrderId>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 70
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<String, {0}>>|input|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<String, OrderId>>` cannot fill the `List<Result<String, UserId>>` slot required here by parameter 'x' of function 'Same': a list converts none of its elements, and a `String` element is not an `Integer` one. Declare the value as a `List<Result<String, UserId>>` (a `let` takes an annotation), or declare the slot as a `List<Result<String, OrderId>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 70
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<String, {0}>>|input|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<String, UserId>>` cannot fill the `List<Result<String, OrderId>>` slot required here by parameter 'x' of function 'Same': a list converts none of its elements, and an `Integer` element is not a `String` one. Declare the value as a `List<Result<String, OrderId>>` (a `let` takes an annotation), or declare the slot as a `List<Result<String, UserId>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 71
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<String, {0}>>|input|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<String, UserId>>` cannot fill the `List<Result<String, OrderId>>` slot required here by parameter 'x' of function 'Same': a list converts none of its elements, and an `Integer` element is not a `String` one. Declare the value as a `List<Result<String, OrderId>>` (a `let` takes an annotation), or declare the slot as a `List<Result<String, UserId>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 71
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<String, {0}>>|rejects|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<String, OrderId>>` cannot fill the `List<Result<String, UserId>>` slot required here by payload 1 of variant 'E.Bad': a list converts none of its elements, and a `String` element is not an `Integer` one. Declare the value as a `List<Result<String, UserId>>` (a `let` takes an annotation), or declare the slot as a `List<Result<String, OrderId>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 106
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<String, {0}>>|rejects|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<String, OrderId>>` cannot fill the `List<Result<String, UserId>>` slot required here by payload 1 of variant 'E.Bad': a list converts none of its elements, and a `String` element is not an `Integer` one. Declare the value as a `List<Result<String, UserId>>` (a `let` takes an annotation), or declare the slot as a `List<Result<String, OrderId>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 106
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<String, {0}>>|rejects|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<String, UserId>>` cannot fill the `List<Result<String, OrderId>>` slot required here by payload 1 of variant 'E.Bad': a list converts none of its elements, and an `Integer` element is not a `String` one. Declare the value as a `List<Result<String, OrderId>>` (a `let` takes an annotation), or declare the slot as a `List<Result<String, UserId>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 106
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<String, {0}>>|rejects|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<String, UserId>>` cannot fill the `List<Result<String, OrderId>>` slot required here by payload 1 of variant 'E.Bad': a list converts none of its elements, and an `Integer` element is not a `String` one. Declare the value as a `List<Result<String, OrderId>>` (a `let` takes an annotation), or declare the slot as a `List<Result<String, UserId>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 106
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<String, {0}>>|return|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<String, OrderId>>` cannot fill the `List<Result<String, UserId>>` slot required here: a list converts none of its elements, and a `String` element is not an `Integer` one. Declare the value as a `List<Result<String, UserId>>` (a `let` takes an annotation), or declare the slot as a `List<Result<String, OrderId>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 79
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<String, {0}>>|return|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<String, OrderId>>` cannot fill the `List<Result<String, UserId>>` slot required here: a list converts none of its elements, and a `String` element is not an `Integer` one. Declare the value as a `List<Result<String, UserId>>` (a `let` takes an annotation), or declare the slot as a `List<Result<String, OrderId>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 79
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<String, {0}>>|return|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<String, UserId>>` cannot fill the `List<Result<String, OrderId>>` slot required here: a list converts none of its elements, and an `Integer` element is not a `String` one. Declare the value as a `List<Result<String, OrderId>>` (a `let` takes an annotation), or declare the slot as a `List<Result<String, UserId>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 80
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<String, {0}>>|return|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<String, UserId>>` cannot fill the `List<Result<String, OrderId>>` slot required here: a list converts none of its elements, and an `Integer` element is not a `String` one. Declare the value as a `List<Result<String, OrderId>>` (a `let` takes an annotation), or declare the slot as a `List<Result<String, UserId>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 80
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<{0}, String>>|argument|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<OrderId, String>>` cannot fill the `List<Result<UserId, String>>` slot required here by parameter 'x' of function 'Identity': a list converts none of its elements, and a `String` element is not an `Integer` one. Declare the value as a `List<Result<UserId, String>>` (a `let` takes an annotation), or declare the slot as a `List<Result<OrderId, String>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 74
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<{0}, String>>|argument|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<OrderId, String>>` cannot fill the `List<Result<UserId, String>>` slot required here by parameter 'x' of function 'Identity': a list converts none of its elements, and a `String` element is not an `Integer` one. Declare the value as a `List<Result<UserId, String>>` (a `let` takes an annotation), or declare the slot as a `List<Result<OrderId, String>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 74
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<{0}, String>>|argument|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<UserId, String>>` cannot fill the `List<Result<OrderId, String>>` slot required here by parameter 'x' of function 'Identity': a list converts none of its elements, and an `Integer` element is not a `String` one. Declare the value as a `List<Result<OrderId, String>>` (a `let` takes an annotation), or declare the slot as a `List<Result<UserId, String>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 75
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<{0}, String>>|argument|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<UserId, String>>` cannot fill the `List<Result<OrderId, String>>` slot required here by parameter 'x' of function 'Identity': a list converts none of its elements, and an `Integer` element is not a `String` one. Declare the value as a `List<Result<OrderId, String>>` (a `let` takes an annotation), or declare the slot as a `List<Result<UserId, String>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 75
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<{0}, String>>|case|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<OrderId, String>>` cannot fill the `List<Result<UserId, String>>` slot required here by payload 1 of variant 'Held.Items': a list converts none of its elements, and a `String` element is not an `Integer` one. Declare the value as a `List<Result<UserId, String>>` (a `let` takes an annotation), or declare the slot as a `List<Result<OrderId, String>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 52
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<{0}, String>>|case|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<OrderId, String>>` cannot fill the `List<Result<UserId, String>>` slot required here by payload 1 of variant 'Held.Items': a list converts none of its elements, and a `String` element is not an `Integer` one. Declare the value as a `List<Result<UserId, String>>` (a `let` takes an annotation), or declare the slot as a `List<Result<OrderId, String>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 52
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<{0}, String>>|case|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<UserId, String>>` cannot fill the `List<Result<OrderId, String>>` slot required here by payload 1 of variant 'Held.Items': a list converts none of its elements, and an `Integer` element is not a `String` one. Declare the value as a `List<Result<OrderId, String>>` (a `let` takes an annotation), or declare the slot as a `List<Result<UserId, String>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 52
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<{0}, String>>|case|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<UserId, String>>` cannot fill the `List<Result<OrderId, String>>` slot required here by payload 1 of variant 'Held.Items': a list converts none of its elements, and an `Integer` element is not a `String` one. Declare the value as a `List<Result<OrderId, String>>` (a `let` takes an annotation), or declare the slot as a `List<Result<UserId, String>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 52
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<{0}, String>>|emits|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<OrderId, String>>` cannot fill the `List<Result<UserId, String>>` slot required here by payload 1 of variant 'Event.Seen': a list converts none of its elements, and a `String` element is not an `Integer` one. Declare the value as a `List<Result<UserId, String>>` (a `let` takes an annotation), or declare the slot as a `List<Result<OrderId, String>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 64
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<{0}, String>>|emits|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<OrderId, String>>` cannot fill the `List<Result<UserId, String>>` slot required here by payload 1 of variant 'Event.Seen': a list converts none of its elements, and a `String` element is not an `Integer` one. Declare the value as a `List<Result<UserId, String>>` (a `let` takes an annotation), or declare the slot as a `List<Result<OrderId, String>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 64
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<{0}, String>>|emits|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<UserId, String>>` cannot fill the `List<Result<OrderId, String>>` slot required here by payload 1 of variant 'Event.Seen': a list converts none of its elements, and an `Integer` element is not a `String` one. Declare the value as a `List<Result<OrderId, String>>` (a `let` takes an annotation), or declare the slot as a `List<Result<UserId, String>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 64
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<{0}, String>>|emits|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<UserId, String>>` cannot fill the `List<Result<OrderId, String>>` slot required here by payload 1 of variant 'Event.Seen': a list converts none of its elements, and an `Integer` element is not a `String` one. Declare the value as a `List<Result<OrderId, String>>` (a `let` takes an annotation), or declare the slot as a `List<Result<UserId, String>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 64
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<{0}, String>>|field|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<OrderId, String>>` cannot fill the `List<Result<UserId, String>>` slot required here by field 'Items' of 'Box': a list converts none of its elements, and a `String` element is not an `Integer` one. Declare the value as a `List<Result<UserId, String>>` (a `let` takes an annotation), or declare the slot as a `List<Result<OrderId, String>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 53
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<{0}, String>>|field|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<OrderId, String>>` cannot fill the `List<Result<UserId, String>>` slot required here by field 'Items' of 'Box': a list converts none of its elements, and a `String` element is not an `Integer` one. Declare the value as a `List<Result<UserId, String>>` (a `let` takes an annotation), or declare the slot as a `List<Result<OrderId, String>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 53
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<{0}, String>>|field|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<UserId, String>>` cannot fill the `List<Result<OrderId, String>>` slot required here by field 'Items' of 'Box': a list converts none of its elements, and an `Integer` element is not a `String` one. Declare the value as a `List<Result<OrderId, String>>` (a `let` takes an annotation), or declare the slot as a `List<Result<UserId, String>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 53
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<{0}, String>>|field|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<UserId, String>>` cannot fill the `List<Result<OrderId, String>>` slot required here by field 'Items' of 'Box': a list converts none of its elements, and an `Integer` element is not a `String` one. Declare the value as a `List<Result<OrderId, String>>` (a `let` takes an annotation), or declare the slot as a `List<Result<UserId, String>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 53
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<{0}, String>>|input|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<OrderId, String>>` cannot fill the `List<Result<UserId, String>>` slot required here by parameter 'x' of function 'Same': a list converts none of its elements, and a `String` element is not an `Integer` one. Declare the value as a `List<Result<UserId, String>>` (a `let` takes an annotation), or declare the slot as a `List<Result<OrderId, String>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 70
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<{0}, String>>|input|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<OrderId, String>>` cannot fill the `List<Result<UserId, String>>` slot required here by parameter 'x' of function 'Same': a list converts none of its elements, and a `String` element is not an `Integer` one. Declare the value as a `List<Result<UserId, String>>` (a `let` takes an annotation), or declare the slot as a `List<Result<OrderId, String>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 70
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<{0}, String>>|input|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<UserId, String>>` cannot fill the `List<Result<OrderId, String>>` slot required here by parameter 'x' of function 'Same': a list converts none of its elements, and an `Integer` element is not a `String` one. Declare the value as a `List<Result<OrderId, String>>` (a `let` takes an annotation), or declare the slot as a `List<Result<UserId, String>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 71
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<{0}, String>>|input|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<UserId, String>>` cannot fill the `List<Result<OrderId, String>>` slot required here by parameter 'x' of function 'Same': a list converts none of its elements, and an `Integer` element is not a `String` one. Declare the value as a `List<Result<OrderId, String>>` (a `let` takes an annotation), or declare the slot as a `List<Result<UserId, String>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 71
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<{0}, String>>|rejects|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<OrderId, String>>` cannot fill the `List<Result<UserId, String>>` slot required here by payload 1 of variant 'E.Bad': a list converts none of its elements, and a `String` element is not an `Integer` one. Declare the value as a `List<Result<UserId, String>>` (a `let` takes an annotation), or declare the slot as a `List<Result<OrderId, String>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 106
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<{0}, String>>|rejects|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<OrderId, String>>` cannot fill the `List<Result<UserId, String>>` slot required here by payload 1 of variant 'E.Bad': a list converts none of its elements, and a `String` element is not an `Integer` one. Declare the value as a `List<Result<UserId, String>>` (a `let` takes an annotation), or declare the slot as a `List<Result<OrderId, String>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 106
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<{0}, String>>|rejects|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<UserId, String>>` cannot fill the `List<Result<OrderId, String>>` slot required here by payload 1 of variant 'E.Bad': a list converts none of its elements, and an `Integer` element is not a `String` one. Declare the value as a `List<Result<OrderId, String>>` (a `let` takes an annotation), or declare the slot as a `List<Result<UserId, String>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 6,
+        "Column": 106
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<{0}, String>>|rejects|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<UserId, String>>` cannot fill the `List<Result<OrderId, String>>` slot required here by payload 1 of variant 'E.Bad': a list converts none of its elements, and an `Integer` element is not a `String` one. Declare the value as a `List<Result<OrderId, String>>` (a `let` takes an annotation), or declare the slot as a `List<Result<UserId, String>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 106
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<{0}, String>>|return|False|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<OrderId, String>>` cannot fill the `List<Result<UserId, String>>` slot required here: a list converts none of its elements, and a `String` element is not an `Integer` one. Declare the value as a `List<Result<UserId, String>>` (a `let` takes an annotation), or declare the slot as a `List<Result<OrderId, String>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 79
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<{0}, String>>|return|False|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<OrderId, String>>` cannot fill the `List<Result<UserId, String>>` slot required here: a list converts none of its elements, and a `String` element is not an `Integer` one. Declare the value as a `List<Result<UserId, String>>` (a `let` takes an annotation), or declare the slot as a `List<Result<OrderId, String>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 79
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<{0}, String>>|return|True|False": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<UserId, String>>` cannot fill the `List<Result<OrderId, String>>` slot required here: a list converts none of its elements, and an `Integer` element is not a `String` one. Declare the value as a `List<Result<OrderId, String>>` (a `let` takes an annotation), or declare the slot as a `List<Result<UserId, String>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 5,
+        "Column": 80
+      },
+      "Expected": []
+    }
+  ],
+  "slot|List<Result<{0}, String>>|return|True|True": [
+    {
+      "Code": "TRULIC2115",
+      "Message": "A value of type `List<Result<UserId, String>>` cannot fill the `List<Result<OrderId, String>>` slot required here: a list converts none of its elements, and an `Integer` element is not a `String` one. Declare the value as a `List<Result<OrderId, String>>` (a `let` takes an annotation), or declare the slot as a `List<Result<UserId, String>>`.",
+      "Severity": 0,
+      "Location": {
+        "Line": 4,
+        "Column": 80
+      },
+      "Expected": []
+    }
+  ],
   "slot|List<{0}>|argument|False|False": [
     {
       "Code": "TRULIC2115",
