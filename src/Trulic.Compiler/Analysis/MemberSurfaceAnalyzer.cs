@@ -41,7 +41,7 @@ internal static class MemberSurfaceAnalyzer
                 // A value whose type names a declaration of a module this one
                 // does not import has no members here; the undefined type is
                 // the one mistake (#1365).
-                if (ReadsAnUnimportedType(receiver, refusal.Value.Member, site, module, symbols, allModules, analysis)) continue;
+                if (ReadsAnUnimportedType(receiver, refusal.Value, site, module, symbols, allModules, analysis)) continue;
                 var binding = analysis.Typed.LetReadBy(receiver);
                 if (analysis.Typed.TypeOf(binding ?? receiver) is null
                     && analysis.Typed.HasSiblingRefusalBelow(receiver, analysis))
@@ -156,20 +156,31 @@ internal static class MemberSurfaceAnalyzer
         return first;
     }
 
-    /// <summary>Whether the member read <paramref name="refused"/> at
+    /// <summary>Whether the member read <paramref name="refusal"/> at
     /// <paramref name="receiver"/> follows only from a name another module
     /// declares and this one does not import
     /// (<see cref="ImportSuggestions.IsUnimported(string, ModuleDecl, SymbolTable, IEnumerable{ModuleDecl}, ImportSuggestions.NameKind)"/>):
     /// the receiver is a construction or a call of such a name, a parameter
     /// or <c>let</c> whose written type or value is one, or a record of this
-    /// module whose refused field is written with such a type.</summary>
+    /// module whose refused field is written with such a type. A member read
+    /// directly off the value (<c>xs.Lenght</c>) follows only from its type's
+    /// own name: the members of <c>List&lt;Line&gt;</c> do not depend on
+    /// <c>Line</c>, so a misspelt one is still reported. A read further down
+    /// (<c>b.V.Price</c> over <c>Box&lt;Line&gt;</c>) follows from a type
+    /// argument too.</summary>
     private static bool ReadsAnUnimportedType(
-        AstNode receiver, string refused, BoundSite site, ModuleDecl module, SymbolTable symbols,
+        AstNode receiver, (string Member, SourceLocation Location) refusal, BoundSite site, ModuleDecl module, SymbolTable symbols,
         IReadOnlyList<ModuleDecl> allModules, ModuleAnalysis analysis)
     {
         bool Unimported(TypeRef? type) =>
             type is not null
             && (ImportSuggestions.IsUnimported(type.Name, module, symbols, allModules) || type.TypeArgs.Any(Unimported));
+        var refused = refusal.Member;
+        var direct = FirstMemberLocation(site.Node) is { } first && first.Equals(refusal.Location);
+        bool Written(TypeRef? type) =>
+            direct
+                ? type is not null && ImportSuggestions.IsUnimported(type.Name, module, symbols, allModules)
+                : Unimported(type);
         bool Made(AstNode? value) => value switch
         {
             ConstructExpr built => Unimported(built.Type),
@@ -180,7 +191,7 @@ internal static class MemberSurfaceAnalyzer
         if (Made(receiver))
             return true;
         if (analysis.Typed.LetReadBy(receiver) is { } let)
-            return Unimported(let.TypeAnnotation) || Made(let.Value);
+            return Written(let.TypeAnnotation) || Made(let.Value);
         if (analysis.Typed.TypeOf(receiver)?.Identity is BoundTypeIdentity.Declared { } owner
             && string.Equals(owner.ModuleName, module.Name, StringComparison.Ordinal)
             && module.Declarations.Any(declaration => declaration switch
@@ -196,7 +207,24 @@ internal static class MemberSurfaceAnalyzer
             QualifiedIdentifierExpr path => path.Parts[0],
             _ => null,
         };
-        return head is not null && site.Types.TryGetValue(head, out var declared) && Unimported(declared);
+        return head is not null && site.Types.TryGetValue(head, out var declared) && Written(declared);
+    }
+
+    /// <summary>Where a site reads its first member off its root value: the
+    /// first <c>V</c> in <c>b.V.V</c>, whether written as one dotted name or as
+    /// a chain of member reads. The refusal is direct only at that place.</summary>
+    private static SourceLocation? FirstMemberLocation(AstNode node)
+    {
+        var receiver = node is CallExpr call ? call.Target : node;
+        MemberAccessExpr? first = null;
+        while (receiver is MemberAccessExpr access)
+        {
+            first = access;
+            receiver = access.Object;
+        }
+        if (receiver is QualifiedIdentifierExpr { Parts.Count: >= 2 } path)
+            return SegmentLocation(path, 1);
+        return first is null ? null : MemberLocation(first);
     }
 
     /// <summary>The value at the root of a member site's receiver chain:

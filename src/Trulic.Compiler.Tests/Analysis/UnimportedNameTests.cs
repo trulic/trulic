@@ -204,19 +204,73 @@ public class UnimportedNameTests
             DiagnosticsOf("R.E", library, user));
     }
 
-    /// <summary>A module that imports this one is not offered: importing it
-    /// back is a cycle (TRULIC2081), so the name keeps the edit-distance
-    /// suggestion and the rewrite adds nothing.</summary>
+    /// <summary>A module that imports this one is named but not offered:
+    /// importing it back is a cycle (TRULIC2081), so the message says so, the
+    /// rewrite adds nothing, and a member read through the name stays
+    /// silent.</summary>
     [Fact]
-    public void AModuleThatImportsThisOne_IsNotOffered()
+    public void AModuleThatImportsThisOne_IsNamedButNotOffered()
     {
         var cyclic = Lines.Replace("module R.C\n", "module R.C\n\nimport R.E { Uses }\n", StringComparison.Ordinal);
-        var diagnostics = DiagnosticsOf("R.E", cyclic, Issue);
+        const string cycle = "Type 'Line' is not defined in this module; `R.C` declares it but imports this module, so an import would be a cycle | .";
 
-        Assert.Contains("TRULIC2001 3:14 Type 'Line' is not defined; did you mean 'Time'? | .", diagnostics);
-        Assert.DoesNotContain(diagnostics, d => d.Contains("declares it", StringComparison.Ordinal));
+        Assert.Equal([$"TRULIC2001 3:14 {cycle}", $"TRULIC2001 5:6 {cycle}"], DiagnosticsOf("R.E", cyclic, Issue));
         Assert.All(MissingImportRewriter.Rewrite([cyclic, Issue]), result => Assert.Equal(0, result.Applied));
     }
+
+    /// <summary>Two modules that each lack a name of the other are both
+    /// offered the other's import, but one pass of the rewrite adds only the
+    /// first: the second would close a cycle, so its module keeps the cycle
+    /// message and the system has no TRULIC2081.</summary>
+    [Fact]
+    public void TwoModulesThatEachLackTheOthersName_GetOneImport_AndNoCycle()
+    {
+        const string a = "module R.A\n\nshape Line {\n  N: Integer\n}\n\npure UsesB(t: Tag): Integer {\n  return t.N;\n}\n";
+        const string b = "module R.B\n\nshape Tag {\n  N: Integer\n}\n\npure UsesA(l: Line): Integer {\n  return l.N;\n}\n";
+
+        var fixedSources = MissingImportRewriter.Rewrite([a, b]).Select(result => result.Output).ToArray();
+
+        Assert.Contains("import R.B { Tag }", fixedSources[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("import", fixedSources[1], StringComparison.Ordinal);
+        Assert.Empty(DiagnosticsOf("R.A", fixedSources));
+        Assert.Equal(
+            ["TRULIC2001 7:15 Type 'Line' is not defined in this module; `R.A` declares it but imports this module, so an import would be a cycle | ."],
+            DiagnosticsOf("R.B", fixedSources));
+    }
+
+    /// <summary>A read further down a value whose type holds the missing
+    /// name as an argument (<c>b.V.Price</c> over <c>Box&lt;Line&gt;</c>), from
+    /// a parameter or a <c>let</c>, follows from the missing name and reports
+    /// nothing of its own, also where the deeper member shares the first
+    /// one's name (<c>b.V.V</c>).</summary>
+    [Theory]
+    [InlineData("Price")]
+    [InlineData("V")]
+    public void AReadDownATypeArgumentOfTheMissingType_ReportsOnlyTheName(string field)
+    {
+        var library = Lines.Replace("  Qty: Integer\n", "  Qty: Integer\n  V: Decimal\n", StringComparison.Ordinal);
+        var user = $"module R.E\n\nshape Box<T> {{\n  V: T\n}}\n\npure Count(b: Box<Line>): Decimal {{\n  let m: Box<Line> = b;\n  return b.V.{field} + m.V.{field};\n}}\n";
+
+        var diagnostics = DiagnosticsOf("R.E", library, user);
+
+        Assert.NotEmpty(diagnostics);
+        Assert.All(diagnostics, d => Assert.StartsWith("TRULIC2001 ", d, StringComparison.Ordinal));
+    }
+
+    /// <summary>A misspelt member of a value whose type only holds the
+    /// missing name as an argument is still reported: the members of
+    /// <c>List&lt;Line&gt;</c> do not depend on <c>Line</c>.</summary>
+    [Fact]
+    public void AMisspeltMemberOfAListOfTheMissingType_IsStillReported()
+    {
+        const string user = "module R.E\n\npure Count(xs: List<Line>): Integer {\n  return xs.Lenght;\n}\n";
+
+        var diagnostics = DiagnosticsOf("R.E", Lines, user);
+
+        Assert.Equal(Line(3, 21), diagnostics[0]);
+        Assert.Contains(diagnostics, d => d.StartsWith("TRULIC2123 4:", StringComparison.Ordinal) && d.Contains("Lenght", StringComparison.Ordinal));
+    }
+
     /// <summary>An arm over a subject of another union keeps its own
     /// refusal, whatever its head names (an import's alias, a function, a
     /// union a selective import hides): the arm resolves through the

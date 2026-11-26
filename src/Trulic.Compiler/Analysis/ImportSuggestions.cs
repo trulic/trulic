@@ -27,28 +27,31 @@ internal static class ImportSuggestions
     /// <summary>
     /// The modules, other than <paramref name="module"/>, that declare
     /// <paramref name="name"/> in <paramref name="kind"/>'s namespace and let
-    /// another module import it, in ordinal order. A module this one imports
-    /// without a list is left out: it already brings every importable name, so
-    /// a name it declares that still resolves to nothing is refused for
-    /// another reason. A module that imports this one, directly or through
-    /// others, is left out too: importing it back is a cycle (TRULIC2081).
+    /// another module import it, each in ordinal order. A module this one
+    /// imports without a list is left out: it already brings every importable
+    /// name, so a name it declares that still resolves to nothing is refused
+    /// for another reason. A module that imports this one, directly or through
+    /// others, is <c>Cyclic</c>: importing it back is a cycle (TRULIC2081), so
+    /// it is named but never offered.
     /// </summary>
-    internal static IReadOnlyList<string> DeclaringModules(
+    private static (IReadOnlyList<string> Importable, IReadOnlyList<string> Cyclic) Declarers(
         ModuleDecl module, IEnumerable<ModuleDecl> system, string name, NameKind kind)
     {
         var modules = system.ToList();
         var wholesale = new HashSet<string>(
             module.Imports.Where(import => import.TypeList.Count == 0).Select(import => import.ModulePath),
             StringComparer.Ordinal);
-        return modules
+        var declaring = modules
             .Where(other => !string.Equals(other.Name, module.Name, StringComparison.Ordinal)
                 && !wholesale.Contains(other.Name)
-                && other.Declarations.Any(declaration => Declares(declaration, name, kind))
-                && !Reaches(other, module.Name, modules))
-            .Select(other => other.Name)
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(other => other, StringComparer.Ordinal)
+                && other.Declarations.Any(declaration => Declares(declaration, name, kind)))
+            .GroupBy(other => other.Name, StringComparer.Ordinal)
+            .OrderBy(group => group.Key, StringComparer.Ordinal)
+            .Select(group => (Name: group.Key, Cyclic: group.Any(other => Reaches(other, module.Name, modules))))
             .ToList();
+        return (
+            declaring.Where(other => !other.Cyclic).Select(other => other.Name).ToList(),
+            declaring.Where(other => other.Cyclic).Select(other => other.Name).ToList());
     }
 
     /// <summary>Whether <paramref name="from"/> imports the module named
@@ -79,27 +82,26 @@ internal static class ImportSuggestions
         string code, string subject, string name, NameKind kind,
         ModuleDecl module, IEnumerable<ModuleDecl> system, SourceLocation at)
     {
-        var declaring = DeclaringModules(module, system, name, kind);
+        var (importable, cyclic) = Declarers(module, system, name, kind);
+        var declaring = importable.Count > 0 ? importable : cyclic;
         if (declaring.Count == 0)
             return null;
         var named = declaring.Select(other => $"`{other}`").ToList();
         var list = named.Count == 1 ? named[0] : string.Join(", ", named.Take(named.Count - 1)) + " and " + named[^1];
-        var declares = named.Count == 1 ? "declares" : "declare";
+        var one = named.Count == 1;
         var nameNote = subject.EndsWith($"'{name}'", StringComparison.Ordinal) ? "it" : $"'{name}'";
-        var remedy = declaring.Count == 1 ? AddHelp(module, declaring[0], name) : "import it from one of them";
-        return new Diagnostic(
-            code,
-            $"{subject} is not defined in this module; {list} {declares} {nameNote}: {remedy}",
-            DiagnosticSeverity.Error,
-            at)
+        var message = importable.Count == 0
+            ? $"{subject} is not defined in this module; {list} {(one ? "declares" : "declare")} {nameNote} but {(one ? "imports" : "import")} this module, so an import would be a cycle"
+            : $"{subject} is not defined in this module; {list} {(one ? "declares" : "declare")} {nameNote}: {(one ? AddHelp(module, declaring[0], name) : "import it from one of them")}";
+        return new Diagnostic(code, message, DiagnosticSeverity.Error, at)
         {
-            MissingImport = declaring.Count == 1 ? new MissingImport(declaring[0], name) : null,
+            MissingImport = importable.Count == 1 ? new MissingImport(importable[0], name) : null,
         };
     }
 
     /// <summary>Whether <paramref name="name"/> written in <paramref name="module"/>
     /// names nothing there but a declaration of another module that it does
-    /// not import (<see cref="DeclaringModules"/>). The rule that reports
+    /// not import (<see cref="Declarers"/>). The rule that reports
     /// the name owns the one diagnostic; a rule whose finding only follows
     /// from the missing type stays silent.</summary>
     internal static bool IsUnimported(
@@ -108,14 +110,23 @@ internal static class ImportSuggestions
         (kind == NameKind.Type
             ? symbols.ResolveType(name, includeErrorTypes: true) is null
             : symbols.ResolveFunction(name) is null)
-        && DeclaringModules(module, system, name, kind).Count > 0;
+        && AnyDeclares(module, system, name, kind);
 
     /// <summary>As <see cref="IsUnimported(string, ModuleDecl, SymbolTable, IEnumerable{ModuleDecl}, NameKind)"/>
     /// for a type name, read through the module's analysis where no symbol
     /// table is at hand (the typer).</summary>
     internal static bool IsUnimported(string name, ModuleAnalysis analysis) =>
         analysis.BindTypeName(name) is null
-        && DeclaringModules(analysis.Module, analysis.BuiltOver, name, NameKind.Type).Count > 0;
+        && AnyDeclares(analysis.Module, analysis.BuiltOver, name, NameKind.Type);
+
+    /// <summary>Whether another module declares <paramref name="name"/>,
+    /// importable or cyclic (<see cref="Declarers"/>), so that
+    /// <see cref="Undefined"/> reports it.</summary>
+    private static bool AnyDeclares(ModuleDecl module, IEnumerable<ModuleDecl> system, string name, NameKind kind)
+    {
+        var (importable, cyclic) = Declarers(module, system, name, kind);
+        return importable.Count > 0 || cyclic.Count > 0;
+    }
 
     /// <summary>
     /// The refusal of a case pattern (<c>Color.Red =></c>) whose head names

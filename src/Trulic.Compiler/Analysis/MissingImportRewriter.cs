@@ -145,7 +145,52 @@ public static class MissingImportRewriter
                 continue;
             missing[index].Add(import);
         }
+
+        // The analysis leaves out a supplier that already imports the module,
+        // but two modules that each lack a name of the other are both offered.
+        // Each addition joins the import graph before the next is judged, so
+        // a pass never closes a cycle (TRULIC2081): the module whose addition
+        // would close one keeps its diagnostic.
+        var edges = analysis.Modules
+            .GroupBy(module => module.Name, StringComparer.Ordinal)
+            .ToDictionary(
+                group => group.Key,
+                group => new HashSet<string>(group.SelectMany(module => module.Imports).Select(import => import.ModulePath), StringComparer.Ordinal),
+                StringComparer.Ordinal);
+        for (var i = 0; i < missing.Count; i++)
+        {
+            var from = analysis.Modules[i].Name;
+            missing[i] = missing[i]
+                .OrderBy(import => import.Module, StringComparer.Ordinal)
+                .Where(import =>
+                {
+                    if (Reaches(edges, import.Module, from))
+                        return false;
+                    edges[from].Add(import.Module);
+                    return true;
+                })
+                .ToList();
+        }
         return [.. sources.Select((source, i) => Apply(source, Plan(source, missing[i])))];
+    }
+
+    /// <summary>Whether <paramref name="from"/> reaches <paramref name="target"/>
+    /// along <paramref name="edges"/>.</summary>
+    private static bool Reaches(Dictionary<string, HashSet<string>> edges, string from, string target)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal) { from };
+        var pending = new Stack<string>([from]);
+        while (pending.Count > 0)
+        {
+            var next = pending.Pop();
+            if (string.Equals(next, target, StringComparison.Ordinal))
+                return true;
+            if (edges.TryGetValue(next, out var imports))
+                foreach (var import in imports)
+                    if (seen.Add(import))
+                        pending.Push(import);
+        }
+        return false;
     }
 
     private static RewriteResult Apply(string source, IReadOnlyList<Insertion> insertions)

@@ -374,9 +374,11 @@ imports `R.C` with a list, the message says to add `Line` to that list instead.
 `trulic compile fix` and the editor's quick fix write that import. When several
 modules declare the name, the message lists them and no import is offered,
 because the choice is the author's. A private declaration is no other module's
-to offer, a module that imports this one is not offered either, since the
-import would be a cycle (`TRULIC2081`), and a module that this module imports
-with no list already brings every public name. Only a name that no module
+to offer, and a module that this module imports with no list already brings
+every public name. A module that imports this one is named, but the message
+says that an import would be a cycle (`TRULIC2081`) and offers none. The fix
+never writes a cycle: when two modules each lack a name of the other, it adds
+one import, and the other module keeps the cycle message. Only a name that no module
 declares gets the edit-distance suggestion (`did you mean 'List'?`). A case of
 the missing union in a `match` arm whose subject's type is unknown is refused
 the same way, unless its head names something else here (an import's alias, a
@@ -384,7 +386,9 @@ function). Over a known subject the arm resolves through the subject's union
 (§3.5.1), and an import would not fix an arm that does not. A member read, a
 construction or a row input that follows only from the missing name reports
 nothing of its own: a read through a call of an unimported function, or
-through a field this module writes with an unimported type, included
+through a field this module writes with an unimported type, included. A
+misspelt member of a value whose type holds the name only as an argument
+(`xs.Lenght` over `List<Line>`) is still reported
 (`UnimportedNameTests`, `MissingImportQuickFixTests`).
 
 Practical import usage in this repository:
