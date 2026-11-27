@@ -2082,11 +2082,12 @@ internal sealed partial class Typer
                     try { value = Value(let.Value, env, annotation ?? pin); }
                     finally { if (pin is not null) _pinnedValues--; }
                     _typed.RecordType(let, annotation ?? value ?? pin);
-                    // A merge of refused constructions that the syntax alone
+                    // A list of refused constructions that the syntax alone
                     // types (`List<Quad>`) is unfinished too: a read gives it
-                    // its type, so it has no join (§3.3.1).
+                    // its type, so its elements do not join (§3.3.1).
                     if (annotation is null && pin is null
-                        && (value is null || Unfinished(value) || UnfinishedWithin(value) && HoldsARefusedConstruction(let.Value))
+                        && (value is null || Unfinished(value)
+                            || let.Value is ListExpr { Elements.Count: > 1 } && UnfinishedWithin(value) && HoldsARefusedConstruction(let.Value))
                         && let.Value is not ConstructExpr { Bare: true })
                         _unfinishedLets.Add(let);
                     env = env.SetItem(let.Name, new Symbol.Let(let.Name, let));

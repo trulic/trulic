@@ -290,6 +290,19 @@ public class GenericEvidenceSetTests
         Assert.Equal(2, AssertTheUnreadProgram(Module, $"{reader}(q)").Count(d => d.Code == DiagnosticCodes.DistinctAliasMixing));
     }
 
+    /// <summary>A <c>Some</c> of a refused construction is no merge, so a read of it keeps the
+    /// diagnostics of the program with <c>return 1;</c>, as on item 2's head.</summary>
+    [Theory]
+    [InlineData("C: \"a\", D: \"b\"")]
+    [InlineData("C: 1, D: \"s\"")]
+    public void ASomeOfASiblingRefusalAtAReadersPin_KeepsItsUnreadOutput(string fields)
+    {
+        string Module(string read) => Aliases + Constructions
+            + "private pure Go(q: Option<Quad<OrderId, RoomId>>): Integer { return 1; }\n"
+            + $"private pure F({Parameters}): Integer {{ let q = Some(Quad {{ A: o, B: u, {fields} }}); return {read}; }}\n";
+        Assert.Equal(1, AssertTheUnreadProgram(Module, "Go(q)").Count(d => d.Code == DiagnosticCodes.DistinctAliasMixing));
+    }
+
     /// <summary>A peer's own type is the type it has with no slot, in every binding round: a later
     /// round reads no slot type that an earlier pinned walk recorded on the peer. With the chain
     /// <c>let a = []; let c = a;</c> after it, the function binds its lets in three rounds, and the
