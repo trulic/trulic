@@ -260,7 +260,7 @@ public static class ScalarEqualityAnalyzer
         ExpressionTypes.SiteTypes site,
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics,
-        bool row = false)
+        bool row)
     {
         var left = ExpressionTypes.Read(
             node.Left, scope, site.Types, site.BoundTypes, analysis, site.Binders);
@@ -446,12 +446,10 @@ public static class ScalarEqualityAnalyzer
         if (ConversionLattice.StoredLands(expected, result, analysis))
             return true;
         var (valueName, slotName) = TypeProse.Spellings(expected, result);
-        var reason = ConversionLattice.ArgumentMisfit(expected, result, analysis) is { } misfit
-            ? TypeProse.ArgumentReason(misfit, analysis)
-            : TypeProse.Reason(mismatch, "its");
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.GenericTypeArgumentMismatch,
-            $"A value of type `{valueName}` cannot fill the `{slotName}` slot required here: {reason}. "
+            $"A value of type `{valueName}` cannot fill the `{slotName}` slot required here: "
+            + $"{TypeProse.ArgumentReason(mismatch, expected, result, analysis)}. "
             + $"Build the value as a `{slotName}`, or declare the slot as `{valueName}`.",
             DiagnosticSeverity.Error,
             value.Location));

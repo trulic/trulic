@@ -5265,9 +5265,8 @@ internal sealed partial class Typer
             var (valueName, slotName) = TypeProse.Spellings(type, slot);
             var where = typer.SourceOf(node) is { } source ? $"here by {source}" : "here";
             var lead = $"A value of type `{valueName}` cannot fill the `{slotName}` slot required {where}: "
-                + (arguments && ConversionLattice.ArgumentMisfit(type, slot, _analysis) is { } misfit
-                    ? TypeProse.ArgumentReason(misfit, _analysis)
-                    : TypeProse.Reason(mismatch, "its")) + ". ";
+                + (arguments ? TypeProse.ArgumentReason(mismatch, type, slot, _analysis) : TypeProse.Reason(mismatch, "its"))
+                + ". ";
             return mismatch.Kind == ConversionLattice.Misfit.TypeArguments
                 ? (DiagnosticCodes.GenericTypeArgumentMismatch,
                     lead + $"Build the value as a `{slotName}`, or declare the slot as `{valueName}`.")

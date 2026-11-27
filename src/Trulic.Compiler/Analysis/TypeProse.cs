@@ -159,10 +159,13 @@ public static class TypeProse
     /// <summary>Why a stored instance does not land at the slot's instance,
     /// as one clause: the type argument that does not convert
     /// (<see cref="ConversionLattice.ArgumentMisfit"/>), and the rule it
-    /// breaks. One alias at another is named by the whole-value rule.</summary>
+    /// breaks, or <paramref name="mismatch"/>'s reason where no argument is
+    /// named. One alias at another is named by the whole-value rule.</summary>
     internal static string ArgumentReason(
-        (BoundType Instance, BoundType Argument, BoundType SlotArgument) misfit, ModuleAnalysis analysis)
+        ConversionLattice.Mismatch mismatch, BoundType value, BoundType slot, ModuleAnalysis analysis)
     {
+        if (ConversionLattice.ArgumentMisfit(value, slot, analysis) is not { } misfit)
+            return Reason(mismatch, "its");
         var lead = $"the type argument `{misfit.Argument.Type.Format()}` of `{misfit.Instance.Type.Format()}` "
             + $"does not convert to `{misfit.SlotArgument.Type.Format()}`";
         return analysis.DeclarationOf(misfit.Argument)?.Declaration is TypeAliasDecl

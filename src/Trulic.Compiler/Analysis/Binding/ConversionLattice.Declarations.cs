@@ -10,8 +10,7 @@ namespace Trulic.Compiler.Analysis.Binding;
 // converts to no other declaration, and a generic shape, entity or union to
 // another instance of itself only where each type argument lands as a type
 // argument (§3.9, `StoredLands`). The slot check of the typing pass and the
-// equality rule ask here, so a slot and an operand of `==` are judged alike;
-// an equality converts neither operand.
+// equality rule ask here, so a slot and an operand of `==` are judged alike.
 internal static partial class ConversionLattice
 {
     internal enum Misfit

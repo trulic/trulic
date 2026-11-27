@@ -80,14 +80,11 @@ public static class ParserEmitter
             Bind(type)?.Identity is BoundTypeIdentity.BuiltIn builtIn
             && string.Equals(builtIn.Name, name, StringComparison.Ordinal);
 
-        internal bool TryParser(TypeRef type, out ParserType parser) =>
-            TryParser(type, render: null, out parser);
-
         /// <summary>The parser of <paramref name="type"/>, its host spelled by
         /// <paramref name="render"/>: inside a generic declaration's parser or
         /// a field's converter, a type parameter is spelled as that code
         /// declares it (<c>Rose&lt;__T0&gt;.ParseAt</c>).</summary>
-        internal bool TryParser(TypeRef type, Func<TypeRef, string>? render, out ParserType parser)
+        internal bool TryParser(TypeRef type, out ParserType parser, Func<TypeRef, string>? render = null)
         {
             var bound = Bind(type);
             var declaration = ParserDeclarationOf(bound, _analysis);
@@ -432,7 +429,7 @@ public static class ParserEmitter
 
         // Named parseable type (alias / shape / entity / union), possibly a
         // generic instantiation that threads element parsers for its type args.
-        if (registry.TryParser(type, render, out var parser))
+        if (registry.TryParser(type, out var parser, render))
         {
             if (parser.Arity > 0 && type.TypeArgs.Count > 0)
             {
@@ -602,7 +599,7 @@ public static class ParserEmitter
             return true;
         }
         var cs = render(arg);
-        if (registry.TryParser(arg, render, out var parser))
+        if (registry.TryParser(arg, out var parser, render))
         {
             if (parser.Arity == 0 || arg.TypeArgs.Count == 0)
             {
