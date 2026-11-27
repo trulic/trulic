@@ -38,6 +38,7 @@ internal sealed partial class Typer
     private readonly Dictionary<AstNode, FunctionDecl> _rowOwners = new(ByReference.Instance);
     private readonly Dictionary<AstNode, TransitionHead> _transitionHeads = new(ByReference.Instance);
     private readonly HashSet<AstNode> _opaqueRejections = new(ByReference.Instance);
+    private readonly HashSet<AstNode> _functionCheckHeads = new(ByReference.Instance);
     /// <summary>The heads of checks no clause closes that the typing pass
     /// slots at a case (<see cref="UnclosedCase"/>): the emitter builds them,
     /// so a generic case whose instance nothing pins is refused there.</summary>
@@ -363,6 +364,7 @@ internal sealed partial class Typer
         foreach (var check in checks)
         {
             Condition(check.Condition, "a `check` condition");
+            if (function is not null) _functionCheckHeads.Add(check.RejectsExpr);
             if (function is not null && RejectionHeads.RefusesParameterCheckHead(check.RejectsExpr, function))
             {
                 Rejection(check.RejectsExpr, null);
@@ -2121,7 +2123,8 @@ internal sealed partial class Typer
                              _ => (IEnumerable<AstNode>)[],
                          })
                     typer._rowSlots.Add(part);
-            if (typer._opaqueRejections.Contains(node) && !ReadsAField(node, env))
+            if (typer._opaqueRejections.Contains(node) && !ReadsAField(node, env)
+                && !ReadsFunctionCheckMember(node, env))
             {
                 OpaqueRejection(node, env);
                 return _typed.TypeOf(node);
@@ -3179,6 +3182,13 @@ internal sealed partial class Typer
                 name => site is { } bound ? ValueHeadedQualifiedNames.HeadType(bound, name) : null,
                 _analysis);
         }
+
+        private bool ReadsFunctionCheckMember(AstNode form, ImmutableDictionary<string, Symbol> env) =>
+            typer._functionCheckHeads.Contains(form)
+            && ObligationPolicy.ObligationPolicyFunctions.FunctionCheckReadsMemberValue(
+                form is MemberAccessExpr,
+                form is QualifiedIdentifierExpr path
+                    && TransitionRejections.IsValue(env.GetValueOrDefault(path.Parts[0]), path.Parts[0]));
 
         /// <summary>An opaque rejection identity: its kind name resolves to a
         /// kind of <c>ValidationError</c>, and its payload is typed as written.</summary>

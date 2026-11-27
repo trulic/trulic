@@ -218,6 +218,14 @@
 1517-r2-r7-fix
 1517-r2-r9-ctrl-value-only
 1517-r2-r9-private-symbolic
+1517-r3-clause-free-param-guard
+1517-r3-r3-n1-call-field-member-clause-fix
+1517-r3-r3-n1-field-direct-member-clause
+1517-r3-r3-n1-field-member-clause-fix
+1517-r3-r3-n1-field-multimember-clause-fix
+1517-r3-r3-n1-let-field-member-clause-fix
+1517-r3-r3-n2-clause-free-check-emitting
+1517-r3-r3-n2-clause-free-imported
 1517-refused-guard-fix
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier

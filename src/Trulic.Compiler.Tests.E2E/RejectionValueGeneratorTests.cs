@@ -6,6 +6,20 @@ namespace Trulic.Compiler.Tests.E2E;
 public partial class CodegenPathParityTests
 {
     [Theory]
+    [InlineData("1517-r3-r3-n1-field-direct-member-clause")]
+    [InlineData("1517-r3-r3-n2-clause-free-check-emitting")]
+    [InlineData("1517-r3-r3-n2-clause-free-imported")]
+    public void GeneratorKeepsBoundFieldAndClauseFreeEffectSemantics(string name)
+    {
+        var directory = Path.Combine(Root, "src", "Trulic.Compiler.Tests.E2E", "probes", name);
+        var inputs = Directory.GetFiles(directory, "*.trulic").Select(path => (path, File.ReadAllText(path))).ToList();
+        var (sources, diagnostics) = RunGenerator(inputs, null);
+        Assert.Empty(diagnostics);
+        var compilation = RoslynReferences.CreateCompilation(sources.Select(s => CSharpSyntaxTree.ParseText(s.Value, path: s.Key)), nrtStrict: true);
+        Assert.Empty(compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
+    }
+
+    [Theory]
     [InlineData("r5-let")]
     [InlineData("r7-check-emitting")]
     [InlineData("r7-extern-check-emitting")]

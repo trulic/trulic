@@ -46,6 +46,31 @@ public sealed class CompileFixCommandTests : IDisposable
         CliCommandHarness.RunIn<CompileFixCommand>(_dir, "fix", args);
 
     [Theory]
+    [InlineData("b.Err", false)]
+    [InlineData("b.Err", true)]
+    [InlineData("b.Inner.Err", false)]
+    [InlineData("b.Inner.Err", true)]
+    [InlineData("GetBox(n).Err", false)]
+    [InlineData("GetBox(n).Err", true)]
+    public void MemberClauseFieldFixProducesALegalCheck(string value, bool substituted)
+    {
+        var declarations = "module Test.Guard\nerror E { Bad }\nshape Inner { Err: E }\nshape Box { Err: E, Inner: Inner }\n"
+            + "pure GetBox(n: Integer): Box verify \"box\" { (7) == Box { Err: E.Bad, Inner: Inner { Err: E.Bad } } } { return Box { Err: E.Bad, Inner: Inner { Err: E.Bad } }; }\n";
+        var signature = "pure F(n: Integer, b: Box): Integer rejects E.Bad\n";
+        var rows = "verify \"f\" { (1, Box { Err: E.Bad, Inner: Inner { Err: E.Bad } }) == 1\n(7, Box { Err: E.Bad, Inner: Inner { Err: E.Bad } }) rejects E.Bad }\n";
+        var path = Write("Guard.trulic", declarations + signature + rows + "{\n" + (substituted ? "let local = " + value + ";\n" : "")
+            + "if (n == 7) { reject " + (substituted ? "local" : value) + "; }\nreturn n; }");
+        var expected = Trulic.Compiler.Formatting.Formatter.Format(declarations + signature + "check n != 7 rejects " + value + "\n" + rows + "{ return n; }").Output;
+        var first = RunFix();
+        Assert.True(first.ExitCode == 0, first.Output);
+        Assert.Equal(expected, File.ReadAllText(path));
+        Assert.Empty(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([Trulic.Compiler.Syntax.TrulicParser.Parse(File.ReadAllText(path))]).Diagnostics);
+        var second = RunFix();
+        Assert.True(second.ExitCode == 0, second.Output);
+        Assert.Equal(expected, File.ReadAllText(path));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void ParameterReject_PreservesTheGuard(bool substituted)

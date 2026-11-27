@@ -383,3 +383,8 @@
 + probe:1517-r2-r7-fix	Info TRULIC6001 24:3 # captured round2 rejection regression and unchanged advisory/unused-member controls (#1517)
 + probe:1517-r2-n1-extern-rejecting-same	Warning TRULIC3003 3:1 # captured round2 rejection regression and unchanged advisory/unused-member controls (#1517)
 + probe:1517-r2-n1-extern-rejecting-same	Warning TRULIC3003 3:1 # captured round2 rejection regression and unchanged advisory/unused-member controls (#1517)
++ probe:1517-r3-clause-free-param-guard	Info TRULIC6001 9:3 # captured round3 field-head and clause-free advisory controls (#1517)
++ probe:1517-r3-r3-n1-field-multimember-clause-fix	Info TRULIC6001 12:3 # captured round3 field-head and clause-free advisory controls (#1517)
++ probe:1517-r3-r3-n1-let-field-member-clause-fix	Info TRULIC6002 12:3 # captured round3 field-head and clause-free advisory controls (#1517)
++ probe:1517-r3-r3-n1-field-member-clause-fix	Info TRULIC6001 11:3 # captured round3 field-head and clause-free advisory controls (#1517)
++ probe:1517-r3-r3-n1-call-field-member-clause-fix	Info TRULIC6001 14:3 # captured round3 field-head and clause-free advisory controls (#1517)

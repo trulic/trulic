@@ -18,6 +18,42 @@ public class ConvertToPreconditionCodeActionTests
     private const string Uri = "file:///guards.trulic";
 
     [Theory]
+    [InlineData("b.Err", false)]
+    [InlineData("b.Err", true)]
+    [InlineData("b.Inner.Err", false)]
+    [InlineData("b.Inner.Err", true)]
+    [InlineData("GetBox(n).Err", false)]
+    [InlineData("GetBox(n).Err", true)]
+    public async Task MemberClauseFieldActionProducesALegalCheck(string value, bool substituted)
+    {
+        var declarations = "module Test.Guard\nerror E { Bad }\nshape Inner { Err: E }\nshape Box { Err: E, Inner: Inner }\n"
+            + "pure GetBox(n: Integer): Box verify \"box\" { (7) == Box { Err: E.Bad, Inner: Inner { Err: E.Bad } } } { return Box { Err: E.Bad, Inner: Inner { Err: E.Bad } }; }\n";
+        var signature = "pure F(n: Integer, b: Box): Integer rejects E.Bad\n";
+        var rows = "verify \"f\" { (1, Box { Err: E.Bad, Inner: Inner { Err: E.Bad } }) == 1\n(7, Box { Err: E.Bad, Inner: Inner { Err: E.Bad } }) rejects E.Bad }\n";
+        var source = declarations + signature + rows + "{\n" + (substituted ? "let local = " + value + ";\n" : "")
+            + "if (n == 7) { reject " + (substituted ? "local" : value) + "; }\nreturn n; }";
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, source);
+        var line = source[..source.IndexOf("if (", StringComparison.Ordinal)].Count(c => c == '\n');
+        var handler = new TrulicCodeActionHandler(workspace);
+        var actions = await handler.Handle(new CodeActionParams {
+            TextDocument = new TextDocumentIdentifier { Uri = DocumentUri.From(Uri) },
+            Range = new LspRange(new Position(line, 0), new Position(line, 0)),
+            Context = new CodeActionContext { Diagnostics = new Container<LspDiagnostic>() },
+        }, CancellationToken.None);
+        var action = Assert.Single(actions!, item => item.IsCodeAction && item.CodeAction?.Title == "Convert to precondition check").CodeAction!;
+        Assert.Equal("trulic.convertToPrecondition", action.Command!.Name);
+        Assert.Equal(Uri, action.Command.Arguments![0]!.ToString());
+        Assert.Equal(line, action.Command.Arguments![1]!.ToObject<int>());
+        var rewrite = IfRejectRewriter.Rewrite(source, onlyGuardLine: line + 1);
+        var expected = Trulic.Compiler.Formatting.Formatter.Format(declarations + signature + "check n != 7 rejects " + value + "\n" + rows + "{ return n; }").Output;
+        Assert.Equal(expected, Trulic.Compiler.Formatting.Formatter.Format(rewrite.Output!).Output);
+        Assert.Empty(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([Trulic.Compiler.Syntax.TrulicParser.Parse(rewrite.Output!)]).Diagnostics);
+        workspace.OpenDocument(Uri, rewrite.Output!);
+        Assert.DoesNotContain("Convert to precondition check", await ActionTitlesAtAsync(workspace, line));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task ParameterReject_OffersNoInvalidConversion(bool substituted)

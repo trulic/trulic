@@ -2,7 +2,7 @@
   "version": "0.42",
   "numericModel": "exact-rational-v1",
   "evidence": {
-    "cc": 837,
+    "cc": 838,
     "coverage": {
       "byExample": 830,
       "byProofOnly": 1,
@@ -12,12 +12,12 @@
       "none": 2
     },
     "mutation": {
-      "variants": 991,
-      "byRow": 901,
+      "variants": 993,
+      "byRow": 902,
       "byDefect": 7,
       "byAnalysis": 52,
       "byProof": 0,
-      "equivalentZ3": 20,
+      "equivalentZ3": 21,
       "equivalentSampled": 11,
       "survivors": 0,
       "noIndependentOracle": 0,
@@ -33100,6 +33100,74 @@
         ],
         "op": "BooleanConnectiveSwap",
         "edit": "&& -> ||",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 4,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue",
+        "owners": [
+          "Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue"
+        ],
+        "op": "ParameterTransposition",
+        "edit": "(isMemberAccess: Boolean, isBoundValuePath: Boolean) -> (isBoundValuePath: Boolean, isMemberAccess: Boolean)",
+        "occurrence": 1,
+        "verdict": "EquivalentProved",
+        "equivalence": "Proved",
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": {
+          "seed": 1285,
+          "requested": 1000,
+          "attempted": 1000,
+          "compared": 1000,
+          "excluded": 0,
+          "lost": 0,
+          "requiredBoundaryCases": 7,
+          "boundariesComplete": true,
+          "boundaryInputs": [
+            "isMemberAccess = False, isBoundValuePath = False",
+            "isMemberAccess = False, isBoundValuePath = False",
+            "isMemberAccess = False, isBoundValuePath = False",
+            "isMemberAccess = True, isBoundValuePath = False",
+            "isMemberAccess = False, isBoundValuePath = False",
+            "isMemberAccess = False, isBoundValuePath = False",
+            "isMemberAccess = False, isBoundValuePath = True"
+          ],
+          "inputDigest": "2d23f70da43402c96fd1baeda8f0ca10cb1fd70ea571e31b3bb6b26a820a9de7",
+          "parameterDomains": [
+            "isMemberAccess: Boolean",
+            "isBoundValuePath: Boolean"
+          ],
+          "limitation": null,
+          "proverDiagnosticCode": null,
+          "proverCause": null
+        },
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 4,
+        "siteReached": true,
+        "inDenominator": false
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue",
+        "owners": [
+          "Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue"
+        ],
+        "op": "BooleanConnectiveSwap",
+        "edit": "|| -> &&",
         "occurrence": 1,
         "verdict": "DistinguishedByRowFailure",
         "equivalence": null,
@@ -141676,7 +141744,7 @@
       "name": "Trulic.Compiler.Analysis.ObligationPolicy",
       "isExtern": false,
       "evidence": {
-        "cc": 8,
+        "cc": 9,
         "coverage": {
           "byExample": 6,
           "byProofOnly": 0,
@@ -141686,12 +141754,12 @@
           "none": 0
         },
         "mutation": {
-          "variants": 14,
-          "byRow": 11,
+          "variants": 16,
+          "byRow": 12,
           "byDefect": 0,
           "byAnalysis": 0,
           "byProof": 0,
-          "equivalentZ3": 3,
+          "equivalentZ3": 4,
           "equivalentSampled": 0,
           "survivors": 0,
           "noIndependentOracle": 0,
@@ -141907,6 +141975,74 @@
             ],
             "op": "BooleanConnectiveSwap",
             "edit": "&& -> ||",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 4,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue",
+            "owners": [
+              "Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue"
+            ],
+            "op": "ParameterTransposition",
+            "edit": "(isMemberAccess: Boolean, isBoundValuePath: Boolean) -> (isBoundValuePath: Boolean, isMemberAccess: Boolean)",
+            "occurrence": 1,
+            "verdict": "EquivalentProved",
+            "equivalence": "Proved",
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": {
+              "seed": 1285,
+              "requested": 1000,
+              "attempted": 1000,
+              "compared": 1000,
+              "excluded": 0,
+              "lost": 0,
+              "requiredBoundaryCases": 7,
+              "boundariesComplete": true,
+              "boundaryInputs": [
+                "isMemberAccess = False, isBoundValuePath = False",
+                "isMemberAccess = False, isBoundValuePath = False",
+                "isMemberAccess = False, isBoundValuePath = False",
+                "isMemberAccess = True, isBoundValuePath = False",
+                "isMemberAccess = False, isBoundValuePath = False",
+                "isMemberAccess = False, isBoundValuePath = False",
+                "isMemberAccess = False, isBoundValuePath = True"
+              ],
+              "inputDigest": "2d23f70da43402c96fd1baeda8f0ca10cb1fd70ea571e31b3bb6b26a820a9de7",
+              "parameterDomains": [
+                "isMemberAccess: Boolean",
+                "isBoundValuePath: Boolean"
+              ],
+              "limitation": null,
+              "proverDiagnosticCode": null,
+              "proverCause": null
+            },
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 4,
+            "siteReached": true,
+            "inDenominator": false
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue",
+            "owners": [
+              "Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue"
+            ],
+            "op": "BooleanConnectiveSwap",
+            "edit": "|| -> &&",
             "occurrence": 1,
             "verdict": "DistinguishedByRowFailure",
             "equivalence": null,
@@ -142923,6 +143059,108 @@
                 ],
                 "op": "BooleanConnectiveSwap",
                 "edit": "&& -> ||",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true
+              }
+            ]
+          },
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue",
+          "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue",
+          "cc": 1,
+          "evidence": {
+            "cc": 1,
+            "coverage": {
+              "byExample": 0,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 2,
+              "byRow": 1,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 1,
+              "equivalentSampled": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [],
+            "variants": [
+              {
+                "subject": "Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue",
+                "owners": [
+                  "Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue"
+                ],
+                "op": "ParameterTransposition",
+                "edit": "(isMemberAccess: Boolean, isBoundValuePath: Boolean) -> (isBoundValuePath: Boolean, isMemberAccess: Boolean)",
+                "occurrence": 1,
+                "verdict": "EquivalentProved",
+                "equivalence": "Proved",
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": {
+                  "seed": 1285,
+                  "requested": 1000,
+                  "attempted": 1000,
+                  "compared": 1000,
+                  "excluded": 0,
+                  "lost": 0,
+                  "requiredBoundaryCases": 7,
+                  "boundariesComplete": true,
+                  "boundaryInputs": [
+                    "isMemberAccess = False, isBoundValuePath = False",
+                    "isMemberAccess = False, isBoundValuePath = False",
+                    "isMemberAccess = False, isBoundValuePath = False",
+                    "isMemberAccess = True, isBoundValuePath = False",
+                    "isMemberAccess = False, isBoundValuePath = False",
+                    "isMemberAccess = False, isBoundValuePath = False",
+                    "isMemberAccess = False, isBoundValuePath = True"
+                  ],
+                  "inputDigest": "2d23f70da43402c96fd1baeda8f0ca10cb1fd70ea571e31b3bb6b26a820a9de7",
+                  "parameterDomains": [
+                    "isMemberAccess: Boolean",
+                    "isBoundValuePath: Boolean"
+                  ],
+                  "limitation": null,
+                  "proverDiagnosticCode": null,
+                  "proverCause": null
+                },
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": false
+              },
+              {
+                "subject": "Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue",
+                "owners": [
+                  "Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue"
+                ],
+                "op": "BooleanConnectiveSwap",
+                "edit": "|| -> &&",
                 "occurrence": 1,
                 "verdict": "DistinguishedByRowFailure",
                 "equivalence": null,
@@ -144078,6 +144316,183 @@
               ]
             }
           ]
+        },
+        {
+          "name": "FunctionCheckReadsMemberValue",
+          "docs": "Function checks read members of bound values without admitting bare parameter heads.",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "Boolean",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "isMemberAccess",
+              "type": "Boolean"
+            },
+            {
+              "name": "isBoundValuePath",
+              "type": "Boolean"
+            }
+          ],
+          "rule": {
+            "kind": "formula",
+            "text": {
+              "kind": "shown",
+              "text": "isMemberAccess || isBoundValuePath"
+            }
+          },
+          "verifications": [
+            {
+              "name": "Function check member values",
+              "result": {
+                "kind": "verified"
+              },
+              "assertions": [
+                {
+                  "inputs": [
+                    {
+                      "path": "isMemberAccess",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "isBoundValuePath",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "isMemberAccess",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "isBoundValuePath",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "isMemberAccess",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "isBoundValuePath",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "isMemberAccess",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "isBoundValuePath",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                }
+              ]
+            }
+          ]
         }
       ],
       "trust": [],
@@ -144090,6 +144505,27 @@
             "kind": "function",
             "name": "CarriesRejectionValue",
             "anchor": "/declarations/function/4361727269657352656a656374696f6e56616c7565"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Boolean",
+              "parts": [
+                {
+                  "text": "Boolean"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Trulic.Compiler.Analysis.ObligationPolicy",
+            "kind": "function",
+            "name": "FunctionCheckReadsMemberValue",
+            "anchor": "/declarations/function/46756e6374696f6e436865636b52656164734d656d62657256616c7565"
           },
           "usedBy": [],
           "calls": [],

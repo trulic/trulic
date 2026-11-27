@@ -94,3 +94,15 @@ pure CarriesRejectionValue(isError: Boolean, carriesEveryMember: Boolean): Boole
 {
   return isError && carriesEveryMember;
 }
+
+/// Function checks read members of bound values without admitting bare parameter heads.
+pure FunctionCheckReadsMemberValue(isMemberAccess: Boolean, isBoundValuePath: Boolean): Boolean
+  verify "Function check member values" {
+    (isMemberAccess: false, isBoundValuePath: false) == false
+    (isMemberAccess: false, isBoundValuePath: true) == true
+    (isMemberAccess: true, isBoundValuePath: false) == true
+    (isMemberAccess: true, isBoundValuePath: true) == true
+  }
+{
+  return isMemberAccess || isBoundValuePath;
+}

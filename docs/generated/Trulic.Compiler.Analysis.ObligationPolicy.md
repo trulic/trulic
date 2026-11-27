@@ -153,6 +153,26 @@ A rejection value must be an error whose members the clause carries.
 
 **Mutation:** 2 variants · 1 by rows · 1 equivalent (Z3)
 
+<a id="/declarations/function/46756e6374696f6e436865636b52656164734d656d62657256616c7565"></a>
+
+### `pure FunctionCheckReadsMemberValue`(isMemberAccess: `Boolean`, isBoundValuePath: `Boolean`): `Boolean`
+
+Function checks read members of bound values without admitting bare parameter heads.
+
+**Rule:** `isMemberAccess || isBoundValuePath`
+
+**Verified behaviors:**
+
+- **Function check member values** _[verified]_
+  - `(isMemberAccess: false, isBoundValuePath: false)` == false
+  - `(isMemberAccess: false, isBoundValuePath: true)` == true
+  - `(isMemberAccess: true, isBoundValuePath: false)` == true
+  - `(isMemberAccess: true, isBoundValuePath: true)` == true
+
+**Evidence:** no decision · CC 1
+
+**Mutation:** 2 variants · 1 by rows · 1 equivalent (Z3)
+
 ## Unions
 
 <a id="/declarations/union/4861707079506174684f626c69676174696f6e"></a>
@@ -167,9 +187,9 @@ What a function's verify rows leave owed.
 
 ## Module evidence
 
-**Evidence:** 6 outcomes · 6 by rows · CC 8
+**Evidence:** 6 outcomes · 6 by rows · CC 9
 
-**Mutation:** 14 variants · 11 by rows · 3 equivalent (Z3)
+**Mutation:** 16 variants · 12 by rows · 4 equivalent (Z3)
 
 ## Trust
 

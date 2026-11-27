@@ -9050,7 +9050,7 @@ The emitted event stream is the **write-side output** of the domain — hosts co
 2. **No implicit deduplication.** Every `emit` appends. Two `emit Foo(id)` statements — including one reached in a branch — yield exactly `[Foo, Foo]`; identical events never collapse. Duplicates are meaningful (two facts happened). Because identical events have identical content, content alone cannot distinguish two intentionally-emitted duplicates: a host that needs idempotency must include a per-occurrence discriminator in its key — for example the event's occurrence index within the operation's event stream, or a host-assigned per-event id — rather than relying on the language to merge events.
 
 3. **Rejection emits nothing.** A rejected operation returns `Result.Error(...)` carrying **no** events, consistent with the `DomainOutcome` contract that a rejection means nothing was committed. Two distinct paths reach a rejection:
-   - A failing `check` precondition returns the error *before the body runs*. Its rejection expression may call an emitting function; the rejection discards those intents.
+   - A failing `check` with a declared or effective rejection channel returns the error *before the body runs*. Its lowered rejection expression may call an emitting function; the rejection discards those intents (§7.4).
    - A `reject` statement in the body discards any events emitted before it.
 
    The success path keeps every event emitted before it returns.
@@ -9071,7 +9071,10 @@ and a read model folds them as facts (§3.6.1).
 
 A call to a function that emits makes its caller emit too, and the caller's
 caller, up the call graph and across modules (`ImportedEmitterPropagationTests`).
-This includes calls on a function's failed-check rejection branch. An extern
+This includes calls on a function's failed-check rejection branch when its
+declared or effective rejection channel enables effect lowering. Clause-free
+checks retain their throwing guard and do not propagate intents from the head.
+Calls in a clause-free function's body still propagate intents. An extern
 rejection branch is the exception: it evaluates and unwraps the callee locally,
 discards its intents and returns the error. The extern keeps its `Result`
 signature and its passing host path; it does not become an emitting function.
@@ -9118,7 +9121,8 @@ only on some paths (an `if` or `match` expression branch, a guard, the right
 operand of `&&` or `||`, a lambda body or a decision-table row) is
 **TRULIC2139** (§4.3): write the statement form of `if` or `match`, or a
 `let` before the expression. Whether an ordinary function emits is read from
-its body and failed-check rejection calls, not from its signature. Conditional
+its body and the failed-check calls lowered through its rejection channel,
+not from its signature. Conditional
 expression edges inside a rejection expression retain the same restrictions.
 
 ## 7.5 Verification Syntax

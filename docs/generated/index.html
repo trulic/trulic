@@ -171,7 +171,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#governance">Tag Governance</a></li>
 </ul>
 <h2>System evidence</h2>
-<p><strong>Evidence:</strong> 833 outcomes · 830 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 837; mutation: 991 variants · 901 by rows · 7 by defect · 52 by analysis · 20 equivalent (Z3) · 11 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 833 outcomes · 830 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 838; mutation: 993 variants · 902 by rows · 7 by defect · 52 by analysis · 21 equivalent (Z3) · 11 equivalent (Sampled)</p>
 </section>
 <section id="m-Examples.AdvancedPatterns" class="page module">
 <h1>Module: Examples.AdvancedPatterns</h1>
@@ -5852,6 +5852,25 @@ regardless of visibility or the number of rows that ran the body.</p>
 <p><strong>Evidence:</strong> no decision · CC 1</p>
 <p><strong>Mutation:</strong> 2 variants · 1 by rows · 1 equivalent (Z3)</p>
 </div>
+<div class="decl" id="d-Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue" data-name="functioncheckreadsmembervalue">
+<p><a id="m-Trulic.Compiler.Analysis.ObligationPolicy/declarations/function/46756e6374696f6e436865636b52656164734d656d62657256616c7565"></a></p>
+<h3><code>pure FunctionCheckReadsMemberValue</code>(isMemberAccess: <code>Boolean</code>, isBoundValuePath: <code>Boolean</code>): <code>Boolean</code></h3>
+<p>Function checks read members of bound values without admitting bare parameter heads.</p>
+<p><strong>Rule:</strong> <code>isMemberAccess || isBoundValuePath</code></p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>Function check member values</strong> <em>[verified]</em>
+<ul>
+<li><code>(isMemberAccess: false, isBoundValuePath: false)</code> == false</li>
+<li><code>(isMemberAccess: false, isBoundValuePath: true)</code> == true</li>
+<li><code>(isMemberAccess: true, isBoundValuePath: false)</code> == true</li>
+<li><code>(isMemberAccess: true, isBoundValuePath: true)</code> == true</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> no decision · CC 1</p>
+<p><strong>Mutation:</strong> 2 variants · 1 by rows · 1 equivalent (Z3)</p>
+</div>
 <h2>Unions</h2>
 <div class="decl" id="d-Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation" data-name="happypathobligation">
 <p><a id="m-Trulic.Compiler.Analysis.ObligationPolicy/declarations/union/4861707079506174684f626c69676174696f6e"></a></p>
@@ -5864,8 +5883,8 @@ regardless of visibility or the number of rows that ran the body.</p>
 </ul>
 </div>
 <h2>Module evidence</h2>
-<p><strong>Evidence:</strong> 6 outcomes · 6 by rows · CC 8</p>
-<p><strong>Mutation:</strong> 14 variants · 11 by rows · 3 equivalent (Z3)</p>
+<p><strong>Evidence:</strong> 6 outcomes · 6 by rows · CC 9</p>
+<p><strong>Mutation:</strong> 16 variants · 12 by rows · 4 equivalent (Z3)</p>
 <h2>Trust</h2>
 <p>No trust entries.</p>
 </section>

@@ -677,6 +677,126 @@ internal static class __TrulicVerificationManifest
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "FunctionCheckReadsMemberValue_Function_check_member_values_Case1",
+            SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
+            Line: 101,
+            Column: 5,
+            Block: "Function check member values",
+            LogicHash: 4654534762768023420UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.FunctionCheckReadsMemberValue(false, false));
+                    bool __actual = __result;
+                    bool __expected = false;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "FunctionCheckReadsMemberValue_Function_check_member_values_Case2",
+            SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
+            Line: 102,
+            Column: 5,
+            Block: "Function check member values",
+            LogicHash: 4654534762768023420UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.FunctionCheckReadsMemberValue(false, true));
+                    bool __actual = __result;
+                    bool __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "FunctionCheckReadsMemberValue_Function_check_member_values_Case3",
+            SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
+            Line: 103,
+            Column: 5,
+            Block: "Function check member values",
+            LogicHash: 4654534762768023420UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.FunctionCheckReadsMemberValue(true, false));
+                    bool __actual = __result;
+                    bool __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "FunctionCheckReadsMemberValue_Function_check_member_values_Case4",
+            SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
+            Line: 104,
+            Column: 5,
+            Block: "Function check member values",
+            LogicHash: 4654534762768023420UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.FunctionCheckReadsMemberValue(true, true));
+                    bool __actual = __result;
+                    bool __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue"),
     };
 
     public static readonly global::System.Collections.Generic.IReadOnlyList<global::Trulic.Runtime.Verification.ClaimDescriptor> ClaimDescriptors = new global::Trulic.Runtime.Verification.ClaimDescriptor[]

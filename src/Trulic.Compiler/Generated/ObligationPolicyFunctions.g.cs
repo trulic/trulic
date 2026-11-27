@@ -197,4 +197,32 @@ public static class ObligationPolicyFunctions
         }
     }
 
+    /// <summary>
+    /// Function checks read members of bound values without admitting bare parameter heads.
+    /// </summary>
+    public static bool FunctionCheckReadsMemberValue(bool isMemberAccess, bool isBoundValuePath)
+    {
+        #line default
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue", 0, new object?[] { isMemberAccess, isBoundValuePath }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            #line default
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(0, "isMemberAccess", isMemberAccess);
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(1, "isBoundValuePath", isBoundValuePath);
+            #line default
+            __line = 107;
+            #line 107 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (isMemberAccess || isBoundValuePath));
+            #line default
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+    }
+
 }
