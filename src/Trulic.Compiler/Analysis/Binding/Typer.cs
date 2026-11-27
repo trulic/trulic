@@ -4197,7 +4197,7 @@ internal sealed partial class Typer
                         ?? (expected is not null && IsBuiltIn(expected, "Bytes") ? _analysis.BuiltInType("Integer", list.Location) : null);
                     foreach (var item in list.Elements.Where(item => element is not null || !HoleShaped(item)))
                         Value(item, env, element);
-                    if (element is not null) return;
+                    if (element is not null || !list.Elements.Any(HoleShaped)) return;
                     // Beside constructions refused for a sibling pair whose
                     // join the control refuses, the others land at no type,
                     // not at one read from the refused syntax (§3.3.1).
