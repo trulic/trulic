@@ -2625,8 +2625,8 @@ own fields agree on. Its parameter with the sibling pair matches any type
 there, at any depth of list or `Some`, and no result gives another a slot. A
 `[]` or `None` result, or one whose type is still open (`[[]]`), takes no type
 from refused syntax: it lands at the other results' type only where they all
-agree on one, and reports nothing of its own there, and has none where they do
-not, as in the control. So the merge
+agree on one, and reports nothing of its own there, read or unread, and has
+none where they do not, as in the control. So the merge
 reports the join refusal that it reports with the later sibling replaced by the
 earlier one, beside the TRULIC2093. A read of the `let` gives the merge its
 type, so a read merge has no join, also where its results hold the refused
