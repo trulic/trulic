@@ -2085,9 +2085,7 @@ public sealed partial class TypeChecker
     {
         if (_checkedModule is null || ExternContracts.GetEffectiveRejects(function) is null)
             return;
-        var heads = function.Checks.Select(check => check.RejectsExpr)
-            .Concat(function.Body is null ? [] : RejectionSites.FindRejectStatements(function.Body).Select(r => r.Error));
-        foreach (var head in heads)
+        foreach (var head in RejectionSites.HeadsOf(function))
         {
             if (head is not CallExpr { Target: IdentifierExpr { Name: var name } }
                 || RejectionHeads.BareCallClash(head, function, _activeAnalysis!) is not { } kind)
