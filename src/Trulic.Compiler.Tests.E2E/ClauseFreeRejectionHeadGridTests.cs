@@ -218,6 +218,16 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
             return [AtHead(DiagnosticCodes.UndefinedSymbol)];
         var readsAsCall = head is Ufcs or Call && owner.Name == Function;
 
+        if (IsOwnRejection(owner) && head is Message or Call && shape is NoClauseCheck or ClauseCheck)
+            return [AtHead(DiagnosticCodes.RejectionMessageAsPayload)];
+        if (owner.Name == Function && shape is ClauseCheck or ClauseReject)
+        {
+            if (readsAsCall)
+                return [AtHead(DiagnosticCodes.ClosedRejectionSetViolation)];
+            if (head == Message)
+                return [AtHead(DiagnosticCodes.ClosedRejectionSetViolation), atMessage];
+        }
+
         switch (shape)
         {
             case Transition or Fact:
@@ -248,13 +258,11 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
             default:
                 // The clause names `Other`, which does not carry the name.
                 if (owner.Clause == "Other")
-                    return owner.Name == Function && head == Message
-                        ? [new(DiagnosticCodes.MissingRejectionVerification, "pure Pick("), new(DiagnosticCodes.ClosedRejectionSetViolation, "pure Pick("), atMessage]
-                        :
-                        [
-                            new(DiagnosticCodes.MissingRejectionVerification, "pure Pick("),
-                            new(DiagnosticCodes.ClosedRejectionSetViolation, "pure Pick("),
-                        ];
+                    return
+                    [
+                        new(DiagnosticCodes.MissingRejectionVerification, "pure Pick("),
+                        new(DiagnosticCodes.ClosedRejectionSetViolation, "pure Pick("),
+                    ];
                 return owner.Name == ErrorCase && head is Message or Call ? [appliedToFieldless] : [];
         }
     }
@@ -324,17 +332,14 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
         Assert.Equal(
             new Dictionary<string, int>(StringComparer.Ordinal)
             {
-                // A clause-free check over a case written bare or an own
-                // rejection in any form; the function called, with no clause,
-                // as a call or on a value, in a check and in a reject; and
-                // under the clause that carries it, the error's bare case and
-                // an own rejection in any form.
-                [""] = (2 + 3 * 3) + 2 * 2 + (1 * 2 + 3 * 3 * 2),
+                // Bare owned rejections and the existing legal call/value controls.
+                [""] = 23,
+                [Family(DiagnosticCodes.RejectionMessageAsPayload)] = 12,
                 // A call on a value no function answers, in every declaration.
                 [Family(DiagnosticCodes.UndefinedSymbol)] = 6 * 6,
                 // A reject with no clause: a bare case, an own rejection in
                 // any form, no owner in any form, and the function's bare name.
-                [Family(DiagnosticCodes.ClosedRejectionSetViolation)] = 2 + 3 * 3 + 3 + 1,
+                [Family(DiagnosticCodes.ClosedRejectionSetViolation)] = 19,
                 // ...and a case applied to an argument.
                 [Family(DiagnosticCodes.ClosedRejectionSetViolation, DiagnosticCodes.PositionalVariantArity)] = 2 * 2,
                 // A case applied to an argument in a clause-free check, and
@@ -345,10 +350,9 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
                 [Family(DiagnosticCodes.UndefinedType)] = 3 + 1,
                 // A message to the function, in a clause-free check or reject.
                 [Family(DiagnosticCodes.ScalarSlotTypeMismatch)] = 2,
-                // The clause names `Other`: a union's case and no owner in any
-                // form, and the function in any form but a message.
-                [Family(DiagnosticCodes.MissingRejectionVerification, DiagnosticCodes.ClosedRejectionSetViolation)] = (3 + 3 + 3) * 2,
-                [Family(DiagnosticCodes.MissingRejectionVerification, DiagnosticCodes.ClosedRejectionSetViolation, DiagnosticCodes.ScalarSlotTypeMismatch)] = 2,
+                // Forms outside Other: union cases, unknown owners, and a bare function name.
+                [Family(DiagnosticCodes.MissingRejectionVerification, DiagnosticCodes.ClosedRejectionSetViolation)] = 14,
+                [Family(DiagnosticCodes.ClosedRejectionSetViolation, DiagnosticCodes.ScalarSlotTypeMismatch)] = 2,
                 // A transition or a fact: every head that is no call on a
                 // value no function answers, but a case applied to an argument
                 // and a message to the function.
@@ -531,7 +535,13 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
 
         var run = VerifyRunner.Run(_root);
 
-        var untaken = site == "check" ? Position(source, "check n != 7", "check ".Length) : Position(source, "if (n == 7) {", "if (n == 7) ".Length);
+        if (site == "check")
+        {
+            Assert.Equal([$"{DiagnosticCodes.RejectionMessageAsPayload}@{Position(source, "rejects Worse(e)", "rejects ".Length)}"],
+                run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => $"{d.Code}@{d.Location.Line}:{d.Location.Column}"));
+            return;
+        }
+        var untaken = Position(source, "if (n == 7) {", "if (n == 7) ".Length);
         Assert.Equal([$"{DiagnosticCodes.UntakenOutcome}@{untaken}"],
             run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => $"{d.Code}@{d.Location.Line}:{d.Location.Column}"));
         Assert.Equal($"Unexpected rejection: {thrown}", Assert.Single(run.Results, r => r.State != VerificationState.Verified).Message);
@@ -562,9 +572,9 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
     /// <c>import Test.Lib as L</c>, a local owner named <c>L</c> or
     /// <c>Code</c> whose check rejects with <c>Copy</c> shares the spelling,
     /// so a clause-free <c>reject</c> still throws the error the call builds,
-    /// as at c0d9e5c58. A clause-free check is unchanged from c0d9e5c58: a
+    /// wherever it is written. In a clause-free check, a
     /// bare head, or one under the owner it spells, names the owner's
-    /// rejection (#1497), and any other is TRULIC2001.
+    /// rejection and refuses the argument (TRULIC2172); any other is TRULIC2001.
     /// </summary>
     [Theory]
     [InlineData("Copy(L.E.Bad)", "")]
@@ -598,7 +608,12 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
                 Assert.Equal([$"{DiagnosticCodes.UndefinedType}@{Position(source, "rejects " + head, "rejects ".Length)}"], errors);
                 continue;
             }
-            var untaken = site == "check" ? Position(source, "check n != 7", "check ".Length) : Position(source, "if (n == 7) {", "if (n == 7) ".Length);
+            if (site == "check")
+            {
+                Assert.Equal([$"{DiagnosticCodes.RejectionMessageAsPayload}@{Position(source, "rejects " + head, "rejects ".Length)}"], errors);
+                continue;
+            }
+            var untaken = Position(source, "if (n == 7) {", "if (n == 7) ".Length);
             Assert.Equal([$"{DiagnosticCodes.UntakenOutcome}@{untaken}"], errors);
             Assert.Equal($"Unexpected rejection: {(site == "check" ? "Copy" : "Bad")}",
                 Assert.Single(run.Results, r => r.State != VerificationState.Verified).Message);
@@ -610,7 +625,7 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
     /// rejects with is the call in a clause-free <c>reject</c>, public or
     /// private alias alike, so it is no private reference. The clause-free
     /// check names the alias's rejection (#1497): over the private alias that
-    /// is TRULIC2176, and over the public one it throws <c>Worse</c>.
+    /// is TRULIC2176, and over the public one its argument is TRULIC2172.
     /// </summary>
     [Theory]
     [InlineData("reject", true)]
@@ -635,7 +650,12 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
             Assert.Equal([$"{DiagnosticCodes.PrivateDeclarationImported}@{Position(source, "rejects Worse(e)", "rejects ".Length)}"], errors);
             return;
         }
-        var untaken = site == "check" ? Position(source, "check n != 7", "check ".Length) : Position(source, "if (n == 7) {", "if (n == 7) ".Length);
+        if (site == "check")
+        {
+            Assert.Equal([$"{DiagnosticCodes.RejectionMessageAsPayload}@{Position(source, "rejects Worse(e)", "rejects ".Length)}"], errors);
+            return;
+        }
+        var untaken = Position(source, "if (n == 7) {", "if (n == 7) ".Length);
         Assert.Equal([$"{DiagnosticCodes.UntakenOutcome}@{untaken}"], errors);
         Assert.Equal($"Unexpected rejection: {(site == "check" ? "Worse" : "Bad")}",
             Assert.Single(run.Results, r => r.State != VerificationState.Verified).Message);

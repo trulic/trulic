@@ -10,7 +10,8 @@ rationale {
   through the functions generated from this module and compiled into
   Trulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).
   Which outcomes are untaken is measured in C# by source coverage; the
-  judgement lives here.
+  judgement lives here. This module also judges whether a function's row
+  names an alias or record rejection outside its clause.
 }
 
 /// What a function's verify rows leave owed.
@@ -64,4 +65,44 @@ pure JudgeRun(untakenOutcomes: Integer): HappyPathObligation
     return HappyPathObligation.UntakenOutcomes(untakenOutcomes);
   }
   return HappyPathObligation.Satisfied;
+}
+
+/// An alias or record rejection outside a function's clause is not a false claim.
+pure RefuseForeignOwnedRow(isFunction: Boolean, isForeign: Boolean, isOwned: Boolean): Boolean
+  verify "Row owner boundary" {
+    (isFunction: false, isForeign: false, isOwned: false) == false
+    (isFunction: false, isForeign: false, isOwned: true) == false
+    (isFunction: false, isForeign: true, isOwned: false) == false
+    (isFunction: false, isForeign: true, isOwned: true) == false
+    (isFunction: true, isForeign: false, isOwned: false) == false
+    (isFunction: true, isForeign: false, isOwned: true) == false
+    (isFunction: true, isForeign: true, isOwned: false) == false
+    (isFunction: true, isForeign: true, isOwned: true) == true
+  }
+{
+  return isFunction && isForeign && isOwned;
+}
+
+/// A rejection value must be an error whose members the clause carries.
+pure CarriesRejectionValue(isError: Boolean, carriesEveryMember: Boolean): Boolean
+  verify "Value rejection boundary" {
+    (isError: false, carriesEveryMember: false) == false
+    (isError: false, carriesEveryMember: true) == false
+    (isError: true, carriesEveryMember: false) == false
+    (isError: true, carriesEveryMember: true) == true
+  }
+{
+  return isError && carriesEveryMember;
+}
+
+/// Function checks read members of bound values without admitting bare parameter heads.
+pure FunctionCheckReadsMemberValue(isMemberAccess: Boolean, isBoundValuePath: Boolean): Boolean
+  verify "Function check member values" {
+    (isMemberAccess: false, isBoundValuePath: false) == false
+    (isMemberAccess: false, isBoundValuePath: true) == true
+    (isMemberAccess: true, isBoundValuePath: false) == true
+    (isMemberAccess: true, isBoundValuePath: true) == true
+  }
+{
+  return isMemberAccess || isBoundValuePath;
 }

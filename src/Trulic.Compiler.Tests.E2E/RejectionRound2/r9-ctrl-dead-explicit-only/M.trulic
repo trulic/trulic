@@ -1,0 +1,17 @@
+module V.S5
+error E { Bad }
+shape Box { Err: E }
+private pure F(n: Integer, b: Box): Integer
+  rejects E
+  check n == n rejects E.Bad
+{
+  return n;
+}
+pure G(n: Integer): Integer
+  rejects E
+  verify "g" {
+    (0) == 0
+  }
+{
+  return F(n, Box { Err: E.Bad });
+}

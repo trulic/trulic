@@ -65,6 +65,7 @@ remediation guidance below is where it is named.
 
 | Class | Parse sites | Analysis | Risk | Note |
 |---|---|---|---|---|
+| `RefusalCensusTests` | 1 | named | low | The rejection cause controls assert analysis admission before real-engine results; the corpus and cause fixtures run through `VerifyRunner` |
 | `RunnerHistoryRootTests` | 1 | named | low | Gates legal fixtures with `SemanticAnalyzer.Analyze` before the runner; the error fixture checks the analysis exit without discharge, and query controls recheck actual SMT queries |
 | `PrivateRejectionEvidenceTests` | 1 | named | low | Scaling fixtures assert clean semantic analysis before the obligation and documentation owners run; the subject-evidence matrix tests their recorded-call predicate directly |
 | `DocEvidenceIdentityTests` | 4 | named | low | Direct projections require clean analysis; claim references use real verification results, and unsupported syntax has explicit rejection assertions |
@@ -90,6 +91,8 @@ remediation guidance below is where it is named.
 | `RejectionProducibilityTests` | 4 | none | high | Rejection contracts are easy to declare in analysis-refused shapes; the effective sets come from the generator's own helper, so the exposure is the gate, not a different AST |
 | `RejectionWitnessIndexTests` | 6 | none | high | Same exposure as the row above, over the witness index |
 | `RejectionCompletenessOwnerTests` | 1 | named | low | Every fixture analyses clean through one helper before completeness runs over imported, qualified and own-name whole errors, so each obligation is one a build reaches |
+| `RejectionValueCompletenessTests` | 1 | named | low | Analysis admits each private function before the VC checks potential value kinds; `RejectionValueEvidenceTests` executes the public and private caller controls |
+| `RejectionEvidenceOrderTests` | 1 | named | low | Analysis admits each crossed explicit/value fixture before the VC checks SAT, UNSAT and unresolved evidence; `RejectionRound2Tests` executes the saved private caller regression |
 | `LandingGateTextTests` | 1 | named | low | Parses and analyzes the real landing policy corpus before checking diagnostic text |
 | `RationalEvidenceConsumerGridTests` | 3 | named | low | Real Rational consumer questions use analyzed source and admitted witness evidence |
 | `RationalMutationTests` | 2 | named | low | Mutants are generated, retyped and executed through the production pipeline |

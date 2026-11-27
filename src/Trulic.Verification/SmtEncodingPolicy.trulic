@@ -322,6 +322,8 @@ union RefusalCause {
   /// member table answers IS the member, and no imported function can be
   /// spelled to look like one.
   UnencodedCall
+  /// The solver cannot establish which rejection values a function can produce.
+  UnresolvedRejectionProducibility
   /// A member only a `String` carries. Closing it means the string theory, so
   /// the encoder can state length, prefix and slice rather than an opaque sort.
   UnencodedStringMember
@@ -372,6 +374,7 @@ pure RefusalOwnershipOf(cause: RefusalCause): RefusalOwnership
     (RefusalCause.UnencodedExpressionForm) == RefusalOwnership.EncoderOwned
     (RefusalCause.UnencodedCall) == RefusalOwnership.EncoderOwned
     (RefusalCause.OpaqueEquality) == RefusalOwnership.EncoderOwned
+    (RefusalCause.UnresolvedRejectionProducibility) == RefusalOwnership.EncoderOwned
   }
   verify "A missing collection or string encoding is the encoder's" {
     (RefusalCause.UnencodedStringMember) == RefusalOwnership.EncoderOwned
@@ -394,6 +397,7 @@ pure RefusalOwnershipOf(cause: RefusalCause): RefusalOwnership
     UnencodedExpressionForm => RefusalOwnership.EncoderOwned
     OpaqueEquality => RefusalOwnership.EncoderOwned
     UnencodedCall => RefusalOwnership.EncoderOwned
+    UnresolvedRejectionProducibility => RefusalOwnership.EncoderOwned
     UnencodedStringMember => RefusalOwnership.EncoderOwned
     UnencodedListMember => RefusalOwnership.EncoderOwned
     UnencodedMapMember => RefusalOwnership.EncoderOwned

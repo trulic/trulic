@@ -1,0 +1,4 @@
+module P.Lib
+pure Mk(n: Integer): Integer
+  verify "mk" { (7) == 7 }
+{ return n; }
