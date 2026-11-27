@@ -774,8 +774,11 @@ internal static class ExpressionTypes
         var elements = new List<BoundType>(list.Elements.Count);
         foreach (var item in list.Elements)
         {
-            var type = (joinTypes is not null && joinTypes.TryGetValue(item, out var joined) ? joined : null)
-                ?? Read(item, scope, types, boundTypes, analysis, binders);
+            // A result the join gives no type (an open one beside results
+            // that disagree) has none here either.
+            var type = joinTypes is not null && joinTypes.TryGetValue(item, out var joined)
+                ? joined
+                : Read(item, scope, types, boundTypes, analysis, binders);
             if (type is null)
                 return new ListComposition(
                     ListCompositionKind.Unknown, null, elements);

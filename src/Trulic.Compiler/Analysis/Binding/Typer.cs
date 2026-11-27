@@ -4198,7 +4198,13 @@ internal sealed partial class Typer
                     foreach (var item in list.Elements.Where(item => element is not null || !HoleShaped(item)))
                         Value(item, env, element);
                     if (element is not null) return;
-                    var known = Results(list.Elements.Where(item => !HoleShaped(item)), list);
+                    // Beside constructions refused for a sibling pair whose
+                    // join the control refuses, the others land at no type,
+                    // not at one read from the refused syntax (§3.3.1).
+                    var typed = list.Elements.Where(item => !HoleShaped(item)).ToList();
+                    var known = JoinTypeOf(list.Elements) is { } judged && Results(typed, list, judged) is null
+                        ? null
+                        : Results(typed, list);
                     foreach (var item in list.Elements.Where(HoleShaped))
                         Value(item, env, known);
                     return;

@@ -53,6 +53,14 @@ public class UnreadMergeTests
     [InlineData("let q = [[" + Ok + "], [], [Quad {{ A: o, B: {0}, C: f, D: f }}]]; return 1;")]
     [InlineData("let q = [Some(Quad {{ A: o, B: {0}, C: f, D: f }}), None, Some(" + Ok + ")]; return 1;")]
     [InlineData("let q = if (b) {{ [Quad {{ A: o, B: {0}, C: f, D: f }}] }} else {{ if (o == o) {{ [] }} else {{ [" + Ok + "] }} }}; return 1;")]
+    // 1 and 3A: beside results that are all refused and disagree, an open result takes no type.
+    [InlineData("let q = [[Quad {{ A: o, B: {0}, C: r, D: r }}], [Quad {{ A: o, B: {0}, C: f, D: f }}], []]; return 1;")]
+    [InlineData("let q = [Some(Quad {{ A: o, B: {0}, C: r, D: r }}), Some(Quad {{ A: o, B: {0}, C: f, D: f }}), None]; return 1;")]
+    [InlineData("let q = [[], [Quad {{ A: o, B: {0}, C: r, D: r }}], [Quad {{ A: o, B: {0}, C: f, D: f }}]]; return 1;")]
+    [InlineData("let q = [[Quad {{ A: o, B: {0}, C: r, D: r }}], [], [Quad {{ A: o, B: {0}, C: f, D: f }}]]; return 1;")]
+    [InlineData("let q = [[[Quad {{ A: o, B: {0}, C: r, D: r }}]], [[Quad {{ A: o, B: {0}, C: f, D: f }}]], [[]]]; return 1;")]
+    [InlineData("let q = if (b) {{ [Quad {{ A: o, B: {0}, C: r, D: r }}] }} else {{ if (o == o) {{ [Quad {{ A: o, B: {0}, C: f, D: f }}] }} else {{ [] }} }}; return 1;")]
+    [InlineData("let q = match n {{ 1 => [Quad {{ A: o, B: {0}, C: r, D: r }}], 2 => [Quad {{ A: o, B: {0}, C: f, D: f }}], _ => [] }}; return 1;")]
     // 8: with criterion 5's control.
     [InlineData("let q = if (b) {{ " + Int + " }} else {{ Quad {{ A: o, B: {0}, C: \"x\", D: f }} }}; return 1;")]
     [InlineData("let q = [" + Int + ", Quad {{ A: o, B: {0}, C: \"x\", D: f }}]; return 1;")]

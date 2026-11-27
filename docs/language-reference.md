@@ -2622,11 +2622,13 @@ Where no slot types a list, `if`, `match`, `table` or open map literal, a
 construction refused for a sibling pair that is one of its results, or sits in
 a list or `Some` that is one, still takes part in the join at the instance its
 own fields agree on. Its parameter with the sibling pair matches any type
-there, at any depth of list or `Some`, and no result gives another a slot; a
-`[]` or `None` result lands at the other results' type only where they all
-agree on one. So the merge reports the join refusal that it reports with the
-later sibling replaced by the earlier one, beside the TRULIC2093. A read of the
-`let` gives the merge its type, so a read merge has no join. A join refusal of
+there, at any depth of list or `Some`, and no result gives another a slot. A
+`[]` or `None` result, or one whose type is still open (`[[]]`), takes no type
+from refused syntax: it lands at the other results' type only where they all
+agree on one, and has none where they do not, as in the control. So the merge
+reports the join refusal that it reports with the later sibling replaced by the
+earlier one, beside the TRULIC2093. A read of the `let` gives the merge its
+type, so a read merge has no join. A join refusal of
 such a merge (TRULIC2121, TRULIC2157, or a branch refusal "The branches of this
 …" coded TRULIC2146, TRULIC2147 or TRULIC2115) does not cause a refusal of a
 value whose type and slot are both known, and is not caused by one, anywhere in

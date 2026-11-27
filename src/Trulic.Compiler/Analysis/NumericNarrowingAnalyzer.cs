@@ -1879,12 +1879,17 @@ public static class NumericNarrowingAnalyzer
         if (ctx.Analysis is not { } analysis)
             return false;
         var typed = new List<BoundType>();
+        // A result that holds a construction refused for a sibling pair is
+        // read as it joins (§3.3.1, #1473).
+        var joined = Binding.Typer.JoinTypes(ResultFlow.Leaves(initializer), analysis.Typed.TypeOf, analysis.Typed, analysis);
         foreach (var leaf in ResultFlow.Leaves(initializer))
         {
             if (Unwrap(leaf) is ListExpr { Elements.Count: 0 })
                 continue;
-            if (Binding.ExpressionTypes.Read(
-                    Unwrap(leaf), ctx.ScopeAt(leaf), ctx.TypesAt(leaf), ctx.BoundTypesAt(leaf), analysis, ctx.BindersAt(leaf)) is not { } type)
+            if ((joined is not null && joined.TryGetValue(Unwrap(leaf), out var join)
+                    ? join
+                    : Binding.ExpressionTypes.Read(
+                        Unwrap(leaf), ctx.ScopeAt(leaf), ctx.TypesAt(leaf), ctx.BoundTypesAt(leaf), analysis, ctx.BindersAt(leaf))) is not { } type)
             {
                 return false;
             }

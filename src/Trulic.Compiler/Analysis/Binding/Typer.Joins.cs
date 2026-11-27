@@ -307,32 +307,61 @@ internal sealed partial class Typer
     /// that agrees with that instance everywhere else, and else its first
     /// evidence. Inside a list or a <c>Some</c> result, the other results'
     /// element or payload types count as such results too
-    /// (<paramref name="outer"/>), so the parameter matches any type at every
-    /// depth. Every other result is its own type. A <c>[]</c> or <c>None</c>
-    /// lands at the others' type only where all of them that have one agree.
+    /// (passed down as peers), so the parameter matches any type at every
+    /// depth. Every other result is its own type, except an open one: a
+    /// <c>[]</c>, a <c>None</c>, or a result whose type is still open
+    /// (<c>List&lt;Quad&gt;</c>, read from refused syntax). It takes the
+    /// others' type where all of them that have one agree, and else none.
     /// Null where no result holds such a construction.
     /// </summary>
+    /// <remarks>An open result that takes no type is in the answer as null;
+    /// any other result with no type is left out, so its own reading
+    /// stands.</remarks>
     internal static Dictionary<AstNode, BoundType?>? JoinTypes(
+        IEnumerable<AstNode> results, Func<AstNode, BoundType?> typeOf, TypedModule typed, ModuleAnalysis analysis)
+    {
+        if (JoinTypes(results, typeOf, typed, analysis, null, out var open) is not { } types) return null;
+        foreach (var part in types.Keys.Where(part => types[part] is null && !open.Contains(part)).ToList())
+            types.Remove(part);
+        return types;
+    }
+
+    private static Dictionary<AstNode, BoundType?>? JoinTypes(
         IEnumerable<AstNode> results, Func<AstNode, BoundType?> typeOf, TypedModule typed, ModuleAnalysis analysis,
-        IReadOnlyList<BoundType>? outer = null)
+        IReadOnlyList<BoundType>? outer, out HashSet<AstNode> open)
     {
         var parts = results.Select(Unwrap).ToList();
+        var openParts = new HashSet<AstNode>(ByReference.Instance);
+        open = openParts;
         if (!parts.Any(part => HoldsARefusal(part, typeOf, typed))) return null;
         var types = new Dictionary<AstNode, BoundType?>(ByReference.Instance);
         foreach (var part in parts.Where(part => !HoldsARefusal(part, typeOf, typed)))
+        {
             types[part] = typeOf(part);
+            if (types[part] is { } own ? OpenWithin(own, analysis) : Empty(part))
+                openParts.Add(part);
+        }
         foreach (var part in parts.Where(part => HoldsARefusal(part, typeOf, typed)))
             types[part] = JoinTypeOf(part,
-                [.. parts.Where(types.ContainsKey).Select(peer => types[peer]).OfType<BoundType>(), .. outer ?? []],
+                [.. parts.Where(peer => types.ContainsKey(peer) && !openParts.Contains(peer)).Select(peer => types[peer]).OfType<BoundType>(), .. outer ?? []],
                 typeOf, typed, analysis);
-        // `[]` and `None` land at the others' type, not at one read from a
+        // An open result lands at the others' type, not at one read from a
         // refused construction's syntax, where the others agree on one.
-        var others = parts.Where(part => !Empty(part) && types[part] is not null).Select(part => types[part]!).ToList();
-        if (others is [var first, ..] && others.All(other => ModuleAnalysis.SameType(other, first)))
-            foreach (var part in parts.Where(Empty))
-                types[part] = first;
+        var others = parts.Where(part => !openParts.Contains(part) && types[part] is not null).Select(part => types[part]!).ToList();
+        var landing = others is [var first, ..] && others.All(other => ModuleAnalysis.SameType(other, first)) ? first : null;
+        foreach (var part in openParts)
+            types[part] = landing;
         return types;
     }
+
+    /// <summary>Whether <paramref name="type"/> holds a generic declaration
+    /// with no type arguments (<c>Quad</c> in <c>List&lt;Quad&gt;</c>).</summary>
+    internal static bool OpenWithin(BoundType type, ModuleAnalysis analysis) =>
+        type.TypeArguments.Count == 0
+            ? analysis.GenericUnionOf(type) is not null
+              || analysis.ResolveBaseType(type)?.Base is { TypeArguments.Count: 0 } resolved
+                 && analysis.DeclarationOf(resolved) is { Arity: > 0, Declaration: Ast.ShapeDecl or Ast.EntityDecl }
+            : type.TypeArguments.Any(argument => OpenWithin(argument, analysis));
 
     private static bool Empty(AstNode part) => part is ListExpr { Elements.Count: 0 } || IsNone(part);
 
@@ -363,7 +392,7 @@ internal sealed partial class Typer
                 ? analysis.BuiltInType("Option", [payload], payload.Type.Location)
                 : null;
         if (node is not ListExpr list
-            || JoinTypes(list.Elements, typeOf, typed, analysis, Inner(peers, "List")) is not { } items
+            || JoinTypes(list.Elements, typeOf, typed, analysis, Inner(peers, "List"), out _) is not { } items
             || items.Values.FirstOrDefault() is not { } item
             || !items.Values.All(other => other is not null && ModuleAnalysis.SameType(other, item)))
             return null;
