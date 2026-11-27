@@ -1,0 +1,10 @@
+module V.R3f
+error E { Bad, Worse }
+pure G(n: Integer): Integer
+  verify "g" { (1) == 1 }
+{ return n; }
+private pure F(n: Integer): Integer
+  rejects E.Bad | E.Worse
+  check n != 7 rejects E.Bad
+  check n != 8 rejects E.Worse
+{ return n; }

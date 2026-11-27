@@ -64,7 +64,18 @@ public static class FunctionEmitter
             sb.AppendLine();
             sb.AppendLine($"    {access} static {returnType} {bodyName}({bodyParamStr})");
             sb.AppendLine("    {");
-            EmitExternWrapperBody(sb, decl, implName, "        ", context, moduleName);
+            ExpressionEmitter.SetRejectsSourceName(ExternContracts.GetEffectiveRejects(decl)?.Name);
+            ExpressionEmitter.SetCallerChannels(ChannelsOf(decl), isUnion: false);
+            ExpressionEmitter.SetOwnEmits(inferredEmits);
+            ExpressionEmitter.SetIntentsBagInScope(true);
+            try { EmitExternWrapperBody(sb, decl, implName, "        ", context, moduleName, rejectingFunctions); }
+            finally
+            {
+                ExpressionEmitter.SetRejectsSourceName(null);
+                ExpressionEmitter.SetCallerChannels(null, isUnion: false);
+                ExpressionEmitter.SetOwnEmits(null);
+                ExpressionEmitter.SetIntentsBagInScope(false);
+            }
             sb.AppendLine("    }");
             return sb.ToString();
         }
@@ -316,7 +327,8 @@ public static class FunctionEmitter
         string implName,
         string indent,
         EmitContext? context,
-        string? moduleName)
+        string? moduleName,
+        IReadOnlyDictionary<string, string>? rejectingFunctions)
     {
         var args = string.Join(", ", decl.Params.Select(p => CommonEmitter.EscapeCSharpIdentifier(p.Name)));
         var externName = CommonEmitter.EscapeStringLiteral(
@@ -340,10 +352,12 @@ public static class FunctionEmitter
             foreach (var check in decl.Checks)
             {
                 var condition = ExpressionEmitter.EmitCheckCondition(check.Condition);
-                var rejectExpr = ExpressionEmitter.EmitResultError(check.RejectsExpr, successType, resolvedErrorType);
                 sb.AppendLine($"{indent}if (!({condition}))");
                 sb.AppendLine($"{indent}{{");
-                sb.AppendLine($"{indent}    return {rejectExpr};");
+                sb.AppendLine($"{indent}    {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.IDomainIntent}> __intents = new {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.IDomainIntent}>();");
+                var counter = 0;
+                sb.Append(ExpressionEmitter.EmitStatement(new RejectStatement(check.RejectsExpr, check.Location),
+                    indent + "    ", successType, resolvedErrorType, rejectingFunctions, ref counter, mapSource: false));
                 sb.AppendLine($"{indent}}}");
             }
             sb.AppendLine($"{indent}try");
@@ -644,6 +658,7 @@ public static class FunctionEmitter
         // the body does (#751), so the guards get the body's catch too.
         ExpressionEmitter.SetStatementLineRecording(false);
         var guards = new StringBuilder();
+        var guardCounter = 0;
         for (var clause = 0; clause < decl.Checks.Count; clause++)
         {
             var check = decl.Checks[clause];
@@ -659,8 +674,13 @@ public static class FunctionEmitter
             }
             else
             {
-                var rejectExpr = ExpressionEmitter.EmitResultError(check.RejectsExpr, guardReturnType, resultErrorType);
-                guards.AppendLine($"{indent}    return {Leave(rejectExpr)};");
+                ExpressionEmitter.SetReturnExit(exitOpen);
+                try
+                {
+                    guards.Append(ExpressionEmitter.EmitStatement(new RejectStatement(check.RejectsExpr, check.Location),
+                        indent + "    ", guardReturnType, resultErrorType, rejectingFunctions, ref guardCounter, mapSource: false));
+                }
+                finally { ExpressionEmitter.SetReturnExit(null); }
             }
             guards.AppendLine($"{indent}}}");
         }
@@ -684,7 +704,7 @@ public static class FunctionEmitter
             sb.AppendLine($"{indent}{{");
             // The body's returns leave `__Inner`, not the function.
             sb.Append(LandingCatch(
-                ExpressionEmitter.EmitBlock(decl.Body!, indent + "    ", resultReturnType, resultErrorType, rejectingFunctions),
+                ExpressionEmitter.EmitBlock(decl.Body!, indent + "    ", resultReturnType, resultErrorType, rejectingFunctions, firstTemp: guardCounter),
                 indent + "    ", resultReturnType, leaves: false));
             sb.AppendLine($"{indent}}}");
             sb.AppendLine();
@@ -713,7 +733,7 @@ public static class FunctionEmitter
             string body;
             try
             {
-                body = ExpressionEmitter.EmitBlock(decl.Body!, indent, resultReturnType, resultErrorType, rejectingFunctions);
+                body = ExpressionEmitter.EmitBlock(decl.Body!, indent, resultReturnType, resultErrorType, rejectingFunctions, firstTemp: guardCounter);
             }
             finally
             {

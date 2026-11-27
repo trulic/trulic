@@ -1310,7 +1310,8 @@ internal sealed class TrulicRefactorCommandHandler : ExecuteCommandHandlerBase
             return;
 
         var options = _workspace.ProjectConfig?.Formatting ?? Trulic.Compiler.Formatting.FormattingOptions.Default;
-        var plan = Trulic.Compiler.Analysis.IfRejectRewriter.PlanEdits(source, options, onlyGuardLine: guardLine);
+        var plan = Trulic.Compiler.Analysis.IfRejectRewriter.PlanEdits(source, options, onlyGuardLine: guardLine,
+            scopeModules: TrulicLanguageServer.CollectWorkspaceModules(_workspace).Select(m => m.Module).ToList());
 
         if (plan.Edits is null)
         {
@@ -1664,7 +1665,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
 
         // Convert to precondition check: the range starts on an auto-applicable
         // `if`-reject guard (#209). One quick-fix per matching guard line.
-        var convertibleGuard = Trulic.Compiler.Analysis.IfRejectPreconditionAnalyzer.Collect(module)
+        var convertibleGuard = Trulic.Compiler.Analysis.IfRejectPreconditionAnalyzer.Collect(module, TrulicLanguageServer.CollectWorkspaceModules(_workspace).Select(m => m.Module).ToList())
             .FirstOrDefault(f => f.Rewrite is not null && f.Rewrite.Guard.Location.Line == startLine);
         if (convertibleGuard is not null)
         {

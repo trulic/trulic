@@ -252,7 +252,7 @@ internal static class TransitionRejections
             _ => false,
         };
 
-    private static bool IsValue(Binding.Symbol? symbol, string name) => symbol switch
+    internal static bool IsValue(Binding.Symbol? symbol, string name) => symbol switch
     {
         Binding.Symbol.Field => true,
         Binding.Symbol.Parameter or Binding.Symbol.Let or Binding.Symbol.LambdaParam

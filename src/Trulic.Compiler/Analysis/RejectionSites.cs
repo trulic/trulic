@@ -44,6 +44,24 @@ internal readonly record struct UnhandledSites(
 /// </summary>
 internal static class RejectionSites
 {
+    public static IEnumerable<AstNode> HeadsOf(FunctionDecl function) =>
+        function.Checks.Select(c => c.RejectsExpr)
+            .Concat(function.Body is null ? [] : FindRejectStatements(function.Body).Select(r => r.Error));
+
+    public static IEnumerable<AstNode> CallRootsOf(FunctionDecl function) =>
+        function.Checks.Select(c => c.RejectsExpr)
+            .Concat(function.Body is null ? [] : new AstNode[] { function.Body });
+
+    /// <summary>Calls in rejection heads propagate on their failed-check
+    /// path, just as calls in the body do.</summary>
+    public static UnhandledSites UnhandledInFunction(
+        FunctionDecl function, IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions)
+    {
+        var roots = CallRootsOf(function);
+        var sites = roots.Select(root => Unhandled(root, conversions)).ToList();
+        return new UnhandledSites(sites.SelectMany(s => s.Calls).ToList(), sites.SelectMany(s => s.Conversions).ToList());
+    }
+
     /// <summary>Every <c>reject</c> statement under a node, via the shared
     /// <see cref="AstWalk.Children"/> surface so a reject nested in any
     /// expression or statement form is reached.</summary>
