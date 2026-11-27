@@ -2842,14 +2842,14 @@ public static partial class ExpressionEmitter
     /// <see cref="CarriesTheCallersChannel"/>).</param>
     public static string EmitBlock(Block block, string indent = "        ",
         string? resultReturnType = null, string? resultErrorType = null,
-        IReadOnlyDictionary<string, string>? rejectingFunctions = null)
+        IReadOnlyDictionary<string, string>? rejectingFunctions = null, int firstTemp = 0)
     {
         // One temp counter per BODY, not per block: a nested block's temps
         // share the enclosing C# scope, so a counter restarted per block
         // names an outer temp again (CS0136).
         if (_blockDepth == 0)
         {
-            _tempCounter = 0;
+            _tempCounter = firstTemp;
         }
         _blockDepth++;
         try
@@ -2918,15 +2918,18 @@ public static partial class ExpressionEmitter
     /// <summary>Emits a single statement.</summary>
     public static string EmitStatement(AstNode node, string indent,
         string? resultReturnType, string? resultErrorType,
-        IReadOnlyDictionary<string, string>? rejectingFunctions, ref int tempCounter)
+        IReadOnlyDictionary<string, string>? rejectingFunctions, ref int tempCounter, bool mapSource = true)
     {
         var sb = new StringBuilder();
         // #344: map this statement back to its .trulic line. Injected
         // instrumentation (RecordBranch, below) re-asserts #line default, and
         // the next statement re-asserts its own #line, so synthetic code never
         // inherits a user location.
-        sb.Append(StatementLineStore(node.Location, indent));
-        sb.Append(LineDirective(node.Location, indent));
+        if (mapSource)
+        {
+            sb.Append(StatementLineStore(node.Location, indent));
+            sb.Append(LineDirective(node.Location, indent));
+        }
         // The hoist reads the statement's straight-line expression positions;
         // the blocks an `if` or a statement-shaped `match` carries hoist inside
         // themselves. The top-level value the statement rule propagates on its
@@ -3318,7 +3321,8 @@ public static partial class ExpressionEmitter
 
     internal static string EmitResultError(AstNode errorExpr, string? resultReturnType, string? resultErrorType)
     {
-        var error = AliasRejectionValue(errorExpr) ?? Emit(errorExpr);
+        var error = AliasRejectionValue(errorExpr) ?? EmitResolvedReceiver(errorExpr);
+        error = PropagatedError(error, resultErrorType);
         if (resultReturnType is not null && resultErrorType is not null)
             return $"{EmittedTypeNames.Result}.Error<{resultReturnType}, {resultErrorType}>({error})";
         // Without a Result context, as where codegen runs without analysis, the rejection is thrown.

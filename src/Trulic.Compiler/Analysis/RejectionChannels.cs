@@ -610,13 +610,43 @@ internal static class RejectionHeads
     /// </summary>
     public static ClauseFreeRejectReading ReadClauseFreeReject(AstNode head, ModuleAnalysis analysis)
     {
-        if (TransitionRejections.ReadsAValue(head, analysis.Typed)
-            || head is CallExpr { Target: IdentifierExpr or QualifiedIdentifierExpr } call
-               && analysis.Typed.SymbolOf(call.Target) is Binding.Symbol.Declaration
+        if (ReadsValue(head, analysis)
             || UnclosedHead(head, analysis.BareFunctionNames) is not { } form)
             return ClauseFreeRejectReading.Value;
         return new ClauseFreeRejectReading(form, JudgeUnclosed(form, analysis.RejectionScope));
     }
+
+    internal static bool RefusesForeignOwnedRow(RejectionTarget target, bool isFunction) =>
+        ObligationPolicy.ObligationPolicyFunctions.RefuseForeignOwnedRow(
+            isFunction, target.Kind == RejectionTargetKind.ForeignOwner, target.Domain?.IsAliasRejection == true);
+
+    internal static bool ReadsValue(AstNode head, ModuleAnalysis analysis) =>
+        TransitionRejections.ReadsAValue(head, analysis.Typed)
+        || head is CallExpr call && analysis.Typed.SymbolOf(call.Target) is Binding.Symbol.Declaration;
+
+    internal static bool RefusesParameterCheckHead(AstNode head, FunctionDecl function) =>
+        head is IdentifierExpr identifier && function.Params.Any(parameter => parameter.Name == identifier.Name);
+
+    internal static RejectionKind? BareCallClash(AstNode head, FunctionDecl function, ModuleAnalysis analysis)
+    {
+        if (head is not CallExpr { Target: IdentifierExpr { Name: var name } }
+            || !analysis.BareFunctionNames.Contains(name))
+            return null;
+        var judged = Judge(new RejectionForm(name, null, null, null),
+            RejectionChannels.Of(function, analysis.RejectionDomains), analysis.RejectionScope);
+        return judged.Kind ?? (judged.Candidates.Count > 0 ? judged.Candidates[0] : null);
+    }
+
+    internal static BoundType? ValueType(AstNode head, ModuleAnalysis analysis) =>
+        ReadsValue(head, analysis)
+        && (head is not CallExpr call || analysis.Typed.SymbolOf(call.Target) is not null)
+            ? analysis.Typed.TypeOf(head) : null;
+
+    /// <summary>The kinds a rejected value can hold, from its bound error
+    /// type. This is potential production, not a witness for any member.</summary>
+    internal static IReadOnlyList<RejectionKind> ValueKinds(AstNode head, ModuleAnalysis analysis) =>
+        ValueType(head, analysis) is { } type && TransitionRejections.ValueError(type, analysis) is { } error
+            ? error.EffectiveVariants.Select(member => new RejectionKind(error, member)).ToList() : [];
 
     /// <summary>The form of one head that no clause closes, or null when it is
     /// a bare function call or not a rejection form.</summary>

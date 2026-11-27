@@ -2,9 +2,9 @@
   "version": "0.42",
   "numericModel": "exact-rational-v1",
   "evidence": {
-    "cc": 835,
+    "cc": 839,
     "coverage": {
-      "byExample": 830,
+      "byExample": 831,
       "byProofOnly": 1,
       "sampledOnly": 0,
       "unverifiedOnly": 0,
@@ -12,12 +12,12 @@
       "none": 2
     },
     "mutation": {
-      "variants": 985,
-      "byRow": 898,
+      "variants": 994,
+      "byRow": 903,
       "byDefect": 7,
       "byAnalysis": 52,
       "byProof": 0,
-      "equivalentZ3": 17,
+      "equivalentZ3": 21,
       "equivalentSampled": 11,
       "survivors": 0,
       "noIndependentOracle": 0,
@@ -9526,7 +9526,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed",
-          "line": 34,
+          "line": 35,
           "column": 10,
           "kind": "If",
           "ordinal": 1
@@ -9559,7 +9559,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed",
-          "line": 34,
+          "line": 35,
           "column": 10,
           "kind": "If",
           "ordinal": 0
@@ -9587,7 +9587,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows",
-          "line": 48,
+          "line": 49,
           "column": 3,
           "kind": "If",
           "ordinal": 1
@@ -9605,7 +9605,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows",
-          "line": 48,
+          "line": 49,
           "column": 3,
           "kind": "If",
           "ordinal": 0
@@ -9638,7 +9638,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun",
-          "line": 63,
+          "line": 64,
           "column": 3,
           "kind": "If",
           "ordinal": 1
@@ -9661,7 +9661,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun",
-          "line": 63,
+          "line": 64,
           "column": 3,
           "kind": "If",
           "ordinal": 0
@@ -17503,7 +17503,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 390,
+          "line": 393,
           "column": 10,
           "kind": "Match",
           "ordinal": 0
@@ -17521,7 +17521,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 390,
+          "line": 393,
           "column": 10,
           "kind": "Match",
           "ordinal": 1
@@ -17539,7 +17539,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 390,
+          "line": 393,
           "column": 10,
           "kind": "Match",
           "ordinal": 2
@@ -17557,7 +17557,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 390,
+          "line": 393,
           "column": 10,
           "kind": "Match",
           "ordinal": 3
@@ -17575,7 +17575,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 390,
+          "line": 393,
           "column": 10,
           "kind": "Match",
           "ordinal": 4
@@ -17593,7 +17593,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 390,
+          "line": 393,
           "column": 10,
           "kind": "Match",
           "ordinal": 5
@@ -17611,10 +17611,28 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 390,
+          "line": 393,
           "column": 10,
           "kind": "Match",
           "ordinal": 6
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
+            "entry": "RefusalOwnershipOf_A_missing_expression_case_is_the_encoders_Case5",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
+          "line": 393,
+          "column": 10,
+          "kind": "Match",
+          "ordinal": 7
         },
         "evidence": "ByExample",
         "requiresEvidence": true,
@@ -17629,10 +17647,10 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 390,
+          "line": 393,
           "column": 10,
           "kind": "Match",
-          "ordinal": 7
+          "ordinal": 8
         },
         "evidence": "ByExample",
         "requiresEvidence": true,
@@ -17647,10 +17665,10 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 390,
+          "line": 393,
           "column": 10,
           "kind": "Match",
-          "ordinal": 8
+          "ordinal": 9
         },
         "evidence": "ByExample",
         "requiresEvidence": true,
@@ -17665,10 +17683,10 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 390,
+          "line": 393,
           "column": 10,
           "kind": "Match",
-          "ordinal": 9
+          "ordinal": 10
         },
         "evidence": "ByExample",
         "requiresEvidence": true,
@@ -17683,10 +17701,10 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 390,
+          "line": 393,
           "column": 10,
           "kind": "Match",
-          "ordinal": 10
+          "ordinal": 11
         },
         "evidence": "ByExample",
         "requiresEvidence": true,
@@ -17701,10 +17719,10 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 390,
+          "line": 393,
           "column": 10,
           "kind": "Match",
-          "ordinal": 11
+          "ordinal": 12
         },
         "evidence": "ByExample",
         "requiresEvidence": true,
@@ -17719,10 +17737,10 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 390,
+          "line": 393,
           "column": 10,
           "kind": "Match",
-          "ordinal": 12
+          "ordinal": 13
         },
         "evidence": "ByExample",
         "requiresEvidence": true,
@@ -33047,6 +33065,142 @@
         "inDenominator": true
       },
       {
+        "subject": "Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue",
+        "owners": [
+          "Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue"
+        ],
+        "op": "ParameterTransposition",
+        "edit": "(isError: Boolean, carriesEveryMember: Boolean) -> (carriesEveryMember: Boolean, isError: Boolean)",
+        "occurrence": 1,
+        "verdict": "EquivalentProved",
+        "equivalence": "Proved",
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": {
+          "seed": 1285,
+          "requested": 1000,
+          "attempted": 1000,
+          "compared": 1000,
+          "excluded": 0,
+          "lost": 0,
+          "requiredBoundaryCases": 7,
+          "boundariesComplete": true,
+          "boundaryInputs": [
+            "isError = False, carriesEveryMember = False",
+            "isError = False, carriesEveryMember = False",
+            "isError = False, carriesEveryMember = False",
+            "isError = True, carriesEveryMember = False",
+            "isError = False, carriesEveryMember = False",
+            "isError = False, carriesEveryMember = False",
+            "isError = False, carriesEveryMember = True"
+          ],
+          "inputDigest": "c0031981b849236b07e6aba2654ff1a4b5eeed792186bc4db91c29da920d606d",
+          "parameterDomains": [
+            "isError: Boolean",
+            "carriesEveryMember: Boolean"
+          ],
+          "limitation": null,
+          "proverDiagnosticCode": null,
+          "proverCause": null
+        },
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 4,
+        "siteReached": true,
+        "inDenominator": false
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue",
+        "owners": [
+          "Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue"
+        ],
+        "op": "BooleanConnectiveSwap",
+        "edit": "&& -> ||",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 4,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue",
+        "owners": [
+          "Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue"
+        ],
+        "op": "ParameterTransposition",
+        "edit": "(isMemberAccess: Boolean, isBoundValuePath: Boolean) -> (isBoundValuePath: Boolean, isMemberAccess: Boolean)",
+        "occurrence": 1,
+        "verdict": "EquivalentProved",
+        "equivalence": "Proved",
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": {
+          "seed": 1285,
+          "requested": 1000,
+          "attempted": 1000,
+          "compared": 1000,
+          "excluded": 0,
+          "lost": 0,
+          "requiredBoundaryCases": 7,
+          "boundariesComplete": true,
+          "boundaryInputs": [
+            "isMemberAccess = False, isBoundValuePath = False",
+            "isMemberAccess = False, isBoundValuePath = False",
+            "isMemberAccess = False, isBoundValuePath = False",
+            "isMemberAccess = True, isBoundValuePath = False",
+            "isMemberAccess = False, isBoundValuePath = False",
+            "isMemberAccess = False, isBoundValuePath = False",
+            "isMemberAccess = False, isBoundValuePath = True"
+          ],
+          "inputDigest": "2d23f70da43402c96fd1baeda8f0ca10cb1fd70ea571e31b3bb6b26a820a9de7",
+          "parameterDomains": [
+            "isMemberAccess: Boolean",
+            "isBoundValuePath: Boolean"
+          ],
+          "limitation": null,
+          "proverDiagnosticCode": null,
+          "proverCause": null
+        },
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 4,
+        "siteReached": true,
+        "inDenominator": false
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue",
+        "owners": [
+          "Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue"
+        ],
+        "op": "BooleanConnectiveSwap",
+        "edit": "|| -> &&",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 4,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
         "subject": "Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows",
         "owners": [
           "Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows"
@@ -33211,6 +33365,150 @@
         "oracleRows": 7,
         "disqualifiedRows": 0,
         "executedRows": 7,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow",
+        "owners": [
+          "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow"
+        ],
+        "op": "ParameterTransposition",
+        "edit": "(isFunction: Boolean, isForeign: Boolean) -> (isForeign: Boolean, isFunction: Boolean)",
+        "occurrence": 1,
+        "verdict": "EquivalentProved",
+        "equivalence": "Proved",
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": {
+          "seed": 1285,
+          "requested": 1000,
+          "attempted": 1000,
+          "compared": 1000,
+          "excluded": 0,
+          "lost": 0,
+          "requiredBoundaryCases": 10,
+          "boundariesComplete": true,
+          "boundaryInputs": [
+            "isFunction = False, isForeign = False, isOwned = False",
+            "isFunction = False, isForeign = False, isOwned = False",
+            "isFunction = False, isForeign = False, isOwned = False",
+            "isFunction = True, isForeign = False, isOwned = False",
+            "isFunction = False, isForeign = False, isOwned = False",
+            "isFunction = False, isForeign = False, isOwned = False",
+            "isFunction = False, isForeign = True, isOwned = False",
+            "isFunction = False, isForeign = False, isOwned = False",
+            "isFunction = False, isForeign = False, isOwned = False",
+            "isFunction = False, isForeign = False, isOwned = True"
+          ],
+          "inputDigest": "65b34324f0d3980d4c3621679f1a56d4387b3273d278d02518aab16bade503e1",
+          "parameterDomains": [
+            "isFunction: Boolean",
+            "isForeign: Boolean",
+            "isOwned: Boolean"
+          ],
+          "limitation": null,
+          "proverDiagnosticCode": null,
+          "proverCause": null
+        },
+        "oracleRows": 8,
+        "disqualifiedRows": 0,
+        "executedRows": 8,
+        "siteReached": true,
+        "inDenominator": false
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow",
+        "owners": [
+          "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow"
+        ],
+        "op": "ParameterTransposition",
+        "edit": "(isForeign: Boolean, isOwned: Boolean) -> (isOwned: Boolean, isForeign: Boolean)",
+        "occurrence": 1,
+        "verdict": "EquivalentProved",
+        "equivalence": "Proved",
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": {
+          "seed": 1285,
+          "requested": 1000,
+          "attempted": 1000,
+          "compared": 1000,
+          "excluded": 0,
+          "lost": 0,
+          "requiredBoundaryCases": 10,
+          "boundariesComplete": true,
+          "boundaryInputs": [
+            "isFunction = False, isForeign = False, isOwned = False",
+            "isFunction = False, isForeign = False, isOwned = False",
+            "isFunction = False, isForeign = False, isOwned = False",
+            "isFunction = True, isForeign = False, isOwned = False",
+            "isFunction = False, isForeign = False, isOwned = False",
+            "isFunction = False, isForeign = False, isOwned = False",
+            "isFunction = False, isForeign = True, isOwned = False",
+            "isFunction = False, isForeign = False, isOwned = False",
+            "isFunction = False, isForeign = False, isOwned = False",
+            "isFunction = False, isForeign = False, isOwned = True"
+          ],
+          "inputDigest": "65b34324f0d3980d4c3621679f1a56d4387b3273d278d02518aab16bade503e1",
+          "parameterDomains": [
+            "isFunction: Boolean",
+            "isForeign: Boolean",
+            "isOwned: Boolean"
+          ],
+          "limitation": null,
+          "proverDiagnosticCode": null,
+          "proverCause": null
+        },
+        "oracleRows": 8,
+        "disqualifiedRows": 0,
+        "executedRows": 8,
+        "siteReached": true,
+        "inDenominator": false
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow",
+        "owners": [
+          "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow"
+        ],
+        "op": "BooleanConnectiveSwap",
+        "edit": "&& -> ||",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 8,
+        "disqualifiedRows": 0,
+        "executedRows": 8,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow",
+        "owners": [
+          "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow"
+        ],
+        "op": "BooleanConnectiveSwap",
+        "edit": "&& -> ||",
+        "occurrence": 2,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 8,
+        "disqualifiedRows": 0,
+        "executedRows": 8,
         "siteReached": true,
         "inDenominator": true
       },
@@ -38719,7 +39017,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 13,
+        "oracleRows": 14,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -38740,7 +39038,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 13,
+        "oracleRows": 14,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -38761,7 +39059,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 13,
+        "oracleRows": 14,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -38782,7 +39080,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 13,
+        "oracleRows": 14,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -38803,7 +39101,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 13,
+        "oracleRows": 14,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -38824,7 +39122,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 13,
+        "oracleRows": 14,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -38845,7 +39143,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 13,
+        "oracleRows": 14,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -38866,7 +39164,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 13,
+        "oracleRows": 14,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -38887,7 +39185,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 13,
+        "oracleRows": 14,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -38908,7 +39206,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 13,
+        "oracleRows": 14,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -38929,7 +39227,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 13,
+        "oracleRows": 14,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -38950,7 +39248,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 13,
+        "oracleRows": 14,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -38971,7 +39269,28 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 13,
+        "oracleRows": 14,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
+        "owners": [
+          "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf"
+        ],
+        "op": "MatchArmResultStep",
+        "edit": "RefusalOwnership.EncoderOwned -> RefusalOwnership.LanguageIntended",
+        "occurrence": 12,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 14,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -141464,7 +141783,7 @@
       "name": "Trulic.Compiler.Analysis.ObligationPolicy",
       "isExtern": false,
       "evidence": {
-        "cc": 6,
+        "cc": 9,
         "coverage": {
           "byExample": 6,
           "byProofOnly": 0,
@@ -141474,12 +141793,12 @@
           "none": 0
         },
         "mutation": {
-          "variants": 8,
-          "byRow": 8,
+          "variants": 16,
+          "byRow": 12,
           "byDefect": 0,
           "byAnalysis": 0,
           "byProof": 0,
-          "equivalentZ3": 0,
+          "equivalentZ3": 4,
           "equivalentSampled": 0,
           "survivors": 0,
           "noIndependentOracle": 0,
@@ -141489,7 +141808,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed",
-              "line": 34,
+              "line": 35,
               "column": 10,
               "kind": "If",
               "ordinal": 1
@@ -141522,7 +141841,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed",
-              "line": 34,
+              "line": 35,
               "column": 10,
               "kind": "If",
               "ordinal": 0
@@ -141550,7 +141869,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows",
-              "line": 48,
+              "line": 49,
               "column": 3,
               "kind": "If",
               "ordinal": 1
@@ -141568,7 +141887,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows",
-              "line": 48,
+              "line": 49,
               "column": 3,
               "kind": "If",
               "ordinal": 0
@@ -141601,7 +141920,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun",
-              "line": 63,
+              "line": 64,
               "column": 3,
               "kind": "If",
               "ordinal": 1
@@ -141624,7 +141943,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun",
-              "line": 63,
+              "line": 64,
               "column": 3,
               "kind": "If",
               "ordinal": 0
@@ -141641,6 +141960,142 @@
           }
         ],
         "variants": [
+          {
+            "subject": "Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue",
+            "owners": [
+              "Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue"
+            ],
+            "op": "ParameterTransposition",
+            "edit": "(isError: Boolean, carriesEveryMember: Boolean) -> (carriesEveryMember: Boolean, isError: Boolean)",
+            "occurrence": 1,
+            "verdict": "EquivalentProved",
+            "equivalence": "Proved",
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": {
+              "seed": 1285,
+              "requested": 1000,
+              "attempted": 1000,
+              "compared": 1000,
+              "excluded": 0,
+              "lost": 0,
+              "requiredBoundaryCases": 7,
+              "boundariesComplete": true,
+              "boundaryInputs": [
+                "isError = False, carriesEveryMember = False",
+                "isError = False, carriesEveryMember = False",
+                "isError = False, carriesEveryMember = False",
+                "isError = True, carriesEveryMember = False",
+                "isError = False, carriesEveryMember = False",
+                "isError = False, carriesEveryMember = False",
+                "isError = False, carriesEveryMember = True"
+              ],
+              "inputDigest": "c0031981b849236b07e6aba2654ff1a4b5eeed792186bc4db91c29da920d606d",
+              "parameterDomains": [
+                "isError: Boolean",
+                "carriesEveryMember: Boolean"
+              ],
+              "limitation": null,
+              "proverDiagnosticCode": null,
+              "proverCause": null
+            },
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 4,
+            "siteReached": true,
+            "inDenominator": false
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue",
+            "owners": [
+              "Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue"
+            ],
+            "op": "BooleanConnectiveSwap",
+            "edit": "&& -> ||",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 4,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue",
+            "owners": [
+              "Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue"
+            ],
+            "op": "ParameterTransposition",
+            "edit": "(isMemberAccess: Boolean, isBoundValuePath: Boolean) -> (isBoundValuePath: Boolean, isMemberAccess: Boolean)",
+            "occurrence": 1,
+            "verdict": "EquivalentProved",
+            "equivalence": "Proved",
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": {
+              "seed": 1285,
+              "requested": 1000,
+              "attempted": 1000,
+              "compared": 1000,
+              "excluded": 0,
+              "lost": 0,
+              "requiredBoundaryCases": 7,
+              "boundariesComplete": true,
+              "boundaryInputs": [
+                "isMemberAccess = False, isBoundValuePath = False",
+                "isMemberAccess = False, isBoundValuePath = False",
+                "isMemberAccess = False, isBoundValuePath = False",
+                "isMemberAccess = True, isBoundValuePath = False",
+                "isMemberAccess = False, isBoundValuePath = False",
+                "isMemberAccess = False, isBoundValuePath = False",
+                "isMemberAccess = False, isBoundValuePath = True"
+              ],
+              "inputDigest": "2d23f70da43402c96fd1baeda8f0ca10cb1fd70ea571e31b3bb6b26a820a9de7",
+              "parameterDomains": [
+                "isMemberAccess: Boolean",
+                "isBoundValuePath: Boolean"
+              ],
+              "limitation": null,
+              "proverDiagnosticCode": null,
+              "proverCause": null
+            },
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 4,
+            "siteReached": true,
+            "inDenominator": false
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue",
+            "owners": [
+              "Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue"
+            ],
+            "op": "BooleanConnectiveSwap",
+            "edit": "|| -> &&",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 4,
+            "siteReached": true,
+            "inDenominator": true
+          },
           {
             "subject": "Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows",
             "owners": [
@@ -141808,6 +142263,150 @@
             "executedRows": 7,
             "siteReached": true,
             "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow",
+            "owners": [
+              "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow"
+            ],
+            "op": "ParameterTransposition",
+            "edit": "(isFunction: Boolean, isForeign: Boolean) -> (isForeign: Boolean, isFunction: Boolean)",
+            "occurrence": 1,
+            "verdict": "EquivalentProved",
+            "equivalence": "Proved",
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": {
+              "seed": 1285,
+              "requested": 1000,
+              "attempted": 1000,
+              "compared": 1000,
+              "excluded": 0,
+              "lost": 0,
+              "requiredBoundaryCases": 10,
+              "boundariesComplete": true,
+              "boundaryInputs": [
+                "isFunction = False, isForeign = False, isOwned = False",
+                "isFunction = False, isForeign = False, isOwned = False",
+                "isFunction = False, isForeign = False, isOwned = False",
+                "isFunction = True, isForeign = False, isOwned = False",
+                "isFunction = False, isForeign = False, isOwned = False",
+                "isFunction = False, isForeign = False, isOwned = False",
+                "isFunction = False, isForeign = True, isOwned = False",
+                "isFunction = False, isForeign = False, isOwned = False",
+                "isFunction = False, isForeign = False, isOwned = False",
+                "isFunction = False, isForeign = False, isOwned = True"
+              ],
+              "inputDigest": "65b34324f0d3980d4c3621679f1a56d4387b3273d278d02518aab16bade503e1",
+              "parameterDomains": [
+                "isFunction: Boolean",
+                "isForeign: Boolean",
+                "isOwned: Boolean"
+              ],
+              "limitation": null,
+              "proverDiagnosticCode": null,
+              "proverCause": null
+            },
+            "oracleRows": 8,
+            "disqualifiedRows": 0,
+            "executedRows": 8,
+            "siteReached": true,
+            "inDenominator": false
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow",
+            "owners": [
+              "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow"
+            ],
+            "op": "ParameterTransposition",
+            "edit": "(isForeign: Boolean, isOwned: Boolean) -> (isOwned: Boolean, isForeign: Boolean)",
+            "occurrence": 1,
+            "verdict": "EquivalentProved",
+            "equivalence": "Proved",
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": {
+              "seed": 1285,
+              "requested": 1000,
+              "attempted": 1000,
+              "compared": 1000,
+              "excluded": 0,
+              "lost": 0,
+              "requiredBoundaryCases": 10,
+              "boundariesComplete": true,
+              "boundaryInputs": [
+                "isFunction = False, isForeign = False, isOwned = False",
+                "isFunction = False, isForeign = False, isOwned = False",
+                "isFunction = False, isForeign = False, isOwned = False",
+                "isFunction = True, isForeign = False, isOwned = False",
+                "isFunction = False, isForeign = False, isOwned = False",
+                "isFunction = False, isForeign = False, isOwned = False",
+                "isFunction = False, isForeign = True, isOwned = False",
+                "isFunction = False, isForeign = False, isOwned = False",
+                "isFunction = False, isForeign = False, isOwned = False",
+                "isFunction = False, isForeign = False, isOwned = True"
+              ],
+              "inputDigest": "65b34324f0d3980d4c3621679f1a56d4387b3273d278d02518aab16bade503e1",
+              "parameterDomains": [
+                "isFunction: Boolean",
+                "isForeign: Boolean",
+                "isOwned: Boolean"
+              ],
+              "limitation": null,
+              "proverDiagnosticCode": null,
+              "proverCause": null
+            },
+            "oracleRows": 8,
+            "disqualifiedRows": 0,
+            "executedRows": 8,
+            "siteReached": true,
+            "inDenominator": false
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow",
+            "owners": [
+              "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow"
+            ],
+            "op": "BooleanConnectiveSwap",
+            "edit": "&& -> ||",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 8,
+            "disqualifiedRows": 0,
+            "executedRows": 8,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow",
+            "owners": [
+              "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow"
+            ],
+            "op": "BooleanConnectiveSwap",
+            "edit": "&& -> ||",
+            "occurrence": 2,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 8,
+            "disqualifiedRows": 0,
+            "executedRows": 8,
+            "siteReached": true,
+            "inDenominator": true
           }
         ]
       },
@@ -141843,7 +142442,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed",
-                  "line": 34,
+                  "line": 35,
                   "column": 10,
                   "kind": "If",
                   "ordinal": 1
@@ -141876,7 +142475,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed",
-                  "line": 34,
+                  "line": 35,
                   "column": 10,
                   "kind": "If",
                   "ordinal": 0
@@ -141960,7 +142559,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows",
-                  "line": 48,
+                  "line": 49,
                   "column": 3,
                   "kind": "If",
                   "ordinal": 1
@@ -141978,7 +142577,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows",
-                  "line": 48,
+                  "line": 49,
                   "column": 3,
                   "kind": "If",
                   "ordinal": 0
@@ -142130,7 +142729,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun",
-                  "line": 63,
+                  "line": 64,
                   "column": 3,
                   "kind": "If",
                   "ordinal": 1
@@ -142153,7 +142752,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun",
-                  "line": 63,
+                  "line": 64,
                   "column": 3,
                   "kind": "If",
                   "ordinal": 0
@@ -142237,9 +142836,391 @@
           },
           "lines": 3,
           "outcomes": 2
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow",
+          "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow",
+          "cc": 1,
+          "evidence": {
+            "cc": 1,
+            "coverage": {
+              "byExample": 0,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 4,
+              "byRow": 2,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 2,
+              "equivalentSampled": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [],
+            "variants": [
+              {
+                "subject": "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow",
+                "owners": [
+                  "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow"
+                ],
+                "op": "ParameterTransposition",
+                "edit": "(isFunction: Boolean, isForeign: Boolean) -> (isForeign: Boolean, isFunction: Boolean)",
+                "occurrence": 1,
+                "verdict": "EquivalentProved",
+                "equivalence": "Proved",
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": {
+                  "seed": 1285,
+                  "requested": 1000,
+                  "attempted": 1000,
+                  "compared": 1000,
+                  "excluded": 0,
+                  "lost": 0,
+                  "requiredBoundaryCases": 10,
+                  "boundariesComplete": true,
+                  "boundaryInputs": [
+                    "isFunction = False, isForeign = False, isOwned = False",
+                    "isFunction = False, isForeign = False, isOwned = False",
+                    "isFunction = False, isForeign = False, isOwned = False",
+                    "isFunction = True, isForeign = False, isOwned = False",
+                    "isFunction = False, isForeign = False, isOwned = False",
+                    "isFunction = False, isForeign = False, isOwned = False",
+                    "isFunction = False, isForeign = True, isOwned = False",
+                    "isFunction = False, isForeign = False, isOwned = False",
+                    "isFunction = False, isForeign = False, isOwned = False",
+                    "isFunction = False, isForeign = False, isOwned = True"
+                  ],
+                  "inputDigest": "65b34324f0d3980d4c3621679f1a56d4387b3273d278d02518aab16bade503e1",
+                  "parameterDomains": [
+                    "isFunction: Boolean",
+                    "isForeign: Boolean",
+                    "isOwned: Boolean"
+                  ],
+                  "limitation": null,
+                  "proverDiagnosticCode": null,
+                  "proverCause": null
+                },
+                "oracleRows": 8,
+                "disqualifiedRows": 0,
+                "executedRows": 8,
+                "siteReached": true,
+                "inDenominator": false
+              },
+              {
+                "subject": "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow",
+                "owners": [
+                  "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow"
+                ],
+                "op": "ParameterTransposition",
+                "edit": "(isForeign: Boolean, isOwned: Boolean) -> (isOwned: Boolean, isForeign: Boolean)",
+                "occurrence": 1,
+                "verdict": "EquivalentProved",
+                "equivalence": "Proved",
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": {
+                  "seed": 1285,
+                  "requested": 1000,
+                  "attempted": 1000,
+                  "compared": 1000,
+                  "excluded": 0,
+                  "lost": 0,
+                  "requiredBoundaryCases": 10,
+                  "boundariesComplete": true,
+                  "boundaryInputs": [
+                    "isFunction = False, isForeign = False, isOwned = False",
+                    "isFunction = False, isForeign = False, isOwned = False",
+                    "isFunction = False, isForeign = False, isOwned = False",
+                    "isFunction = True, isForeign = False, isOwned = False",
+                    "isFunction = False, isForeign = False, isOwned = False",
+                    "isFunction = False, isForeign = False, isOwned = False",
+                    "isFunction = False, isForeign = True, isOwned = False",
+                    "isFunction = False, isForeign = False, isOwned = False",
+                    "isFunction = False, isForeign = False, isOwned = False",
+                    "isFunction = False, isForeign = False, isOwned = True"
+                  ],
+                  "inputDigest": "65b34324f0d3980d4c3621679f1a56d4387b3273d278d02518aab16bade503e1",
+                  "parameterDomains": [
+                    "isFunction: Boolean",
+                    "isForeign: Boolean",
+                    "isOwned: Boolean"
+                  ],
+                  "limitation": null,
+                  "proverDiagnosticCode": null,
+                  "proverCause": null
+                },
+                "oracleRows": 8,
+                "disqualifiedRows": 0,
+                "executedRows": 8,
+                "siteReached": true,
+                "inDenominator": false
+              },
+              {
+                "subject": "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow",
+                "owners": [
+                  "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow"
+                ],
+                "op": "BooleanConnectiveSwap",
+                "edit": "&& -> ||",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 8,
+                "disqualifiedRows": 0,
+                "executedRows": 8,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow",
+                "owners": [
+                  "Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow"
+                ],
+                "op": "BooleanConnectiveSwap",
+                "edit": "&& -> ||",
+                "occurrence": 2,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 8,
+                "disqualifiedRows": 0,
+                "executedRows": 8,
+                "siteReached": true,
+                "inDenominator": true
+              }
+            ]
+          },
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue",
+          "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue",
+          "cc": 1,
+          "evidence": {
+            "cc": 1,
+            "coverage": {
+              "byExample": 0,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 2,
+              "byRow": 1,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 1,
+              "equivalentSampled": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [],
+            "variants": [
+              {
+                "subject": "Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue",
+                "owners": [
+                  "Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue"
+                ],
+                "op": "ParameterTransposition",
+                "edit": "(isError: Boolean, carriesEveryMember: Boolean) -> (carriesEveryMember: Boolean, isError: Boolean)",
+                "occurrence": 1,
+                "verdict": "EquivalentProved",
+                "equivalence": "Proved",
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": {
+                  "seed": 1285,
+                  "requested": 1000,
+                  "attempted": 1000,
+                  "compared": 1000,
+                  "excluded": 0,
+                  "lost": 0,
+                  "requiredBoundaryCases": 7,
+                  "boundariesComplete": true,
+                  "boundaryInputs": [
+                    "isError = False, carriesEveryMember = False",
+                    "isError = False, carriesEveryMember = False",
+                    "isError = False, carriesEveryMember = False",
+                    "isError = True, carriesEveryMember = False",
+                    "isError = False, carriesEveryMember = False",
+                    "isError = False, carriesEveryMember = False",
+                    "isError = False, carriesEveryMember = True"
+                  ],
+                  "inputDigest": "c0031981b849236b07e6aba2654ff1a4b5eeed792186bc4db91c29da920d606d",
+                  "parameterDomains": [
+                    "isError: Boolean",
+                    "carriesEveryMember: Boolean"
+                  ],
+                  "limitation": null,
+                  "proverDiagnosticCode": null,
+                  "proverCause": null
+                },
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": false
+              },
+              {
+                "subject": "Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue",
+                "owners": [
+                  "Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue"
+                ],
+                "op": "BooleanConnectiveSwap",
+                "edit": "&& -> ||",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true
+              }
+            ]
+          },
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue",
+          "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue",
+          "cc": 1,
+          "evidence": {
+            "cc": 1,
+            "coverage": {
+              "byExample": 0,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 2,
+              "byRow": 1,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 1,
+              "equivalentSampled": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [],
+            "variants": [
+              {
+                "subject": "Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue",
+                "owners": [
+                  "Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue"
+                ],
+                "op": "ParameterTransposition",
+                "edit": "(isMemberAccess: Boolean, isBoundValuePath: Boolean) -> (isBoundValuePath: Boolean, isMemberAccess: Boolean)",
+                "occurrence": 1,
+                "verdict": "EquivalentProved",
+                "equivalence": "Proved",
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": {
+                  "seed": 1285,
+                  "requested": 1000,
+                  "attempted": 1000,
+                  "compared": 1000,
+                  "excluded": 0,
+                  "lost": 0,
+                  "requiredBoundaryCases": 7,
+                  "boundariesComplete": true,
+                  "boundaryInputs": [
+                    "isMemberAccess = False, isBoundValuePath = False",
+                    "isMemberAccess = False, isBoundValuePath = False",
+                    "isMemberAccess = False, isBoundValuePath = False",
+                    "isMemberAccess = True, isBoundValuePath = False",
+                    "isMemberAccess = False, isBoundValuePath = False",
+                    "isMemberAccess = False, isBoundValuePath = False",
+                    "isMemberAccess = False, isBoundValuePath = True"
+                  ],
+                  "inputDigest": "2d23f70da43402c96fd1baeda8f0ca10cb1fd70ea571e31b3bb6b26a820a9de7",
+                  "parameterDomains": [
+                    "isMemberAccess: Boolean",
+                    "isBoundValuePath: Boolean"
+                  ],
+                  "limitation": null,
+                  "proverDiagnosticCode": null,
+                  "proverCause": null
+                },
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": false
+              },
+              {
+                "subject": "Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue",
+                "owners": [
+                  "Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue"
+                ],
+                "op": "BooleanConnectiveSwap",
+                "edit": "|| -> &&",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true
+              }
+            ]
+          },
+          "lines": 1,
+          "outcomes": 0
         }
       ],
-      "rationale": "Single source of truth for the happy-path obligation of a function\n(#302, #1278): every outcome of every recorded decision in its body has\nevidence that meets the obligation, whoever's row took it, and a public\nfunction also owes one verify row of its own, because it is API surface\nand its page needs a worked example. A private function owes no rows of its own. ContractValidator asks the judgement\nbefore any row runs, and the outcome-obligation rule after the rows ran,\nthrough the functions generated from this module and compiled into\nTrulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).\nWhich outcomes are untaken is measured in C# by source coverage; the\njudgement lives here.",
+      "rationale": "Single source of truth for the happy-path obligation of a function\n(#302, #1278): every outcome of every recorded decision in its body has\nevidence that meets the obligation, whoever's row took it, and a public\nfunction also owes one verify row of its own, because it is API surface\nand its page needs a worked example. A private function owes no rows of its own. ContractValidator asks the judgement\nbefore any row runs, and the outcome-obligation rule after the rows ran,\nthrough the functions generated from this module and compiled into\nTrulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).\nWhich outcomes are untaken is measured in C# by source coverage; the\njudgement lives here. This module also judges whether a function's row\nnames an alias or record rejection outside its clause.",
       "imports": [],
       "tags": [],
       "types": [],
@@ -142357,7 +143338,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed",
-                      "line": 34,
+                      "line": 35,
                       "column": 10,
                       "kind": "If",
                       "ordinal": 1
@@ -142389,7 +143370,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed",
-                      "line": 34,
+                      "line": 35,
                       "column": 10,
                       "kind": "If",
                       "ordinal": 0
@@ -142470,14 +143451,14 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows",
-                      "line": 48,
+                      "line": 49,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 1
                     },
                     {
                       "owner": "Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed",
-                      "line": 34,
+                      "line": 35,
                       "column": 10,
                       "kind": "If",
                       "ordinal": 1
@@ -142517,14 +143498,14 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows",
-                      "line": 48,
+                      "line": 49,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed",
-                      "line": 34,
+                      "line": 35,
                       "column": 10,
                       "kind": "If",
                       "ordinal": 1
@@ -142564,14 +143545,14 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows",
-                      "line": 48,
+                      "line": 49,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed",
-                      "line": 34,
+                      "line": 35,
                       "column": 10,
                       "kind": "If",
                       "ordinal": 1
@@ -142611,14 +143592,14 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows",
-                      "line": 48,
+                      "line": 49,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed",
-                      "line": 34,
+                      "line": 35,
                       "column": 10,
                       "kind": "If",
                       "ordinal": 0
@@ -142658,14 +143639,14 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows",
-                      "line": 48,
+                      "line": 49,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed",
-                      "line": 34,
+                      "line": 35,
                       "column": 10,
                       "kind": "If",
                       "ordinal": 0
@@ -142734,7 +143715,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun",
-                      "line": 63,
+                      "line": 64,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 0
@@ -142766,7 +143747,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun",
-                      "line": 63,
+                      "line": 64,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 1
@@ -142798,12 +143779,755 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun",
-                      "line": 63,
+                      "line": 64,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 1
                     }
                   ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "RefuseForeignOwnedRow",
+          "docs": "An alias or record rejection outside a function's clause is not a false claim.",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "Boolean",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "isFunction",
+              "type": "Boolean"
+            },
+            {
+              "name": "isForeign",
+              "type": "Boolean"
+            },
+            {
+              "name": "isOwned",
+              "type": "Boolean"
+            }
+          ],
+          "rule": {
+            "kind": "formula",
+            "text": {
+              "kind": "shown",
+              "text": "isFunction && isForeign && isOwned"
+            }
+          },
+          "verifications": [
+            {
+              "name": "Row owner boundary",
+              "result": {
+                "kind": "verified"
+              },
+              "assertions": [
+                {
+                  "inputs": [
+                    {
+                      "path": "isFunction",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "isForeign",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "isOwned",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "isFunction",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "isForeign",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "isOwned",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "isFunction",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "isForeign",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "isOwned",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "isFunction",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "isForeign",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "isOwned",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "isFunction",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "isForeign",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "isOwned",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "isFunction",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "isForeign",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "isOwned",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "isFunction",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "isForeign",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "isOwned",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "isFunction",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "isForeign",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "isOwned",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "CarriesRejectionValue",
+          "docs": "A rejection value must be an error whose members the clause carries.",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "Boolean",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "isError",
+              "type": "Boolean"
+            },
+            {
+              "name": "carriesEveryMember",
+              "type": "Boolean"
+            }
+          ],
+          "rule": {
+            "kind": "formula",
+            "text": {
+              "kind": "shown",
+              "text": "isError && carriesEveryMember"
+            }
+          },
+          "verifications": [
+            {
+              "name": "Value rejection boundary",
+              "result": {
+                "kind": "verified"
+              },
+              "assertions": [
+                {
+                  "inputs": [
+                    {
+                      "path": "isError",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "carriesEveryMember",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "isError",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "carriesEveryMember",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "isError",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "carriesEveryMember",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "isError",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "carriesEveryMember",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "FunctionCheckReadsMemberValue",
+          "docs": "Function checks read members of bound values without admitting bare parameter heads.",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "Boolean",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "isMemberAccess",
+              "type": "Boolean"
+            },
+            {
+              "name": "isBoundValuePath",
+              "type": "Boolean"
+            }
+          ],
+          "rule": {
+            "kind": "formula",
+            "text": {
+              "kind": "shown",
+              "text": "isMemberAccess || isBoundValuePath"
+            }
+          },
+          "verifications": [
+            {
+              "name": "Function check member values",
+              "result": {
+                "kind": "verified"
+              },
+              "assertions": [
+                {
+                  "inputs": [
+                    {
+                      "path": "isMemberAccess",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "isBoundValuePath",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "isMemberAccess",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "isBoundValuePath",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "isMemberAccess",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "isBoundValuePath",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "isMemberAccess",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "isBoundValuePath",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
                 }
               ]
             }
@@ -142814,6 +144538,48 @@
       "badge": "verified",
       "usedBy": [],
       "declarationLinks": [
+        {
+          "target": {
+            "module": "Trulic.Compiler.Analysis.ObligationPolicy",
+            "kind": "function",
+            "name": "CarriesRejectionValue",
+            "anchor": "/declarations/function/4361727269657352656a656374696f6e56616c7565"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Boolean",
+              "parts": [
+                {
+                  "text": "Boolean"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Trulic.Compiler.Analysis.ObligationPolicy",
+            "kind": "function",
+            "name": "FunctionCheckReadsMemberValue",
+            "anchor": "/declarations/function/46756e6374696f6e436865636b52656164734d656d62657256616c7565"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Boolean",
+              "parts": [
+                {
+                  "text": "Boolean"
+                }
+              ]
+            }
+          ]
+        },
         {
           "target": {
             "module": "Trulic.Compiler.Analysis.ObligationPolicy",
@@ -142930,6 +144696,27 @@
               "parts": [
                 {
                   "text": "Integer"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Trulic.Compiler.Analysis.ObligationPolicy",
+            "kind": "function",
+            "name": "RefuseForeignOwnedRow",
+            "anchor": "/declarations/function/526566757365466f726569676e4f776e6564526f77"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Boolean",
+              "parts": [
+                {
+                  "text": "Boolean"
                 }
               ]
             }
@@ -219695,9 +221482,9 @@
       "name": "Trulic.Verification.SmtEncodingPolicy",
       "isExtern": false,
       "evidence": {
-        "cc": 52,
+        "cc": 53,
         "coverage": {
-          "byExample": 50,
+          "byExample": 51,
           "byProofOnly": 0,
           "sampledOnly": 0,
           "unverifiedOnly": 0,
@@ -219705,8 +221492,8 @@
           "none": 0
         },
         "mutation": {
-          "variants": 60,
-          "byRow": 60,
+          "variants": 61,
+          "byRow": 61,
           "byDefect": 0,
           "byAnalysis": 0,
           "byProof": 0,
@@ -220631,7 +222418,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 390,
+              "line": 393,
               "column": 10,
               "kind": "Match",
               "ordinal": 0
@@ -220649,7 +222436,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 390,
+              "line": 393,
               "column": 10,
               "kind": "Match",
               "ordinal": 1
@@ -220667,7 +222454,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 390,
+              "line": 393,
               "column": 10,
               "kind": "Match",
               "ordinal": 2
@@ -220685,7 +222472,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 390,
+              "line": 393,
               "column": 10,
               "kind": "Match",
               "ordinal": 3
@@ -220703,7 +222490,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 390,
+              "line": 393,
               "column": 10,
               "kind": "Match",
               "ordinal": 4
@@ -220721,7 +222508,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 390,
+              "line": 393,
               "column": 10,
               "kind": "Match",
               "ordinal": 5
@@ -220739,10 +222526,28 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 390,
+              "line": 393,
               "column": 10,
               "kind": "Match",
               "ordinal": 6
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
+                "entry": "RefusalOwnershipOf_A_missing_expression_case_is_the_encoders_Case5",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
+              "line": 393,
+              "column": 10,
+              "kind": "Match",
+              "ordinal": 7
             },
             "evidence": "ByExample",
             "requiresEvidence": true,
@@ -220757,10 +222562,10 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 390,
+              "line": 393,
               "column": 10,
               "kind": "Match",
-              "ordinal": 7
+              "ordinal": 8
             },
             "evidence": "ByExample",
             "requiresEvidence": true,
@@ -220775,10 +222580,10 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 390,
+              "line": 393,
               "column": 10,
               "kind": "Match",
-              "ordinal": 8
+              "ordinal": 9
             },
             "evidence": "ByExample",
             "requiresEvidence": true,
@@ -220793,10 +222598,10 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 390,
+              "line": 393,
               "column": 10,
               "kind": "Match",
-              "ordinal": 9
+              "ordinal": 10
             },
             "evidence": "ByExample",
             "requiresEvidence": true,
@@ -220811,10 +222616,10 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 390,
+              "line": 393,
               "column": 10,
               "kind": "Match",
-              "ordinal": 10
+              "ordinal": 11
             },
             "evidence": "ByExample",
             "requiresEvidence": true,
@@ -220829,10 +222634,10 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 390,
+              "line": 393,
               "column": 10,
               "kind": "Match",
-              "ordinal": 11
+              "ordinal": 12
             },
             "evidence": "ByExample",
             "requiresEvidence": true,
@@ -220847,10 +222652,10 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 390,
+              "line": 393,
               "column": 10,
               "kind": "Match",
-              "ordinal": 12
+              "ordinal": 13
             },
             "evidence": "ByExample",
             "requiresEvidence": true,
@@ -221194,7 +222999,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 13,
+            "oracleRows": 14,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -221215,7 +223020,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 13,
+            "oracleRows": 14,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -221236,7 +223041,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 13,
+            "oracleRows": 14,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -221257,7 +223062,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 13,
+            "oracleRows": 14,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -221278,7 +223083,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 13,
+            "oracleRows": 14,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -221299,7 +223104,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 13,
+            "oracleRows": 14,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -221320,7 +223125,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 13,
+            "oracleRows": 14,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -221341,7 +223146,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 13,
+            "oracleRows": 14,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -221362,7 +223167,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 13,
+            "oracleRows": 14,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -221383,7 +223188,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 13,
+            "oracleRows": 14,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -221404,7 +223209,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 13,
+            "oracleRows": 14,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -221425,7 +223230,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 13,
+            "oracleRows": 14,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -221446,7 +223251,28 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 13,
+            "oracleRows": 14,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
+            "owners": [
+              "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf"
+            ],
+            "op": "MatchArmResultStep",
+            "edit": "RefusalOwnership.EncoderOwned -> RefusalOwnership.LanguageIntended",
+            "occurrence": 12,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 14,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -223931,11 +225757,11 @@
           "target": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
           "kind": "function",
           "declaration": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "cc": 13,
+          "cc": 14,
           "evidence": {
-            "cc": 13,
+            "cc": 14,
             "coverage": {
-              "byExample": 13,
+              "byExample": 14,
               "byProofOnly": 0,
               "sampledOnly": 0,
               "unverifiedOnly": 0,
@@ -223943,8 +225769,8 @@
               "none": 0
             },
             "mutation": {
-              "variants": 13,
-              "byRow": 13,
+              "variants": 14,
+              "byRow": 14,
               "byDefect": 0,
               "byAnalysis": 0,
               "byProof": 0,
@@ -223958,7 +225784,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 390,
+                  "line": 393,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 0
@@ -223976,7 +225802,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 390,
+                  "line": 393,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 1
@@ -223994,7 +225820,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 390,
+                  "line": 393,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 2
@@ -224012,7 +225838,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 390,
+                  "line": 393,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 3
@@ -224030,7 +225856,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 390,
+                  "line": 393,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 4
@@ -224048,7 +225874,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 390,
+                  "line": 393,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 5
@@ -224066,10 +225892,28 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 390,
+                  "line": 393,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 6
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
+                    "entry": "RefusalOwnershipOf_A_missing_expression_case_is_the_encoders_Case5",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
+                  "line": 393,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 7
                 },
                 "evidence": "ByExample",
                 "requiresEvidence": true,
@@ -224084,10 +225928,10 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 390,
+                  "line": 393,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 7
+                  "ordinal": 8
                 },
                 "evidence": "ByExample",
                 "requiresEvidence": true,
@@ -224102,10 +225946,10 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 390,
+                  "line": 393,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 8
+                  "ordinal": 9
                 },
                 "evidence": "ByExample",
                 "requiresEvidence": true,
@@ -224120,10 +225964,10 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 390,
+                  "line": 393,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 9
+                  "ordinal": 10
                 },
                 "evidence": "ByExample",
                 "requiresEvidence": true,
@@ -224138,10 +225982,10 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 390,
+                  "line": 393,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 10
+                  "ordinal": 11
                 },
                 "evidence": "ByExample",
                 "requiresEvidence": true,
@@ -224156,10 +226000,10 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 390,
+                  "line": 393,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 11
+                  "ordinal": 12
                 },
                 "evidence": "ByExample",
                 "requiresEvidence": true,
@@ -224174,10 +226018,10 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 390,
+                  "line": 393,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 12
+                  "ordinal": 13
                 },
                 "evidence": "ByExample",
                 "requiresEvidence": true,
@@ -224206,7 +226050,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 13,
+                "oracleRows": 14,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -224227,7 +226071,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 13,
+                "oracleRows": 14,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -224248,7 +226092,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 13,
+                "oracleRows": 14,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -224269,7 +226113,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 13,
+                "oracleRows": 14,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -224290,7 +226134,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 13,
+                "oracleRows": 14,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -224311,7 +226155,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 13,
+                "oracleRows": 14,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -224332,7 +226176,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 13,
+                "oracleRows": 14,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -224353,7 +226197,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 13,
+                "oracleRows": 14,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -224374,7 +226218,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 13,
+                "oracleRows": 14,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -224395,7 +226239,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 13,
+                "oracleRows": 14,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -224416,7 +226260,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 13,
+                "oracleRows": 14,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -224437,7 +226281,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 13,
+                "oracleRows": 14,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -224458,7 +226302,28 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 13,
+                "oracleRows": 14,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
+                "owners": [
+                  "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf"
+                ],
+                "op": "MatchArmResultStep",
+                "edit": "RefusalOwnership.EncoderOwned -> RefusalOwnership.LanguageIntended",
+                "occurrence": 12,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 14,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -224466,8 +226331,8 @@
               }
             ]
           },
-          "lines": 14,
-          "outcomes": 13
+          "lines": 15,
+          "outcomes": 14
         },
         {
           "target": "Trulic.Verification.SmtEncodingPolicy.HasDecimalDomain",
@@ -225012,6 +226877,10 @@
               "docs": "A call the encoder cannot inline. A call to a visible same-module\nfunction IS inlined, on every tier, so what remains is a callee whose\nbody this module cannot see — imported, or reached through an extern —\na callee with no body at all, and a recursive one, which is a finite\nunfolding with no fixed point this tier builds. Closing the first means\nreading a body across the module boundary.\n\nA name no function of the module answers lands on the COLLECTION and\nstring causes below rather than here, and the split is exact rather than\na guess. After the UFCS rewrite an imported function and a collection\nintrinsic both arrive as a bare call, but the two name spaces cannot\nmeet: a function name is a capitalised identifier — anything else is\nTRULIC1001 at the declaration, \"expected a name after `pure` to name the\nfunction\" — while every intrinsic member name is lower case\n(`IntrinsicMemberCalls.CollectionAndStringNames`). So a bare name the\nmember table answers IS the member, and no imported function can be\nspelled to look like one."
             },
             {
+              "name": "UnresolvedRejectionProducibility",
+              "docs": "The solver cannot establish which rejection values a function can produce."
+            },
+            {
               "name": "UnencodedStringMember",
               "docs": "A member only a `String` carries. Closing it means the string theory, so\nthe encoder can state length, prefix and slice rather than an opaque sort."
             },
@@ -225068,6 +226937,11 @@
               "name": "UnencodedCall",
               "kind": "inline",
               "docs": "A call the encoder cannot inline. A call to a visible same-module\nfunction IS inlined, on every tier, so what remains is a callee whose\nbody this module cannot see — imported, or reached through an extern —\na callee with no body at all, and a recursive one, which is a finite\nunfolding with no fixed point this tier builds. Closing the first means\nreading a body across the module boundary.\n\nA name no function of the module answers lands on the COLLECTION and\nstring causes below rather than here, and the split is exact rather than\na guess. After the UFCS rewrite an imported function and a collection\nintrinsic both arrive as a bare call, but the two name spaces cannot\nmeet: a function name is a capitalised identifier — anything else is\nTRULIC1001 at the declaration, \"expected a name after `pure` to name the\nfunction\" — while every intrinsic member name is lower case\n(`IntrinsicMemberCalls.CollectionAndStringNames`). So a bare name the\nmember table answers IS the member, and no imported function can be\nspelled to look like one."
+            },
+            {
+              "name": "UnresolvedRejectionProducibility",
+              "kind": "inline",
+              "docs": "The solver cannot establish which rejection values a function can produce."
             },
             {
               "name": "UnencodedStringMember",
@@ -228277,7 +230151,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 390,
+                  "line": 393,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 0
@@ -228294,7 +230168,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 390,
+                  "line": 393,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 1
@@ -228311,7 +230185,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 390,
+                  "line": 393,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 2
@@ -228328,7 +230202,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 390,
+                  "line": 393,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 3
@@ -228345,7 +230219,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 390,
+                  "line": 393,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 4
@@ -228362,10 +230236,27 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 390,
+                  "line": 393,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 5
+                }
+              },
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "UnresolvedRejectionProducibility"
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "RefusalOwnership.EncoderOwned"
+                },
+                "outcome": {
+                  "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
+                  "line": 393,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 6
                 }
               },
               {
@@ -228379,10 +230270,10 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 390,
+                  "line": 393,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 6
+                  "ordinal": 7
                 }
               },
               {
@@ -228396,10 +230287,10 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 390,
+                  "line": 393,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 7
+                  "ordinal": 8
                 }
               },
               {
@@ -228413,10 +230304,10 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 390,
+                  "line": 393,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 8
+                  "ordinal": 9
                 }
               },
               {
@@ -228430,10 +230321,10 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 390,
+                  "line": 393,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 9
+                  "ordinal": 10
                 }
               },
               {
@@ -228447,10 +230338,10 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 390,
+                  "line": 393,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 10
+                  "ordinal": 11
                 }
               },
               {
@@ -228464,10 +230355,10 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 390,
+                  "line": 393,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 11
+                  "ordinal": 12
                 }
               },
               {
@@ -228481,10 +230372,10 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 390,
+                  "line": 393,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 12
+                  "ordinal": 13
                 }
               }
             ]
@@ -228521,7 +230412,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 390,
+                      "line": 393,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 2
@@ -228553,7 +230444,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 390,
+                      "line": 393,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 3
@@ -228585,7 +230476,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 390,
+                      "line": 393,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 5
@@ -228617,10 +230508,42 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 390,
+                      "line": 393,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 4
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "RefusalCause.UnresolvedRejectionProducibility",
+                        "type": "RefusalCause"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "RefusalCause"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "RefusalOwnership.EncoderOwned",
+                      "type": "RefusalOwnership"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
+                      "line": 393,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 6
                     }
                   ]
                 }
@@ -228657,10 +230580,10 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 390,
+                      "line": 393,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 6
+                      "ordinal": 7
                     }
                   ]
                 },
@@ -228689,10 +230612,10 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 390,
+                      "line": 393,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 7
+                      "ordinal": 8
                     }
                   ]
                 },
@@ -228721,10 +230644,10 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 390,
+                      "line": 393,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 8
+                      "ordinal": 9
                     }
                   ]
                 },
@@ -228753,10 +230676,10 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 390,
+                      "line": 393,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 9
+                      "ordinal": 10
                     }
                   ]
                 },
@@ -228785,10 +230708,10 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 390,
+                      "line": 393,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 10
+                      "ordinal": 11
                     }
                   ]
                 },
@@ -228817,10 +230740,10 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 390,
+                      "line": 393,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 11
+                      "ordinal": 12
                     }
                   ]
                 },
@@ -228849,10 +230772,10 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 390,
+                      "line": 393,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 12
+                      "ordinal": 13
                     }
                   ]
                 }
@@ -228889,7 +230812,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 390,
+                      "line": 393,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 0
@@ -228921,7 +230844,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 390,
+                      "line": 393,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 1

@@ -35,6 +35,9 @@ public sealed partial class TypeChecker
         {
             var host = $"Function '{func.Name}'";
             RefuseEffectfulCallsInChecks(func.Checks, func.Rejects, host, module, functionsByName);
+            foreach (var check in func.Checks)
+                WalkStatement(new RejectStatement(check.RejectsExpr, check.Location),
+                    ExternContracts.GetEffectiveRejects(func), host, module, functionsByName);
             if (func.Body is null) continue;
             WalkStatementContext(func.Body, func.Rejects, host, module, functionsByName);
         }

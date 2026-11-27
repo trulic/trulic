@@ -967,9 +967,13 @@ internal sealed record ProbeManifest(
 internal static class InvariantClassifier
 {
     public static InvariantOutcome Classify(IReadOnlyList<string> files) =>
-        ClassifySources(files.Select(f => (Path.GetFileName(f), File.ReadAllText(f))).ToList());
+        ClassifySources(files.Select(f => (Path.GetFileName(f), File.ReadAllText(f))).ToList(),
+            () => files.SelectMany(file => TrulicParser.Parse(File.ReadAllText(file)).ImplPaths
+                    .Select(impl => Path.Combine(Path.GetDirectoryName(file)!, impl)))
+                .Distinct(StringComparer.Ordinal).Select(path => (Path.GetFileName(path), File.ReadAllText(path))).ToList());
 
-    public static InvariantOutcome ClassifySources(IReadOnlyList<(string Name, string Source)> sources)
+    public static InvariantOutcome ClassifySources(IReadOnlyList<(string Name, string Source)> sources,
+        Func<IReadOnlyList<(string Name, string Source)>>? readHosts = null)
     {
         // Zero sources would analyse an empty set and compile an empty
         // assembly — a vacuous "clean": a probe whose
@@ -1030,6 +1034,8 @@ internal static class InvariantClassifier
         var trees = emitted
             .Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName))
             .ToList();
+        foreach (var host in readHosts?.Invoke() ?? [])
+            trees.Add(CSharpSyntaxTree.ParseText(host.Source, path: HostInference.HostImplementationPrefix + host.Name));
         var compilation = RoslynReferences.CreateCompilation(trees, nrtStrict: true);
         var roslynErrors = compilation.GetDiagnostics()
             .Where(d => d.Severity == DiagnosticSeverity.Error)

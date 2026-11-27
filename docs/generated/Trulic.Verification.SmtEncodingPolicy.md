@@ -297,6 +297,7 @@ refusal; explicit conversions retain their representability obligations.
 | `UnencodedExpressionForm` | `RefusalOwnership.EncoderOwned` | ["A missing expression case is the encoder's", row 2](Trulic.Verification.SmtEncodingPolicy.md#/functions/RefusalOwnershipOf/verify/1/row/2) |
 | `OpaqueEquality` | `RefusalOwnership.EncoderOwned` | ["A missing expression case is the encoder's", row 4](Trulic.Verification.SmtEncodingPolicy.md#/functions/RefusalOwnershipOf/verify/1/row/4) |
 | `UnencodedCall` | `RefusalOwnership.EncoderOwned` | ["A missing expression case is the encoder's", row 3](Trulic.Verification.SmtEncodingPolicy.md#/functions/RefusalOwnershipOf/verify/1/row/3) |
+| `UnresolvedRejectionProducibility` | `RefusalOwnership.EncoderOwned` | ["A missing expression case is the encoder's", row 5](Trulic.Verification.SmtEncodingPolicy.md#/functions/RefusalOwnershipOf/verify/1/row/5) |
 | `UnencodedStringMember` | `RefusalOwnership.EncoderOwned` | ["A missing collection or string encoding is the encoder's", row 1](Trulic.Verification.SmtEncodingPolicy.md#/functions/RefusalOwnershipOf/verify/2/row/1) |
 | `UnencodedListMember` | `RefusalOwnership.EncoderOwned` | ["A missing collection or string encoding is the encoder's", row 2](Trulic.Verification.SmtEncodingPolicy.md#/functions/RefusalOwnershipOf/verify/2/row/2) |
 | `UnencodedMapMember` | `RefusalOwnership.EncoderOwned` | ["A missing collection or string encoding is the encoder's", row 3](Trulic.Verification.SmtEncodingPolicy.md#/functions/RefusalOwnershipOf/verify/2/row/3) |
@@ -312,6 +313,7 @@ refusal; explicit conversions retain their representability obligations.
   - <a id="/functions/RefusalOwnershipOf/verify/1/row/2"></a>`RefusalCause.UnencodedExpressionForm` == RefusalOwnership.EncoderOwned
   - <a id="/functions/RefusalOwnershipOf/verify/1/row/3"></a>`RefusalCause.UnencodedCall` == RefusalOwnership.EncoderOwned
   - <a id="/functions/RefusalOwnershipOf/verify/1/row/4"></a>`RefusalCause.OpaqueEquality` == RefusalOwnership.EncoderOwned
+  - <a id="/functions/RefusalOwnershipOf/verify/1/row/5"></a>`RefusalCause.UnresolvedRejectionProducibility` == RefusalOwnership.EncoderOwned
 - **A missing collection or string encoding is the encoder's** _[verified]_
   - <a id="/functions/RefusalOwnershipOf/verify/2/row/1"></a>`RefusalCause.UnencodedStringMember` == RefusalOwnership.EncoderOwned
   - <a id="/functions/RefusalOwnershipOf/verify/2/row/2"></a>`RefusalCause.UnencodedListMember` == RefusalOwnership.EncoderOwned
@@ -324,9 +326,9 @@ refusal; explicit conversions retain their representability obligations.
   - <a id="/functions/RefusalOwnershipOf/verify/3/row/1"></a>`RefusalCause.CivilConversion` == RefusalOwnership.LanguageIntended
   - <a id="/functions/RefusalOwnershipOf/verify/3/row/2"></a>`RefusalCause.DefectFreedomUnproven` == RefusalOwnership.LanguageIntended
 
-**Evidence:** 13 outcomes · 13 by rows · CC 13
+**Evidence:** 14 outcomes · 14 by rows · CC 14
 
-**Mutation:** 13 variants · 13 by rows
+**Mutation:** 14 variants · 14 by rows
 
 <a id="/declarations/function/486173446563696d616c446f6d61696e"></a>
 
@@ -446,6 +448,7 @@ that kind rather than that the census cannot see it.
 - **`UnencodedExpressionForm`** — Another expression form the encoder has no case for. Closing it means a case for that form.
 - **`OpaqueEquality`** — Equality over a type whose declared structure the encoder cannot expand. Collections, envelopes, unions, traits and bare type parameters remain opaque until the encoder gives them a declared equality model.
 - **`UnencodedCall`** — A call the encoder cannot inline. A call to a visible same-module function IS inlined, on every tier, so what remains is a callee whose body this module cannot see — imported, or reached through an extern — a callee with no body at all, and a recursive one, which is a finite unfolding with no fixed point this tier builds. Closing the first means reading a body across the module boundary. A name no function of the module answers lands on the COLLECTION and string causes below rather than here, and the split is exact rather than a guess. After the UFCS rewrite an imported function and a collection intrinsic both arrive as a bare call, but the two name spaces cannot meet: a function name is a capitalised identifier — anything else is TRULIC1001 at the declaration, "expected a name after `pure` to name the function" — while every intrinsic member name is lower case (`IntrinsicMemberCalls.CollectionAndStringNames`). So a bare name the member table answers IS the member, and no imported function can be spelled to look like one.
+- **`UnresolvedRejectionProducibility`** — The solver cannot establish which rejection values a function can produce.
 - **`UnencodedStringMember`** — A member only a `String` carries. Closing it means the string theory, so the encoder can state length, prefix and slice rather than an opaque sort.
 - **`UnencodedListMember`** — A member only a `List` carries. Closing it means a sequence carrying its real element type, so the member has terms to work over.
 - **`UnencodedMapMember`** — A member only a `Map` carries. Closing it means a finite-set or map sort with membership, so a key question has an answer.
@@ -458,9 +461,9 @@ that kind rather than that the census cannot see it.
 
 ## Module evidence
 
-**Evidence:** 50 outcomes · 50 by rows · CC 52
+**Evidence:** 51 outcomes · 51 by rows · CC 53
 
-**Mutation:** 60 variants · 60 by rows
+**Mutation:** 61 variants · 61 by rows
 
 ## Trust
 

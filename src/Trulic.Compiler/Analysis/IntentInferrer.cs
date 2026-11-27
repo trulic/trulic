@@ -392,7 +392,7 @@ public static class IntentInferrer
         {
             if (ReferenceEquals(owner, module) || func.Body is null
                 || directCandidates.Any(candidate => ReferenceEquals(candidate.Function, func))
-                || !HoldsACall(func.Body))
+                || !IntentCallRoots(func).Any(HoldsACall))
                 continue;
             if (InferEmits(owner, allModules, moduleLookup).TryGetValue(func.Name, out var type))
                 importedEmitters.Add((func, type));
@@ -498,7 +498,9 @@ public static class IntentInferrer
                 // bound in another declaration cannot shadow a qualifier here.
                 var boundNames = bindersByFunction[i] ??= FunctionBinders(func, analysis);
 
-                foreach (var calleeName in FindCallTargets(func.Body, domains, boundNames, moduleQualifiers))
+                foreach (var calleeName in IntentCallRoots(func).SelectMany(root =>
+                    FindCallTargets(root, domains, ReferenceEquals(root, func.Body) ? boundNames
+                        : new HashSet<string>(func.Params.Select(p => p.Name), StringComparer.Ordinal), moduleQualifiers)))
                 {
                     if (directEmits.TryGetValue(calleeName, out var emitType)
                         || result.TryGetValue(calleeName, out emitType))
@@ -513,6 +515,12 @@ public static class IntentInferrer
 
         return result;
     }
+
+    // Clause-free checks throw without effect lowering; body calls still propagate.
+    private static IEnumerable<AstNode> IntentCallRoots(FunctionDecl function) =>
+        ExternContracts.GetEffectiveRejects(function) is not null
+            ? RejectionSites.CallRootsOf(function)
+            : function.Body is null ? [] : [function.Body];
 
     /// <summary>The union name written before the case of an <c>emit</c>, or
     /// null when the value does not name one.</summary>

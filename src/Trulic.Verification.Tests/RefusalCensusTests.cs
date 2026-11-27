@@ -322,6 +322,7 @@ public class RefusalCensusTests
             "UnencodedMapMember",
             "UnencodedMatchExpression",
             "UnencodedStringMember",
+            "UnresolvedRejectionProducibility",
         };
         var intended = new[]
         {
@@ -341,6 +342,26 @@ public class RefusalCensusTests
         Assert.Equal(intended, byOwnership["LanguageIntended"]);
     }
 
+    [Theory]
+    [InlineData("unknown", VerificationState.Refused, VerificationFailureReason.RejectionProducibilityUnknown)]
+    [InlineData("sat", VerificationState.Verified, null)]
+    [InlineData("dead", VerificationState.Failed, VerificationFailureReason.RejectionVariantDead)]
+    public void RejectionProducibilityCause_DoesNotAbsorbLiveOrDeadSites(
+        string site, VerificationState state, VerificationFailureReason? reason)
+    {
+        var source = "module CensusFixture.Rejections\nerror E { Bad }\nshape Box { Err: E }\n"
+            + "private pure F(n: Integer, b: Box): Integer rejects E\n"
+            + (site == "unknown" ? "" : "check " + (site == "sat" ? "n != 1" : "n == n") + " rejects E.Bad\n")
+            + "{ " + (site == "dead" ? "" : "if (n == 2) { reject b.Err; } ") + "return n; }";
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze([Trulic.Compiler.Syntax.TrulicParser.Parse(source)]).Diagnostics,
+            diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        var result = Assert.Single(RunFixtureResults("Rejection" + site, source));
+        Assert.Equal(("vc.reject.F.Bad", ModuleVcClaim.RejectionCompleteness, state, reason),
+            (result.EntryName, result.Claim, result.State, result.Reason));
+        Assert.Equal(site == "unknown" ? new[] { "UnresolvedRejectionProducibility" } : Array.Empty<string>(),
+            CausesMatching(result.Reason, result.Message ?? string.Empty).Select(NameOf));
+    }
+
     /// <summary>
     /// Each cause a fixture module drives, and what the real engine answers for
     /// it. This is what makes a corpus count of zero a measurement: the arm
@@ -354,6 +375,30 @@ public class RefusalCensusTests
     /// </remarks>
     public static TheoryData<string, string, string, string, string> CauseFixtures() => new()
     {
+        {
+            "RejectionValue",
+            """
+            module V.S2
+            error E { Bad }
+            shape Box { Err: E }
+            private pure F(n: Integer, b: Box): Integer
+              rejects E
+            {
+              if (n == 2) { reject b.Err; }
+              return n;
+            }
+            pure G(n: Integer): Integer
+              rejects E
+              verify "g" {
+                (0) == 0
+                (2) rejects E.Bad
+              }
+            {
+              return F(n, Box { Err: E.Bad });
+            }
+            """,
+            "UnresolvedRejectionProducibility", "EncoderOwned", "Refused"
+        },
         {
             "MapMember",
             "module CensusFixture.MapMember\n\nshape Registry {\n  Codes: Map<String, Integer>\n"
@@ -654,6 +699,7 @@ public class RefusalCensusTests
         var expected = new (string Cause, int Refused, int EncoderGap, int Modules)[]
         {
             ("UnencodedCollectionMember", 3, 0, 3),
+            ("UnresolvedRejectionProducibility", 3, 0, 3),
             ("UnencodedMatchExpression", 0, 2, 1),
             ("CivilConversion", 1, 0, 1),
             ("DefectFreedomUnproven", 1, 0, 1),
@@ -754,7 +800,7 @@ public class RefusalCensusTests
             .ToDictionary(g => g.Key, g => g.Sum(r => r.RefusedCount + r.EncoderGapCount), StringComparer.Ordinal);
 
         Assert.Equal(2, byOwnership.Count);
-        Assert.Equal(8, byOwnership["EncoderOwned"]);
+        Assert.Equal(11, byOwnership["EncoderOwned"]);
         Assert.Equal(2, byOwnership["LanguageIntended"]);
         Assert.Equal(census.AllRows.Count, byOwnership.Values.Sum());
     }
@@ -825,7 +871,7 @@ public class RefusalCensusTests
         // parameter is lowercase, so its two verify rows run, and each fails
         // as written (a pattern that names `St.Cancelled` without its payload,
         // and a rejection the field guard never makes).
-        Assert.Equal(11, census.ReasonlessByClaim["Verify"]);
+        Assert.Equal(13, census.ReasonlessByClaim["Verify"]);
     }
 
     [Fact]
@@ -960,9 +1006,9 @@ public class RefusalCensusTests
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 290),
-                ("Refused", 5),
-                ("Failed", 4),
+                ("Verified", 359),
+                ("Refused", 8),
+                ("Failed", 5),
                 ("Unverified", 0),
             },
             census.ModuleVcStates
@@ -977,6 +1023,7 @@ public class RefusalCensusTests
         Assert.Equal(
             new[]
             {
+                "src/Trulic.Compiler.Tests.E2E/RejectionRound2/r9-ctrl-dead-explicit-only/M.trulic",
                 "src/Trulic.Compiler.Tests.E2E/probes/704-bare-call-foreign-rejecting-namesake/App2.trulic",
                 // `Bump` rejects the imported `E`, and its callee raises `Bad`, so
                 // `Bad` is live but handed on, and no row witnesses it. In probe
@@ -1292,6 +1339,9 @@ public class RefusalCensusTests
         ArgumentNullException.ThrowIfNull(message);
 
         var matched = new List<RefusalCause>();
+
+        if (reason == VerificationFailureReason.RejectionProducibilityUnknown)
+            matched.Add(RefusalCause.UnresolvedRejectionProducibility);
 
         if (reason == VerificationFailureReason.DefectFreedomUnproven)
             matched.Add(RefusalCause.DefectFreedomUnproven);

@@ -641,7 +641,7 @@ public sealed class SemanticAnalyzer
         // author's surface syntax (e.g. `order.Items.Length`), which UFCS
         // lowering would have rewritten into a static call.
         foreach (var module in modules)
-            AddModuleDiagnostics(module.Name, IfRejectPreconditionAnalyzer.Analyze(module));
+            AddModuleDiagnostics(module.Name, IfRejectPreconditionAnalyzer.Analyze(module, modules));
 
         // Phase 14: reject matches used in expression position with a
         // non-expression (block / statement) arm body — code generation cannot

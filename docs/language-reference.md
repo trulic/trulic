@@ -2174,8 +2174,11 @@ that names another alias's or record's rejection, such as
 braces on it, bare or under its owner (`rejects WireId.OutOfRange { … }`,
 `reject OutOfRange {}`), is **`TRULIC2172`**. An alias's verify row takes no
 payload at all, so braces there are **`TRULIC2004`**, and a function's row
-that names a rejection outside its clause keeps the field rule
-(**`TRULIC2070`**).
+that names an alias or record rejection outside its clause gets **`TRULIC3004`**
+before payload checks. A row that names a member of another declared error remains
+an executable false claim. A function check cannot supply text to an existing
+alias or record rejection (**`TRULIC2172`**). An alias or record defines the message
+in its own check.
 
 A function names an alias rejection in its `rejects` clause as it names a member
 of a declared error: `rejects WireId.OutOfRange`. The bare name `OutOfRange` is
@@ -5840,7 +5843,12 @@ The `Result<T,E>` return form is **extern-only**: the host implementation is wha
 
 **A record an extern returns is re-checked (#751).** The host body may build a shape or an entity with a C# `with`, which copies it without running a check, so the generated wrapper walks the result inside its `try` as a generated entry walks its arguments, at any depth (a bare result, an `Option`'s value, a `Result`'s success, a field's record, each item of a collection). A record whose check fails is the extern's `Unexpected`, with `ExceptionType` `Trulic.Runtime.RecordValidationException`, so a Trulic caller, and the Z3 tier that reads a record as passing its checks (§6.9.2), never sees it. A result that holds no checked record is not walked.
 
-**Preconditions on externs.** An extern may carry `check <condition> rejects <Error.Variant(...)>` clauses, written exactly as on `pure` functions. The guards run in the generated wrapper *before* the try/catch, so a rejected input never reaches the host implementation — this is how the stdlib enforces parameter floors (e.g. PBKDF2 salt length and iteration minimums) as domain rejections rather than doc-comment advice. Because a check constructs a variant of the extern's declared error type, checks require the `Result<T, E>` return form, `Result<T, ExternFault>` included; a checked extern with a bare return is rejected with **`TRULIC2064`**. An extern's check owes no verify row and draws no dead-member warning, because the host may raise any member of its error; it is held only to the closed set (§4.2).
+**Preconditions on externs.** An extern may carry `check <condition> rejects <Error.Variant(...)>` clauses, written exactly as on `pure` functions. The guards run in the generated wrapper *before* the try/catch, so a rejected input never reaches the host implementation — this is how the stdlib enforces parameter floors (e.g. PBKDF2 salt length and iteration minimums) as domain rejections rather than doc-comment advice. Because a failed check returns an error on the extern's channel, checks require the `Result<T, E>` return form, `Result<T, ExternFault>` included; a checked extern with a bare return is rejected with **`TRULIC2064`**. An extern's check owes no verify row and draws no dead-member warning, because the host may raise any member of its error; it is held only to the closed set (§4.2).
+
+A failed extern check may call an error producer that rejects or emits. The
+wrapper propagates compatible rejections and discards the call's intents;
+the host implementation is not entered. Passing checks keep the host path
+unchanged, and the extern retains its `Result` signature (§7.4).
 
 **Verification implications.** The extern boundary *is* the SMT encoder's boundary — anything Z3 could encode would be a `pure` function, not an extern. The executable verification forms work across it because the bundled impl is executable; the symbolic form does not:
 
@@ -6173,9 +6181,9 @@ every path, which is a different program when the test was meant to gate it.
 
 Some positions are outside this lowering, and each refuses a rejecting or
 emitting call with **`TRULIC2141`** at the call, outside the handling form
-(§4.2). A `check` clause is lowered as a plain predicate, with no statement to
+(§4.2). A `check` condition is lowered as a plain predicate, with no statement to
 hoist a call ahead of (`probes/694-an-effectful-call-in-a-check-clause`): a
-function's `check` refuses a callee rejecting on the function's channel or
+function's `check` condition refuses a callee rejecting on the function's channel or
 emitting, and the `check` of a type alias, a shape, an entity or a transition
 arrow, which carries no channel, refuses a callee rejecting on any channel or
 emitting. The other positions are lowered as values with no channel and no
@@ -6184,7 +6192,7 @@ transition arrow's target payload and `with` values, every position of a fact,
 a block's `init { … }` record (`probes/694-a-fact-calls-an-emitting-function`),
 a `verify` row and an `example` value (`VerifyRowEffectfulCallGridTests`). A
 civil conversion that rejects (`at.at(zone)`, §3.1) is such a call in each of
-these positions. The remedy depends on the position: in a `check`, a `with`,
+these positions. The remedy depends on the position: in a `check` condition, a `with`,
 a target payload, a fact or an `init` record, bind the call in a function body
 and test its value there; in a row or an example value, write the value the call returns, or a `match` over a call that
 has a handling form, with an arm for each kind:
@@ -8371,6 +8379,12 @@ raises and that no callee hands on is **`TRULIC3003`** (warning). Rejection
 completeness (`vc.reject.*`, ADR-0010) runs for each channel that names a whole
 declared error.
 
+A rejected error value contributes every member its bound type can hold to
+these obligations, including through an alias or a call. A check head also
+hands on a callee's rejection, as a body call does. The type alone does not
+prove a member producible: without a passing witness row, completeness can
+return `Refused` ([ADR-0010](adr/0010-witness-first-rejection-completeness.md)).
+
 **Rationale**: This contract-based approach is:
 
 - **Objective**: Based on function signature and AST structure
@@ -9036,7 +9050,7 @@ The emitted event stream is the **write-side output** of the domain — hosts co
 2. **No implicit deduplication.** Every `emit` appends. Two `emit Foo(id)` statements — including one reached in a branch — yield exactly `[Foo, Foo]`; identical events never collapse. Duplicates are meaningful (two facts happened). Because identical events have identical content, content alone cannot distinguish two intentionally-emitted duplicates: a host that needs idempotency must include a per-occurrence discriminator in its key — for example the event's occurrence index within the operation's event stream, or a host-assigned per-event id — rather than relying on the language to merge events.
 
 3. **Rejection emits nothing.** A rejected operation returns `Result.Error(...)` carrying **no** events, consistent with the `DomainOutcome` contract that a rejection means nothing was committed. Two distinct paths reach a rejection:
-   - A failing `check` precondition returns the error *before the body runs*, so no `emit` ever executes — there are no intents to observe.
+   - A failing `check` with a declared or effective rejection channel returns the error *before the body runs*. Its lowered rejection expression may call an emitting function; the rejection discards those intents (§7.4).
    - A `reject` statement in the body discards any events emitted before it.
 
    The success path keeps every event emitted before it returns.
@@ -9057,6 +9071,13 @@ and a read model folds them as facts (§3.6.1).
 
 A call to a function that emits makes its caller emit too, and the caller's
 caller, up the call graph and across modules (`ImportedEmitterPropagationTests`).
+This includes calls on a function's failed-check rejection branch when its
+declared or effective rejection channel enables effect lowering. Clause-free
+checks retain their throwing guard and do not propagate intents from the head.
+Calls in a clause-free function's body still propagate intents. An extern
+rejection branch is the exception: it evaluates and unwraps the callee locally,
+discards its intents and returns the error. The extern keeps its `Result`
+signature and its passing host path; it does not become an emitting function.
 The caller writes no `emit`
 and declares nothing: the run merges the callee's events into the caller's
 stream at the call, in execution order (§7.2.1). The host sees it in the
@@ -9094,13 +9115,15 @@ pure AddTwo(count: Integer, first: String, second: String): Integer
 
 A position that lowers as a value with no output stream cannot carry the
 call's events, so a call there to a function that emits is **TRULIC2141**
-(§4.3): a `check`, a transition's `with` update or target payload, a fact,
+(§4.3): a `check` condition, a transition's `with` update or target payload, a fact,
 a block's `init`, a `verify` row and an `example` value. A call that runs
 only on some paths (an `if` or `match` expression branch, a guard, the right
 operand of `&&` or `||`, a lambda body or a decision-table row) is
 **TRULIC2139** (§4.3): write the statement form of `if` or `match`, or a
-`let` before the expression. Whether a function emits is read from its body
-and its calls, not from its signature.
+`let` before the expression. Whether an ordinary function emits is read from
+its body and the failed-check calls lowered through its rejection channel,
+not from its signature. Conditional
+expression edges inside a rejection expression retain the same restrictions.
 
 ## 7.5 Verification Syntax
 
