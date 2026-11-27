@@ -174,6 +174,8 @@
 1473-sibling-lists-after-a-row-pin
 1477-a-list-of-no-case-at-the-unions-list
 1477-a-widened-list-element
+1477-an-alias-over-a-union-in-a-container
+1477-an-option-payload-enters-a-case
 1477-stored-list-at-a-case-container
 1479-literal-at-integer-case
 1491-an-untargeted-list-repeat

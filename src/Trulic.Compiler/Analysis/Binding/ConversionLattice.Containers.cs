@@ -51,14 +51,23 @@ internal static partial class ConversionLattice
         }
         // An element at a union enters the case it fills as a whole, a
         // container case included (`List<Card>` at `Hand(List<Card>, …)`).
-        if (converts && element && TypeCaseFit(type, join, analysis) is not null)
-            return ElementCase(type, join, analysis) is not null;
+        // An option's scalar payload, met at depth 0, converts as a whole
+        // value does, so it enters the case any one step fills
+        // (`PayloadCase`). An element that fills no case, such as an alias
+        // over the union, is read as any other element below.
+        if (converts && element && TypeCaseFit(type, join, analysis) is { } fit)
+        {
+            if (depth == 0)
+                return PayloadCase(type, join, analysis) is not null || AliasPathsMeet(type, join, analysis);
+            if (fit.Fit is not Policy.CaseFit.Variants.NoCase)
+                return ElementCase(type, join, analysis) is not null;
+        }
         if (IsStoredContainer(typeBase) || IsStoredContainer(joinBase))
         {
             // A stored option of a scalar converts its payload as a whole
             // value, by `Map`; anything deeper converts element by element.
             var payloadAsWhole = depth == 0 && ContainerName(typeBase) == "Option"
-                && !IsContainerOrAlias(typeBase.TypeArguments[0], analysis);
+                && PayloadConvertsWhole(typeBase.TypeArguments[0], analysis);
             return IsStoredContainer(typeBase) && IsStoredContainer(joinBase)
                 && string.Equals(ContainerName(typeBase), ContainerName(joinBase), StringComparison.Ordinal)
                 && typeBase.TypeArguments.Zip(joinBase.TypeArguments, (argument, joined) =>
@@ -111,6 +120,41 @@ internal static partial class ConversionLattice
             ? type
             : null;
     }
+
+    /// <summary>
+    /// The type of the case of <paramref name="slot"/>'s union that the
+    /// scalar payload of a stored <c>Option</c> of <paramref name="value"/>
+    /// enters, as a whole value fills it: the case of its own type, or the
+    /// one case it reaches by one step (§3.5.3), or, for an alias that fills
+    /// no case, the one its base reaches (a <c>Count</c> widens into a
+    /// <c>Decimal</c> case through its <c>Integer</c>). Null where the slot
+    /// is no union with type cases, or the payload fills no one case.
+    /// </summary>
+    internal static BoundType? PayloadCase(BoundType value, BoundType slot, ModuleAnalysis analysis)
+    {
+        if (ModuleAnalysis.SameType(value, slot) || TypeCaseFit(value, slot, analysis) is not { } fit)
+            return null;
+        if (fit.Fit is Policy.CaseFit.Variants.NoCase)
+        {
+            return analysis.ResolveBaseType(value) is { AliasHops: > 0, Base: var plain }
+                && !ModuleAnalysis.SameType(plain, value)
+                && TypeCaseFit(plain, slot, analysis) is { Fit: not Policy.CaseFit.Variants.NoCase }
+                ? PayloadCase(plain, slot, analysis)
+                : null;
+        }
+        return fit.Fit switch
+        {
+            Policy.CaseFit.Variants.OwnType => fit.Cases.First(c => c.Step is Conversion.None).Type,
+            Policy.CaseFit.Variants.Converted => fit.Cases.Single().Type,
+            _ => null,
+        };
+    }
+
+    /// <summary>Whether a stored option's payload of this type converts as a
+    /// whole value (<see cref="PayloadCase"/>): a scalar, not a container
+    /// or an alias over one.</summary>
+    internal static bool PayloadConvertsWhole(BoundType payload, ModuleAnalysis analysis) =>
+        !IsContainerOrAlias(payload, analysis);
 
     /// <summary>The policy's step for one step of a conversion; a path of
     /// two is no one step.</summary>

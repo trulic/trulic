@@ -4332,7 +4332,8 @@ public static partial class ExpressionEmitter
         }
         if (sourceName == "Option" && sourceBase.TypeArguments is [var sourcePayload]
             && targetBase.TypeArguments is [var targetPayload]
-            && ConvertContainerValue(item, sourcePayload, targetPayload, analysis, depth + 1, converting) is { } payload)
+            && (EnterPayloadCase(item, sourcePayload, targetPayload, analysis, depth, converting)
+                ?? ConvertContainerValue(item, sourcePayload, targetPayload, analysis, depth + 1, converting)) is { } payload)
         {
             return $"({value}).Map<{CommonEmitter.ResolveType(targetPayload)}>(({CommonEmitter.ResolveType(sourcePayload)} {item}) => {payload})";
         }
@@ -4362,6 +4363,30 @@ public static partial class ExpressionEmitter
         }
         return null;
     }
+
+    /// <summary>
+    /// The scalar payload of a stored option at a union with type cases,
+    /// entered as a whole value enters it (<see cref="Analysis.Binding.ConversionLattice.PayloadCase"/>):
+    /// converted to the case's type, then given to the union's constructor,
+    /// so an <c>Integer</c> enters the <c>Decimal</c> case of
+    /// <c>Amount(Decimal, String)</c> as <c>new Amount((decimal)x)</c>. Null
+    /// below the outermost option, for a container payload and for any
+    /// other slot.
+    /// </summary>
+    private static string? EnterPayloadCase(
+        string item,
+        Analysis.BoundType source,
+        Analysis.BoundType target,
+        Analysis.ModuleAnalysis analysis,
+        int depth,
+        Dictionary<string, Recursion> converting) =>
+        depth == 0
+        && Analysis.Binding.ConversionLattice.PayloadConvertsWhole(source, analysis)
+        && TypeUnionAt(target) is { } at
+        && Analysis.Binding.ConversionLattice.PayloadCase(source, target, analysis) is { } caseType
+        && ConvertContainerValue(item, source, caseType, analysis, depth + 1, converting) is { } entered
+            ? $"new {CommonEmitter.SpellBoundType(at.Union, BoundTypeNamespace)}({entered})"
+            : null;
 
     /// <summary>
     /// The ONE list type both operands of an equality take when one of them is

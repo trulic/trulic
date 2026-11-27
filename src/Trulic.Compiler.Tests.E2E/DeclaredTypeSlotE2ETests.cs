@@ -1168,8 +1168,8 @@ public class DeclaredTypeSlotE2ETests
         AssertRowsPass($"{NoSlot}  {body}\n}}\n");
 
     /// <summary>A list of a shape beside a list of its trait has no common
-    /// type: the host converts no container to one of another
-    /// element.</summary>
+    /// type: a join converts no container of a shape to one of its trait
+    /// (§3.6).</summary>
     [Theory]
     [InlineData("let v = if (p) { [bill] } else { [t] };", "`if`", "List<Bill>", "List<Totalled>", 33, 36)]
     public void ResultsWithNoTraitResult_AreRefused(string body, string kind, string first, string other, int line, int column) =>
@@ -1408,8 +1408,8 @@ public class DeclaredTypeSlotE2ETests
     }
 
     /// <summary>A map of a shape beside a map of a trait the shape declares
-    /// has no common type, as a list of each has none: no container converts
-    /// to one of another element (§3.6). The refusal is at the second result,
+    /// has no common type, as a list of each has none: a join converts no
+    /// container of a shape to one of its trait (§3.6). The refusal is at the second result,
     /// in either order, for a map, a map in an <c>Option</c> or a
     /// <c>List</c>, and a map of a list. <c>X</c> stands for the element.
     /// An untyped map literal of the shape is a map of it too

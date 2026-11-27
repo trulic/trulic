@@ -2296,9 +2296,10 @@ public partial class ValueSlotTypingE2ETests
 
     // --------------------------------------------------------------- #1218
 
-    /// <summary>A stored list converts none of its elements, through any
+    /// <summary>A stored list narrows none of its elements, through any
     /// <c>Option</c> or <c>List</c> layer inside it, at a <c>let</c>, an
-    /// argument, a field and inside an <c>Option</c>.</summary>
+    /// argument, a field and inside an <c>Option</c>: a <c>Decimal</c>
+    /// element does not land at an <c>Integer</c> one.</summary>
     [Theory]
     [InlineData("let y: List<Option<Integer>> = xs;", "List<Option<Decimal>>", "List<Option<Integer>>", "")]
     [InlineData("let y = G(xs);", "List<Option<Decimal>>", "List<Option<Integer>>", " by parameter 'ys' of function 'G'")]

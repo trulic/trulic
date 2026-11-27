@@ -2642,7 +2642,7 @@ public static class NumericNarrowingAnalyzer
             DiagnosticCodes.DeclaredTypeMismatch,
             $"A value of type `{valueName}` cannot fill the `{slotName}` slot required {where}: it holds "
             + $"`{element.Value.Type.Format()}` where `{element.Slot.Type.Format()}` is required: "
-            + $"{TypeProse.ElementReason(element)}. Pass a value of type `{slotName}`, or declare the slot as `{valueName}`.",
+            + $"{TypeProse.ElementReason(element, analysis)}. Pass a value of type `{slotName}`, or declare the slot as `{valueName}`.",
             DiagnosticSeverity.Error,
             value.Location));
         return true;

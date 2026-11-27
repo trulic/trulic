@@ -1,4 +1,5 @@
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
@@ -309,6 +310,107 @@ public sealed class CaseContainerLandingE2ETests
               return a == b;
             }
             """, ["same", "othercase", "reversed", "differs", "nested"]),
+        // An alias over a union with type cases and the union it names
+        // agree inside a container, as any alias and its base do (§3.6): a
+        // stored `List<Pick>` and `Option<Pick>` land at `List<Choice>` and
+        // `Option<Choice>`, and the two lists join at `List<Choice>`.
+        ["alias-over-union"] = ("""
+            module Case.AliasUnion
+            type UserId: Integer
+            union Choice(UserId, Integer)
+            type Pick: Choice
+            private pure Picks(c: Choice): List<Pick> { return [c]; }
+            private pure Maybe(c: Choice): Option<Pick> { return Some(c); }
+            pure AsList(c: Choice): List<Choice> verify "list" { (2) == [2] } { return Picks(c); }
+            pure AsOption(c: Choice): Option<Choice> verify "option" { (UserId(2)) == Some(UserId(2)) } { return Maybe(c); }
+            pure Joined(f: Boolean, c: Choice): Integer
+              verify "picks" { (true, 2) == 1 }
+              verify "choices" { (false, 2) == 1 }
+            {
+              let ps: List<Pick> = [c];
+              let cs: List<Choice> = [c];
+              let v = if (f) { ps } else { cs };
+              return v.Length;
+            }
+            """, ["list", "option", "picks", "choices"]),
+        // An option of a scalar converts its payload as a whole value does
+        // (§3.15.1): an `Option<Integer>` widens into the `Decimal` case of
+        // `Amount`, at a return, a row, an argument and a field, and so does
+        // an `Option<Count>` through its base; the `match` takes the
+        // `Decimal` arm; a body equality compares the two options at
+        // `Option<Amount>`. An `Option<Integer>` enters the `Qty` case of
+        // `Pick` by its one step into the alias.
+        ["option-payload"] = ("""
+            module Case.Payload
+            type Count: Integer
+            type Qty: Integer
+            union Amount(Decimal, String)
+            union Pick(Qty, String)
+            shape Box { V: Option<Amount> }
+            private pure Kind(a: Amount): Integer {
+              return match a {
+                Decimal d => 1
+                String s => 2
+              };
+            }
+            private pure Take(a: Option<Amount>): Integer {
+              return match a {
+                Some(x) => Kind(x)
+                None => 0
+              };
+            }
+            pure G(o: Option<Integer>): Option<Amount>
+              verify "return" {
+                (Some(3)) == Some(3)
+                (None) == None
+              }
+            { return o; }
+            pure Arm(o: Option<Integer>): Integer verify "arm" { (Some(3)) == 1 }
+            {
+              return match G(o) {
+                Some(a) => Kind(a)
+                None => 0
+              };
+            }
+            pure Arg(o: Option<Count>): Integer verify "argument" { (Some(3)) == 1 } { return Take(o); }
+            pure Field(o: Option<Integer>): Box verify "field" { (Some(3)) == Box { V: Some(3) } } { return Box { V: o }; }
+            pure Same(a: Option<Integer>, b: Option<Amount>): Boolean
+              verify "equal" { (Some(1), Some(1)) == true }
+              verify "unequal" { (Some(1), Some("1")) == false }
+            {
+              return a == b;
+            }
+            pure ToAlias(o: Option<Integer>): Integer verify "toalias" { (Some(3)) == 1 }
+            {
+              let x: Option<Pick> = o;
+              return match x {
+                Some(Qty q) => 1
+                Some(String s) => 2
+                None => 0
+              };
+            }
+            """, ["Case1", "Case2", "arm", "argument", "field", "equal", "unequal", "toalias"]),
+        // Two maps whose keys and values widen in opposite directions join
+        // at the wider number at each layer (criterion 6), and a branch of
+        // `[Some(1.5)]` beside a stored `List<Option<Integer>>` joins at
+        // `List<Option<Rational>>` and keeps `1.5`.
+        ["crossed-join"] = ("""
+            module Case.Crossed
+            pure Maps(f: Boolean, a: Map<Integer, Decimal>, b: Map<Decimal, Integer>): Integer
+              verify "left" { (true, Map { 1: 1.5 }, Map { 2.5: 2, 3.5: 3 }) == 1 }
+              verify "right" { (false, Map { 1: 1.5 }, Map { 2.5: 2, 3.5: 3 }) == 2 }
+            {
+              let v = if (f) { a } else { b };
+              return v.Length;
+            }
+            pure Kept(p: Boolean, xs: List<Option<Integer>>): List<Option<Rational>>
+              verify "kept" { (true, [Some(1)]) == [Some(1.5)] }
+              verify "stored" { (false, [Some(2)]) == [Some(2)] }
+            {
+              let v = if (p) { [Some(1.5)] } else { xs };
+              return v;
+            }
+            """, ["left", "right", "kept", "stored"]),
     };
 
     public static TheoryData<string> Forms() => [.. Modules.Keys];
@@ -339,7 +441,6 @@ public sealed class CaseContainerLandingE2ETests
     [InlineData("List<Decimal>", "List<Choice>", "Decimal", "Choice", true)]
     [InlineData("List<Option<String>>", "List<Option<Choice>>", "String", "Choice", true)]
     [InlineData("Map<String, String>", "Map<String, Choice>", "String", "Choice", true)]
-    [InlineData("List<Integer>", "List<Pick>", "Integer", "Pick", true)]
     public void AStoredContainerOfNoCase_IsRefusedAtTheValue(
         string value, string slot, string valueElement, string slotElement, bool union)
     {
@@ -389,5 +490,166 @@ public sealed class CaseContainerLandingE2ETests
             + "holds `Integer`, and one is a declared type and the other is built in, and neither converts to the other. "
             + "Compare two values of one type.",
             refusal.Message);
+    }
+
+    /// <summary>
+    /// A stored element that fills a case of the slot's union only in a way
+    /// no element enters it names why: it converts to two cases and is the
+    /// type of neither, as <c>TRULIC2168</c> says of a whole value; it
+    /// reaches its case by a step other than its own type or its alias
+    /// chain; or the slot is an alias over the union, which takes the union
+    /// and not a case of it.
+    /// </summary>
+    [Theory]
+    [InlineData("List<Small>", "List<Choice>", "Small", "Choice",
+        "`Small` converts to 2 cases of `Choice`, `Count` and `Integer`, and is the type of none of them, so nothing picks one")]
+    [InlineData("List<Integer>", "List<Amount>", "Integer", "Amount",
+        "`Integer` reaches the `Decimal` case of `Amount` only by a widening, and an element enters a case only as its own type or down its alias chain")]
+    [InlineData("List<Integer>", "List<Pick>", "Integer", "Pick",
+        "`Integer` reaches the `UserId` case of `Pick` only by a step into an alias, and an element enters a case only as its own type or down its alias chain")]
+    [InlineData("List<Count>", "List<Picked>", "Count", "Picked",
+        "`Picked` is an alias over the union `Choice`, and takes a `Choice`, not one of its cases")]
+    public void AnElementThatEntersNoCase_IsRefusedWithItsReason(
+        string value, string slot, string valueElement, string slotElement, string reason)
+    {
+        var (at, _, module) = StoredContainerScalarGridTests.Unmark($$"""
+            module Case.Reason
+            type Count: Integer
+            type Small: Count
+            type UserId: Integer
+            union Choice(Count, Integer)
+            union Amount(Decimal, String)
+            union Pick(UserId, String)
+            type Picked: Choice
+            private pure F(x: {{value}}): {{slot}} { return @x; }
+            """);
+        var refusal = Assert.Single(
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(module)]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.DeclaredTypeMismatch, refusal.Code);
+        Assert.Equal(at, (refusal.Location.Line, refusal.Location.Column));
+        Assert.Equal(
+            $"A value of type `{value}` cannot fill the `{slot}` slot required here: it holds `{valueElement}` where "
+            + $"`{slotElement}` is required: {reason}. Pass a value of type `{slot}`, or declare the slot as `{value}`.",
+            refusal.Message);
+    }
+
+    /// <summary>
+    /// Outside a container, a union beside a value of one of its cases is
+    /// no equality this language defines, as before: the value enters the
+    /// union only at a slot, and an equality converts neither operand. Only
+    /// two stored containers compare a case with its union. A case written
+    /// first is refused too where it fills its case only through a trait
+    /// or is ambiguous, since the host cannot compare those either.
+    /// </summary>
+    [Theory]
+    [InlineData("c: Choice, i: Item", "@c == i", "`Choice == Item` is not an equality this language defines: `Choice` and `Item` are different declarations, and a declared type converts to no other.")]
+    [InlineData("c: Choice, k: Color", "@c == k", "`Choice == Color` is not an equality this language defines: `Choice` and `Color` are different declarations, and a declared type converts to no other.")]
+    [InlineData("o: Outer, c: Choice", "@o == c", "`Outer == Choice` is not an equality this language defines: `Outer` and `Choice` are different declarations, and a declared type converts to no other.")]
+    [InlineData("w: Who, p: Person", "@w == p", "`Who == Person` is not an equality this language defines: `Who` and `Person` are different declarations, and a declared type converts to no other.")]
+    [InlineData("u: U, s: S", "@u == s", "`U == S` is not an equality this language defines: `U` and `S` are different declarations, and a declared type converts to no other.")]
+    [InlineData("w: Who, p: Person", "@p == w", "`Person == Who` is not an equality this language defines: `Person` fills the `Named` case of `Who` only through its trait, and an equality converts neither operand.")]
+    [InlineData("u: U, s: S", "@s == u", "`S == U` is not an equality this language defines: `S` converts to 2 cases of `U`, `SA` and `SB`, and is the type of none of them, so nothing picks one.")]
+    public void AUnionBesideACaseOutsideAContainer_IsRefused(string parameters, string body, string message)
+    {
+        var (at, _, module) = StoredContainerScalarGridTests.Unmark($$"""
+            module Case.ScalarEq
+            trait Named { Name: String }
+            shape Person : Named { Name: String }
+            shape Item { N: Integer }
+            shape S { N: Integer }
+            type SA: S
+            type SB: S
+            enum Color { Red }
+            union Choice(Item, Color)
+            union Outer(Choice, String)
+            union Who(Named, Integer)
+            union U(SA, SB)
+            private pure F({{parameters}}): Boolean { return {{body}}; }
+            """);
+        var refusal = Assert.Single(
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(module)]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.DeclaredTypeMismatch, refusal.Code);
+        Assert.Equal(at, (refusal.Location.Line, refusal.Location.Column));
+        Assert.Equal(message + " Compare two values of one type.", refusal.Message);
+    }
+
+    /// <summary>A row of a union function whose expected value is one of its
+    /// cases is the same refusal, at the row: a shape case and a trait
+    /// case.</summary>
+    [Theory]
+    [InlineData("union Choice(Item, Integer)", "Choice", "It()", "`Choice == Item` is not an equality this language defines: `Choice` and `Item` are different declarations, and a declared type converts to no other. Compare two values of one type.")]
+    [InlineData("union Choice(Named, Integer)", "Choice", "Pe()", "`Choice == Person` is not an equality this language defines: `Choice` and `Person` are different declarations, and a declared type converts to no other. Compare two values of one type.")]
+    public void ARowOfACaseAtAUnionFunction_IsRefusedAtTheRow(string union, string result, string value, string message)
+    {
+        var (at, _, module) = StoredContainerScalarGridTests.Unmark($$"""
+            module Case.RowEq
+            trait Named { Name: String }
+            shape Person : Named { Name: String }
+            shape Item { N: Integer }
+            {{union}}
+            private pure It(): Item { return Item { N: 1 }; }
+            private pure Pe(): Person { return Person { Name: "a" }; }
+            pure R(): {{result}} verify "r" { @() == {{value}} } { return Pick(); }
+            private pure Pick(): {{result}} { return {{value}}; }
+            """);
+        var refusal = Assert.Single(
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(module)]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.DeclaredTypeMismatch, refusal.Code);
+        Assert.Equal(at, (refusal.Location.Line, refusal.Location.Column));
+        Assert.Equal(message, refusal.Message);
+    }
+
+    /// <summary>Two maps with no join at a layer part there: the keys
+    /// widen, so the refusal names the values that do not.</summary>
+    [Fact]
+    public void MapsWhoseValuesHaveNoJoin_AreRefusedAtTheValues()
+    {
+        var (at, _, module) = StoredContainerScalarGridTests.Unmark("""
+            module Case.MapPart
+            private pure F(f: Boolean, a: Map<Integer, String>, b: Map<Decimal, Integer>): Integer {
+              let v = if (f) { a } else { @b };
+              return v.Length;
+            }
+            """);
+        var refusal = Assert.Single(
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(module)]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, refusal.Code);
+        Assert.Equal(at, (refusal.Location.Line, refusal.Location.Column));
+        Assert.Contains("`String` and `Integer` are different types, and neither converts to the other", refusal.Message);
+    }
+
+    /// <summary>
+    /// A <c>map</c> whose callback builds a stored list that differs from
+    /// the slot's element by aliases alone is converted as a whole value
+    /// after the call, as before this change, while one whose elements
+    /// widen lands each element in its callback, with no second
+    /// conversion (<c>ConversionLattice.StoredLandsThroughAliases</c>).
+    /// </summary>
+    [Theory]
+    [InlineData("List<List<UserId>>",
+        "global::Trulic.Runtime.TrulicList.From<global::Trulic.Runtime.TrulicList<UserId>>((global::Trulic.Runtime.TrulicList.From<global::Trulic.Runtime.TrulicList<long>>(",
+        null)]
+    [InlineData("List<List<Decimal>>",
+        "global::Trulic.Runtime.TrulicList.From<global::Trulic.Runtime.TrulicList<decimal>>(global::Trulic.Runtime.TrulicSequence.Elements<long>(global::Trulic.Runtime.TrulicList.Of<long>(1)).Select<long, global::Trulic.Runtime.TrulicList<decimal>>((long i) => global::Trulic.Runtime.TrulicList.Of<decimal>(n)))",
+        "global::Trulic.Runtime.TrulicList.From<global::Trulic.Runtime.TrulicList<decimal>>((global::")]
+    public void AMapCallbackList_IsConvertedOnce(string result, string emitted, string? absent)
+    {
+        var module = TrulicParser.Parse($$"""
+            module F
+            type UserId: Integer
+            pure Same(n: Integer): {{result}} { return [1].map(i => [n]); }
+            """);
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error
+            && d.Code != DiagnosticCodes.MissingHappyPathVerification);
+        var functions = Assert.Single(
+            CodeGenPipeline.EmitProject([module], ["F.trulic"], config: null), e => e.HintName == "FFunctions.g.cs");
+        Assert.Contains(emitted, functions.SourceText);
+        if (absent is not null)
+            Assert.DoesNotContain(absent, functions.SourceText);
     }
 }
