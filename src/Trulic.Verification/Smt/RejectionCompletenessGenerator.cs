@@ -118,10 +118,15 @@ internal static class RejectionCompletenessGenerator
             // it is not a construction site (the symbolic tier below never
             // sees it either).
             if (TryAsBooleanLiteral(clause.Condition) == true) continue;
+            foreach (var kind in RejectionHeads.ValueKinds(clause.RejectsExpr, analysis))
+                constructed.Add(kind.Identity);
             CollectConstructions(clause.RejectsExpr, constructions, shapeEntityNames, constructed);
         }
         if (fn.Body is not null)
         {
+            foreach (var head in RejectionSites.FindRejectStatements(fn.Body).Select(r => r.Error))
+                foreach (var kind in RejectionHeads.ValueKinds(head, analysis))
+                    constructed.Add(kind.Identity);
             CollectConstructions(fn.Body, constructions, shapeEntityNames, constructed);
         }
 

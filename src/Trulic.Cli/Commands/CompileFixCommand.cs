@@ -68,6 +68,8 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         var pending = new List<(string Path, string FileName, string Original, string Source, int Fixes)>();
         var systemSources = new List<string>();
         var systemPaths = new List<string>();
+        var rewriteModules = files.Select(path => TrulicParser.TryParse(StripNamespaceClauses(File.ReadAllText(path)).Item1).Module)
+            .OfType<Trulic.Compiler.Ast.ModuleDecl>().ToList();
         foreach (var filePath in files)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -80,7 +82,7 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
             // works on the otherwise-unparseable file.
             var (source, namespaceStripped) = StripNamespaceClauses(original);
 
-            var result = IfRejectRewriter.Rewrite(source, options);
+            var result = IfRejectRewriter.Rewrite(source, options, scopeModules: rewriteModules);
             if (result.Output is null)
             {
                 // A comment-drop refusal is a per-file safety skip; a parse/lex

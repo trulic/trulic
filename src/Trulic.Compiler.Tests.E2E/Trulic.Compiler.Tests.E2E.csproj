@@ -35,6 +35,7 @@
          AliasChainForeignHopE2ETests and must never be compiled into this
          assembly (they carry their own namespaces and usings). -->
     <Compile Remove="AliasChainGoldens\**\*.cs" />
+    <Compile Remove="probes\1517-r2-*\**\*.cs" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="..\..\examples\**\*.trulic" LinkBase="examples" CopyToOutputDirectory="PreserveNewest" />

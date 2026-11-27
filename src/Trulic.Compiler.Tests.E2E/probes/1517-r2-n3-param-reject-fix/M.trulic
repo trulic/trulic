@@ -1,0 +1,13 @@
+module P.M
+error E { Bad, Worse }
+pure F(n: Integer, e: E): Integer
+  rejects E
+  verify "f" {
+    (1, E.Bad) == 1
+    (2, E.Bad) rejects E.Bad
+    (2, E.Worse) rejects E.Worse
+  }
+{
+  if (n == 2) { reject e; }
+  return n;
+}

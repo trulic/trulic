@@ -303,6 +303,9 @@ public sealed class RejectionOwnerSiteGridTests : IDisposable
             FunctionCheck when IsPrivate(owner) && WritesOwner(form) =>
                 [new(DiagnosticCodes.MissingRejectionVerification, "pure Pick("), AtHead(DiagnosticCodes.PrivateDeclarationImported)],
             FactCheck or RecordCheck when IsPrivate(owner) && WritesOwner(form) => [AtHead(DiagnosticCodes.PrivateDeclarationImported)],
+            FunctionCheck when owner.Name is not (ErrorMember or UnionCase) && !IsPrivate(owner)
+                && form is Payload or QualifiedPayload && shape is NoClause or OwnerClause
+                && !Ambiguous(owner, form, site, shape) => [AtHead(DiagnosticCodes.RejectionMessageAsPayload)],
             FunctionCheck => shape switch
             {
                 // Two aliases declare the bare name, and no clause picks one.
@@ -370,7 +373,8 @@ public sealed class RejectionOwnerSiteGridTests : IDisposable
             Assert.Equal("Rejection 'Worse' in function 'Pick' names a rejection that 'Code' and 'Rank' each declare.", refused.Message);
             Assert.Equal("Write Code.Worse or Rank.Worse.", refused.Help);
         }
-        else if (site == FunctionCheck && shape == NoClause && !IsPrivate(owner))
+        else if (site == FunctionCheck && shape == NoClause && !IsPrivate(owner)
+            && errors.All(e => e.Code != DiagnosticCodes.RejectionMessageAsPayload))
         {
             // The module builds: the row the check passes is Verified, and the
             // row it fails throws the rejection the head names.
@@ -406,10 +410,11 @@ public sealed class RejectionOwnerSiteGridTests : IDisposable
                 // The owner's clause (but a union's or a private owner's), the
                 // error's fact, and the record check but an error's inline name,
                 // a union case and a private owner written with its owner.
-                [""] = 6 * 4 + 2 + (7 * 4 - 2 - 2) + 3 * 2,
+                [""] = 46,
+                [DiagnosticCodes.RejectionMessageAsPayload] = 19,
                 // A check no clause closes over a reachable owner, but two
                 // aliases' bare name; and a record check raising a union case.
-                [DiagnosticCodes.UntakenOutcome] = 7 * 4 - 2 + 2,
+                [DiagnosticCodes.UntakenOutcome] = 19,
                 [DiagnosticCodes.AmbiguousRejection] = 2,
                 [DiagnosticCodes.UnknownRejectionChannel] = 4,
                 // Another clause, but a private owner written with its owner.
@@ -634,8 +639,9 @@ public sealed class RejectionOwnerSiteGridTests : IDisposable
                 Assert.Equal([$"TRULIC2176 {Position(consumer, "rejects Worse(n)", "rejects ".Length)} 'Worse' is private to module 'Test.Fn': another module cannot use it"], errors);
                 break;
             case "private function under the alias's clause":
-                Assert.Empty(errors);
-                Assert.Equal("", thrown);
+            case "private function beside a public alias":
+            case "aliased import listing another function":
+                Assert.Equal([$"TRULIC2172 {Position(consumer, "rejects Worse(n)", "rejects ".Length)}"], codes);
                 break;
             case "aliased import beside a local bare inline name":
                 // Built clean at base b3e6d718b (BREAKING): the name is also a function F brings in bare.
@@ -712,7 +718,7 @@ public sealed class RejectionOwnerSiteGridTests : IDisposable
             "reject" => $"pure Pick(n: Integer): Integer\n  rejects Code.Worse\n  verify \"p\" {{\n    (1) == 1\n    (7) rejects Code.Worse\n  }}\n{{\n  if (n == 7) {{\n    reject {head};\n  }}\n  return n;\n}}\n",
             "verify row" => $"pure Pick(n: Integer): Integer\n{clause}  verify \"p\" {{\n    (1) == 1\n    (7) rejects {head}\n  }}\n{{\n  return n;\n}}\n",
             "clause-free reject" => $"pure Pick(n: Integer): Integer\n  verify \"p\" {{\n    (1) == 1\n  }}\n{{\n  if (n == 7) {{\n    reject {head};\n  }}\n  return n;\n}}\n",
-            // A row outside the clause keeps its field rule (TRULIC2070).
+            // A foreign alias rejection is outside the clause (TRULIC3004).
             "row outside the clause" => $"error Fault {{\n  Bad\n}}\n\npure Pick(n: Integer): Integer\n  rejects Fault.Bad\n  check n != 7 rejects Fault.Bad\n"
                 + $"  verify \"p\" {{\n    (1) == 1\n    (7) rejects Fault.Bad\n    (7) rejects {head}\n  }}\n{{\n  return n;\n}}\n",
             // An alias's row is TRULIC2004's, which refuses any payload on it.
@@ -737,16 +743,15 @@ public sealed class RejectionOwnerSiteGridTests : IDisposable
 
         var diagnostics = SemanticAnalyzer.Analyze([.. modules.Select(TrulicParser.Parse)]).Diagnostics;
         var errors = diagnostics
-            .Where(d => d.Severity == DiagnosticSeverity.Error && !d.Code.StartsWith("TRULIC3", StringComparison.Ordinal))
+            .Where(d => d.Severity == DiagnosticSeverity.Error && (!d.Code.StartsWith("TRULIC3", StringComparison.Ordinal) || site == "row outside the clause"))
             .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column}")
             .ToList();
 
         var at = site.EndsWith("reject", StringComparison.Ordinal) ? Position(source, $"reject {head};", "reject ".Length)
-            : site == "row outside the clause" ? Position(source, "Foo: 1", 0)
-            : Position(source, $"rejects {head}", "rejects ".Length);
+                        : Position(source, $"rejects {head}", "rejects ".Length);
         var expected = beside == "private" ? DiagnosticCodes.PrivateDeclarationImported
             : site is "fact check" or "alias row" ? DiagnosticCodes.TypeMismatch
-            : site == "row outside the clause" ? DiagnosticCodes.InvalidVariantConstructionField
+            : site == "row outside the clause" ? DiagnosticCodes.ClosedRejectionSetViolation
             : DiagnosticCodes.RejectionMessageAsPayload;
         Assert.Equal([$"{expected} {at}"], errors);
         if (expected == DiagnosticCodes.RejectionMessageAsPayload)
@@ -807,19 +812,24 @@ public sealed class RejectionOwnerSiteGridTests : IDisposable
     }
 
     /// <summary>The module's own private alias is no foreign owner: every form
-    /// of a clause-free head over it builds and throws its rejection, with
-    /// neither TRULIC2176 nor TRULIC2177.</summary>
+    /// of a clause-free head over it throws its rejection. Text is TRULIC2172.</summary>
     [Theory]
     [InlineData("Worse")]
     [InlineData("Code.Worse")]
     [InlineData("Worse(\"x\")")]
     [InlineData("Code.Worse(\"x\")")]
-    public void AHead_OverTheModulesOwnPrivateAlias_Builds(string head)
+    public void AHead_OverTheModulesOwnPrivateAlias_RespectsTheMessageBoundary(string head)
     {
         var consumer = NamesakeConsumer("", "private " + NamesakeDeclarations("Worse"), head);
         File.WriteAllText(Path.Combine(_root, "Grid.trulic"), consumer);
         var run = VerifyRunner.Run(_root);
 
+        if (head.Contains('('))
+        {
+            Assert.Equal([$"TRULIC2172@{Position(consumer, $"rejects {head}", "rejects ".Length)}"],
+                run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => $"{d.Code}@{d.Location.Line}:{d.Location.Column}"));
+            return;
+        }
         Assert.Equal([$"TRULIC3005@{Position(consumer, "check n != 7", "check ".Length)}"],
             run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => $"{d.Code}@{d.Location.Line}:{d.Location.Column}"));
         Assert.Equal("Unexpected rejection: Worse", run.Results.Single(r => r.State != VerificationState.Verified).Message);

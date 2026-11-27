@@ -11,7 +11,8 @@
 > through the functions generated from this module and compiled into
 > Trulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).
 > Which outcomes are untaken is measured in C# by source coverage; the
-> judgement lives here.
+> judgement lives here. This module also judges whether a function's row
+> names an alias or record rejection outside its clause.
 
 **Claims:** verified
 
@@ -108,6 +109,70 @@ regardless of visibility or the number of rows that ran the body.
 
 **Mutation:** 3 variants · 3 by rows
 
+<a id="/declarations/function/526566757365466f726569676e4f776e6564526f77"></a>
+
+### `pure RefuseForeignOwnedRow`(isFunction: `Boolean`, isForeign: `Boolean`, isOwned: `Boolean`): `Boolean`
+
+An alias or record rejection outside a function's clause is not a false claim.
+
+**Rule:** `isFunction && isForeign && isOwned`
+
+**Verified behaviors:**
+
+- **Row owner boundary** _[verified]_
+  - `(isFunction: false, isForeign: false, isOwned: false)` == false
+  - `(isFunction: false, isForeign: false, isOwned: true)` == false
+  - `(isFunction: false, isForeign: true, isOwned: false)` == false
+  - `(isFunction: false, isForeign: true, isOwned: true)` == false
+  - `(isFunction: true, isForeign: false, isOwned: false)` == false
+  - `(isFunction: true, isForeign: false, isOwned: true)` == false
+  - `(isFunction: true, isForeign: true, isOwned: false)` == false
+  - `(isFunction: true, isForeign: true, isOwned: true)` == true
+
+**Evidence:** no decision · CC 1
+
+**Mutation:** 4 variants · 2 by rows · 2 equivalent (Z3)
+
+<a id="/declarations/function/4361727269657352656a656374696f6e56616c7565"></a>
+
+### `pure CarriesRejectionValue`(isError: `Boolean`, carriesEveryMember: `Boolean`): `Boolean`
+
+A rejection value must be an error whose members the clause carries.
+
+**Rule:** `isError && carriesEveryMember`
+
+**Verified behaviors:**
+
+- **Value rejection boundary** _[verified]_
+  - `(isError: false, carriesEveryMember: false)` == false
+  - `(isError: false, carriesEveryMember: true)` == false
+  - `(isError: true, carriesEveryMember: false)` == false
+  - `(isError: true, carriesEveryMember: true)` == true
+
+**Evidence:** no decision · CC 1
+
+**Mutation:** 2 variants · 1 by rows · 1 equivalent (Z3)
+
+<a id="/declarations/function/46756e6374696f6e436865636b52656164734d656d62657256616c7565"></a>
+
+### `pure FunctionCheckReadsMemberValue`(isMemberAccess: `Boolean`, isBoundValuePath: `Boolean`): `Boolean`
+
+Function checks read members of bound values without admitting bare parameter heads.
+
+**Rule:** `isMemberAccess || isBoundValuePath`
+
+**Verified behaviors:**
+
+- **Function check member values** _[verified]_
+  - `(isMemberAccess: false, isBoundValuePath: false)` == false
+  - `(isMemberAccess: false, isBoundValuePath: true)` == true
+  - `(isMemberAccess: true, isBoundValuePath: false)` == true
+  - `(isMemberAccess: true, isBoundValuePath: true)` == true
+
+**Evidence:** no decision · CC 1
+
+**Mutation:** 2 variants · 1 by rows · 1 equivalent (Z3)
+
 ## Unions
 
 <a id="/declarations/union/4861707079506174684f626c69676174696f6e"></a>
@@ -122,9 +187,9 @@ What a function's verify rows leave owed.
 
 ## Module evidence
 
-**Evidence:** 6 outcomes · 6 by rows · CC 6
+**Evidence:** 6 outcomes · 6 by rows · CC 9
 
-**Mutation:** 8 variants · 8 by rows
+**Mutation:** 16 variants · 12 by rows · 4 equivalent (Z3)
 
 ## Trust
 
