@@ -2738,9 +2738,15 @@ internal sealed partial class Typer
                 if (_analysis.BindType(payload[i].Type) is not { } declared
                     || _analysis.Instantiated(declared, instance) is not { } slot
                     || MentionsTypeParameter(slot)
-                    || _typed.TypeOf(argument) is not { } given
-                    || ConversionLattice.Between(given, slot, _analysis) is not null)
+                    || _typed.TypeOf(argument) is not { } given)
                     continue;
+                if (ConversionLattice.Between(given, slot, _analysis) is { } conversion)
+                {
+                    _typed.RecordConversion(argument, conversion, slot);
+                    continue;
+                }
+                _typed.RecordConversion(argument, Conversion.None.Instance);
+                _typed.RecordMisfit(argument, slot);
                 _payloadSlots[argument] = $"payload field '{payload[i].Name}' of variant "
                     + $"'{instance.Type.Name}.{variant.Name}' at `{instance.Type.Format()}`, the instance its arguments pin";
                 if (DeclaredSlotMisfit(given, slot, argument) is { } refusal)
@@ -5238,12 +5244,14 @@ internal sealed partial class Typer
         /// <summary>
         /// A value at a payload field of a generic union's instance that the
         /// field's type refuses (#1241, D2): a declared value at a built-in
-        /// field, or the reverse, or a container of other type arguments.
+        /// field, or the reverse, or an unsupported stored-container landing.
         /// Another declaration is <see cref="DeclaredSlotMisfit"/>'s.
         /// </summary>
         private (string Code, string Message)? PayloadSlotMisfit(BoundType type, BoundType slot, AstNode node)
         {
-            if (!_payloadSlots.TryGetValue(node, out var source) || ConversionLattice.Between(type, slot, _analysis) is not null)
+            if (!_payloadSlots.TryGetValue(node, out var source)
+                || ConversionLattice.Between(type, slot, _analysis) is not null
+                || ConversionLattice.StoredLands(type, slot, _analysis))
                 return null;
             var lead = $"A value of type `{type.Type.Format()}` cannot fill the `{slot.Type.Format()}` slot required here by {source}: ";
             if (ConversionLattice.KindClash(type, slot, _analysis) is { } clash)
