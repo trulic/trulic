@@ -42,7 +42,7 @@ public class GenericPayloadLandingTests
     [InlineData("Map<String, String>", "Map<String, Integer>", "TRULIC2146")]
     [InlineData("List<Integer>", "List<Decimal>", "TRULIC2146")]
     [InlineData("Map<String, Integer>", "Map<String, Decimal>", "TRULIC2146")]
-    [InlineData("Set<Integer>", "Set<Decimal>", "TRULIC2146")]
+    [InlineData("Set<Integer>", "Set<Decimal>", "TRULIC2001")]
     [InlineData("Inner<Count>", "Inner<Integer>", "TRULIC2146")]
     [InlineData("Different", "Inner<Integer>", "TRULIC2147")]
     public void ExistingRefusalsRemain(string source, string target, string code)
@@ -67,9 +67,13 @@ public class GenericPayloadLandingTests
                 """;
             var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(text)]).Diagnostics
                 .Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
-            Assert.Equal(source.StartsWith("Set", System.StringComparison.Ordinal) ? new[] { "TRULIC2001", "TRULIC2001", "TRULIC2001" } : new[] { code }, errors.Select(d => d.Code));
+            Assert.Equal(Enumerable.Repeat(code, source.StartsWith("Set", System.StringComparison.Ordinal) ? 3 : 1), errors.Select(d => d.Code));
             Assert.All(errors, error => Assert.Contains(source.StartsWith("Set", System.StringComparison.Ordinal) ? "Set" : target, error.Message, System.StringComparison.Ordinal));
             Assert.True(errors[0].Location.Line > 0 && errors[0].Location.Column > 0);
+            if (code == "TRULIC2146" && (source.StartsWith("Map", System.StringComparison.Ordinal) || source.StartsWith("List", System.StringComparison.Ordinal)))
+                Assert.Equal($"A value of type `{source}` cannot fill the `{target}` slot required here by payload field 'V' of variant 'Box.Full': "
+                    + "its type arguments do not permit this stored container landing. "
+                    + $"Pass a value of type `{target}`.", Assert.Single(errors).Message);
         }
     }
 
@@ -92,10 +96,138 @@ public class GenericPayloadLandingTests
         var constructed = ((LetStatement)function.Body!.Statements[0]).Value;
         var value = constructed is CallExpr call ? call.Arguments[1] : ((ConstructExpr)constructed).Assignments[1].Value;
         Assert.Equal("Map<String, Integer>", analysis.Typed.TypeOf(value)!.Type.Format());
-        var slot = analysis.Typed.SlotAt(value) ?? analysis.Typed.MisfitSlotAt(value);
+        Assert.Null(analysis.Typed.SlotAt(value));
+        var slot = analysis.Typed.MisfitSlotAt(value);
         Assert.NotNull(slot);
         Assert.Equal("Map<String, Count>", slot.Type.Format());
         Assert.Empty(LandingSites.ConversionLandingsAt(value, analysis));
         Assert.Equal(new[] { "Count" }, LandingSites.StoredContainerLandingsAt(value, analysis).Select(l => l.Alias.Name));
+    }
+
+    [Theory]
+    [InlineData("9223372036854775808", true)]
+    [InlineData("-9223372036854775809", true)]
+    [InlineData("9223372036854775807", false)]
+    [InlineData("-9223372036854775808", false)]
+    public void InferredIntegerPayload_KeepsItsRangeDiagnostic(string value, bool outside)
+    {
+        foreach (var later in new[] { false, true })
+        {
+            var source = $$"""
+                module Test.InferredRange
+                union Box<T> { Full(V: T) }
+                union Later<T> { Full(Seed: T, V: Map<String, T>) }
+                pure F(m: Map<String, Integer>): Integer
+                  verify "v" { (Map {}) == 0 }
+                { let b = {{(later ? $"Later.Full({value}, m)" : $"Box.Full({value})")}}; return 0; }
+                """;
+            var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+                .Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
+            var expected = (later ? new[] { "TRULIC2067" } : System.Array.Empty<string>())
+                .Concat(outside ? new[] { "TRULIC2054" } : []).OrderBy(c => c);
+            Assert.Equal(expected, errors.Select(d => d.Code).OrderBy(c => c));
+            if (outside)
+            {
+                var range = Assert.Single(errors, d => d.Code == "TRULIC2054");
+                Assert.Equal(6, range.Location.Line);
+                Assert.Contains("Integer", range.Message, System.StringComparison.Ordinal);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("Integer", "Count", true)]
+    [InlineData("List<String>", "List<Integer>", false)]
+    public void RecheckedScalarSlots_DistinguishConversionsAndRefusals(string source, string target, bool converts)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Test.RecheckedScalar
+            type Count: Integer
+            union Box<T> { Full(Seed: T, V: T) }
+            pure F(seed: {{target}}, value: {{source}}): Integer
+              verify "v" { ({{(target == "Count" ? "1, 2" : "[], []")}}) == 0 }
+            { let b = Box.Full(seed, value); return 0; }
+            """);
+        var analysis = ModuleAnalysis.Build(module, [module]);
+        var function = module.Declarations.OfType<FunctionDecl>().Single();
+        var call = (CallExpr)((LetStatement)function.Body!.Statements[0]).Value;
+        var argument = call.Arguments[1];
+        Assert.Equal(source, analysis.Typed.TypeOf(argument)!.Type.Format());
+        Assert.Equal(converts ? target : null, analysis.Typed.SlotAt(argument)?.Type.Format());
+        Assert.Equal(converts ? null : target, analysis.Typed.MisfitSlotAt(argument)?.Type.Format());
+        var codes = SemanticAnalyzer.Analyze([module]).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Code).OrderBy(c => c);
+        Assert.Equal(new[] { "TRULIC2067" }, codes);
+    }
+
+    [Theory]
+    [InlineData("if (flag) { m } else { m }")]
+    [InlineData("match flag { true => m, false => m }")]
+    public void RecheckedCompositePayload_WalksEachLeafAtTheInferredSlot(string expression)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Test.RecheckedComposite
+            error E { Bad }
+            type Count: Integer check value > 0 rejects E.Bad
+            union Box<T> { Full(Seed: T, V: Map<String, T>) }
+            pure F(n: Count, m: Map<String, Integer>, flag: Boolean): Integer
+            { let b = Box.Full(n, {{expression}}); return 0; }
+            """);
+        var analysis = ModuleAnalysis.Build(module, [module]);
+        var function = module.Declarations.OfType<FunctionDecl>().Single();
+        var call = (CallExpr)((LetStatement)function.Body!.Statements[0]).Value;
+        var slot = analysis.BindType(TrulicParser.ParseTypeRef("Map<String, Count>"))!;
+        var leaves = analysis.Typed.ResultsAt(call.Arguments[1], slot, analysis).ToArray();
+        Assert.Equal(2, leaves.Length);
+        Assert.Empty(LandingSites.StoredContainerLandingsAt(call.Arguments[1], analysis));
+        foreach (var leaf in leaves)
+        {
+            Assert.Equal("Map<String, Integer>", analysis.Typed.TypeOf(leaf.Node)!.Type.Format());
+            Assert.Null(analysis.Typed.SlotAt(leaf.Node));
+            Assert.Equal("Map<String, Count>", analysis.Typed.MisfitSlotAt(leaf.Node)!.Type.Format());
+            Assert.Equal(new[] { "Count" }, LandingSites.StoredContainerLandingsAt(leaf.Node, analysis).Select(l => l.Alias.Name));
+        }
+    }
+
+    [Theory]
+    [InlineData("L.Box.Full(m)", false)]
+    [InlineData("L.Make(m)", true)]
+    public void AQualifiedValueHeadOrFunction_DoesNotBecomeTheExpectedVariant(string expression, bool function)
+    {
+        var lib = TrulicParser.Parse("""
+            module Test.Lib
+            union Box<T> { Full(V: T) }
+            pure Make(m: Integer): Integer { return m; }
+            """);
+        var app = TrulicParser.Parse($$"""
+            module Test.App
+            import Test.Lib as L
+            pure F({{(function ? "" : "L: Integer, ")}}m: Integer): Box<String>
+            { return {{expression}}; }
+            """);
+        var analysis = ModuleAnalysis.Build(app, [app, lib]);
+        var call = (CallExpr)((ReturnStatement)app.Declarations.OfType<FunctionDecl>().Single().Body!.Statements[0]).Value;
+        Assert.IsNotType<Trulic.Compiler.Analysis.Binding.Symbol.Variant>(analysis.Typed.SymbolOf(call.Target));
+        if (function) Assert.IsType<Trulic.Compiler.Analysis.Binding.Symbol.Declaration>(analysis.Typed.SymbolOf(call.Target));
+    }
+
+    [Theory]
+    [InlineData("Box.Full(d)")]
+    [InlineData("Test.SelfQual.Box.Full(d)")]
+    public void ResolvedQualifiedScalarPayload_RetainsItsSourceDiagnostic(string expression)
+    {
+        var source = $$"""
+            module Test.SelfQual
+            union Box<T> { Full(V: T) }
+            pure F(d: Decimal): Box<Integer>
+              verify "v" { (1.5) == Box.Full(1) }
+            { return {{expression}}; }
+            """;
+        var error = Assert.Single(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal("TRULIC2076", error.Code);
+        Assert.Contains("Decimal", error.Message, System.StringComparison.Ordinal);
+        Assert.Contains("Integer", error.Message, System.StringComparison.Ordinal);
+        Assert.Equal((5, source.Split('\n')[4].IndexOf("d)", System.StringComparison.Ordinal) + 1),
+            (error.Location.Line, error.Location.Column));
     }
 }

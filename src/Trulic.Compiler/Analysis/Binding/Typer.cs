@@ -2186,7 +2186,7 @@ internal sealed partial class Typer
                     Children(node, env, type, expected);
                     type ??= Synthesize(node, expected);
                     if (node is CallExpr call && type is not null && GenericVariant(call) is { Owner.TypeArguments.Count: 0 } inferred)
-                        RecheckPayload(call, inferred, type);
+                        RecheckPayload(call, inferred, type, env);
                 }
                 if ((expected is null || _inherited.Contains(node)
                         || _pinnedValues > 0 && typer._contextFreeMerges.Contains(node))
@@ -2727,7 +2727,7 @@ internal sealed partial class Typer
         /// so a later argument that gives it another type is refused at that
         /// argument, as the brace form and a construction refuse it.
         /// </summary>
-        private void RecheckPayload(CallExpr call, Symbol.Variant variant, BoundType instance)
+        private void RecheckPayload(CallExpr call, Symbol.Variant variant, BoundType instance, ImmutableDictionary<string, Symbol> env)
         {
             if (instance.TypeArguments.Count == 0
                 || _analysis.VariantDomainOf(instance, typer.InjectionScope)?.PayloadOf(variant.Name) is not { } payload)
@@ -2738,21 +2738,21 @@ internal sealed partial class Typer
                 if (_analysis.BindType(payload[i].Type) is not { } declared
                     || _analysis.Instantiated(declared, instance) is not { } slot
                     || MentionsTypeParameter(slot)
-                    || _typed.TypeOf(argument) is not { } given)
+                    || _typed.TypeOf(argument) is not { } given
+                    || ModuleAnalysis.SameType(given, slot))
                     continue;
-                if (ConversionLattice.Between(given, slot, _analysis) is { } conversion)
-                {
-                    _typed.RecordConversion(argument, conversion, slot);
-                    continue;
-                }
-                _typed.RecordConversion(argument, Conversion.None.Instance);
-                _typed.RecordMisfit(argument, slot);
                 _payloadSlots[argument] = $"payload field '{payload[i].Name}' of variant "
                     + $"'{instance.Type.Name}.{variant.Name}' at `{instance.Type.Format()}`, the instance its arguments pin";
-                if (DeclaredSlotMisfit(given, slot, argument) is { } refusal)
-                    DeclarationHole(argument, refusal);
-                else if (PayloadSlotMisfit(given, slot, argument) is { } misfit)
-                    Hole(argument, misfit.Message, misfit.Code);
+                var declaredMisfit = DeclaredSlotMisfit(given, slot, argument);
+                if ((declaredMisfit ?? PayloadSlotMisfit(given, slot, argument)) is { } refusal)
+                {
+                    _typed.RecordConversion(argument, Conversion.None.Instance);
+                    _typed.RecordMisfit(argument, slot);
+                    if (declaredMisfit is not null) DeclarationHole(argument, refusal);
+                    else Hole(argument, refusal.Message, refusal.Code);
+                    continue;
+                }
+                Value(argument, env, slot);
             }
         }
 
@@ -5270,7 +5270,7 @@ internal sealed partial class Typer
                 && _analysis.ResolveBaseType(slot)?.Base is { TypeArguments.Count: > 0 } slotContainer
                 && valueContainer.Identity == slotContainer.Identity)
                 return (DiagnosticCodes.GenericTypeArgumentMismatch,
-                    lead + "its type arguments differ, and a payload field takes no container of other type arguments. "
+                    lead + "its type arguments do not permit this stored container landing. "
                     + $"Pass a value of type `{slot.Type.Format()}`.");
             return null;
         }
@@ -5678,9 +5678,10 @@ internal sealed partial class Typer
             IdentifierExpr id when expected is not null && FunctionSymbol(id.Name) is null
                 && VariantOf(id.Name, expected) is Symbol.Variant slotted && !IsTypeCase(slotted) => slotted,
             IdentifierExpr id => FunctionSymbol(id.Name) ?? DeclarationNamed(id.Name) ?? VariantOf(id.Name, null),
-            QualifiedIdentifierExpr path => Spelled(path, OwnerQualifiedVariant(path, expected)
+            QualifiedIdentifierExpr path => AtSubjectInstance(Spelled(path, OwnerQualifiedVariant(path, expected)
                 ?? SlotVariant(path.Parts, ValueHead(path.Parts, env, site) ? null : expected)
-                ?? ColorColorStatic(path.Parts, site) ?? ResolvePath(path.Parts, env, site))
+                ?? ColorColorStatic(path.Parts, site) ?? ResolvePath(path.Parts, env, site)),
+                ValueHead(path.Parts, env, site) ? null : expected)
                 ?? HiddenQualifiedFunction(path.Parts),
             _ => null,
         };
@@ -5742,7 +5743,7 @@ internal sealed partial class Typer
             ? new Symbol.Member(null, path.Parts[^1])
             : null;
 
-    /// <summary>A pattern's case of the subject's generic union, read at the
+    /// <summary>A case of the subject's generic union, read at the
     /// subject's instance, as <see cref="SlotVariant"/> reads a two-part one:
     /// <c>L.Box.Held(v)</c> over a <c>Box&lt;String&gt;</c> binds <c>v</c> as a
     /// <c>String</c>, never as the declaration's open <c>T</c>. A case of any

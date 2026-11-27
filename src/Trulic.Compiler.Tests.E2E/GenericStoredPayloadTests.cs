@@ -31,7 +31,7 @@ public class GenericStoredPayloadTests
             : "Box.Full(m)";
         var body = route switch
         {
-            "brace-inferred" => $"let b = Later.Full {{ {(landing == "checked" ? "V: m, Seed: seed" : "Seed: seed, V: m")} }}; return match b {{ Later.Full {{ Seed: s, V: v }} => v }};",
+            "brace-inferred" => $"let b = Later.Full {{ {"Seed: seed, V: m"} }}; return match b {{ Later.Full {{ Seed: s, V: v }} => v }};",
             "holder" => $"let b = Holder<{slot}> {{ V: m }}; return b.V;",
             _ => $"let b: Box<{slot}> = {expression}; return match b {{ Box.Full(v) => v }};",
         };
@@ -44,12 +44,12 @@ public class GenericStoredPayloadTests
             type Prices: {{target}}
               check {{(kind == "Option" ? "value != None" : "value.Length > 1")}} rejects E.Bad
             union Box<T> { Full(V: T) }
-            union Later<T> { Full(Seed: T, V: {{(landing == "checked" ? "Prices" : kind == "Map" ? "Map<String, T>" : kind + "<T>")}}) }
+            union Later<T> { Full(Seed: T, V: {{(landing == "checked" ? "T" : kind == "Map" ? "Map<String, T>" : kind + "<T>")}}) }
             shape Holder<T> { V: T }
-            pure F(m: {{stored}}, seed: {{(landing == "exact" ? "Count" : "Integer")}}): {{slot}}
+            pure F(m: {{stored}}, seed: {{(landing == "checked" ? "Prices" : landing == "exact" ? "Count" : "Integer")}}): {{slot}}
               {{(landing == "checked" ? "rejects E.Bad" : "")}}
-              verify "values" { ({{two}}, 1) == {{two}} }
-              {{(landing == "checked" ? $"verify \"reject\" {{ ({one}, 1) rejects E.Bad }}" : "")}}
+              verify "values" { ({{two}}, {{(landing == "checked" ? two : "1")}}) == {{two}} }
+              {{(landing == "checked" ? $"verify \"reject\" {{ ({one}, {two}) rejects E.Bad }}" : "")}}
             { {{body}} }
             """;
     }
