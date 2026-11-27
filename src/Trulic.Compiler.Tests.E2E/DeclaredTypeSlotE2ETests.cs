@@ -485,7 +485,7 @@ public class DeclaredTypeSlotE2ETests
             """,
             DiagnosticCodes.GenericTypeArgumentMismatch,
             "`Box<Integer> == Box<String>` is not an equality this language defines: their type arguments differ, "
-            + "and an equality converts neither operand. Compare two values of one instantiation.",
+            + "and two instances of one declaration compare only at the same type arguments. Compare two values of one instantiation.",
             (8, 10));
 
     /// <summary>A construction through an alias reached the host as a call
@@ -845,7 +845,7 @@ public class DeclaredTypeSlotE2ETests
             generic ? DiagnosticCodes.GenericTypeArgumentMismatch : DiagnosticCodes.DeclaredTypeMismatch,
             pair + " is not an equality this language defines: "
             + (generic
-                ? "their type arguments differ, and an equality converts neither operand. "
+                ? "their type arguments differ, and two instances of one declaration compare only at the same type arguments. "
                   + "Compare two values of one instantiation."
                 : "`A` and `B` are different declarations, and a declared type converts to no other. "
                   + "Compare two values of one type."),

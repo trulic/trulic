@@ -183,13 +183,13 @@ public static class TypeProse
     /// <paramref name="owner"/> names whose type arguments differ: a value's
     /// at a slot (<c>its</c>), where the instance converts to none of the
     /// slot's (<see cref="ArgumentReason"/> names the argument where it can),
-    /// or two operands' (<c>their</c>), which an equality compares as they
-    /// are.</summary>
+    /// or two operands' (<c>their</c>), which compare only at the same type
+    /// arguments.</summary>
     internal static string Reason(ConversionLattice.Mismatch mismatch, string owner)
     {
         if (mismatch.Kind == ConversionLattice.Misfit.TypeArguments)
             return owner == "their"
-                ? "their type arguments differ, and an equality converts neither operand"
+                ? "their type arguments differ, and two instances of one declaration compare only at the same type arguments"
                 : $"{owner} type arguments differ, and it converts to no other instance of its declaration";
         var (value, slot) = mismatch.Names();
         return mismatch.ValueIsATrait

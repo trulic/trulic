@@ -433,20 +433,55 @@ public sealed class StoredInstanceLandingE2ETests
             refusal.Message);
     }
 
+    private const string Unequal =
+        " is not an equality this language defines: their type arguments differ, and two instances of one declaration "
+        + "compare only at the same type arguments. Compare two values of one instantiation.";
+
+    private const string NoJoin =
+        ", which have no common type: their type arguments differ, and branches join no two instances of one declaration. "
+        + "Nothing here states the type the value fills. Make every branch give one type, or state the type, as "
+        + "`let v: T = …` does.";
+
     /// <summary>
-    /// An equality converts neither operand, and branches with no slot
-    /// join no two instances of one declaration (#1493 keeps the sibling
-    /// rule there): both stay refusals for a union as for a shape, where the
-    /// union form was the host's error before.
+    /// Two instances of one declaration compare only at the same type
+    /// arguments, and branches with no slot join no two instances of one
+    /// declaration (#1493 keeps the sibling rule there): both stay one
+    /// refusal for a union as for a shape, where the union join was
+    /// TRULIC2115 and the union equality the host's error before. A builder
+    /// beside a stored operand, two builders and a map literal are judged so
+    /// too, in either order, a widening argument included: an operand built
+    /// at the other's type lands there, but an instance in it is compared,
+    /// never converted.
     /// </summary>
     [Theory]
-    [InlineData("return @Ids() == Ints();",
-        "`Two<UserId> == Two<Integer>` is not an equality this language defines: their type arguments differ, "
-        + "and an equality converts neither operand. Compare two values of one instantiation.")]
+    [InlineData("return @Ids() == Ints();", "`Two<UserId> == Two<Integer>`" + Unequal)]
+    [InlineData("return @Ints() == Ids();", "`Two<Integer> == Two<UserId>`" + Unequal)]
+    [InlineData("return @Es() == [Ids()];", "`List<Two<Integer>> == List<Two<UserId>>`" + Unequal)]
+    [InlineData("return @[Ids()] == Es();", "`List<Two<UserId>> == List<Two<Integer>>`" + Unequal)]
+    [InlineData("return @Es() != [Ids()];", "`List<Two<Integer>> != List<Two<UserId>>`" + Unequal)]
+    [InlineData("return @[Ids()] != Es();", "`List<Two<UserId>> != List<Two<Integer>>`" + Unequal)]
+    [InlineData("return @Eo() == Some(Ids());", "`Option<Two<Integer>> == Option<Two<UserId>>`" + Unequal)]
+    [InlineData("return @Some(Ids()) == Eo();", "`Option<Two<UserId>> == Option<Two<Integer>>`" + Unequal)]
+    [InlineData("return @Pe() == [Ps()];", "`List<Pair<Integer>> == List<Pair<UserId>>`" + Unequal)]
+    [InlineData("return @[Ps()] == Pe();", "`List<Pair<UserId>> == List<Pair<Integer>>`" + Unequal)]
+    [InlineData("return @Pe() == [Pair { A: U(), B: U() }];", "`List<Pair<Integer>> == List<Pair<UserId>>`" + Unequal)]
+    [InlineData("return @[Pair { A: U(), B: U() }] == Pe();", "`List<Pair<UserId>> == List<Pair<Integer>>`" + Unequal)]
+    [InlineData("return @Ds() == [Bi()];", "`List<Box<Decimal>> == List<Box<Integer>>`" + Unequal)]
+    [InlineData("return @[Bi()] == Ds();", "`List<Box<Integer>> == List<Box<Decimal>>`" + Unequal)]
+    [InlineData("return @Ds() == [Box { V: 1.0 }];", "`List<Box<Decimal>> == List<Box<Rational>>`" + Unequal)]
+    [InlineData("return @[Box { V: 1.0 }] == Ds();", "`List<Box<Rational>> == List<Box<Decimal>>`" + Unequal)]
+    [InlineData("return @Do() == Some(Bi());", "`Option<Box<Decimal>> == Option<Box<Integer>>`" + Unequal)]
+    [InlineData("return @Some(Bi()) == Do();", "`Option<Box<Integer>> == Option<Box<Decimal>>`" + Unequal)]
+    [InlineData("return @[Ints()] == [Ids()];", "`List<Two<Integer>> == List<Two<UserId>>`" + Unequal)]
+    [InlineData("return @[Ids()] == [Ints()];", "`List<Two<UserId>> == List<Two<Integer>>`" + Unequal)]
+    [InlineData("return @[Two.Both { X: 1, Y: 1 }] == [Ids()];", "`List<Two<Integer>> == List<Two<UserId>>`" + Unequal)]
+    [InlineData("return @[Ids()] == [Two.Both { X: 1, Y: 1 }];", "`List<Two<UserId>> == List<Two<Integer>>`" + Unequal)]
+    [InlineData("return @Em() == Map { \"a\": Ids() };", "`Map<String, Two<Integer>> == Map<String, Two<UserId>>`" + Unequal)]
+    [InlineData("return @Map { \"a\": Ids() } == Em();", "`Map<String, Two<UserId>> == Map<String, Two<Integer>>`" + Unequal)]
     [InlineData("let t = if (n > 0) { Ids() } else { @Ints() };\n  return t == t;",
-        "The branches of this `if` give `Two<UserId>` and `Two<Integer>`, which have no common type: their type arguments "
-        + "differ, and branches join no two instances of one declaration. Nothing here states the type the value fills. "
-        + "Make every branch give one type, or state the type, as `let v: T = …` does.")]
+        "The branches of this `if` give `Two<UserId>` and `Two<Integer>`" + NoJoin)]
+    [InlineData("let t = if (n > 0) { Ints() } else { @Ids() };\n  return t == t;",
+        "The branches of this `if` give `Two<Integer>` and `Two<UserId>`" + NoJoin)]
     public void AnEqualityOrAJoinOfTwoInstances_StaysRefused(string body, string message)
     {
         var (at, _, module) = StoredContainerScalarGridTests.Unmark($$"""
@@ -456,8 +491,19 @@ public sealed class StoredInstanceLandingE2ETests
               Both(X: T, Y: T)
               Nope
             }
+            shape Pair<T> { A: T, B: T }
+            shape Box<T> { V: T }
+            private pure U(): UserId { return 1; }
             private pure Ids(): Two<UserId> { return Two.Nope; }
             private pure Ints(): Two<Integer> { return Two.Nope; }
+            private pure Es(): List<Two<Integer>> { return [Ints()]; }
+            private pure Eo(): Option<Two<Integer>> { return Some(Ints()); }
+            private pure Em(): Map<String, Two<Integer>> { return Map { "a": Ints() }; }
+            private pure Ps(): Pair<UserId> { return Pair { A: U(), B: U() }; }
+            private pure Pe(): List<Pair<Integer>> { return [Pair { A: 1, B: 1 }]; }
+            private pure Bi(): Box<Integer> { return Box { V: 1 }; }
+            private pure Ds(): List<Box<Decimal>> { return [Box { V: 1.0 }]; }
+            private pure Do(): Option<Box<Decimal>> { return Some(Box { V: 1.0 }); }
             private pure F(n: Integer): Boolean {
               {{body}}
             }
@@ -468,6 +514,69 @@ public sealed class StoredInstanceLandingE2ETests
         Assert.Equal(DiagnosticCodes.GenericTypeArgumentMismatch, refusal.Code);
         Assert.Equal(at, (refusal.Location.Line, refusal.Location.Column));
         Assert.Equal(message, refusal.Message);
+    }
+
+    /// <summary>A builder beside a stored operand of the same instance, or
+    /// two of them, is no instance pair: it is built at that instance, and
+    /// the equality compiles and holds (the controls of the refusals
+    /// above).</summary>
+    [Theory]
+    [InlineData("Es() == [Ints()]")]
+    [InlineData("Es() == [Two.Both { X: 1, Y: 1 }]")]
+    [InlineData("[Two.Both { X: 1, Y: 1 }] == Es()")]
+    [InlineData("Eo() == Some(Ints())")]
+    [InlineData("Em() == Map { \"a\": Ints() }")]
+    [InlineData("Pe() == [Pair { A: 1, B: 1 }]")]
+    [InlineData("[Pair { A: 1, B: 1 }] == Pe()")]
+    [InlineData("[Ints()] == [Two.Both { X: 1, Y: 1 }]")]
+    public void AnEqualityOfOneInstance_Holds(string comparison)
+    {
+        var module = $$"""
+            module Instance.Same
+            union Two<T> {
+              Both(X: T, Y: T)
+              Nope
+            }
+            shape Pair<T> { A: T, B: T }
+            shape Box<T> { V: T }
+            private pure Ints(): Two<Integer> { return Two.Both { X: 1, Y: 1 }; }
+            private pure Es(): List<Two<Integer>> { return [Ints()]; }
+            private pure Eo(): Option<Two<Integer>> { return Some(Ints()); }
+            private pure Em(): Map<String, Two<Integer>> { return Map { "a": Ints() }; }
+            private pure Pe(): List<Pair<Integer>> { return [Pair { A: 1, B: 1 }]; }
+            pure F(): Boolean verify "same" { () == true } { return {{comparison}}; }
+            """;
+        Assert.Equal(["same: Pass"], ListSlotElementGridTests.RunRows([module], withActual: true));
+    }
+
+    /// <summary>
+    /// A branch join of two instances of one generic union with no slot is
+    /// the instance rule's refusal, as a shape's is, in an <c>if</c> and a
+    /// <c>match</c>: it was TRULIC2115 before, when a
+    /// union's instances were read as two unions.
+    /// </summary>
+    [Theory]
+    [InlineData("let t = if (n > 0) { Ids() } else { Ints() };\n  return t == t;")]
+    [InlineData("let t = match n {\n    0 => Ids()\n    _ => Ints()\n  };\n  return t == t;")]
+    public void ABranchJoinOfTwoUnionInstances_IsTheInstanceRefusal(string body)
+    {
+        var module = $$"""
+            module Instance.UnionJoin
+            type UserId: Integer
+            union Two<T> {
+              Both(X: T, Y: T)
+              Nope
+            }
+            private pure Ids(): Two<UserId> { return Two.Nope; }
+            private pure Ints(): Two<Integer> { return Two.Nope; }
+            private pure F(n: Integer): Boolean {
+              {{body}}
+            }
+            """;
+        var refusal = Assert.Single(
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(module)]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.GenericTypeArgumentMismatch, refusal.Code);
     }
 
     /// <summary>Two recursive aliases through a generic shape meet only as

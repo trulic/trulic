@@ -41,6 +41,15 @@ internal static partial class ConversionLattice
         StoredLands(argument, slotArgument, analysis, 1, new HashSet<string>(StringComparer.Ordinal), element: true,
             converts: true, instances: true, argument: true);
 
+    /// <summary>Whether an operand an equality builds at the other
+    /// operand's type lands there (<see cref="StoredLands"/>), with no
+    /// instance at another instance of its declaration: two instances of
+    /// one declaration compare only at the same type arguments, so the
+    /// equality judges such a pair (<see cref="Judge"/>) and converts
+    /// neither.</summary>
+    internal static bool BuiltLands(BoundType type, BoundType join, ModuleAnalysis analysis) =>
+        StoredLands(type, join, analysis, 0, new HashSet<string>(StringComparer.Ordinal), element: false, converts: true);
+
     /// <summary>Whether two stored containers compare element by element
     /// (<see cref="StoredLands"/>), the payload of an <c>Option</c> of a
     /// scalar included: an equality converts neither operand, so a payload

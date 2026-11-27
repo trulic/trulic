@@ -361,10 +361,12 @@ public static class ScalarEqualityAnalyzer
         BoundType left, BoundType right, string op, SourceLocation location,
         ModuleAnalysis analysis, List<Diagnostic> diagnostics, bool built = false)
     {
-        // A builder lands at the other operand's type as at a slot; two
-        // stored values compare as they are (ConversionLattice.StoredCompares).
+        // A builder lands at the other operand's type as at a slot, an
+        // instance in it at no other instance of its declaration
+        // (ConversionLattice.BuiltLands); two stored values compare as they
+        // are (ConversionLattice.StoredCompares).
         Func<BoundType, BoundType, ModuleAnalysis, bool> compares =
-            built ? ConversionLattice.StoredLands : ConversionLattice.StoredCompares;
+            built ? ConversionLattice.BuiltLands : ConversionLattice.StoredCompares;
         var (leftText, rightText) = (left.Type.Format(), right.Type.Format());
         // A case written before its union fills it only at a slot; an
         // equality converts neither operand, so where the host cannot
