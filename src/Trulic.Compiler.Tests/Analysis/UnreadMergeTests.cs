@@ -92,15 +92,18 @@ public class UnreadMergeTests
     /// Every holder of a refused result (a list, a <c>Some</c>, a list of lists) in every merge with
     /// no slot (a list, <c>if</c>, <c>match</c>, <c>table</c>), beside a peer that agrees or a
     /// peer that is refused too, with and without an empty result (<c>[]</c>, <c>None</c>,
-    /// <c>[[]]</c>), with the refused result first or last. Unread, the program gives its
-    /// control's diagnostics and a TRULIC2093 at each sibling (criterion 1). Read by a function of
-    /// the merge's type, it gives the unread program's diagnostics less that program's join
-    /// refusals and its refusal of the empty result, since the read gives the merge its type and
-    /// it has no join (criterion 9, as item 2's rule judges the read form).
+    /// <c>[[]]</c>), with the refused result first or last, the merge being the <c>let</c>'s value
+    /// or inside a list or a <c>Some</c> that is. Unread, the program gives its control's
+    /// diagnostics and a TRULIC2093 at each sibling (criterion 1), except the cells of
+    /// <see cref="Unjoined"/>, which are pinned to their output. Read by a function of the value's
+    /// type, it gives the unread program's diagnostics less that program's join refusals and its
+    /// refusal of the empty result, since the read gives the merge its type and it has no join
+    /// (criterion 9, as item 2's rule judges the read form).
     /// </summary>
     [Theory]
     [MemberData(nameof(Holders))]
-    public void AHolderOfARefusedResult_JoinsUnreadAndHasNoJoinRead(string merge, string holder, bool peerRefused, bool empty, bool refusedLast, bool read)
+    public void AHolderOfARefusedResult_JoinsUnreadAndHasNoJoinRead(
+        string merge, string holder, bool peerRefused, bool empty, bool refusedLast, string within, bool read)
     {
         const string refused = "Quad { A: o, B: u, C: r, D: r }";
         var peer = peerRefused ? "Quad { A: o, B: u, C: f, D: f }" : "Quad { A: o, B: o, C: r, D: r }";
@@ -114,7 +117,7 @@ public class UnreadMergeTests
         List<string> results = refusedLast
             ? [Hold(peer), .. empty ? [none] : Array.Empty<string>(), Hold(refused)]
             : [Hold(refused), Hold(peer), .. empty ? [none] : Array.Empty<string>()];
-        var value = (merge, results.Count) switch
+        var merged = (merge, results.Count) switch
         {
             ("list", _) => $"[{string.Join(", ", results)}]",
             ("if", 2) => $"if (b) {{ {results[0]} }} else {{ {results[1]} }}",
@@ -130,7 +133,14 @@ public class UnreadMergeTests
             "some" => "Option<Quad<OrderId, RoomId>>",
             _ => "List<List<Quad<OrderId, RoomId>>>",
         };
-        string Module(string body) => Header + $"private pure Rd(q: {(merge == "list" ? $"List<{held}>" : held)}): Integer {{ return 1; }}\n"
+        var mergeType = merge == "list" ? $"List<{held}>" : held;
+        var (value, type) = within switch
+        {
+            "list" => ($"[{merged}]", $"List<{mergeType}>"),
+            "some" => ($"Some({merged})", $"Option<{mergeType}>"),
+            _ => (merged, mergeType),
+        };
+        string Module(string body) => Header + $"private pure Rd(q: {type}): Integer {{ return 1; }}\n"
             + $"private pure F(o: OrderId, u: UserId, r: RoomId, f: FloorId, n: Integer, b: Boolean): Integer {{ {body} }}\n";
         var unread = Module($"let q = {value}; return 1;");
         if (!read)
@@ -138,8 +148,17 @@ public class UnreadMergeTests
             var pairs = new List<string>();
             for (var at = unread.IndexOf("B: u", StringComparison.Ordinal); at >= 0; at = unread.IndexOf("B: u", at + 1, StringComparison.Ordinal))
                 pairs.Add(Key(DiagnosticCodes.DistinctAliasMixing, Place(unread, at + 3), Sibling("OrderId", "UserId")));
-            Assert.Equal(Sorted([.. Analyze(unread.Replace("B: u", "B: o", StringComparison.Ordinal)).Select(Key), .. pairs]),
-                Sorted(Analyze(unread).Select(Key)));
+            var clean = Sorted([.. Analyze(unread.Replace("B: u", "B: o", StringComparison.Ordinal)).Select(Key), .. pairs]);
+            var actual = Analyze(unread);
+            if (Unjoined.TryGetValue(Cell(merge, holder, peerRefused, empty, refusedLast, within), out var baseline))
+            {
+                // A cell that is not clean is pinned to its output and linked to its issue.
+                Assert.Equal(1473, baseline.Issue);
+                Assert.NotEqual(clean, Sorted(actual.Select(Key)));
+                Assert.Equal(baseline.Output, string.Join(" ", Sorted(actual.Select(Brief))));
+                return;
+            }
+            Assert.Equal(clean, Sorted(actual.Select(Key)));
             return;
         }
         Assert.Equal(
@@ -153,20 +172,75 @@ public class UnreadMergeTests
         from peerRefused in new[] { false, true }
         from empty in new[] { false, true }
         from refusedLast in new[] { false, true }
+        from within in new[] { "let", "list", "some" }
         from read in new[] { false, true }
-        where !(peerRefused && empty && !read && Unjoined.Contains($"{merge} {holder} {(refusedLast ? "last" : "first")}"))
-        select new object[] { merge, holder, peerRefused, empty, refusedLast, read };
+        select new object[] { merge, holder, peerRefused, empty, refusedLast, within, read };
 
-    /// <summary>The unread branches whose results are all refused and disagree, beside an empty
-    /// result, that miss the control's join refusal, give it at another result, or miss its refusal of
-    /// the empty result (they gave no join refusal before #1473 either). They are left out of
-    /// <see cref="AHolderOfARefusedResult_JoinsUnreadAndHasNoJoinRead"/> and recorded as open.</summary>
-    private static readonly HashSet<string> Unjoined =
-    [
-        "if list last", "if nested first", "if nested last", "if some last",
-        "match nested first", "match nested last", "match some first", "match some last",
-        "table nested first", "table nested last",
-    ];
+    private static string Cell(string merge, string holder, bool peerRefused, bool empty, bool refusedLast, string within) =>
+        $"{merge} {holder} {(peerRefused ? "refused" : "agrees")} {(empty ? "empty" : "full")} {(refusedLast ? "last" : "first")} {within}";
+
+    /// <summary>
+    /// The unread cells that are not clean, each pinned to its issue and its output (code and
+    /// column, on the line of <c>F</c>), as §3.3.1 records the limit: an <c>if</c>, <c>match</c>
+    /// or <c>table</c> whose results are all refused and disagree, held in lists or <c>Some</c>s,
+    /// beside an empty result, misses its control's join refusal (lists of lists), gives it at
+    /// another result (<c>if</c> with the empty result before the last refused one), or misses the
+    /// control's refusal of the empty result (<c>match</c> over <c>Some</c> or lists of lists, and
+    /// over lists where the merge is inside a list or a <c>Some</c>). Before #1473 they gave the
+    /// TRULIC2093s alone. Open under #1473 (ship plan 1473, item 4).
+    /// </summary>
+    private static readonly Dictionary<string, (int Issue, string Output)> Unjoined = new()
+    {
+        ["if list refused empty last let"] = (1473, "TRULIC2093@131 TRULIC2093@200 TRULIC2121@171 TRULIC2146@183"),
+        ["if list refused empty last list"] = (1473, "TRULIC2093@132 TRULIC2093@201 TRULIC2146@184"),
+        ["if list refused empty last some"] = (1473, "TRULIC2093@136 TRULIC2093@205 TRULIC2146@188"),
+        ["if nested refused empty first let"] = (1473, "TRULIC2093@132 TRULIC2093@191"),
+        ["if nested refused empty first list"] = (1473, "TRULIC2093@133 TRULIC2093@192"),
+        ["if nested refused empty first some"] = (1473, "TRULIC2093@137 TRULIC2093@196"),
+        ["if nested refused empty last let"] = (1473, "TRULIC2093@132 TRULIC2093@205"),
+        ["if nested refused empty last list"] = (1473, "TRULIC2093@133 TRULIC2093@206"),
+        ["if nested refused empty last some"] = (1473, "TRULIC2093@137 TRULIC2093@210"),
+        ["if some refused empty last let"] = (1473, "TRULIC2093@135 TRULIC2093@210 TRULIC2146@189"),
+        ["if some refused empty last list"] = (1473, "TRULIC2093@136 TRULIC2093@211 TRULIC2146@190"),
+        ["if some refused empty last some"] = (1473, "TRULIC2093@140 TRULIC2093@215 TRULIC2146@194"),
+        ["match list refused empty first list"] = (1473, "TRULIC2093@138 TRULIC2093@178 TRULIC2146@161"),
+        ["match list refused empty first some"] = (1473, "TRULIC2093@142 TRULIC2093@182 TRULIC2146@165"),
+        ["match list refused empty last list"] = (1473, "TRULIC2093@138 TRULIC2093@187 TRULIC2146@170"),
+        ["match list refused empty last some"] = (1473, "TRULIC2093@142 TRULIC2093@191 TRULIC2146@174"),
+        ["match nested refused empty first let"] = (1473, "TRULIC2093@138 TRULIC2093@180"),
+        ["match nested refused empty first list"] = (1473, "TRULIC2093@139 TRULIC2093@181"),
+        ["match nested refused empty first some"] = (1473, "TRULIC2093@143 TRULIC2093@185"),
+        ["match nested refused empty last let"] = (1473, "TRULIC2093@138 TRULIC2093@191"),
+        ["match nested refused empty last list"] = (1473, "TRULIC2093@139 TRULIC2093@192"),
+        ["match nested refused empty last some"] = (1473, "TRULIC2093@143 TRULIC2093@196"),
+        ["match some refused empty first let"] = (1473, "TRULIC2093@141 TRULIC2093@185 TRULIC2146@164"),
+        ["match some refused empty first list"] = (1473, "TRULIC2093@142 TRULIC2093@186 TRULIC2146@165"),
+        ["match some refused empty first some"] = (1473, "TRULIC2093@146 TRULIC2093@190 TRULIC2146@169"),
+        ["match some refused empty last let"] = (1473, "TRULIC2093@141 TRULIC2093@196 TRULIC2146@175"),
+        ["match some refused empty last list"] = (1473, "TRULIC2093@142 TRULIC2093@197 TRULIC2146@176"),
+        ["match some refused empty last some"] = (1473, "TRULIC2093@146 TRULIC2093@201 TRULIC2146@180"),
+        ["table nested refused empty first let"] = (1473, "TRULIC2093@142 TRULIC2093@186"),
+        ["table nested refused empty first list"] = (1473, "TRULIC2093@143 TRULIC2093@187"),
+        ["table nested refused empty first some"] = (1473, "TRULIC2093@147 TRULIC2093@191"),
+        ["table nested refused empty last let"] = (1473, "TRULIC2093@142 TRULIC2093@199"),
+        ["table nested refused empty last list"] = (1473, "TRULIC2093@143 TRULIC2093@200"),
+        ["table nested refused empty last some"] = (1473, "TRULIC2093@147 TRULIC2093@204"),
+    };
+
+    /// <summary>The pinned cells are the ones the record names: each is a cell of the grid, and
+    /// their number is exact.</summary>
+    [Fact]
+    public void TheUnjoinedCells_AreCellsOfTheGrid()
+    {
+        var cells = Holders().Select(row => Cell((string)row[0], (string)row[1], (bool)row[2], (bool)row[3], (bool)row[4], (string)row[5])).ToHashSet();
+        Assert.All(Unjoined.Keys, key => Assert.Contains(key, cells));
+        Assert.All(Unjoined.Values, baseline => Assert.Equal(1473, baseline.Issue));
+        Assert.Equal(UnjoinedCount, Unjoined.Count);
+    }
+
+    private const int UnjoinedCount = 34;
+
+    private static string Brief(Diagnostic diagnostic) => $"{diagnostic.Code}@{diagnostic.Location.Column}";
 
     /// <summary>A refusal of the join of a merge with no slot: a list literal that mixes types, the
     /// branches of an <c>if</c>, <c>match</c> or <c>table</c>, or the keys or values of a map that

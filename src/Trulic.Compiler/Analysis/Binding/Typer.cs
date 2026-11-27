@@ -1566,7 +1566,8 @@ internal sealed partial class Typer
             }
             Visit(root, null, null);
             foreach (var let in _readMerges.Where(uses.ContainsKey))
-                _typed.RecordReadMerge(let.Value);
+                foreach (var merge in ReadMerges(let.Value))
+                    _typed.RecordReadMerge(merge);
             var found = false;
             foreach (var let in _unfinishedLets)
             {
@@ -2095,11 +2096,12 @@ internal sealed partial class Typer
                         _unfinishedLets.Add(let);
                     // A list of refused constructions that the syntax alone
                     // types (`List<Quad>`), or a branch whose results hold
-                    // them, stays as it is, but a read of it gives it its
-                    // type, so it has no join (§3.3.1).
+                    // them, also inside a list or a `Some`, stays as it is,
+                    // but a read of it gives it its type, so it has no join
+                    // (§3.3.1).
                     else if (annotation is null && pin is null && value is not null
-                        && (let.Value is ListExpr { Elements.Count: > 1 } && UnfinishedWithin(value)
-                            || let.Value is TableExpr || let.Value is IfExpr or MatchExpr && !Statements(let.Value))
+                        && ReadMerges(let.Value).Any(merge => merge is not ListExpr
+                            || merge is ListExpr { Elements.Count: > 1 } && UnfinishedWithin(value))
                         && HoldsARefusedConstruction(let.Value))
                         _readMerges.Add(let);
                     env = env.SetItem(let.Name, new Symbol.Let(let.Name, let));
@@ -3335,6 +3337,43 @@ internal sealed partial class Typer
 
         /// <summary>Whether every branch of a <c>match</c> or an <c>if</c>
         /// is a block that gives no value: the statement form.</summary>
+        /// <summary>The merges a read of a <c>let</c> whose value is
+        /// <paramref name="value"/> gives their type (§3.3.1): each list
+        /// literal, <c>if</c>, <c>match</c> or <c>table</c> that the value is
+        /// or reaches through list elements, <c>Some</c> payloads and branch
+        /// results.</summary>
+        private static IEnumerable<AstNode> ReadMerges(AstNode value)
+        {
+            switch (value)
+            {
+                case ExprStatement statement:
+                    foreach (var merge in ReadMerges(statement.Expression)) yield return merge;
+                    break;
+                case ListExpr list:
+                    yield return list;
+                    foreach (var merge in list.Elements.SelectMany(ReadMerges)) yield return merge;
+                    break;
+                case SomeExpr some:
+                    foreach (var merge in ReadMerges(some.Value)) yield return merge;
+                    break;
+                case Block { TrailingExpr: { } trailing }:
+                    foreach (var merge in ReadMerges(trailing)) yield return merge;
+                    break;
+                case IfExpr conditional when !Statements(conditional):
+                    yield return conditional;
+                    foreach (var merge in ReadMerges(conditional.ThenBranch).Concat(ReadMerges(conditional.ElseBranch))) yield return merge;
+                    break;
+                case MatchExpr match when !Statements(match):
+                    yield return match;
+                    foreach (var merge in match.Arms.SelectMany(arm => ReadMerges(arm.Body))) yield return merge;
+                    break;
+                case TableExpr table:
+                    yield return table;
+                    foreach (var merge in table.Rows.SelectMany(row => ReadMerges(row.Result))) yield return merge;
+                    break;
+            }
+        }
+
         private static bool Statements(AstNode node)
         {
             IEnumerable<AstNode> branches = node switch

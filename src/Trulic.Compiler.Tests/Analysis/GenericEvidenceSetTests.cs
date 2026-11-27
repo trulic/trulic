@@ -271,9 +271,10 @@ public class GenericEvidenceSetTests
     }
 
     /// <summary>A merge whose results hold refused constructions, directly or in a list or a
-    /// <c>Some</c>, and that only the reader types, has the diagnostics of the program with
-    /// <c>return 1;</c> less that program's join refusal and its refusal of an empty result: the
-    /// read gives the merge its type, so it has no join (§3.3.1, criterion 9).</summary>
+    /// <c>Some</c>, and that only the reader types, also inside a list or a <c>Some</c> value, has
+    /// the diagnostics of the program with <c>return 1;</c> less that program's join refusal and its
+    /// refusal of an empty result: the read gives the merge its type, so it has no join (§3.3.1,
+    /// criterion 9).</summary>
     [Theory]
     [InlineData("Gl", "[{0}, {1}]", 2)]
     [InlineData("G", "if (b) {{ {0} }} else {{ {1} }}", 2)]
@@ -291,6 +292,14 @@ public class GenericEvidenceSetTests
     [InlineData("Gl", "table (n) {{ (1) => [{0}], (2) => [{1}], (_) => [] }}", 2)]
     [InlineData("Go", "match n {{ 1 => Some({0}), 2 => Some({1}), _ => None }}", 2)]
     [InlineData("Gl", "if (b) {{ [Quad {{ A: o, B: u, C: \"x\", D: \"y\" }}] }} else {{ if (o == o) {{ [{1}] }} else {{ [] }} }}", 2)]
+    // A branch inside a list or a `Some` value, at any depth.
+    [InlineData("Gl", "[if (b) {{ {0} }} else {{ {1} }}]", 2)]
+    [InlineData("Gl", "[match n {{ 1 => {0}, _ => {1} }}]", 2)]
+    [InlineData("Go", "Some(if (b) {{ {0} }} else {{ {1} }})", 2)]
+    [InlineData("Go", "Some(table (n) {{ (1) => {0}, (_) => {1} }})", 2)]
+    [InlineData("Gll", "[if (b) {{ [{0}] }} else {{ [{1}] }}]", 2)]
+    [InlineData("Gs", "[if (b) {{ Some({0}) }} else {{ Some({1}) }}]", 2)]
+    [InlineData("Gll", "[[if (b) {{ {0} }} else {{ {1} }}]]", 2)]
     public void AMergeOfSiblingRefusalsAtAReadersPin_HasNoJoin(string reader, string value, int pairs)
     {
         string Module(string read) => Aliases + Constructions
@@ -299,6 +308,7 @@ public class GenericEvidenceSetTests
             + "private pure Gm(q: Map<String, Quad<OrderId, RoomId>>): Integer { return 1; }\n"
             + "private pure Go(q: Option<Quad<OrderId, RoomId>>): Integer { return 1; }\n"
             + "private pure Gll(q: List<List<Quad<OrderId, RoomId>>>): Integer { return 1; }\n"
+            + "private pure Gs(q: List<Option<Quad<OrderId, RoomId>>>): Integer { return 1; }\n"
             + $"private pure F({Parameters}, n: Integer, b: Boolean): Integer {{ let q = "
             + $"{string.Format(value, "Quad { A: o, B: u, C: r, D: r }", "Quad { A: o, B: u, C: f, D: f }")}; return {read}; }}\n";
         Assert.Equal(1, OrderedByPlace(Analyze(Module("1"))).Count(IsJoinRefusal));

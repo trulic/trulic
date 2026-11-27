@@ -2628,10 +2628,18 @@ from refused syntax: it lands at the other results' type only where they all
 agree on one, and reports nothing of its own there, read or unread, and has
 none where they do not, as in the control. So the merge
 reports the join refusal that it reports with the later sibling replaced by the
-earlier one, beside the TRULIC2093. A read of the `let` gives the merge its
-type, so a read merge has no join, also where its results hold the refused
-construction in a list or `Some`: its results are judged as they stand, and no
-construction takes part at its agreeing instance. A join refusal of
+earlier one, beside the TRULIC2093. One limit remains (#1473): where an `if`,
+`match` or `table` has an empty result beside results in lists or `Some`s that
+are all refused and disagree, it does not yet report its control's join
+refusal when those results are lists of lists, reports it at another result
+when the empty result of an `if` comes before the last refused one, and does
+not report the control's refusal of the empty result for a `match` over
+`Some`s or lists of lists, or over lists inside a list or `Some`. A read of the
+`let` gives the merge its type, so a read merge has no join, also where its
+results hold the refused construction in a list or `Some` and where the merge
+sits in a list or `Some` that is the `let`'s value: its results are judged as
+they stand, and no construction takes part at its agreeing instance. A join
+refusal of
 such a merge (TRULIC2121, TRULIC2157, or a branch refusal "The branches of this
 …" coded TRULIC2146, TRULIC2147 or TRULIC2115) does not cause a refusal of a
 value whose type and slot are both known, and is not caused by one, anywhere in
