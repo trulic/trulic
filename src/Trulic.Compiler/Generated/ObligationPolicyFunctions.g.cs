@@ -16,7 +16,8 @@ namespace Trulic.Compiler.Analysis.ObligationPolicy;
 /// through the functions generated from this module and compiled into
 /// Trulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).
 /// Which outcomes are untaken is measured in C# by source coverage; the
-/// judgement lives here.</para>
+/// judgement lives here. This module also judges whether a function&apos;s row
+/// names an alias or record rejection outside its clause.</para>
 /// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public static class ObligationPolicyFunctions
@@ -37,8 +38,8 @@ public static class ObligationPolicyFunctions
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(0, "isPublic", isPublic);
             #line default
-            __line = 34;
-            #line 34 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+            __line = 35;
+            #line 35 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, (isPublic ? (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(32, 1) ? 1 : default!) : (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(32, 0) ? 0 : default!)));
             #line default
         }
@@ -66,15 +67,15 @@ public static class ObligationPolicyFunctions
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "ownHappyPaths", ownHappyPaths);
             #line default
-            __line = 48;
-            #line 48 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+            __line = 49;
+            #line 49 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
             if ((ownHappyPaths < OwnRowsOwed(isPublic)))
             {
                 #line default
                 global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(33, 1);
                 #line default
-                __line = 49;
-                #line 49 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+                __line = 50;
+                #line 50 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
                 return global::Trulic.Runtime.Verification.VerificationContext.Exited<HappyPathObligation>(__call, __stage, __line, HappyPathObligation.MissingHappyPath);
             }
             else
@@ -83,8 +84,8 @@ public static class ObligationPolicyFunctions
                 global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(33, 0);
             }
             #line default
-            __line = 51;
-            #line 51 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+            __line = 52;
+            #line 52 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<HappyPathObligation>(__call, __stage, __line, HappyPathObligation.Satisfied);
             #line default
         }
@@ -110,15 +111,15 @@ public static class ObligationPolicyFunctions
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "untakenOutcomes", untakenOutcomes);
             #line default
-            __line = 63;
-            #line 63 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+            __line = 64;
+            #line 64 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
             if ((untakenOutcomes > 0))
             {
                 #line default
                 global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(34, 1);
                 #line default
-                __line = 64;
-                #line 64 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+                __line = 65;
+                #line 65 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
                 return global::Trulic.Runtime.Verification.VerificationContext.Exited<HappyPathObligation>(__call, __stage, __line, HappyPathObligation.UntakenOutcomes(untakenOutcomes));
             }
             else
@@ -127,9 +128,95 @@ public static class ObligationPolicyFunctions
                 global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(34, 0);
             }
             #line default
-            __line = 66;
-            #line 66 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+            __line = 67;
+            #line 67 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<HappyPathObligation>(__call, __stage, __line, HappyPathObligation.Satisfied);
+            #line default
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// An alias or record rejection outside a function&apos;s clause is not a false claim.
+    /// </summary>
+    public static bool RefuseForeignOwnedRow(bool isFunction, bool isForeign, bool isOwned)
+    {
+        #line default
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow", 0, new object?[] { isFunction, isForeign, isOwned }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            #line default
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(0, "isFunction", isFunction);
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(1, "isForeign", isForeign);
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(2, "isOwned", isOwned);
+            #line default
+            __line = 83;
+            #line 83 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, ((isFunction && isForeign) && isOwned));
+            #line default
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// A rejection value must be an error whose members the clause carries.
+    /// </summary>
+    public static bool CarriesRejectionValue(bool isError, bool carriesEveryMember)
+    {
+        #line default
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue", 0, new object?[] { isError, carriesEveryMember }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            #line default
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(0, "isError", isError);
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(1, "carriesEveryMember", carriesEveryMember);
+            #line default
+            __line = 95;
+            #line 95 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (isError && carriesEveryMember));
+            #line default
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Function checks read members of bound values without admitting bare parameter heads.
+    /// </summary>
+    public static bool FunctionCheckReadsMemberValue(bool isMemberAccess, bool isBoundValuePath)
+    {
+        #line default
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue", 0, new object?[] { isMemberAccess, isBoundValuePath }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            #line default
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(0, "isMemberAccess", isMemberAccess);
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(1, "isBoundValuePath", isBoundValuePath);
+            #line default
+            __line = 107;
+            #line 107 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (isMemberAccess || isBoundValuePath));
             #line default
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))

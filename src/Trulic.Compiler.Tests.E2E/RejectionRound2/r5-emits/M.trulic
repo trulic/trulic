@@ -1,0 +1,30 @@
+module V.REmits
+error E { Bad, Worse }
+pure MkR(n: Integer): E
+  rejects E.Bad
+  check n != 9 rejects E.Bad
+  verify "mkr" {
+    (7) == E.Worse
+    (9) rejects E.Bad
+  }
+{ return E.Worse; }
+pure Risky(n: Integer): Integer
+  rejects E.Bad
+  check n != 5 rejects E.Bad
+  verify "risky" {
+    (1) == 1
+    (5) rejects E.Bad
+  }
+{ return n; }
+union Ev { Done }
+pure F(n: Integer): Integer
+  rejects E
+  check n != 7 rejects MkR(n)
+  verify "f" { (1) == 1
+    (7) rejects E.Worse
+    (5) rejects E.Bad }
+{
+  emit Ev.Done;
+  let x = Risky(n);
+  return x;
+}

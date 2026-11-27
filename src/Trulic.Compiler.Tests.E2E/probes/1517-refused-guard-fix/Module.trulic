@@ -1,0 +1,13 @@
+module Probe.Guard
+type Code: Integer
+  check value > 0 rejects Worse
+  verify "code" {
+    (1) == 1
+    (0) rejects Worse
+  }
+pure F(n: Integer): Integer rejects Code.Worse
+  verify "f" {
+    (1) == 1
+    (7) rejects Code.Worse
+  }
+{ if (n == 7) { reject Code.Worse {}; } return n; }

@@ -19,8 +19,10 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// analyzer's rule has nothing to judge in the member it does not classify, and
 /// it reaches that member's children through the shared traversal. The crossing
 /// cannot tell the two apart, because it reads type tests and not rules. So
-/// every exemption is re-taken here as a program: an expression the analyzer
-/// flags, written inside the member it does not classify. The cell fails when
+/// a traversal exemption is re-taken here as a program: an expression the analyzer
+/// flags, written inside the member it does not classify. Scoped rule subjects
+/// instead use <see cref="RejectionApplicabilityJudgments_CoverTheNonContainerOwners"/>.
+/// The traversal cell fails when
 /// the walk stops passing through, and
 /// <see cref="EveryAnalyzer_ReachesAWholeCoLoweredKindClass_OrTheBaselineNamesIt"/>
 /// fails when an exemption goes stale.
@@ -88,6 +90,30 @@ public partial class CoLoweredKindConvergenceTests
                 DiagnosticCodes.InvalidBytesLiteral,
                 "pure F(flag: Boolean, c: Color): Integer {\n  let probe = {V};\n  return 1;\n}",
                 "Bytes.FromHex(\"abc\")", "Bytes.FromHex(\"ab\")"),
+            ["BytesReceiverAnalyzer"] = new(
+                DiagnosticCodes.BytesMemberReceiver,
+                "pure F(flag: Boolean, b: Bytes): Integer {\n  let probe = {V};\n  return 1;\n}",
+                "b.map(x => x)", "b.take(1)"),
+            ["ImplicitRenderingAnalyzer"] = new(
+                DiagnosticCodes.ImplicitRendering,
+                "pure F(flag: Boolean): Integer {\n  let probe = {V};\n  return 1;\n}",
+                "\"n=\" + 1", "\"n=\" + \"1\""),
+            ["IntrinsicReceiverAnalyzer"] = new(
+                DiagnosticCodes.IntrinsicMemberReceiver,
+                "pure F(flag: Boolean, n: Integer): Integer {\n  let probe = {V};\n  return 1;\n}",
+                "n.Text.Head", "n.Text.Length"),
+            ["ScalarLiteralSpellingAnalyzer"] = new(
+                DiagnosticCodes.ScalarLiteralNamesNoValue,
+                "pure F(flag: Boolean): Integer {\n  let probe = {V};\n  return 1;\n}",
+                "Uuid(\"bad\")", "Uuid(\"123e4567-e89b-12d3-a456-426614174000\")"),
+            ["TemporalArithmeticAnalyzer"] = new(
+                DiagnosticCodes.UndefinedTemporalArithmetic,
+                "pure F(flag: Boolean, at: Instant, span: Duration): Integer {\n  let probe = {V};\n  return 1;\n}",
+                "at + at", "at + span"),
+            ["TemporalMemberAnalyzer"] = new(
+                DiagnosticCodes.TemporalMemberArity,
+                "pure F(flag: Boolean, at: Instant): Integer {\n  let probe = {V};\n  return 1;\n}",
+                "at.in()", "at.in(Zone.Utc)"),
             ["ExpressionPositionMatchAnalyzer"] = new(
                 DiagnosticCodes.NonExpressionMatchArm,
                 "pure F(flag: Boolean, c: Color): Integer {\n  let probe = {V};\n  return 1;\n}",
@@ -137,6 +163,7 @@ public partial class CoLoweredKindConvergenceTests
             ["ExprStatement"] = "match {flag} { _ => {V} }",
             ["MatchExpr"] = "match {flag} { _ => {V} }",
             ["ReturnStatement"] = "{V}",
+            ["RejectStatement"] = "{V}",
             ["IfExpr"] = "if ({flag}) { {V} } else { {V} }",
             ["TableExpr"] = "table ({flag}) { (true) => {V}, (_) => {V} }",
             ["ListExpr"] = "[{V}]",
@@ -225,6 +252,8 @@ public partial class CoLoweredKindConvergenceTests
 
     private static string? RunCell(string analyzer, string kind)
     {
+        if (kind == "RejectStatement" && ScopedRejectionOwners.Contains(analyzer))
+            return AssertScopedRejectionOwner(analyzer);
         if (ExplicitCells.TryGetValue((analyzer, kind), out var cell))
             return AssertFlaggedInside(Prelude + cell.Source, cell.Code, kind);
 
@@ -235,7 +264,9 @@ public partial class CoLoweredKindConvergenceTests
 
         string Program(string violation)
         {
-            var function = kind == "ReturnStatement"
+            var function = kind == "RejectStatement"
+                ? harness.Function.Replace("let probe = {V};", "reject {V};", StringComparison.Ordinal)
+                : kind == "ReturnStatement"
                 ? harness.Function.Replace(
                     "let probe = {V};\n  return 1;",
                     "return {V};",
@@ -262,6 +293,76 @@ public partial class CoLoweredKindConvergenceTests
             return holds ? null : $"no {marker} sits under a {kind}";
         }
         return AssertFlaggedInside(Program(harness.Violation), harness.Code, kind);
+    }
+
+    private static readonly HashSet<string> ScopedRejectionOwners = new(StringComparer.Ordinal)
+    {
+        nameof(BoundaryParserTypeAnalyzer), nameof(ComparisonOperatorAnalyzer),
+        nameof(EntityIdentityAnalyzer), nameof(GenericCheckVisibilityAnalyzer),
+    };
+
+    [Fact]
+    public void RejectionApplicabilityJudgments_CoverTheNonContainerOwners()
+    {
+        var owners = HalfReached().Where(row => row.Key.Split(" | ")[2] == "EmitStatement RejectStatement")
+            .Where(row => !row.Value.Split(' ').Contains("RejectStatement"))
+            .Select(row => row.Key.Split(" | ")[0]).ToHashSet(StringComparer.Ordinal);
+        Assert.Equal(14, owners.Count);
+        Assert.Equal(ScopedRejectionOwners.OrderBy(name => name),
+            owners.Where(name => !Harnesses.ContainsKey(name)).OrderBy(name => name));
+        Assert.All(ScopedRejectionOwners, owner => Assert.Null(AssertScopedRejectionOwner(owner)));
+    }
+
+    private static string? AssertScopedRejectionOwner(string owner)
+    {
+        var (bad, clean, negative, code) = owner switch
+        {
+            nameof(BoundaryParserTypeAnalyzer) => (
+                "shape Page<T> { Items: List<T> } shape Bad { Items: Page<List<Integer>> }",
+                "shape Page<T> { Items: List<T> } shape Bad { Items: Page<Integer> }",
+                "shape Page<T> { Items: List<T> }", DiagnosticCodes.BoundaryParserUnsupportedType),
+            nameof(ComparisonOperatorAnalyzer) => (
+                "pure Compare(): Bytes verify \"row\" { () < Bytes.Empty } { return Bytes.Empty; }",
+                "pure Compare(): Bytes verify \"row\" { () == Bytes.Empty } { return Bytes.Empty; }",
+                "pure Compare(): Bytes { return Bytes.Empty; }", DiagnosticCodes.UndefinedScalarArithmetic),
+            nameof(EntityIdentityAnalyzer) => (
+                "entity Item { Value: Integer }", "entity Item { Id: Uuid\nValue: Integer }",
+                "shape Item { Value: Integer }", DiagnosticCodes.EntityNoIdentityField),
+            nameof(GenericCheckVisibilityAnalyzer) => (
+                "shape Pair<T> { Left: T\nRight: T\ncheck Left < Right rejects E.Bad(1) }",
+                "shape Pair<T> { Left: T\nRight: T\ncheck Left == Right rejects E.Bad(1) }",
+                "shape Pair<T> { Left: T\nRight: T }", DiagnosticCodes.TypeParamCheckOperation),
+            _ => throw new ArgumentOutOfRangeException(nameof(owner)),
+        };
+        // These rules govern declarations or claim rows, not function-body values.
+        var outside = owner switch
+        {
+            nameof(BoundaryParserTypeAnalyzer) =>
+                "\npure Outside(page: Page<List<Integer>>): Integer { reject page; return 1; }",
+            nameof(ComparisonOperatorAnalyzer) =>
+                "\npure Outside(): Integer { reject Bytes.Empty < Bytes.Empty; return 1; }",
+            _ => "\npure Outside(n: Integer): Integer { reject n + 1; return n; }",
+        };
+        IReadOnlyList<Diagnostic> Analyze(string declaration)
+        {
+            var module = TrulicParser.Parse(Prelude + declaration + outside);
+            Assert.Single(module.Declarations.OfType<FunctionDecl>().Where(fn => fn.Name == "Outside")
+                .SelectMany(fn => Descendants(fn.Body!)).OfType<RejectStatement>());
+            return owner switch
+            {
+                nameof(BoundaryParserTypeAnalyzer) => BoundaryParserTypeAnalyzer.Analyze([module])
+                    .Select(diagnostic => diagnostic.Diagnostic).ToArray(),
+                nameof(ComparisonOperatorAnalyzer) => ComparisonOperatorAnalyzer.Analyze(module, [module]),
+                nameof(EntityIdentityAnalyzer) => EntityIdentityAnalyzer.Analyze(module, out _),
+                nameof(GenericCheckVisibilityAnalyzer) => GenericCheckVisibilityAnalyzer.Analyze(module),
+                _ => throw new ArgumentOutOfRangeException(nameof(owner)),
+            };
+        }
+        var diagnostics = Analyze(bad);
+        Assert.Equal(code, Assert.Single(diagnostics).Code);
+        Assert.Empty(Analyze(clean));
+        Assert.Empty(Analyze(negative));
+        return null;
     }
 
     /// <summary>

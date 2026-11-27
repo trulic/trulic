@@ -1,0 +1,11 @@
+module P.M
+error E { Bad }
+shape Box { Err: E }
+pure F(n: Integer, b: Box): Integer
+  rejects E.Bad
+  check n != 7 rejects b.Err
+  verify "f" {
+    (1, Box { Err: E.Bad }) == 1
+    (7, Box { Err: E.Bad }) rejects E.Bad
+  }
+{ return n; }
