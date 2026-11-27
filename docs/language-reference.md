@@ -2622,13 +2622,20 @@ Where no slot types a list, `if`, `match`, `table` or open map literal, a
 construction refused for a sibling pair that is one of its results, or sits in
 a list or `Some` that is one, still takes part in the join at the instance its
 own fields agree on. Its parameter with the sibling pair matches any type
-there, and no result gives another a slot. So the merge reports the join
-refusal that it reports with the later sibling replaced by the earlier one,
-beside the TRULIC2093. A join refusal of such a merge does not cause a refusal
-of a value whose type and slot are both known, and is not caused by one,
-anywhere in the same statement, so both report. For example,
-`[Quad { A: o, B: o, C: 1, D: 2 }, Quad { A: o, B: o, C: "x", D: f }]` reports
-TRULIC2121 at the list and TRULIC2115 at `f`.
+there, at any depth of list or `Some`, and no result gives another a slot; a
+`[]` or `None` result lands at the other results' type only where they all
+agree on one. So the merge reports the join refusal that it reports with the
+later sibling replaced by the earlier one, beside the TRULIC2093. A read of the
+`let` gives the merge its type, so a read merge has no join. A join refusal of
+such a merge (TRULIC2121, TRULIC2157, or a branch refusal "The branches of this
+…" coded TRULIC2146, TRULIC2147 or TRULIC2115) does not cause a refusal of a
+value whose type and slot are both known, and is not caused by one, anywhere in
+the same statement, so both report. Each result of a refused merge is judged
+as it stands alone: an error of any kind in another result does not hide a
+refusal in this one. For example, with `shape Quad<K, V> { A: K, B: K, C: V, D: V }`,
+`o: OrderId` and `f: FloorId`,
+`let q = [Quad { A: o, B: o, C: 1, D: 2 }, Quad { A: o, B: o, C: "x", D: f }];`
+reports TRULIC2121 at the list and TRULIC2115 at `f`.
 
 A construction is under a reader's pin when it is refused for a sibling pair
 where its unannotated `let` is typed with no slot, a later read types the

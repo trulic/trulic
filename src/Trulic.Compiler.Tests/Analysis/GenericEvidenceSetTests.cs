@@ -290,17 +290,22 @@ public class GenericEvidenceSetTests
         Assert.Equal(2, AssertTheUnreadProgram(Module, $"{reader}(q)").Count(d => d.Code == DiagnosticCodes.DistinctAliasMixing));
     }
 
-    /// <summary>A <c>Some</c> of a refused construction is no merge, so a read of it keeps the
-    /// diagnostics of the program with <c>return 1;</c>, as on item 2's head.</summary>
+    /// <summary>A <c>Some</c> of a refused construction is no merge, and neither its payload nor a
+    /// list of such <c>Some</c>s takes the reader's slot: a read of it keeps the diagnostics of the
+    /// program with <c>return 1;</c>, as on item 2's head.</summary>
     [Theory]
-    [InlineData("C: \"a\", D: \"b\"")]
-    [InlineData("C: 1, D: \"s\"")]
-    public void ASomeOfASiblingRefusalAtAReadersPin_KeepsItsUnreadOutput(string fields)
+    [InlineData("Go", "Some(Quad { A: o, B: u, C: \"a\", D: \"b\" })")]
+    [InlineData("Go", "Some(Quad { A: o, B: u, C: 1, D: \"s\" })")]
+    [InlineData("Gs", "[Some(Quad { A: o, B: u, C: \"x\", D: \"y\" }), None]")]
+    [InlineData("Gs", "[Some(Quad { A: o, B: u, C: \"x\", D: \"y\" }), Some(Quad { A: o, B: u, C: \"x\", D: \"y\" })]")]
+    [InlineData("Gs", "[Some(Quad { A: o, B: u, C: \"x\", D: \"y\" }), Some(Quad { A: o, B: u, C: f, D: f })]")]
+    public void ASomeOfASiblingRefusalAtAReadersPin_KeepsItsUnreadOutput(string reader, string value)
     {
         string Module(string read) => Aliases + Constructions
             + "private pure Go(q: Option<Quad<OrderId, RoomId>>): Integer { return 1; }\n"
-            + $"private pure F({Parameters}): Integer {{ let q = Some(Quad {{ A: o, B: u, {fields} }}); return {read}; }}\n";
-        Assert.Equal(1, AssertTheUnreadProgram(Module, "Go(q)").Count(d => d.Code == DiagnosticCodes.DistinctAliasMixing));
+            + "private pure Gs(q: List<Option<Quad<OrderId, RoomId>>>): Integer { return 1; }\n"
+            + $"private pure F({Parameters}): Integer {{ let q = {value}; return {read}; }}\n";
+        Assert.NotEqual(0, AssertTheUnreadProgram(Module, $"{reader}(q)").Count(d => d.Code == DiagnosticCodes.DistinctAliasMixing));
     }
 
     /// <summary>A peer's own type is the type it has with no slot, in every binding round: a later

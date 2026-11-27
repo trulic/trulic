@@ -154,11 +154,20 @@ internal sealed class TypedModule
 
     /// <summary>Whether <paramref name="error"/> refuses the join of a merge
     /// no slot types: a list literal with no slot whose elements mix types
-    /// (TRULIC2121), or the result of a branch the pass found to disagree.</summary>
+    /// (TRULIC2121), or the refusal of a branch the pass found to disagree,
+    /// matched by its place and the code that refusal has (TRULIC2146,
+    /// TRULIC2147 or TRULIC2115), so another rule's error at that place is
+    /// none.</summary>
     private bool IsJoinRefusal(Diagnostic error, AstNode within)
     {
-        _joinRefusalPlaces ??= [.. _joins.Values.Select(entry => entry.Disagreement?.Result.Location).OfType<SourceLocation>()];
-        return _joinRefusalPlaces.Contains(error.Location)
+        _joinRefusals ??= [.. _joins.Values.Select(entry => entry.Disagreement).OfType<BranchDisagreement>()
+            .Select(disagreement => (disagreement.Result.Location, disagreement.Mismatch switch
+            {
+                null => DiagnosticCodes.ScalarSlotTypeMismatch,
+                { Kind: ConversionLattice.Misfit.TypeArguments } => DiagnosticCodes.GenericTypeArgumentMismatch,
+                _ => DiagnosticCodes.DeclaredTypeMismatch,
+            }))];
+        return _joinRefusals.Contains((error.Location, error.Code))
             || error.Code == DiagnosticCodes.ListLiteralNeedsElementType && MixedListAt(within, error.Location);
     }
 
@@ -189,7 +198,7 @@ internal sealed class TypedModule
         node is ListExpr { Elements.Count: > 1 } list && list.Location == at && SlotAt(list) is null
         || (node.End is null || Within(at, node)) && AstWalk.Children(node).Any(child => MixedListAt(child, at));
 
-    private HashSet<SourceLocation>? _joinRefusalPlaces;
+    private HashSet<(SourceLocation, string)>? _joinRefusals;
 
     /// <summary>A node the typing pass could not type: whether its cause is
     /// another hole it follows (a cascade, which reports nothing of its own),
@@ -730,7 +739,14 @@ internal sealed class TypedModule
 
     /// <summary>Whether the pass last walked the list literal
     /// <paramref name="list"/> with no slot, so its elements join.</summary>
-    internal bool HasNoSlot(AstNode list) => _unslottedLists.Contains(SiteKey.Of(list));
+    internal bool HasNoSlot(AstNode list) => _unslottedLists.Contains(SiteKey.Of(list)) && !_readLists.Contains(SiteKey.Of(list));
+
+    /// <summary>Records that a use reads the list literal
+    /// <paramref name="list"/>, the value of a <c>let</c> that states no type:
+    /// the read gives it its type, so its elements do not join (§3.3.1).</summary>
+    internal void RecordReadList(AstNode list) => _readLists.Add(SiteKey.Of(list));
+
+    private readonly HashSet<SiteKey> _readLists = new();
 
     internal void RecordListSlot(AstNode list, bool slotted)
     {

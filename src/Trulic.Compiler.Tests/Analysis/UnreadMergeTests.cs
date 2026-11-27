@@ -48,6 +48,11 @@ public class UnreadMergeTests
     [InlineData("let q = match n {{ 1 => Quad {{ A: o, B: {0}, C: r, D: r }}, _ => Quad {{ A: o, B: {0}, C: f, D: f }} }}; return 1;")]
     [InlineData("let q = table (n) {{ (1) => Quad {{ A: o, B: {0}, C: r, D: r }}, (_) => Quad {{ A: o, B: {0}, C: f, D: f }} }}; return 1;")]
     [InlineData("let q = Map {{ \"a\": Quad {{ A: o, B: {0}, C: r, D: r }}, \"b\": Quad {{ A: o, B: {0}, C: f, D: f }} }}; return 1;")]
+    // 1 and 3A: `[]` and `None` beside results that disagree stay as in the control.
+    [InlineData("let q = [[Quad {{ A: o, B: {0}, C: f, D: f }}], [], [" + Ok + "]]; return 1;")]
+    [InlineData("let q = [[" + Ok + "], [], [Quad {{ A: o, B: {0}, C: f, D: f }}]]; return 1;")]
+    [InlineData("let q = [Some(Quad {{ A: o, B: {0}, C: f, D: f }}), None, Some(" + Ok + ")]; return 1;")]
+    [InlineData("let q = if (b) {{ [Quad {{ A: o, B: {0}, C: f, D: f }}] }} else {{ if (o == o) {{ [] }} else {{ [" + Ok + "] }} }}; return 1;")]
     // 8: with criterion 5's control.
     [InlineData("let q = if (b) {{ " + Int + " }} else {{ Quad {{ A: o, B: {0}, C: \"x\", D: f }} }}; return 1;")]
     [InlineData("let q = [" + Int + ", Quad {{ A: o, B: {0}, C: \"x\", D: f }}]; return 1;")]
@@ -75,6 +80,13 @@ public class UnreadMergeTests
     [InlineData("let q = [Quad { A: u, B: u, C: r, D: r }, Quad { A: o, B: u, C: r, D: r }]; return 1;")]
     [InlineData("let q = [Quad { A: u, B: u, C: r, D: r }, Quad { A: u, B: o, C: r, D: r }]; return 1;")]
     [InlineData("let q = [Quad { A: o, B: o, C: r, D: r }, Quad { A: o, B: u, C: r, D: r }]; return 1;")]
+    // One holder deep: a list, a `Some`, and an `if` of lists, in both field orders.
+    [InlineData("let q = [[Quad { A: u, B: u, C: r, D: r }], [Quad { A: o, B: u, C: r, D: r }]]; return 1;")]
+    [InlineData("let q = [[Quad { A: u, B: u, C: r, D: r }], [Quad { A: u, B: o, C: r, D: r }]]; return 1;")]
+    [InlineData("let q = [Some(Quad { A: u, B: u, C: r, D: r }), Some(Quad { A: o, B: u, C: r, D: r })]; return 1;")]
+    [InlineData("let q = [Some(Quad { A: u, B: u, C: r, D: r }), Some(Quad { A: u, B: o, C: r, D: r })]; return 1;")]
+    [InlineData("let q = if (b) { [Quad { A: u, B: u, C: r, D: r }] } else { [Quad { A: o, B: u, C: r, D: r }] }; return 1;")]
+    [InlineData("let q = if (b) { [Quad { A: u, B: u, C: r, D: r }] } else { [Quad { A: u, B: o, C: r, D: r }] }; return 1;")]
     public void TheSiblingParameter_MatchesAnyTypeInTheJoin(string body) =>
         Assert.Equal([DiagnosticCodes.DistinctAliasMixing], Analyze(Program(body)).Select(diagnostic => diagnostic.Code));
 
@@ -105,6 +117,12 @@ public class UnreadMergeTests
     [InlineData("let q = [P2 { A: Quad { A: o, B: o, C: 1, D: 2 }, B: Quad { A: o, B: o, C: 1, D: 2 }, C: [1] }, " + Pf + "]; return 1;",
         "C: f, D: f=>C: r, D: r", Pf)]
     [InlineData("let q = [" + OneS + ", " + Xc + "]; return 1;", Fix + "|D: \"s\"=>D: 2", OneS + "|" + Xc)]
+    // 5: a branch refusal of another code (TRULIC2147 different declarations, TRULIC2115 different types).
+    [InlineData("let q = if (b) { " + Xc + " } else { P2 { A: 1, B: 2, C: [1] } }; return 1;", Fix, Xc)]
+    [InlineData("let q = if (b) { " + Xc + " } else { 1 }; return 1;", Fix, Xc)]
+    // 10: another rule's error at the disagreeing result's place is no join refusal.
+    [InlineData("let q = if (b) { Quad { A: o, B: o, C: 1, D: 2 } } else { Quad { A: o, C: \"x\", D: f } }; return 1;", Fix,
+        "Quad { A: o, C: \"x\", D: f }")]
     // 6: a slot refusal hides no join refusal (the map).
     [InlineData("let q = Map { \"a\": Quad { A: o, B: o, C: 1, D: 2 }, \"b\": " + Xc + " }; return 1;", Fix, Xc)]
     // 7: the same holds elsewhere in the statement.

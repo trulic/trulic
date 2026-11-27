@@ -305,11 +305,16 @@ internal sealed partial class Typer
     /// instance its own fields agree on, and a parameter with a sibling pair
     /// matches any type, so it takes the argument of the first other result
     /// that agrees with that instance everywhere else, and else its first
-    /// evidence. Every other result is its own type. Null where no result
-    /// holds such a construction.
+    /// evidence. Inside a list or a <c>Some</c> result, the other results'
+    /// element or payload types count as such results too
+    /// (<paramref name="outer"/>), so the parameter matches any type at every
+    /// depth. Every other result is its own type. A <c>[]</c> or <c>None</c>
+    /// lands at the others' type only where all of them that have one agree.
+    /// Null where no result holds such a construction.
     /// </summary>
     internal static Dictionary<AstNode, BoundType?>? JoinTypes(
-        IEnumerable<AstNode> results, Func<AstNode, BoundType?> typeOf, TypedModule typed, ModuleAnalysis analysis)
+        IEnumerable<AstNode> results, Func<AstNode, BoundType?> typeOf, TypedModule typed, ModuleAnalysis analysis,
+        IReadOnlyList<BoundType>? outer = null)
     {
         var parts = results.Select(Unwrap).ToList();
         if (!parts.Any(part => HoldsARefusal(part, typeOf, typed))) return null;
@@ -317,15 +322,19 @@ internal sealed partial class Typer
         foreach (var part in parts.Where(part => !HoldsARefusal(part, typeOf, typed)))
             types[part] = typeOf(part);
         foreach (var part in parts.Where(part => HoldsARefusal(part, typeOf, typed)))
-            types[part] = JoinTypeOf(part, [.. parts.Where(types.ContainsKey).Select(peer => types[peer]).OfType<BoundType>()],
+            types[part] = JoinTypeOf(part,
+                [.. parts.Where(types.ContainsKey).Select(peer => types[peer]).OfType<BoundType>(), .. outer ?? []],
                 typeOf, typed, analysis);
         // `[]` and `None` land at the others' type, not at one read from a
-        // refused construction's syntax.
-        if (parts.FirstOrDefault(part => part is not ListExpr { Elements.Count: 0 } && !IsNone(part) && types[part] is not null) is { } typedPart)
-            foreach (var part in parts.Where(part => part is ListExpr { Elements.Count: 0 } || IsNone(part)))
-                types[part] = types[typedPart];
+        // refused construction's syntax, where the others agree on one.
+        var others = parts.Where(part => !Empty(part) && types[part] is not null).Select(part => types[part]!).ToList();
+        if (others is [var first, ..] && others.All(other => ModuleAnalysis.SameType(other, first)))
+            foreach (var part in parts.Where(Empty))
+                types[part] = first;
         return types;
     }
+
+    private static bool Empty(AstNode part) => part is ListExpr { Elements.Count: 0 } || IsNone(part);
 
     /// <summary>Whether <paramref name="node"/> is a refused construction
     /// with no type, or a list or a <c>Some</c> of one, whose type the
@@ -350,16 +359,23 @@ internal sealed partial class Typer
             return Open(joined) ? null : joined;
         }
         if (node is SomeExpr some)
-            return JoinTypeOf(Unwrap(some.Value), [], typeOf, typed, analysis) is { } payload
+            return JoinTypeOf(Unwrap(some.Value), Inner(peers, "Option"), typeOf, typed, analysis) is { } payload
                 ? analysis.BuiltInType("Option", [payload], payload.Type.Location)
                 : null;
         if (node is not ListExpr list
-            || JoinTypes(list.Elements, typeOf, typed, analysis) is not { } items
+            || JoinTypes(list.Elements, typeOf, typed, analysis, Inner(peers, "List")) is not { } items
             || items.Values.FirstOrDefault() is not { } item
             || !items.Values.All(other => other is not null && ModuleAnalysis.SameType(other, item)))
             return null;
         return analysis.BuiltInType("List", [item], item.Type.Location);
     }
+
+    /// <summary>The element or payload types of the <paramref name="holder"/>
+    /// types among <paramref name="peers"/>.</summary>
+    private static List<BoundType> Inner(IReadOnlyList<BoundType> peers, string holder) =>
+        [.. peers.Where(peer => peer.Identity is BoundTypeIdentity.BuiltIn { Name: var name } && name == holder
+                && peer.TypeArguments.Count == 1)
+            .Select(peer => peer.TypeArguments[0])];
 
     private static bool Open(BoundType type) =>
         type.Identity is BoundTypeIdentity.TypeParameter || type.TypeArguments.Any(Open);

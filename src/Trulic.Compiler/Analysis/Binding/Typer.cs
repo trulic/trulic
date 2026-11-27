@@ -1340,6 +1340,10 @@ internal sealed partial class Typer
         /// <summary>Lets that state no type and whose value has none of its own.</summary>
         private readonly List<LetStatement> _unfinishedLets = [];
 
+        /// <summary>Lists of refused constructions whose read gives them their
+        /// type without a pin (see <see cref="PinUnfinishedLets"/>).</summary>
+        private readonly List<LetStatement> _readLists = [];
+
         /// <summary>
         /// The values whose slot is inherited from a reader's pin (§3.3.1):
         /// an unannotated <c>let</c>'s value typed at the type a later read
@@ -1545,12 +1549,13 @@ internal sealed partial class Typer
         /// </summary>
         public bool PinUnfinishedLets(AstNode root, Dictionary<LetStatement, BoundType> pins)
         {
-            if (_unfinishedLets.Count == 0) return false;
+            if (_unfinishedLets.Count == 0 && _readLists.Count == 0) return false;
             var uses = new Dictionary<LetStatement, List<(AstNode Site, BoundType Type)>>(ByReference.Instance);
             void Visit(AstNode node, AstNode? parent, AstNode? grandparent)
             {
                 if (node is IdentifierExpr && _typed.SymbolOf(node) is Symbol.Let { Statement: var let }
-                    && _unfinishedLets.Any(candidate => ReferenceEquals(candidate, let))
+                    && (_unfinishedLets.Any(candidate => ReferenceEquals(candidate, let))
+                        || _readLists.Any(candidate => ReferenceEquals(candidate, let)))
                     && UseType(node, parent, grandparent) is { } type)
                 {
                     if (!uses.TryGetValue(let, out var list)) uses[let] = list = [];
@@ -1559,6 +1564,8 @@ internal sealed partial class Typer
                 foreach (var child in AstWalk.Children(node)) Visit(child, node, parent);
             }
             Visit(root, null, null);
+            foreach (var let in _readLists.Where(uses.ContainsKey))
+                _typed.RecordReadList(let.Value);
             var found = false;
             foreach (var let in _unfinishedLets)
             {
@@ -2082,14 +2089,15 @@ internal sealed partial class Typer
                     try { value = Value(let.Value, env, annotation ?? pin); }
                     finally { if (pin is not null) _pinnedValues--; }
                     _typed.RecordType(let, annotation ?? value ?? pin);
-                    // A list of refused constructions that the syntax alone
-                    // types (`List<Quad>`) is unfinished too: a read gives it
-                    // its type, so its elements do not join (§3.3.1).
-                    if (annotation is null && pin is null
-                        && (value is null || Unfinished(value)
-                            || let.Value is ListExpr { Elements.Count: > 1 } && UnfinishedWithin(value) && HoldsARefusedConstruction(let.Value))
+                    if (annotation is null && pin is null && (value is null || Unfinished(value))
                         && let.Value is not ConstructExpr { Bare: true })
                         _unfinishedLets.Add(let);
+                    // A list of refused constructions that the syntax alone
+                    // types (`List<Quad>`) stays as it is, but a read of it
+                    // gives it its type, so its elements do not join (§3.3.1).
+                    else if (annotation is null && pin is null && value is not null
+                        && let.Value is ListExpr { Elements.Count: > 1 } && UnfinishedWithin(value) && HoldsARefusedConstruction(let.Value))
+                        _readLists.Add(let);
                     env = env.SetItem(let.Name, new Symbol.Let(let.Name, let));
                     return;
                 }
