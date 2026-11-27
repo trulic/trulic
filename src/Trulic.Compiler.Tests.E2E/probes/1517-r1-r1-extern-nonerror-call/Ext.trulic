@@ -1,0 +1,9 @@
+extern module P.Ext impl "Ext.impl.cs"
+import P.Lib
+error E { Bad }
+public extern F(n: Integer): Result<Integer, E>
+  because "test extern"
+  check n != 7 rejects Mk(n)
+  verify "f" {
+    (1) == 1
+  }

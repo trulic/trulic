@@ -952,6 +952,28 @@ internal static class GateProvenanceAudit
                 "the position, held-type, identity and contribution axes are hand-kept, with three "
                 + "named exclusions; the class states that the other forms and heads are named facts, "
                 + "and a new rejection position needs an explicit addition to the axes"),
+            ["ErrorValueRejectionExecutionTests"] = new(
+                StatedUnowned, "Population_IsTwenty",
+                "the value/form/context sets are hand-kept; the class states that new forms require new cells"),
+            ["RejectingCheckCallTests"] = new(
+                StatedUnowned, "Population",
+                "the value/form/context sets are hand-kept; the class states that new forms require new cells"),
+            ["RejectionRepairBoundaryGridTests"] = new(
+                StatedUnowned, "RowPopulation_CrossesAllSubjects",
+                "the value/form/context sets are hand-kept; the class states that new forms require new cells"),
+            ["RejectionRound2GridTests"] = new(
+                StatedUnowned, "Population",
+                "the value/form/context sets are hand-kept; the class states that new forms require new cells"),
+            ["RejectionRound3Tests"] = new(
+                StatedUnowned, "HeadPopulation",
+                "the value/form/context sets are hand-kept; the class states that new forms require new cells"),
+            ["RejectionValueEvidenceTests"] = new(
+                StatedUnowned, "EvidencePopulation",
+                "the value/form/context sets are hand-kept; the class states that new forms require new cells"),
+            ["RejectionRound2Tests"] = new(
+                Closed, "FixturePopulationHasNoUnselectedProgram",
+                "selected cases and controls cross all fixture directories, not all language forms",
+                Owner.Filling("src/Trulic.Compiler.Tests.E2E/RejectionRound2/")),
             ["RejectionOwnerSiteGridTests"] = new(
                 StatedUnowned, "TheGrid_HasItsDeclaredSize",
                 "the owner, form, function-shape and site axes are hand-kept, and the class states that an "

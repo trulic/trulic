@@ -1,0 +1,13 @@
+module D.CF2
+error E {
+  Bad
+  Worse
+}
+pure B(n: Integer, e: E): Integer
+  verify "b" { (1, E.Bad) == 1 }
+{
+  if (n == 7) {
+    reject e;
+  }
+  return n;
+}

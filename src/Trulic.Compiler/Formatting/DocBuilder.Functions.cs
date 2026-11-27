@@ -53,7 +53,7 @@ internal sealed partial class DocBuilder
         if (f.Rejects is not null)
             AddSpec(f.RejectsClauseLocation?.Line ?? f.Rejects.Location.Line, FunctionSpecCategory.Rejects,
                 f.RejectsClauseLocation?.Line ?? f.Rejects.Location.Line, true,
-                () => T("rejects " + TypeRefText(f.Rejects)));
+                () => T("rejects " + string.Join(" | ", new[] { f.Rejects }.Concat(f.MoreRejects).Select(TypeRefText))));
         if (f.Capabilities.Count > 0)
             AddSpec(f.CapabilitiesClauseLocation?.Line ?? f.Location.Line, FunctionSpecCategory.Capabilities,
                 f.CapabilitiesClauseLocation?.Line ?? f.Location.Line, true,

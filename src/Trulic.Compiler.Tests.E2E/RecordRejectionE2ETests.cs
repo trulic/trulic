@@ -108,6 +108,23 @@ public class RecordRejectionE2ETests
     }
 
     [Fact]
+    public void AnAliasDeclarationMessage_SurvivesAFunctionCheck()
+    {
+        const string source = "module Test.AliasMessage\n"
+            + "type Code: Integer check value > 0 rejects Worse(\"a code is positive\")\n"
+            + "verify \"code\" { (1) == 1\n(0) rejects Worse }\n"
+            + "pure F(n: Integer): Integer rejects Code.Worse\ncheck n != 7 rejects Code.Worse\n"
+            + "verify \"f\" { (1) == 1\n(7) rejects Code.Worse } { return n; }";
+        var assembly = AliasLandingE2ETests.CompileAndLoad(source);
+        var success = AliasLandingE2ETests.Outcome(AliasLandingE2ETests.CallIn(assembly, "F", 1L));
+        Assert.True(success.IsOk);
+        Assert.Equal(1L, success.Payload);
+        var rejection = AliasLandingE2ETests.Outcome(AliasLandingE2ETests.CallIn(assembly, "F", 7L));
+        Assert.False(rejection.IsOk);
+        AssertRejectionOf(rejection.Payload, "Code", "Worse", "a code is positive");
+    }
+
+    [Fact]
     public void AShapesInlineRejection_IsAnErrorMemberOfTheShape()
     {
         var accepted = AliasLandingE2ETests.Outcome(Call("Open", 5L));

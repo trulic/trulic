@@ -38,6 +38,7 @@ internal sealed partial class Typer
     private readonly Dictionary<AstNode, FunctionDecl> _rowOwners = new(ByReference.Instance);
     private readonly Dictionary<AstNode, TransitionHead> _transitionHeads = new(ByReference.Instance);
     private readonly HashSet<AstNode> _opaqueRejections = new(ByReference.Instance);
+    private readonly HashSet<AstNode> _functionCheckHeads = new(ByReference.Instance);
     /// <summary>The heads of checks no clause closes that the typing pass
     /// slots at a case (<see cref="UnclosedCase"/>): the emitter builds them,
     /// so a generic case whose instance nothing pins is refused there.</summary>
@@ -246,7 +247,8 @@ internal sealed partial class Typer
                         FunctionRows(block.Assertions, function, result, rejects);
                         if (block.Where is not null) Slot(block.Where, Boolean(block.Where));
                     }
-                    Checks(function.Checks, rejects, function);
+                    var checkChannel = ExternContracts.GetEffectiveRejects(function);
+                    Checks(function.Checks, rejects ?? (checkChannel is null ? null : _analysis.BindType(checkChannel)), function);
                     break;
                 }
                 case TypeAliasDecl alias:
@@ -362,6 +364,23 @@ internal sealed partial class Typer
         foreach (var check in checks)
         {
             Condition(check.Condition, "a `check` condition");
+            if (function is not null) _functionCheckHeads.Add(check.RejectsExpr);
+            if (function is not null && RejectionHeads.RefusesParameterCheckHead(check.RejectsExpr, function))
+            {
+                Rejection(check.RejectsExpr, null);
+                continue;
+            }
+            if (function is not null && check.RejectsExpr is CallExpr called
+                && (_analysis.CallCallee(called.Target) is not null
+                    || called.Target is QualifiedIdentifierExpr { Parts.Count: >= 2 } receiverCall
+                    && function.Params.Any(parameter => parameter.Name == receiverCall.Parts[0])
+                    && _analysis.TakesAReceiver(receiverCall.Parts[^1])
+                    || called.Target is MemberAccessExpr { Object: IdentifierExpr receiver } memberCall
+                    && function.Params.Any(parameter => parameter.Name == receiver.Name)
+                    && _analysis.TakesAReceiver(memberCall.MemberName)))
+            {
+                continue;
+            }
             if (function is not null && ExternContracts.GetEffectiveRejects(function) is null)
             {
                 var unclosed = UnclosedCase(check.RejectsExpr);
@@ -429,12 +448,6 @@ internal sealed partial class Typer
             ? _analysis.BindTypeIn(TypeRef.Simple(group.Name), group.DeclaringModule)
             : null;
 
-    /// <summary>Whether the body under typing is a function's with no
-    /// <c>rejects</c> clause.</summary>
-    private bool InClauseFreeFunction() =>
-        _root is not null && _bodies.TryGetValue(_root, out var function)
-        && ExternContracts.GetEffectiveRejects(function) is null;
-
     /// <summary>The slot a <c>reject</c> fills, as for a check
     /// (<see cref="ChannelOf"/>). A bare member no single channel carries is
     /// an opaque rejection, as a check's is, so the contract rules alone
@@ -444,6 +457,7 @@ internal sealed partial class Typer
         if (_root is null
             || !_bodies.TryGetValue(_root, out var function)
             || ExternContracts.GetEffectiveRejects(function) is null
+            || error is CallExpr called && _analysis.CallCallee(called.Target) is not null
             || BareMember(error) is not { } member)
             return null;
         if (ChannelOf(function, error, member) is { } slot)
@@ -2049,10 +2063,13 @@ internal sealed partial class Typer
                     if (RejectionForms.ResolveNamed(reject.Error) is not null)
                         for (AstNode? head = reject.Error; head is not null; head = (head as CallExpr)?.Target)
                             _typed.RecordRejectionHead(head.Location);
-                    Value(reject.Error, env, typer.RejectSlot(reject.Error));
-                    // With no clause, such a head that types as no value is an
-                    // opaque rejection, as a clause-free check's head is.
-                    if (namesAliasRejection && _typed.TypeOf(reject.Error) is null && typer.InClauseFreeFunction())
+                    var readsValue = reject.Error is IdentifierExpr valueName
+                        && TransitionRejections.IsValue(env.GetValueOrDefault(valueName.Name), valueName.Name)
+                        || ReadsAField(reject.Error, env);
+                    Value(reject.Error, env, readsValue ? null : typer.RejectSlot(reject.Error));
+                    // An owned rejection has an opaque identity, as a check's
+                    // head does, even when its clause names another owner.
+                    if (namesAliasRejection && _typed.TypeOf(reject.Error) is null)
                         OpaqueRejectionHead(reject.Error);
                     return;
                 }
@@ -2106,7 +2123,8 @@ internal sealed partial class Typer
                              _ => (IEnumerable<AstNode>)[],
                          })
                     typer._rowSlots.Add(part);
-            if (typer._opaqueRejections.Contains(node) && !ReadsAField(node, env))
+            if (typer._opaqueRejections.Contains(node) && !ReadsAField(node, env)
+                && !ReadsFunctionCheckMember(node, env))
             {
                 OpaqueRejection(node, env);
                 return _typed.TypeOf(node);
@@ -3109,6 +3127,12 @@ internal sealed partial class Typer
                     && TransitionRejections.FactError(group, _analysis, _typed) is { } factError
                     ? RejectionForms.ResolveTarget(form, RejectionHeads.SingleChannel(factError), _analysis.RejectionScope)
                     : RejectionForms.ResolveTarget(form, channel?.Type.Name, _analysis.RejectionScope);
+            if (target.Kind is RejectionTargetKind.Resolved or RejectionTargetKind.ForeignOwner
+                && target.Domain is { IsAliasRejection: true })
+            {
+                OpaqueRejection(form, env);
+                return true;
+            }
             if (target.Kind is not (RejectionTargetKind.Resolved or RejectionTargetKind.ForeignOwner)
                 || target.Domain is not { IsAliasRejection: false, DeclaringModule: { } module } domain
                 || target.Member is not { } member
@@ -3158,6 +3182,13 @@ internal sealed partial class Typer
                 name => site is { } bound ? ValueHeadedQualifiedNames.HeadType(bound, name) : null,
                 _analysis);
         }
+
+        private bool ReadsFunctionCheckMember(AstNode form, ImmutableDictionary<string, Symbol> env) =>
+            typer._functionCheckHeads.Contains(form)
+            && ObligationPolicy.ObligationPolicyFunctions.FunctionCheckReadsMemberValue(
+                form is MemberAccessExpr,
+                form is QualifiedIdentifierExpr path
+                    && TransitionRejections.IsValue(env.GetValueOrDefault(path.Parts[0]), path.Parts[0]));
 
         /// <summary>An opaque rejection identity: its kind name resolves to a
         /// kind of <c>ValidationError</c>, and its payload is typed as written.</summary>
