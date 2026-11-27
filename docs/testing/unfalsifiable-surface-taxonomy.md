@@ -441,11 +441,21 @@ Measured in the #690 triage: `OrderabilityAnalyzer` and `RejectionRowAnalyzer`
 "reach" `ExprStatement` only through `NumericNarrowingAnalyzer`'s constant
 test, and an analyzer that builds a `ModuleAnalysis` "reaches" the dotted-name
 kinds inside it. The crossing cannot tell such a row from a defect, so a row
-the triage reads as a PASS-THROUGH is not taken on trust:
+the triage reads as a traversal PASS-THROUGH is not taken on trust:
 `CoLoweredKindConvergenceTests.EveryPassThroughExemption_StillReachesTheUnhandledSibling`
 writes the analyzer's violation inside the member it does not classify and
 requires the diagnostic. The triage found one row that is a defect (#1118); see
 its probe.
+
+**A shared traversal does not make every rule govern every body.** The
+`EmitStatement`/`RejectStatement` IL class crosses four rules whose subjects
+are declaration types, entity identity, generic declaration checks, or verify
+comparisons. `CoLoweredKindConvergenceTests.RejectionApplicabilityJudgments_CoverTheNonContainerOwners`
+derives these remaining owners after the child-container harnesses and runs
+each owning analyzer on a violation, a clean twin, and an unrelated reject.
+These scoped judgments do not prove traversal through arbitrary function
+bodies. The generic fixture uses its legal opaque check subject; functions
+cannot declare type parameters. New rules or subjects still need a judgment.
 
 **A read of the typed table reads as classifying every kind the typing pass
 classifies.** Measured in the #1374 review: `MemberSurfaceAnalyzer` read

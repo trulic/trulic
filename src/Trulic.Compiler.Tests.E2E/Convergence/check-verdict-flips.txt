@@ -349,7 +349,7 @@
 + probe:1496-option-inequality-payload-type	Error TRULIC2116 3:18 # inequality owns the refusal for an incompatible option payload (#1496)
 + probe:1496-option-boolean-payload-type	Error TRULIC2115 4:29 # the slot refuses an incompatible Boolean payload in an option comparison (#1496)
 + probe:1374-reject-in-a-function-with-no-rejects-clause	Error TRULIC3004 13:12 # a bare `reject` in a function with no `rejects` clause names a member no channel carries (§4.2) (#1374)
-+ probe:1374-a-qualified-message-reject-in-a-function-with-no-rejects-clause	Info TRULIC6001 15:3 # a new probe: a clause-free `reject Code.Worse("x");` builds and throws `Worse`, with only the precondition suggestion (#1374)
+// Removed addition for probe:1374-a-qualified-message-reject-in-a-function-with-no-rejects-clause: Info TRULIC6001 15:3. A4/A5 (#1517): the target reports TRULIC2172; the body verdict stays clean.
 + probe:1374-a-pattern-whose-middle-segment-names-nothing	Error TRULIC2157 16:5 # a pattern whose middle segment names nothing (`Color.Nope.Red`) is refused as the value is (plan item CE, CaseOwnerPathGridTests); the probe flips from invariant-violation CS0426
 + probe:1473-sibling-lists-after-a-row-pin	Error TRULIC2093 25:31 # a stored list of a sibling alias after a row pin is generic evidence, not a host failure (#1473)
 + probe:1441-a-qualified-read-of-a-private-example	Error TRULIC2176 3:36 # a new probe: a private type's example read through a qualifier is refused in analysis, not CS0103 in the host (#1441)

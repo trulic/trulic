@@ -39,6 +39,11 @@ ExpressionEmitter.Emit
       reached by AliasMixingAnalyzer BinderSpellsCaseAnalyzer BoundaryParserTypeAnalyzer BuiltInConstructorAnalyzer BytesConstructorAnalyzer BytesReceiverAnalyzer CallArityAnalyzer CallCapabilityAnalyzer CollectionSpellingAnalyzer ComparisonOperatorAnalyzer ComplexityCeilingAnalyzer DivisionGuardAnalyzer EntityIdentityAnalyzer EventValueAnalyzer ExternTaintAnalyzer FieldNameAnalyzer ForeignVariantPatternAnalyzer GenericCheckVisibilityAnalyzer GenericTypeArgumentSpellingAnalyzer GuardCapabilityAnalyzer IfRejectPreconditionAnalyzer ImplicitRenderingAnalyzer IntegerRangeAnalyzer IntrinsicCallAnalyzer IntrinsicReceiverAnalyzer MemberSurfaceAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer RecursionAnalyzer RejectionRowAnalyzer ScalarArithmeticAnalyzer ScalarEqualityAnalyzer ScalarLiteralSpellingAnalyzer SemanticAnalyzer TaintAnalyzer TemporalArithmeticAnalyzer TemporalMemberAnalyzer TraitEqualityAnalyzer TransitionAnalyzer TransitionGraphAnalyzer UndefinedReferenceAnalyzer VariantConstructionAnalyzer VerifyExpectationAnalyzer VerifyRowLabelAnalyzer VisibilityAnalyzer
 
 ExpressionEmitter.EmitStatementCore
+    EmitStatement RejectStatement
+      via ExpressionEmitter.EmitResolvedReceiver
+      reached by AliasMixingAnalyzer BinderSpellsCaseAnalyzer BoundaryParserTypeAnalyzer BuiltInConstructorAnalyzer BytesConstructorAnalyzer BytesReceiverAnalyzer CallCapabilityAnalyzer CollectionSpellingAnalyzer ComparisonOperatorAnalyzer ComplexityCeilingAnalyzer DivisionGuardAnalyzer EntityIdentityAnalyzer EventValueAnalyzer ExpressionPositionMatchAnalyzer FieldNameAnalyzer ForeignVariantPatternAnalyzer GenericCheckVisibilityAnalyzer GuardCapabilityAnalyzer IfRejectPreconditionAnalyzer ImplicitRenderingAnalyzer IntegerRangeAnalyzer IntrinsicCallAnalyzer IntrinsicReceiverAnalyzer MemberSurfaceAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer RejectionRowAnalyzer ScalarArithmeticAnalyzer ScalarEqualityAnalyzer ScalarLiteralSpellingAnalyzer SemanticAnalyzer TaintAnalyzer TemporalArithmeticAnalyzer TemporalMemberAnalyzer TraitEqualityAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer VariantConstructionAnalyzer VisibilityAnalyzer
+
+ExpressionEmitter.EmitStatementCore
     ExprStatement MatchExpr
       via ExpressionEmitter.AlwaysExits
       via ExpressionEmitter.EmitMatchStatement
@@ -141,19 +146,19 @@ SiblingCallQualifier.Rewrite
 AliasCycleAnalyzer — outside
 AliasMixingAnalyzer — converged
 BinderSpellsCaseAnalyzer — converged
-BoundaryParserTypeAnalyzer — rows: 1
-BuiltInConstructorAnalyzer — rows: 10
-BytesConstructorAnalyzer — rows: 10
-BytesReceiverAnalyzer — rows: 1
+BoundaryParserTypeAnalyzer — rows: 2
+BuiltInConstructorAnalyzer — rows: 11
+BytesConstructorAnalyzer — rows: 11
+BytesReceiverAnalyzer — rows: 2
 CallArityAnalyzer — rows: 1
 CallCapabilityAnalyzer — converged
 CheckLabelAnalyzer — outside
 CollectionSpellingAnalyzer — converged
-ComparisonOperatorAnalyzer — rows: 4
+ComparisonOperatorAnalyzer — rows: 5
 ComplexityCeilingAnalyzer — converged
 DivisionGuardAnalyzer — converged
 EmitNamespaceCollisionAnalyzer — outside
-EntityIdentityAnalyzer — rows: 1
+EntityIdentityAnalyzer — rows: 2
 EventValueAnalyzer — converged
 ExamplesImportAnalyzer — outside
 ExpressionPositionMatchAnalyzer — rows: 6
@@ -162,16 +167,16 @@ ExternTaintAnalyzer — rows: 1
 FallOffAnalyzer — outside
 FieldNameAnalyzer — converged
 ForeignVariantPatternAnalyzer — converged
-GenericCheckVisibilityAnalyzer — converged
+GenericCheckVisibilityAnalyzer — rows: 1
 GenericTypeArgumentSpellingAnalyzer — rows: 2
-GuardCapabilityAnalyzer — rows: 10
+GuardCapabilityAnalyzer — rows: 11
 HostMemberNameAnalyzer — outside
 IfRejectPreconditionAnalyzer — converged
-ImplicitRenderingAnalyzer — converged
+ImplicitRenderingAnalyzer — rows: 1
 ImportGraphAnalyzer — outside
 IntegerRangeAnalyzer — converged
 IntrinsicCallAnalyzer — converged
-IntrinsicReceiverAnalyzer — rows: 1
+IntrinsicReceiverAnalyzer — rows: 2
 MemberSurfaceAnalyzer — converged
 NumericNarrowingAnalyzer — converged
 OrderabilityAnalyzer — converged
@@ -180,14 +185,14 @@ RecursionAnalyzer — rows: 1
 RecursiveValueLayoutAnalyzer — outside
 RejectionRowAnalyzer — converged
 ReservedVariantNameAnalyzer — outside
-ScalarArithmeticAnalyzer — converged
+ScalarArithmeticAnalyzer — rows: 1
 ScalarEqualityAnalyzer — converged
-ScalarLiteralSpellingAnalyzer — converged
+ScalarLiteralSpellingAnalyzer — rows: 1
 SemanticAnalyzer — converged
 SubjectKeywordAnalyzer — outside
 TaintAnalyzer — converged
-TemporalArithmeticAnalyzer — converged
-TemporalMemberAnalyzer — rows: 1
+TemporalArithmeticAnalyzer — rows: 1
+TemporalMemberAnalyzer — rows: 2
 TraitEqualityAnalyzer — converged
 TransitionAnalyzer — converged
 TransitionGraphAnalyzer — rows: 2

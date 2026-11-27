@@ -10,6 +10,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <see cref="RejectionHeadFamilyGridTests"/> and <see cref="ClauseFreeRejectionHeadGridTests"/>.
 /// Refused value types are analysis-only cells in RejectionContract1517Tests.
 /// </remarks>
+/// <summary>The fixture populations are hand-kept, not derived.
+/// A new language form or route is not crossed until a case names it; exact counts
+/// describe these fixtures rather than completeness of the language.</summary>
 public sealed class ErrorValueRejectionExecutionTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "trulic-error-value-" + Guid.NewGuid().ToString("N"));

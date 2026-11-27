@@ -171,7 +171,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#governance">Tag Governance</a></li>
 </ul>
 <h2>System evidence</h2>
-<p><strong>Evidence:</strong> 833 outcomes · 830 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 838; mutation: 993 variants · 902 by rows · 7 by defect · 52 by analysis · 21 equivalent (Z3) · 11 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 834 outcomes · 831 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 839; mutation: 994 variants · 903 by rows · 7 by defect · 52 by analysis · 21 equivalent (Z3) · 11 equivalent (Sampled)</p>
 </section>
 <section id="m-Examples.AdvancedPatterns" class="page module">
 <h1>Module: Examples.AdvancedPatterns</h1>
@@ -9646,6 +9646,7 @@ refusal; explicit conversions retain their representability obligations.</p>
 <tr><td><code>UnencodedExpressionForm</code></td><td><code>RefusalOwnership.EncoderOwned</code></td><td><a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/2">"A missing expression case is the encoder's", row 2</a></td></tr>
 <tr><td><code>OpaqueEquality</code></td><td><code>RefusalOwnership.EncoderOwned</code></td><td><a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/4">"A missing expression case is the encoder's", row 4</a></td></tr>
 <tr><td><code>UnencodedCall</code></td><td><code>RefusalOwnership.EncoderOwned</code></td><td><a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/3">"A missing expression case is the encoder's", row 3</a></td></tr>
+<tr><td><code>UnresolvedRejectionProducibility</code></td><td><code>RefusalOwnership.EncoderOwned</code></td><td><a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/5">"A missing expression case is the encoder's", row 5</a></td></tr>
 <tr><td><code>UnencodedStringMember</code></td><td><code>RefusalOwnership.EncoderOwned</code></td><td><a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/2/row/1">"A missing collection or string encoding is the encoder's", row 1</a></td></tr>
 <tr><td><code>UnencodedListMember</code></td><td><code>RefusalOwnership.EncoderOwned</code></td><td><a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/2/row/2">"A missing collection or string encoding is the encoder's", row 2</a></td></tr>
 <tr><td><code>UnencodedMapMember</code></td><td><code>RefusalOwnership.EncoderOwned</code></td><td><a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/2/row/3">"A missing collection or string encoding is the encoder's", row 3</a></td></tr>
@@ -9663,6 +9664,7 @@ refusal; explicit conversions retain their representability obligations.</p>
 <li><a id="m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/2"></a><code>RefusalCause.UnencodedExpressionForm</code> == RefusalOwnership.EncoderOwned</li>
 <li><a id="m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/3"></a><code>RefusalCause.UnencodedCall</code> == RefusalOwnership.EncoderOwned</li>
 <li><a id="m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/4"></a><code>RefusalCause.OpaqueEquality</code> == RefusalOwnership.EncoderOwned</li>
+<li><a id="m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/5"></a><code>RefusalCause.UnresolvedRejectionProducibility</code> == RefusalOwnership.EncoderOwned</li>
 </ul>
 </li>
 <li><strong>A missing collection or string encoding is the encoder's</strong> <em>[verified]</em>
@@ -9683,8 +9685,8 @@ refusal; explicit conversions retain their representability obligations.</p>
 </ul>
 </li>
 </ul>
-<p><strong>Evidence:</strong> 13 outcomes · 13 by rows · CC 13</p>
-<p><strong>Mutation:</strong> 13 variants · 13 by rows</p>
+<p><strong>Evidence:</strong> 14 outcomes · 14 by rows · CC 14</p>
+<p><strong>Mutation:</strong> 14 variants · 14 by rows</p>
 </div>
 <div class="decl" id="d-Trulic.Verification.SmtEncodingPolicy.HasDecimalDomain" data-name="hasdecimaldomain">
 <p><a id="m-Trulic.Verification.SmtEncodingPolicy/declarations/function/486173446563696d616c446f6d61696e"></a></p>
@@ -9798,6 +9800,7 @@ that kind rather than that the census cannot see it.</p>
 <li><strong><code>UnencodedExpressionForm</code></strong> — Another expression form the encoder has no case for. Closing it means a case for that form.</li>
 <li><strong><code>OpaqueEquality</code></strong> — Equality over a type whose declared structure the encoder cannot expand. Collections, envelopes, unions, traits and bare type parameters remain opaque until the encoder gives them a declared equality model.</li>
 <li><strong><code>UnencodedCall</code></strong> — A call the encoder cannot inline. A call to a visible same-module function IS inlined, on every tier, so what remains is a callee whose body this module cannot see — imported, or reached through an extern — a callee with no body at all, and a recursive one, which is a finite unfolding with no fixed point this tier builds. Closing the first means reading a body across the module boundary. A name no function of the module answers lands on the COLLECTION and string causes below rather than here, and the split is exact rather than a guess. After the UFCS rewrite an imported function and a collection intrinsic both arrive as a bare call, but the two name spaces cannot meet: a function name is a capitalised identifier — anything else is TRULIC1001 at the declaration, "expected a name after <code>pure</code> to name the function" — while every intrinsic member name is lower case (<code>IntrinsicMemberCalls.CollectionAndStringNames</code>). So a bare name the member table answers IS the member, and no imported function can be spelled to look like one.</li>
+<li><strong><code>UnresolvedRejectionProducibility</code></strong> — The solver cannot establish which rejection values a function can produce.</li>
 <li><strong><code>UnencodedStringMember</code></strong> — A member only a <code>String</code> carries. Closing it means the string theory, so the encoder can state length, prefix and slice rather than an opaque sort.</li>
 <li><strong><code>UnencodedListMember</code></strong> — A member only a <code>List</code> carries. Closing it means a sequence carrying its real element type, so the member has terms to work over.</li>
 <li><strong><code>UnencodedMapMember</code></strong> — A member only a <code>Map</code> carries. Closing it means a finite-set or map sort with membership, so a key question has an answer.</li>
@@ -9810,8 +9813,8 @@ that kind rather than that the census cannot see it.</p>
 </ul>
 </div>
 <h2>Module evidence</h2>
-<p><strong>Evidence:</strong> 50 outcomes · 50 by rows · CC 52</p>
-<p><strong>Mutation:</strong> 60 variants · 60 by rows</p>
+<p><strong>Evidence:</strong> 51 outcomes · 51 by rows · CC 53</p>
+<p><strong>Mutation:</strong> 61 variants · 61 by rows</p>
 <h2>Trust</h2>
 <p>No trust entries.</p>
 </section>

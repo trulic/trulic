@@ -5,8 +5,35 @@ using Trulic.Verification;
 
 namespace Trulic.Compiler.Tests.E2E;
 
+/// <summary>The fixture populations are hand-kept, not derived.
+/// A new language form or route is not crossed until a case names it; exact counts
+/// describe these fixtures rather than completeness of the language.</summary>
 public sealed class RejectionRound3Tests : IDisposable
 {
+    [Fact]
+    public void ClauseFreeMessageAdviceDeclinesTheRefusedTargetAndKeepsLegalHeads()
+    {
+        var path = Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E", "probes",
+            "1374-a-qualified-message-reject-in-a-function-with-no-rejects-clause", "Probe.trulic");
+        if (!File.Exists(path)) path = Directory.GetFiles(Path.GetDirectoryName(path)!, "*.trulic").Single();
+        var source = File.ReadAllText(path);
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        Assert.Equal(source, IfRejectRewriter.Rewrite(source).Output);
+        var target = source.Replace("pure Pick(n: Integer): Integer", "pure Pick(n: Integer): Integer check n != 7 rejects Code.Worse(\"x\")", StringComparison.Ordinal)
+            .Replace("reject Code.Worse(\"x\");", "return n;", StringComparison.Ordinal);
+        var refused = SemanticAnalyzer.Analyze([TrulicParser.Parse(target)]).Diagnostics;
+        var diagnostic = Assert.Single(refused);
+        Assert.Equal(("TRULIC2172", Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
+                new SourceLocation(10, 53),
+                "'Code.Worse' is named, not built: the text after it in the type's check is the check's message, not a payload.",
+                "Write `Code.Worse` without the parentheses."),
+            (diagnostic.Code, diagnostic.Severity, diagnostic.Location, diagnostic.Message, diagnostic.Help));
+        var legal = source.Replace("Code.Worse(\"x\")", "Code.Worse", StringComparison.Ordinal);
+        var rewrite = IfRejectRewriter.Rewrite(legal);
+        Assert.Equal(1, rewrite.Applied);
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(rewrite.Output!)]).Diagnostics);
+        Assert.Equal(0, IfRejectRewriter.Rewrite(rewrite.Output!).Applied);
+    }
     private readonly string _root = Directory.CreateTempSubdirectory("trulic-round3-").FullName;
     public void Dispose() => Directory.Delete(_root, true);
 

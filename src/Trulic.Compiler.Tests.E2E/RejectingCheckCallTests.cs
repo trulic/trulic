@@ -4,6 +4,9 @@ using Trulic.Verification;
 
 namespace Trulic.Compiler.Tests.E2E;
 
+/// <summary>The fixture populations are hand-kept, not derived.
+/// A new language form or route is not crossed until a case names it; exact counts
+/// describe these fixtures rather than completeness of the language.</summary>
 public sealed class RejectingCheckCallTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("trulic-rejecting-head-").FullName;

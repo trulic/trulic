@@ -65,6 +65,7 @@ remediation guidance below is where it is named.
 
 | Class | Parse sites | Analysis | Risk | Note |
 |---|---|---|---|---|
+| `RefusalCensusTests` | 1 | named | low | The rejection cause controls assert analysis admission before real-engine results; the corpus and cause fixtures run through `VerifyRunner` |
 | `RunnerHistoryRootTests` | 1 | named | low | Gates legal fixtures with `SemanticAnalyzer.Analyze` before the runner; the error fixture checks the analysis exit without discharge, and query controls recheck actual SMT queries |
 | `PrivateRejectionEvidenceTests` | 1 | named | low | Scaling fixtures assert clean semantic analysis before the obligation and documentation owners run; the subject-evidence matrix tests their recorded-call predicate directly |
 | `DocEvidenceIdentityTests` | 4 | named | low | Direct projections require clean analysis; claim references use real verification results, and unsupported syntax has explicit rejection assertions |

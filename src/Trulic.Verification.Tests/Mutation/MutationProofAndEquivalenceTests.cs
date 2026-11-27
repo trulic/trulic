@@ -965,10 +965,9 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         Assert.All(transpositions, AssertDisprovedWithARejectsRow);
     }
 
-    /// <summary>A message on a fieldless alias rejection is not payload because
-    /// the emitted value drops it.</summary>
+    /// <summary>Two fieldless references carry the same alias rejection identity.</summary>
     [Fact]
-    public void Equivalence_TwoCalleeChecksThatNameOneAliasRejectionWithMessages_AreOneOutcome()
+    public void Equivalence_TwoCalleeChecksThatNameOneFieldlessAliasRejection_AreOneOutcome()
     {
         var transpositions = OuterTranspositions("""
             module Probe.CalleeChecks
@@ -980,8 +979,8 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
               }
             pure Inner(a: Integer, b: Integer): Integer
               rejects WireId.OutOfRange
-              check a >= 0 rejects WireId.OutOfRange("first")
-              check b >= 0 rejects WireId.OutOfRange("second")
+              check a >= 0 rejects WireId.OutOfRange
+              check b >= 0 rejects WireId.OutOfRange
               verify "inner" {
                 (1, 2) == 3
                 (0, 0) == 0
