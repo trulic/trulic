@@ -48,8 +48,9 @@ internal static class LandingSites
     /// the conversion the typing pass records for it, each with the module
     /// that declares it, and, for a stored container the table converts
     /// nowhere because only its elements differ, the aliases over the
-    /// container that the emitter builds it as (<see cref="ContainerAliasLandings"/>).
-    /// Empty where the node converts to no alias. The one
+    /// container that the emitter builds it as (<see cref="ContainerAliasLandings"/>),
+    /// as for a stored instance of a generic declaration rebuilt at another
+    /// instance of it (§3.9). Empty where the node converts to no alias. The one
     /// reading of "this value enters an alias slot": the obligations, the
     /// emitter and the Z3 tier all ask here.
     /// </summary>
@@ -63,7 +64,7 @@ internal static class LandingSites
             return Checked(literal.TargetLandings, analysis);
         if (typed.SlotAt(node) is null
             && StoredContainerAt(node, analysis) is ({ } source, { } target)
-            && Binding.ExpressionTypes.IsStoredContainer(source, analysis)
+            && (Binding.ExpressionTypes.IsStoredContainer(source, analysis) || RebuiltInstance(source, target, analysis))
             && Binding.ConversionLattice.StoredLands(source, target, analysis))
             return Checked(ContainerAliasLandings(source, target, analysis), analysis);
         if (!typed.HasConversionEntry(node)
@@ -188,7 +189,10 @@ internal static class LandingSites
     /// differ below their aliases: the value reads down to its container, and
     /// the converted container lands back up through each alias of the
     /// target's chain, innermost first, as the emitter's
-    /// <c>LandUpThePath</c> writes it. Empty for any other pair.
+    /// <c>LandUpThePath</c> writes it. A stored instance of a generic
+    /// declaration rebuilt at another instance of it lands so too
+    /// (<c>Box&lt;Free&gt;</c> at <c>type GoodBox: Box&lt;Integer&gt;</c>).
+    /// Empty for any other pair.
     /// </summary>
     private static List<BoundType> ContainerAliasLandings(BoundType value, BoundType target, ModuleAnalysis analysis)
     {
@@ -196,12 +200,22 @@ internal static class LandingSites
         if (analysis.ResolveBaseType(value)?.Base is not { } from
             || analysis.ResolveBaseType(target) is not { AliasHops: > 0 } to
             || !Binding.ConversionLattice.IsStoredContainer(from)
+               && !Binding.ConversionLattice.IsGenericInstancePair(from, to.Base, analysis)
             || from.Identity != to.Base.Identity || from.TypeArguments.Count != to.Base.TypeArguments.Count)
             return landings;
         for (var i = to.AliasHops - 1; i >= 0; i--)
             landings.Add(to.AliasPath[i]);
         return landings;
     }
+
+    /// <summary>Whether a stored value is an instance of a generic declaration
+    /// that is rebuilt at another instance of it, each read through its
+    /// aliases: the emitter writes it as a stored container's conversion.</summary>
+    private static bool RebuiltInstance(BoundType source, BoundType target, ModuleAnalysis analysis) =>
+        analysis.ResolveBaseType(source)?.Base is { } from
+        && analysis.ResolveBaseType(target)?.Base is { } to
+        && !ModuleAnalysis.SameType(from, to)
+        && Binding.ConversionLattice.IsGenericInstancePair(from, to, analysis);
 
     private static List<(TypeAliasDecl, ModuleDecl)> Checked(IReadOnlyList<BoundType> landings, ModuleAnalysis analysis)
     {

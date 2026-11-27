@@ -1,5 +1,6 @@
 using System;
 using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -155,6 +156,21 @@ public static class TypeProse
         };
     }
 
+    /// <summary>Why a stored instance does not land at the slot's instance,
+    /// as one clause: the type argument that does not convert
+    /// (<see cref="ConversionLattice.ArgumentMisfit"/>), and the rule it
+    /// breaks. One alias at another is named by the whole-value rule.</summary>
+    internal static string ArgumentReason(
+        (BoundType Instance, BoundType Argument, BoundType SlotArgument) misfit, ModuleAnalysis analysis)
+    {
+        var lead = $"the type argument `{misfit.Argument.Type.Format()}` of `{misfit.Instance.Type.Format()}` "
+            + $"does not convert to `{misfit.SlotArgument.Type.Format()}`";
+        return analysis.DeclarationOf(misfit.Argument)?.Declaration is TypeAliasDecl
+            && analysis.DeclarationOf(misfit.SlotArgument)?.Declaration is TypeAliasDecl
+            ? lead + ": an alias converts to its base, never to another alias"
+            : lead + ", and a type argument converts only to its base, to a union it is a case of, or to a wider number";
+    }
+
     private static string StepPhrase(Conversion step) => step switch
     {
         Conversion.Widen => "a widening",
@@ -164,11 +180,17 @@ public static class TypeProse
     };
 
     /// <summary>Why two declarations disagree, as one clause;
-    /// <paramref name="owner"/> names whose type arguments differ.</summary>
+    /// <paramref name="owner"/> names whose type arguments differ: a value's
+    /// at a slot (<c>its</c>), where the instance converts to none of the
+    /// slot's (<see cref="ArgumentReason"/> names the argument where it can),
+    /// or two operands' (<c>their</c>), which an equality compares as they
+    /// are.</summary>
     internal static string Reason(ConversionLattice.Mismatch mismatch, string owner)
     {
         if (mismatch.Kind == ConversionLattice.Misfit.TypeArguments)
-            return $"{owner} type arguments differ, and a generic type converts to no other instantiation of itself";
+            return owner == "their"
+                ? "their type arguments differ, and an equality converts neither operand"
+                : $"{owner} type arguments differ, and it converts to no other instance of its declaration";
         var (value, slot) = mismatch.Names();
         return mismatch.ValueIsATrait
             ? $"`{value}` is a trait, and a trait value converts to no type that declares it"

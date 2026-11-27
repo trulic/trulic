@@ -320,6 +320,40 @@ trait is no landing inside a container.
 
 **Mutation:** 3 variants · 3 by rows
 
+<a id="/declarations/function/576964656e7341734154797065417267756d656e74"></a>
+
+### `pure WidensAsATypeArgument`(step: [Step](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/union/53746570)): `Boolean`
+
+Whether a type argument of a stored generic instance takes the step to
+the slot instance's argument (§3.9): it stays, reads down its alias chain,
+widens as a number, or enters the case of a union. A type argument never
+narrows, so it enters no alias and no trait.
+
+**Rule:** cases of `step`
+
+| case | result | shown by |
+|---|---|---|
+| `Identity` | `true` | ["type argument steps", row 1](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/WidensAsATypeArgument/verify/1/row/1) |
+| `ToBase` | `true` | ["type argument steps", row 2](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/WidensAsATypeArgument/verify/1/row/2) |
+| `Widen` | `true` | ["type argument steps", row 3](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/WidensAsATypeArgument/verify/1/row/3) |
+| `ToCase` | `true` | ["type argument steps", row 4](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/WidensAsATypeArgument/verify/1/row/4) |
+| `_` | `false` | ["type argument steps", row 5](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/WidensAsATypeArgument/verify/1/row/5), ["type argument steps", row 6](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/WidensAsATypeArgument/verify/1/row/6), ["type argument steps", row 7](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/WidensAsATypeArgument/verify/1/row/7) |
+
+**Verified behaviors:**
+
+- **type argument steps** _[verified]_
+  - <a id="/functions/WidensAsATypeArgument/verify/1/row/1"></a>`Step.Identity` == true
+  - <a id="/functions/WidensAsATypeArgument/verify/1/row/2"></a>`Step.ToBase` == true
+  - <a id="/functions/WidensAsATypeArgument/verify/1/row/3"></a>`Step.Widen` == true
+  - <a id="/functions/WidensAsATypeArgument/verify/1/row/4"></a>`Step.ToCase` == true
+  - <a id="/functions/WidensAsATypeArgument/verify/1/row/5"></a>`Step.ToAlias` == false
+  - <a id="/functions/WidensAsATypeArgument/verify/1/row/6"></a>`Step.ToTrait` == false
+  - <a id="/functions/WidensAsATypeArgument/verify/1/row/7"></a>`Step.Refused` == false
+
+**Evidence:** 5 outcomes · 5 by rows · CC 5
+
+**Mutation:** 5 variants · 5 by rows
+
 <a id="/declarations/function/436f6d70617269736f6e43617272696572"></a>
 
 ### `pure ComparisonCarrier`(name: `String`): `Boolean`
@@ -429,9 +463,9 @@ Which case of a union a value fills (#1241, D8b).
 
 ## Module evidence
 
-**Evidence:** 46 outcomes · 46 by rows · CC 35
+**Evidence:** 51 outcomes · 51 by rows · CC 40
 
-**Mutation:** 65 variants · 61 by rows · 4 equivalent (Sampled)
+**Mutation:** 70 variants · 66 by rows · 4 equivalent (Sampled)
 
 ## Trust
 

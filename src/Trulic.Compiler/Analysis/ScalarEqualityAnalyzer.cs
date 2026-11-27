@@ -239,7 +239,7 @@ public static class ScalarEqualityAnalyzer
         if (diagnostics.Count == before)
             CheckContainerPair(node, scope, site, analysis, diagnostics, row);
         if (diagnostics.Count == before)
-            CheckDeclaredPair(node, scope, site, analysis, diagnostics);
+            CheckDeclaredPair(node, scope, site, analysis, diagnostics, row);
     }
 
     /// <summary>
@@ -259,7 +259,8 @@ public static class ScalarEqualityAnalyzer
         IReadOnlyDictionary<string, string> scope,
         ExpressionTypes.SiteTypes site,
         ModuleAnalysis analysis,
-        List<Diagnostic> diagnostics)
+        List<Diagnostic> diagnostics,
+        bool row = false)
     {
         var left = ExpressionTypes.Read(
             node.Left, scope, site.Types, site.BoundTypes, analysis, site.Binders);
@@ -267,6 +268,8 @@ public static class ScalarEqualityAnalyzer
             node.Right, scope, site.Types, site.BoundTypes, analysis, site.Binders);
         if (left is not null && right is not null)
         {
+            if (row && ReportIfExpectedInstanceDoesNotLand(left, right, node.Right, analysis, diagnostics))
+                return;
             if (!ForeignBareVariant(node.Left, right, analysis) && !ForeignBareVariant(node.Right, left, analysis))
                 ReportIfDeclarationsDiffer(left, right, node.Operator, node.Location, analysis, diagnostics,
                     built: Builds(node.Left) || Builds(node.Right));
@@ -422,6 +425,35 @@ public static class ScalarEqualityAnalyzer
             + TypeProse.Reason(mismatch, "their") + ". " + remedy,
             DiagnosticSeverity.Error,
             location));
+    }
+
+    /// <summary>
+    /// A row's expected value is written at the function's result type, so a
+    /// stored instance of another instance of the result's declaration, bare
+    /// or in a container, lands there as a returned one does (§3.9), and the
+    /// manifest converts it; one that does not land is refused at the
+    /// expected value as a returned one is. Whether the pair is such an
+    /// instance pair, judged here; false for any other pair, which the
+    /// equality rule judges.
+    /// </summary>
+    private static bool ReportIfExpectedInstanceDoesNotLand(
+        BoundType result, BoundType expected, AstNode value, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+    {
+        if (ConversionLattice.Judge(expected, result, analysis) is not { Kind: ConversionLattice.Misfit.TypeArguments } mismatch)
+            return false;
+        if (ConversionLattice.StoredLands(expected, result, analysis))
+            return true;
+        var (valueName, slotName) = TypeProse.Spellings(expected, result);
+        var reason = ConversionLattice.ArgumentMisfit(expected, result, analysis) is { } misfit
+            ? TypeProse.ArgumentReason(misfit, analysis)
+            : TypeProse.Reason(mismatch, "its");
+        diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.GenericTypeArgumentMismatch,
+            $"A value of type `{valueName}` cannot fill the `{slotName}` slot required here: {reason}. "
+            + $"Build the value as a `{slotName}`, or declare the slot as `{valueName}`.",
+            DiagnosticSeverity.Error,
+            value.Location));
+        return true;
     }
 
     /// <summary>Why a value that fills a case of <paramref name="union"/>

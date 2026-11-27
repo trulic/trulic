@@ -2,9 +2,9 @@
   "version": "0.42",
   "numericModel": "exact-rational-v1",
   "evidence": {
-    "cc": 838,
+    "cc": 843,
     "coverage": {
-      "byExample": 833,
+      "byExample": 838,
       "byProofOnly": 1,
       "sampledOnly": 0,
       "unverifiedOnly": 0,
@@ -12,8 +12,8 @@
       "none": 2
     },
     "mutation": {
-      "variants": 990,
-      "byRow": 903,
+      "variants": 995,
+      "byRow": 908,
       "byDefect": 7,
       "byAnalysis": 52,
       "byProof": 0,
@@ -6318,6 +6318,106 @@
           {
             "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.EntersACaseAsAnElement",
             "entry": "EntersACaseAsAnElement_case_entries_of_an_element_Case7",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
+          "owner": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+          "line": 266,
+          "column": 10,
+          "kind": "Match",
+          "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+            "entry": "WidensAsATypeArgument_type_argument_steps_Case1",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
+          "owner": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+          "line": 266,
+          "column": 10,
+          "kind": "Match",
+          "ordinal": 1
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+            "entry": "WidensAsATypeArgument_type_argument_steps_Case2",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
+          "owner": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+          "line": 266,
+          "column": 10,
+          "kind": "Match",
+          "ordinal": 2
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+            "entry": "WidensAsATypeArgument_type_argument_steps_Case3",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
+          "owner": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+          "line": 266,
+          "column": 10,
+          "kind": "Match",
+          "ordinal": 3
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+            "entry": "WidensAsATypeArgument_type_argument_steps_Case4",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
+          "owner": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+          "line": 266,
+          "column": 10,
+          "kind": "Match",
+          "ordinal": 4
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+            "entry": "WidensAsATypeArgument_type_argument_steps_Case5",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+            "entry": "WidensAsATypeArgument_type_argument_steps_Case6",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+            "entry": "WidensAsATypeArgument_type_argument_steps_Case7",
             "kind": "row"
           }
         ]
@@ -28749,6 +28849,111 @@
         "oracleRows": 8,
         "disqualifiedRows": 0,
         "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+        "owners": [
+          "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument"
+        ],
+        "op": "MatchArmResultStep",
+        "edit": "true -> false",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 7,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+        "owners": [
+          "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument"
+        ],
+        "op": "MatchArmResultStep",
+        "edit": "true -> false",
+        "occurrence": 2,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 7,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+        "owners": [
+          "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument"
+        ],
+        "op": "MatchArmResultStep",
+        "edit": "true -> false",
+        "occurrence": 3,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 7,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+        "owners": [
+          "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument"
+        ],
+        "op": "MatchArmResultStep",
+        "edit": "true -> false",
+        "occurrence": 4,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 7,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+        "owners": [
+          "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument"
+        ],
+        "op": "MatchArmResultStep",
+        "edit": "false -> true",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 7,
+        "disqualifiedRows": 0,
+        "executedRows": 3,
         "siteReached": true,
         "inDenominator": true
       },
@@ -100883,9 +101088,9 @@
       "name": "Trulic.Compiler.Analysis.ConversionLatticePolicy",
       "isExtern": false,
       "evidence": {
-        "cc": 35,
+        "cc": 40,
         "coverage": {
-          "byExample": 46,
+          "byExample": 51,
           "byProofOnly": 0,
           "sampledOnly": 0,
           "unverifiedOnly": 0,
@@ -100893,8 +101098,8 @@
           "none": 0
         },
         "mutation": {
-          "variants": 65,
-          "byRow": 61,
+          "variants": 70,
+          "byRow": 66,
           "byDefect": 0,
           "byAnalysis": 0,
           "byProof": 0,
@@ -102169,6 +102374,106 @@
               {
                 "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.EntersACaseAsAnElement",
                 "entry": "EntersACaseAsAnElement_case_entries_of_an_element_Case7",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+              "line": 266,
+              "column": 10,
+              "kind": "Match",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+                "entry": "WidensAsATypeArgument_type_argument_steps_Case1",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+              "line": 266,
+              "column": 10,
+              "kind": "Match",
+              "ordinal": 1
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+                "entry": "WidensAsATypeArgument_type_argument_steps_Case2",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+              "line": 266,
+              "column": 10,
+              "kind": "Match",
+              "ordinal": 2
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+                "entry": "WidensAsATypeArgument_type_argument_steps_Case3",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+              "line": 266,
+              "column": 10,
+              "kind": "Match",
+              "ordinal": 3
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+                "entry": "WidensAsATypeArgument_type_argument_steps_Case4",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+              "line": 266,
+              "column": 10,
+              "kind": "Match",
+              "ordinal": 4
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+                "entry": "WidensAsATypeArgument_type_argument_steps_Case5",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+                "entry": "WidensAsATypeArgument_type_argument_steps_Case6",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+                "entry": "WidensAsATypeArgument_type_argument_steps_Case7",
                 "kind": "row"
               }
             ]
@@ -103657,6 +103962,111 @@
             "oracleRows": 8,
             "disqualifiedRows": 0,
             "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+            "owners": [
+              "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument"
+            ],
+            "op": "MatchArmResultStep",
+            "edit": "true -> false",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 7,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+            "owners": [
+              "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument"
+            ],
+            "op": "MatchArmResultStep",
+            "edit": "true -> false",
+            "occurrence": 2,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 7,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+            "owners": [
+              "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument"
+            ],
+            "op": "MatchArmResultStep",
+            "edit": "true -> false",
+            "occurrence": 3,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 7,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+            "owners": [
+              "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument"
+            ],
+            "op": "MatchArmResultStep",
+            "edit": "true -> false",
+            "occurrence": 4,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 7,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+            "owners": [
+              "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument"
+            ],
+            "op": "MatchArmResultStep",
+            "edit": "false -> true",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 7,
+            "disqualifiedRows": 0,
+            "executedRows": 3,
             "siteReached": true,
             "inDenominator": true
           }
@@ -106391,6 +106801,246 @@
           },
           "lines": 4,
           "outcomes": 3
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+          "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+          "cc": 5,
+          "evidence": {
+            "cc": 5,
+            "coverage": {
+              "byExample": 5,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 5,
+              "byRow": 5,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentSampled": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [
+              {
+                "id": {
+                  "owner": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+                  "line": 266,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+                    "entry": "WidensAsATypeArgument_type_argument_steps_Case1",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+                  "line": 266,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 1
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+                    "entry": "WidensAsATypeArgument_type_argument_steps_Case2",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+                  "line": 266,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 2
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+                    "entry": "WidensAsATypeArgument_type_argument_steps_Case3",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+                  "line": 266,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 3
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+                    "entry": "WidensAsATypeArgument_type_argument_steps_Case4",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+                  "line": 266,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 4
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+                    "entry": "WidensAsATypeArgument_type_argument_steps_Case5",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+                    "entry": "WidensAsATypeArgument_type_argument_steps_Case6",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+                    "entry": "WidensAsATypeArgument_type_argument_steps_Case7",
+                    "kind": "row"
+                  }
+                ]
+              }
+            ],
+            "variants": [
+              {
+                "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+                "owners": [
+                  "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument"
+                ],
+                "op": "MatchArmResultStep",
+                "edit": "true -> false",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 7,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+                "owners": [
+                  "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument"
+                ],
+                "op": "MatchArmResultStep",
+                "edit": "true -> false",
+                "occurrence": 2,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 7,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+                "owners": [
+                  "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument"
+                ],
+                "op": "MatchArmResultStep",
+                "edit": "true -> false",
+                "occurrence": 3,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 7,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+                "owners": [
+                  "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument"
+                ],
+                "op": "MatchArmResultStep",
+                "edit": "true -> false",
+                "occurrence": 4,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 7,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+                "owners": [
+                  "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument"
+                ],
+                "op": "MatchArmResultStep",
+                "edit": "false -> true",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 7,
+                "disqualifiedRows": 0,
+                "executedRows": 3,
+                "siteReached": true,
+                "inDenominator": true
+              }
+            ]
+          },
+          "lines": 6,
+          "outcomes": 5
         },
         {
           "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.ComparisonCarrier",
@@ -109844,6 +110494,354 @@
           ]
         },
         {
+          "name": "WidensAsATypeArgument",
+          "docs": "Whether a type argument of a stored generic instance takes the step to\nthe slot instance's argument (§3.9): it stays, reads down its alias chain,\nwidens as a number, or enters the case of a union. A type argument never\nnarrows, so it enters no alias and no trait.",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "Boolean",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "step",
+              "type": "Step"
+            }
+          ],
+          "rule": {
+            "kind": "cases",
+            "subject": {
+              "kind": "shown",
+              "text": "step"
+            },
+            "arms": [
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "Identity"
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "true"
+                },
+                "outcome": {
+                  "owner": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+                  "line": 266,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 0
+                }
+              },
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "ToBase"
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "true"
+                },
+                "outcome": {
+                  "owner": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+                  "line": 266,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 1
+                }
+              },
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "Widen"
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "true"
+                },
+                "outcome": {
+                  "owner": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+                  "line": 266,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 2
+                }
+              },
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "ToCase"
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "true"
+                },
+                "outcome": {
+                  "owner": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+                  "line": 266,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 3
+                }
+              },
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "_"
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "false"
+                },
+                "outcome": {
+                  "owner": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+                  "line": 266,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 4
+                }
+              }
+            ]
+          },
+          "verifications": [
+            {
+              "name": "type argument steps",
+              "result": {
+                "kind": "verified"
+              },
+              "assertions": [
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "Step.Identity",
+                        "type": "Step"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Step"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+                      "line": 266,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 0
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "Step.ToBase",
+                        "type": "Step"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Step"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+                      "line": 266,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 1
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "Step.Widen",
+                        "type": "Step"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Step"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+                      "line": 266,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 2
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "Step.ToCase",
+                        "type": "Step"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Step"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+                      "line": 266,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 3
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "Step.ToAlias",
+                        "type": "Step"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Step"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+                      "line": 266,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 4
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "Step.ToTrait",
+                        "type": "Step"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Step"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+                      "line": 266,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 4
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "Step.Refused",
+                        "type": "Step"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Step"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+                      "line": 266,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 4
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
           "name": "ComparisonCarrier",
           "docs": "Numeric comparison joins recurse through every container a stored value\nconverts in: a list, an option, a map and either arm of a result.",
           "kind": "pure",
@@ -111218,6 +112216,41 @@
                     "name": "Relation",
                     "anchor": "/declarations/union/52656c6174696f6e"
                   }
+                }
+              ]
+            },
+            {
+              "text": "Step",
+              "parts": [
+                {
+                  "text": "Step",
+                  "target": {
+                    "module": "Trulic.Compiler.Analysis.ConversionLatticePolicy",
+                    "kind": "union",
+                    "name": "Step",
+                    "anchor": "/declarations/union/53746570"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Trulic.Compiler.Analysis.ConversionLatticePolicy",
+            "kind": "function",
+            "name": "WidensAsATypeArgument",
+            "anchor": "/declarations/function/576964656e7341734154797065417267756d656e74"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Boolean",
+              "parts": [
+                {
+                  "text": "Boolean"
                 }
               ]
             },

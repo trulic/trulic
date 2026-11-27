@@ -80,7 +80,14 @@ public static class ParserEmitter
             Bind(type)?.Identity is BoundTypeIdentity.BuiltIn builtIn
             && string.Equals(builtIn.Name, name, StringComparison.Ordinal);
 
-        internal bool TryParser(TypeRef type, out ParserType parser)
+        internal bool TryParser(TypeRef type, out ParserType parser) =>
+            TryParser(type, render: null, out parser);
+
+        /// <summary>The parser of <paramref name="type"/>, its host spelled by
+        /// <paramref name="render"/>: inside a generic declaration's parser or
+        /// a field's converter, a type parameter is spelled as that code
+        /// declares it (<c>Rose&lt;__T0&gt;.ParseAt</c>).</summary>
+        internal bool TryParser(TypeRef type, Func<TypeRef, string>? render, out ParserType parser)
         {
             var bound = Bind(type);
             var declaration = ParserDeclarationOf(bound, _analysis);
@@ -92,7 +99,7 @@ public static class ParserEmitter
 
             // A C# enum holds no members, so its parsers live in the companion
             // class beside it (#353); every other declaration hosts its own.
-            var host = Render(bound, substituteTypeParameter: null);
+            var host = render?.Invoke(type) ?? Render(bound, substituteTypeParameter: null);
             if (declaration.Declaration is EnumDecl)
                 host = EmittedTypeNames.ForEnumBoundary(host);
             parser = new ParserType(declaration.Arity, host);
@@ -425,11 +432,11 @@ public static class ParserEmitter
 
         // Named parseable type (alias / shape / entity / union), possibly a
         // generic instantiation that threads element parsers for its type args.
-        if (registry.TryParser(type, out var parser))
+        if (registry.TryParser(type, render, out var parser))
         {
             if (parser.Arity > 0 && type.TypeArgs.Count > 0)
             {
-                if (!TryBuildElementParsers(type, registry, render, out var elemDelegates))
+                if (!TryBuildElementParsers(type, registry, render, out var elemDelegates, typeParams))
                 {
                     sb.AppendLine($"#error Trulic: cannot generate a parser for generic field type '{type.Name}' with an unsupported type argument");
                     sb.AppendLine($"{ind}errors.Add(new {EmittedTypeNames.ParseError}({pathExpr}, \"InvalidFormat\"));");
@@ -562,15 +569,19 @@ public static class ParserEmitter
     /// Builds the comma-prefixed element-parser delegate arguments for a generic
     /// instantiation field (e.g. <c>Page&lt;Order&gt;</c> → <c>, Order.ParseAt</c>).
     /// Returns false when a type argument is not composable (deep/opaque), so the
-    /// caller can emit a build-time diagnostic instead of broken C#.
+    /// caller can emit a build-time diagnostic instead of broken C#. A type
+    /// parameter in <paramref name="typeParams"/> passes on its own element
+    /// parser, the delegate the enclosing parser takes
+    /// (<c>Kids: List&lt;Tree&lt;T&gt;&gt;</c> → <c>, __parse_T</c>).
     /// </summary>
     private static bool TryBuildElementParsers(
-        TypeRef type, Registry registry, Func<TypeRef, string> render, out string args)
+        TypeRef type, Registry registry, Func<TypeRef, string> render, out string args,
+        HashSet<string>? typeParams = null)
     {
         var sb = new StringBuilder();
         foreach (var arg in type.TypeArgs)
         {
-            if (!TryBuildElementParser(arg, registry, render, out var expr))
+            if (!TryBuildElementParser(arg, registry, render, out var expr, typeParams))
             {
                 args = "";
                 return false;
@@ -582,17 +593,23 @@ public static class ParserEmitter
     }
 
     private static bool TryBuildElementParser(
-        TypeRef arg, Registry registry, Func<TypeRef, string> render, out string expr)
+        TypeRef arg, Registry registry, Func<TypeRef, string> render, out string expr,
+        HashSet<string>? typeParams)
     {
+        if (arg.TypeArgs.Count == 0 && typeParams is not null && typeParams.Contains(arg.Name))
+        {
+            expr = DelegateName(arg.Name);
+            return true;
+        }
         var cs = render(arg);
-        if (registry.TryParser(arg, out var parser))
+        if (registry.TryParser(arg, render, out var parser))
         {
             if (parser.Arity == 0 || arg.TypeArgs.Count == 0)
             {
                 expr = $"{parser.CSharpType}.ParseAt";
                 return true;
             }
-            if (!TryBuildElementParsers(arg, registry, render, out var nested))
+            if (!TryBuildElementParsers(arg, registry, render, out var nested, typeParams))
             {
                 expr = "";
                 return false;

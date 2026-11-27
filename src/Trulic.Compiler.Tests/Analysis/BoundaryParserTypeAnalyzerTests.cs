@@ -88,6 +88,55 @@ public class BoundaryParserTypeAnalyzerTests
         Assert.Empty(diagnostics);
     }
 
+    /// <summary>
+    /// A field that passes its declaration's type parameter to a generic
+    /// declaration, at any depth and inside any container, composes: the
+    /// declaration's parser takes that parameter's element parser and hands
+    /// it on, so a recursive <c>Tree&lt;T&gt;</c> has a boundary parser
+    /// (#1480, criterion 6). A type case over the same type is still
+    /// reported.
+    /// </summary>
+    [Theory]
+    [InlineData("Pair<T>")]
+    [InlineData("Pair<Pair<T>>")]
+    [InlineData("List<Tree<T>>")]
+    [InlineData("Option<Tree<T>>")]
+    [InlineData("Map<String, Pair<T>>")]
+    [InlineData("Duo<T, Integer>")]
+    public void AFieldPassingItsOwnTypeParameterOn_IsNotReported(string type)
+    {
+        var diagnostics = Analyze($$"""
+            module Test.Own
+            shape Pair<T> {
+              V: T
+            }
+            shape Duo<K, W> {
+              A: K
+              B: W
+            }
+            union Tree<T> {
+              Node(V: T, Kids: List<Tree<T>>)
+              Leaf
+            }
+            shape Holder<T> {
+              P: {{type}}
+            }
+            union Variant<T> {
+              Has(P: {{type}})
+              Empty
+            }
+            entity Kept<T> {
+              Id: T
+              P: {{type}}
+            }
+            union Cased<T>({{type}}, Integer)
+            """)
+            .Where(d => d.Code == DiagnosticCodes.BoundaryParserUnsupportedType)
+            .ToList();
+        var only = Assert.Single(diagnostics);
+        Assert.StartsWith($"Case '{type}' of union 'Cased'", only.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void GenericArity_FollowsTheSelectivelyImportedDeclaration()
     {
@@ -169,11 +218,12 @@ public class BoundaryParserTypeAnalyzerTests
     /// <c>Pair&lt;Pair&lt;List&lt;Integer&gt;&gt;&gt;</c> is a container, and a
     /// trait, an error or a built-in type the parser does not read has no
     /// boundary parser. An alias declares no type
-    /// parameter, so the nested <c>T</c> has no alias cell.
+    /// parameter, so the nested <c>T</c> has no alias cell, and a field passes
+    /// its declaration's own parameter on, so it has no field cell
+    /// (<see cref="AFieldPassingItsOwnTypeParameterOn_IsNotReported"/>).
     /// </summary>
     [Theory]
     [InlineData("case", "Pair<Pair<T>>", "'T' is a type parameter, which is not composable as an element parser")]
-    [InlineData("field", "Pair<Pair<T>>", "'T' is a type parameter, which is not composable as an element parser")]
     [InlineData("case", "Pair<Pair<List<Integer>>>", "'List<Integer>' is a container, which is not composable as an element parser")]
     [InlineData("field", "Pair<Pair<List<Integer>>>", "'List<Integer>' is a container, which is not composable as an element parser")]
     [InlineData("alias", "Pair<Pair<List<Integer>>>", "'List<Integer>' is a container, which is not composable as an element parser")]

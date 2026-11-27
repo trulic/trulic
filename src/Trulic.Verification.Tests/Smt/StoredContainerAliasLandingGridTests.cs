@@ -275,6 +275,15 @@ public class StoredContainerAliasLandingGridTests
                 ([RB([]), RB([]), RB([])]) rejects E.Many
               }
 
+            shape Held<T> { V: T }
+
+            type GoodHeld: Held<Integer>
+              check value.V > 0 rejects E.Bad
+              verify "good held" {
+                (Held { V: 1 }) == GoodHeld(Held { V: 1 })
+                (Held { V: 0 }) rejects E.Bad
+              }
+
             pure Count(g: Gate): Integer
               verify "count" { ([BA(B { N: 1 }), BA(B { N: 2 })]) == 2 }
             {
@@ -353,6 +362,18 @@ public class StoredContainerAliasLandingGridTests
         // landing; the result reaches `Option<Pos>` element by element.
         Add("ZeroSeed", "(ms: List<Integer>): Option<Pos>", "    ([1, 2]) == Some(2)",
             "return ms.fold(Some(0), acc => x => Some(x));", "return ms");
+        // A stored instance of a generic shape rebuilt at another instance
+        // (§3.9): a type argument that reads down to its base, enters a case
+        // or widens enters no alias with a check, and owes nothing; the
+        // rebuilt value at an alias with a check over the instance owes the
+        // proof, as the alias's own instance does, whole or as an element.
+        Add("InstanceAliasToBase", "(m: Held<Free>): Held<Integer>", "    (Held { V: 1 }) == Held { V: 1 }", "return m;", "return m;");
+        Add("InstanceCase", "(m: Held<Pos>): Held<Pick>", "    (Held { V: 1 }) == Held { V: Pos(1) }", "return m;", "return m;");
+        Add("InstanceWidenOpen", "(m: Held<Integer>): Held<Decimal>", "    (Held { V: 1 }) == Held { V: 1 }", "return m;", "return m;");
+        Add("InstanceAtCheckedAlias", "(m: Held<Free>): GoodHeld", "    (Held { V: 1 }) == GoodHeld(Held { V: 1 })", "return m;", "return m;");
+        Add("InstanceTwinAtCheckedAlias", "(m: Held<Integer>): GoodHeld", "    (Held { V: 1 }) == GoodHeld(Held { V: 1 })", "return m;", "return m;");
+        Add("InstanceElementAtCheckedAlias", "(m: List<Held<Free>>): List<GoodHeld>", "    ([Held { V: 1 }]) == [GoodHeld(Held { V: 1 })]", "return m;", "return m;");
+        Add("InstanceTwinElementAtCheckedAlias", "(m: List<Held<Integer>>): List<GoodHeld>", "    ([Held { V: 1 }]) == [GoodHeld(Held { V: 1 })]", "return m;", "return m;");
         // A recursive alias with a check: the root landing is guarded, and
         // each element of `m` lands at `RB` too, so the element proof is owed
         // although the element pair is the root pair again (q10).
@@ -1170,6 +1191,11 @@ public class StoredContainerAliasLandingGridTests
         Assert.Equal(States(grid, twin), States(grid, stored));
     }
 
+    // Z3 reads no check of an alias over a generic instance (`T` against `Integer`).
+    private const string HeldUnread =
+        "cannot prove that `m` is a valid GoodHeld: Z3 does not read the checks of GoodHeld (`>` compares `T` on one side "
+        + "and `Integer` on the other, and this tier encodes no common sort for the two).";
+
     public static TheoryData<string, string[]> ShapeCells => new()
     {
         { "ElementAlias", ["implicit stored-container landing into `Gate` requires an element proof the encoder cannot express"] },
@@ -1205,6 +1231,14 @@ public class StoredContainerAliasLandingGridTests
         { "FoldSlotSeed", [] },
         { "ZeroSeed", ["implicit stored-container landing into `Pos` requires an element proof the encoder cannot express"] },
         { "RecursiveChecked", ["implicit stored-container landing into `RB` requires an element proof the encoder cannot express"] },
+        { "InstanceAliasToBase", [] },
+        { "InstanceCase", [] },
+        { "InstanceWidenOpen", [] },
+        // The rebuilt instance owes what the alias's own instance owes.
+        { "InstanceAtCheckedAlias", [HeldUnread] },
+        { "InstanceTwinAtCheckedAlias", [HeldUnread] },
+        { "InstanceElementAtCheckedAlias", ["implicit stored-container landing into `GoodHeld` requires an element proof the encoder cannot express"] },
+        { "InstanceTwinElementAtCheckedAlias", ["implicit stored-container landing into `GoodHeld` requires an element proof the encoder cannot express"] },
         {
             "FoldSlotSeedOpen",
             [

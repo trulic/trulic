@@ -1990,12 +1990,14 @@ public static class DiagnosticCodes
     public const string GenericTypeArgumentsNotSpelled = "TRULIC2145";
 
     /// <summary>
-    /// A value of one instantiation of a generic shape or entity at a slot of
-    /// another (#700): a <c>Box&lt;Integer&gt;</c> where a
-    /// <c>Box&lt;String&gt;</c> is required. A generic type is invariant in
-    /// the host, so the value reached it as CS1503. Two
-    /// results of one branch no slot types that are two such instantiations
-    /// are the same refusal (#1216).
+    /// A value of one instance of a generic shape, entity or union at a slot
+    /// of another (#700) whose type argument does not convert as a type
+    /// argument (#1480): a <c>Box&lt;Integer&gt;</c> where a
+    /// <c>Box&lt;String&gt;</c> or a <c>Box&lt;UserId&gt;</c> is required. A
+    /// generic type is invariant in the host, so the value reached it as
+    /// CS1503; one whose arguments widen is rebuilt at the slot's instance
+    /// instead. An equality of two instances, and two results of one branch
+    /// no slot types that are two instances, are the same refusal (#1216).
     /// </summary>
     public const string GenericTypeArgumentMismatch = "TRULIC2146";
 

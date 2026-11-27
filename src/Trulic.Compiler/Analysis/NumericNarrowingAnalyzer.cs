@@ -1940,7 +1940,7 @@ public static class NumericNarrowingAnalyzer
         {
             null => disagreement.BuiltInReason ?? "neither converts to the other",
             { Kind: ConversionLattice.Misfit.TypeArguments } =>
-                "their type arguments differ, and a generic type converts to no other instantiation of itself",
+                "their type arguments differ, and branches join no two instances of one declaration",
             _ when disagreement.Unions.Count > 0 =>
                 "they fit "
                 + string.Join(" and ", disagreement.Traits.Select(trait => $"the trait `{trait.Type.Format()}`")

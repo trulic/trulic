@@ -2576,10 +2576,12 @@ runs the target alias's checks. Two sibling aliases cannot land at each other,
 including inside List, Option, Map keys and values, either Result arm, and
 nested containers. This applies to concrete expected values, fields, case
 payloads, alias constructors, call arguments, row inputs, `rejects`/`emits`
-payloads and function bodies. The rule looks through these built-in
-containers only. A user-declared generic such as `Box<T>` is judged by its own
-construction evidence, not structurally: `Box<UserId>` beside `Box<OrderId>`
-keeps the ordinary rules for a generic instance (#1493).
+payloads and function bodies. The sibling rule looks through these built-in
+containers only: for siblings, a user-declared generic such as `Box<T>` is
+judged by its own construction evidence, not structurally, so `Box<UserId>`
+beside `Box<OrderId>` keeps the ordinary rules for a generic instance (#1493).
+A stored instance of a user-declared generic lands at another instance of its
+declaration by the rule for type arguments (§3.9).
 
 Sibling aliases reach the same fully bound base type, and neither occurs on
 the other's alias chain. Aliases over different bases keep the ordinary
@@ -3205,11 +3207,13 @@ type argument. A case whose type is a trait has no JSON form of its own:
 its parser takes only a host value of the trait, and its writer writes the
 value as the host does.
 
-A case's type follows the rule a field's type follows (§4.6): a generic
-declaration whose type argument is a type parameter or a container has no
-parser for that argument, so `union Loaded<T>(Pair<T>, Card)` over
-`shape Pair<T>`, and a case `Pair<List<Integer>>`, fail the build with
-`TRULIC2052` at the case, as a field `P: Pair<T>` does. A container over
+A case's type follows the rule a field's type follows (§4.6), except at a
+type parameter: a generic declaration whose type argument is a type
+parameter or a container has no parser for that argument at a case, so
+`union Loaded<T>(Pair<T>, Card)` over `shape Pair<T>`, and a case
+`Pair<List<Integer>>`, fail the build with `TRULIC2052` at the case. A
+field `P: Pair<T>` builds, since its declaration's parser passes its own
+parser for `T` on (§3.9.5); a field `P: Pair<List<Integer>>` does not. A container over
 the parameter, `List<T>`, is a case, and so is a generic declaration at a
 scalar the parser reads, or at a declared shape, entity, union, enum or
 alias whose own arguments follow the same rule: `Pair<Integer>`, an alias
@@ -4398,7 +4402,7 @@ boundary parser. Documentation continues to show the source type parameter.
 
 - **Generic functions are not allowed.** Type parameters are introduced only by `shape` / `union` / `entity` declarations; a function signature may mention only concrete instantiations. `pure Process<T>(...)` is rejected at parse time as **TRULIC2091**.
 
-- **Recursive generic types are allowed.** `shape TreeNode<T> { Left: Option<TreeNode<T>> }` emits a single recursive C# generic record and terminates — code generation does not monomorphize, so there is no per-instantiation expansion to bound. A recursive envelope cannot cross a data boundary, however: its accumulating boundary parser is not generatable (**TRULIC2052**), and verification obligations touching a recursive envelope are **refused** (the honest four-state outcome) rather than discharged against an opaque sort.
+- **Recursive generic types are allowed.** `shape TreeNode<T> { Left: Option<TreeNode<T>> }` emits a single recursive C# generic record and terminates — code generation does not monomorphize, so there is no per-instantiation expansion to bound. A field may pass the declaration's own type parameter to a generic declaration, as `Left: Option<TreeNode<T>>` and `Kids: List<Tree<T>>` do: the declaration's boundary parser takes a parser for `T` and hands it to the field's, so a recursive envelope parses from boundary input at every depth. A container or other non-composable type argument at such a field is still **TRULIC2052**. Verification obligations touching a recursive envelope are **refused** (the honest four-state outcome) rather than discharged against an opaque sort.
 
 Because type parameters are opaque in checks, a generic envelope's check contributes its verification obligations **once per declaration** (with `T` encoded as a single uninterpreted sort), not once per instantiation — the parametric-check rule and the once-per-declaration obligation rule are two sides of the same guarantee.
 
@@ -4586,12 +4590,28 @@ not by method-style factories:
   which takes them from the slot, the fields or a later use (§3.15). In a body,
   a verify row, an example value and inside another construction alike,
   `Page { ... }` is the instance its slot or fields give it; one that nothing
-  pins is `TRULIC2157` at the construction. A value of one instantiation
-  fills no slot of another: a `Page<Product>` at a `Page<Order>` slot is
-  `TRULIC2146`, and so is a `Some(Page<Product> { ... })` at an
-  `Option<Page<Order>>` slot and an `==` between a `Page<Product>` and a
-  `Page<Order>`. An alias argument is its own type, so a `Page<Qty>` fills no
-  `Page<Integer>` slot. A member read through a value of an instantiation has
+  pins is `TRULIC2157` at the construction. A value of one instance of a
+  generic shape, entity or union fills a slot of another instance of the same
+  declaration only when each type argument converts as a type argument does:
+  it reads down its alias chain to its base, enters a union it is a case of,
+  or widens as a number (#1480). The value is rebuilt at the slot's instance,
+  a record field by field, a union by the variant or the case it holds, at a
+  return, an argument, a field, a row's expected value and inside a `List`,
+  an `Option`, a `Map` or another instance alike; a recursive declaration's
+  rebuild calls itself. So a stored `Page<Qty>` fills a `Page<Integer>` slot,
+  a `Box<Integer>` a `Box<Decimal>` slot, and a `Box<UserId>` a `Box<Choice>`
+  slot over `union Choice(UserId, Integer)`. Nothing narrows: a
+  `Page<Product>` at a `Page<Order>` slot, a `Page<Integer>` at a
+  `Page<Qty>` slot (a type argument enters no alias) and a `Box<Count>` at a
+  `Box<Money>` slot (an alias converts to no other alias) are each one
+  `TRULIC2146` at the value, naming the argument that does not convert, and
+  so is a `Some(Page<Product> { ... })` at an `Option<Page<Order>>` slot. An
+  equality converts neither operand, so an `==` between a `Page<Qty>` and a
+  `Page<Integer>` is `TRULIC2146`, and so are two branches that give the two
+  with no slot to state the type, since branches join no two instances of one
+  declaration. A rebuilt value at an alias with a check over the slot's
+  instance runs the check, and owes its landing proof (`TRULIC3020`) as a
+  value of the alias's own instance does. A member read through a value of an instantiation has
   the type its argument gives it: `p.Item` over `p: Page<Product>` is a
   `Product`, whether `p` is a parameter, a `let` or an example (#1206).
   A construction names the shape or entity it builds, never an alias over
