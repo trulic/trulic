@@ -4246,7 +4246,7 @@ public static partial class ExpressionEmitter
             var body = ConvertContainerLayer(parameter, source, target, analysis, depth, converting)!;
             var from = CommonEmitter.ResolveType(source);
             var function = $"{EmittedFrameworkTypeNames.Func}<{from}, {CommonEmitter.ResolveType(target)}>";
-            return $"(({EmittedFrameworkTypeNames.Func}<{function}[], {function}>)({recursion.Name} => "
+            return $"(({EmittedFrameworkTypeNames.Func}<{function}[], {function}>)(({function}[] {recursion.Name}) => "
                 + $"{recursion.Name}[0] = ({from} {parameter}) => {body}))(new {function}[1])({value})";
         }
         finally
@@ -4409,6 +4409,7 @@ public static partial class ExpressionEmitter
         Dictionary<string, Recursion> converting)
     {
         var held = $"__instance{depth}";
+        var from = CommonEmitter.SpellBoundType(source, BoundTypeNamespace);
         var to = CommonEmitter.SpellBoundType(target, BoundTypeNamespace);
         string? Fields(string receiver, IReadOnlyList<FieldDecl> fields, Func<FieldDecl, Analysis.BoundType, Analysis.BoundType?> typeAt, bool named)
         {
@@ -4428,11 +4429,10 @@ public static partial class ExpressionEmitter
         {
             var recordFields = declaration is ShapeDecl shape ? shape.Fields : ((EntityDecl)declaration).Fields;
             var fields = Fields(held, recordFields, (field, instance) => analysis.MemberTypeOf(instance, field.Name), named: true);
-            return fields is null ? null : $"(({value}) switch {{ var {held} => new {to}({fields}) }})";
+            return fields is null ? null : $"(({value}) switch {{ {from} {held} => new {to}({fields}) }})";
         }
         if (declaration is not UnionDecl union)
             return null;
-        var from = CommonEmitter.SpellBoundType(source, BoundTypeNamespace);
         string? Payload(string receiver, UnionVariant variant) =>
             Fields(receiver, variant.Fields, (field, instance) => analysis.BindType(field.Type) is { } declared
                 ? analysis.Instantiated(declared, instance) : null, named: false);
@@ -4465,7 +4465,7 @@ public static partial class ExpressionEmitter
                     return null;
                 chain = $"{held}.TryGet(out {CommonEmitter.SpellBoundType(fromCase, BoundTypeNamespace)} {item}) ? new {to}({entered}) : {chain}";
             }
-            return $"(({value}) switch {{ var {held} => {chain} }})";
+            return $"(({value}) switch {{ {from} {held} => {chain} }})";
         }
         var arms = new List<string>(union.Variants.Count + 1);
         foreach (var variant in union.Variants)
