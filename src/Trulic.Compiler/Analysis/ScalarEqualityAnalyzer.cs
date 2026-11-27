@@ -382,7 +382,8 @@ public static class ScalarEqualityAnalyzer
         // (ConversionLattice.ElementCase). Outside a container a union
         // beside one of its cases is judged as written.
         if (ConversionLattice.Judge(left, right, analysis) is not { ValueIsATrait: false } mismatch
-            || BothStoredContainers(left, right, analysis) && compares(right, left, analysis))
+            || ExpressionTypes.IsStoredContainer(left, analysis) && ExpressionTypes.IsStoredContainer(right, analysis)
+               && compares(right, left, analysis))
         {
             // A declared value beside a built-in one (#1241): the host's
             // equality helper takes one type, and neither converts.
@@ -422,9 +423,6 @@ public static class ScalarEqualityAnalyzer
             DiagnosticSeverity.Error,
             location));
     }
-
-    private static bool BothStoredContainers(BoundType left, BoundType right, ModuleAnalysis analysis) =>
-        ExpressionTypes.IsStoredContainer(left, analysis) && ExpressionTypes.IsStoredContainer(right, analysis);
 
     /// <summary>Why a value that fills a case of <paramref name="union"/>
     /// at a slot is still no operand beside it: it fills the case only

@@ -863,20 +863,15 @@ internal sealed class SmtExprEncoder
     /// ADR-0029). Null everywhere the declared type is unknown, which leaves
     /// every other literal kind exactly as it was.
     /// </param>
+    /// <param name="beforeCase">
+    /// When true, a conversion into a union case the table records for
+    /// <paramref name="node"/> itself is not applied: the term is the value
+    /// before it enters the case, at the case's type. A landing into a case
+    /// through an alias with a check reads its value there, as a landing at
+    /// the alias itself does (#1477).
+    /// </param>
     public Expr Encode(
-        AstNode node, IReadOnlyDictionary<string, Expr> env, string? expectedBaseType = null) =>
-        Encode(node, env, expectedBaseType, beforeCase: false);
-
-    /// <summary>
-    /// <paramref name="node"/>'s term as <see cref="Encode(AstNode, IReadOnlyDictionary{string, Expr}, string?)"/>
-    /// gives it, except that with <paramref name="beforeCase"/> a conversion
-    /// into a union case the table records for <paramref name="node"/> itself
-    /// is not applied: the value before it enters the case, at the case's
-    /// type. A landing into a case through an alias with a check reads its
-    /// value there, as a landing at the alias itself does (#1477).
-    /// </summary>
-    internal Expr Encode(
-        AstNode node, IReadOnlyDictionary<string, Expr> env, string? expectedBaseType, bool beforeCase)
+        AstNode node, IReadOnlyDictionary<string, Expr> env, string? expectedBaseType = null, bool beforeCase = false)
     {
         ArgumentNullException.ThrowIfNull(node);
         ArgumentNullException.ThrowIfNull(env);

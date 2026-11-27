@@ -165,7 +165,6 @@ public static class TypeProse
 
     /// <summary>Why two declarations disagree, as one clause;
     /// <paramref name="owner"/> names whose type arguments differ.</summary>
-
     internal static string Reason(ConversionLattice.Mismatch mismatch, string owner)
     {
         if (mismatch.Kind == ConversionLattice.Misfit.TypeArguments)
