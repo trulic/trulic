@@ -2665,8 +2665,10 @@ the merge does not yet report what its control reports:
   it did before #1473; its control also refuses the `if`.
 - `W { X: if (b) { R } else { RF } }` reports only the sibling refusals, as it
   did before #1473; its control also refuses `W`.
-- `match n { 1 => [Some(if (b) { R } else { RF })], _ => [] }` refuses the
-  branches of the `match` at `RF`, where its control refuses the inner `if`.
+- `match n { 1 => [if (b) { R } else { RF }], _ => [] }`, and the same with
+  `Some(if …)` beside `None`, do not refuse the inner `if`, which their
+  controls refuse. With `[Some(if …)]` beside `[]`, the branches of the
+  `match` are refused at `RF` instead.
 
 A construction is under a reader's pin when it is refused for a sibling pair
 where its unannotated `let` is typed with no slot, a later read types the
